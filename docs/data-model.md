@@ -78,7 +78,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : texte markdown écrit sur un élément ; ceux d’une tâche sont synchronisés avec GitHub.
 - **Où** : `Comment` (`services/core/comments.ts`, qui écrit aussi ce que la synchronisation GitHub lui donne : `writeSyncedComment`, `addSyncedComment`, `deleteSyncedComment`, `addAppTaskComments`, `forgetGithubComments` ; appelés par `services/github/sync.ts` et `links-admin.ts`).
-- **Forme** : `Comment.body` et une cible parmi `taskId`, `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement ; pour une tâche, son lien GitHub `githubCommentId`, `githubBody`, `githubAuthor`.
+- **Forme** : `Comment.body` et une cible parmi `taskId`, `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement ; pour une tâche, son lien GitHub `githubCommentId`, `githubBody`, `githubAuthor`.
 - **Invariants** : exactement une cible (contrainte `Comment_one_target_check` : `num_nonnulls` des colonnes de cible, `mailHeaderId` compris, égal à 1) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailHeaderId` est un en-tête Message-ID, sans clé étrangère : le mail reste sur son serveur) ; `githubCommentId` unique ; lien GitHub vide sauf sur une tâche (contrainte `Comment_github_task_check`).
 - **Règles** : [Commentaires](business-rules/cross-cutting/comments.md).
 
@@ -199,10 +199,10 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Produit
 
-- **Définition** : un **produit** est ce qu’on achète ; ceux de l’espace sont rangés par l’arbre des catégories des achats. Il est **à renouveler régulièrement** (marqué manquant quand il faut le racheter) ou **occasionnel** (jamais en manque de lui-même). Les produits achetés ensemble se regroupent dans une fiche.
+- **Définition** : un **produit** est ce qu’on achète ; ceux de l’espace sont rangés par l’arbre des catégories des achats. Il est **à renouveler régulièrement** (manquant quand il faut le racheter : selon son stock s'il est suivi en stock, marqué à la main sinon) ou **occasionnel** (jamais en manque). Tout ce qui est en stock est un produit. Les produits achetés ensemble se regroupent dans une fiche.
 - **Où** : `ShoppingProduct` (`services/shopping/shopping.ts` ; réglages de stock : `services/shopping/stock.ts`).
-- **Forme** : `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `renewal` (`REGULAR`, `OCCASIONAL`), `missing`, `stockThreshold` (décimal, facultatif), `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
-- **Invariants** : un produit occasionnel n’est pas manquant (contrainte `ShoppingProduct_occasional_not_missing_check`) ; un seuil de stock n’est pas négatif (`ShoppingProduct_stockThreshold_check`) ; supprimé, il laisse les éléments des listes, des fiches, des listes à cocher et les articles du stock sans produit (`SetNull`).
+- **Forme** : `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `renewal` (`REGULAR`, `OCCASIONAL`), `missing` (marque à la main ; le manque lu est calculé, `productMissing`), `stockThreshold` (décimal, facultatif), `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
+- **Invariants** : seul un produit à renouveler régulièrement et non suivi en stock est marqué manquant à la main (contrainte `ShoppingProduct_manual_missing_check`) ; un seuil de stock n’est pas négatif (`ShoppingProduct_stockThreshold_check`) ; supprimé, il laisse les éléments des listes, des fiches et des listes à cocher sans produit (`SetNull`), ses lots et ses mouvements du stock partent avec lui (cascade).
 - **Règles** : [Achats](business-rules/supplies/shopping.md#produits).
 
 ### Liste d’achats, élément, livraison
@@ -217,15 +217,15 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : listes de réglages des produits et éléments ; la catégorie est en arbre.
 - **Où** : `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit` (listes de réglages ; unités par défaut posées par `services/workspaces/workspaces.ts`).
-- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher désignent leur unité par une clé étrangère (`unitId`, `SetNull` : la supprimer la leur retire).
+- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; les produits, les éléments des listes d’achats, les éléments des fiches et des listes à cocher désignent leur unité par une clé étrangère (`unitId`, `SetNull` : la supprimer la leur retire).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
-### Stock : emplacement, article, lot, mouvement, comptage
+### Stock : emplacement, lot, mouvement, comptage
 
-- **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **comptage** compte les quantités un jour.
-- **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
-- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, `lotExpiresAt` (date de son lot à ce moment, gardée quand le lot disparaît), origine, une au plus (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId` ; aucune : fait à la main), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
-- **Invariants** : lots et mouvements partent avec leur article (cascade) ; un mouvement a une origine au plus (contrainte `StockMovement_one_origin_check`).
+- **Définition** : le stock est celui des **produits** : un **lot** est une quantité d’un produit rangée à un **emplacement** ; la quantité d’un produit à un emplacement est celle de ses lots là ; chaque changement est un **mouvement** ; un **comptage** compte les quantités un jour.
+- **Où** : `StockLocation` (liste de réglages, en arbre), `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
+- **Forme** : lot : `productId`, `locationId` (aucun : sans emplacement), `quantity`, `expiresAt` ; mouvement : `productId`, `locationId` (où il a été fait), `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, `lotExpiresAt` (date de son lot à ce moment, gardée quand le lot disparaît), origine, une au plus (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId` ; aucune : fait à la main), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
+- **Invariants** : lots et mouvements partent avec leur produit (cascade) ; un emplacement supprimé les laisse sans emplacement (`SetNull`) ; un mouvement a une origine au plus (contrainte `StockMovement_one_origin_check`).
 - **Règles** : [Stock](business-rules/supplies/stock.md).
 
 ### Fiche, liste à cocher

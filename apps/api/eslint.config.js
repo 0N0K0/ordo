@@ -73,6 +73,11 @@ const API_SYNTAX_RULES = [
     message: 'Utiliser findOrNotFound(prisma.x, id, « X ») (services/core/lookup).',
   },
   {
+    // prisma.shoppingProduct.findMany({ where: { missing: true } }): the mark by hand alone, without the stock.
+    selector: "Property[key.name='where'] > ObjectExpression > Property[key.name='missing'][value.value=true]",
+    message: 'Utiliser isMissing(product) avec MISSING_SELECT (services/shopping/stock) : un produit suivi en stock manque selon son stock, pas selon sa marque à la main.',
+  },
+  {
     // const x = await orNotFound(…); return x;
     selector: "VariableDeclaration[declarations.0.init.argument.callee.name=/^(orNotFound|findOrNotFound)$/] + ReturnStatement[argument.type='Identifier']",
     message: 'Renvoyer directement orNotFound(…) / findOrNotFound(…), sans variable.',

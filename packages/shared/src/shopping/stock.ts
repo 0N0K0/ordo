@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { endAfter, markdownSchema, optionalText, requiredText } from '../core/rules';
 import { daySchema } from '../dates/times';
 import { optionalColorSchema } from '../core/workspace';
-import { beneficiariesSchema, itemNoteSchema, quantitySchema as quantity, unitIdSchema } from './shopping';
+import { quantitySchema as quantity } from './shopping';
 
 /** Place things are kept (Frigo, Congélateur…), in a tree. */
 export const stockLocationSchema = z.object({
@@ -12,23 +12,16 @@ export const stockLocationSchema = z.object({
 });
 export type StockLocationInput = z.infer<typeof stockLocationSchema>;
 
-/** Item of the stock: a product followed in stock, or an item of its own. */
-export const stockItemSchema = z.object({
-  productId: z.string().nullable(),
-  label: requiredText(),
-  categoryId: z.string().nullable(),
-  unitId: unitIdSchema,
-  locationId: z.string().nullable(),
-  note: itemNoteSchema,
-  perishable: z.boolean(),
-  memberIds: beneficiariesSchema,
-  relationIds: beneficiariesSchema,
-});
-export type StockItemInput = z.infer<typeof stockItemSchema>;
+/** Stock of a product at a place (none: without place): the product, the place. */
+const stockLineFields = { productId: z.string().min(1), locationId: z.string().nullable() };
 
-/** New item of the stock with what it starts with (a first lot). */
-export const newStockItemSchema = stockItemSchema.extend({ quantity: quantity.nullable(), expiresAt: daySchema().nullable() });
-export type NewStockItemInput = z.infer<typeof newStockItemSchema>;
+/** Product put in the stock at a place, with what it starts with (a first lot, dated when it is perishable). */
+export const stockAddSchema = z.object({ ...stockLineFields, quantity: quantity.nullable(), expiresAt: daySchema().nullable() });
+export type StockAddInput = z.infer<typeof stockAddSchema>;
+
+/** Stock of a product moved from a place to another (all its lots there). */
+export const stockRelocateSchema = z.object({ productId: z.string().min(1), fromLocationId: z.string().nullable(), toLocationId: z.string().nullable() });
+export type StockRelocateInput = z.infer<typeof stockRelocateSchema>;
 
 export const STOCK_MOVEMENT_KINDS = ['PURCHASE', 'CONSUMPTION', 'COUNT', 'LOSS', 'CORRECTION'] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
@@ -43,12 +36,12 @@ export const STOCK_MOVEMENT_LABELS: Record<StockMovementKind, string> = {
 };
 
 /**
- * Quantity in or out of an item by hand: bought (a lot, with its date), used up or lost (from the lots that expire
- * first, or from one lot), corrected (signed).
+ * Quantity in or out of the stock of a product at a place by hand: bought (a lot, with its date), used up or lost (from
+ * the lots that expire first, or from one lot), corrected (signed).
  */
 export const stockMoveSchema = z
   .object({
-    itemId: z.string().min(1),
+    ...stockLineFields,
     kind: z.enum(['PURCHASE', 'CONSUMPTION', 'LOSS', 'CORRECTION']),
     /** Positive; a correction is signed. */
     quantity: z
@@ -72,8 +65,8 @@ export const stockCountSchema = z.object({
   /** Markdown. */
   note: markdownSchema,
   lines: z
-    .array(z.object({ itemId: z.string().min(1), counted: quantity }))
-    .min(1, 'Comptez au moins un article.')
+    .array(z.object({ ...stockLineFields, counted: quantity }))
+    .min(1, 'Comptez au moins un produit.')
     .max(2000),
 });
 export type StockCountInput = z.infer<typeof stockCountSchema>;

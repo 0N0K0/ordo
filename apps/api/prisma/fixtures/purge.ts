@@ -29,7 +29,8 @@ export async function purgeWorkspace(): Promise<void> {
     'sheet',
     'sheetCategory',
     'stockCount',
-    'stockItem',
+    'stockMovement',
+    'stockLot',
     'stockLocation',
     'shoppingUnit',
     // The comments of the mails: no row of the workspace holds them.

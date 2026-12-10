@@ -1,5 +1,6 @@
 import { Group, Text } from '@mantine/core';
-import { readOnlyCells, type YesNoStates } from '../../../components/data-table/table/data-table';
+import { readOnlyCells, stateIcons, type YesNoStates } from '../../../components/data-table/table/data-table';
+import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { shoppingItemSchema, type ShoppingItemInput } from '@ordo/shared';
 import { useMemo, type ReactNode } from 'react';
@@ -32,6 +33,11 @@ export interface ShoppingToggle<T> {
   onChange: (rows: T[], on: boolean) => void;
   /** Whether the state applies to a row (« Manque » of an occasional product does not): its cell empty otherwise. Optional. Default = every row. */
   applies?: (row: T) => boolean;
+  /**
+   * Whether the state of a row is only shown, not changed (« Manque » of a product followed in stock, told by its
+   * stock): its icon (a square, as a data), not a button. Optional. Default = changed on every row.
+   */
+  shownOnly?: (row: T) => boolean;
 }
 
 interface ShoppingTableProps<T extends ShoppingFields> {
@@ -284,7 +290,9 @@ export function ShoppingTable<T extends ShoppingFields>({
         width: 52,
         header: null,
         cell: (item) =>
-          toggle.applies?.(item) === false ? null : (
+          toggle.applies?.(item) === false ? null : toggle.shownOnly?.(item) ? (
+            <YesNoIcon value={toggle.value(item)} labels={toggle.states.labels} icons={stateIcons(toggle.states)} />
+          ) : (
             <StateButton
               {...toggle.states}
               value={toggle.value(item)}

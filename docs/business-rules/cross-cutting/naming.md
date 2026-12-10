@@ -82,7 +82,7 @@ Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter
 Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord retirés, espaces internes réduits à un, sans casse ni accents (« eleve » = « Élève »). `sameName(a, b)` compare deux noms ; c'est la seule règle de comparaison, reprise par `labelKey` et `productKey`.
 
 - Le web s'en sert pour ne pas proposer de créer une valeur qui existe déjà dans une liste « créable » (voir [Champs de saisie communs](../../web/components/inputs.md#creatablets)), et pour retrouver un produit par son libellé.
-- `productKey` (voir [shopping](../../shared/supplies/shopping.md)) en dérive : deux lignes de même libellé (clé) et de même unité sont le même produit dans les fiches, les listes et le stock.
+- `productKey` (voir [shopping](../../shared/supplies/shopping.md)) en dérive : deux lignes de même libellé (clé) et de même unité sont le même produit dans les fiches et les listes.
 - La synchronisation GitHub compare les étiquettes par `nameKey`.
 - Tri des noms : `collator` français, sans casse ni accents, nombres par valeur.
 

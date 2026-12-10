@@ -44,7 +44,8 @@ function statementsOf(sql: string): string[] {
 
 /** The tables and columns of before the migration, made again (the products of every workspace in one base list each). */
 const BEFORE = [
-  'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_occasional_not_missing_check"',
+  // The check of « Manque » by hand of the migrations that follow (the stock by product).
+  'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_manual_missing_check"',
   'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_stockThreshold_check"',
   'ALTER TABLE "ShoppingProduct" DROP COLUMN "renewal", DROP COLUMN "stockThreshold"',
   'DROP TYPE "ShoppingRenewal"',

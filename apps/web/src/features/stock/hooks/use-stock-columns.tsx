@@ -1,4 +1,4 @@
-import { STOCK_MOVEMENT_KINDS, STOCK_MOVEMENT_LABELS, type StockMovementKind, mapById, round2 } from '@ordo/shared';
+import { STOCK_MOVEMENT_KINDS, STOCK_MOVEMENT_LABELS, type StockMovementKind, round2 } from '@ordo/shared';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { WARNING_YES_NEUTRAL_NO_ICONS, withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { monthColumn } from '../../../components/data-table/table/month-column';
@@ -13,7 +13,9 @@ import { useShoppingData } from '../../shopping/api';
 import { categoryColumn, consumableColumn, noteColumn, quantityColumn, unitColumn } from '../../shopping/lib/product-columns';
 import { rowPeopleKeys } from '../../shopping/lib/shopping-format';
 import { usePeople } from '../../shopping/hooks/use-people';
-import { useStockItems, useStockLocations, type StockCount, type StockItem, type StockLot, type StockMovement } from '../api';
+import { useStockLocations, type StockCount, type StockLot, type StockMovement } from '../api';
+import { useStockRows, type StockRow } from './use-stock-rows';
+import { MISSING_STATES } from '../../shopping/hooks/use-shopping-columns';
 import { nextExpiry } from '../lib/stock-format';
 
 /** States of « Périssable », in its column and on its state buttons: a warning yes, a neutral no. */
@@ -29,35 +31,60 @@ const MOVEMENT_KIND_COLORS: Record<StockMovementKind, string> = { PURCHASE: 'gre
 /** Kinds of movements of the stock, in their declared order, with their name and badge colour. */
 const MOVEMENT_KIND_STATES: ColumnState<StockMovementKind>[] = STOCK_MOVEMENT_KINDS.map((id) => ({ id, label: STOCK_MOVEMENT_LABELS[id], color: MOVEMENT_KIND_COLORS[id] }));
 
-/** Columns of the movements of the stock (all, or those of an item). */
-export const MOVEMENT_COLUMNS: DataColumn<StockMovement>[] = [
-  {
-    id: 'date',
-    label: 'Date',
-    size: 150,
-    required: true,
-    sortValue: (movement) => movement.date,
-    text: (movement) => fmt.dateTime(movement.date),
-    filter: { kind: 'date', value: (movement) => parisDay(movement.date) },
-  },
-  monthColumn('month', 'Mois', (movement) => movement.date, 130),
-  { id: 'item', label: 'Article', size: 200, locked: true, required: true, sortValue: (movement) => movement.itemLabel, text: (movement) => movement.itemLabel, groupable: true },
-  stateColumn({ id: 'kind', required: true, label: 'Mouvement', size: 130, states: MOVEMENT_KIND_STATES, value: (movement) => movement.kind as StockMovementKind, groupable: true }),
-  {
-    id: 'quantity',
-    required: true,
-    label: 'Quantité',
-    size: 110,
-    numeric: true,
-    sortValue: (movement) => movement.quantity,
-    text: (movement) => signedText(movement.quantity, (quantity) => fmt.quantity({ quantity })),
-    filter: { kind: 'number', value: (movement) => movement.quantity },
-  },
-  { id: 'source', label: 'Origine', size: 200, sortValue: (movement) => movement.source ?? null, text: (movement) => movement.source ?? '', groupable: true },
-  noteColumn({ size: 200, bulk: false }),
-];
+/**
+ * Path of a place of the stock, or nothing (none, or not loaded).
+ * @param {Map<string, string>} places Paths of the places.
+ * @param {string | null | undefined} id Place.
+ * @returns {string} Path.
+ */
+const placeOf = (places: Map<string, string>, id: string | null | undefined): string => (id ? (places.get(id) ?? '') : '');
 
-/** Columns of the lots of an item of the stock. */
+/**
+ * Columns of the movements of the stock (all, or those of a product): on their tab, in the history of a product, and in
+ * the settings.
+ * @returns {DataColumn<StockMovement>[]} Columns.
+ */
+export function useMovementColumns(): DataColumn<StockMovement>[] {
+  const { data: locations } = useStockLocations();
+  const places = categoryPaths(locations ?? []);
+  return [
+    {
+      id: 'date',
+      label: 'Date',
+      size: 150,
+      required: true,
+      sortValue: (movement) => movement.date,
+      text: (movement) => fmt.dateTime(movement.date),
+      filter: { kind: 'date', value: (movement) => parisDay(movement.date) },
+    },
+    monthColumn('month', 'Mois', (movement) => movement.date, 130),
+    { id: 'item', label: 'Produit', size: 200, locked: true, required: true, sortValue: (movement) => movement.productLabel, text: (movement) => movement.productLabel, groupable: true },
+    {
+      id: 'location',
+      label: 'Emplacement',
+      size: 170,
+      sortValue: (movement) => placeOf(places, movement.locationId) || null,
+      text: (movement) => placeOf(places, movement.locationId),
+      filter: { kind: 'choice', value: (movement) => movement.locationId ?? null, options: withArchived(categoryOptions(locations ?? []), locations ?? []) },
+      groupable: true,
+    },
+    stateColumn({ id: 'kind', required: true, label: 'Mouvement', size: 130, states: MOVEMENT_KIND_STATES, value: (movement) => movement.kind as StockMovementKind, groupable: true }),
+    {
+      id: 'quantity',
+      required: true,
+      label: 'Quantité',
+      size: 110,
+      numeric: true,
+      sortValue: (movement) => movement.quantity,
+      text: (movement) => signedText(movement.quantity, (quantity) => fmt.quantity({ quantity })),
+      filter: { kind: 'number', value: (movement) => movement.quantity },
+    },
+    { id: 'source', label: 'Origine', size: 200, sortValue: (movement) => movement.source ?? null, text: (movement) => movement.source ?? '', groupable: true },
+    noteColumn({ size: 200, bulk: false }),
+  ];
+}
+
+/** Columns of the lots of a product at a place. */
 export const LOT_COLUMNS: DataColumn<StockLot>[] = [
   {
     id: 'quantity',
@@ -92,47 +119,40 @@ export const LOT_COLUMNS: DataColumn<StockLot>[] = [
 ];
 
 /**
- * Columns of the table of the stock: on its tab, and in the settings.
- * @returns {DataColumn<StockItem>[]} Columns.
+ * Columns of the table of the stock (a product at a place): on its tab, and in the settings.
+ * @returns {DataColumn<StockRow>[]} Columns.
  */
-export function useStockItemColumns(): DataColumn<StockItem>[] {
-  const { data: items } = useStockItems();
+export function useStockColumns(): DataColumn<StockRow>[] {
+  const { rows } = useStockRows();
   const { data: locations } = useStockLocations();
   const { data: shopping } = useShoppingData();
   const people = usePeople();
   const places = categoryPaths(locations ?? []);
   const categories = shopping?.shoppingCategories ?? [];
-  const products = mapById(shopping?.shoppingProducts ?? []);
-  const comments = useCommentCounts(
-    'STOCK_ITEM',
-    (items ?? []).map((item) => item.id),
-  );
-  const whom = (item: StockItem) => [...item.memberIds.map((id) => people.members.get(id) ?? ''), ...item.relationIds.map((id) => people.relations.get(id) ?? '')].filter(Boolean);
-  const value = (item: StockItem) => {
-    const price = item.productId ? products.get(item.productId)?.lastPrice : null;
-    return price === null || price === undefined ? null : round2(price * item.quantity);
-  };
+  const comments = useCommentCounts('SHOPPING_PRODUCT', [...new Set(rows.map((row) => row.productId))]);
+  const whom = (row: StockRow) => [...row.memberIds.map((id) => people.members.get(id) ?? ''), ...row.relationIds.map((id) => people.relations.get(id) ?? '')].filter(Boolean);
+  const value = (row: StockRow) => (row.lastPrice === null ? null : round2(row.lastPrice * row.quantity));
   return [
-    { id: 'label', required: true, label: 'Article', size: 220, locked: true, bulk: true, sortValue: (item) => item.label, text: (item) => item.label },
+    { id: 'label', required: true, label: 'Produit', size: 220, locked: true, bulk: true, sortValue: (row) => row.label, text: (row) => row.label },
     {
       id: 'location',
       label: 'Emplacement',
       size: 170,
       bulk: true,
-      sortValue: (item) => (item.locationId ? (places.get(item.locationId) ?? '') : null),
-      text: (item) => (item.locationId ? (places.get(item.locationId) ?? '') : ''),
-      filter: { kind: 'choice', value: (item) => item.locationId ?? null, options: withArchived(categoryOptions(locations ?? []), locations ?? []) },
+      sortValue: (row) => placeOf(places, row.locationId) || null,
+      text: (row) => placeOf(places, row.locationId),
+      filter: { kind: 'choice', value: (row) => row.locationId ?? null, options: withArchived(categoryOptions(locations ?? []), locations ?? []) },
       groupable: true,
     },
-    categoryColumn<StockItem>(categories),
-    quantityColumn<StockItem>({ size: 110, bulk: false, required: true }),
-    unitColumn<StockItem>(shopping?.shoppingUnits ?? [], { groupable: true }),
+    categoryColumn<StockRow>(categories),
+    quantityColumn<StockRow>({ size: 110, bulk: false, required: true }),
+    unitColumn<StockRow>(shopping?.shoppingUnits ?? [], { groupable: true }),
     {
       id: 'expiry',
       label: 'Date de péremption',
       size: 150,
       sortValue: nextExpiry,
-      text: (item) => (nextExpiry(item) ? fmt.day(nextExpiry(item)!) : ''),
+      text: (row) => (nextExpiry(row) ? fmt.day(nextExpiry(row)!) : ''),
       filter: { kind: 'date', value: nextExpiry },
       groupable: true,
     },
@@ -142,19 +162,19 @@ export function useStockItemColumns(): DataColumn<StockItem>[] {
       label: 'Lots',
       size: 170,
       hiddenByDefault: true,
-      text: (item) => item.lots.map((lot) => `${fmt.quantity({ quantity: lot.quantity })}${lot.expiresAt ? ` · ${fmt.day(lot.expiresAt)}` : ''}`).join(', '),
-      filter: { kind: 'number', value: (item) => item.lots.length },
+      text: (row) => row.lots.map((lot) => `${fmt.quantity({ quantity: lot.quantity })}${lot.expiresAt ? ` · ${fmt.day(lot.expiresAt)}` : ''}`).join(', '),
+      filter: { kind: 'number', value: (row) => row.lots.length },
     },
     {
       id: 'people',
       label: 'Bénéficiaires',
       size: 170,
       bulk: true,
-      sortValue: (item) => whom(item).join(', ') || null,
-      text: (item) => whom(item).join(', '),
+      sortValue: (row) => whom(row).join(', ') || null,
+      text: (row) => whom(row).join(', '),
       filter: {
         kind: 'choices',
-        value: (item) => rowPeopleKeys(item),
+        value: (row) => rowPeopleKeys(row),
         options: withArchived(
           people.options.flatMap((group) => group.items),
           people.archived,
@@ -162,18 +182,9 @@ export function useStockItemColumns(): DataColumn<StockItem>[] {
       },
       groupable: true,
     },
-    booleanColumn<StockItem>({ id: 'perishable', label: 'Périssable', size: 110, bulk: true, hiddenByDefault: true, groupable: true, states: PERISHABLE_STATES, value: (item) => item.perishable }),
-    consumableColumn<StockItem>({ bulk: false, hiddenByDefault: true }),
-    {
-      id: 'product',
-      label: 'Produit',
-      size: 160,
-      hiddenByDefault: true,
-      sortValue: (item) => (item.productId ? (products.get(item.productId)?.label ?? '') : null),
-      text: (item) => (item.productId ? (products.get(item.productId)?.label ?? '') : ''),
-      filter: { kind: 'boolean', value: (item) => Boolean(item.productId) },
-      groupable: true,
-    },
+    booleanColumn<StockRow>({ id: 'perishable', label: 'Périssable', size: 110, bulk: true, hiddenByDefault: true, groupable: true, states: PERISHABLE_STATES, value: (row) => row.perishable }),
+    consumableColumn<StockRow>({ bulk: false, hiddenByDefault: true }),
+    booleanColumn<StockRow>({ id: 'missing', label: 'Manque', size: 90, hiddenByDefault: true, groupable: true, states: MISSING_STATES, groupLabels: { yes: 'Manquants', no: 'Pourvus' }, value: (row) => row.missing }),
     {
       id: 'value',
       label: 'Valeur',
@@ -182,24 +193,24 @@ export function useStockItemColumns(): DataColumn<StockItem>[] {
       hiddenByDefault: true,
       sortValue: value,
       formatTotal: fmt.money,
-      text: (item) => (value(item) === null ? '' : fmt.money(value(item)!)),
+      text: (row) => (value(row) === null ? '' : fmt.money(value(row)!)),
       filter: { kind: 'number', value },
     },
-    noteColumn<StockItem>({ hiddenByDefault: true }),
+    noteColumn<StockRow>({ hiddenByDefault: true }),
     {
       id: 'updatedAt',
       required: true,
       label: 'Modifié le',
       size: 130,
       hiddenByDefault: true,
-      sortValue: (item) => item.updatedAt,
-      text: (item) => fmt.day(item.updatedAt),
-      filter: { kind: 'date', value: (item) => parisDay(item.updatedAt) },
+      sortValue: (row) => row.updatedAt,
+      text: (row) => fmt.day(row.updatedAt),
+      filter: { kind: 'date', value: (row) => parisDay(row.updatedAt) },
     },
-    commentColumn<StockItem>(
+    commentColumn<StockRow>(
       comments,
-      (item) => item.id,
-      (item) => item.note,
+      (row) => row.productId,
+      (row) => row.note,
     ),
   ];
 }
@@ -254,24 +265,24 @@ export function useCountColumns(): DataColumn<StockCount>[] {
 
 /**
  * Columns of an inventory being made: in its form (the counts typed), and in the settings (none).
- * @param {ReadonlyMap<string, number>} counts Quantity counted of each item.
- * @returns {DataColumn<StockItem>[]} Columns.
+ * @param {ReadonlyMap<string, number>} counts Quantity counted of each line (a product at a place).
+ * @returns {DataColumn<StockRow>[]} Columns.
  */
-export function useCountFormColumns(counts: ReadonlyMap<string, number>): DataColumn<StockItem>[] {
+export function useCountFormColumns(counts: ReadonlyMap<string, number>): DataColumn<StockRow>[] {
   const { data: locations } = useStockLocations();
   const places = categoryPaths(locations ?? []);
   return [
-    { id: 'label', required: true, label: 'Article', size: 220, locked: true, sortValue: (item) => item.label, text: (item) => item.label },
-    { id: 'location', label: 'Emplacement', size: 170, sortValue: (item) => places.get(item.locationId ?? '') ?? null, text: (item) => places.get(item.locationId ?? '') ?? '', groupable: true },
-    { id: 'expected', required: true, label: 'Attendu', size: 100, numeric: true, sortValue: (item) => item.quantity, text: (item) => fmt.quantity(item) },
+    { id: 'label', required: true, label: 'Produit', size: 220, locked: true, sortValue: (row) => row.label, text: (row) => row.label },
+    { id: 'location', label: 'Emplacement', size: 170, sortValue: (row) => placeOf(places, row.locationId) || null, text: (row) => placeOf(places, row.locationId), groupable: true },
+    { id: 'expected', required: true, label: 'Attendu', size: 100, numeric: true, sortValue: (row) => row.quantity, text: (row) => fmt.quantity(row) },
     {
       id: 'counted',
       label: 'Compté',
       size: 130,
       numeric: true,
       locked: true,
-      sortValue: (item) => counts.get(item.id) ?? null,
-      text: (item) => fmt.quantity({ quantity: counts.get(item.id) }),
+      sortValue: (row) => counts.get(row.id) ?? null,
+      text: (row) => fmt.quantity({ quantity: counts.get(row.id) }),
     },
   ];
 }

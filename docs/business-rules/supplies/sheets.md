@@ -96,7 +96,7 @@ Source : `addSheetToShoppingList`, `removeSheetFromShoppingList`, `fitForShoppin
 Source : `useSheet` dans `apps/api/src/services/shopping/stock.ts`.
 
 - Fiche non archivée, multiplicateur valide.
-- Pour chaque élément consommable, de produit, avec quantité : quantité × multiplicateur retirée du stock de ce produit (articles non archivés), les articles dont les lots périment le plus tôt d'abord ; mouvement de type `CONSUMPTION` lié à la fiche.
+- Pour chaque élément consommable, de produit, avec quantité : quantité × multiplicateur retirée du stock de ce produit (tous ses emplacements, rien d'un produit archivé), les lots qui périment le plus tôt d'abord ; mouvement de type `CONSUMPTION` lié à la fiche.
 - Renvoie `taken` (éléments dont quelque chose a été retiré) et `short` (libellés en manque : ce qu'il y avait a été pris).
 
 Voir [Règles du stock](stock.md).

@@ -5,7 +5,7 @@ import { updateMailAccount } from '../src/services/mail/accounts';
 import { updateSearch } from '../src/services/mail/searches';
 import { updateChecklistItem, updateSheet, updateSheetItem } from '../src/services/shopping/sheets';
 import { updateItem, updateList, updateProduct } from '../src/services/shopping/shopping';
-import { setProductStock, updateDelivery, updateStockItem } from '../src/services/shopping/stock';
+import { relocateStock, setProductStock, updateDelivery } from '../src/services/shopping/stock';
 import { updateRingSettings } from '../src/services/tasks/alarm-rings';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -37,7 +37,6 @@ const BOUGHT = {
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
   shoppingProduct: { ...BOUGHT, id: 'product', renewal: 'REGULAR', missing: true, stockThreshold: null, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null },
-  stockItem: { id: 'stock', productId: 'product', label: 'Lait', categoryId: 'category', unitId: 'litre', locationId: 'fridge', note: null, perishable: true, archivedAt: null, members: [{ id: 'ann' }], relations: [] },
   sheetItem: {
     id: 'sheet-item',
     sheetId: 'sheet',
@@ -282,21 +281,20 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['startFieldId']);
   });
 
-  it('a stock item label: its reference, category, place, unit and people not checked again, the label only written', async () => {
-    const { queries, written } = await saveOf('stockItem', () => updateStockItem('stock', { label: 'Lait entier' }));
-    expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|stockLocation|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
-    expect(written).toEqual(['label']);
-  });
-
-  it('a stock item place: checked, written alone; its beneficiaries: its people only', async () => {
-    const { queries, written } = await saveOf('stockItem', () => updateStockItem('stock', { locationId: 'cellar' }));
+  it('the stock of a product moved to another place: the place checked, its lots there only moved, the product left as it is', async () => {
+    counter.reset();
+    await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => relocateStock({ productId: 'product', fromLocationId: 'fridge', toLocationId: 'cellar' }));
+    const queries = counter.queries.map((query) => `${query.model}.${query.operation}`);
     expect(queries).toContain('stockLocation.findUnique');
-    expect(written).toEqual(['locationId']);
-    expect((await saveOf('stockItem', () => updateStockItem('stock', { memberIds: [] }))).written.sort()).toEqual(['members', 'relations']);
+    expect(queries.filter((query) => query.startsWith('shoppingProduct.update'))).toEqual([]);
+    const move = counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'updateMany');
+    expect(move?.args).toEqual({ where: { productId: 'product', locationId: 'fridge' }, data: { locationId: 'cellar' } });
   });
 
-  it('a stock item label emptied: refused as the whole item', async () => {
-    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateStockItem('stock', { label: '' }))).rejects.toThrow();
+  it('a product followed in stock: « Manque » never written by hand (its stock tells it)', async () => {
+    await saveOf('shoppingProduct', () => updateProduct('product', { missing: true }));
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data.missing).toBe(false);
   });
 
   it('a stock setting of a reference: that setting only; not followed any more, no longer added by itself', async () => {
@@ -305,6 +303,12 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(untracked.written.sort()).toEqual(['autoStock', 'stockTracked']);
     const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
     expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: false, autoStock: false });
+  });
+
+  it('a product followed in stock from now on: no longer marked missing by hand', async () => {
+    await saveOf('shoppingProduct', () => setProductStock('product', { stockTracked: true }));
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: true, autoStock: true, missing: false });
   });
 
   it('a sheet item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {

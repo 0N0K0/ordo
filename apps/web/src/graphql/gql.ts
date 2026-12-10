@@ -382,7 +382,7 @@ type Documents = {
     "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": typeof types.UpdateChecklistItemDocument,
     "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": typeof types.SetChecklistItemsCheckedDocument,
     "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": typeof types.DeleteChecklistItemDocument,
-    "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n  }\n": typeof types.ShoppingProductFieldsFragmentDoc,
+    "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n": typeof types.ShoppingProductFieldsFragmentDoc,
     "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    sheetSources {\n      sheetId\n      label\n      quantity\n    }\n    position\n    memberIds\n    relationIds\n  }\n": typeof types.ShoppingItemFieldsFragmentDoc,
     "\n  fragment ShoppingDeliveryFields on ShoppingDelivery {\n    id\n    label\n    trackingUrl\n    pickup\n    windowFrom\n    windowTo\n    address\n    lat\n    lon\n    receivedAt\n    position\n  }\n": typeof types.ShoppingDeliveryFieldsFragmentDoc,
     "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": typeof types.ShoppingDataDocument,
@@ -401,7 +401,7 @@ type Documents = {
     "\n  mutation CreateShoppingStore($input: LabelColorInput!) {\n    createShoppingStore(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateShoppingStoreDocument,
     "\n  mutation UpdateShoppingStore($id: ID!, $input: LabelColorPatch!) {\n    updateShoppingStore(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateShoppingStoreDocument,
     "\n  mutation DeleteShoppingStore($id: ID!) {\n    deleteShoppingStore(id: $id)\n  }\n": typeof types.DeleteShoppingStoreDocument,
-    "\n  mutation CreateShoppingProduct($input: ShoppingProductInput!) {\n    createShoppingProduct(input: $input)\n  }\n": typeof types.CreateShoppingProductDocument,
+    "\n  mutation CreateShoppingProduct($input: ShoppingProductInput!, $stock: ProductStockPatch) {\n    createShoppingProduct(input: $input, stock: $stock)\n  }\n": typeof types.CreateShoppingProductDocument,
     "\n  mutation UpdateShoppingProduct($id: ID!, $input: ShoppingProductPatch!) {\n    updateShoppingProduct(id: $id, input: $input) {\n      ...ShoppingProductFields\n    }\n  }\n": typeof types.UpdateShoppingProductDocument,
     "\n  mutation SetShoppingProductsMissing($ids: [ID!]!, $missing: Boolean!) {\n    setShoppingProductsMissing(ids: $ids, missing: $missing)\n  }\n": typeof types.SetShoppingProductsMissingDocument,
     "\n  mutation DeleteShoppingProduct($id: ID!) {\n    deleteShoppingProduct(id: $id)\n  }\n": typeof types.DeleteShoppingProductDocument,
@@ -420,17 +420,17 @@ type Documents = {
     "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      id\n      count\n    }\n  }\n": typeof types.ShoppingUnitUsageDocument,
     "\n  query ShoppingCategoryUsage {\n    shoppingCategoryUsage {\n      id\n      count\n    }\n  }\n": typeof types.ShoppingCategoryUsageDocument,
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": typeof types.StockLocationsDocument,
-    "\n  query StockItems {\n    stockItems {\n      id\n      archived\n      productId\n      label\n      categoryId\n      unitId\n      unit\n      locationId\n      note\n      perishable\n      position\n      createdAt\n      updatedAt\n      quantity\n      consumable\n      memberIds\n      relationIds\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": typeof types.StockItemsDocument,
-    "\n  query StockMovements($itemId: ID) {\n    stockMovements(itemId: $itemId) {\n      id\n      itemId\n      itemLabel\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": typeof types.StockMovementsDocument,
+    "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": typeof types.StockLinesDocument,
+    "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": typeof types.StockMovementsDocument,
     "\n  query StockCounts {\n    stockCounts {\n      id\n      date\n      locationId\n      note\n      lines\n    }\n  }\n": typeof types.StockCountsDocument,
-    "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n    }\n  }\n": typeof types.ProductStockDocument,
+    "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n": typeof types.ProductStockDocument,
     "\n  mutation CreateStockLocation($input: StockLocationInput!) {\n    createStockLocation(input: $input)\n  }\n": typeof types.CreateStockLocationDocument,
     "\n  mutation UpdateStockLocation($id: ID!, $input: TreeItemPatch!) {\n    updateStockLocation(id: $id, input: $input)\n  }\n": typeof types.UpdateStockLocationDocument,
     "\n  mutation MoveStockLocation($id: ID!, $parentId: ID, $index: Int) {\n    moveStockLocation(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveStockLocationDocument,
     "\n  mutation DeleteStockLocation($id: ID!) {\n    deleteStockLocation(id: $id)\n  }\n": typeof types.DeleteStockLocationDocument,
-    "\n  mutation CreateStockItem($input: StockItemInput!) {\n    createStockItem(input: $input)\n  }\n": typeof types.CreateStockItemDocument,
-    "\n  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {\n    updateStockItem(id: $id, input: $input)\n  }\n": typeof types.UpdateStockItemDocument,
-    "\n  mutation DeleteStockItem($id: ID!) {\n    deleteStockItem(id: $id)\n  }\n": typeof types.DeleteStockItemDocument,
+    "\n  mutation AddToStock($input: StockAddInput!) {\n    addToStock(input: $input)\n  }\n": typeof types.AddToStockDocument,
+    "\n  mutation RelocateStock($productId: ID!, $fromLocationId: ID, $toLocationId: ID) {\n    relocateStock(productId: $productId, fromLocationId: $fromLocationId, toLocationId: $toLocationId)\n  }\n": typeof types.RelocateStockDocument,
+    "\n  mutation DeleteStockLine($productId: ID!, $locationId: ID) {\n    deleteStockLine(productId: $productId, locationId: $locationId)\n  }\n": typeof types.DeleteStockLineDocument,
     "\n  mutation MoveStock($input: StockMoveInput!) {\n    moveStock(input: $input)\n  }\n": typeof types.MoveStockDocument,
     "\n  mutation SetStockLotExpiry($id: ID!, $expiresAt: Date) {\n    setStockLotExpiry(id: $id, expiresAt: $expiresAt)\n  }\n": typeof types.SetStockLotExpiryDocument,
     "\n  mutation RecordStockCount($input: StockCountInput!) {\n    recordStockCount(input: $input)\n  }\n": typeof types.RecordStockCountDocument,
@@ -925,7 +925,7 @@ const documents: Documents = {
     "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": types.UpdateChecklistItemDocument,
     "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": types.SetChecklistItemsCheckedDocument,
     "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": types.DeleteChecklistItemDocument,
-    "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n  }\n": types.ShoppingProductFieldsFragmentDoc,
+    "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n": types.ShoppingProductFieldsFragmentDoc,
     "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    sheetSources {\n      sheetId\n      label\n      quantity\n    }\n    position\n    memberIds\n    relationIds\n  }\n": types.ShoppingItemFieldsFragmentDoc,
     "\n  fragment ShoppingDeliveryFields on ShoppingDelivery {\n    id\n    label\n    trackingUrl\n    pickup\n    windowFrom\n    windowTo\n    address\n    lat\n    lon\n    receivedAt\n    position\n  }\n": types.ShoppingDeliveryFieldsFragmentDoc,
     "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": types.ShoppingDataDocument,
@@ -944,7 +944,7 @@ const documents: Documents = {
     "\n  mutation CreateShoppingStore($input: LabelColorInput!) {\n    createShoppingStore(input: $input) {\n      id\n    }\n  }\n": types.CreateShoppingStoreDocument,
     "\n  mutation UpdateShoppingStore($id: ID!, $input: LabelColorPatch!) {\n    updateShoppingStore(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateShoppingStoreDocument,
     "\n  mutation DeleteShoppingStore($id: ID!) {\n    deleteShoppingStore(id: $id)\n  }\n": types.DeleteShoppingStoreDocument,
-    "\n  mutation CreateShoppingProduct($input: ShoppingProductInput!) {\n    createShoppingProduct(input: $input)\n  }\n": types.CreateShoppingProductDocument,
+    "\n  mutation CreateShoppingProduct($input: ShoppingProductInput!, $stock: ProductStockPatch) {\n    createShoppingProduct(input: $input, stock: $stock)\n  }\n": types.CreateShoppingProductDocument,
     "\n  mutation UpdateShoppingProduct($id: ID!, $input: ShoppingProductPatch!) {\n    updateShoppingProduct(id: $id, input: $input) {\n      ...ShoppingProductFields\n    }\n  }\n": types.UpdateShoppingProductDocument,
     "\n  mutation SetShoppingProductsMissing($ids: [ID!]!, $missing: Boolean!) {\n    setShoppingProductsMissing(ids: $ids, missing: $missing)\n  }\n": types.SetShoppingProductsMissingDocument,
     "\n  mutation DeleteShoppingProduct($id: ID!) {\n    deleteShoppingProduct(id: $id)\n  }\n": types.DeleteShoppingProductDocument,
@@ -963,17 +963,17 @@ const documents: Documents = {
     "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      id\n      count\n    }\n  }\n": types.ShoppingUnitUsageDocument,
     "\n  query ShoppingCategoryUsage {\n    shoppingCategoryUsage {\n      id\n      count\n    }\n  }\n": types.ShoppingCategoryUsageDocument,
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": types.StockLocationsDocument,
-    "\n  query StockItems {\n    stockItems {\n      id\n      archived\n      productId\n      label\n      categoryId\n      unitId\n      unit\n      locationId\n      note\n      perishable\n      position\n      createdAt\n      updatedAt\n      quantity\n      consumable\n      memberIds\n      relationIds\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": types.StockItemsDocument,
-    "\n  query StockMovements($itemId: ID) {\n    stockMovements(itemId: $itemId) {\n      id\n      itemId\n      itemLabel\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": types.StockMovementsDocument,
+    "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": types.StockLinesDocument,
+    "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": types.StockMovementsDocument,
     "\n  query StockCounts {\n    stockCounts {\n      id\n      date\n      locationId\n      note\n      lines\n    }\n  }\n": types.StockCountsDocument,
-    "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n    }\n  }\n": types.ProductStockDocument,
+    "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n": types.ProductStockDocument,
     "\n  mutation CreateStockLocation($input: StockLocationInput!) {\n    createStockLocation(input: $input)\n  }\n": types.CreateStockLocationDocument,
     "\n  mutation UpdateStockLocation($id: ID!, $input: TreeItemPatch!) {\n    updateStockLocation(id: $id, input: $input)\n  }\n": types.UpdateStockLocationDocument,
     "\n  mutation MoveStockLocation($id: ID!, $parentId: ID, $index: Int) {\n    moveStockLocation(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveStockLocationDocument,
     "\n  mutation DeleteStockLocation($id: ID!) {\n    deleteStockLocation(id: $id)\n  }\n": types.DeleteStockLocationDocument,
-    "\n  mutation CreateStockItem($input: StockItemInput!) {\n    createStockItem(input: $input)\n  }\n": types.CreateStockItemDocument,
-    "\n  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {\n    updateStockItem(id: $id, input: $input)\n  }\n": types.UpdateStockItemDocument,
-    "\n  mutation DeleteStockItem($id: ID!) {\n    deleteStockItem(id: $id)\n  }\n": types.DeleteStockItemDocument,
+    "\n  mutation AddToStock($input: StockAddInput!) {\n    addToStock(input: $input)\n  }\n": types.AddToStockDocument,
+    "\n  mutation RelocateStock($productId: ID!, $fromLocationId: ID, $toLocationId: ID) {\n    relocateStock(productId: $productId, fromLocationId: $fromLocationId, toLocationId: $toLocationId)\n  }\n": types.RelocateStockDocument,
+    "\n  mutation DeleteStockLine($productId: ID!, $locationId: ID) {\n    deleteStockLine(productId: $productId, locationId: $locationId)\n  }\n": types.DeleteStockLineDocument,
     "\n  mutation MoveStock($input: StockMoveInput!) {\n    moveStock(input: $input)\n  }\n": types.MoveStockDocument,
     "\n  mutation SetStockLotExpiry($id: ID!, $expiresAt: Date) {\n    setStockLotExpiry(id: $id, expiresAt: $expiresAt)\n  }\n": types.SetStockLotExpiryDocument,
     "\n  mutation RecordStockCount($input: StockCountInput!) {\n    recordStockCount(input: $input)\n  }\n": types.RecordStockCountDocument,
@@ -2572,7 +2572,7 @@ export function graphql(source: "\n  mutation DeleteChecklistItem($id: ID!) {\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n  }\n"): typeof import('./graphql').ShoppingProductFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n"): typeof import('./graphql').ShoppingProductFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2648,7 +2648,7 @@ export function graphql(source: "\n  mutation DeleteShoppingStore($id: ID!) {\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateShoppingProduct($input: ShoppingProductInput!) {\n    createShoppingProduct(input: $input)\n  }\n"): typeof import('./graphql').CreateShoppingProductDocument;
+export function graphql(source: "\n  mutation CreateShoppingProduct($input: ShoppingProductInput!, $stock: ProductStockPatch) {\n    createShoppingProduct(input: $input, stock: $stock)\n  }\n"): typeof import('./graphql').CreateShoppingProductDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2724,11 +2724,11 @@ export function graphql(source: "\n  query StockLocations {\n    stockLocations 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query StockItems {\n    stockItems {\n      id\n      archived\n      productId\n      label\n      categoryId\n      unitId\n      unit\n      locationId\n      note\n      perishable\n      position\n      createdAt\n      updatedAt\n      quantity\n      consumable\n      memberIds\n      relationIds\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n"): typeof import('./graphql').StockItemsDocument;
+export function graphql(source: "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n"): typeof import('./graphql').StockLinesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query StockMovements($itemId: ID) {\n    stockMovements(itemId: $itemId) {\n      id\n      itemId\n      itemLabel\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n"): typeof import('./graphql').StockMovementsDocument;
+export function graphql(source: "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n"): typeof import('./graphql').StockMovementsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2736,7 +2736,7 @@ export function graphql(source: "\n  query StockCounts {\n    stockCounts {\n   
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n    }\n  }\n"): typeof import('./graphql').ProductStockDocument;
+export function graphql(source: "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n"): typeof import('./graphql').ProductStockDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2756,15 +2756,15 @@ export function graphql(source: "\n  mutation DeleteStockLocation($id: ID!) {\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateStockItem($input: StockItemInput!) {\n    createStockItem(input: $input)\n  }\n"): typeof import('./graphql').CreateStockItemDocument;
+export function graphql(source: "\n  mutation AddToStock($input: StockAddInput!) {\n    addToStock(input: $input)\n  }\n"): typeof import('./graphql').AddToStockDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {\n    updateStockItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateStockItemDocument;
+export function graphql(source: "\n  mutation RelocateStock($productId: ID!, $fromLocationId: ID, $toLocationId: ID) {\n    relocateStock(productId: $productId, fromLocationId: $fromLocationId, toLocationId: $toLocationId)\n  }\n"): typeof import('./graphql').RelocateStockDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation DeleteStockItem($id: ID!) {\n    deleteStockItem(id: $id)\n  }\n"): typeof import('./graphql').DeleteStockItemDocument;
+export function graphql(source: "\n  mutation DeleteStockLine($productId: ID!, $locationId: ID) {\n    deleteStockLine(productId: $productId, locationId: $locationId)\n  }\n"): typeof import('./graphql').DeleteStockLineDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

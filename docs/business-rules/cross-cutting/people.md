@@ -69,7 +69,7 @@ Règle unique pour les assignés des tâches, des routines et des évènements :
 
 ## Bénéficiaires
 
-« Bénéficiaires » : pour qui est une tâche, un évènement, une routine, un produit, un élément de liste d’achats, un élément de fiche ou un article du stock.
+« Bénéficiaires » : pour qui est une tâche, un évènement, une routine, un produit, un élément de liste d’achats ou un élément de fiche (le stock : ceux de son produit).
 
 - N'importe quel contributeur et n'importe quelle relation, quel que soit le projet (`assertBeneficiaries`).
 - Ils doivent exister (« Bénéficiaire introuvable. », sous le champ) ; un bénéficiaire archivé n'est pas nouvellement choisi, sauf pour les tâches et les achats / fiches / stock qui acceptent les archivés (`keep: 'all'`).

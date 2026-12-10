@@ -8,10 +8,10 @@ import { addFiles, addLink, createFolder } from '../../src/services/library/libr
 import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
 import { addItem, attachListEntry, createCategory as createShoppingCategory, createList, createProduct, setItemPurchased, setListClosed, shoppingStorages, shoppingStores } from '../../src/services/shopping/shopping';
 import { addSheetItem, addSheetProducts, checklist, createSheet, setChecklistItemsChecked, setSheetLinks, sheetCategories } from '../../src/services/shopping/sheets';
-import { createLocation, createStockItem, moveStock, recordCount, setProductStock, useSheet } from '../../src/services/shopping/stock';
+import { addToStock, createLocation, moveStock, recordCount, setProductStock, useSheet } from '../../src/services/shopping/stock';
 import { createView } from '../../src/services/tasks/task-views';
 import { setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
-import { calendarCategory, chart, EMPTY_ARTICLE, unitIdOf, withUnitId } from './factories';
+import { calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
 import { emptyRefs, idOf, loadTreasury, loadTreasurySettings, loadWorkspace, settleWorkspace, type Refs } from './load-workspace';
 import { pdfFile } from './mail';
 import { parisAt, weekDay, type DemoPerso } from './scenario';
@@ -157,7 +157,6 @@ async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string
     (await createLocation({ label: 'Réfrigérateur', color: '#15aabf', parentId: kitchen })).id,
     (await createLocation({ label: 'Congélateur', color: '#4c6ef5', parentId: kitchen })).id,
   ];
-  const stock = new Map<string, string>();
   const stocked: [label: string, place: string, quantity: number, expiresAt: string | null][] = [
     ['Pâtes', cupboard, 2, null],
     ['Farine', cupboard, 1, null],
@@ -169,14 +168,21 @@ async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string
   ];
   await datedAt(parisAt(w(-3, 6), 11), async () => {
     for (const [label, locationId, quantity, expiresAt] of stocked) {
-      const { id, categoryId, unitId } = idOf(products, label, 'produit');
+      const { id } = idOf(products, label, 'produit');
       await setProductStock(id, { stockTracked: true, consumable: true, autoStock: false, stockLocationId: locationId });
-      const item = await createStockItem({ productId: id, label, categoryId, unitId, locationId, note: null, perishable: expiresAt !== null, memberIds: [], relationIds: [], quantity, expiresAt });
-      stock.set(label, item.id);
+      await addToStock({ productId: id, locationId, quantity, expiresAt });
     }
-    // Kept without a reference: never on the shopping lists.
-    await createStockItem({ productId: null, label: 'Riz', categoryId: null, unitId: await unitIdOf('kg'), locationId: cupboard, note: null, perishable: false, memberIds: [], relationIds: [], quantity: 2, expiresAt: null });
-    await createStockItem({ productId: null, label: 'Petits pois', categoryId: null, unitId: await unitIdOf('sachets'), locationId: freezer, note: null, perishable: true, memberIds: [], relationIds: [], quantity: 2, expiresAt: addDays(today, 120) });
+    // Occasional: never on the lists of the missing products.
+    for (const [label, unit, locationId, quantity, expiresAt] of [
+      ['Riz', 'kg', cupboard, 2, null],
+      ['Petits pois', 'sachets', freezer, 2, addDays(today, 120)],
+    ] as const) {
+      const product = await createProduct(
+        await withUnitId({ ...EMPTY_ARTICLE, label, categoryId: null, storeId: null, unit, perishable: expiresAt !== null, renewal: 'OCCASIONAL' as const, missing: false }),
+        { stockTracked: true, stockLocationId: locationId },
+      );
+      await addToStock({ productId: product.id, locationId, quantity, expiresAt });
+    }
   });
   // The cupboard counted: a packet of pasta and half the flour gone without being noted.
   await datedAt(parisAt(w(-1, 1), 20), () =>
@@ -184,20 +190,20 @@ async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string
       locationId: cupboard,
       note: 'Inventaire du placard.',
       lines: [
-        { itemId: idOf(stock, 'Pâtes', 'article'), counted: 1 },
-        { itemId: idOf(stock, 'Farine', 'article'), counted: 0.5 },
-        { itemId: idOf(stock, 'Sucre', 'article'), counted: 1 },
-        { itemId: idOf(stock, 'Céréales', 'article'), counted: 1 },
+        { productId: idOf(products, 'Pâtes', 'produit').id, locationId: cupboard, counted: 1 },
+        { productId: idOf(products, 'Farine', 'produit').id, locationId: cupboard, counted: 0.5 },
+        { productId: idOf(products, 'Sucre', 'produit').id, locationId: cupboard, counted: 1 },
+        { productId: idOf(products, 'Céréales', 'produit').id, locationId: cupboard, counted: 1 },
       ],
     }),
   );
   // Last Saturday's groceries: the milk and the pasta put away.
   await datedAt(parisAt(w(-1, 6), 12), async () => {
-    for (const [label, quantity, expiresAt] of [
-      ['Lait', 6, addDays(today, 40)],
-      ['Pâtes', 3, null],
+    for (const [label, locationId, quantity, expiresAt] of [
+      ['Lait', fridge, 6, addDays(today, 40)],
+      ['Pâtes', cupboard, 3, null],
     ] as const) {
-      await moveStock({ itemId: idOf(stock, label, 'article'), kind: 'PURCHASE', quantity, lotId: null, expiresAt, note: 'Courses de samedi dernier.' });
+      await moveStock({ productId: idOf(products, label, 'produit').id, locationId, kind: 'PURCHASE', quantity, lotId: null, expiresAt, note: 'Courses de samedi dernier.' });
     }
   });
 

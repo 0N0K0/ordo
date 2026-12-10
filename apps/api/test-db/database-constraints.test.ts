@@ -103,13 +103,13 @@ describe('cible et origine', () => {
 
   it('refuses a stock movement of two origins, keeps one of each origin and one made by hand', async () => {
     await inWorkspace(async () => {
-      const item = await prisma.stockItem.create({ data: { label: 'Riz' } });
+      const item = await prisma.shoppingProduct.create({ data: { label: 'Riz' } });
       const sheet = await prisma.sheet.create({ data: { label: 'Crêpes' } });
       const count = await prisma.stockCount.create({ data: {} });
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'COUNT', quantity: 1, sheetId: sheet.id, countId: count.id } })).rejects.toThrow();
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'COUNT', quantity: 1, countId: count.id } })).resolves.toBeTruthy();
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'CONSUMPTION', quantity: -1, sheetId: sheet.id } })).resolves.toBeTruthy();
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'CORRECTION', quantity: 1 } })).resolves.toBeTruthy();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'COUNT', quantity: 1, sheetId: sheet.id, countId: count.id } })).rejects.toThrow();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'COUNT', quantity: 1, countId: count.id } })).resolves.toBeTruthy();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'CONSUMPTION', quantity: -1, sheetId: sheet.id } })).resolves.toBeTruthy();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'CORRECTION', quantity: 1 } })).resolves.toBeTruthy();
     });
   });
 });

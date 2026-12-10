@@ -401,7 +401,6 @@ enum ArchivableKind {
   SHOPPING_STORE
   SHOPPING_UNIT
   SPRINT
-  STOCK_ITEM
   STOCK_LOCATION
   TASK_AUTOMATION
   TASK_PRIORITY
@@ -1196,7 +1195,6 @@ enum CommentTarget {
   SHOPPING_ITEM
   SHOPPING_LIST
   SHOPPING_PRODUCT
-  STOCK_ITEM
   TASK
   TIME_ENTRY
   TREASURY_ENTRY
@@ -2582,6 +2580,11 @@ type Mutation {
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
+  Puts a product in the stock at a place (followed in stock from now on), with what it starts with.
+  """
+  addToStock(input: StockAddInput!): Boolean!
+
+  """
   Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.
   """
   addTreasuryMember(
@@ -2814,12 +2817,15 @@ type Mutation {
   Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added).
   """
   createShoppingList(label: String!, missing: Boolean!, sheetIds: [ID!], taskIds: [ID!]!): ID!
-  createShoppingProduct(input: ShoppingProductInput!): ID!
+
+  """
+  Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).
+  """
+  createShoppingProduct(input: ShoppingProductInput!, stock: ProductStockPatch): ID!
   createShoppingStorage(input: LabelColorInput!): ShoppingStorage!
   createShoppingStore(input: LabelColorInput!): ShoppingStore!
   createShoppingUnit(input: LabelInput!): ShoppingUnit!
   createSprint(input: SprintInput!, projectId: ID!): ID!
-  createStockItem(input: StockItemInput!): ID!
   createStockLocation(input: StockLocationInput!): ID!
   createTask(input: TaskInput!): Task!
   createTaskAutomation(input: TaskAutomationInput!): TaskAutomation!
@@ -2963,7 +2969,11 @@ type Mutation {
   """
   deleteShoppingUnit(id: ID!): Boolean!
   deleteSprint(id: ID!): Boolean!
-  deleteStockItem(id: ID!): Boolean!
+
+  """
+  Takes a product out of the stock at a place: its lots there and their history deleted (no lot left: no longer followed in stock).
+  """
+  deleteStockLine(locationId: ID, productId: ID!): Boolean!
   deleteStockLocation(id: ID!): Boolean!
   deleteTaskAutomation(id: ID!): Boolean!
   deleteTaskPriority(id: ID!): Boolean!
@@ -3157,7 +3167,7 @@ type Mutation {
   moveShoppingCategory(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Quantity in or out of an item by hand; returns the quantity moved (signed).
+  Quantity in or out of the stock of a product at a place by hand; returns the quantity moved (signed).
   """
   moveStock(input: StockMoveInput!): Float!
   moveStockLocation(id: ID!, index: Int, parentId: ID): Boolean!
@@ -3264,6 +3274,11 @@ type Mutation {
   Subscribes a device of the user to the push notifications (a device used by another user before changes hands).
   """
   registerPushSubscription(input: PushSubscriptionInput!): PushSubscription!
+
+  """
+  Moves the stock of a product from a place to another (all its lots there).
+  """
+  relocateStock(fromLocationId: ID, productId: ID!, toLocationId: ID): Boolean!
   removeAccountingAttachment(attachmentId: ID!): Boolean!
   removeGithubToken: Boolean!
 
@@ -3573,7 +3588,7 @@ type Mutation {
   setShoppingOrder(input: ShoppingOrderInput!, listId: ID!): Boolean!
 
   """
-  Marks products missing or not (missing: renewed regularly only, an occasional product refused).
+  Marks products missing or not by hand (missing: renewed regularly and not followed in stock only, the others refused).
   """
   setShoppingProductsMissing(ids: [ID!]!, missing: Boolean!): Boolean!
   setStockLotExpiry(expiresAt: Date, id: ID!): Boolean!
@@ -3947,11 +3962,6 @@ type Mutation {
   """
   updateSprint(id: ID!, input: SprintPatch!): Sprint!
 
-  """
-  Changes some fields of an item of the stock, checked as the whole item (its quantities stay as they are).
-  """
-  updateStockItem(id: ID!, input: StockItemPatch!): Boolean!
-
   """Changes some fields of a place, checked as the whole place."""
   updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
   updateTask(
@@ -4146,7 +4156,12 @@ input PlacePatch {
   parentId: ID
 }
 
+"""
+Stock of a product that has some: its quantity (its lots at every place), and whether it has a history.
+"""
 type ProductStock {
+  """Has movements of stock (lost with it)."""
+  history: Boolean!
   productId: ID!
   quantity: Float!
 }
@@ -4622,7 +4637,9 @@ type Query {
   overdueInvoices: [AccountingDocument!]!
   places: [Place!]!
 
-  """Quantities in stock of the products (for the shopping lists)."""
+  """
+  Stock of the products that have some: quantities (for the shopping lists) and history.
+  """
   productStock: [ProductStock!]!
   projectCategories: [ProjectCategory!]!
 
@@ -4740,12 +4757,16 @@ type Query {
   """Inventories, latest first."""
   stockCounts: [StockCount!]!
 
-  """Items of the stock, in their order."""
-  stockItems: [StockItem!]!
+  """
+  Lines of the stock: each product at each place it has lots at, and each product followed in stock without lots at its default place; in the order of the products.
+  """
+  stockLines: [StockLine!]!
   stockLocations: [StockLocation!]!
 
-  """Movements of the stock, latest first: all, or those of an item."""
-  stockMovements(itemId: ID): [StockMovement!]!
+  """
+  Movements of the stock, latest first: all, or those of a product (at every place).
+  """
+  stockMovements(productId: ID): [StockMovement!]!
 
   """Calendars of the other workspaces, archived ones left out."""
   subscribableCalendars: [SubscribableCalendar!]!
@@ -6386,7 +6407,7 @@ type ShoppingProduct {
   memberIds: [ID!]!
 
   """
-  Put on the next list made of the missing products (renewed regularly only).
+  Missing, put on the next list made of the missing products: renewed regularly, and marked by hand (not followed in stock) or under its threshold in stock (followed in stock, all places together); an occasional product never.
   """
   missing: Boolean!
   note: String
@@ -6412,6 +6433,7 @@ type ShoppingProduct {
   unit: String
   unitId: ID
   unitPrice: Float
+  updatedAt: DateTime!
   url: String
 }
 
@@ -6555,6 +6577,16 @@ type SprintTaskStatus {
   taskId: ID!
 }
 
+input StockAddInput {
+  """Date of its first lot (a perishable product)."""
+  expiresAt: Date
+  locationId: ID
+  productId: ID!
+
+  """Quantity it starts with."""
+  quantity: Float
+}
+
 """Inventory: the quantities counted on a day."""
 type StockCount {
   date: DateTime!
@@ -6572,75 +6604,26 @@ input StockCountInput {
 
 input StockCountLineInput {
   counted: Float!
-  itemId: ID!
+
+  """Place of its stock (none: without place)."""
+  locationId: ID
+  productId: ID!
 }
 
 """
-Item of the stock: a product of the workspace followed in stock, or an item of its own; its quantity is that of its lots.
+Stock of a product at a place (none: without place): its lots there (none: a product followed in stock, at its default place, that has none left); its quantity is that of its lots.
 """
-type StockItem {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  categoryId: ID
-
-  """Used up: that of its product (an item of its own is)."""
-  consumable: Boolean!
-  createdAt: DateTime!
+type StockLine {
+  """Its product and its place."""
   id: ID!
-  label: String!
   locationId: ID
+
+  """Its lots, those that expire first first."""
   lots: [StockLot!]!
-  memberIds: [ID!]!
-  note: String
-  perishable: Boolean!
-  position: Int!
-  productId: ID
+  productId: ID!
 
   """Quantity of its lots."""
   quantity: Float!
-  relationIds: [ID!]!
-
-  """Label of its unit (none: no unit)."""
-  unit: String
-  unitId: ID
-  updatedAt: DateTime!
-}
-
-input StockItemInput {
-  categoryId: ID
-
-  """New item: the date of its first lot."""
-  expiresAt: Date
-  label: String!
-  locationId: ID
-  memberIds: [ID!]!
-  note: String
-  perishable: Boolean!
-  productId: ID
-
-  """New item: its quantity to start with."""
-  quantity: Float
-  relationIds: [ID!]!
-
-  """Unit of its quantity (none: no unit)."""
-  unitId: ID
-}
-
-"""
-Changes of an item of the stock (omitted fields unchanged; a null product, category, unit, place or note: none).
-"""
-input StockItemPatch {
-  categoryId: ID
-  label: String
-  locationId: ID
-  memberIds: [ID!]
-  note: String
-  perishable: Boolean
-  productId: ID
-  relationIds: [ID!]
-
-  """Unit of its quantity (none: no unit)."""
-  unitId: ID
 }
 
 """Place things are kept (Frigo, Congélateur…), in a tree."""
@@ -6663,21 +6646,25 @@ input StockLocationInput {
   parentId: ID
 }
 
-"""Lot of an item of the stock: a quantity and its date."""
+"""Lot of a product in the stock, at a place: a quantity and its date."""
 type StockLot {
   createdAt: DateTime!
   expiresAt: Date
   id: ID!
-  itemId: ID!
+  locationId: ID
+  productId: ID!
   quantity: Float!
 }
 
 input StockMoveInput {
   expiresAt: Date
-  itemId: ID!
   kind: StockMovementKind!
+
+  """Place of its stock (none: without place)."""
+  locationId: ID
   lotId: ID
   note: String
+  productId: ID!
   quantity: Float!
 }
 
@@ -6686,11 +6673,14 @@ type StockMovement {
   countId: ID
   date: DateTime!
   id: ID!
-  itemId: ID!
-  itemLabel: String!
   kind: StockMovementKind!
+
+  """Place it was made at."""
+  locationId: ID
   lotId: ID
   note: String
+  productId: ID!
+  productLabel: String!
   quantity: Float!
   sheetId: ID
   shoppingListId: ID

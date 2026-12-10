@@ -56,7 +56,6 @@ const database = () =>
           shoppingProducts: [],
           shoppingItems: [{ id: 'flowers' }],
           sheetItems: [],
-          stockItems: [],
         },
         { id: 'old', name: 'Ancienne', note: null, contributorId: null, archivedAt: new Date('2026-01-01'), ...DETAILS },
       ],

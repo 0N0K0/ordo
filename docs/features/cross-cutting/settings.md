@@ -138,7 +138,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 | Section                   | Ce qu’elle gère                                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| « Catégories »            | Catégories des produits, en arborescence : elles rangent les produits (aussi dans les paramètres des fiches et de l’inventaire) ; son usage compte les produits, les éléments des listes et des fiches et les articles du stock. |
+| « Catégories »            | Catégories des produits, en arborescence : elles rangent les produits (aussi dans les paramètres des fiches et de l’inventaire) ; son usage compte les produits, les éléments des listes, des fiches et des listes à cocher. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
 | « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
@@ -150,7 +150,7 @@ Pages `/sheets` et page d’une fiche ; aussi dans les paramètres d’un projet
 
 ### Inventaire — « Paramètres de l’inventaire »
 
-Page `/stock`. Sections « Emplacements » (où sont rangés les articles, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des articles (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un article », « Mouvements », « Historique d’un article », « Comptages », « Compter ». Voir [Inventaire](../supplies/stock.md).
+Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un produit », « Mouvements », « Historique d’un produit », « Comptages », « Compter ». Voir [Inventaire](../supplies/stock.md).
 
 ### Chronos — « Paramètres des chronos »
 
@@ -181,7 +181,7 @@ Portée : « espace » = un réglage de tout l’espace, le même partout où il
 | Affichage de la vue de l’agenda (calendriers et créneaux affichés, « Aussi dans l’agenda », archivés, « Par 5 minutes », champs des encarts) | vue | Agenda |
 | Calendriers, catégories d’agenda, créneaux, types, anniversaires          | espace      | Agenda                                                                                              |
 | Paramètres de la trésorerie                                               | espace      | Trésorerie (« Équipe » / « Foyer » et « Relations » / « Proches » aussi dans la page Paramètres)    |
-| Paramètres de l’inventaire (emplacements, catégories des articles, unités) | espace     | Inventaire                                                                                          |
+| Paramètres de l’inventaire (emplacements, catégories des produits, unités) | espace     | Inventaire                                                                                          |
 | Minuteurs enregistrés                                                     | espace      | Alarmes, colonne « Minuteurs »                                                                      |
 | Jalons, sprints                                                           | projet      | Paramètres du projet, depuis son onglet « Tâches »                                                  |
 | Contributeurs, GitHub du projet, formulaire du projet                     | projet      | Paramètres du projet, depuis tous ses onglets                                                       |

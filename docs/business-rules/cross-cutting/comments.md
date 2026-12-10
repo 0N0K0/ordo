@@ -36,7 +36,6 @@ Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_targ
 | `SHOPPING_PRODUCT`  | `shoppingProductId`  | le produit                            |
 | `SHOPPING_ITEM`     | `shoppingItemId`     | la liste de l’article (`listId`)      |
 | `SHEET_ITEM`        | `sheetItemId`        | la fiche de l’élément (`sheetId`)     |
-| `STOCK_ITEM`        | `stockItemId`        | l’article                             |
 | `DOCUMENT`          | `documentId`         | le document de facturation            |
 | `IMPORTED_DOCUMENT` | `importedDocumentId` | le document importé                   |
 | `CATALOG_ITEM`      | `catalogItemId`      | l’article du catalogue                |

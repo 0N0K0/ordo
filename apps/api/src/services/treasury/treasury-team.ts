@@ -256,7 +256,7 @@ export async function relationToMember(id: string, settle: PeopleChangeSettler =
     );
     const uses = await prisma.treasuryRelation.findUniqueOrThrow({
       where: { id },
-      select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, sheetItems: one, stockItems: one },
+      select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, sheetItems: one },
     });
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId, loan: false } });
     await prisma.treasuryBudget.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId } });

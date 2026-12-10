@@ -3,9 +3,7 @@ import { STOCK_MOVEMENT_KINDS } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as stock from '../../services/shopping/stock';
 import { builder, type InputFields } from '../builder';
-import { relationIds } from '../relation-fields';
 import { fromDecimal } from '../../services/core/decimal';
-import { productIdsPatch, productInput, productInputFields } from '../product-inputs';
 import { TreeItemPatch, treeItemObject } from '../label-inputs';
 import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
@@ -15,45 +13,27 @@ const StockMovementKindEnum = builder.enumType('StockMovementKind', { values: ST
 
 treeItemObject('StockLocation', { description: 'Place things are kept (Frigo, Congélateur…), in a tree.' });
 
-builder.prismaObject('StockLot', {
-  description: 'Lot of an item of the stock: a quantity and its date.',
+const StockLotRef = builder.prismaObject('StockLot', {
+  description: 'Lot of a product in the stock, at a place: a quantity and its date.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    itemId: t.exposeID('itemId'),
+    productId: t.exposeID('productId'),
+    locationId: t.exposeID('locationId', { nullable: true }),
     quantity: t.float({ resolve: (lot) => fromDecimal(lot.quantity) }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
   }),
 });
 
-builder.prismaObject('StockItem', {
-  description: 'Item of the stock: a product of the workspace followed in stock, or an item of its own; its quantity is that of its lots.',
+/** Line of the stock: a product at a place, with its lots there. */
+const StockLineRef = builder.objectRef<stock.StockLine>('StockLine').implement({
+  description: 'Stock of a product at a place (none: without place): its lots there (none: a product followed in stock, at its default place, that has none left); its quantity is that of its lots.',
   fields: (t) => ({
-    id: t.exposeID('id'),
-    productId: t.exposeID('productId', { nullable: true }),
-    label: t.exposeString('label'),
-    categoryId: t.exposeID('categoryId', { nullable: true }),
-    unitId: t.exposeID('unitId', { nullable: true }),
-    unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
+    id: t.id({ description: 'Its product and its place.', resolve: (line) => stock.stockLineKey(line) }),
+    productId: t.exposeID('productId'),
     locationId: t.exposeID('locationId', { nullable: true }),
-    note: t.exposeString('note', { nullable: true }),
-    perishable: t.exposeBoolean('perishable'),
-    position: t.exposeInt('position'),
-    createdAt: t.expose('createdAt', { type: 'DateTime' }),
-    updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
-    lots: t.relation('lots', { query: { orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }] } }),
-    quantity: t.float({
-      description: 'Quantity of its lots.',
-      select: { lots: { select: { quantity: true } } },
-      resolve: (item) => stock.lotsQuantity(item.lots),
-    }),
-    memberIds: t.idList(relationIds('members')),
-    relationIds: t.idList(relationIds('relations')),
-    consumable: t.boolean({
-      description: 'Used up: that of its product (an item of its own is).',
-      select: { product: { select: { consumable: true } } },
-      resolve: (item) => item.product?.consumable ?? true,
-    }),
+    quantity: t.float({ description: 'Quantity of its lots.', resolve: (line) => stock.lotsQuantity(line.lots) }),
+    lots: t.field({ type: [StockLotRef], description: 'Its lots, those that expire first first.', resolve: (line) => line.lots }),
   }),
 });
 
@@ -61,8 +41,9 @@ builder.prismaObject('StockMovement', {
   description: 'Change of a quantity of the stock, signed, with where it comes from.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    itemId: t.exposeID('itemId'),
-    itemLabel: t.string({ select: { item: { select: { label: true } } }, resolve: (movement) => movement.item.label }),
+    productId: t.exposeID('productId'),
+    productLabel: t.string({ select: { product: { select: { label: true } } }, resolve: (movement) => movement.product.label }),
+    locationId: t.exposeID('locationId', { nullable: true, description: 'Place it was made at.' }),
     lotId: t.exposeID('lotId', { nullable: true }),
     kind: t.expose('kind', { type: StockMovementKindEnum }),
     quantity: t.float({ resolve: (movement) => fromDecimal(movement.quantity) }),
@@ -119,38 +100,24 @@ builder.prismaObject('ShoppingDelivery', {
 });
 
 /** Quantity in stock of a product. */
-const ProductStockRef = builder.objectRef<{ productId: string; quantity: number }>('ProductStock').implement({
-  fields: (t) => ({ productId: t.exposeID('productId'), quantity: t.exposeFloat('quantity') }),
+const ProductStockRef = builder.objectRef<{ productId: string; quantity: number; history: boolean }>('ProductStock').implement({
+  description: 'Stock of a product that has some: its quantity (its lots at every place), and whether it has a history.',
+  fields: (t) => ({ productId: t.exposeID('productId'), quantity: t.exposeFloat('quantity'), history: t.exposeBoolean('history', { description: 'Has movements of stock (lost with it).' }) }),
 });
 
 const LocationInput = builder.inputType('StockLocationInput', { fields: (t) => ({ label: t.string({ required: true }), color: t.string(), parentId: t.id() }) });
-const ItemInput = builder.inputType('StockItemInput', {
+const AddInput = builder.inputType('StockAddInput', {
   fields: (t) => ({
-    productId: t.id(),
-    label: t.string({ required: true }),
-    ...productInputFields(t, { people: true, perishable: true }),
+    productId: t.id({ required: true }),
     locationId: t.id(),
-    quantity: t.float({ description: 'New item: its quantity to start with.' }),
-    expiresAt: t.field({ type: 'Date', description: 'New item: the date of its first lot.' }),
-  }),
-});
-const ItemPatch = builder.inputType('StockItemPatch', {
-  description: 'Changes of an item of the stock (omitted fields unchanged; a null product, category, unit, place or note: none).',
-  fields: (t) => ({
-    productId: t.id(),
-    label: t.string(),
-    categoryId: t.id(),
-    unitId: t.id({ description: 'Unit of its quantity (none: no unit).' }),
-    note: t.string(),
-    memberIds: t.idList(),
-    relationIds: t.idList(),
-    perishable: t.boolean(),
-    locationId: t.id(),
+    quantity: t.float({ description: 'Quantity it starts with.' }),
+    expiresAt: t.field({ type: 'Date', description: 'Date of its first lot (a perishable product).' }),
   }),
 });
 const MoveInput = builder.inputType('StockMoveInput', {
   fields: (t) => ({
-    itemId: t.id({ required: true }),
+    productId: t.id({ required: true }),
+    locationId: t.id({ description: 'Place of its stock (none: without place).' }),
     kind: t.field({ type: StockMovementKindEnum, required: true }),
     quantity: t.float({ required: true }),
     lotId: t.id(),
@@ -158,17 +125,26 @@ const MoveInput = builder.inputType('StockMoveInput', {
     note: t.string(),
   }),
 });
-const CountLineInput = builder.inputType('StockCountLineInput', { fields: (t) => ({ itemId: t.id({ required: true }), counted: t.float({ required: true }) }) });
+const CountLineInput = builder.inputType('StockCountLineInput', {
+  fields: (t) => ({ productId: t.id({ required: true }), locationId: t.id({ description: 'Place of its stock (none: without place).' }), counted: t.float({ required: true }) }),
+});
 const CountInput = builder.inputType('StockCountInput', {
   fields: (t) => ({ locationId: t.id(), note: t.string(), lines: t.field({ type: [CountLineInput], required: true }) }),
 });
-const ProductStockPatch = builder.inputType('ProductStockPatch', {
+export const ProductStockPatch = builder.inputType('ProductStockPatch', {
   description: 'Changes of the stock settings of a product (omitted fields unchanged; a null place: none).',
   fields: (t) => ({ stockTracked: t.boolean(), consumable: t.boolean(), autoStock: t.boolean(), stockLocationId: t.id() }),
 });
 
-/** Fields of an item of the stock a null empties (the others: unchanged), in its patch. */
-const STOCK_ITEM_EMPTIED = ['productId', 'categoryId', 'unitId', 'locationId', 'note'] as const;
+/**
+ * Stock settings given by a patch as the service reads them: omitted unchanged, a null place none.
+ * @param {typeof ProductStockPatch.$inferInput} input Patch.
+ * @returns {Partial<import('@ordo/shared').ProductStockInput>} Settings given.
+ */
+export const productStockPatch = (input: typeof ProductStockPatch.$inferInput) => {
+  const changes = patchOf(input, ['stockLocationId']);
+  return { ...changes, ...(changes.stockLocationId !== undefined && { stockLocationId: changes.stockLocationId || null }) };
+};
 const PurchaseInput = builder.inputType('StockPurchaseInput', {
   fields: (t) => ({ shoppingItemId: t.id({ required: true }), quantity: t.float({ required: true }), locationId: t.id(), expiresAt: t.field({ type: 'Date' }) }),
 });
@@ -202,19 +178,6 @@ const DeliveryPatch = builder.inputType('ShoppingDeliveryPatch', {
 });
 
 /**
- * Item input as the service reads it.
- * @param {typeof ItemInput.$inferInput} input Input.
- * @returns {import('@ordo/shared').NewStockItemInput} Item.
- */
-const itemInput = (input: typeof ItemInput.$inferInput) => ({
-  productId: input.productId || null,
-  label: input.label,
-  ...productInput(input),
-  locationId: input.locationId || null,
-  expiresAt: input.expiresAt ?? null,
-});
-
-/**
  * Delivery input as the service reads it.
  * @param {typeof DeliveryInput.$inferInput} input Input.
  * @returns {import('@ordo/shared').ShoppingDeliveryInput} Delivery.
@@ -236,16 +199,16 @@ builder.queryFields((t) => ({
     type: ['StockLocation'],
     resolve: (query) => prisma.stockLocation.findMany({ ...query, orderBy: BY_POSITION }),
   }),
-  stockItems: t.prismaField({
-    type: ['StockItem'],
-    description: 'Items of the stock, in their order.',
-    resolve: (query) => prisma.stockItem.findMany({ ...query, orderBy: BY_POSITION }),
+  stockLines: t.field({
+    type: [StockLineRef],
+    description: 'Lines of the stock: each product at each place it has lots at, and each product followed in stock without lots at its default place; in the order of the products.',
+    resolve: () => stock.stockLines(),
   }),
   stockMovements: t.prismaField({
     type: ['StockMovement'],
-    description: 'Movements of the stock, latest first: all, or those of an item.',
-    args: { itemId: t.arg.id() },
-    resolve: (query, _root, { itemId }) => prisma.stockMovement.findMany({ ...query, where: itemId ? { itemId: itemId } : {}, orderBy: { date: 'desc' }, take: 2000 }),
+    description: 'Movements of the stock, latest first: all, or those of a product (at every place).',
+    args: { productId: t.arg.id() },
+    resolve: (query, _root, { productId }) => prisma.stockMovement.findMany({ ...query, where: productId ? { productId } : {}, orderBy: { date: 'desc' }, take: 2000 }),
   }),
   stockCounts: t.prismaField({
     type: ['StockCount'],
@@ -254,7 +217,7 @@ builder.queryFields((t) => ({
   }),
   productStock: t.field({
     type: [ProductStockRef],
-    description: 'Quantities in stock of the products (for the shopping lists).',
+    description: 'Stock of the products that have some: quantities (for the shopping lists) and history.',
     resolve: () => stock.stockByProduct(),
   }),
 }));
@@ -277,28 +240,29 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, parentId, index }) => done(stock.moveLocation(id, parentId || null, index)),
   }),
   deleteStockLocation: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteLocation(id)) }),
-  createStockItem: t.id({ args: { input: t.arg({ type: ItemInput, required: true }) }, resolve: async (_root, { input }) => (await stock.createStockItem(itemInput(input))).id }),
-  updateStockItem: t.boolean({
-    description: 'Changes some fields of an item of the stock, checked as the whole item (its quantities stay as they are).',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemPatch, required: true }) },
-    resolve: (_root, { id, input }) => {
-      const changes = productIdsPatch(patchOf(input, STOCK_ITEM_EMPTIED));
-      return done(
-        stock.updateStockItem(id, {
-          ...changes,
-          ...(changes.productId !== undefined && { productId: changes.productId || null }),
-          ...(changes.locationId !== undefined && { locationId: changes.locationId || null }),
-        }),
-      );
-    },
+  addToStock: t.boolean({
+    description: 'Puts a product in the stock at a place (followed in stock from now on), with what it starts with.',
+    args: { input: t.arg({ type: AddInput, required: true }) },
+    resolve: (_root, { input }) =>
+      done(stock.addToStock({ productId: input.productId, locationId: input.locationId || null, quantity: input.quantity ?? null, expiresAt: input.expiresAt ?? null })),
   }),
-  deleteStockItem: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteStockItem(id)) }),
+  relocateStock: t.boolean({
+    description: 'Moves the stock of a product from a place to another (all its lots there).',
+    args: { productId: t.arg.id({ required: true }), fromLocationId: t.arg.id(), toLocationId: t.arg.id() },
+    resolve: (_root, { productId, fromLocationId, toLocationId }) => done(stock.relocateStock({ productId, fromLocationId: fromLocationId || null, toLocationId: toLocationId || null })),
+  }),
+  deleteStockLine: t.boolean({
+    description: 'Takes a product out of the stock at a place: its lots there and their history deleted (no lot left: no longer followed in stock).',
+    args: { productId: t.arg.id({ required: true }), locationId: t.arg.id() },
+    resolve: (_root, { productId, locationId }) => done(stock.deleteStockLine(productId, locationId || null)),
+  }),
   moveStock: t.float({
-    description: 'Quantity in or out of an item by hand; returns the quantity moved (signed).',
+    description: 'Quantity in or out of the stock of a product at a place by hand; returns the quantity moved (signed).',
     args: { input: t.arg({ type: MoveInput, required: true }) },
     resolve: (_root, { input }) =>
       stock.moveStock({
-        itemId: input.itemId,
+        productId: input.productId,
+        locationId: input.locationId || null,
         kind: input.kind as 'PURCHASE' | 'CONSUMPTION' | 'LOSS' | 'CORRECTION',
         quantity: input.quantity,
         lotId: input.lotId || null,
@@ -317,17 +281,14 @@ builder.mutationFields((t) => ({
         await stock.recordCount({
           locationId: input.locationId || null,
           note: input.note ?? null,
-          lines: input.lines.map((line) => ({ itemId: line.itemId, counted: line.counted })),
+          lines: input.lines.map((line) => ({ productId: line.productId, locationId: line.locationId || null, counted: line.counted })),
         })
       ).id,
   }),
   setProductStock: t.boolean({
     description: 'Changes some stock settings of a product, checked as all of them.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductStockPatch, required: true }) },
-    resolve: (_root, { id, input }) => {
-      const changes = patchOf(input, ['stockLocationId']);
-      return done(stock.setProductStock(id, { ...changes, ...(changes.stockLocationId !== undefined && { stockLocationId: changes.stockLocationId || null }) }));
-    },
+    resolve: (_root, { id, input }) => done(stock.setProductStock(id, productStockPatch(input))),
   }),
   addStockPurchase: t.boolean({
     description: 'Adds an item bought on a shopping list to the stock.',

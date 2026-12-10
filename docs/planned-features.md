@@ -217,19 +217,15 @@ Une fenêtre de rédaction flottante propre aux mails, qui garde les brouillons 
 
 ### Ce qui existe
 
-Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel (jamais en manque de lui-même) et peut avoir un seuil de stock, enregistré ; « Manque » se coche encore à la main. La fiche (`Sheet`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble. L’article du stock (`StockItem`) est une copie du produit avec ses lots, possible sans produit. Une liste d’achats se fait des produits en manque et / ou de fiches ; elle a une « commande à distance » (un interrupteur et un lieu) et des livraisons ; une livraison réceptionnée coche achetés tous ses éléments.
+Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel (jamais en manque) et peut avoir un seuil de stock. Un produit à renouveler et suivi en stock manque quand son stock, tous emplacements confondus, passe sous son seuil (sans seuil, à 0) ; non suivi, « Manque » se coche à la main. La fiche (`Sheet`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble. Le stock est celui des produits : ses lots sont rangés par produit et par emplacement ; entrées : les achats, les réceptions et la mise en stock à la main ; sorties : les coches des listes à cocher et l’usage d’une fiche. Une liste d’achats se fait des produits en manque et / ou de fiches ; elle a une « commande à distance » (un interrupteur et un lieu) et des livraisons ; une livraison réceptionnée coche achetés tous ses éléments.
 
 ### Ce qu’il faut changer
 
-**Manque.**
-
-- Produit à renouveler, suivi en stock : en manque quand son stock passe sous son seuil (facultatif ; sans seuil, à 0).
-- Produit à renouveler, non suivi : « Manque » à la main, comme aujourd’hui.
-- Produit occasionnel : jamais en manque de lui-même, même absent du stock ; il est acheté quand une liste ajoutée à une liste d’achats en demande plus que le stock n’en a.
+**Manque.** Produit occasionnel : il est acheté quand une liste ajoutée à une liste d’achats en demande plus que le stock n’en a.
 
 **Listes** (les fiches). Une ligne est un produit avec une quantité, un texte libre (« Passeport »), ou une **autre liste** avec un multiplicateur (« Week-end ski » contient « Valise de base » × 1). Une liste imbriquée est un lien vivant : la changer change les listes qui la contiennent ; une liste d’achats ou une liste à cocher déjà faite garde sa copie. Une liste mise dans elle-même, même par un détour, est refusée. Une liste a un nombre de **portions** de base : demandée « pour 6 » quand elle est faite pour 4, elle est multipliée par 1,5. Les listes servent comme les fiches aujourd’hui : ajoutées à une liste d’achats, attachées à une tâche, une routine ou un évènement (sa liste à cocher), « utilisées » pour sortir leurs produits du stock. Elles regroupent aussi les produits (« Courses de la semaine »).
 
-**Stock.** Les lots sont rangés par produit et par emplacement, sans article : tout ce qui est en stock est un produit. Entrées : les achats et les réceptions ; sorties : les coches des listes à cocher et l’usage d’une liste. Un encart « Bientôt périmés » (économat, « Ma journée ») lit les dates des lots.
+**Stock.** Un encart « Bientôt périmés » (économat, « Ma journée ») lit les dates des lots.
 
 **Listes d’achats.** Remplies depuis les listes (multipliées, les listes imbriquées dépliées), les produits un par un, ou « les produits en manque ». Le mode collecte, les quantités additionnées par produit, le lien avec la trésorerie et les bénéficiaires restent.
 
@@ -241,6 +237,6 @@ Les produits de l’espace, rangés par l’arbre des catégories des achats : c
 - Une livraison attendue apparaît dans l’agenda et dans « Ma journée » (« Drive à retirer, 17:00 – 19:00 »).
 - **Retours** : un élément renvoyé ressort du stock et peut être lié au remboursement en trésorerie.
 
-**Données en place.** Une migration rattache chaque article du stock à son produit (en créant le produit d’un article qui n’en a pas) et fait de chaque commande à distance une commande de sa liste avec ses livraisons.
+**Données en place.** Une migration fait de chaque commande à distance une commande de sa liste avec ses livraisons.
 
 **Mots.** « Fiche » devient « Liste » ; « Liste d’achats » (partout, jamais « liste de courses ») et « Liste à cocher » restent.

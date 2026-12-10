@@ -4,7 +4,7 @@ import { treasuryKey } from '../../treasury/api';
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { patchedById } from '../../../lib/sets';
-import type { ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput, ShoppingUnitInput } from '@ordo/shared';
+import type { ProductStockInput, ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput, ShoppingUnitInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
@@ -48,6 +48,7 @@ graphql(`
     consumable
     autoStock
     stockLocationId
+    updatedAt
   }
 `);
 
@@ -253,8 +254,8 @@ const DeleteStore = graphql(`
   }
 `);
 const CreateProduct = graphql(`
-  mutation CreateShoppingProduct($input: ShoppingProductInput!) {
-    createShoppingProduct(input: $input)
+  mutation CreateShoppingProduct($input: ShoppingProductInput!, $stock: ProductStockPatch) {
+    createShoppingProduct(input: $input, stock: $stock)
   }
 `);
 const UpdateProduct = graphql(`
@@ -525,7 +526,10 @@ export function useShoppingMutations() {
     createStore: useShoppingMutation(async (input: ShoppingStoreInput) => (await execute(CreateStore, { input })).createShoppingStore),
     updateStore: useShoppingMutation(async (variables: { id: string; input: Partial<ShoppingStoreInput> }) => (await execute(UpdateStore, variables)).updateShoppingStore),
     deleteStore: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteStore, { id })).deleteShoppingStore),
-    createProduct: useShoppingMutation(async (input: ShoppingProductInput) => (await execute(CreateProduct, { input: productVariables(input) })).createShoppingProduct),
+    // A product, with its stock settings (those not given: not followed in stock, used up, not added by itself, no place).
+    createProduct: useShoppingMutation(
+      async ({ stock, ...input }: ShoppingProductInput & { stock?: Partial<ProductStockInput> }) => (await execute(CreateProduct, { input: productVariables(input), stock: stock ?? null })).createShoppingProduct,
+    ),
     // Some fields of a product, shown at once: the product written from the answer; its unit, the usage of the units
     // reloaded (the lists keep their copy).
     updateProduct: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingProductInput> }) => (await execute(UpdateProduct, variables)).updateShoppingProduct, {

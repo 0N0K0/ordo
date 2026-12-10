@@ -136,7 +136,6 @@ model Workspace {
   /// Rings and countdowns of the users opening an item of the workspace.
   alarmRings                AlarmRing[]
   countdowns                Countdown[]
-  stockItems                StockItem[]
   stockLots                 StockLot[]
   stockMovements            StockMovement[]
   stockCounts               StockCount[]
@@ -695,7 +694,6 @@ model Contributor {
   shoppingProducts      ShoppingProduct[]   @relation("ShoppingProductMembers")
   shoppingItems         ShoppingItem[]      @relation("ShoppingItemMembers")
   sheetItems            SheetItem[]         @relation("SheetItemMembers")
-  stockItems            StockItem[]         @relation("StockItemMembers")
   /// Routines it is assigned to.
   routines              Routine[]           @relation("RoutineAssignees")
   /// Tasks, routines and events it is a beneficiary of.
@@ -1011,8 +1009,6 @@ model Comment {
   shoppingItem       ShoppingItem?       @relation(fields: [shoppingItemId], references: [id], onDelete: Cascade)
   sheetItemId        String?
   sheetItem          SheetItem?          @relation(fields: [sheetItemId], references: [id], onDelete: Cascade)
-  stockItemId        String?
-  stockItem          StockItem?          @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
   documentId         String?
   document           AccountingDocument? @relation(fields: [documentId], references: [id], onDelete: Cascade)
   importedDocumentId String?
@@ -1052,7 +1048,6 @@ model Comment {
   @@index([shoppingProductId])
   @@index([shoppingItemId])
   @@index([sheetItemId])
-  @@index([stockItemId])
   @@index([documentId])
   @@index([importedDocumentId])
   @@index([catalogItemId])
@@ -2587,7 +2582,6 @@ model TreasuryRelation {
   shoppingProducts      ShoppingProduct[]   @relation("ShoppingProductRelations")
   shoppingItems         ShoppingItem[]      @relation("ShoppingItemRelations")
   sheetItems            SheetItem[]         @relation("SheetItemRelations")
-  stockItems            StockItem[]         @relation("StockItemRelations")
   /// Comments (markdown).
   comments              Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -2886,7 +2880,6 @@ model ShoppingCategory {
   items          ShoppingItem[]
   sheetItems     SheetItem[]
   checklistItems ChecklistItem[]
-  stockItems     StockItem[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId    String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -2959,7 +2952,6 @@ model ShoppingUnit {
 
   products       ShoppingProduct[]
   shoppingItems  ShoppingItem[]
-  stockItems     StockItem[]
   sheetItems     SheetItem[]
   checklistItems ChecklistItem[]
 
@@ -2998,10 +2990,11 @@ model ShoppingProduct {
   storage         ShoppingStorage?   @relation(fields: [storageId], references: [id], onDelete: SetNull)
   /// Expiry of the last purchase (the latest of its items), for information (the stock keeps the dates of its lots).
   expiresAt       DateTime?          @db.Date
-  /// Renewed regularly or occasional; an occasional product is never missing by itself (the check
-  /// "ShoppingProduct_occasional_not_missing_check" of the migrations).
+  /// Renewed regularly or occasional; an occasional product is never missing.
   renewal         ShoppingRenewal    @default(REGULAR)
-  /// Missing: put on the next list made of the missing products (a product renewed regularly only).
+  /// Marked missing by hand: a product renewed regularly and not followed in stock only (the check
+  /// "ShoppingProduct_manual_missing_check" of the migrations); one followed in stock is missing by its stock
+  /// (`productMissing` of the shared package).
   missing         Boolean            @default(false)
   /// Quantity in stock under which it is missing, all places together, in its unit (none: 0); at least 0 (the check
   /// "ShoppingProduct_stockThreshold_check" of the migrations).
@@ -3028,7 +3021,9 @@ model ShoppingProduct {
   autoStock       Boolean            @default(false)
   stockLocationId String?
   stockLocation   StockLocation?     @relation(fields: [stockLocationId], references: [id], onDelete: SetNull)
-  stockItems      StockItem[]
+  /// Its lots in the stock, at their places, and their history.
+  stockLots       StockLot[]
+  stockMovements  StockMovement[]
   /// Comments (markdown).
   comments        Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -3144,7 +3139,8 @@ model StockLocation {
   archivedAt  DateTime?
   createdAt   DateTime          @default(now())
   products    ShoppingProduct[]
-  items       StockItem[]
+  lots        StockLot[]
+  movements   StockMovement[]
   counts      StockCount[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -3154,52 +3150,15 @@ model StockLocation {
   @@index([workspaceId])
 }
 
-/// Item of the stock: a reference followed in stock, or an item of its own; its quantity is that of its lots.
-model StockItem {
-  id          String             @id @default(cuid())
-  productId   String?
-  product     ShoppingProduct?   @relation(fields: [productId], references: [id], onDelete: SetNull)
-  /// Its own label, or the name of its reference (kept when the reference is deleted).
-  label       String
-  categoryId  String?
-  category    ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
-  unitId      String?
-  unit        ShoppingUnit?      @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  locationId  String?
-  location    StockLocation?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  /// Description (markdown).
-  note        String?
-  /// Kept until a date: lots of their own dates.
-  perishable  Boolean            @default(false)
-  /// Members of the team or household and relations it is for.
-  members     Contributor[]      @relation("StockItemMembers")
-  relations   TreasuryRelation[] @relation("StockItemRelations")
-  position    Int                @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-  lots        StockLot[]
-  movements   StockMovement[]
-  /// Comments (markdown).
-  comments    Comment[]
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([productId])
-  @@index([categoryId])
-  @@index([locationId])
-  @@index([unitId])
-  @@index([workspaceId])
-}
-
-/// Lot of an item of the stock: a quantity, and its "best before" date (perishable items).
+/// Lot of a product in the stock, at a place: a quantity, and its "best before" date (a perishable product). The
+/// quantity of a product at a place is the sum of its lots there.
 model StockLot {
   id          String          @id @default(cuid())
-  itemId      String
-  item        StockItem       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  productId   String
+  product     ShoppingProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Place it is kept at (none: no place; a deleted place leaves its lots without one).
+  locationId  String?
+  location    StockLocation?  @relation(fields: [locationId], references: [id], onDelete: SetNull)
   quantity    Decimal         @db.Decimal(12, 3)
   expiresAt   DateTime?       @db.Date
   createdAt   DateTime        @default(now())
@@ -3208,7 +3167,8 @@ model StockLot {
   workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([itemId])
+  @@index([productId])
+  @@index([locationId])
   @@index([workspaceId])
 }
 
@@ -3229,11 +3189,14 @@ enum StockMovementKind {
 /// Change of a quantity of the stock, signed, with where it comes from.
 model StockMovement {
   id              String            @id @default(cuid())
-  itemId          String
-  item            StockItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  productId       String
+  product         ShoppingProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Place it was made at (that of its lot then); a deleted place leaves it without one.
+  locationId      String?
+  location        StockLocation?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
   lotId           String?
   lot             StockLot?         @relation(fields: [lotId], references: [id], onDelete: SetNull)
-  /// Date of its lot when it was made (a perishable item): what it took is given back to a lot of that date once the
+  /// Date of its lot when it was made (a perishable product): what it took is given back to a lot of that date once the
   /// lot is gone (emptied, removed).
   lotExpiresAt    DateTime?         @db.Date
   kind            StockMovementKind
@@ -3257,7 +3220,8 @@ model StockMovement {
   workspaceId     String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([itemId])
+  @@index([productId])
+  @@index([locationId])
   @@index([lotId])
   @@index([shoppingItemId])
   @@index([sheetId])

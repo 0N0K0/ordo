@@ -2,6 +2,8 @@ import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
 import { readSheetSources, SHOPPING_RENEWALS } from '@ordo/shared';
+import { isMissing, MISSING_SELECT } from '../../services/shopping/stock';
+import { ProductStockPatch, productStockPatch } from './stock';
 import { createListFrom } from '../../services/shopping/sheets';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
@@ -74,12 +76,18 @@ builder.prismaObject('ShoppingProduct', {
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true, description: 'Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.' }),
     renewal: t.field({ type: RenewalEnum, resolve: (product) => product.renewal }),
-    missing: t.exposeBoolean('missing', { description: 'Put on the next list made of the missing products (renewed regularly only).' }),
+    missing: t.boolean({
+      description:
+        'Missing, put on the next list made of the missing products: renewed regularly, and marked by hand (not followed in stock) or under its threshold in stock (followed in stock, all places together); an occasional product never.',
+      select: MISSING_SELECT,
+      resolve: (product) => isMissing(product),
+    }),
     stockThreshold: t.float({ nullable: true, description: 'Quantity in stock under which it is missing, all places together (none: 0).', resolve: (product) => fromDecimal(product.stockThreshold) }),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
     lastPrice: t.float({ nullable: true, resolve: (product) => fromDecimal(product.lastPrice) }),
     memberIds: t.idList(relationIds('members')),
     relationIds: t.idList(relationIds('relations')),
+    updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
   }),
 });
 
@@ -263,8 +271,10 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id }) => done(shopping.deleteCategory(id)),
   }),
   createShoppingProduct: t.id({
-    args: { input: t.arg({ type: ProductInput, required: true }) },
-    resolve: async (_root, { input }) => (await shopping.createProduct({ ...itemInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null })).id,
+    description: 'Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).',
+    args: { input: t.arg({ type: ProductInput, required: true }), stock: t.arg({ type: ProductStockPatch }) },
+    resolve: async (_root, { input, stock }) =>
+      (await shopping.createProduct({ ...itemInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null }, stock ? productStockPatch(stock) : {})).id,
   }),
   updateShoppingProduct: t.prismaField({
     type: 'ShoppingProduct',
@@ -273,7 +283,7 @@ builder.mutationFields((t) => ({
     resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingProduct, query, shopping.updateProduct(id, productIdsPatch(patchOf(input, [...PRODUCT_EMPTIED, 'stockThreshold'])))),
   }),
   setShoppingProductsMissing: t.boolean({
-    description: 'Marks products missing or not (missing: renewed regularly only, an occasional product refused).',
+    description: 'Marks products missing or not by hand (missing: renewed regularly and not followed in stock only, the others refused).',
     args: { ids: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }) },
     resolve: (_root, { ids, missing }) => done(shopping.setProductsMissing(ids, missing)),
   }),

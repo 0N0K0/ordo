@@ -3,6 +3,8 @@ import {
   formatOptionalDay,
   fromCents,
   canBeMissing,
+  type ProductStockInput,
+  productStockSchema,
   parseOptionalDay,
   type ShoppingCategoryInput,
   shoppingCategorySchema,
@@ -21,7 +23,8 @@ import {
 import { CATEGORY_TREE_MESSAGES, colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
-import { purchaseEffects, syncExpiry } from './stock';
+import { MANUAL_MISSING, MISSING_SELECT, isMissing, productStockColumns, purchaseEffects, syncExpiry, withoutEmptyCounts } from './stock';
+import { productOfItem } from './item-products';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
   type Prisma,
@@ -36,7 +39,7 @@ import {
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { assertActive, assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -215,28 +218,38 @@ export const shoppingStorages = createLabelService<ShoppingStorage>('shoppingSto
 // Products -------------------------------------------------------------------------------------------------------
 
 /**
- * Columns of how a product is renewed and of whether it is missing: an occasional product is never missing by itself
- * (saved not missing, whatever is sent).
+ * Columns of how a product is renewed and of whether it is marked missing by hand: an occasional product is never
+ * missing, one followed in stock is missing by its stock (both saved not marked, whatever is sent).
  * @param {{ renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null }} values Product as validated.
+ * @param {boolean} stockTracked Whether it is followed in stock.
  * @returns {{ renewal: ShoppingRenewal, missing: boolean, stockThreshold: Prisma.Decimal | null }} Columns.
  */
-const renewalColumns = (values: { renewal: ShoppingRenewal; missing: boolean; stockThreshold: number | null }) => ({
+const renewalColumns = (values: { renewal: ShoppingRenewal; missing: boolean; stockThreshold: number | null }, stockTracked: boolean) => ({
   renewal: values.renewal,
-  missing: canBeMissing(values) && values.missing,
+  missing: canBeMissing({ renewal: values.renewal, stockTracked }) && values.missing,
   stockThreshold: toDecimal(values.stockThreshold),
 });
 
-/** Columns of a product written together: how it is renewed and whether it is missing (none when occasional). */
+/** Columns of a product written together: how it is renewed and whether it is marked missing (none when occasional). */
 const RENEWAL_COLUMNS = [['renewal', 'missing']] as const;
 
+/** Stock settings of a new product given none: not followed, used up, not added by itself, no place. */
+const NO_STOCK: ProductStockInput = { stockTracked: false, consumable: true, autoStock: false, stockLocationId: null };
+
 /**
- * Adds a product to the products.
+ * Adds a product to the products, with its stock settings (those not given: not followed in stock, used up, not added
+ * by itself, no place; its place existing and not archived).
  * @param {ShoppingProductInput} input Product.
+ * @param {Partial<ProductStockInput>} [stock] Stock settings given. Optional. Default = none.
  * @returns {Promise<ShoppingProduct>} Product.
  */
-export async function createProduct(input: ShoppingProductInput): Promise<ShoppingProduct> {
+export async function createProduct(input: ShoppingProductInput, stock: Partial<ProductStockInput> = {}): Promise<ShoppingProduct> {
   const data = await parseShopping(shoppingProductSchema, input);
-  return prisma.shoppingProduct.create({ data: { ...fields(data), ...renewalColumns(data), ...peopleData(data, 'connect') } });
+  const settings = parseInput(productStockSchema, { ...NO_STOCK, ...stock });
+  await assertActive(prisma.stockLocation, settings.stockLocationId, 'Emplacement', { field: 'stockLocationId' });
+  return prisma.shoppingProduct.create({
+    data: { ...fields(data), ...renewalColumns(data, settings.stockTracked), ...productStockColumns(settings, settings), ...peopleData(data, 'connect') },
+  });
 }
 
 /**
@@ -255,16 +268,20 @@ export async function updateProduct(id: string, changes: Partial<ShoppingProduct
   await assertGivenRefs(values, changes, current);
   return prisma.shoppingProduct.update({
     where: { id },
-    data: { ...givenShoppingColumns(values, changes), ...givenColumns(renewalColumns(values), changes, RENEWAL_COLUMNS) },
+    data: { ...givenShoppingColumns(values, changes), ...givenColumns(renewalColumns(values, current.stockTracked), changes, RENEWAL_COLUMNS) },
   });
 }
 
 /** Message refusing « Manque » on an occasional product. */
 export const OCCASIONAL_MISSING_MESSAGE = 'Un produit occasionnel n’est jamais en manque : rendez-le « À renouveler régulièrement ».';
 
+/** Message refusing « Manque » by hand on a product followed in stock. */
+export const TRACKED_MISSING_MESSAGE = 'Un produit suivi en stock manque selon son stock et son seuil : « Manque » ne se coche pas à la main.';
+
 /**
- * Marks products as missing or not, in one transaction: missing, each must be renewed regularly (an occasional product
- * is never missing by itself: refused, nothing changed).
+ * Marks products as missing or not by hand, in one transaction: missing, each must be renewed regularly and not
+ * followed in stock (an occasional product is never missing, one followed in stock is missing by its stock: refused,
+ * nothing changed).
  * @param {string[]} ids Product ids.
  * @param {boolean} missing Missing.
  * @returns {Promise<void>}
@@ -272,19 +289,35 @@ export const OCCASIONAL_MISSING_MESSAGE = 'Un produit occasionnel n’est jamais
 export async function setProductsMissing(ids: string[], missing: boolean): Promise<void> {
   const unique = await activeProducts(ids);
   await inTransaction(async () => {
-    // Missing: those renewed regularly only, in the same write; one left out (occasional) refuses the whole change.
-    const { count } = await prisma.shoppingProduct.updateMany({ where: { id: { in: unique }, ...(missing && { renewal: 'REGULAR' as const }) }, data: { missing } });
-    if (count < unique.length) throw clientError('BAD_USER_INPUT', OCCASIONAL_MISSING_MESSAGE);
+    // Missing: those marked by hand only, in the same write; one left out refuses the whole change.
+    const { count } = await prisma.shoppingProduct.updateMany({ where: { id: { in: unique }, ...(missing && MANUAL_MISSING) }, data: { missing } });
+    if (count === unique.length) return;
+    const occasional = await prisma.shoppingProduct.count({ where: { id: { in: unique }, renewal: 'OCCASIONAL' } });
+    throw clientError('BAD_USER_INPUT', occasional ? OCCASIONAL_MISSING_MESSAGE : TRACKED_MISSING_MESSAGE);
   });
 }
 
 /**
- * Removes a product from the products, even archived (the items of the lists made from it stay, without it).
+ * Products missing, not archived (`productMissing`: marked by hand, or by their stock), by label.
+ * @returns {Promise<(ShoppingProduct & WithPeople)[]>} Products, with their people.
+ */
+async function missingProducts(): Promise<(ShoppingProduct & WithPeople)[]> {
+  const products = await prisma.shoppingProduct.findMany({
+    where: { archivedAt: null, renewal: 'REGULAR', OR: [{ missing: true }, { stockTracked: true }] },
+    include: { ...withPeople, stockLots: MISSING_SELECT.stockLots },
+    orderBy: { label: 'asc' },
+  });
+  return products.filter(isMissing);
+}
+
+/**
+ * Removes a product from the products, even archived (the items of the lists made from it stay, without it), in one
+ * transaction: its lots and its stock history go with it, and the inventories left without any movement by it.
  * @param {string} id Product id.
  * @returns {Promise<void>}
  */
 export async function deleteProduct(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit');
+  await prisma.$transaction((tx) => withoutEmptyCounts(tx, { productId: id }, () => deleteOrNotFound(tx.shoppingProduct.deleteMany({ where: { id } }), 'Produit')));
 }
 
 // Units ----------------------------------------------------------------------------------------------------------
@@ -297,7 +330,7 @@ export const SHOPPING_UNIT_ROWS: LabelRows<ShoppingUnit> = {
 };
 
 /**
- * Units of quantity: products, items of shopping lists, of the stock, of sheets and of checklists point to them
+ * Units of quantity: products, items of shopping lists, of sheets and of checklists point to them
  * (`unitId`): renamed, they show the new label; deleted, they are left without unit (`onDelete: SetNull`).
  */
 const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', SHOPPING_UNIT_ROWS, { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' }, { schema: shoppingUnitSchema });
@@ -316,21 +349,20 @@ export interface ShoppingUsage {
 const usageOf = (rows: { id: string; _count: Record<string, number> }[]): ShoppingUsage[] => rows.map(({ id, _count }) => ({ id, count: sumOf(Object.values(_count), (count) => count) }));
 
 /**
- * Rows in each unit: products, items of shopping lists, of the stock, of sheets and of checklists (archived ones
- * included).
+ * Rows in each unit: products, items of shopping lists, of sheets and of checklists (archived ones included).
  * @returns {Promise<ShoppingUsage[]>} Count of each unit.
  */
 export async function unitUsage(): Promise<ShoppingUsage[]> {
-  return usageOf(await prisma.shoppingUnit.findMany({ select: { id: true, _count: { select: { products: true, shoppingItems: true, stockItems: true, sheetItems: true, checklistItems: true } } } }));
+  return usageOf(await prisma.shoppingUnit.findMany({ select: { id: true, _count: { select: { products: true, shoppingItems: true, sheetItems: true, checklistItems: true } } } }));
 }
 
 /**
- * Rows in each category, everywhere a category is given: products, items of shopping lists, of the stock, of sheets
- * and of checklists (archived ones included).
+ * Rows in each category, everywhere a category is given: products, items of shopping lists, of sheets and of
+ * checklists (archived ones included).
  * @returns {Promise<ShoppingUsage[]>} Count of each category.
  */
 export async function categoryUsage(): Promise<ShoppingUsage[]> {
-  return usageOf(await prisma.shoppingCategory.findMany({ select: { id: true, _count: { select: { products: true, items: true, stockItems: true, sheetItems: true, checklistItems: true } } } }));
+  return usageOf(await prisma.shoppingCategory.findMany({ select: { id: true, _count: { select: { products: true, items: true, sheetItems: true, checklistItems: true } } } }));
 }
 
 /**
@@ -463,7 +495,7 @@ export async function createList({ label, taskIds, missing }: { label: string; t
   const tasks = connectIds(await assertTasks(taskIds));
   const data = { label: parseInput(shoppingListLabelSchema, label), tasks: { connect: tasks } };
   // The archived products are not offered anymore.
-  const products = missing ? await prisma.shoppingProduct.findMany({ where: { missing: true, archivedAt: null }, include: withPeople, orderBy: { label: 'asc' } }) : [];
+  const products = missing ? await missingProducts() : [];
   return prisma.shoppingList.create({ data: { ...data, items: { create: products.map((product, position) => copyOf(product, product.id, position)) } } });
 }
 
@@ -678,29 +710,7 @@ export async function saveItemAsProduct(id: string): Promise<ShoppingProduct> {
   const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
   if (item.productId) throw clientError('BAD_USER_INPUT', 'Cet élément est déjà un produit.');
   await assertItemEditable(item);
-  return prisma.$transaction(async (tx) => {
-    const product = await tx.shoppingProduct.create({
-      data: {
-        label: item.label,
-        categoryId: item.categoryId,
-        storeId: item.storeId,
-        url: item.url,
-        note: item.note,
-        quantity: item.quantity,
-        unitId: item.unitId,
-        unitPrice: item.unitPrice,
-        perishable: item.perishable,
-        storageId: item.storageId,
-        expiresAt: item.purchasedAt ? item.expiresAt : null,
-        missing: item.purchasedAt === null,
-        ...(item.purchasedAt ? { lastPurchasedAt: item.purchasedAt, lastPrice: item.unitPrice } : {}),
-        members: { connect: item.members },
-        relations: { connect: item.relations },
-      },
-    });
-    await tx.shoppingItem.update({ where: { id }, data: { productId: product.id } });
-    return product;
-  });
+  return prisma.$transaction((tx) => productOfItem(tx, item));
 }
 
 /**
@@ -726,7 +736,6 @@ export async function ensureDefaultShoppingUnits(): Promise<void> {
 export const SHOPPING_ARCHIVE_WRITES = {
   SHOPPING_LIST: (ids, archivedAt) => prisma.shoppingList.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_PRODUCT: (ids, archivedAt) => prisma.shoppingProduct.updateMany(archivedRows(ids, archivedAt)),
-  STOCK_ITEM: (ids, archivedAt) => prisma.stockItem.updateMany(archivedRows(ids, archivedAt)),
   SHEET: (ids, archivedAt) => prisma.sheet.updateMany(archivedRows(ids, archivedAt)),
   SHEET_CATEGORY: (ids, archivedAt) => prisma.sheetCategory.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_STORE: (ids, archivedAt) => prisma.shoppingStore.updateMany(archivedRows(ids, archivedAt)),

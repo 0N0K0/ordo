@@ -85,11 +85,27 @@ export const shoppingProductSchema = z.object({
 export type ShoppingProductInput = z.input<typeof shoppingProductSchema>;
 
 /**
- * Whether a product may be marked missing by hand: renewed regularly (an occasional one is never missing by itself).
- * @param {{ renewal: ShoppingRenewal }} product Product.
- * @returns {boolean} Whether « Manque » applies.
+ * Whether a product may be marked missing by hand: renewed regularly and not followed in stock (an occasional one is
+ * never missing; one followed in stock is missing by its stock, `productMissing`).
+ * @param {{ renewal: ShoppingRenewal, stockTracked?: boolean }} product Product.
+ * @returns {boolean} Whether « Manque » is set by hand.
  */
-export const canBeMissing = (product: { renewal: ShoppingRenewal }): boolean => product.renewal === 'REGULAR';
+export const canBeMissing = (product: { renewal: ShoppingRenewal; stockTracked?: boolean }): boolean => product.renewal === 'REGULAR' && !product.stockTracked;
+
+/**
+ * Whether a product is missing (put on the next list made of the missing products): an occasional one never; one
+ * renewed regularly and followed in stock when its quantity in stock, all places together, is under its threshold
+ * (no threshold, or 0: when there is none left, 0 or less); one renewed regularly not followed in stock when it is
+ * marked missing by hand.
+ * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, missing: boolean, stockThreshold: number | null }} product Product (`missing`: its mark by hand).
+ * @param {number} inStock Its quantity in stock, all places together.
+ * @returns {boolean} Missing.
+ */
+export function productMissing(product: { renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: number | null }, inStock: number): boolean {
+  if (product.renewal !== 'REGULAR') return false;
+  if (!product.stockTracked) return product.missing;
+  return product.stockThreshold ? inStock < product.stockThreshold : inStock <= 0;
+}
 
 /** Item of a list: its fields, and whether it is optional (bought if possible, the list done without it). */
 export const shoppingItemSchema = z.object({ ...shoppingFields, optional: z.boolean().default(false) });

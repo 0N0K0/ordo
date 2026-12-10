@@ -38,7 +38,6 @@ const MAIN = {
   TREASURY_RELATION: 'treasuryRelation',
   SHOPPING_LIST: 'shoppingList',
   SHOPPING_PRODUCT: 'shoppingProduct',
-  STOCK_ITEM: 'stockItem',
   SHEET: 'sheet',
   CONTRIBUTOR: 'contributor',
   CLIENT_CONTACT: 'clientContact',

@@ -79,7 +79,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Commentaire** (`services/core/comments.ts`) : `services/treasury/treasury-moves.ts` (commentaires des mouvements passés au mouvement qui les prend).
 - **Alarme** (`services/tasks/alarms.ts`) : `services/routines/conversion.ts`.
 - **Routine** (`services/routines`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition et celles de ses cas), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
-- **Évènement, produit et article de courses, article de fiche et de stock** (`services/calendar`, `services/shopping`) : `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : leurs assignés et bénéficiaires, la relation remplacée par son contributeur).
+- **Évènement, produit et élément de courses, élément de fiche** (`services/calendar`, `services/shopping`) : `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : leurs assignés et bénéficiaires, la relation remplacée par son contributeur).
 - **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
 - **Lien d’un évènement à une routine** (`services/calendar`) : `services/routines/conversion.ts`.
 - **Lien de fiche, liste à cocher** (`services/shopping/sheets.ts`) : `services/routines/conversion.ts`.

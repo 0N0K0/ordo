@@ -42,7 +42,6 @@ const TYPES = [
   'TreasuryRelation',
   'ShoppingList',
   'ShoppingProduct',
-  'StockItem',
   'Sheet',
   'Contributor',
   'ClientContact',

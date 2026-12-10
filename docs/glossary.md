@@ -75,7 +75,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 
 | Interface | Code | Définition | À ne pas employer |
 | --- | --- | --- | --- |
-| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » des achats) ; « À renouveler régulièrement » (marqué manquant) ou « Occasionnel » (jamais en manque de lui-même). | « article », « référence », « catalogue » (c’est celui de la facturation) |
+| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » des achats) ; « À renouveler régulièrement » (manquant : selon son stock s’il est suivi en stock, marqué à la main sinon) ou « Occasionnel » (jamais en manque) ; tout ce qui est en stock est un produit. | « article », « référence », « catalogue » (c’est celui de la facturation) |
 | Renouvellement | `renewal` (`REGULAR`, `OCCASIONAL`) | « À renouveler régulièrement » ou « Occasionnel ». | — |
 | Seuil de stock | `stockThreshold` | Quantité en stock d’un produit, tous emplacements confondus, sous laquelle il manque. | — |
 | Liste d’achats | `ShoppingList` | Liste d’éléments à acheter. | « liste de courses » |
@@ -86,8 +86,8 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Livraison | `ShoppingDelivery` | Suivi d’une commande à distance. | — |
 | Inventaire | page `stock` | La page du stock. | — |
 | Emplacement | `StockLocation` | Où les choses sont rangées, en arbre. | « lieu » (c’est un lieu enregistré) |
-| Article | `StockItem` | Ce qui est suivi en stock. | — |
-| Lot | `StockLot` | Quantité d’un article, avec sa date limite. | — |
+| Lot | `StockLot` | Quantité d’un produit à un emplacement, avec sa date limite. | — |
+| Ligne du stock | `StockLine` | Un produit à un emplacement, avec ses lots. | « article » (tout ce qui est en stock est un produit) |
 | Mouvement (de stock) | `StockMovement` | Changement d’une quantité du stock. | — |
 | Comptage, Compter | `StockCount` | Quantités comptées un jour (« Compter » : l’action). | « inventaire » pour lui (c’est la page) |
 | Fiche | `Sheet` | Produits et éléments utilisés ou achetés ensemble (recette, valise, courses de la semaine). | « référence » |

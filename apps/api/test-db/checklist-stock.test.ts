@@ -33,7 +33,7 @@ const stocked = () => inWorkspace(async () => sumOf(await prisma.stockLot.findMa
 const setUp = () =>
   inWorkspace(async () => {
     const product = await prisma.shoppingProduct.create({ data: { label: 'Piles', stockTracked: true } });
-    await prisma.stockItem.create({ data: { label: 'Piles', productId: product.id, lots: { create: { quantity: 10 } } } });
+    await prisma.stockLot.create({ data: { productId: product.id, quantity: 10 } });
     const task = await taskFactory.create({ label: 'Randonnée' });
     const list = await prisma.checklist.create({ data: { taskId: task.id } });
     const item = await prisma.checklistItem.create({ data: { listId: list.id, label: 'Piles', productId: product.id, quantity: 2, consumable: true, position: 0 } });
@@ -95,9 +95,9 @@ describe('liste à cocher et stock', () => {
 describe('reprise d’un mouvement', () => {
   it('gives back to a lot of its date once its own lot is gone', async () => {
     const { itemId } = await setUp();
-    // A perishable article, its lot of 2 dated: ticked, the lot is emptied and removed.
+    // A perishable product, its lot of 2 dated: ticked, the lot is emptied and removed.
     await inWorkspace(async () => {
-      await prisma.stockItem.updateMany({ data: { perishable: true } });
+      await prisma.shoppingProduct.updateMany({ data: { perishable: true } });
       await prisma.stockLot.updateMany({ data: { quantity: 2, expiresAt: new Date('2027-01-31') } });
     });
     await inWorkspace(() => setChecklistItemsChecked([itemId], true));
@@ -109,7 +109,7 @@ describe('reprise d’un mouvement', () => {
 
   it('keeps the new date of a lot on its movements', async () => {
     const { itemId } = await setUp();
-    await inWorkspace(() => prisma.stockItem.updateMany({ data: { perishable: true } }));
+    await inWorkspace(() => prisma.shoppingProduct.updateMany({ data: { perishable: true } }));
     await inWorkspace(() => setChecklistItemsChecked([itemId], true));
     const lot = await inWorkspace(() => prisma.stockLot.findFirstOrThrow());
     await inWorkspace(() => setLotExpiry(lot.id, '2027-02-28'));

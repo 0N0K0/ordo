@@ -167,7 +167,7 @@ describe('member of the team or household', () => {
   });
 
   it('a relation becoming a member hands over the rows it is in or for, connected to its contributor (those links only)', async () => {
-    const uses = { events: [{ id: 'lunch' }], beneficiaryOfTasks: [{ id: 'gift' }], beneficiaryOfRoutines: [], beneficiaryOfEvents: [], shoppingProducts: [], shoppingItems: [{ id: 'flowers' }], sheetItems: [], stockItems: [] };
+    const uses = { events: [{ id: 'lunch' }], beneficiaryOfTasks: [{ id: 'gift' }], beneficiaryOfRoutines: [], beneficiaryOfEvents: [], shoppingProducts: [], shoppingItems: [{ id: 'flowers' }], sheetItems: [] };
     await setTeamMember('paul', true, { details: { birthDate: '1950-03-02' }, uses: { ...uses, name: 'Mamie' } as typeof uses });
     const connected = Object.fromEntries(Object.entries(uses).map(([key, rows]) => [key, { connect: rows }]));
     expect(writesOf(counter.queries, 'contributor')).toEqual([{ operation: 'update', args: { where: { id: 'paul' }, data: { teamMember: true, birthDate: '1950-03-02', ...connected } } }]);

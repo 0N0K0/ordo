@@ -4,6 +4,7 @@ import { type TaskContext, taskNumbered } from '../../tasks/hooks/use-task-conte
 import type { ShoppingItemInput } from '@ordo/shared';
 import type { ShoppingCategory, ShoppingStore } from '../api';
 import * as fmt from '../../../lib/format';
+import { countOf, plural } from '../../../lib/text';
 import { unarchived } from '../../../lib/archive';
 
 /**
@@ -354,4 +355,25 @@ export const sheetSourceText = (source: { label: string; quantity: number | null
  */
 export function taskShoppingLists<T extends { taskIds: readonly string[]; archived?: boolean | null }>(lists: readonly T[], taskId: string): T[] {
   return unarchived(lists).filter((list) => list.taskIds.includes(taskId));
+}
+
+/** What `stockLossText` reads of a product: whether it is followed in stock, and its unit. */
+type StockLossProduct = { id: string; stockTracked: boolean; unit?: string | null };
+
+/**
+ * What deleting products takes from the stock, told in their confirmation: the lots of each one in stock (with its
+ * quantity, one product) and the history of their stock; nothing for those neither followed, nor in stock, nor with a
+ * stock history.
+ * @param {readonly StockLossProduct[]} products Products deleted.
+ * @param {{ quantities: ReadonlyMap<string, number>, history: ReadonlySet<string> }} stock Quantity in stock of each product, and those with a stock history.
+ * @returns {string} Words, starting with a space (empty when nothing is lost).
+ */
+export function stockLossText(products: readonly StockLossProduct[], { quantities, history }: { quantities: ReadonlyMap<string, number>; history: ReadonlySet<string> }): string {
+  const stocked = products.filter((product) => product.stockTracked || quantities.has(product.id) || history.has(product.id));
+  if (!stocked.length) return '';
+  if (products.length === 1) {
+    const [product] = stocked;
+    return ` Ses lots (${fmt.quantity({ quantity: quantities.get(product.id) ?? 0, unit: product.unit })} en stock) et l’historique de son stock seront supprimés.`;
+  }
+  return ` ${countOf(stocked.length, 'produit')} ${plural(stocked.length, 'a', 'ont')} du stock ou un historique de stock : ${plural(stocked.length, 'ses', 'leurs')} lots et l’historique de ${plural(stocked.length, 'son', 'leur')} stock seront supprimés.`;
 }

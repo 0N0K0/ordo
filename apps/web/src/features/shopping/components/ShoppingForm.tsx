@@ -8,7 +8,11 @@ import { itemSelectProps } from '../../../components/items/item-look';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { Anchor, Checkbox, Fieldset, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { Link } from 'react-router';
-import { canBeMissing, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
+import { canBeMissing, type ProductStockInput, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
+import { ProductStockFields } from './ProductStockFields';
+import { useProductStock, useStockMutations } from '../../stock/api';
+import * as fmt from '../../../lib/format';
+import { ON_ERROR } from '../../../components/feedback/notify';
 
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
@@ -98,13 +102,31 @@ const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' 
   return input;
 };
 
+/** Stock settings of a new product: not followed, used up, not added by itself, no place. */
+const NEW_STOCK: ProductStockInput = { stockTracked: false, consumable: true, autoStock: false, stockLocationId: null };
+
+/**
+ * Stock settings of a product as the cache holds it.
+ * @param {ShoppingProduct} product Product.
+ * @returns {ProductStockInput} Settings.
+ */
+const stockOf = (product: ShoppingProduct): ProductStockInput => ({
+  stockTracked: product.stockTracked,
+  consumable: product.consumable,
+  autoStock: product.autoStock,
+  stockLocationId: product.stockLocationId ?? null,
+});
+
 /** Choices of how a product is renewed, in their order. */
 const RENEWAL_OPTIONS = SHOPPING_RENEWALS.map((value) => ({ value, label: SHOPPING_RENEWAL_LABELS[value] }));
 
 /**
  * Product or item of a list: name, category, store, quantity and unit, unit price, link, description
- * and the people it is for; a product also says how often it is renewed, its stock threshold, and is marked missing or
- * not (renewed regularly only: an occasional product is never missing by itself). A new one is a form with « Ajouter »; an existing one,
+ * and the people it is for; a product also says how often it is renewed, its stock settings (`ProductStockFields`) and
+ * threshold, and is marked missing or not by hand (renewed regularly and not followed in stock only: an occasional
+ * product is never missing, one followed in stock is missing by its stock, told beside). A new one is a form with
+ * « Ajouter » (its stock settings sent with it); an existing one, its stock settings saved one by one
+ * (`setProductStock`), and
  * its panel, saves each field as soon as it changes, that field only (texts and numbers on leaving them,
  * `useFieldSave`), the one of the cache followed (written from the answer of its save). An archived product, an item
  * of a closed or archived list are read only.
@@ -114,6 +136,10 @@ const RENEWAL_OPTIONS = SHOPPING_RENEWALS.map((value) => ({ value, label: SHOPPI
 export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const { data } = useShoppingData();
   const mutations = useShoppingMutations();
+  const { setProductStock } = useStockMutations();
+  const inStock = useProductStock();
+  // Stock settings of a new product, sent with it.
+  const [newStock, setNewStock] = useState<ProductStockInput>(NEW_STOCK);
   const stores = useStoreItems();
   const storages = useStorageItems();
   const { context } = useTaskContext();
@@ -158,13 +184,16 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const handleSubmit = form.onSubmit((values) => {
     const callbacks = formCallbacks(form, 'Ajouté.', onDone);
     if (target.kind === 'product') {
-      mutations.createProduct.mutate(values, callbacks);
+      mutations.createProduct.mutate({ ...values, stock: newStock }, callbacks);
       return;
     }
     mutations.addItem.mutate({ listId: target.listId, input: itemInput(values) }, callbacks);
   });
 
   const values = form.getValues();
+  // The product edited, as the cache holds it, and its stock settings (a new one: those chosen in the form).
+  const product = target.kind === 'product' ? (current as ShoppingProduct | undefined) : undefined;
+  const stock = product ? stockOf(product) : newStock;
   return (
     <Stack gap="lg">
       <form onSubmit={handleSubmit} noValidate>
@@ -230,15 +259,26 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                 <LabeledField label="Renouvellement" description="Un produit occasionnel (acheté quand une liste en demande) n’est jamais en manque de lui-même.">
                   <SegmentedControl data={RENEWAL_OPTIONS} {...form.getInputProps('renewal')} />
                 </LabeledField>
-                <QuantityInput
-                  label="Seuil de stock"
-                  description="Quantité en stock, tous emplacements confondus, sous laquelle il manque (vide : 0)."
-                  min={0}
-                  allowNegative={false}
-                  {...optionalNumberProps(form, 'stockThreshold')}
-                />
-                {canBeMissing(values) && (
+                <ProductStockFields
+                  value={stock}
+                  current={edited ? (edited as ShoppingProduct).stockLocationId : null}
+                  onChange={(change) => (product ? setProductStock.mutate({ id: product.id, input: change }, ON_ERROR) : setNewStock((current) => ({ ...current, ...change })))}
+                >
+                  <QuantityInput
+                    label="Seuil de stock"
+                    description="Quantité en stock, tous emplacements confondus, sous laquelle il manque (vide : quand il n’y en a plus)."
+                    min={0}
+                    allowNegative={false}
+                    {...optionalNumberProps(form, 'stockThreshold')}
+                  />
+                </ProductStockFields>
+                {canBeMissing({ renewal: values.renewal, stockTracked: stock.stockTracked }) && (
                   <Checkbox label="Manque" description="Il sera mis sur la prochaine liste faite des produits en manque." {...form.getInputProps('missing', { type: 'checkbox' })} />
+                )}
+                {values.renewal === 'REGULAR' && stock.stockTracked && (
+                  <Text size="sm" c="dimmed">
+                    {product?.missing ? 'Manque' : 'Pourvu'} selon son stock : {fmt.quantity({ quantity: (product && inStock.get(product.id)) ?? 0, unit: product?.unit })} en stock.
+                  </Text>
                 )}
               </>
             )}

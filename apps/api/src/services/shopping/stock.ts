@@ -1,10 +1,8 @@
 import {
   formatOptionalDay,
   mapById,
-  type NewStockItemInput,
-  newStockItemSchema,
   parseOptionalDay,
-  productKey,
+  productMissing,
   type ProductStockInput,
   productStockSchema,
   roundQuantity,
@@ -13,42 +11,47 @@ import {
   shoppingDeliverySchema,
   type ShoppingOrderInput,
   shoppingOrderSchema,
+  type ShoppingRenewal,
+  type StockAddInput,
+  stockAddSchema,
   type StockCountInput,
   stockCountSchema,
-  type StockItemInput,
-  stockItemSchema,
   type StockLocationInput,
   stockLocationSchema,
   type StockMoveInput,
   stockMoveSchema,
   type StockPurchaseInput,
   stockPurchaseSchema,
+  type StockRelocateInput,
+  stockRelocateSchema,
   subtreeOf,
   sumOf,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { prisma } from '../../db';
-import { Prisma, type ShoppingDelivery, type StockCount, type StockItem, type StockLocation, type StockMovementKind } from '../../generated/prisma/client';
-import { peopleData, peopleIds, assertPeople, withPeople } from './people';
+import { Prisma, type ShoppingDelivery, type StockCount, type StockLocation, type StockLot, type StockMovementKind } from '../../generated/prisma/client';
+import { withPeople } from './people';
+import { productOfItem } from './item-products';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
-import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, findActive, refuseArchived } from '../core/archive';
-import { assertActiveRefs } from './refs';
-import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 type Tx = Prisma.TransactionClient;
 
 /**
- * Quantity of an item: the sum of its lots.
- * @param {{ quantity: Prisma.Decimal }[]} lots Lots of the item.
+ * Quantity of lots (of a product at a place, or at every place): their sum.
+ * @param {{ quantity: Prisma.Decimal }[]} lots Lots.
  * @returns {number} Quantity, rounded to the thousandth.
  */
 export function lotsQuantity(lots: { quantity: Prisma.Decimal }[]): number {
   return roundQuantity(sumOf(lots, (lot) => fromDecimal(lot.quantity)));
 }
+
+/** Products whose mark « Manque » is set by hand: renewed regularly, not followed in stock (as `canBeMissing`). */
+export const MANUAL_MISSING = { renewal: 'REGULAR', stockTracked: false } as const satisfies Prisma.ShoppingProductWhereInput;
 
 // Places ---------------------------------------------------------------------------------------------------------
 
@@ -60,7 +63,7 @@ export const STOCK_LOCATION_ROWS: TreeListRows<StockLocation> = {
   removeOne: (id) => prisma.stockLocation.delete({ where: { id } }),
 };
 
-/** Places of the stock, in a tree; a deleted one's sub-places go up a level, its items are left without place. */
+/** Places of the stock, in a tree; a deleted one's sub-places go up a level, its lots are left without place. */
 const locations = treeListService<StockLocation, StockLocationInput>(
   'stockLocation',
   STOCK_LOCATION_ROWS,
@@ -100,7 +103,7 @@ export function moveLocation(id: string, parentId: string | null, index?: number
 }
 
 /**
- * Deletes a place: its sub-places go up a level, its items are left without place.
+ * Deletes a place: its sub-places go up a level, its lots (and the products going there) are left without place.
  * @param {string} id Place.
  * @returns {Promise<void>}
  */
@@ -108,110 +111,149 @@ export function deleteLocation(id: string): Promise<void> {
   return locations.remove(id);
 }
 
-// Items ----------------------------------------------------------------------------------------------------------
+// Stock of a product at a place ------------------------------------------------------------------------------------
 
-/**
- * Checks what an item refers to: its product, category, place and people.
- * @param {StockItemInput} data Item.
- * @param {StockItem | null} [current] Item changed (its archived settings items stay valid). Optional. Default = a new one.
- * @returns {Promise<void>}
- */
-async function assertItemRefs(data: StockItemInput, current?: StockItem | null): Promise<void> {
-  await assertExists(prisma.shoppingProduct, data.productId, 'Produit');
-  await assertExists(prisma.shoppingCategory, data.categoryId, 'Catégorie');
-  await assertExists(prisma.stockLocation, data.locationId, 'Emplacement');
-  await assertActiveRefs({ productId: data.productId, categoryId: data.categoryId, locationId: data.locationId, unitId: data.unitId || null }, current);
-  await assertPeople(data);
+/** A product as its stock reads it: whether its lots are dated. */
+type StockProduct = { id: string; perishable: boolean };
+
+/** Where a quantity of the stock is: a product at a place (none: without place). */
+interface StockPlace {
+  product: StockProduct;
+  locationId: string | null;
 }
 
 /**
- * Row fields of an item (people apart).
- * @param {StockItemInput} data Item.
- * @returns {object} Fields.
+ * Loads a product whose stock can change: NOT_FOUND (« Produit introuvable. »), or BAD_USER_INPUT when it is archived
+ * (read only).
+ * @param {string} id Product.
+ * @returns {Promise<{ id: string, perishable: boolean, archivedAt: Date | null }>} Product.
  */
-const itemFields = (data: StockItemInput) => ({
-  productId: data.productId,
-  label: data.label,
-  categoryId: data.categoryId,
-  unitId: data.unitId || null,
-  locationId: data.locationId,
-  note: data.note?.trim() || null,
-  perishable: data.perishable,
-});
+function findOpenProduct(id: string): Promise<{ id: string; perishable: boolean; archivedAt: Date | null }> {
+  return findActive(prisma.shoppingProduct, id, 'Produit');
+}
 
-/**
- * Loads an item that can be changed: NOT_FOUND, or BAD_USER_INPUT when it is archived (read only).
- * @param {string} id Item.
- * @returns {Promise<StockItem>} Item.
- */
-function findOpenItem(id: string): Promise<StockItem> {
-  return findActive(prisma.stockItem, id, 'Article');
+/** Line of the stock: a product at a place (none: without place), with its lots there. */
+export interface StockLine {
+  productId: string;
+  locationId: string | null;
+  lots: StockLot[];
 }
 
 /**
- * Creates an item of the stock, with what it starts with (counted).
- * @param {NewStockItemInput} input Item.
- * @returns {Promise<StockItem>} Item.
+ * Key of a line of the stock: its product and its place.
+ * @param {{ productId: string, locationId: string | null }} line Line.
+ * @returns {string} Key.
  */
-export async function createStockItem(input: NewStockItemInput): Promise<StockItem> {
-  const data = parseInput(newStockItemSchema, input);
-  await assertItemRefs(data);
-  const position = await nextPositionIn('stockItem');
-  return prisma.$transaction(async (tx) => {
-    const item = await tx.stockItem.create({ data: { ...itemFields(data), position, ...peopleData(data, 'connect') } });
-    if (data.quantity) await addIn(tx, item, data.quantity, data.perishable ? data.expiresAt : null, null, { kind: 'COUNT', note: 'Quantité de départ' });
-    return item;
+export const stockLineKey = (line: { productId: string; locationId: string | null }): string => `${line.productId}:${line.locationId ?? ''}`;
+
+/** Order of the lots: those that expire first first (those without date last), then the oldest. */
+const LOTS_ORDER: Prisma.StockLotOrderByWithRelationInput[] = [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }];
+
+/**
+ * Lines of the stock: each product at each place it has lots at, and each product followed in stock without lots, at
+ * its default place (with none), archived ones included; in the order of the products.
+ * @returns {Promise<StockLine[]>} Lines.
+ */
+export async function stockLines(): Promise<StockLine[]> {
+  const [lots, products] = await Promise.all([
+    prisma.stockLot.findMany({ orderBy: LOTS_ORDER }),
+    prisma.shoppingProduct.findMany({ where: { OR: [{ stockTracked: true }, { stockLots: { some: {} } }] }, select: { id: true, stockLocationId: true }, orderBy: BY_POSITION }),
+  ]);
+  const byProduct = new Map<string, Map<string | null, StockLot[]>>();
+  for (const lot of lots) {
+    const places = byProduct.get(lot.productId) ?? new Map<string | null, StockLot[]>();
+    places.set(lot.locationId, [...(places.get(lot.locationId) ?? []), lot]);
+    byProduct.set(lot.productId, places);
+  }
+  return products.flatMap((product) => {
+    const places = byProduct.get(product.id);
+    if (!places) return [{ productId: product.id, locationId: product.stockLocationId, lots: [] }];
+    return [...places].map(([locationId, lotsThere]) => ({ productId: product.id, locationId, lots: lotsThere }));
   });
 }
 
 /**
- * Changes some fields of an item of the stock (`undefined`: unchanged; its quantities stay as they are), checked as the
- * whole item; only what the fields given refer to is checked again (its product, category, place, unit, people), and
- * only those fields are written.
- * @param {string} id Item.
- * @param {Partial<StockItemInput>} changes Fields given.
- * @returns {Promise<StockItem>} Item.
+ * Puts a product in the stock at a place: followed in stock from now on (its place by default when it has none), with
+ * what it starts with, if given, counted (« Quantité de départ ») in a lot of its date (a perishable product). Refused
+ * for an archived product, or at an archived place.
+ * @param {StockAddInput} input Product, place, quantity and date.
+ * @returns {Promise<void>}
  */
-export async function updateStockItem(id: string, changes: Partial<StockItemInput>): Promise<StockItem> {
-  const current = await orNotFound(prisma.stockItem.findUnique({ where: { id }, include: withPeople }), 'Article');
-  refuseArchived(current);
-  const stored = {
-    productId: current.productId,
-    label: current.label,
-    categoryId: current.categoryId,
-    unitId: current.unitId,
-    locationId: current.locationId,
-    note: current.note,
-    perishable: current.perishable,
-    ...peopleIds(current),
-  };
-  const { values } = checkedPatch(stockItemSchema, stored, changes);
-  /**
-   * Value of a field when the patch gives it (else null: nothing to check).
-   * @param {keyof StockItemInput} field Field.
-   * @param {string | null} value Value once patched.
-   * @returns {string | null} Value to check.
-   */
-  const given = (field: keyof StockItemInput, value: string | null) => (patchGives(changes, [field]) ? value : null);
-  const refs = { productId: given('productId', values.productId), categoryId: given('categoryId', values.categoryId), locationId: given('locationId', values.locationId) };
-  await assertExists(prisma.shoppingProduct, refs.productId, 'Produit');
-  await assertExists(prisma.shoppingCategory, refs.categoryId, 'Catégorie');
-  await assertExists(prisma.stockLocation, refs.locationId, 'Emplacement');
-  await assertActiveRefs({ ...refs, unitId: given('unitId', values.unitId || null) }, current);
-  if (patchGives(changes, ['memberIds', 'relationIds'])) await assertPeople(values);
-  return prisma.stockItem.update({
-    where: { id },
-    data: { ...givenColumns(itemFields(values), changes), ...(patchGives(changes, ['memberIds', 'relationIds']) && peopleData(values, 'set')) },
+export async function addToStock(input: StockAddInput): Promise<void> {
+  const data = parseInput(stockAddSchema, input);
+  const product = await findOpenProduct(data.productId);
+  await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
+  await prisma.$transaction(async (tx) => {
+    await trackProduct(tx, product.id, data.locationId);
+    if (data.quantity) await addIn(tx, { product, locationId: data.locationId }, data.quantity, data.expiresAt, null, { kind: 'COUNT', note: 'Quantité de départ' });
   });
 }
 
 /**
- * Deletes an item of the stock, its lots and its history.
- * @param {string} id Item.
+ * Follows a product in stock (no longer marked missing by hand: its stock tells it), its place by default given when it
+ * has none.
+ * @param {Tx} tx Transaction.
+ * @param {string} productId Product.
+ * @param {string | null} locationId Place it is put at.
  * @returns {Promise<void>}
  */
-export async function deleteStockItem(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.stockItem.deleteMany({ where: { id } }), 'Article');
+async function trackProduct(tx: Tx, productId: string, locationId: string | null): Promise<void> {
+  await tx.shoppingProduct.updateMany({ where: { id: productId, stockTracked: false }, data: { stockTracked: true, missing: false } });
+  if (locationId) await tx.shoppingProduct.updateMany({ where: { id: productId, stockLocationId: null }, data: { stockLocationId: locationId } });
+}
+
+/**
+ * Moves the stock of a product from a place to another: all its lots there (merged with none: each keeps its date);
+ * its history stays where it was made. Without lots there (the line of a product followed in stock, at its place by
+ * default), its place by default becomes the new one. Refused for an archived product, or to an archived place.
+ * @param {StockRelocateInput} input Product, place it leaves, place it goes to.
+ * @returns {Promise<void>}
+ */
+export async function relocateStock(input: StockRelocateInput): Promise<void> {
+  const data = parseInput(stockRelocateSchema, input);
+  await findOpenProduct(data.productId);
+  await assertActive(prisma.stockLocation, data.toLocationId, 'Emplacement', { field: 'toLocationId' });
+  if (data.fromLocationId === data.toLocationId) return;
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.stockLot.updateMany({ where: { productId: data.productId, locationId: data.fromLocationId }, data: { locationId: data.toLocationId } });
+    if (!count) await tx.shoppingProduct.updateMany({ where: { id: data.productId, stockTracked: true, stockLocationId: data.fromLocationId }, data: { stockLocationId: data.toLocationId } });
+  });
+}
+
+/**
+ * Takes a product out of the stock at a place: its lots there are deleted with their history (the movements of these
+ * lots, wherever they were made, and those made at this place whose lot is gone); an inventory left without any
+ * movement by it is deleted too. With no lot left elsewhere, the product is no longer followed in stock (nor added to
+ * it by itself). Possible even archived.
+ * @param {string} productId Product.
+ * @param {string | null} locationId Place (none: without place).
+ * @returns {Promise<void>}
+ */
+export async function deleteStockLine(productId: string, locationId: string | null): Promise<void> {
+  await findOrNotFound(prisma.shoppingProduct, productId, 'Produit');
+  await prisma.$transaction(async (tx) => {
+    const lots = (await tx.stockLot.findMany({ where: { productId, locationId }, select: { id: true } })).map((lot) => lot.id);
+    const history = { productId, OR: [{ lotId: { in: lots } }, { lotId: null, locationId }] };
+    await withoutEmptyCounts(tx, history, async () => {
+      await tx.stockMovement.deleteMany({ where: history });
+      await tx.stockLot.deleteMany({ where: { id: { in: lots } } });
+    });
+    if (!(await tx.stockLot.count({ where: { productId } }))) await tx.shoppingProduct.update({ where: { id: productId }, data: { stockTracked: false, autoStock: false } });
+  });
+}
+
+/**
+ * Deletes movements of the stock (by `remove`: themselves, or the product they go with), then the inventories they
+ * were in that are left without any movement (an inventory already empty, all counts as expected, is kept).
+ * @param {Tx} tx Transaction.
+ * @param {Prisma.StockMovementWhereInput} movements Movements deleted.
+ * @param {() => Promise<unknown>} remove Deletion of the movements.
+ * @returns {Promise<void>}
+ */
+export async function withoutEmptyCounts(tx: Tx, movements: Prisma.StockMovementWhereInput, remove: () => Promise<unknown>): Promise<void> {
+  const counts = (await tx.stockMovement.findMany({ where: { ...movements, countId: { not: null } }, distinct: ['countId'], select: { countId: true } })).map((movement) => movement.countId!);
+  await remove();
+  if (counts.length) await tx.stockCount.deleteMany({ where: { id: { in: counts }, movements: { none: {} } } });
 }
 
 // Quantities -------------------------------------------------------------------------------------------------------
@@ -229,39 +271,41 @@ interface MoveSource {
 }
 
 /**
- * Puts a quantity in an item: into a lot given, else into the lot of the same date (a perishable item), else into its
- * single lot (one that is not), else a new lot.
+ * Puts a quantity in the stock of a product at a place: into a lot given (one of its lots there), else into its lot
+ * there of the same date (a perishable product), else into its single lot there (one that is not), else a new lot.
  * @param {Tx} tx Transaction.
- * @param {StockItem} item Item.
+ * @param {StockPlace} place Product and place.
  * @param {number} quantity Positive.
  * @param {string | null} expiresAt Date of the lot (perishable).
  * @param {string | null} lotId Lot given.
  * @param {MoveSource | null} source Movement; none written when null (a take-back).
  * @returns {Promise<void>}
  */
-async function addIn(tx: Tx, item: StockItem, quantity: number, expiresAt: string | null, lotId: string | null, source: MoveSource | null): Promise<void> {
-  const date = item.perishable ? parseOptionalDay(expiresAt) : null;
+async function addIn(tx: Tx, { product, locationId }: StockPlace, quantity: number, expiresAt: string | null, lotId: string | null, source: MoveSource | null): Promise<void> {
+  const date = product.perishable ? parseOptionalDay(expiresAt) : null;
+  const there = { productId: product.id, locationId };
   const lot = lotId
-    ? await orNotFound(tx.stockLot.findFirst({ where: { id: lotId, itemId: item.id } }), 'Lot')
-    : await tx.stockLot.findFirst({ where: { itemId: item.id, ...(item.perishable ? { expiresAt: date } : {}) }, orderBy: { createdAt: 'asc' } });
+    ? await orNotFound(tx.stockLot.findFirst({ where: { id: lotId, ...there } }), 'Lot')
+    : await tx.stockLot.findFirst({ where: { ...there, ...(product.perishable ? { expiresAt: date } : {}) }, orderBy: { createdAt: 'asc' } });
   const target = lot
     ? await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(fromDecimal(lot.quantity) + quantity)) } })
-    : await tx.stockLot.create({ data: { itemId: item.id, quantity: toDecimal(roundQuantity(quantity)), expiresAt: date } });
-  if (source) await tx.stockMovement.create({ data: { ...source, itemId: item.id, lotId: target.id, lotExpiresAt: target.expiresAt, quantity: toDecimal(roundQuantity(quantity)) } });
+    : await tx.stockLot.create({ data: { ...there, quantity: toDecimal(roundQuantity(quantity)), expiresAt: date } });
+  if (source) await tx.stockMovement.create({ data: { ...source, ...there, lotId: target.id, lotExpiresAt: target.expiresAt, quantity: toDecimal(roundQuantity(quantity)) } });
 }
 
 /**
- * Takes a quantity out of an item: from a lot given, else from the lots that expire first (those without date last);
- * empty lots are removed. Takes what there is.
+ * Takes a quantity out of the stock of a product (at a place, or at every place): from a lot given, else from the lots
+ * that expire first (those without date last); empty lots are removed. Takes what there is; each movement is made at
+ * the place of its lot.
  * @param {Tx} tx Transaction.
- * @param {string} itemId Item.
+ * @param {{ productId: string, locationId?: string | null }} where Product, and its place (omitted: every place).
  * @param {number} quantity Positive.
  * @param {string | null} lotId Lot given.
  * @param {MoveSource | null} source Movement; none written when null (a take-back).
  * @returns {Promise<number>} Quantity taken.
  */
-async function takeOut(tx: Tx, itemId: string, quantity: number, lotId: string | null, source: MoveSource | null): Promise<number> {
-  const lots = await tx.stockLot.findMany({ where: { itemId, ...(lotId ? { id: lotId } : {}) }, orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }] });
+async function takeOut(tx: Tx, where: { productId: string; locationId?: string | null }, quantity: number, lotId: string | null, source: MoveSource | null): Promise<number> {
+  const lots = await tx.stockLot.findMany({ where: { ...where, ...(lotId ? { id: lotId } : {}) }, orderBy: LOTS_ORDER });
   if (lotId && !lots.length) throw notFound('Lot');
   let left = quantity;
   for (const lot of lots) {
@@ -272,81 +316,83 @@ async function takeOut(tx: Tx, itemId: string, quantity: number, lotId: string |
     left = roundQuantity(left - taken);
     if (roundQuantity(available - taken) <= 0) await tx.stockLot.delete({ where: { id: lot.id } });
     else await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(available - taken)) } });
-    if (source) await tx.stockMovement.create({ data: { ...source, itemId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, lotExpiresAt: lot.expiresAt, quantity: toDecimal(-taken) } });
+    if (source)
+      await tx.stockMovement.create({
+        data: { ...source, productId: lot.productId, locationId: lot.locationId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, lotExpiresAt: lot.expiresAt, quantity: toDecimal(-taken) },
+      });
   }
   return roundQuantity(quantity - left);
 }
 
 /**
- * Quantity in or out of an item by hand: bought, used up, lost, corrected.
+ * Quantity in or out of the stock of a product at a place by hand: bought, used up, lost, corrected.
  * @param {StockMoveInput} input Movement.
  * @returns {Promise<number>} Quantity moved (signed).
  */
 export async function moveStock(input: StockMoveInput): Promise<number> {
   const data = parseInput(stockMoveSchema, input);
-  const item = await findOpenItem(data.itemId);
+  const product = await findOpenProduct(data.productId);
   const source: MoveSource = { kind: data.kind, note: data.note };
   return prisma.$transaction(async (tx) => {
     if (data.quantity > 0 && (data.kind === 'PURCHASE' || data.kind === 'CORRECTION')) {
-      await addIn(tx, item, data.quantity, data.expiresAt, data.lotId, source);
+      await addIn(tx, { product, locationId: data.locationId }, data.quantity, data.expiresAt, data.lotId, source);
       return data.quantity;
     }
-    const taken = await takeOut(tx, item.id, Math.abs(data.quantity), data.lotId, source);
+    const taken = await takeOut(tx, { productId: product.id, locationId: data.locationId }, Math.abs(data.quantity), data.lotId, source);
     if (!taken) throw clientError('BAD_USER_INPUT', 'Il n’y en a plus en stock.');
     return -taken;
   });
 }
 
 /**
- * Changes the date of a lot.
+ * Changes the date of a lot. Refused when its product is archived.
  * @param {string} id Lot.
  * @param {string | null} expiresAt Date.
  * @returns {Promise<void>}
  */
 export async function setLotExpiry(id: string, expiresAt: string | null): Promise<void> {
-  const lot = await orNotFound(prisma.stockLot.findUnique({ where: { id }, select: { itemId: true } }), 'Lot');
-  await assertNotArchived('STOCK_ITEM', lot.itemId);
+  const lot = await orNotFound(prisma.stockLot.findUnique({ where: { id }, select: { productId: true } }), 'Lot');
+  await assertNotArchived('SHOPPING_PRODUCT', lot.productId);
   const date = parseOptionalDay(expiresAt);
   // Its movements keep its date: once it is gone, what they took goes back to a lot of this date.
   await prisma.$transaction([prisma.stockLot.update({ where: { id }, data: { expiresAt: date } }), prisma.stockMovement.updateMany({ where: { lotId: id }, data: { lotExpiresAt: date } })]);
 }
 
-/** Message of the error refusing an inventory that counts an item out of the place counted. */
-const COUNT_OUT_OF_PLACE = 'Un article compté n’est pas dans cet emplacement (ni dans l’un de ses sous-emplacements).';
+/** Message of the error refusing an inventory that counts a product out of the place counted. */
+const COUNT_OUT_OF_PLACE = 'Un produit compté n’est pas dans cet emplacement (ni dans l’un de ses sous-emplacements).';
 
 /**
- * Records an inventory: each item counted is set to its count (the difference in, or out of the lots that expire
- * first), noted as counted. Of a place, every item counted must be in it or in one of its sub-places.
+ * Records an inventory: the stock of each product counted at its place is set to its count (the difference in, or out
+ * of the lots that expire first), noted as counted. Of a place, every line counted must be in it or in one of its
+ * sub-places.
  * @param {StockCountInput} input Counts.
  * @returns {Promise<StockCount>} Inventory.
  */
 export async function recordCount(input: StockCountInput): Promise<StockCount> {
   const data = parseInput(stockCountSchema, input);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
-  const items = await prisma.stockItem.findMany({ where: { id: { in: data.lines.map((line) => line.itemId) } }, include: { lots: true } });
-  if (items.length !== new Set(data.lines.map((line) => line.itemId)).size) throw notFound('Article');
-  await assertNoneArchived(
-    'STOCK_ITEM',
-    items.map((item) => item.id),
-  );
-  // A place counted: its items only, those of its sub-places included.
+  const ids = [...new Set(data.lines.map((line) => line.productId))];
+  const products = await prisma.shoppingProduct.findMany({ where: { id: { in: ids } }, select: { id: true, perishable: true } });
+  if (products.length !== ids.length) throw notFound('Produit');
+  await assertNoneArchived('SHOPPING_PRODUCT', ids);
+  // A place counted: its lines only, those of its sub-places included.
   if (data.locationId) {
     const places = subtreeOf(await prisma.stockLocation.findMany({ select: { id: true, parentId: true } }), data.locationId);
-    if (items.some((item) => !item.locationId || !places.has(item.locationId))) throw fieldError('lines', COUNT_OUT_OF_PLACE);
+    if (data.lines.some((line) => !line.locationId || !places.has(line.locationId))) throw fieldError('lines', COUNT_OUT_OF_PLACE);
   }
-  const byId = mapById(items);
+  const byId = mapById(products);
   return prisma.$transaction(async (tx) => {
     const count = await tx.stockCount.create({ data: { locationId: data.locationId, note: data.note } });
     for (const line of data.lines) {
-      const item = byId.get(line.itemId)!;
-      const current = lotsQuantity(item.lots);
-      const difference = roundQuantity(line.counted - current);
+      const place: StockPlace = { product: byId.get(line.productId)!, locationId: line.locationId };
+      const lots = await tx.stockLot.findMany({ where: { productId: line.productId, locationId: line.locationId } });
+      const difference = roundQuantity(line.counted - lotsQuantity(lots));
       const source: MoveSource = { kind: 'COUNT', countId: count.id };
       // More than expected: into the latest lot (a new one without date when there is none).
       if (difference > 0) {
-        const latest = [...item.lots].sort((a, b) => (b.expiresAt?.getTime() ?? Infinity) - (a.expiresAt?.getTime() ?? Infinity))[0];
-        await addIn(tx, item, difference, formatOptionalDay(latest?.expiresAt ?? null), latest?.id ?? null, source);
-      } else if (difference < 0) await takeOut(tx, item.id, -difference, null, source);
+        const latest = [...lots].sort((a, b) => (b.expiresAt?.getTime() ?? Infinity) - (a.expiresAt?.getTime() ?? Infinity))[0];
+        await addIn(tx, place, difference, formatOptionalDay(latest?.expiresAt ?? null), latest?.id ?? null, source);
+      } else if (difference < 0) await takeOut(tx, { productId: line.productId, locationId: line.locationId }, -difference, null, source);
     }
     return count;
   });
@@ -355,9 +401,20 @@ export async function recordCount(input: StockCountInput): Promise<StockCount> {
 // Products ---------------------------------------------------------------------------------------------------------
 
 /**
+ * Columns of the stock settings of a product written from a patch: those of the settings given (« added by itself »
+ * with « followed », never added by itself when not followed).
+ * @param {ProductStockInput} values Settings once patched.
+ * @param {Partial<ProductStockInput>} changes Settings given.
+ * @returns {object} Prisma data.
+ */
+export const productStockColumns = (values: ProductStockInput, changes: Partial<ProductStockInput>) =>
+  givenColumns({ ...values, autoStock: values.stockTracked && values.autoStock }, changes, [['stockTracked', 'autoStock']]);
+
+/**
  * Changes some stock settings of a product (`undefined`: unchanged), checked as all of them: followed in stock, used
  * up, added by itself once bought (never when it is not followed), and where; only the settings given are written
- * (« added by itself » with « followed »), its place checked only when given.
+ * (« added by itself » with « followed »; followed, it is no longer marked missing by hand), its place checked only
+ * when given.
  * @param {string} id Product.
  * @param {Partial<ProductStockInput>} changes Settings given.
  * @returns {Promise<void>}
@@ -374,45 +431,13 @@ export async function setProductStock(id: string, changes: Partial<ProductStockI
   const stored = { stockTracked: product.stockTracked, consumable: product.consumable, autoStock: product.autoStock, stockLocationId: product.stockLocationId };
   const { values } = checkedPatch(productStockSchema, stored, changes);
   if (patchGives(changes, ['stockLocationId'])) await assertActive(prisma.stockLocation, values.stockLocationId, 'Emplacement', { keep: product.stockLocationId, field: 'stockLocationId' });
-  await prisma.shoppingProduct.update({ where: { id }, data: givenColumns({ ...values, autoStock: values.stockTracked && values.autoStock }, changes, [['stockTracked', 'autoStock']]) });
+  await prisma.shoppingProduct.update({ where: { id }, data: { ...productStockColumns(values, changes), ...(values.stockTracked && patchGives(changes, ['stockTracked']) && { missing: false }) } });
 }
 
 /**
- * Item of the stock a product (or a label and unit) goes to: the one at the place asked, else the first one, else a
- * new one made of it (the archived ones are left as they are).
- * @param {Tx} tx Transaction.
- * @param {{ productId: string | null, label: string, unitId: string | null, categoryId: string | null, perishable: boolean, memberIds: string[], relationIds: string[] }} source What is stored.
- * @param {string | null} locationId Place asked.
- * @returns {Promise<StockItem>} Item.
- */
-async function itemFor(
-  tx: Tx,
-  source: { productId: string | null; label: string; unitId: string | null; categoryId: string | null; perishable: boolean; memberIds: string[]; relationIds: string[] },
-  locationId: string | null,
-): Promise<StockItem> {
-  const same = source.productId
-    ? await tx.stockItem.findMany({ where: { productId: source.productId, archivedAt: null }, orderBy: BY_POSITION })
-    : (await tx.stockItem.findMany({ where: { productId: null, archivedAt: null }, orderBy: BY_POSITION })).filter((item) => productKey(item) === productKey(source));
-  const found = same.find((item) => item.locationId === locationId) ?? (locationId ? undefined : same[0]);
-  if (found) return found;
-  return tx.stockItem.create({
-    data: {
-      productId: source.productId,
-      label: source.label,
-      unitId: source.unitId,
-      categoryId: source.categoryId,
-      locationId,
-      perishable: source.perishable,
-      position: await nextPositionIn('stockItem', {}, tx),
-      members: { connect: connectIds(source.memberIds) },
-      relations: { connect: connectIds(source.relationIds) },
-    },
-  });
-}
-
-/**
- * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date. Refused for
- * an item of an archived list (read only).
+ * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date; an item
+ * without product is first added to the products (followed in stock). Refused for an item of an archived list (read
+ * only).
  * @param {StockPurchaseInput} input Purchase.
  * @returns {Promise<void>}
  */
@@ -425,7 +450,8 @@ export async function addPurchase(input: StockPurchaseInput): Promise<void> {
 }
 
 /**
- * Puts an item of a shopping list in the stock.
+ * Puts an item of a shopping list in the stock of its product at a place (an item without product: a product made of
+ * it, followed in stock; an archived product: refused).
  * @param {Tx} tx Transaction.
  * @param {string} shoppingItemId Item of the list.
  * @param {number} quantity Quantity.
@@ -435,20 +461,13 @@ export async function addPurchase(input: StockPurchaseInput): Promise<void> {
  * @returns {Promise<void>}
  */
 async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, locationId: string | null, expiresAt: string | null, manual: boolean): Promise<void> {
-  const bought = await orNotFound(tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: { members: { select: { id: true } }, relations: { select: { id: true } } } }), 'Élément');
-  const item = await itemFor(
-    tx,
-    {
-      productId: bought.productId,
-      label: bought.label,
-      unitId: bought.unitId,
-      categoryId: bought.categoryId,
-      perishable: bought.perishable,
-      ...peopleIds(bought),
-    },
-    locationId,
-  );
-  await addIn(tx, item, quantity, expiresAt ?? formatOptionalDay(bought.expiresAt), null, { kind: 'PURCHASE', shoppingItemId, manual });
+  const bought = await orNotFound(tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: withPeople }), 'Élément');
+  const product = bought.productId
+    ? await orNotFound(tx.shoppingProduct.findUnique({ where: { id: bought.productId }, select: { id: true, perishable: true, archivedAt: true } }), 'Produit')
+    : await productOfItem(tx, bought, { stockTracked: true });
+  refuseArchived(product, 'shoppingItemId');
+  await trackProduct(tx, product.id, locationId);
+  await addIn(tx, { product, locationId }, quantity, expiresAt ?? formatOptionalDay(bought.expiresAt), null, { kind: 'PURCHASE', shoppingItemId, manual });
 }
 
 /**
@@ -465,7 +484,7 @@ export async function syncPurchaseStock(tx: Tx, shoppingItemId: string, purchase
     return;
   }
   const bought = await tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: { product: true } });
-  if (!bought?.product?.stockTracked || !bought.product.autoStock) return;
+  if (!bought?.product?.stockTracked || !bought.product.autoStock || bought.product.archivedAt) return;
   if (await tx.stockMovement.count({ where: { shoppingItemId } })) return;
   await storePurchase(tx, shoppingItemId, (fromDecimal(bought.quantity) ?? 0) || 1, bought.product.stockLocationId, null, false);
 }
@@ -485,8 +504,9 @@ export async function syncExpiry(tx: Prisma.TransactionClient, productId: string
 
 /**
  * What buying an item does (ticked on its list, or its delivery received), the same everywhere: a product followed
- * in stock that goes there by itself is added (taken back when unticked); its product is no longer missing and keeps
- * the date and the price (missing again when unticked, renewed regularly only), its date that of its last purchase.
+ * in stock that goes there by itself is added (taken back when unticked); its product keeps the date and the price,
+ * and is no longer marked missing by hand (marked again when unticked, renewed regularly and not followed in stock
+ * only: one followed in stock is missing by its stock), its date that of its last purchase.
  * @param {Tx} tx Transaction.
  * @param {{ id: string, productId: string | null, unitPrice: Prisma.Decimal | null }} item Item of a shopping list.
  * @param {boolean} purchased Bought or not.
@@ -497,49 +517,66 @@ export async function purchaseEffects(tx: Tx, item: { id: string; productId: str
   await syncPurchaseStock(tx, item.id, purchased);
   if (!item.productId) return;
   if (purchased) await tx.shoppingProduct.update({ where: { id: item.productId }, data: { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } });
-  // Unticked: missing again, when renewed regularly (an occasional product is never missing by itself).
-  else await tx.shoppingProduct.updateMany({ where: { id: item.productId, renewal: 'REGULAR' }, data: { missing: true } });
+  // Unticked: marked missing again, when it is marked by hand (renewed regularly, not followed in stock).
+  else await tx.shoppingProduct.updateMany({ where: { id: item.productId, ...MANUAL_MISSING }, data: { missing: true } });
   await syncExpiry(tx, item.productId);
 }
 
 /**
  * Takes back what movements of a source did (an item unticked): their quantities given back (or taken back) to their
- * own lots, or to a lot of the same date once theirs is gone, the movements removed, no correction written (what was never done leaves no trace; a correction typed by hand
- * stays). Those added by hand from a purchase are left out by the caller (`manual: false`).
+ * own lots, or to a lot of the same date at their place once theirs is gone (taken back: from the lots of their place
+ * first, then elsewhere), the movements removed, no correction
+ * written (what was never done leaves no trace; a correction typed by hand stays). Those added by hand from a purchase
+ * are left out by the caller (`manual: false`).
  * @param {Tx} tx Transaction.
  * @param {{ shoppingItemId?: string, checklistItemId?: string, manual?: boolean }} where Source.
  * @returns {Promise<void>}
  */
 async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string; manual?: boolean }): Promise<void> {
-  const movements = await tx.stockMovement.findMany({ where, include: { item: true, lot: { select: { id: true } } } });
+  const movements = await tx.stockMovement.findMany({ where, include: { product: { select: { id: true, perishable: true } }, lot: { select: { id: true, locationId: true } } } });
   for (const movement of movements) {
     const quantity = fromDecimal(movement.quantity);
-    // Its own lot while it is there; gone (emptied, removed), a lot of its date.
+    // Its own lot while it is there (wherever it was moved to); gone (emptied, removed), a lot of its date at its place.
     const lotId = movement.lot?.id ?? null;
     if (quantity > 0) {
-      // What its lot no longer holds (used since) comes from the lots that expire first.
-      const taken = await takeOut(tx, movement.itemId, quantity, lotId, null);
-      if (lotId && taken < quantity) await takeOut(tx, movement.itemId, roundQuantity(quantity - taken), null, null);
-    } else await addIn(tx, movement.item, -quantity, formatOptionalDay(movement.lotExpiresAt), lotId, null);
+      // What its lot no longer holds (used since) comes from the lots that expire first at its place, then elsewhere.
+      let left = lotId ? roundQuantity(quantity - (await takeOut(tx, { productId: movement.productId }, quantity, lotId, null))) : quantity;
+      if (left > 0) left = roundQuantity(left - (await takeOut(tx, { productId: movement.productId, locationId: movement.locationId }, left, null, null)));
+      if (left > 0) await takeOut(tx, { productId: movement.productId }, left, null, null);
+    } else await addIn(tx, { product: movement.product, locationId: movement.lot?.locationId ?? movement.locationId }, -quantity, formatOptionalDay(movement.lotExpiresAt), lotId, null);
   }
   await tx.stockMovement.deleteMany({ where: { id: { in: movements.map((movement) => movement.id) }, ...where } });
 }
 
 /**
- * Quantities in stock of the products, for the shopping lists.
- * @returns {Promise<{ productId: string, quantity: number }[]>} Quantities.
+ * Stock of the products that have some (lots, or a history): their quantity in stock (their lots at every place),
+ * and whether they have movements (a history, lost with them).
+ * @returns {Promise<{ productId: string, quantity: number, history: boolean }[]>} Stock of each product.
  */
-export async function stockByProduct(): Promise<{ productId: string; quantity: number }[]> {
-  const lots = await prisma.stockLot.findMany({ where: { item: { productId: { not: null } } }, select: { quantity: true, item: { select: { productId: true } } } });
-  const sums = new Map<string, number>();
-  for (const lot of lots) sums.set(lot.item.productId!, roundQuantity((sums.get(lot.item.productId!) ?? 0) + fromDecimal(lot.quantity)));
-  return [...sums].map(([productId, quantity]) => ({ productId, quantity }));
+export async function stockByProduct(): Promise<{ productId: string; quantity: number; history: boolean }[]> {
+  const [sums, moved] = await Promise.all([prisma.stockLot.groupBy({ by: ['productId'], _sum: { quantity: true } }), prisma.stockMovement.groupBy({ by: ['productId'] })]);
+  const quantities = new Map(sums.map((sum) => [sum.productId, roundQuantity(fromDecimal(sum._sum.quantity) ?? 0)]));
+  const history = new Set(moved.map((row) => row.productId));
+  return [...new Set([...quantities.keys(), ...history])].map((productId) => ({ productId, quantity: quantities.get(productId) ?? 0, history: history.has(productId) }));
+}
+
+/** What a product is read with to tell whether it is missing (`productMissing`), and its lots for its stock. */
+export const MISSING_SELECT = { renewal: true, stockTracked: true, missing: true, stockThreshold: true, stockLots: { select: { quantity: true } } } as const;
+
+/**
+ * Whether a product read with `MISSING_SELECT` is missing (`productMissing`): its mark by hand, or its stock.
+ * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, missing: boolean, stockThreshold: Prisma.Decimal | null, stockLots: { quantity: Prisma.Decimal }[] }} product Product.
+ * @returns {boolean} Missing.
+ */
+export function isMissing(product: { renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: Prisma.Decimal | null; stockLots: { quantity: Prisma.Decimal }[] }): boolean {
+  return productMissing({ ...product, stockThreshold: fromDecimal(product.stockThreshold) }, lotsQuantity(product.stockLots));
 }
 
 // Sheets and checklists ------------------------------------------------------------------------------------------
 
 /**
- * Takes a quantity of a product out of the stock, from all its items not archived (the lots that expire first first).
+ * Takes a quantity of a product out of the stock, at every place (the lots that expire first first); nothing from an
+ * archived product.
  * @param {Tx} tx Transaction.
  * @param {string} productId Product.
  * @param {number} quantity Quantity.
@@ -547,15 +584,8 @@ export async function stockByProduct(): Promise<{ productId: string; quantity: n
  * @returns {Promise<number>} Quantity taken.
  */
 async function consumeProduct(tx: Tx, productId: string, quantity: number, source: MoveSource): Promise<number> {
-  const items = await tx.stockItem.findMany({ where: { productId, archivedAt: null }, include: { lots: { select: { expiresAt: true } } }, orderBy: BY_POSITION });
-  // The items whose lots expire first first.
-  const first = (item: (typeof items)[number]) => Math.min(...item.lots.map((lot) => lot.expiresAt?.getTime() ?? Infinity), Infinity);
-  let left = quantity;
-  for (const item of [...items].sort((a, b) => first(a) - first(b))) {
-    if (left <= 0) break;
-    left = roundQuantity(left - (await takeOut(tx, item.id, left, null, source)));
-  }
-  return roundQuantity(quantity - left);
+  if (!(await tx.shoppingProduct.count({ where: { id: productId, archivedAt: null } }))) return 0;
+  return takeOut(tx, { productId }, quantity, null, source);
 }
 
 /**

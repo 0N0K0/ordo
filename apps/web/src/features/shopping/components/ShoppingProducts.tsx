@@ -3,7 +3,6 @@ import { categoryOptions } from '../../../components/tree/category-tree';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
-import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { Group, Stack, Text } from '@mantine/core';
 
 import { BasketIcon, ListPlusIcon, PencilSimpleIcon, PlusIcon, TrashIcon, SquareIcon } from '@phosphor-icons/react';
@@ -32,7 +31,8 @@ import { ChipChoiceCell } from '../../../components/data-table/cells/ChipChoiceC
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { canBeMissing, shoppingProductSchema, type ProductStockInput, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
 import { useStockLocations, useStockMutations } from '../../stock/api';
-import { archiveItemsAction, deleteRowsAction } from '../../../components/data-table/selection/selection-actions';
+import { openDeleteProducts } from './open-delete-products';
+import { archiveItemsAction, forEachRow } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { collator, countOf, plural } from '../../../lib/text';
 
@@ -43,25 +43,9 @@ const PRODUCT_VIEWS: FirstTableView[] = [
 ];
 
 /**
- * Asks for confirmation before deleting a product.
- * @param {ShoppingProduct} product Product.
- * @param {() => void} onConfirm Removal.
- * @returns {void}
- */
-function confirmDelete(product: ShoppingProduct, onConfirm: () => void): void {
-  confirmDestructive({
-    title: 'Supprimer le produit',
-    risks: <>« {product.label} » sera supprimé définitivement, avec son historique d’achat. Les listes et les fiches déjà faites gardent leurs éléments.</>,
-    confirmLabel: 'Supprimer',
-    onConfirm: () => {
-      onConfirm();
-    },
-  });
-}
-
-/**
  * « Manque » toggle of the products: a blue cart when the product is missing (on the next list of the missing
- * products); none on an occasional product (never missing by itself), left out of a bulk change too.
+ * products); none on an occasional product (never missing); shown only on a product followed in stock (told by its
+ * stock and its threshold); both left out of a bulk change.
  * @param {(ids: string[], missing: boolean) => void} save Marks products missing or not.
  * @returns {ShoppingToggle<ShoppingProduct>} Toggle.
  */
@@ -70,7 +54,8 @@ const MISSING_TOGGLE = (save: (ids: string[], missing: boolean) => void): Shoppi
   name: 'Manque',
   value: (product) => product.missing,
   states: MISSING_STATES,
-  applies: canBeMissing,
+  applies: (product) => product.renewal === 'REGULAR',
+  shownOnly: (product) => product.stockTracked,
   onChange: (products, missing) =>
     save(
       products.filter(canBeMissing).map((product) => product.id),
@@ -147,14 +132,16 @@ export function ShoppingProducts() {
             selectionLabel={(count) => selectedLabel(count, ['produit', 'produits'], false)}
             rowReadOnly={(product) => product.archived}
             selectionActions={(rows, clear) => [
-              deleteRowsAction(rows, {
+              {
+                // Its own dialog: what goes with the products, once their stock is read.
                 label: 'Supprimer',
-                title: 'Supprimer les produits',
-                risks: `${countOf(rows.length, 'produit')} ${plural(rows.length, 'sera supprimé', 'seront supprimés')} définitivement, avec ${plural(rows.length, 'son', 'leur')} historique d’achat ; les listes et les fiches déjà faites gardent leurs éléments.`,
-                remove: (product) => mutations.deleteProduct.mutateAsync({ id: product.id }),
-                done: `${countOf(rows.length, 'produit')} ${plural(rows.length, 'supprimé')}.`,
-                clear,
-              }),
+                icon: <TrashIcon aria-hidden />,
+                danger: true,
+                onClick: () =>
+                  openDeleteProducts(rows, () =>
+                    void forEachRow(rows, (product) => mutations.deleteProduct.mutateAsync({ id: product.id }), `${countOf(rows.length, 'produit')} ${plural(rows.length, 'supprimé')}.`).then((all) => all && clear()),
+                  ),
+              },
               archiveItemsAction(rows, setArchived, { noun: 'produit', clear }),
             ]}
             add={{
@@ -252,7 +239,7 @@ export function ShoppingProducts() {
                     label: 'Supprimer',
                     icon: <TrashIcon aria-hidden />,
                     danger: true,
-                    onClick: () => confirmDelete(product, () => mutations.deleteProduct.mutate({ id: product.id }, toastCallbacks('Produit supprimé.'))),
+                    onClick: () => openDeleteProducts([product], () => mutations.deleteProduct.mutate({ id: product.id }, toastCallbacks('Produit supprimé.'))),
                   },
                 ]}
               />
