@@ -69,6 +69,12 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
     current.map((link) => link.sheetId),
   );
   const archived = archivedIds(sheets);
+  /**
+   * Portions a sheet is made for (its multiplier asked as portions).
+   * @param {string} sheetId Sheet.
+   * @returns {number | null} Portions, none without.
+   */
+  const portionsOf = (sheetId: string) => sheets?.find((sheet) => sheet.id === sheetId)?.portions ?? null;
   const free = options.filter((option) => !archived.has(option.value) && !current.some((link) => link.sheetId === option.value));
   return (
     <LabeledField label="Fiches">
@@ -88,7 +94,13 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
             value={link.sheetId}
             onChange={(sheetId) => sheetId && change(current.map((other, position) => (position === index ? { ...other, sheetId } : other)))}
           />
-          <MultiplierInput size="xs" w={90} aria-label={`Fois, fiche ${index + 1}`} {...form.getInputProps(`links.${index}.multiplier`)} />
+          <MultiplierInput
+            size="xs"
+            w={portionsOf(link.sheetId) ? 130 : 90}
+            portions={portionsOf(link.sheetId)}
+            aria-label={`${portionsOf(link.sheetId) ? 'Portions' : 'Fois'}, fiche ${index + 1}`}
+            {...form.getInputProps(`links.${index}.multiplier`)}
+          />
           <RemoveButton label="Retirer" aria-label={`Retirer la fiche ${index + 1}`} onClick={() => change(current.filter((_, position) => position !== index))} />
         </Group>
       ))}

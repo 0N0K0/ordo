@@ -4,7 +4,7 @@ import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../src/features/m
 import { sheetTouchedKeys } from '../src/features/sheets/lib/touched-keys';
 import { deliveryTouchedKeys, itemTouchedKeys, listTouchedKeys } from '../src/features/shopping/lib/touched-keys';
 import { conservationKeeper, conservationPatch } from '../src/features/shopping/lib/conservation';
-import { mailQueryKey, mailSearchResultsKey, sheetListsKey, shoppingDataKey, shoppingListsKey, tasksQueryKey } from '../src/api/query-keys';
+import { mailQueryKey, mailSearchResultsKey, sheetKey, sheetListsKey, shoppingDataKey, shoppingListsKey, tasksQueryKey } from '../src/api/query-keys';
 
 describe('queries a field of a supply or a resource reloads, its item written from the answer', () => {
   it('an item of a list: its note nothing; its date, the products (the date of its product)', () => {
@@ -23,8 +23,9 @@ describe('queries a field of a supply or a resource reloads, its item written fr
     expect(deliveryTouchedKeys({ itemIds: ['item'] })).toEqual([shoppingListsKey]);
   });
 
-  it('a sheet: its name and note nothing; its project, the lists of sheets', () => {
-    expect(sheetTouchedKeys({ label: 'Crêpes', note: null })).toEqual([]);
+  it('a sheet: its note and portions nothing; its name, the lists and pages of sheets (lines that contain it); its project, the lists of sheets', () => {
+    expect(sheetTouchedKeys({ note: null, portions: 4 })).toEqual([]);
+    expect(sheetTouchedKeys({ label: 'Crêpes', note: null })).toEqual([sheetListsKey, sheetKey]);
     expect(sheetTouchedKeys({ projectId: 'project' })).toEqual([sheetListsKey]);
   });
 

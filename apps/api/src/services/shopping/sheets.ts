@@ -6,14 +6,16 @@ import {
   mapById,
   MARKDOWN_MAX,
   parseOptionalDay,
+  LINK_LOOP_MESSAGE,
   productKey,
   quantitySchema,
-  readSheetSources,
   roundQuantity,
   sheetCategorySchema,
   type SheetInput,
   type SheetItemInput,
   sheetItemSchema,
+  type SheetChildInput,
+  sheetChildSchema,
   type SheetLinkInput,
   sheetLinkSchema,
   newSheetMultiplierSchema,
@@ -21,13 +23,14 @@ import {
   SHEET_MULTIPLIER_MIN_MESSAGE,
   sheetSchema,
   type SheetSource,
+  sheetWouldLoop,
   shoppingItemSchema,
-  timesSheet,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
+import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type Sheet, type SheetCategory, type SheetItem, type Checklist, type ChecklistItem, type ShoppingList } from '../../generated/prisma/client';
-import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, createList, findEditableList, tasksClosed } from './shopping';
 import { assertPeople, peopleData, peopleIds, withPeople } from './people';
@@ -40,34 +43,13 @@ import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
-import { toJson } from '../core/json';
+import { partsOf, readSources, sourceRows, SOURCES_ORDER, withSource, type SheetPart, type StoredSource } from './sheet-parts';
 import { goneOccurrenceRowsWhere, type GoneComments } from '../core/comments';
 import { occurrenceRowMove, occurrenceRowsWhere, ownedRow, OWNED_ROW_SELECT, type OccurrenceRowStore } from '../core/occurrence-rows';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 /** What a checklist belongs to: a routine or an event (one occurrence), or a task. */
 export type SheetOwner = { routineId: string; occurrenceDate: string } | { eventId: string; occurrenceDate: string } | { taskId: string };
-
-/** Item of a sheet, as it is summed into a list. */
-interface SheetPart {
-  sheetId: string;
-  sheetLabel: string;
-  productId: string | null;
-  label: string;
-  categoryId: string | null;
-  quantity: number | null;
-  unitId: string | null;
-  note: string | null;
-  consumable: boolean;
-  /** As the items of the shopping lists. */
-  storeId: string | null;
-  url: string | null;
-  perishable: boolean;
-  storageId: string | null;
-  optional: boolean;
-  memberIds: string[];
-  relationIds: string[];
-}
 
 /**
  * Checks the products and categories items refer to, and refuses the archived ones (and archived store, storage mode,
@@ -116,9 +98,9 @@ async function assertGivenItemRefs(values: SheetItemInput, changes: Partial<Shee
  * @param {SheetItem | ChecklistItem} item Item.
  * @returns {SheetItemInput} Item.
  */
-const storedItem = (item: Pick<ChecklistItem, 'productId' | 'label' | 'categoryId' | 'quantity' | 'unitId' | 'note' | 'consumable'>): SheetItemInput => ({
+const storedItem = (item: Pick<ChecklistItem, 'productId' | 'categoryId' | 'quantity' | 'unitId' | 'note' | 'consumable'> & { label: string | null }): SheetItemInput => ({
   productId: item.productId,
-  label: item.label,
+  label: item.label ?? '',
   categoryId: item.categoryId,
   quantity: fromDecimal(item.quantity),
   unitId: item.unitId,
@@ -217,12 +199,12 @@ async function newSheetData(input: SheetInput, kept: { projectId: string | null;
   const data = parseInput(sheetSchema, input);
   await assertActive(prisma.project, data.projectId, 'Projet', { keep: kept?.projectId, field: 'projectId' });
   const categories = await assertCategories(data.categoryIds, kept?.categoryIds);
-  return { label: data.label, color: data.color, note: data.note || null, projectId: data.projectId, categories: { connect: connectIds(categories) } };
+  return { label: data.label, color: data.color, note: data.note || null, portions: data.portions, projectId: data.projectId, categories: { connect: connectIds(categories) } };
 }
 
 /**
- * Changes some fields of a sheet (`undefined`: unchanged; a null color, note or project: none): its name, color, note,
- * project and categories, checked as the whole sheet; the project and the categories checked when given, and only the
+ * Changes some fields of a sheet (`undefined`: unchanged; a null color, note, portions or project: none): its name,
+ * color, note, portions, project and categories, checked as the whole sheet; the project and the categories checked when given, and only the
  * fields given written; its image replaced or removed when given (the image left without use deleted).
  * @param {string} id Sheet.
  * @param {Partial<SheetInput> & SheetIconChange} changes Fields given, and its image.
@@ -232,14 +214,14 @@ export async function updateSheet(id: string, { icon, removeIcon, ...changes }: 
   const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Fiche');
   refuseArchived(sheet);
   const current = sheet.categories.map((category) => category.id);
-  const { values } = checkedPatch(sheetSchema, { label: sheet.label, color: sheet.color, note: sheet.note, projectId: sheet.projectId, categoryIds: current }, changes);
+  const { values } = checkedPatch(sheetSchema, { label: sheet.label, color: sheet.color, note: sheet.note, portions: sheet.portions, projectId: sheet.projectId, categoryIds: current }, changes);
   if (patchGives(changes, ['projectId'])) await assertActive(prisma.project, values.projectId, 'Projet', { keep: sheet.projectId, field: 'projectId' });
   const categories = patchGives(changes, ['categoryIds']) ? await assertCategories(values.categoryIds, current) : null;
   const iconId = await resolveIconUpdate(sheet.iconId, { icon, removeIcon });
   const updated = await prisma.sheet.update({
     where: { id },
     data: {
-      ...givenColumns({ label: values.label, color: values.color, note: values.note || null, projectId: values.projectId }, changes),
+      ...givenColumns({ label: values.label, color: values.color, note: values.note || null, portions: values.portions, projectId: values.projectId }, changes),
       ...(iconId !== undefined && { iconId }),
       ...(categories && { categories: { set: connectIds(categories) } }),
     },
@@ -249,8 +231,8 @@ export async function updateSheet(id: string, { icon, removeIcon, ...changes }: 
 }
 
 /**
- * Copies a sheet (same label, color and image) with its items and saved timers, last of the list, in one go; its project and categories
- * are kept even archived.
+ * Copies a sheet (same label, color, image and portions) with its items (the sheets it contains too) and saved timers,
+ * last of the list, in one go; its project and categories are kept even archived.
  * @param {string} id Sheet.
  * @returns {Promise<Sheet>} Copy.
  */
@@ -259,7 +241,7 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
   refuseArchived(sheet);
   const categoryIds = sheet.categories.map((category) => category.id);
   // Its project and categories go with it, even archived (they are already its own).
-  const data = await newSheetData({ label: sheet.label, color: sheet.color, note: sheet.note, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
+  const data = await newSheetData({ label: sheet.label, color: sheet.color, note: sheet.note, portions: sheet.portions, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
   // The sheet, its saved timers and its items at once: a copy is whole or not made.
   return prisma.$transaction(async (tx) => {
     // The same image (an image may be used by several rows).
@@ -270,6 +252,9 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
           sheetId: copy.id,
           productId: item.productId,
           label: item.label,
+          // A sheet it contains: the copy contains it too (no loop: nothing contains the copy).
+          childSheetId: item.childSheetId,
+          multiplier: item.multiplier,
           categoryId: item.categoryId,
           quantity: item.quantity,
           unitId: item.unitId,
@@ -290,8 +275,8 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
 }
 
 /**
- * Deletes a sheet (its links to routines, events and tasks with it, its image when nothing else uses it; the lists
- * made of it stay).
+ * Deletes a sheet (its links to routines, events and tasks with it, and the lines of the sheets that contain it; its
+ * image when nothing else uses it; the lists made of it stay, their sources keeping its label).
  * @param {string} id Sheet.
  * @returns {Promise<void>}
  */
@@ -355,6 +340,9 @@ export async function addSheetProducts(sheetId: string, productIds: string[]): P
   return products.length;
 }
 
+/** Refusal of a change of the fields of an item on a line that is a sheet (only its multiplier changes). */
+export const SHEET_LINE_MESSAGE = 'Cette ligne est une fiche : seul son multiplicateur se change.';
+
 /**
  * Changes some fields of an item of a sheet (`undefined`: unchanged), checked as the whole item; only what the fields
  * given refer to is checked again, and only those fields are written (its storage mode with whether it perishes).
@@ -365,6 +353,7 @@ export async function addSheetProducts(sheetId: string, productIds: string[]): P
 export async function updateSheetItem(id: string, changes: Partial<SheetItemInput>): Promise<SheetItem> {
   const current = await orNotFound(prisma.sheetItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
   await assertNotArchived('SHEET', current.sheetId);
+  if (current.childSheetId) throw clientError('BAD_USER_INPUT', SHEET_LINE_MESSAGE);
   const stored = { ...storedItem(current), storeId: current.storeId, url: current.url, perishable: current.perishable, storageId: current.storageId, optional: current.optional, ...peopleIds(current) };
   const { values } = checkedPatch(sheetItemSchema, stored, changes);
   await assertGivenItemRefs(values, changes, current);
@@ -372,6 +361,63 @@ export async function updateSheetItem(id: string, changes: Partial<SheetItemInpu
     where: { id },
     data: { ...givenColumns(sheetItemColumns(values), changes, [['perishable', 'storageId']]), ...(patchGives(changes, ['memberIds', 'relationIds']) && peopleData(values, 'set')) },
   });
+}
+
+/**
+ * Sheets each sheet of the workspace contains (its lines that are sheets).
+ * @returns {Promise<Map<string, string[]>>} Sheets contained, by sheet.
+ */
+async function childrenBySheet(): Promise<Map<string, string[]>> {
+  const lines = await prisma.sheetItem.findMany({ where: { childSheetId: { not: null } }, select: { sheetId: true, childSheetId: true } });
+  const children = new Map<string, string[]>();
+  for (const line of lines) children.set(line.sheetId, [...(children.get(line.sheetId) ?? []), line.childSheetId!]);
+  return children;
+}
+
+/**
+ * Key of the database lock taken while a sheet is put inside a sheet (`pg_advisory_xact_lock`, with the workspace):
+ * one at a time in a workspace, so that two sheets put inside each other at once cannot close a loop.
+ */
+const SHEET_CHILDREN_LOCK = 7_301_003;
+
+/**
+ * Puts a sheet inside a sheet, times a multiplier, last (a live link: its items are unfolded wherever the sheet is
+ * used). The sheet put inside exists and is not archived; a loop (the sheet itself, or a sheet that contains it, even
+ * through others) is refused (« Ce lien créerait une boucle. », under `childSheetId`). The check and the line are
+ * written in one transaction holding the lock of the workspace (`SHEET_CHILDREN_LOCK`).
+ * @param {string} sheetId Sheet.
+ * @param {SheetChildInput} input Sheet put inside, and its multiplier.
+ * @returns {Promise<SheetItem>} Line.
+ */
+export async function addSheetChild(sheetId: string, input: SheetChildInput): Promise<SheetItem> {
+  await findOpenSheet(sheetId);
+  const data = parseInput(sheetChildSchema, input);
+  await assertActive(prisma.sheet, data.childSheetId, 'Fiche', { field: 'childSheetId' });
+  return inTransaction(async () => {
+    await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${SHEET_CHILDREN_LOCK}, hashtext(${currentWorkspaceId()}))`;
+    const children = await childrenBySheet();
+    if (sheetWouldLoop((id) => children.get(id) ?? [], sheetId, data.childSheetId)) throw fieldError('childSheetId', LINK_LOOP_MESSAGE);
+    const position = await nextPositionIn('sheetItem', { sheetId });
+    return prisma.sheetItem.create({ data: { sheetId, label: null, childSheetId: data.childSheetId, multiplier: toDecimal(data.multiplier), position } });
+  });
+}
+
+/** Refusal of a multiplier given to a line of a sheet that is an item of its own (not a sheet). */
+export const NOT_A_SHEET_LINE_MESSAGE = 'Cette ligne n’est pas une fiche : elle n’a pas de multiplicateur.';
+
+/**
+ * Changes how many times a line of a sheet takes the sheet it contains (0,25 to 999); refused in an archived sheet and
+ * on a line that is not a sheet.
+ * @param {string} id Line.
+ * @param {number} multiplier Times.
+ * @returns {Promise<SheetItem>} Line.
+ */
+export async function setSheetChildMultiplier(id: string, multiplier: number): Promise<SheetItem> {
+  const line = await findOrNotFound(prisma.sheetItem, id, 'Élément');
+  await assertNotArchived('SHEET', line.sheetId);
+  if (!line.childSheetId) throw clientError('BAD_USER_INPUT', NOT_A_SHEET_LINE_MESSAGE);
+  const times = parseInput(newSheetMultiplierSchema, multiplier);
+  return prisma.sheetItem.update({ where: { id }, data: { multiplier: toDecimal(times) } });
 }
 
 /**
@@ -394,37 +440,6 @@ export const SHEET_CATEGORY_ROWS: LabelRows<SheetCategory> = {
 
 /** Categories of the sheets; the sheets of a deleted one stay, without it. */
 export const sheetCategories = createLabelService<SheetCategory>('sheetCategory', SHEET_CATEGORY_ROWS, { notFound: 'Catégorie', conflict: 'Une catégorie porte déjà ce libellé.' }, { schema: sheetCategorySchema });
-
-/**
- * Items of sheets times their multipliers, as they are summed into a list (in the order of the sheets).
- * @param {SheetLinkInput[]} links Sheets and multipliers.
- * @returns {Promise<SheetPart[]>} Parts.
- */
-async function partsOf(links: SheetLinkInput[]): Promise<SheetPart[]> {
-  const sheets = await prisma.sheet.findMany({ where: { id: { in: [...new Set(links.map((link) => link.sheetId))] } }, include: { items: { orderBy: BY_POSITION, include: withPeople } } });
-  const byId = mapById(sheets);
-  return links.flatMap((link) => {
-    const sheet = byId.get(link.sheetId);
-    if (!sheet) throw notFound('Fiche');
-    return sheet.items.map((item) => ({
-      sheetId: sheet.id,
-      sheetLabel: sheet.label,
-      productId: item.productId,
-      label: item.label,
-      categoryId: item.categoryId,
-      quantity: timesSheet(fromDecimal(item.quantity), link.multiplier),
-      unitId: item.unitId,
-      note: item.note,
-      consumable: item.consumable,
-      storeId: item.storeId,
-      url: item.url,
-      perishable: item.perishable,
-      storageId: item.storageId,
-      optional: item.optional,
-      ...peopleIds(item),
-    }));
-  });
-}
 
 /** Largest quantity of a shopping item. */
 const QUANTITY_MAX = 999_999;
@@ -452,19 +467,6 @@ function fitForShopping(part: SheetPart): SheetPart {
 }
 
 /**
- * Sources of an item once a part is added: its sheet's share grows (or appears).
- * @param {SheetSource[]} sources Sources.
- * @param {SheetPart} part Part.
- * @returns {SheetSource[]} Sources.
- */
-function withSource(sources: SheetSource[], part: SheetPart): SheetSource[] {
-  const own = sources.find((source) => source.sheetId === part.sheetId);
-  return own
-    ? sources.map((source) => (source === own ? { ...source, quantity: addQuantities(source.quantity, part.quantity) } : source))
-    : [...sources, { sheetId: part.sheetId, label: part.sheetLabel, quantity: part.quantity }];
-}
-
-/**
  * A part of a sheet added to a row that has the same product (or the same label and unit): its quantity added, the sheet
  * noted with its share. The one sum of the lists made of sheets (checklists, shopping lists).
  * @param {{ quantity: number | null, sources: SheetSource[] }} row Row.
@@ -477,20 +479,30 @@ const summedPart = (row: { quantity: number | null; sources: SheetSource[] }, pa
 });
 
 /**
- * `summedPart` of a stored row (its quantity and its JSON sources as the database keeps them).
+ * `summedPart` of a stored row (its quantity and its sources as the database keeps them).
  * @param {Prisma.Decimal | null} quantity Quantity stored.
- * @param {Prisma.JsonValue} sources Sources stored.
+ * @param {readonly StoredSource[]} sources Sources stored, in their order.
  * @param {SheetPart} part Part.
  * @returns {{ quantity: number | null, sources: SheetSource[] }} Quantity and sources of the row.
  */
-const storedSum = (quantity: Prisma.Decimal | null, sources: Prisma.JsonValue, part: SheetPart) => summedPart({ quantity: fromDecimal(quantity), sources: readSheetSources(sources) }, part);
+const storedSum = (quantity: Prisma.Decimal | null, sources: readonly StoredSource[], part: SheetPart) => summedPart({ quantity: fromDecimal(quantity), sources: readSources(sources) }, part);
+
+/**
+ * Sources of an item written again (its rows replaced, in their order), in a nested update.
+ * @param {readonly SheetSource[]} sources Sources.
+ * @returns {object} Relation update.
+ */
+const sourcesSet = (sources: readonly SheetSource[]) => ({ deleteMany: {}, create: sourceRows(sources) });
+
+/** Include of the sources of an item, in their order. */
+const WITH_SOURCES = { sources: SOURCES_ORDER } as const;
 
 // Shopping lists ----------------------------------------------------------------------------------------------------
 
 /**
- * Adds a sheet (times a multiplier) to a shopping list: each of its items is summed with the item of the list not
- * bought yet of the same product (or same label and unit), else added (a product with its fields); the sheet is noted
- * on the items, with its share.
+ * Adds a sheet (times a multiplier) to a shopping list: each of its items (the sheets it contains unfolded) is summed
+ * with the item of the list not bought yet of the same product (or same label and unit), else added (a product with
+ * its fields); the sheet added is noted on the items, with its share.
  * @param {string} listId Shopping list.
  * @param {string} sheetId Sheet.
  * @param {number} multiplier Times.
@@ -504,28 +516,29 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: parts.flatMap((part) => (part.productId ? [part.productId] : [])) } }, include: withPeople });
   const productById = mapById(products);
   return prisma.$transaction(async (tx) => {
-    const items = await tx.shoppingItem.findMany({ where: { listId, purchasedAt: null } });
+    const items = await tx.shoppingItem.findMany({ where: { listId, purchasedAt: null }, include: WITH_SOURCES });
     const byKey = new Map(items.map((item) => [productKey({ productId: item.productId, label: item.label, unitId: item.unitId }), item]));
     let position = await nextPositionIn('shoppingItem', { listId }, tx);
     for (const part of parts) {
       const key = productKey(part);
       const item = byKey.get(key);
       if (item) {
-        const sum = storedSum(item.quantity, item.sheetSources, part);
+        const sum = storedSum(item.quantity, item.sources, part);
         const updated = await tx.shoppingItem.update({
           where: { id: item.id },
           data: {
             quantity: toDecimal(sum.quantity),
-            sheetSources: toJson(sum.sources),
+            sources: sourcesSet(sum.sources),
             // Optional only while every sheet it comes from says so.
             optional: item.optional && part.optional,
           },
+          include: WITH_SOURCES,
         });
         byKey.set(key, updated);
         continue;
       }
       const product = part.productId ? productById.get(part.productId) : undefined;
-      const sources = toJson(withSource([], part));
+      const sources = { create: sourceRows(withSource([], part)) };
       const created = product
         ? await tx.shoppingItem.create({
             data: {
@@ -542,8 +555,9 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
               storageId: part.storageId ?? product.storageId,
               optional: part.optional,
               ...(part.memberIds.length || part.relationIds.length ? { members: { connect: connectIds(part.memberIds) }, relations: { connect: connectIds(part.relationIds) } } : {}),
-              sheetSources: sources,
+              sources,
             },
+            include: WITH_SOURCES,
           })
         : await tx.shoppingItem.create({
             data: {
@@ -561,8 +575,9 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
               members: { connect: connectIds(part.memberIds) },
               relations: { connect: connectIds(part.relationIds) },
               position,
-              sheetSources: sources,
+              sources,
             },
+            include: WITH_SOURCES,
           });
       position += 1;
       byKey.set(key, created);
@@ -605,17 +620,17 @@ export async function createListFrom({ sheetIds, ...input }: { label: string; ta
  */
 export async function removeSheetFromShoppingList(listId: string, sheetId: string): Promise<void> {
   await findEditableList(listId);
-  const items = await prisma.shoppingItem.findMany({ where: { listId } });
+  const items = await prisma.shoppingItem.findMany({ where: { listId }, include: WITH_SOURCES });
   await prisma.$transaction(async (tx) => {
     for (const item of items) {
-      const sources = readSheetSources(item.sheetSources);
+      const sources = readSources(item.sources);
       const own = sources.find((source) => source.sheetId === sheetId);
       if (!own) continue;
       const rest = sources.filter((source) => source !== own);
       const quantity = fromDecimal(item.quantity);
       const left = quantity === null || own.quantity === null ? quantity : roundQuantity(quantity - own.quantity);
       if (!rest.length && !item.purchasedAt && (left === null || left <= 0)) await tx.shoppingItem.delete({ where: { id: item.id } });
-      else await tx.shoppingItem.update({ where: { id: item.id }, data: { quantity: toDecimal(left !== null && left < 0 ? 0 : left), sheetSources: toJson(rest) } });
+      else await tx.shoppingItem.update({ where: { id: item.id }, data: { quantity: toDecimal(left !== null && left < 0 ? 0 : left), sources: { deleteMany: { sheetId } } } });
     }
   });
 }
@@ -791,7 +806,8 @@ async function checklistDay(owner: SheetOwner): Promise<Date | null> {
 const listWhere = (owner: SheetOwner, occurrence: Date | null): Prisma.ChecklistWhereInput => ({ ...ownerScope(owner), ...('taskId' in owner ? {} : { occurrenceDate: occurrence }) });
 
 /**
- * Items of sheets summed into rows of a checklist (same product, or same label and unit, make one row).
+ * Items of sheets summed into rows of a checklist (same product, or same label and unit, make one row), with their
+ * sources.
  * @param {SheetPart[]} parts Parts.
  * @returns {object[]} Rows.
  */
@@ -827,7 +843,7 @@ function summedRows(parts: SheetPart[]) {
     unitId: row.unitId,
     note: row.note,
     consumable: row.consumable,
-    sources: toJson(row.sources),
+    sources: { create: sourceRows(row.sources) },
     position,
   }));
 }
@@ -887,7 +903,7 @@ export async function addSheetToChecklist(id: string, sheetId: string, multiplie
   await assertSheetsUsable([sheetId]);
   const parts = await partsOf([{ sheetId, multiplier: parseInput(newSheetMultiplierSchema, multiplier) }]);
   await prisma.$transaction(async (tx) => {
-    const items = await tx.checklistItem.findMany({ where: { listId: id } });
+    const items = await tx.checklistItem.findMany({ where: { listId: id }, include: WITH_SOURCES });
     const byKey = new Map(items.map((item) => [productKey(item), item]));
     let position = items.reduce((max, item) => Math.max(max, item.position), -1) + 1;
     for (const part of parts) {
@@ -898,7 +914,11 @@ export async function addSheetToChecklist(id: string, sheetId: string, multiplie
         byKey.set(
           key,
           // Used up when one of its parts is, as when the list is made.
-          await tx.checklistItem.update({ where: { id: item.id }, data: { quantity: toDecimal(sum.quantity), sources: toJson(sum.sources), consumable: item.consumable || part.consumable } }),
+          await tx.checklistItem.update({
+            where: { id: item.id },
+            data: { quantity: toDecimal(sum.quantity), sources: sourcesSet(sum.sources), consumable: item.consumable || part.consumable },
+            include: WITH_SOURCES,
+          }),
         );
         // Ticked already: what it now takes out of the stock follows (the complement goes out).
         if (item.checkedAt) {
@@ -918,9 +938,10 @@ export async function addSheetToChecklist(id: string, sheetId: string, multiplie
               unitId: part.unitId,
               note: part.note,
               consumable: part.consumable,
-              sources: toJson(withSource([], part)),
+              sources: { create: sourceRows(withSource([], part)) },
               position,
             },
+            include: WITH_SOURCES,
           }),
         );
         position += 1;

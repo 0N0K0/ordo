@@ -214,7 +214,7 @@ Colonnes des tableaux des achats, chacune lue par son tableau et par `ShoppingSe
 | Export | Rôle |
 | --- | --- |
 | `useShoppingListColumns(lists)` | Colonnes de la table des listes (`shopping-lists`) : liste, tâches, projet, état (`stateColumn` : « En cours » bleu, « Clôturée » gris ; interne `LIST_STATES`), achats, restant, produits, total estimé, créée le, clôturée le, payée, catégories, magasins, libellés des produits, commentaires. |
-| `listSheets(items)` | Fiches d'origine des éléments d'une liste, chacune une fois. Utilisé aussi par `ShoppingListPage` (`SheetPicker`). |
+| `listSheets(items)` | Fiches d'origine des éléments d'une liste, chacune une fois (celles supprimées depuis laissées de côté : elles ne se retirent plus). Utilisé aussi par `ShoppingListPage` (`SheetPicker`). La colonne « Fiches » filtre par `sourcesFilter` (`features/sheets/lib/sheet-sources.ts`). |
 | `useShoppingItemColumns(list)` | Colonnes des éléments d'une liste (`shopping-list`) : `itemColumns` + `optionalColumn` + « Acheté », « En stock », « Livraison » (masquée hors commande à distance), « Fiches », commentaires ; sans liste (paramètres) : sans livraisons, fiches ni commentaires. |
 | `useProductColumns(products)` | Colonnes des produits (`shopping-products`) : `itemColumns` + commentaires, « Dernier achat », « Renouvellement » (`stateColumn` sur `RENEWAL_STATES`), « Seuil de stock » (nombre, masquée), « Manque », « Suivi en stock », « Consommable », « Ajout auto au stock », « Emplacement en stock ». |
 | `RENEWAL_STATES` | États du renouvellement (`ColumnState`) : « À renouveler régulièrement » en bleu (`info`), « Occasionnel » en gris ; colonne et cellule `ChipChoiceCell`. Utilisé par `ShoppingProducts`. |

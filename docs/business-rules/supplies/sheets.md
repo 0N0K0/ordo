@@ -1,19 +1,24 @@
 # Règles des fiches
 
-Règles des fiches (listes d'éléments réutilisables), de leurs catégories, de leur ajout aux listes d'achats, de leur usage sur le stock, et des listes à cocher des routines, évènements et tâches. Sources : `apps/api/src/services/shopping/sheets.ts`, `apps/api/src/services/shopping/stock.ts` (`useSheet`, `syncChecklistStock`), `apps/api/src/graphql/modules/sheets.ts`, `packages/shared/src/shopping/sheets.ts`. L'usage côté écran est dans [Fiches](../../features/supplies/sheets.md).
+Règles des fiches (listes d'éléments réutilisables), de leurs catégories, de leur ajout aux listes d'achats, de leur usage sur le stock, et des listes à cocher des routines, évènements et tâches. Sources : `apps/api/src/services/shopping/sheets.ts`, `apps/api/src/services/shopping/sheet-parts.ts` (fiches dépliées, sources), `apps/api/src/services/shopping/stock.ts` (`useSheet`, `syncChecklistStock`), `apps/api/src/graphql/modules/sheets.ts`, `packages/shared/src/shopping/sheets.ts`. L'usage côté écran est dans [Fiches](../../features/supplies/sheets.md).
 
 ## Modèle
 
 | Table           | Rôle                                                                                                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Sheet`         | Fiche : libellé, couleur et image (son avatar), note, projet (sinon fiche de l'espace), catégories, ordre, archivage.                                                                                                            |
-| `SheetItem`     | Élément : produit ou libellé propre, catégorie des achats, quantité, unité, note, consommable, magasin, lien, périssable et conservation, bénéficiaires, facultatif, commentaires. |
+| `Sheet`         | Fiche : libellé, couleur et image (son avatar), note, portions (facultatives), projet (sinon fiche de l'espace), catégories, ordre, archivage.                                                                                                            |
+| `SheetItem`     | Ligne : un produit ou un libellé propre (catégorie des achats, quantité, unité, note, consommable, magasin, lien, périssable et conservation, bénéficiaires, facultatif), ou une autre fiche avec un multiplicateur (`childSheetId`, `multiplier`) ; commentaires. Une seule de ces cibles (contrainte `SheetItem_one_target_check`), jamais la fiche elle-même (`SheetItem_not_itself_check`). |
 | `SheetCategory` | Catégorie de fiches (liste plate, libellé et couleur).                                                                                                                                            |
 | `SheetLink`     | Fiche attachée à une routine, un évènement ou une tâche, avec un multiplicateur.                                                                                                                  |
 | `Checklist`     | Liste à cocher d'une occurrence de routine ou d'évènement (`occurrenceDate`), ou d'une tâche.                                                                                                     |
 | `ChecklistItem` | Élément d'une liste à cocher : produit ou libellé, catégorie, quantité, unité, note, sources, consommable, `checkedAt`.                                                                           |
+| `ShoppingItemSource`, `ChecklistItemSource` | Part d'une fiche dans un élément d'une liste d'achats ou d'une liste à cocher : la fiche ajoutée (clé étrangère, `SetNull` : supprimée, la part reste avec son libellé), son libellé au moment de l'ajout, la quantité apportée, l'ordre ; une par élément et par fiche (contrainte d'unicité). |
 
 Une fiche sert aussi à regrouper des produits achetés ensemble (« Courses de la semaine ») : choisie à la création d’une liste d’achats ([Création](shopping.md#création)) ou ajoutée ensuite.
+
+Une fiche peut contenir d'autres fiches (« Week-end ski » contient « Valise de base » × 1) : un lien vivant, la changer change toutes les fiches qui la contiennent ; une liste d'achats ou une liste à cocher déjà faite garde sa copie. Partout où une fiche sert (ajoutée à une liste d'achats, attachée à une routine, un évènement ou une tâche, utilisée sur le stock), elle est **dépliée** (`partsOf`, `unfoldSheet`) : ses éléments et ceux des fiches qu'elle contient, à toute profondeur, dans l'ordre, chacun multiplié par le multiplicateur demandé et par ceux des fiches au-dessus de lui (« Week-end ski » × 2 contenant « Valise de base » × 1,5 : les éléments de la valise × 3). Une fiche contenue archivée est dépliée aussi (elle fait partie de celle qui la contient). La part notée sur la liste est celle de la fiche ajoutée, quelle que soit la fiche contenue d'où vient l'élément.
+
+Portions : une fiche peut être faite pour un nombre de portions (une recette pour 4). Demandée « pour 6 », elle est multipliée par 1,5 (6 / 4) : l'écran donne ce multiplicateur à l'API (`portionsMultiplier`), qui ne reçoit que des multiplicateurs. Il est arrondi au centième, comme un multiplicateur enregistré : une fiche utilisée une fois et une fiche attachée donnent les mêmes quantités (5 portions d'une fiche pour 3 : × 1,67). Il ne descend jamais sous le multiplicateur le plus petit (0,25, `SHEET_MULTIPLIER_MIN`) : 1 portion d'une fiche pour 999 donne × 0,25. Relu en portions (`portionsOf`), un multiplicateur donne un nombre entier quand il en est à 0,05 près (× 1,67 d'une fiche pour 3 : 5), sinon au centième. Le multiplicateur d'une ligne qui contient une fiche s'applique tel quel (les portions de la fiche contenue n'entrent pas dans le calcul).
 
 Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma, GraphQL et base, élément ajouté à la main dans une liste à cocher compris) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est.
 
@@ -28,6 +33,7 @@ Fiche (`sheetSchema`) :
 | `label`       | Requis (« Le libellé est requis. »), 250 caractères au plus (`TEXT_MAX`).                      |
 | `color`       | Couleur `#rrggbb` facultative (« Couleur invalide (format #rrggbb). ») ; vide enregistrée `null`. L'image (JPG, PNG, WebP ou SVG, 1 Mo au plus) est donnée à part : remplacée ou retirée ; une image que plus rien n'utilise est supprimée (`resolveIconUpdate`, `deleteOrphanIcons`). |
 | `note`        | Texte multiligne, 4 000 caractères au plus (« 4 000 caractères maximum. ») ; vide enregistrée `null`.       |
+| `portions`    | Nombre entier facultatif (`sheetPortionsSchema`) : « Nombre attendu. », « Nombre entier attendu. », de 1 (« 1 au moins. ») à 999 (« 999 au plus. ») ; vide `null` ; aussi contrainte de la base `Sheet_portions_check`. |
 | `projectId`   | Projet actif (« Projet ») ; un projet archivé déjà en place est accepté.                                    |
 | `categoryIds` | 50 au plus ; doublons retirés ; existantes et non archivées, sauf celles déjà sur la fiche (« Catégorie »). |
 
@@ -47,6 +53,8 @@ Fiche (`sheetSchema`) :
 | `memberIds`, `relationIds` | 50 au plus chacun ; personnes vérifiées (`assertPeople`).                                                              |
 | `optional`                 | Faux par défaut.                                                                                                       |
 
+Fiche contenue (`sheetChildSchema`) : `childSheetId` (fiche existante et non archivée, « Fiche introuvable. » / « Élément archivé… » sous le champ), `multiplier` nouveau (0,25 à 999, `newSheetMultiplierSchema`).
+
 Catégorie de fiches (`sheetCategorySchema`) : libellé requis, 250 caractères au plus, unique dans l'espace (« Une catégorie porte déjà ce libellé. ») ; couleur `#rrggbb` requise (« Couleur invalide (format #rrggbb). »).
 
 Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; enregistré avec 2 décimales. Un multiplicateur nouveau ou changé vaut 0,25 au moins (« 0,25 au moins. », `SHEET_MULTIPLIER_MIN`) : une fiche utilisée, ajoutée à une liste d’achats ou à une liste à cocher (`newSheetMultiplierSchema`), une fiche attachée à une routine, un évènement ou une tâche (`setSheetLinks`, sous `links.N.multiplier`). Un multiplicateur déjà enregistré plus petit reste valable tant que sa fiche le garde tel quel (enregistrer les autres fiches de l’élément ne le refuse pas). Écran : voir [Fiches](../../features/supplies/sheets.md#utiliser-une-fiche).
@@ -56,22 +64,24 @@ Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateu
 Source : `createSheet`, `updateSheet`, `duplicateSheet`, `deleteSheet`.
 
 - Créée en dernière de la liste ; ses éléments s'ajoutent ensuite un par un.
-- Modification (`updateSheet`, `SheetPatch`) : les champs changés seulement (nom, couleur, image, note, projet, catégories), vérifiés comme la fiche entière ; le projet et les catégories ne sont vérifiés que donnés (le projet ou les catégories qu’elle a restent valables, même archivés), seuls les champs donnés sont écrits ; rend la fiche.
+- Modification (`updateSheet`, `SheetPatch`) : les champs changés seulement (nom, couleur, image, note, portions, projet, catégories), vérifiés comme la fiche entière ; le projet et les catégories ne sont vérifiés que donnés (le projet ou les catégories qu’elle a restent valables, même archivés), seuls les champs donnés sont écrits ; rend la fiche.
 - Fiche archivée : lecture seule (« Fiche » archivée refusée à la modification, à l'ajout, au changement et au retrait d'éléments, à la duplication, à l'usage). L'archivage passe par la mutation commune `setArchived` (type `SHEET`) : voir [Archivage](../cross-cutting/archiving.md).
 - Minuteurs enregistrés (`savedCountdownIds`) : ceux de l’espace que la fiche lance (20 au plus), changés par `setSavedCountdownLinks` (pas par `updateSheet`), refusé pour une fiche archivée ; voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés).
-- Duplication : même libellé, mêmes couleur, image, note, projet, catégories (gardés même archivés : ils sont déjà les siens), minuteurs enregistrés, éléments (tous leurs champs, bénéficiaires compris, même ordre), en dernière de la liste, en une seule transaction ; les commentaires ne sont pas copiés.
-- Suppression : ses éléments (et leurs commentaires) et ses rattachements aux routines, évènements et tâches partent avec elle, son image aussi quand plus rien ne l'utilise ; les listes d'achats et listes à cocher déjà faites gardent leurs éléments (leurs sources gardent le libellé de la fiche).
-- Requête `sheets(projectId?)` : toutes, ou celles d'un projet, dans l'ordre ; `usedBy` = nombre de rattachements.
+- Duplication : même libellé, mêmes couleur, image, note, portions, projet, catégories (gardés même archivés : ils sont déjà les siens), minuteurs enregistrés, éléments (tous leurs champs, bénéficiaires compris, même ordre ; la copie contient les mêmes fiches, avec leurs multiplicateurs), en dernière de la liste, en une seule transaction ; les commentaires ne sont pas copiés.
+- Suppression : ses éléments (et leurs commentaires), ses rattachements aux routines, évènements et tâches et les lignes des fiches qui la contiennent partent avec elle (cascade), son image aussi quand plus rien ne l'utilise ; les listes d'achats et listes à cocher déjà faites gardent leurs éléments (leurs sources gardent le libellé de la fiche, sans fiche).
+- Requête `sheets(projectId?)` : toutes, ou celles d'un projet, dans l'ordre ; `usedBy` = nombre de rattachements, `containedBy` = nombre de lignes d'autres fiches qui la contiennent.
 
 ## Éléments de fiche
 
-Source : `addSheetItem`, `addSheetProducts`, `updateSheetItem`, `deleteSheetItems`.
+Source : `addSheetItem`, `addSheetProducts`, `addSheetChild`, `setSheetChildMultiplier`, `updateSheetItem`, `deleteSheetItems`.
 
 - Ajouté en dernier.
 - Depuis les produits (`addSheetProducts`) : produits non archivés, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
 - Retrait de plusieurs éléments refusé si l'un est dans une fiche archivée ; leurs commentaires partent avec eux.
 - Modification (`updateSheetItem`, `SheetItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier ; seul ce qu'ils désignent est vérifié de nouveau (produit, catégorie, magasin, conservation, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits (la conservation avec « périssable ») ; refusée dans une fiche archivée.
 - Un élément dont le produit est supprimé garde son libellé.
+- Fiche contenue (`addSheetChild`) : ajoutée en dernier, dans une fiche non archivée ; la fiche mise dedans existe et n'est pas archivée ; une boucle est refusée, sous `childSheetId` (« Ce lien créerait une boucle. », `LINK_LOOP_MESSAGE`) : la fiche elle-même, ou une fiche qui la contient déjà, même par d'autres (`sheetWouldLoop`). La vérification et l'écriture de la ligne se font dans une seule transaction, sous un verrou de l'espace (`pg_advisory_xact_lock`, `SHEET_CHILDREN_LOCK`) : deux fiches mises l'une dans l'autre en même temps ne peuvent pas fermer une boucle. Une même fiche peut être contenue deux fois.
+- Ligne qui contient une fiche : seul son multiplicateur se change (`setSheetChildMultiplier`, 0,25 à 999 ; refusé dans une fiche archivée, et sur une ligne qui n'est pas une fiche : « Cette ligne n’est pas une fiche : elle n’a pas de multiplicateur. », `NOT_A_SHEET_LINE_MESSAGE`) ; `updateSheetItem` la refuse (« Cette ligne est une fiche : seul son multiplicateur se change. », `SHEET_LINE_MESSAGE`). Son libellé lu (`label` en GraphQL) est le nom de la fiche contenue.
 
 ## Catégories de fiches
 
@@ -85,19 +95,19 @@ Source : `sheetCategories = createLabelService('sheetCategory', …)` ; mutation
 Source : `addSheetToShoppingList`, `removeSheetFromShoppingList`, `fitForShopping`, `withSource`.
 
 - La liste ne doit être ni archivée (« Élément archivé : restaurez-le pour le modifier. ») ni close (« Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », voir [Clôture](shopping.md#clôture)), la fiche non archivée.
-- Chaque élément est multiplié (`timesSheet`, arrondi au millième) puis adapté aux limites des achats : libellé coupé à 250 caractères, note à 65 536 (textes enregistrés avant ces limites), quantité plafonnée à 999 999.
-- Clé d'addition (`productKey`) : le produit, sinon le libellé normalisé (`nameKey` : sans casse, accents ni espaces en trop) et l'unité. Un élément de la liste **pas encore acheté** de même clé voit sa quantité augmentée et la part de la fiche notée dans ses sources (`sheetSources` : `[{ sheetId, label, quantity }]`) ; il ne reste facultatif que si toutes ses fiches le disent.
+- La fiche est dépliée (fiches contenues comprises, voir plus haut), chaque élément multiplié (`timesSheet`, arrondi au millième) puis adapté aux limites des achats : libellé coupé à 250 caractères, note à 65 536 (textes enregistrés avant ces limites), quantité plafonnée à 999 999.
+- Clé d'addition (`productKey`) : le produit, sinon le libellé normalisé (`nameKey` : sans casse, accents ni espaces en trop) et l'unité. Un élément de la liste **pas encore acheté** de même clé voit sa quantité augmentée et la part de la fiche ajoutée notée dans ses sources (`ShoppingItemSource` : fiche, libellé, quantité ; une ligne par fiche, sa quantité augmentée) ; il ne reste facultatif que si toutes ses fiches le disent.
 - Sinon un nouvel élément est créé en dernier : avec un produit, ses champs (ceux de l'élément de fiche en priorité) ; sans produit, ceux de l'élément de fiche.
-- Renvoie le nombre d'éléments de la fiche.
-- Retirer une fiche d'une liste : sa part est retirée des quantités (jamais en dessous de 0) et de ses sources ; un élément qu'elle seule apportait, pas encore acheté, sans quantité restante, est supprimé.
+- Renvoie le nombre d'éléments de la fiche dépliée.
+- Retirer une fiche d'une liste : sa part est retirée des quantités (jamais en dessous de 0) et sa ligne de sources supprimée ; une fiche supprimée depuis ne peut plus être retirée (sa part n'a plus de fiche) ; un élément qu'elle seule apportait, pas encore acheté, sans quantité restante, est supprimé.
 
 ## Utiliser une fiche (stock)
 
 Source : `useSheet` dans `apps/api/src/services/shopping/stock.ts`.
 
 - Fiche non archivée, multiplicateur valide.
-- Pour chaque élément consommable, de produit, avec quantité : quantité × multiplicateur retirée du stock de ce produit (tous ses emplacements, rien d'un produit archivé), les lots qui périment le plus tôt d'abord ; mouvement de type `CONSUMPTION` lié à la fiche.
-- Renvoie `taken` (éléments dont quelque chose a été retiré) et `short` (libellés en manque : ce qu'il y avait a été pris).
+- La fiche est dépliée (fiches contenues comprises) ; les éléments consommables, de produit, avec quantité sont additionnés par produit (`usedProducts`) ; chaque produit voit sa quantité retirée du stock (tous ses emplacements, rien d'un produit archivé), les lots qui périment le plus tôt d'abord ; mouvement de type `CONSUMPTION` lié à la fiche utilisée.
+- Renvoie `taken` (produits dont quelque chose a été retiré) et `short` (en manque, au libellé de leur premier élément : ce qu'il y avait a été pris).
 
 Voir [Règles du stock](stock.md).
 
@@ -121,9 +131,9 @@ Source : `checklist`, `resetChecklist`, `addSheetToChecklist`, `addChecklistItem
 
 - Propriétaire : une routine ou un évènement avec une date d'occurrence (sinon « Date de l'occurrence requise. »), ou une tâche ; aucun : « Une routine, un évènement ou une tâche. ».
 - Une seule liste par occurrence de routine, par occurrence d'évènement, par évènement unique et par tâche (contraintes d'unicité de la base) ; celle d'un évènement unique est sur sa seule occurrence, sans jour (`checklistDay`, comme ses commentaires) : son jour changé, la même liste reste ; faite en même temps par deux requêtes : la seconde reprend celle de la première.
-- Faite à la première demande (`checklist`) à partir des fiches non archivées du propriétaire : éléments multipliés et additionnés par clé (même produit, ou même libellé et unité), sources notées, consommable si l'une des parts l'est, dans l'ordre des fiches. Sans fiche attachée : pas de liste (`null`). Si deux requêtes la créent en même temps, la première créée est renvoyée.
+- Faite à la première demande (`checklist`) à partir des fiches non archivées du propriétaire, dépliées (fiches contenues comprises) : éléments multipliés et additionnés par clé (même produit, ou même libellé et unité), sources notées, consommable si l'une des parts l'est, dans l'ordre des fiches. Sans fiche attachée : pas de liste (`null`). Si deux requêtes la créent en même temps, la première créée est renvoyée.
 - Refaire (`resetChecklist`) : ce que ses éléments cochés avaient sorti du stock est rendu, puis tous ses éléments sont supprimés et recréés depuis les fiches actuelles (coches et changements perdus).
-- Ajouter une fiche : fiche non archivée ; éléments additionnés à ceux de la liste de même clé (cochés ou non ; consommable si l'une des parts l'est, comme à la création), sinon ajoutés en dernier. Une ligne déjà cochée : le complément sort aussitôt du stock (ce qu'elle avait sorti rendu, puis sa nouvelle quantité sortie).
+- Ajouter une fiche : fiche non archivée, dépliée ; éléments additionnés à ceux de la liste de même clé (cochés ou non ; consommable si l'une des parts l'est, comme à la création), sinon ajoutés en dernier. Une ligne déjà cochée : le complément sort aussitôt du stock (ce qu'elle avait sorti rendu, puis sa nouvelle quantité sortie).
 - Élément ajouté à la main : schéma d'un élément de fiche (seuls produit, libellé, catégorie, quantité, unité, note, consommable sont gardés) ; produit et catégorie vérifiés.
 - Cocher / décocher (`setChecklistItemsChecked`) : `checkedAt` mis à maintenant ou effacé ; dans la même transaction, chaque élément consommable de produit avec quantité est retiré du stock à la coche (une seule fois : pas de nouveau retrait s'il a déjà un mouvement) et rendu au décochage.
 - Retirer un élément : ce qu'il avait sorti du stock est rendu, puis il est supprimé.

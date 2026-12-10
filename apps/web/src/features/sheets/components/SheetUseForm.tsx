@@ -9,12 +9,12 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { MultiplierInput } from './MultiplierInput';
 
 /**
- * Use of a sheet (times a multiplier): its consumable items that are products followed in stock are taken from it,
- * the lots that expire first first.
- * @param {{ sheetId: string, label: string, onDone: () => void }} props Sheet, its label, and what follows.
+ * Use of a sheet (times a multiplier, or for some portions when it has some): its consumable items that are products
+ * followed in stock (those of the sheets it contains too) are taken from it, the lots that expire first first.
+ * @param {{ sheetId: string, label: string, portions?: number | null, onDone: () => void }} props Sheet, its label, its portions, and what follows. Optional portions.
  * @returns {JSX.Element} Form.
  */
-export function SheetUseForm({ sheetId, label, onDone }: { sheetId: string; label: string; onDone: () => void }) {
+export function SheetUseForm({ sheetId, label, portions, onDone }: { sheetId: string; label: string; portions?: number | null; onDone: () => void }) {
   const { use } = useSheetMutations();
   const [multiplier, setMultiplier] = useState(1);
   return (
@@ -22,7 +22,7 @@ export function SheetUseForm({ sheetId, label, onDone }: { sheetId: string; labe
       <Text size="sm" c="dimmed">
         Les éléments consommables de « {label} » qui sont des produits suivis en stock en sont retirés, en commençant par les lots qui périment le plus tôt.
       </Text>
-      <MultiplierInput label="Combien de fois" w={160} value={multiplier} onChange={(value) => typeof value === 'number' && newSheetMultiplierSchema.safeParse(value).success && setMultiplier(value)} data-autofocus />
+      <MultiplierInput label="Combien de fois" w={160} portions={portions} value={multiplier} onChange={(value) => typeof value === 'number' && newSheetMultiplierSchema.safeParse(value).success && setMultiplier(value)} data-autofocus />
       <FormActions
         onCancel={onDone}
         submitLabel="Utiliser"

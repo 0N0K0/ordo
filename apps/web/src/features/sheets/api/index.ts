@@ -48,15 +48,19 @@ const SheetsDocument = graphql(`
       color
       iconUrl
       note
+      portions
       projectId
       categoryIds
       position
       createdAt
       updatedAt
       usedBy
+      containedBy
       items {
         id
         productId
+        childSheetId
+        multiplier
         label
         categoryId
         quantity
@@ -86,14 +90,18 @@ const SheetDocument = graphql(`
       color
       iconUrl
       note
+      portions
       projectId
       categoryIds
       savedCountdownIds
       usedBy
+      containedBy
       updatedAt
       items {
         id
         productId
+        childSheetId
+        multiplier
         label
         categoryId
         quantity
@@ -158,6 +166,7 @@ const ChecklistDocument = graphql(`
         checkedAt
         position
         sources {
+          id
           sheetId
           label
           quantity
@@ -181,6 +190,7 @@ const UpdateSheet = graphql(`
       color
       iconUrl
       note
+      portions
       projectId
       categoryIds
       updatedAt
@@ -195,6 +205,16 @@ const AddSheetItem = graphql(`
 const AddSheetProducts = graphql(`
   mutation AddSheetProducts($sheetId: ID!, $productIds: [ID!]!) {
     addSheetProducts(sheetId: $sheetId, productIds: $productIds)
+  }
+`);
+const AddSheetChild = graphql(`
+  mutation AddSheetChild($sheetId: ID!, $childSheetId: ID!, $multiplier: Float!) {
+    addSheetChild(sheetId: $sheetId, childSheetId: $childSheetId, multiplier: $multiplier)
+  }
+`);
+const SetSheetChildMultiplier = graphql(`
+  mutation SetSheetChildMultiplier($id: ID!, $multiplier: Float!) {
+    setSheetChildMultiplier(id: $id, multiplier: $multiplier)
   }
 `);
 const UpdateSheetItem = graphql(`
@@ -366,6 +386,8 @@ export function useSheetMutations() {
     }),
     addItem: useSheetMutation(async (variables: { sheetId: string; input: SheetItemInput }) => (await execute(AddSheetItem, variables)).addSheetItem),
     addProducts: useSheetMutation(async (variables: { sheetId: string; productIds: string[] }) => (await execute(AddSheetProducts, variables)).addSheetProducts),
+    addChild: useSheetMutation(async (variables: { sheetId: string; childSheetId: string; multiplier: number }) => (await execute(AddSheetChild, variables)).addSheetChild),
+    setChildMultiplier: useSheetMutation(async (variables: { id: string; multiplier: number }) => (await execute(SetSheetChildMultiplier, variables)).setSheetChildMultiplier),
     updateItem: useSheetMutation(async (variables: { id: string; input: Partial<SheetItemInput> }) => (await execute(UpdateSheetItem, variables)).updateSheetItem),
     removeItems: useSheetMutation(async (ids: string[]) => (await execute(DeleteSheetItems, { ids })).deleteSheetItems),
     use: useSheetMutation(async (variables: { id: string; multiplier: number }) => (await execute(UseSheet, variables)).useSheet),

@@ -258,8 +258,8 @@ export function ShoppingTable<T extends ShoppingFields>({
       // Sheets an item of a list comes from, with their share (products have none).
       sheets: 'sheetSources' in item && Array.isArray(item.sheetSources) && (
         <StackedValues>
-          {(item.sheetSources as { sheetId: string; label: string; quantity: number | null }[]).map((source) => (
-            <Text key={source.sheetId} size="sm" truncate>
+          {(item.sheetSources as { id: string; label: string; quantity: number | null }[]).map((source) => (
+            <Text key={source.id} size="sm" truncate>
               {sheetSourceText(source)}
             </Text>
           ))}

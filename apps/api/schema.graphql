@@ -2553,6 +2553,9 @@ type Mutation {
   addLibraryLink(folderId: ID, note: String, title: String!, url: String!): ID!
   addProjectFiles(files: [File!]!, projectId: ID!): Boolean!
   addProjectLink(label: String!, note: String, projectId: ID!, url: String!): Boolean!
+
+  """Puts a sheet inside a sheet, times a multiplier (a loop is refused)."""
+  addSheetChild(childSheetId: ID!, multiplier: Float!, sheetId: ID!): ID!
   addSheetItem(input: SheetItemInput!, sheetId: ID!): ID!
 
   """Adds products of the workspace to a sheet; returns the number added."""
@@ -3575,6 +3578,9 @@ type Mutation {
   Changes the color and / or the image of an item of a settings list; gives the URL of its image.
   """
   setSettingsItemLook(id: ID!, input: SettingsItemLookInput!, kind: SettingsListKind!): String
+
+  """Changes how many times a line of a sheet takes the sheet it contains."""
+  setSheetChildMultiplier(id: ID!, multiplier: Float!): Boolean!
 
   """Sets the sheets of a routine, an event or a task (one of them)."""
   setSheetLinks(eventId: ID, links: [SheetLinkInput!]!, routineId: ID, taskId: ID): Boolean!
@@ -6030,6 +6036,9 @@ type Sheet {
 
   """Color of its avatar (none: gray)."""
   color: String
+
+  """Lines of other sheets that contain it."""
+  containedBy: Int!
   createdAt: DateTime!
 
   """Image shown as its avatar (none: its initials on its color)."""
@@ -6038,6 +6047,9 @@ type Sheet {
   items: [SheetItem!]!
   label: String!
   note: String
+
+  """Portions it is made for (none: no portions)."""
+  portions: Int
   position: Int!
   projectId: ID
 
@@ -6068,18 +6080,31 @@ input SheetInput {
   icon: File
   label: String!
   note: String
+  portions: Int
   projectId: ID
 }
 
-"""Item of a sheet: a product of the workspace, or a label of its own."""
+"""
+Item of a sheet: a product of the workspace, a label of its own, or another sheet times a multiplier.
+"""
 type SheetItem {
   categoryId: ID
+
+  """Sheet it contains (its items unfolded wherever the sheet is used)."""
+  childSheetId: ID
 
   """Used up when the sheet is used (taken from the stock)."""
   consumable: Boolean!
   id: ID!
+
+  """
+  Its own label, the name of its product when it was chosen, or the name of the sheet it contains.
+  """
   label: String!
   memberIds: [ID!]!
+
+  """Times the sheet it contains is taken."""
+  multiplier: Float
   note: String
 
   """Not needed: bought if possible."""
@@ -6156,7 +6181,7 @@ input SheetLinkInput {
 }
 
 """
-Changes of a sheet (omitted fields unchanged; a null color, note or project: none).
+Changes of a sheet (omitted fields unchanged; a null color, note, portions or project: none).
 """
 input SheetPatch {
   categoryIds: [ID!]
@@ -6166,16 +6191,21 @@ input SheetPatch {
   icon: File
   label: String
   note: String
+  portions: Int
   projectId: ID
   removeIcon: Boolean
 }
 
 """Share of a sheet in an item of a shopping list or of a checklist."""
 type SheetSource {
+  id: ID!
+
   """Label of the sheet when it was added."""
   label: String!
   quantity: Float
-  sheetId: ID!
+
+  """Sheet added (none once it is deleted)."""
+  sheetId: ID
 }
 
 type SheetUse {

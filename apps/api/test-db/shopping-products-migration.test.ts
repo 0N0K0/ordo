@@ -1,46 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
-import { unscopedPrisma } from '../src/db';
 import { freshWorkspace } from './database';
+import { migratedRows } from './migration-run';
 
 // The migration that makes the products those of the workspace and each base list (« référence ») a sheet: its own SQL (read
 // from the migration file, never copied here) run over base lists and products written as they were before it, in one
 // transaction rolled back (the tables of before made again for the test only; nothing stays).
 
-/** The migration, as the database runs it. */
-const MIGRATION = readFileSync(fileURLToPath(new URL('../prisma/migrations/20261210120000_shopping_products/migration.sql', import.meta.url)), 'utf8');
-
-/**
- * Statements of a SQL text, in their order: split on the semicolons outside comments and dollar-quoted bodies.
- * @param {string} sql SQL.
- * @returns {string[]} Statements, without the transaction they are in.
- */
-function statementsOf(sql: string): string[] {
-  const code = sql
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('--'))
-    .join('\n');
-  const statements: string[] = [];
-  let current = '';
-  let quoted = false;
-  for (let index = 0; index < code.length; index += 1) {
-    if (code.startsWith('$$', index)) {
-      quoted = !quoted;
-      current += '$$';
-      index += 1;
-      continue;
-    }
-    if (code[index] === ';' && !quoted) {
-      statements.push(current.trim());
-      current = '';
-      continue;
-    }
-    current += code[index];
-  }
-  return statements.filter((statement) => statement && statement !== 'BEGIN' && statement !== 'COMMIT');
-}
+/** Folder of the migration tested. */
+const MIGRATION = '20261210120000_shopping_products';
 
 /** The tables and columns of before the migration, made again (the products of every workspace in one base list each). */
 const BEFORE = [
@@ -86,9 +54,6 @@ const STOCK_VIEW = (id: string) => ({
   },
 });
 
-/** Thrown to roll the transaction back once the rows are read. */
-class RolledBack extends Error {}
-
 /** What the test reads once the migration has run. */
 interface After {
   sheets: { id: string; label: string; color: string | null; iconId: string | null; position: number; archived: boolean }[];
@@ -106,37 +71,21 @@ interface After {
  * @returns {Promise<After>} Rows after.
  */
 async function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<After> {
-  let after: After | null = null;
-  await unscopedPrisma
-    .$transaction(
-      async (tx) => {
-        for (const statement of BEFORE) await tx.$executeRawUnsafe(statement);
-        await write(tx);
-        for (const statement of statementsOf(MIGRATION)) await tx.$executeRawUnsafe(statement);
-        after = {
-          sheets: await tx.$queryRawUnsafe(`SELECT "id", "label", "color", "iconId", "position", "archivedAt" IS NOT NULL AS archived FROM "Sheet" WHERE "workspaceId" = $1 ORDER BY "position"`, workspaceId),
-          items: await tx.$queryRawUnsafe(
-            `SELECT i."sheetId", i."productId", i."label", i."quantity", i."consumable", i."position" FROM "SheetItem" i JOIN "Sheet" s ON s."id" = i."sheetId"
-             WHERE s."workspaceId" = $1 ORDER BY i."sheetId", i."position"`,
-            workspaceId,
-          ),
-          products: await tx.$queryRawUnsafe(
-            `SELECT "id", "missing", "renewal"::text AS renewal, "archivedAt" IS NOT NULL AS archived FROM "ShoppingProduct" WHERE "workspaceId" = $1 ORDER BY "id"`,
-            workspaceId,
-          ),
-          views: await tx.$queryRawUnsafe(`SELECT "tableKey", "config" FROM "TaskView" WHERE "workspaceId" = $1 AND "kind" = 'TABLE' ORDER BY "tableKey"`, workspaceId),
-          tableColumns: ((await tx.$queryRawUnsafe(`SELECT "tableColumns" FROM "Workspace" WHERE "id" = $1`, workspaceId)) as { tableColumns: Record<string, unknown> | null }[])[0]?.tableColumns ?? null,
-          baseListTable: ((await tx.$queryRawUnsafe(`SELECT to_regclass('"ShoppingBaseList"')::text AS name`)) as { name: string | null }[])[0]?.name ?? null,
-        };
-        throw new RolledBack();
-      },
-      { timeout: 60_000 },
-    )
-    .catch((error: unknown) => {
-      if (!(error instanceof RolledBack)) throw error;
-    });
-  if (!after) throw new Error('Migration non lue.');
-  return after;
+  return migratedRows(MIGRATION, BEFORE, write, async (tx) => ({
+    sheets: await tx.$queryRawUnsafe(`SELECT "id", "label", "color", "iconId", "position", "archivedAt" IS NOT NULL AS archived FROM "Sheet" WHERE "workspaceId" = $1 ORDER BY "position"`, workspaceId),
+    items: await tx.$queryRawUnsafe(
+      `SELECT i."sheetId", i."productId", i."label", i."quantity", i."consumable", i."position" FROM "SheetItem" i JOIN "Sheet" s ON s."id" = i."sheetId"
+       WHERE s."workspaceId" = $1 ORDER BY i."sheetId", i."position"`,
+      workspaceId,
+    ),
+    products: await tx.$queryRawUnsafe(
+      `SELECT "id", "missing", "renewal"::text AS renewal, "archivedAt" IS NOT NULL AS archived FROM "ShoppingProduct" WHERE "workspaceId" = $1 ORDER BY "id"`,
+      workspaceId,
+    ),
+    views: await tx.$queryRawUnsafe(`SELECT "tableKey", "config" FROM "TaskView" WHERE "workspaceId" = $1 AND "kind" = 'TABLE' ORDER BY "tableKey"`, workspaceId),
+    tableColumns: ((await tx.$queryRawUnsafe(`SELECT "tableColumns" FROM "Workspace" WHERE "id" = $1`, workspaceId)) as { tableColumns: Record<string, unknown> | null }[])[0]?.tableColumns ?? null,
+    baseListTable: ((await tx.$queryRawUnsafe(`SELECT to_regclass('"ShoppingBaseList"')::text AS name`)) as { name: string | null }[])[0]?.name ?? null,
+  }));
 }
 
 describe('migration des produits des achats', () => {

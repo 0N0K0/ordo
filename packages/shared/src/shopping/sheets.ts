@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { optionalPlainText, requiredText } from '../core/rules';
+import { round2 } from '../core/numbers';
+import { reaches } from '../core/tree';
 import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { itemNoteSchema, quantitySchema, shoppingItemSchema, unitIdSchema } from './shopping';
 
@@ -30,12 +32,25 @@ export const sheetItemSchema = z.object({
 });
 export type SheetItemInput = z.input<typeof sheetItemSchema>;
 
-/** Sheet: a label, a color, a note, its project and categories (its items are changed one by one; its image apart). */
+/** Most portions a sheet is made for. */
+export const SHEET_PORTIONS_MAX = 999;
+
+/** Portions a sheet is made for (a recipe for 4): a whole number from 1 to 999, or none. */
+export const sheetPortionsSchema = z
+  .number({ error: 'Nombre attendu.' })
+  .int('Nombre entier attendu.')
+  .min(1, '1 au moins.')
+  .max(SHEET_PORTIONS_MAX, `${SHEET_PORTIONS_MAX} au plus.`)
+  .nullable();
+
+/** Sheet: a label, a color, a note, its portions, its project and categories (its items are changed one by one; its image apart). */
 export const sheetSchema = z.object({
   label: requiredText(),
   /** Color of its avatar (none: gray). */
   color: optionalColorSchema.default(null),
   note: optionalPlainText(),
+  /** Portions it is made for; none: no portions. */
+  portions: sheetPortionsSchema.default(null),
   /** Project it belongs to; none: of the workspace. */
   projectId: z.string().nullable(),
   categoryIds: z.array(z.string()).max(50),
@@ -83,23 +98,18 @@ export const sheetLinksFormSchema = z.object({
 /** Item of a checklist added by hand, or changed. */
 export const checklistItemSchema = sheetItemSchema;
 
-/** Share of a sheet in an item of a list (shopping list or checklist). */
+/** Sheet put in a sheet, times a multiplier (« Week-end ski » contains « Valise de base » × 1). */
+export const sheetChildSchema = z.object({ childSheetId: z.string().min(1), multiplier: newSheetMultiplierSchema });
+export type SheetChildInput = z.infer<typeof sheetChildSchema>;
+
+/** Share of a sheet in an item of a list (shopping list or checklist): the sheet added, whatever sheets it contains. */
 export interface SheetSource {
-  sheetId: string;
+  /** Sheet added; none once it is deleted. */
+  sheetId: string | null;
   /** Label of the sheet when it was added. */
   label: string;
   /** Quantity it brings (none: no quantity). */
   quantity: number | null;
-}
-
-/**
- * Sources stored (JSON), validated: none when invalid.
- * @param {unknown} value Sources.
- * @returns {SheetSource[]} Sources.
- */
-export function readSheetSources(value: unknown): SheetSource[] {
-  const parsed = z.array(z.object({ sheetId: z.string(), label: z.string(), quantity: z.number().nullable() })).safeParse(value);
-  return parsed.success ? parsed.data : [];
 }
 
 /**
@@ -124,3 +134,79 @@ export const addQuantities = (a: number | null, b: number | null): number | null
  * @returns {number | null} Quantity.
  */
 export const timesSheet = (value: number | null, multiplier: number): number | null => (value === null ? null : roundQuantity(value * multiplier));
+
+/** Line of a sheet as it is unfolded: an item of its own, or another sheet (`childSheetId`) times its multiplier. */
+export interface SheetLine {
+  childSheetId?: string | null;
+  multiplier?: number | null;
+}
+
+/** Item of a sheet once unfolded, with the multiplier it is taken by (those of the sheets above it multiplied). */
+export interface UnfoldedLine<L> {
+  line: L;
+  multiplier: number;
+}
+
+/**
+ * Items of a sheet times a multiplier, the sheets it contains unfolded at any depth, in their order: the multiplier of
+ * each inner sheet multiplies those above it (« Week-end ski » × 2 containing « Valise de base » × 1,5: its items × 3).
+ * A sheet met again on its own path (a loop, never written by the services) or not known is left out.
+ * @param {(sheetId: string) => readonly L[] | undefined} linesOf Lines of a sheet, in their order (none: not known).
+ * @param {string} sheetId Sheet.
+ * @param {number} multiplier Times.
+ * @returns {UnfoldedLine<L>[]} Items of their own (never a line of a sheet), each with its multiplier.
+ */
+export function unfoldSheet<L extends SheetLine>(linesOf: (sheetId: string) => readonly L[] | undefined, sheetId: string, multiplier: number): UnfoldedLine<L>[] {
+  const result: UnfoldedLine<L>[] = [];
+  /**
+   * Adds the items of a sheet, then those of the sheets it contains.
+   * @param {string} id Sheet.
+   * @param {number} times Its multiplier, those above it included.
+   * @param {ReadonlySet<string>} path Sheets above it, itself included.
+   * @returns {void}
+   */
+  const walk = (id: string, times: number, path: ReadonlySet<string>): void => {
+    for (const line of linesOf(id) ?? []) {
+      if (!line.childSheetId) result.push({ line, multiplier: times });
+      else if (!path.has(line.childSheetId)) walk(line.childSheetId, times * (line.multiplier ?? 1), new Set([...path, line.childSheetId]));
+    }
+  };
+  walk(sheetId, multiplier, new Set([sheetId]));
+  return result;
+}
+
+/**
+ * Whether putting a sheet inside another would close a loop: the sheet itself, or a sheet that contains it already,
+ * even through others (`LINK_LOOP_MESSAGE`).
+ * @param {(sheetId: string) => readonly string[]} childrenOf Sheets a sheet contains.
+ * @param {string} sheetId Sheet the line is added to.
+ * @param {string} childSheetId Sheet put inside it.
+ * @returns {boolean} A loop.
+ */
+export const sheetWouldLoop = (childrenOf: (sheetId: string) => readonly string[], sheetId: string, childSheetId: string): boolean => reaches(childrenOf, [childSheetId], sheetId);
+
+/**
+ * Multiplier of a sheet asked for some portions (« pour 6 » when it is made for 4: × 1,5), rounded to the hundredth as a
+ * multiplier is stored: a sheet used once and a sheet attached give the same quantities (5 portions of a sheet for 3:
+ * × 1,67), and never under the smallest multiplier (`SHEET_MULTIPLIER_MIN`: 1 portion of a sheet for 999 gives × 0,25).
+ * @param {number} wanted Portions asked.
+ * @param {number} base Portions it is made for.
+ * @returns {number} Multiplier.
+ */
+export const portionsMultiplier = (wanted: number, base: number): number => Math.max(SHEET_MULTIPLIER_MIN, round2(wanted / base));
+
+/** Distance to a whole number under which portions read as that whole number (× 1,67 of a sheet for 3: 5, not 5,01). */
+const WHOLE_PORTIONS_GAP = 0.05;
+
+/**
+ * Portions a multiplier gives of a sheet made for some (× 1,5 of a sheet for 4: 6): a whole number when it is within
+ * 0,05 of one (the multiplier rounded to the hundredth), else to the hundredth.
+ * @param {number} multiplier Multiplier.
+ * @param {number} base Portions it is made for.
+ * @returns {number} Portions.
+ */
+export function portionsOf(multiplier: number, base: number): number {
+  const portions = multiplier * base;
+  const whole = Math.round(portions);
+  return Math.abs(portions - whole) <= WHOLE_PORTIONS_GAP ? whole : round2(portions);
+}

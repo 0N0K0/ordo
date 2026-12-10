@@ -16,7 +16,6 @@ import { useDataView } from '../../../components/data-table/views/use-data-view'
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { openFormPanel } from '../../../components/panels/panels';
 import { treeSelectProps } from '../../../components/tree/tree-select';
-import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { sheetsKey, useSheetCategories, useSheetMutations, useSheets, type Sheet } from '../api';
@@ -24,6 +23,7 @@ import { useSheetColumns } from '../hooks/use-sheet-columns';
 import { archiveItemsAction, rowMenuEntry, duplicateRowsAction, type DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { SheetUseForm } from './SheetUseForm';
+import { sheetLineAmount } from '../lib/sheet-format';
 import { unarchived } from '../../../lib/archive';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
@@ -146,10 +146,10 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
             {sheet.items.map((item) => (
               <Text key={item.id} size="sm" truncate title={item.note ?? undefined}>
                 {item.label}
-                {fmt.quantity(item) && (
+                {sheetLineAmount(item) && (
                   <Text span size="sm" c="dimmed">
                     {' '}
-                    · {fmt.quantity(item)}
+                    · {sheetLineAmount(item)}
                   </Text>
                 )}
               </Text>
@@ -171,7 +171,7 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
               !sheet.archived && {
                 label: 'Utiliser cette fiche…',
                 icon: <CookingPotIcon aria-hidden />,
-                onClick: () => openFormPanel(`Utiliser « ${sheet.label} »`, (close) => <SheetUseForm sheetId={sheet.id} label={sheet.label} onDone={close} />),
+                onClick: () => openFormPanel(`Utiliser « ${sheet.label} »`, (close) => <SheetUseForm sheetId={sheet.id} label={sheet.label} portions={sheet.portions} onDone={close} />),
               },
               !sheet.archived && rowMenuEntry(duplicateRowsAction([sheet], duplicateSheet)),
               archiveEntry({ archived: sheet.archived, type: 'Fiche', label: sheet.label, feminine: true }, setArchived, sheet.id),

@@ -1,6 +1,6 @@
 # Fiches
 
-Ce que l'utilisateur peut faire avec les fiches : des listes d'éléments utilisés ensemble (une recette, le contenu d'une valise, une trousse…), ajoutées aux listes d'achats, utilisées pour retirer leurs éléments du stock, ou attachées à une routine, un évènement ou une tâche pour en faire une liste à cocher. Sources : `apps/web/src/features/sheets/`. Règles : [Règles des fiches](../../business-rules/supplies/sheets.md) ; code : [Code web des fiches](../../web/features/supplies/sheets.md).
+Ce que l'utilisateur peut faire avec les fiches : des listes d'éléments utilisés ensemble (une recette, le contenu d'une valise, une trousse…), qui peuvent contenir d'autres fiches (« Week-end ski » contient « Valise de base »), ajoutées aux listes d'achats, utilisées pour retirer leurs éléments du stock, ou attachées à une routine, un évènement ou une tâche pour en faire une liste à cocher. Sources : `apps/web/src/features/sheets/`. Règles : [Règles des fiches](../../business-rules/supplies/sheets.md) ; code : [Code web des fiches](../../web/features/supplies/sheets.md).
 
 ## Accès
 
@@ -18,7 +18,7 @@ Tableau de données commun (vue `sheets`, voir [Tableau de données](../../web/c
 | `label`      | « Libellé »     | visible, verrouillée             | Avatar (image, ou initiales sur sa couleur), lien vers la page de la fiche, badge « Archivée ».                                                         |
 | `categories` | « Catégories »  | visible                          | Catégories de fiches, modifiables sur place (ajouts et retraits appliqués à la sélection). Filtre, regroupement. |
 | `project`    | « Projet »      | visible (masquée dans un projet) | Projet, modifiable sur place. Filtre, regroupement.                                                              |
-| `items`      | « Éléments »    | visible                          | Éléments l'un sous l'autre avec leur quantité (la description en infobulle).                                     |
+| `items`      | « Éléments »    | visible                          | Éléments l'un sous l'autre avec leur quantité, une fiche contenue avec son multiplicateur (« Valise de base · × 1 ») (la description en infobulle).                                     |
 | `usedBy`     | « Rattachée à » | masquée                          | Nombre de routines, évènements et tâches qui l'utilisent.                                                        |
 | `updatedAt`  | « Modifiée le » | masquée                          | Date de dernière modification.                                                                                   |
 
@@ -30,14 +30,14 @@ Tableau de données commun (vue `sheets`, voir [Tableau de données](../../web/c
 - Sélection (« 3 fiches sélectionnées ») : « Dupliquer » (pas si une fiche archivée est sélectionnée), « Archiver » / « Restaurer », « Supprimer ».
 - État vide : « Aucune fiche : une recette, le contenu d'une valise, une trousse… à ajouter aux listes d'achats ou à cocher pour une routine, un évènement, une tâche. »
 
-Suppression (dialogue de confirmation) : « La fiche « … » et ses 3 éléments seront supprimés définitivement, et retirés des 2 routines, évènements ou tâches qui l'ont. Les listes d'achats et les listes à cocher déjà faites la gardent. » (le texte s'adapte au nombre de fiches, d'éléments et d'utilisations).
+Suppression (dialogue de confirmation) : « La fiche « … » et ses 3 éléments et 1 fiche contenue (les fiches elles-mêmes restent) seront supprimés définitivement, et retirés des 2 routines, évènements ou tâches qui l'ont. Elle sera retirée des 2 fiches qui la contiennent. Les listes d'achats et les listes à cocher déjà faites la gardent. » (le texte s'adapte au nombre de fiches, d'éléments, de fiches contenues, d'utilisations et de fiches qui la contiennent ; plusieurs fiches : « et leurs éléments et leurs fiches contenues (les fiches elles-mêmes restent) »).
 
 ## Page d'une fiche
 
-- En-tête : retour « Fiches », titre, badge « Archivée », sous-titre « 3 éléments · rattachée à 2 routines, évènements ou tâches ».
+- En-tête : retour « Fiches », titre, badge « Archivée », sous-titre « 3 éléments · rattachée à 2 routines, évènements ou tâches · contenue dans 1 fiche ».
 - Action « Utiliser cette fiche » (pas si archivée).
 - Menu : « Dupliquer » (ouvre la copie), « Archiver » / « Restaurer », « Supprimer » (retour à la liste) ; avec des minuteurs enregistrés (fiche non archivée), section « Minuteurs » : « Lancer « Œufs durs (9 min) » » démarre aussitôt le minuteur, rattaché à la fiche (sa sonnerie : « Ouvrir la fiche »).
-- Champs enregistrés chacun dès qu'il change (les textes en les quittant) : « Libellé » (requis, 250 caractères au plus ; vide, l'erreur s'affiche dessous et rien n'est enregistré), « Projet » (« Aucun : fiche de l'espace »), « Catégories », « Couleur » (facultative, en la quittant), « Image » (choisie ou retirée, son aperçu avec les initiales sur la couleur ; masquée si archivée), « Note » (texte multiligne, 4 000 caractères au plus), « Minuteurs » (minuteurs enregistrés de l’espace que la fiche lance, voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés) ; enregistrés à part, dès qu’ils changent). « Enregistrement… » puis « Enregistré » au-dessus ; un échec remet le champ comme il était, dans un toast d'erreur ; un champ changé ailleurs est repris. En lecture seule si la fiche est archivée.
+- Champs enregistrés chacun dès qu'il change (les textes en les quittant) : « Libellé » (requis, 250 caractères au plus ; vide, l'erreur s'affiche dessous et rien n'est enregistré), « Projet » (« Aucun : fiche de l'espace »), « Catégories », « Portions » (facultatives, nombre entier de 1 à 999, en le quittant ; « Pour combien elle est faite : demandée pour 6, une fiche pour 4 compte 1,5 fois. »), « Couleur » (facultative, en la quittant), « Image » (choisie ou retirée, son aperçu avec les initiales sur la couleur ; masquée si archivée), « Note » (texte multiligne, 4 000 caractères au plus), « Minuteurs » (minuteurs enregistrés de l’espace que la fiche lance, voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés) ; enregistrés à part, dès qu’ils changent). « Enregistrement… » puis « Enregistré » au-dessus ; un échec remet le champ comme il était, dans un toast d'erreur ; un champ changé ailleurs est repris. En lecture seule si la fiche est archivée.
 - Fiche introuvable : page « Cette fiche » introuvable, avec un retour vers « Fiches ».
 
 ### Tableau des éléments
@@ -63,15 +63,16 @@ Vue `sheet-items`. Chaque cellule se modifie sur place, et sur une sélection de
 - Recherche : « Rechercher (élément, description) ».
 - Ligne d'ajout « Ajouter un élément dans … » : un libellé puis Entrée ; s'il correspond au nom d'un produit, l'élément devient ce produit (catégorie, unité, consommable). Dans un groupe, l'élément prend la valeur du groupe (catégorie, unité, magasin, consommable, facultatif, conservation, bénéficiaires) ; pas de ligne dans les groupes où c'est impossible (« avec produit »…).
 - « Depuis les produits » : panneau « Ajouter des produits », « Produits » par libellé (non archivés, comme pour une liste d’achats) ; toast « 3 éléments ajoutés. ».
+- « Une fiche » : panneau « Ajouter une fiche », « Fiche » (avec son avatar ; ni les archivées, ni la fiche elle-même, ni celles qui la contiennent, même par d'autres) et « Fois » (multiplicateur tel quel, même quand la fiche a des portions), texte « Ses éléments comptent dans cette fiche, multipliés : la changer change cette fiche ; les listes déjà faites gardent leur copie. » ; toast « Fiche ajoutée. ». La ligne d'une fiche contenue montre son avatar et son nom, lien vers sa page, et son multiplicateur dans la colonne « Quantité » (« 2 fois », modifiable sur place, 0,25 à 999) ; ses autres cellules sont vides et une modification en masse la laisse de côté ; elle se retire comme un élément. Un ajout qui fermerait une boucle est refusé (« Ce lien créerait une boucle. »).
 - Menu d'un élément : « Commentaires » (panneau), « Retirer » (confirmation : « « … » sera retiré de la fiche, avec ses commentaires. Les listes déjà faites le gardent. »).
 - Sélection : « Retirer » (« 3 éléments seront retirés de la fiche. »).
 - État vide : « Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits. » (« Aucun élément. » si archivée).
 
 ## Utiliser une fiche
 
-Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 2 décimales, préfixe « × »), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés, les lots qui périment le plus tôt d'abord.
+Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 2 décimales, préfixe « × » ; une fiche qui a des portions : « Portions », préfixe « pour », « pour 6 » d'une fiche pour 4 l'utilise 1,5 fois ; le multiplicateur est arrondi au centième, 5 portions d'une fiche pour 3 : 1,67 fois), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés (ceux des fiches qu'elle contient aussi, les quantités d'un même produit additionnées), les lots qui périment le plus tôt d'abord.
 
-- Tout retiré : toast « 3 éléments retirés du stock. ».
+- Tout retiré : toast « 3 éléments retirés du stock. » (un élément par produit).
 - Sinon : toast d'information « 2 éléments retirés du stock » / « Rien n'a été retiré du stock », avec « Pas assez en stock : … » ou « Aucun élément consommable de cette fiche n'est suivi en stock. ».
 
 Voir [Stock](stock.md).
@@ -82,9 +83,10 @@ Partout où une fiche se choisit (ajout à une liste d’achats ou à une liste 
 
 Sur la page d'une liste d'achats, « Ajouter » › « Depuis une fiche… » ouvre « Ajouter une fiche » :
 
-- « Fiche » (les archivées ne sont pas proposées) et « Fois ».
+- « Fiche » (les archivées ne sont pas proposées) et « Fois » (« Portions », « pour 6 », quand la fiche choisie a des portions).
+- Une fiche qui en contient d'autres y est dépliée : leurs éléments s'ajoutent aussi, multipliés, notés comme venant de la fiche ajoutée.
 - Texte : « Ses éléments s'ajoutent à ceux de la liste : un même produit (ou un même libellé dans la même unité) n'y figure qu'une fois, quantités additionnées et fiches indiquées. »
-- « Fiches de la liste » : chaque fiche déjà ajoutée, avec « Retirer » (confirmation : « La part de « … » sera retirée des quantités de la liste, et les éléments qu'elle seule apportait (pas encore achetés ou cochés) seront supprimés. »).
+- « Fiches de la liste » : chaque fiche déjà ajoutée (pas celles supprimées depuis), avec « Retirer » (confirmation : « La part de « … » sera retirée des quantités de la liste, et les éléments qu'elle seule apportait (pas encore achetés ou cochés) seront supprimés. »).
 - Toasts « Fiche ajoutée. », « Fiche retirée. ».
 
 Voir [Achats](shopping.md).
@@ -94,17 +96,17 @@ Voir [Achats](shopping.md).
 Dans le formulaire d'une routine, d'une occurrence d'évènement et le panneau d'une tâche, la section « Fiches » :
 
 - « Chaque occurrence a sa liste à cocher, faite de ces fiches à son ouverture (modifiable ensuite). »
-- Une ligne par fiche : choix de la fiche, multiplicateur (« Fois »), « Retirer » ; « Ajouter une fiche » (désactivé s'il n'en reste aucune à ajouter). Enregistré à chaque changement : une fiche choisie, ajoutée ou retirée aussitôt, un multiplicateur en quittant son champ (ou en fermant le panneau pendant sa saisie) ; vidé ou nul, il n'est pas enregistré, « Multiplicateur positif attendu. » dessous. Les fiches archivées ne sont plus proposées (celles déjà attachées restent).
+- Une ligne par fiche : choix de la fiche, multiplicateur (« Fois » ; « Portions », « pour 6 », quand la fiche a des portions), « Retirer » ; « Ajouter une fiche » (désactivé s'il n'en reste aucune à ajouter). Enregistré à chaque changement : une fiche choisie, ajoutée ou retirée aussitôt, un multiplicateur en quittant son champ (ou en fermant le panneau pendant sa saisie) ; vidé ou nul, il n'est pas enregistré, « Multiplicateur positif attendu. » dessous. Les fiches archivées ne sont plus proposées (celles déjà attachées restent).
 - Bouton « Liste à cocher » (tâche) ou « Liste à cocher du 10 nov. 2026 » (occurrence en cours de la routine, occurrence de l'évènement) : ouvre la liste dans le panneau latéral (`lg`), titre « Liste à cocher · … · … ».
 
 ## Liste à cocher
 
-Une liste par occurrence de routine ou d'évènement, une par tâche. Faite à la première ouverture à partir des fiches attachées (éléments additionnés : même produit, ou même libellé et unité, sur une seule ligne), puis indépendante des fiches.
+Une liste par occurrence de routine ou d'évènement, une par tâche. Faite à la première ouverture à partir des fiches attachées, dépliées (les fiches qu'elles contiennent comprises ; éléments additionnés : même produit, ou même libellé et unité, sur une seule ligne), puis indépendante des fiches.
 
 - En-tête : « 2 / 5 faits · lundi 10 novembre 2026 ».
 - « Ajouter une fiche » : même panneau que pour les listes d'achats (sans retrait), éléments additionnés à ceux de la liste.
 - « Refaire depuis les fiches » (confirmation : « La liste sera refaite à partir des fiches : ce qui est coché, ajouté ou modifié dans cette liste sera perdu. », toast « Liste refaite. »).
-- Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À faire », rond vert coché « Fait », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme fait » / « Marquer comme à faire » ; groupes « Faits » / « À faire »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément d’un produit est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Fiches » (d'où vient l'élément ; filtre, regroupement). Les lignes faites sont marquées comme telles.
+- Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À faire », rond vert coché « Fait », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme fait » / « Marquer comme à faire » ; groupes « Faits » / « À faire »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément d’un produit est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Fiches » (les fiches attachées ou ajoutées d'où vient l'élément, une fiche supprimée depuis par son nom ; filtre, regroupement). Les lignes faites sont marquées comme telles.
 - Ligne d'ajout « Ajouter un élément dans … » (élément consommable par défaut, valeur du groupe reprise).
 - « Retirer » un élément (menu) ou une sélection, avec confirmation « Retirer l’élément » / « Retirer les éléments » : « « X » sera retiré de la liste à cocher, avec sa coche ; ce qu’il avait sorti du stock y sera rendu. » (« 3 éléments seront retirés… avec leurs coches ; ce qu’ils avaient sorti… ») ; toast « Élément retiré. » / « 3 éléments retirés. ».
 - Sans fiche attachée : « Aucune fiche : ajoutez-en pour faire la liste à cocher. » et le champ des fiches.

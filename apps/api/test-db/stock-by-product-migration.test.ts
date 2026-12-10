@@ -1,47 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
-import { unscopedPrisma } from '../src/db';
 import { freshWorkspace } from './database';
+import { migratedRows } from './migration-run';
 
 // The migration that makes the stock that of the products: its own SQL (read from the migration file, never copied
 // here) run over items of the stock (« articles »), their lots, movements and comments written as they were before it,
 // in one transaction rolled back (the tables of before made again for the test only, the stock of the other workspaces
 // emptied in it; nothing stays).
 
-/** The migration, as the database runs it. */
-const MIGRATION = readFileSync(fileURLToPath(new URL('../prisma/migrations/20261210140000_stock_by_product/migration.sql', import.meta.url)), 'utf8');
-
-/**
- * Statements of a SQL text, in their order: split on the semicolons outside comments and dollar-quoted bodies.
- * @param {string} sql SQL.
- * @returns {string[]} Statements, without the transaction they are in.
- */
-function statementsOf(sql: string): string[] {
-  const code = sql
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('--'))
-    .join('\n');
-  const statements: string[] = [];
-  let current = '';
-  let quoted = false;
-  for (let index = 0; index < code.length; index += 1) {
-    if (code.startsWith('$$', index)) {
-      quoted = !quoted;
-      current += '$$';
-      index += 1;
-      continue;
-    }
-    if (code[index] === ';' && !quoted) {
-      statements.push(current.trim());
-      current = '';
-      continue;
-    }
-    current += code[index];
-  }
-  return statements.filter((statement) => statement && statement !== 'BEGIN' && statement !== 'COMMIT');
-}
+/** Folder of the migration tested. */
+const MIGRATION = '20261210140000_stock_by_product';
 
 /** Targets of a comment before the migration (the item of the stock among them). */
 const COMMENT_TARGETS_BEFORE = `"routineId", "eventId", "scheduleId", "timeEntryId", "shoppingListId", "shoppingProductId", "shoppingItemId", "sheetItemId", "stockItemId", "documentId",
@@ -70,9 +38,6 @@ const BEFORE = [
   'ALTER TABLE "Comment" DROP CONSTRAINT "Comment_one_target_check"',
   `ALTER TABLE "Comment" ADD CONSTRAINT "Comment_one_target_check" CHECK (num_nonnulls(${COMMENT_TARGETS_BEFORE}) = 1)`,
 ];
-
-/** Thrown to roll the transaction back once the rows are read. */
-class RolledBack extends Error {}
 
 /** A product as the test reads it. */
 interface ProductAfter {
@@ -103,41 +68,25 @@ interface After {
  * @returns {Promise<After>} Rows after.
  */
 async function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<After> {
-  let after: After | null = null;
-  await unscopedPrisma
-    .$transaction(
-      async (tx) => {
-        for (const statement of BEFORE) await tx.$executeRawUnsafe(statement);
-        await write(tx);
-        for (const statement of statementsOf(MIGRATION)) await tx.$executeRawUnsafe(statement);
-        after = {
-          products: await tx.$queryRawUnsafe(
-            `SELECT p."id", p."label", p."note", p."renewal"::text AS renewal, p."stockTracked" AS tracked, p."missing", p."stockLocationId" AS location, p."archivedAt" IS NOT NULL AS archived,
-                    coalesce((SELECT array_agg(m."A" ORDER BY m."A") FROM "_ShoppingProductMembers" m WHERE m."B" = p."id"), '{}') AS members
-             FROM "ShoppingProduct" p WHERE p."workspaceId" = $1 ORDER BY p."id"`,
-            workspaceId,
-          ),
-          lots: (
-            (await tx.$queryRawUnsafe(`SELECT "id", "productId", "locationId", "quantity" FROM "StockLot" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId)) as {
-              id: string;
-              productId: string;
-              locationId: string | null;
-              quantity: unknown;
-            }[]
-          ).map((lot) => ({ ...lot, quantity: Number(lot.quantity) })),
-          movements: await tx.$queryRawUnsafe(`SELECT "id", "productId", "locationId" FROM "StockMovement" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
-          comments: await tx.$queryRawUnsafe(`SELECT "id", "shoppingProductId" AS "productId" FROM "Comment" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
-          itemTable: ((await tx.$queryRawUnsafe(`SELECT to_regclass('"StockItem"')::text AS name`)) as { name: string | null }[])[0]?.name ?? null,
-        };
-        throw new RolledBack();
-      },
-      { timeout: 60_000 },
-    )
-    .catch((error: unknown) => {
-      if (!(error instanceof RolledBack)) throw error;
-    });
-  if (!after) throw new Error('Migration non lue.');
-  return after;
+  return migratedRows(MIGRATION, BEFORE, write, async (tx) => ({
+    products: await tx.$queryRawUnsafe(
+      `SELECT p."id", p."label", p."note", p."renewal"::text AS renewal, p."stockTracked" AS tracked, p."missing", p."stockLocationId" AS location, p."archivedAt" IS NOT NULL AS archived,
+              coalesce((SELECT array_agg(m."A" ORDER BY m."A") FROM "_ShoppingProductMembers" m WHERE m."B" = p."id"), '{}') AS members
+       FROM "ShoppingProduct" p WHERE p."workspaceId" = $1 ORDER BY p."id"`,
+      workspaceId,
+    ),
+    lots: (
+      (await tx.$queryRawUnsafe(`SELECT "id", "productId", "locationId", "quantity" FROM "StockLot" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId)) as {
+        id: string;
+        productId: string;
+        locationId: string | null;
+        quantity: unknown;
+      }[]
+    ).map((lot) => ({ ...lot, quantity: Number(lot.quantity) })),
+    movements: await tx.$queryRawUnsafe(`SELECT "id", "productId", "locationId" FROM "StockMovement" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
+    comments: await tx.$queryRawUnsafe(`SELECT "id", "shoppingProductId" AS "productId" FROM "Comment" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
+    itemTable: ((await tx.$queryRawUnsafe(`SELECT to_regclass('"StockItem"')::text AS name`)) as { name: string | null }[])[0]?.name ?? null,
+  }));
 }
 
 describe('migration du stock par produit', () => {

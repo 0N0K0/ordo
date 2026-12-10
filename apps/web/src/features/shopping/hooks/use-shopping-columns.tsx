@@ -1,3 +1,4 @@
+import { sourcesFilter } from '../../sheets/lib/sheet-sources';
 import { useMemo } from 'react';
 import { SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
 import { ShoppingCartIcon } from '@phosphor-icons/react';
@@ -233,12 +234,12 @@ export function useShoppingListColumns(lists: readonly ShoppingList[] | undefine
 }
 
 /**
- * Sheets the items of a list come from, each once.
+ * Sheets the items of a list come from, each once (those deleted since left out: they cannot be taken out).
  * @param {ShoppingItem[]} items Items.
- * @returns {{ sheetId: string, name: string }[]} Sheets.
+ * @returns {{ sheetId: string, label: string }[]} Sheets.
  */
 export const listSheets = (items: ShoppingItem[]) => [
-  ...new Map(items.flatMap((item) => item.sheetSources.map((source) => [source.sheetId, { sheetId: source.sheetId, label: source.label }] as const))).values(),
+  ...new Map(items.flatMap((item) => item.sheetSources.flatMap((source) => (source.sheetId ? [[source.sheetId, { sheetId: source.sheetId, label: source.label }] as const] : [])))).values(),
 ];
 
 /**
@@ -297,11 +298,7 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
         size: 180,
         sortValue: (item) => item.sheetSources.map((source) => source.label).join(', ') || null,
         text: (item) => item.sheetSources.map((source) => source.label).join(', '),
-        filter: {
-          kind: 'choices',
-          value: (item) => item.sheetSources.map((source) => source.sheetId),
-          options: listSheets(list?.items ?? []).map((sheet) => ({ value: sheet.sheetId, label: sheet.label })),
-        },
+        filter: sourcesFilter(list?.items ?? [], (item) => item.sheetSources),
       },
       commentColumn<ShoppingItem>(
         itemComments,

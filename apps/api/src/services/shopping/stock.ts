@@ -28,6 +28,7 @@ import {
   sumOf,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
+import { partsOf, type SheetPart } from './sheet-parts';
 import { prisma } from '../../db';
 import { Prisma, type ShoppingDelivery, type StockCount, type StockLocation, type StockLot, type StockMovementKind } from '../../generated/prisma/client';
 import { withPeople } from './people';
@@ -589,27 +590,43 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
 }
 
 /**
- * Uses a sheet (times a multiplier): its items used up that are products take their quantities out of the stock.
+ * Uses a sheet (times a multiplier): its items used up that are products, the sheets it contains unfolded (their
+ * multipliers multiplied down the tree) and the quantities of a product added, take their quantities out of the stock.
  * @param {string} sheetId Sheet.
  * @param {number} multiplier Times.
- * @returns {Promise<{ taken: number, short: string[] }>} Items taken, and those short of stock.
+ * @returns {Promise<{ taken: number, short: string[] }>} Products taken, and those short of stock (by the label of their first item).
  */
 export async function useSheet(sheetId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
   const times = parseInput(newSheetMultiplierSchema, multiplier);
-  const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, include: { items: { orderBy: BY_POSITION } } }), 'Fiche');
-  refuseArchived(sheet);
+  refuseArchived(await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, select: { archivedAt: true } }), 'Fiche'));
+  const wanted = usedProducts(await partsOf([{ sheetId, multiplier: times }]));
   return prisma.$transaction(async (tx) => {
     let taken = 0;
     const short: string[] = [];
-    for (const item of sheet.items) {
-      if (!item.consumable || !item.productId || item.quantity === null) continue;
-      const wanted = roundQuantity((fromDecimal(item.quantity) ?? 0) * times);
-      const done = await consumeProduct(tx, item.productId, wanted, { kind: 'CONSUMPTION', sheetId });
+    for (const [productId, { label, quantity }] of wanted) {
+      const done = await consumeProduct(tx, productId, quantity, { kind: 'CONSUMPTION', sheetId });
       if (done > 0) taken += 1;
-      if (done < wanted) short.push(item.label);
+      if (done < quantity) short.push(label);
     }
     return { taken, short };
   });
+}
+
+/**
+ * What using unfolded items of sheets takes from the stock: the items used up that are products with a quantity, the
+ * quantities of a product added, in the order of their first item.
+ * @param {readonly SheetPart[]} parts Items of the sheets, unfolded and multiplied.
+ * @returns {Map<string, { label: string, quantity: number }>} Quantity of each product, with the label of its first item.
+ */
+export function usedProducts(parts: readonly SheetPart[]): Map<string, { label: string; quantity: number }> {
+  const wanted = new Map<string, { label: string; quantity: number }>();
+  for (const part of parts) {
+    if (!part.consumable || !part.productId || part.quantity === null) continue;
+    const sum = wanted.get(part.productId);
+    if (sum) sum.quantity = roundQuantity(sum.quantity + part.quantity);
+    else wanted.set(part.productId, { label: part.label, quantity: part.quantity });
+  }
+  return wanted;
 }
 
 /**

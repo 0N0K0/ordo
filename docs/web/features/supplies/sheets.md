@@ -10,12 +10,12 @@ Requêtes et mutations GraphQL des fiches et listes à cocher.
 
 | Export                           | Rôle                                                                                                                            |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `Sheet`                          | Type d'une fiche de la liste (`SheetsQuery`), avec ses éléments et `usedBy`.                                                    |
+| `Sheet`                          | Type d'une fiche de la liste (`SheetsQuery`), avec ses portions, ses éléments (une fiche contenue : `childSheetId`, `multiplier`, son nom en `label`), `usedBy` et `containedBy`.                                                    |
 | `SheetDetail`, `SheetDetailItem` | Fiche de sa page (`SheetQuery`) et son élément.                                                                                 |
 | `SheetCategory`                  | Catégorie de fiches.                                                                                                            |
 | `SheetItem`                      | Élément d'une fiche de la liste.                                                                                                |
 | `SheetLink`                      | Rattachement (`sheetId`, `multiplier`).                                                                                         |
-| `Checklist`, `ChecklistItem`     | Liste à cocher et son élément (avec `sources`, `checkedAt`).                                                                    |
+| `Checklist`, `ChecklistItem`     | Liste à cocher et son élément (avec `sources`, chacune avec l'`id` de sa ligne, `checkedAt`).                                                                    |
 | `SheetOwner`                     | `{ routineId } \| { eventId } \| { taskId }`.                                                                                   |
 | `sheetsKey`                      | Clé de cache `['sheets']` (toutes les requêtes du dossier en dépendent ; archivage via `useSetArchived('SHEET', [sheetsKey])`) ; déclarée dans `api/query-keys` avec `sheetListsKey` (listes de fiches) et `sheetKey` (une fiche ouverte). |
 | `useSheets(projectId?)`          | Fiches, toutes ou d'un projet. Utilisée aussi par `features/shopping/components/ShoppingSettings.tsx` (usage des catégories).   |
@@ -25,7 +25,7 @@ Requêtes et mutations GraphQL des fiches et listes à cocher.
 | `useChecklist(owner)`            | Liste à cocher d'un propriétaire et d'une occurrence (faite côté API à la première demande).                                    |
 | `useSheetMutations()`            | Mutations (toutes invalident `sheetsKey` et `shoppingKey`, sauf `update` : les champs changés d’une fiche, la fiche rendue fusionnée dans sa page et dans les listes, `writeInLists` avec `merged`, et rechargé ce que ses champs changent, `sheetTouchedKeys`). |
 
-Clés de `useSheetMutations()` (`updateItem` et `updateChecklistItem` : les champs changés seulement, `SheetItemPatch`) : `create`, `update`, `addItem`, `addProducts`, `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList`, `removeFromShoppingList`, `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/pages/ShoppingListPage.tsx`.
+Clés de `useSheetMutations()` (`updateItem` et `updateChecklistItem` : les champs changés seulement, `SheetItemPatch`) : `create`, `update`, `addItem`, `addProducts`, `addChild` (une fiche mise dans la fiche, `addSheetChild`), `setChildMultiplier` (`setSheetChildMultiplier`), `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList`, `removeFromShoppingList`, `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/pages/ShoppingListPage.tsx`.
 
 Internes : `ownerVariables(owner)` (variables `routineId` / `eventId` / `taskId`), `useSheetMutation(fn)`, documents GraphQL.
 
@@ -41,9 +41,9 @@ Internes : `ownerVariables(owner)` (variables `routineId` / `eventId` / `taskId`
 
 | Export        | Rôle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SheetPage()` | Page `/sheets/:id` : `DetailHeader` (retour, badge archivée, sous-titre, « Utiliser cette fiche », menu Dupliquer / Archiver / Supprimer, puis « Lancer » ses minuteurs enregistrés : `useCountdownMenuEntries`, `sheetCountdownItem`), `SheetFields`, tableau des éléments (vue `sheet-items`, colonnes `useSheetItemColumns` : produit, catégorie, quantité, unité, consommable, colonnes des achats, facultatif, description en markdown `EditableMarkdown`, commentaires), ligne d'ajout (reconnaît un produit par son nom, valeur du groupe via `itemGroupFields`), « Depuis les produits », retrait, `SheetsPageSettings`. Squelette au chargement, `DetailNotFound` si absente. Route dans `app/router.tsx`. |
+| `SheetPage()` | Page `/sheets/:id` : `DetailHeader` (retour, badge archivée, sous-titre avec `containedBy`, « Utiliser cette fiche » avec ses portions, menu Dupliquer / Archiver / Supprimer, puis « Lancer » ses minuteurs enregistrés : `useCountdownMenuEntries`, `sheetCountdownItem`), `SheetFields`, tableau des éléments (vue `sheet-items`, colonnes `useSheetItemColumns` : produit, catégorie, quantité, unité, consommable, colonnes des achats, facultatif, description en markdown `EditableMarkdown`, commentaires), ligne d'ajout (reconnaît un produit par son nom, valeur du groupe via `itemGroupFields`), « Depuis les produits », « Une fiche » (`SheetPicker` : `offered` sans les fiches qui fermeraient une boucle, `sheetWouldLoop` sur les lignes de `useSheets` ; `withPortions` faux ; `addChild`), lignes des fiches contenues (`childCells` : `SheetName`, multiplicateur `EditableNumber` enregistré par `setChildMultiplier`, autres cellules vides ; laissées de côté par la modification en masse), retrait, `SheetsPageSettings`. Squelette au chargement, `DetailNotFound` si absente. Route dans `app/router.tsx`. |
 
-Internes : `ItemChange`, `SheetProductsForm({ sheetId, onDone })` (produits non archivés, par libellé, `addProducts`), `SheetFields({ sheet })` (libellé, projet, catégories, couleur (`ColorField`), image (`IconField`, `formIconProps` : envoyée avec `update`, comme celle d'un projet), note sur `useFieldSave` + `sheetSchema` : enregistrés chacun dès qu'il change, le champ changé seulement, les textes en les quittant, `SaveStatus` ; la fiche du cache suivie par `saved` ; lecture seule si archivée ; puis « Minuteurs », `SavedCountdownsField` `SHEET`, enregistré à part), `SheetValues`, `sheetValues(sheet)`, `addRow(group)`.
+Internes : `ItemChange`, `SheetProductsForm({ sheetId, onDone })` (produits non archivés, par libellé, `addProducts`), `childCells(item)`, `childrenOf(id)`, `SheetFields({ sheet })` (libellé, projet, catégories, portions (`NumberInput` entier, `optionalNumberProps`, en le quittant), couleur (`ColorField`), image (`IconField`, `formIconProps` : envoyée avec `update`, comme celle d'un projet), note sur `useFieldSave` + `sheetSchema` : enregistrés chacun dès qu'il change, le champ changé seulement, les textes en les quittant, `SaveStatus` ; la fiche du cache suivie par `saved` ; lecture seule si archivée ; puis « Minuteurs », `SavedCountdownsField` `SHEET`, enregistré à part), `SheetValues`, `sheetValues(sheet)`, `addRow(group)`.
 
 ## `components/`
 
@@ -71,34 +71,38 @@ Internes : `ItemChange`, `saveItem(item, change)` (coche par `setChecked`, sinon
 
 ### `components/SheetLinksList.tsx`
 
-`SheetLinksList({ links })` : fiches d’une routine, d’un évènement ou d’une tâche en lecture : chacune son avatar (`ItemAvatar`) et un lien vers sa fiche (`sheetPath`, libellés de `useSheets`), suivie de « × 2 » quand elle sert plusieurs fois ; une fiche introuvable laissée de côté. Utilisé par l’aperçu de l’agenda (`usePreviewResources`).
+`SheetLinksList({ links })` : fiches d’une routine, d’un évènement ou d’une tâche en lecture : chacune son nom (`SheetName`, libellés de `useSheets`), suivie de « × 2 » quand elle sert plusieurs fois ; une fiche introuvable laissée de côté. Utilisé par l’aperçu de l’agenda (`usePreviewResources`).
+
+### `components/SheetName.tsx`
+
+`SheetName({ sheet, children? })` : une fiche nommée par un lien vers sa page (`sheetPath`), après son avatar (`ItemAvatar`), suivie de `children` (« × 2 »). Utilisé par `SheetLinksList` et les lignes des fiches contenues de `SheetPage`.
 
 ### `components/SheetLinksField.tsx`
 
 | Export                       | Rôle                                                                                                                                                                                           |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SheetLinksField({ owner })` | Fiches attachées avec leur multiplicateur (chaque choix avec son avatar : `itemOptions`, `itemRenderOption`, `chosenAvatar`), une fois chargées (`useSheetLinks`) : rend `SheetLinksForm`. |
-| `SheetLinksForm({ owner, links })` (interne) | Enregistré champ par champ (`useFieldSave` sur `sheetLinksFormSchema`, `setLinks` avec toutes les fiches) : fiche choisie, ajoutée ou retirée aussitôt (`commit`), multiplicateur en le quittant (`getInputProps`, erreur dessous) et à la fermeture du panneau ; fiches du cache suivies (`saved`) ; fiches archivées non proposées sauf déjà attachées ; « Ajouter une fiche » prend la première libre. Dans la garde eslint des panneaux enregistrés champ par champ (`DETAIL_PANELS`). Types internes `LinkValue`, `LinksValues`. |
+| `SheetLinksForm({ owner, links })` (interne) | Multiplicateur demandé en portions pour une fiche qui en a (`portionsOf`). Enregistré champ par champ (`useFieldSave` sur `sheetLinksFormSchema`, `setLinks` avec toutes les fiches) : fiche choisie, ajoutée ou retirée aussitôt (`commit`), multiplicateur en le quittant (`getInputProps`, erreur dessous) et à la fermeture du panneau ; fiches du cache suivies (`saved`) ; fiches archivées non proposées sauf déjà attachées ; « Ajouter une fiche » prend la première libre. Dans la garde eslint des panneaux enregistrés champ par champ (`DETAIL_PANELS`). Types internes `LinkValue`, `LinksValues`. |
 
 ### `components/SheetPicker.tsx`
 
 | Export                                                | Rôle                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SheetPicker({ onAdd, present?, onRemove?, onDone })` | Choix d'une fiche (non archivée, avec son avatar : `itemSelectProps`) et d'un multiplicateur à ajouter à une liste ; liste des fiches présentes avec « Retirer » (confirmation) si `present` et `onRemove` sont donnés. Utilisé par `ChecklistPanel` et `features/shopping/pages/ShoppingListPage.tsx`. |
+| `SheetPicker({ onAdd, present?, onRemove?, onDone, offered?, description?, withPortions? })` | Choix d'une fiche (non archivée, avec son avatar : `itemSelectProps` ; `offered` en retire d'autres) et d'un multiplicateur (en portions quand la fiche choisie en a, sauf `withPortions` faux) à ajouter à une liste (`description` : le texte au-dessus, celui d'une liste par défaut) ; liste des fiches présentes avec « Retirer » (confirmation) si `present` et `onRemove` sont donnés. Utilisé par `ChecklistPanel`, `SheetPage` (« Une fiche ») et `features/shopping/pages/ShoppingListPage.tsx`. |
 
-Interne : `SheetPickerProps`.
+Internes : `SheetPickerProps`, `LIST_DESCRIPTION`.
 
 ### `components/SheetUseForm.tsx`
 
 | Export                                     | Rôle                                                                                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SheetUseForm({ sheetId, label, onDone })` | « Utiliser « … » » : multiplicateur, mutation `use`, toast de succès ou d'information (manques, rien de suivi en stock). Utilisé par `SheetPage` et `SheetsTable`. |
+| `SheetUseForm({ sheetId, label, portions?, onDone })` | « Utiliser « … » » : multiplicateur (en portions quand la fiche en a), mutation `use`, toast de succès ou d'information (manques, rien de suivi en stock). Utilisé par `SheetPage` et `SheetsTable`. |
 
 ### `components/MultiplierInput.tsx`
 
 | Export                   | Rôle                                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `MultiplierInput(props)` | `DecimalInput` de 0,25 (`SHEET_MULTIPLIER_MIN`) à 999, 2 décimales, préfixe « × ». Utilisé par `SheetLinksField`, `SheetPicker`, `SheetUseForm`. |
+| `MultiplierInput({ portions?, ...props })` | `DecimalInput` de 0,25 (`SHEET_MULTIPLIER_MIN`) à 999, 2 décimales, préfixe « × » ; avec `portions` (celles de la fiche) : le champ compte des portions (préfixe « pour », libellé « Portions », bornes × portions), sa valeur reste le multiplicateur (`portionsMultiplier`, `portionsOf`). Utilisé par `SheetLinksField`, `SheetPicker`, `SheetUseForm`. |
 
 ### `components/SheetsSettings.tsx`
 
@@ -129,11 +133,12 @@ Interne : `sheetColumns(context, categories, inProject)`.
 | Export                           | Rôle                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sheetInput(sheet, change)`      | `SheetInput` complet d'une fiche avec des champs changés (valeurs de son formulaire, `SheetFields`).                                                                                                                                                                                                                        |
+| `sheetLineAmount(item)` | « 250 g » d'un élément, « × 2 » d'une fiche contenue (vide sans quantité). Utilisé par `SheetsTable` et `useSheetColumns` (colonne « Éléments »). |
 | `itemGroupFields(columnId, key)` | Champs d'un élément ajouté dans un groupe (catégorie, unité, magasin, consommable, facultatif, conservation via `conservationOf`, bénéficiaires via `idsOfKind`) ; `null` quand rien ne peut y être ajouté (groupe « avec produit », « fait », autre colonne avec valeur). Utilisé par `SheetPage` et `ChecklistPanel`. |
 
 ### `lib/touched-keys.ts`
 
-- `sheetTouchedKeys(input)` : requêtes que recharge un changement de champs d’une fiche, en plus de la fiche écrite depuis la réponse : son projet, les listes de fiches (celles d’un projet) ; son nom, sa note et ses catégories, rien (les listes d’achats et à cocher gardent le nom avec lequel elles ont été faites). Logique pure, testée sans navigateur. Utilisé par `useSheetMutations`.
+- `sheetTouchedKeys(input)` : requêtes que recharge un changement de champs d’une fiche, en plus de la fiche écrite depuis la réponse : son projet, les listes de fiches (celles d’un projet) ; son nom, les listes et les pages des fiches (les lignes des fiches qui la contiennent montrent son nom) ; sa note, ses portions et ses catégories, rien (les listes d’achats et à cocher gardent le nom avec lequel elles ont été faites). Logique pure, testée sans navigateur. Utilisé par `useSheetMutations`.
 
 ### `lib/sheet-countdowns.ts`
 
@@ -145,7 +150,15 @@ Interne : `sheetColumns(context, categories, inProject)`.
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `deleteSheetsAction(rows, remove, clear?)` | Action « Supprimer » de fiches (`deleteItemsAction`), mêmes textes sur une ligne, une sélection et la page : éléments supprimés, rattachements retirés, listes déjà faites conservées. Utilisé par `SheetsTable` et `SheetPage`. |
 
-Interne : `DeletedSheet` (`label`, `items`, `usedBy?`).
+Internes : `DeletedSheet` (`label`, `items` avec leur `childSheetId`, `usedBy?`, `containedBy?` : le texte dit aussi les fiches qui la contiennent), `linesText(lines)` (ses éléments et ses fiches contenues comptés à part, « (les fiches elles-mêmes restent) », `SHEETS_STAY`), `isSheetLine(line)`.
+
+### `lib/sheet-sources.ts`
+
+| Export | Rôle |
+| --- | --- |
+| `SourceShape` | Part d'une fiche dans un élément de liste telle que les listes la lisent (`sheetId` vide une fois la fiche supprimée, `label`). |
+| `sourceKey(source)` | Valeur de filtre d'une part : sa fiche, ou son libellé (`taggedKey('label', …)`) une fois la fiche supprimée. Utilisé par `sourcesFilter` (les parts affichées ont pour clé l'`id` de leur ligne). |
+| `sourcesFilter(items, sourcesOf)` | Filtre d'une colonne « Fiches » (liste d'achats, liste à cocher) : les fiches d'où viennent les éléments, chacune une fois. Utilisé par `useChecklistColumns` et `features/shopping/hooks/use-shopping-columns.tsx`.
 
 ## Utilisations hors du dossier
 
@@ -154,3 +167,4 @@ Interne : `DeletedSheet` (`label`, `items`, `usedBy?`).
 - `features/routines/components/RoutineForm.tsx`, `features/calendar/components/EventForm.tsx`, `features/tasks/components/TaskPanel.tsx` : `SheetsSection`.
 - `features/shopping/pages/ShoppingListPage.tsx` : `SheetPicker`, `useSheetMutations`.
 - `features/shopping/components/ShoppingSettings.tsx` : `useSheets`.
+- `features/shopping/hooks/use-shopping-columns.tsx` : `sourcesFilter`.

@@ -209,7 +209,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : une **liste d’achats** regroupe des **éléments** à acheter (copies de produits, ou éléments propres à la liste) ; une **livraison** suit une commande à distance.
 - **Où** : `ShoppingList`, `ShoppingItem` (`services/shopping/shopping.ts`, éléments venus des fiches : `services/shopping/sheets.ts`) ; `ShoppingDelivery` (`services/shopping/stock.ts`).
-- **Forme** : liste : `label`, `remote`, adresse de livraison, `closedAt`, `entryId` (mouvement de trésorerie). Élément : `listId`, `productId`, champs du produit, `purchasedAt`, `optional`, `deliveryId`, `sheetSources` JSON `[{ sheetId, label, quantity }]`.
+- **Forme** : liste : `label`, `remote`, adresse de livraison, `closedAt`, `entryId` (mouvement de trésorerie). Élément : `listId`, `productId`, champs du produit, `purchasedAt`, `optional`, `deliveryId` ; ses sources `ShoppingItemSource` (`itemId`, `sheetId` clé étrangère `SetNull`, `label`, `quantity`, `position`).
 - **Invariants** : éléments et livraisons partent avec leur liste (cascade) ; un produit supprimé laisse l’élément sans produit.
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
@@ -230,10 +230,10 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Fiche, liste à cocher
 
-- **Définition** : une **fiche** rassemble des produits et éléments utilisés ou achetés ensemble (une recette, une valise, les courses de la semaine) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
-- **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem` (`services/shopping/sheets.ts`) ; `SheetCategory` (liste de réglages).
-- **Forme** : fiche : `label`, `color`, `iconId` (clé étrangère vers `Icon`, `SetNull`), `note`, `projectId`, catégories. Lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément : `consumable` (oui par défaut), `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
-- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence, par évènement unique et par tâche (contraintes de la base, un index partiel pour l’évènement unique) ; supprimer la fiche ou la cible supprime ses liens (cascade) ; exactement une cible par lien et par liste (contraintes `SheetLink_one_target_check`, `Checklist_one_target_check`).
+- **Définition** : une **fiche** rassemble des produits, des éléments et d’autres fiches utilisés ou achetés ensemble (une recette, une valise, les courses de la semaine) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche, dépliée (les fiches qu’elle contient comprises).
+- **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem`, `ShoppingItemSource`, `ChecklistItemSource` (`services/shopping/sheets.ts`, fiches dépliées et sources : `services/shopping/sheet-parts.ts`) ; `SheetCategory` (liste de réglages).
+- **Forme** : fiche : `label`, `color`, `iconId` (clé étrangère vers `Icon`, `SetNull`), `note`, `portions` (facultatives), `projectId`, catégories. Ligne : un produit ou un libellé propre (`label`), ou une fiche contenue (`childSheetId`, clé étrangère vers `Sheet`, et `multiplier`). Lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément : `consumable` (oui par défaut), `checkedAt`, ses sources `ChecklistItemSource` (`itemId`, `sheetId` clé étrangère `SetNull`, `label`, `quantity`, `position`).
+- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence, par évènement unique et par tâche (contraintes de la base, un index partiel pour l’évènement unique) ; supprimer la fiche ou la cible supprime ses liens (cascade) ; exactement une cible par lien et par liste (contraintes `SheetLink_one_target_check`, `Checklist_one_target_check`) ; une ligne de fiche est un élément à elle (libellé) ou une fiche contenue avec son multiplicateur, sans produit, quantité ni unité (`SheetItem_one_target_check`), jamais la fiche elle-même (`SheetItem_not_itself_check`) ; une boucle par d’autres fiches est refusée par le service ; supprimer une fiche supprime les lignes qui la contiennent (cascade) et laisse les sources des listes sans fiche, avec leur libellé (`SetNull`) ; une source par élément et par fiche (unicité `itemId`, `sheetId`) ; portions de 1 à 999 (`Sheet_portions_check`).
 - **Règles** : [Fiches](business-rules/supplies/sheets.md).
 
 ## Finances

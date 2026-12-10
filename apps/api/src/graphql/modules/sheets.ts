@@ -1,10 +1,10 @@
 import { iconUrl } from '../../services/core/icons';
 import { clientError, done } from '../errors';
 import type { SheetSource } from '@ordo/shared';
-import { readSheetSources } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as sheets from '../../services/shopping/sheets';
 import * as stock from '../../services/shopping/stock';
+import { readSources, SOURCES_ORDER } from '../../services/shopping/sheet-parts';
 import { builder, type BuilderTypes } from '../builder';
 import { relationIds } from '../relation-fields';
 import { labelMutations, labelObject } from '../label-inputs';
@@ -15,10 +15,11 @@ import { patchOf } from '../patch-input';
 import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
 
 /** Share of a sheet in an item of a list. */
-export const SheetSourceRef = builder.objectRef<SheetSource>('SheetSource').implement({
+export const SheetSourceRef = builder.objectRef<SheetSource & { id: string }>('SheetSource').implement({
   description: 'Share of a sheet in an item of a shopping list or of a checklist.',
   fields: (t) => ({
-    sheetId: t.exposeID('sheetId'),
+    id: t.exposeID('id'),
+    sheetId: t.exposeID('sheetId', { nullable: true, description: 'Sheet added (none once it is deleted).' }),
     label: t.exposeString('label', { description: 'Label of the sheet when it was added.' }),
     quantity: t.exposeFloat('quantity', { nullable: true }),
   }),
@@ -47,10 +48,17 @@ const itemFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, ItemShape, '
 });
 
 builder.prismaObject('SheetItem', {
-  description: 'Item of a sheet: a product of the workspace, or a label of its own.',
+  description: 'Item of a sheet: a product of the workspace, a label of its own, or another sheet times a multiplier.',
   fields: (t) => ({
     id: t.exposeID('id'),
     ...itemFields(t as unknown as Parameters<typeof itemFields>[0]),
+    label: t.string({
+      description: 'Its own label, the name of its product when it was chosen, or the name of the sheet it contains.',
+      select: { label: true, childSheet: { select: { label: true } } },
+      resolve: (item) => item.label ?? item.childSheet?.label ?? '',
+    }),
+    childSheetId: t.exposeID('childSheetId', { nullable: true, description: 'Sheet it contains (its items unfolded wherever the sheet is used).' }),
+    multiplier: t.float({ nullable: true, description: 'Times the sheet it contains is taken.', select: { multiplier: true }, resolve: (item) => fromDecimal(item.multiplier) }),
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     consumable: t.exposeBoolean('consumable', { description: 'Used up when the sheet is used (taken from the stock).' }),
@@ -75,6 +83,7 @@ builder.prismaObject('Sheet', {
     color: t.exposeString('color', { nullable: true, description: 'Color of its avatar (none: gray).' }),
     iconUrl: t.string({ nullable: true, description: 'Image shown as its avatar (none: its initials on its color).', select: { iconId: true }, resolve: (sheet) => iconUrl(sheet.iconId) }),
     note: t.exposeString('note', { nullable: true }),
+    portions: t.exposeInt('portions', { nullable: true, description: 'Portions it is made for (none: no portions).' }),
     projectId: t.exposeID('projectId', { nullable: true }),
     categoryIds: t.idList(relationIds('categories')),
     position: t.exposeInt('position'),
@@ -82,6 +91,7 @@ builder.prismaObject('Sheet', {
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
     items: t.relation('items', { query: { orderBy: BY_POSITION } }),
     usedBy: t.int({ description: 'Routines, events and tasks it is attached to.', select: { _count: { select: { links: true } } }, resolve: (sheet) => sheet._count.links }),
+    containedBy: t.int({ description: 'Lines of other sheets that contain it.', select: { _count: { select: { containedIn: true } } }, resolve: (sheet) => sheet._count.containedIn }),
   }),
 });
 
@@ -105,7 +115,7 @@ builder.prismaObject('ChecklistItem', {
     ...itemFields(t as unknown as Parameters<typeof itemFields>[0]),
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
-    sources: t.field({ type: [SheetSourceRef], resolve: (item) => readSheetSources(item.sources) }),
+    sources: t.field({ type: [SheetSourceRef], select: { sources: SOURCES_ORDER }, resolve: (item) => readSources(item.sources) }),
     consumable: t.exposeBoolean('consumable', { description: 'Taken from the stock when ticked.' }),
     checkedAt: t.expose('checkedAt', { type: 'DateTime', nullable: true }),
     position: t.exposeInt('position'),
@@ -163,7 +173,15 @@ const itemPatch = (input: typeof SheetItemPatchRef.$inferInput) => {
 };
 
 const SheetInputRef = builder.inputType('SheetInput', {
-  fields: (t) => ({ label: t.string({ required: true }), color: t.string(), icon: t.field({ type: 'File' }), note: t.string(), projectId: t.id(), categoryIds: t.idList({ required: true }) }),
+  fields: (t) => ({
+    label: t.string({ required: true }),
+    color: t.string(),
+    icon: t.field({ type: 'File' }),
+    note: t.string(),
+    portions: t.int(),
+    projectId: t.id(),
+    categoryIds: t.idList({ required: true }),
+  }),
 });
 
 /**
@@ -176,18 +194,20 @@ const sheetInput = (input: typeof SheetInputRef.$inferInput) => ({
   color: input.color || null,
   icon: input.icon ?? null,
   note: input.note ?? null,
+  portions: input.portions ?? null,
   projectId: input.projectId || null,
   categoryIds: input.categoryIds,
 });
 
 const SheetPatchRef = builder.inputType('SheetPatch', {
-  description: 'Changes of a sheet (omitted fields unchanged; a null color, note or project: none).',
+  description: 'Changes of a sheet (omitted fields unchanged; a null color, note, portions or project: none).',
   fields: (t) => ({
     label: t.string(),
     color: t.string(),
     icon: t.field({ type: 'File', description: 'Replaces the current image.' }),
     removeIcon: t.boolean(),
     note: t.string(),
+    portions: t.int(),
     projectId: t.id(),
     categoryIds: t.idList(),
   }),
@@ -282,7 +302,7 @@ builder.mutationFields((t) => ({
     description: 'Changes some fields of a sheet, checked as the whole sheet; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetPatchRef, required: true }) },
     resolve: (query, _root, { id, input }) => {
-      const changes = patchOf(input, ['color', 'note', 'projectId']);
+      const changes = patchOf(input, ['color', 'note', 'portions', 'projectId']);
       return reloaded(
         prisma.sheet,
         query,
@@ -302,6 +322,16 @@ builder.mutationFields((t) => ({
     description: 'Adds products of the workspace to a sheet; returns the number added.',
     args: { sheetId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
     resolve: (_root, { sheetId, productIds }) => sheets.addSheetProducts(sheetId, productIds),
+  }),
+  addSheetChild: t.id({
+    description: 'Puts a sheet inside a sheet, times a multiplier (a loop is refused).',
+    args: { sheetId: t.arg.id({ required: true }), childSheetId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
+    resolve: async (_root, { sheetId, childSheetId, multiplier }) => (await sheets.addSheetChild(sheetId, { childSheetId, multiplier })).id,
+  }),
+  setSheetChildMultiplier: t.boolean({
+    description: 'Changes how many times a line of a sheet takes the sheet it contains.',
+    args: { id: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
+    resolve: (_root, { id, multiplier }) => done(sheets.setSheetChildMultiplier(id, multiplier)),
   }),
   updateSheetItem: t.boolean({
     description: 'Changes some fields of an item of a sheet, checked as the whole item.',

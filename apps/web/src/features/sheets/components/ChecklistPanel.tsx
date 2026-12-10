@@ -154,7 +154,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
           sources: (
             <StackedValues>
               {item.sources.map((source) => (
-                <Text key={source.sheetId} size="sm" truncate>
+                <Text key={source.id} size="sm" truncate>
                   {source.label}
                 </Text>
               ))}

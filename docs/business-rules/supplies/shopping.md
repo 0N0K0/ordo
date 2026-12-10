@@ -147,7 +147,7 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 - Toute modification d'un élément (ajout, modification, achat, duplication, ajout aux produits, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
 - Mêmes validations que les produits (catégorie, magasin, mode, valeurs archivées, bénéficiaires, périssable).
 - `optional` (« Facultatif ») : acheté si possible, la liste est faite sans ; ne compte pas dans la progression ni dans « Restant ».
-- `sheetSources` : fiches d'origine avec leur part de la quantité (vide : ajouté à la main). Rempli par l'ajout d'une fiche, voir [Fiches](sheets.md).
+- Sources (`ShoppingItemSource`, `sheetSources` en GraphQL) : fiches d'origine avec leur part de la quantité, une ligne par fiche avec sa clé étrangère (aucune : ajouté à la main ; une fiche supprimée laisse sa part, sans fiche, avec son libellé). Remplies par l'ajout d'une fiche, voir [Fiches](sheets.md).
 - Ordre : position manuelle, un nouvel élément va en dernier.
 
 ### Ajouts

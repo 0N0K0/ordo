@@ -73,6 +73,7 @@ graphql(`
     optional
     deliveryId
     sheetSources {
+      id
       sheetId
       label
       quantity

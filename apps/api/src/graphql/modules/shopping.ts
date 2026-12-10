@@ -1,7 +1,7 @@
 import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
-import { readSheetSources, SHOPPING_RENEWALS } from '@ordo/shared';
+import { SHOPPING_RENEWALS } from '@ordo/shared';
 import { isMissing, MISSING_SELECT } from '../../services/shopping/stock';
 import { ProductStockPatch, productStockPatch } from './stock';
 import { createListFrom } from '../../services/shopping/sheets';
@@ -10,6 +10,7 @@ import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
 import { LABEL_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
 import { SheetSourceRef } from './sheets';
+import { readSources, SOURCES_ORDER } from '../../services/shopping/sheet-parts';
 import { fromDecimal } from '../../services/core/decimal';
 import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { patchOf } from '../patch-input';
@@ -111,7 +112,8 @@ builder.prismaObject('ShoppingItem', {
     sheetSources: t.field({
       type: [SheetSourceRef],
       description: 'Sheets it comes from, with their share of its quantity; none: added by hand.',
-      resolve: (item) => readSheetSources(item.sheetSources),
+      select: { sources: SOURCES_ORDER },
+      resolve: (item) => readSources(item.sources),
     }),
   }),
 });

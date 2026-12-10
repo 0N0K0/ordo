@@ -90,7 +90,8 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Ligne du stock | `StockLine` | Un produit à un emplacement, avec ses lots. | « article » (tout ce qui est en stock est un produit) |
 | Mouvement (de stock) | `StockMovement` | Changement d’une quantité du stock. | — |
 | Comptage, Compter | `StockCount` | Quantités comptées un jour (« Compter » : l’action). | « inventaire » pour lui (c’est la page) |
-| Fiche | `Sheet` | Produits et éléments utilisés ou achetés ensemble (recette, valise, courses de la semaine). | « référence » |
+| Fiche | `Sheet` | Produits, éléments et autres fiches utilisés ou achetés ensemble (recette, valise, courses de la semaine). | « référence » |
+| Portions | `Sheet.portions` | Nombre de portions pour lequel une fiche est faite ; demandée pour un autre nombre, elle est multipliée d’autant. | « parts », « couverts » |
 | Liste à cocher | `Checklist` | Liste faite des fiches d’une routine, d’un évènement ou d’une tâche. | « checklist » |
 
 ## Finances

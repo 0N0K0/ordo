@@ -1385,6 +1385,7 @@ export type SheetInput = {
   icon?: File | null | undefined;
   label: string;
   note?: string | null | undefined;
+  portions?: number | null | undefined;
   projectId?: string | number | null | undefined;
 };
 
@@ -1431,7 +1432,7 @@ export type SheetLinkInput = {
   sheetId: string | number;
 };
 
-/** Changes of a sheet (omitted fields unchanged; a null color, note or project: none). */
+/** Changes of a sheet (omitted fields unchanged; a null color, note, portions or project: none). */
 export type SheetPatch = {
   categoryIds?: Array<string | number> | null | undefined;
   color?: string | null | undefined;
@@ -1439,6 +1440,7 @@ export type SheetPatch = {
   icon?: File | null | undefined;
   label?: string | null | undefined;
   note?: string | null | undefined;
+  portions?: number | null | undefined;
   projectId?: string | number | null | undefined;
   removeIcon?: boolean | null | undefined;
 };
@@ -4645,14 +4647,14 @@ export type SheetsQueryVariables = Exact<{
 }>;
 
 
-export type SheetsQuery = { sheets: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, projectId: string | null, categoryIds: Array<string>, position: number, createdAt: string, updatedAt: string, usedBy: number, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> }> };
+export type SheetsQuery = { sheets: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, position: number, createdAt: string, updatedAt: string, usedBy: number, containedBy: number, items: Array<{ id: string, productId: string | null, childSheetId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> }> };
 
 export type SheetQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type SheetQuery = { sheet: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
+export type SheetQuery = { sheet: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, containedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, childSheetId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
 
 export type SheetCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -4676,7 +4678,7 @@ export type ChecklistQueryVariables = Exact<{
 }>;
 
 
-export type ChecklistQuery = { checklist: { id: string, routineId: string | null, eventId: string | null, taskId: string | null, occurrenceDate: string | null, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, checkedAt: string | null, position: number, sources: Array<{ sheetId: string, label: string, quantity: number | null }> }> } | null };
+export type ChecklistQuery = { checklist: { id: string, routineId: string | null, eventId: string | null, taskId: string | null, occurrenceDate: string | null, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, checkedAt: string | null, position: number, sources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null }> }> } | null };
 
 export type CreateSheetMutationVariables = Exact<{
   input: SheetInput;
@@ -4691,7 +4693,7 @@ export type UpdateSheetMutationVariables = Exact<{
 }>;
 
 
-export type UpdateSheetMutation = { updateSheet: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
+export type UpdateSheetMutation = { updateSheet: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
 
 export type AddSheetItemMutationVariables = Exact<{
   sheetId: string | number;
@@ -4708,6 +4710,23 @@ export type AddSheetProductsMutationVariables = Exact<{
 
 
 export type AddSheetProductsMutation = { addSheetProducts: number };
+
+export type AddSheetChildMutationVariables = Exact<{
+  sheetId: string | number;
+  childSheetId: string | number;
+  multiplier: number;
+}>;
+
+
+export type AddSheetChildMutation = { addSheetChild: string };
+
+export type SetSheetChildMultiplierMutationVariables = Exact<{
+  id: string | number;
+  multiplier: number;
+}>;
+
+
+export type SetSheetChildMultiplierMutation = { setSheetChildMultiplier: boolean };
 
 export type UpdateSheetItemMutationVariables = Exact<{
   id: string | number;
@@ -4844,7 +4863,7 @@ export type DeleteChecklistItemMutation = { deleteChecklistItem: boolean };
 
 export type ShoppingProductFieldsFragment = { id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null, updatedAt: string };
 
-export type ShoppingItemFieldsFragment = { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ sheetId: string, label: string, quantity: number | null }> };
+export type ShoppingItemFieldsFragment = { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null }> };
 
 export type ShoppingDeliveryFieldsFragment = { id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number };
 
@@ -4858,7 +4877,7 @@ export type ShoppingListsQueryVariables = Exact<{
 }>;
 
 
-export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, entryId: string | null, closed: boolean, closedAt: string | null, remote: boolean, deliveryAddress: string | null, deliveryLat: number | null, deliveryLon: number | null, createdAt: string, entry: { id: string, date: string, label: string, amount: number } | null, deliveries: Array<{ id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number }>, items: Array<{ id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ sheetId: string, label: string, quantity: number | null }> }> }> };
+export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, entryId: string | null, closed: boolean, closedAt: string | null, remote: boolean, deliveryAddress: string | null, deliveryLat: number | null, deliveryLon: number | null, createdAt: string, entry: { id: string, date: string, label: string, amount: number } | null, deliveries: Array<{ id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number }>, items: Array<{ id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null }> }> }> };
 
 export type CreateShoppingCategoryMutationVariables = Exact<{
   input: ShoppingCategoryInput;
@@ -5066,7 +5085,7 @@ export type UpdateShoppingItemMutationVariables = Exact<{
 }>;
 
 
-export type UpdateShoppingItemMutation = { updateShoppingItem: { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ sheetId: string, label: string, quantity: number | null }> } };
+export type UpdateShoppingItemMutation = { updateShoppingItem: { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null }> } };
 
 export type SetShoppingItemPurchasedMutationVariables = Exact<{
   id: string | number;
@@ -7082,6 +7101,7 @@ export const ShoppingItemFieldsFragmentDoc = new TypedDocumentString(`
   optional
   deliveryId
   sheetSources {
+    id
     sheetId
     label
     quantity
@@ -11767,15 +11787,19 @@ export const SheetsDocument = new TypedDocumentString(`
     color
     iconUrl
     note
+    portions
     projectId
     categoryIds
     position
     createdAt
     updatedAt
     usedBy
+    containedBy
     items {
       id
       productId
+      childSheetId
+      multiplier
       label
       categoryId
       quantity
@@ -11804,14 +11828,18 @@ export const SheetDocument = new TypedDocumentString(`
     color
     iconUrl
     note
+    portions
     projectId
     categoryIds
     savedCountdownIds
     usedBy
+    containedBy
     updatedAt
     items {
       id
       productId
+      childSheetId
+      multiplier
       label
       categoryId
       quantity
@@ -11878,6 +11906,7 @@ export const ChecklistDocument = new TypedDocumentString(`
       checkedAt
       position
       sources {
+        id
         sheetId
         label
         quantity
@@ -11900,6 +11929,7 @@ export const UpdateSheetDocument = new TypedDocumentString(`
     color
     iconUrl
     note
+    portions
     projectId
     categoryIds
     updatedAt
@@ -11916,6 +11946,20 @@ export const AddSheetProductsDocument = new TypedDocumentString(`
   addSheetProducts(sheetId: $sheetId, productIds: $productIds)
 }
     `) as unknown as TypedDocumentString<AddSheetProductsMutation, AddSheetProductsMutationVariables>;
+export const AddSheetChildDocument = new TypedDocumentString(`
+    mutation AddSheetChild($sheetId: ID!, $childSheetId: ID!, $multiplier: Float!) {
+  addSheetChild(
+    sheetId: $sheetId
+    childSheetId: $childSheetId
+    multiplier: $multiplier
+  )
+}
+    `) as unknown as TypedDocumentString<AddSheetChildMutation, AddSheetChildMutationVariables>;
+export const SetSheetChildMultiplierDocument = new TypedDocumentString(`
+    mutation SetSheetChildMultiplier($id: ID!, $multiplier: Float!) {
+  setSheetChildMultiplier(id: $id, multiplier: $multiplier)
+}
+    `) as unknown as TypedDocumentString<SetSheetChildMultiplierMutation, SetSheetChildMultiplierMutationVariables>;
 export const UpdateSheetItemDocument = new TypedDocumentString(`
     mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {
   updateSheetItem(id: $id, input: $input)
@@ -12132,6 +12176,7 @@ export const ShoppingListsDocument = new TypedDocumentString(`
   optional
   deliveryId
   sheetSources {
+    id
     sheetId
     label
     quantity
@@ -12360,6 +12405,7 @@ export const UpdateShoppingItemDocument = new TypedDocumentString(`
   optional
   deliveryId
   sheetSources {
+    id
     sheetId
     label
     quantity

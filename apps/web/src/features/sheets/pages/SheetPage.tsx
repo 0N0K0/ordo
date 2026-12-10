@@ -7,7 +7,8 @@ import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { listSelectProps } from '../../../components/items/item-look';
 
 import { PAGES, sheetPath } from '../../../app/pages';
-import { Paper, SimpleGrid, Stack, Text, Textarea } from '@mantine/core';
+import { optionalNumberProps } from '../../../components/inputs/number-format';
+import { NumberInput, Paper, SimpleGrid, Stack, Text, Textarea } from '@mantine/core';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { ClipboardTextIcon, CookingPotIcon, ListPlusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
@@ -29,7 +30,9 @@ import { Comments } from '../../comments/components/Comments';
 import { useShoppingData } from '../../shopping/api';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { sheetsKey, useSheet, useSheetCategories, useSheetMutations, type SheetDetail, type SheetDetailItem } from '../api';
+import { sheetsKey, useSheet, useSheetCategories, useSheetMutations, useSheets, type SheetDetail, type SheetDetailItem } from '../api';
+import { SheetPicker } from '../components/SheetPicker';
+import { SheetName } from '../components/SheetName';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -43,7 +46,7 @@ import { OPTIONAL_STATES } from '../../shopping/lib/shopping-columns';
 import { deleteRowsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { CategoryCell, ConservationCell, PeopleCell, StoreCell, UnitCell } from '../../shopping/components/shopping-cells';
-import { sheetItemSchema, sheetSchema, shoppingItemSchema, type SheetInput, type SheetItemInput } from '@ordo/shared';
+import { firstIssue, newSheetMultiplierSchema, SHEET_MULTIPLIER_MIN, SHEET_PORTIONS_MAX, sheetItemSchema, sheetSchema, sheetWouldLoop, shoppingItemSchema, type SheetInput, type SheetItemInput } from '@ordo/shared';
 import { SheetUseForm } from '../components/SheetUseForm';
 import { countOf, plural, sameName } from '../../../lib/text';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -110,7 +113,7 @@ type SheetValues = Omit<SheetInput, 'color'> & { color: string; icon: File | nul
 const sheetValues = (sheet: SheetDetail): SheetValues => ({ ...sheetInput(sheet, {}), color: sheet.color ?? '', icon: null, removeIcon: false });
 
 /**
- * Name, project, categories, color, image and note of a sheet, each saved as soon as it changes, that field only (the texts on
+ * Name, project, categories, portions, color, image and note of a sheet, each saved as soon as it changes, that field only (the texts on
  * leaving them, `useFieldSave`, `SaveStatus`), the sheet given back written in the cache and followed; read only when
  * it is archived. Its saved timers
  * (« Minuteurs », saved on their own).
@@ -130,7 +133,7 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
       }),
     schema: sheetSchema,
     saved: sheetValues(sheet),
-    onBlur: ['label', 'note', 'color'],
+    onBlur: ['label', 'note', 'color', 'portions'],
     readOnly: sheet.archived,
   });
   return (
@@ -160,7 +163,18 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
               {...form.getInputProps('categoryIds')}
             />
           </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+            <NumberInput
+              label="Portions"
+              description="Pour combien elle est faite : demandée pour 6, une fiche pour 4 compte 1,5 fois."
+              placeholder="Aucune"
+              allowDecimal={false}
+              allowNegative={false}
+              min={1}
+              max={SHEET_PORTIONS_MAX}
+              readOnly={sheet.archived}
+              {...optionalNumberProps(form, 'portions')}
+            />
             <ColorField placeholder="Aucune" readOnly={sheet.archived} {...commitProps('color')} />
             {!sheet.archived && <IconField {...formIconProps(form, 'icon', 'removeIcon')} currentUrl={sheet.iconUrl ?? null} name={form.values.label} color={form.values.color || null} />}
           </SimpleGrid>
@@ -183,6 +197,7 @@ export function SheetPage() {
   const navigate = useNavigate();
   const { data: sheet, isPending } = useSheet(id);
   const { data: shopping } = useShoppingData();
+  const { data: sheets } = useSheets();
   const mutations = useSheetMutations();
   const setArchived = useSetArchived('SHEET', [sheetsKey]);
   const countdownEntries = useCountdownMenuEntries();
@@ -194,13 +209,21 @@ export function SheetPage() {
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
   const bulk = bulkSaver<SheetDetailItem, ItemChange>(
     view,
-    (item, change) => !sheet?.archived && Object.keys(change).length > 0 && mutations.updateItem.mutate({ id: item.id, input: change }, ON_ERROR),
+    // A line that is a sheet has none of these fields (its multiplier is saved on its own).
+    (item, change) => !sheet?.archived && !item.childSheetId && Object.keys(change).length > 0 && mutations.updateItem.mutate({ id: item.id, input: change }, ON_ERROR),
   );
 
   if (isPending) return <DetailSkeleton />;
   if (!sheet) return <DetailNotFound what="Cette fiche" feminine backTo={PAGES.sheets.path} backLabel={PAGES.sheets.label} />;
 
   const locked = sheet.archived;
+  const sheetById = new Map((sheets ?? []).map((other) => [other.id, other]));
+  /**
+   * Sheets a sheet contains (its lines that are sheets), as the lists of sheets hold them.
+   * @param {string} id Sheet.
+   * @returns {string[]} Sheets contained.
+   */
+  const childrenOf = (id: string): string[] => (sheetById.get(id)?.items ?? []).flatMap((line) => (line.childSheetId ? [line.childSheetId] : []));
   const remove = rowMenuEntry(deleteSheetsAction([sheet], (row) => mutations.remove.mutateAsync(row.id).then(() => navigate(PAGES.sheets.path))));
 
   /**
@@ -237,6 +260,42 @@ export function SheetPage() {
     );
   };
 
+  /**
+   * Cells of a line that is a sheet: its name (a link to it, its avatar) and its multiplier, changed in place; it has
+   * none of the other fields.
+   * @param {SheetDetailItem} item Line.
+   * @returns {Record<string, ReactNode>} Cells.
+   */
+  const childCells = (item: SheetDetailItem): Record<string, ReactNode> => {
+    const child = sheetById.get(item.childSheetId!);
+    return {
+      label: child ? <SheetName sheet={child} /> : <Text size="sm">{item.label}</Text>,
+      product: null,
+      category: null,
+      quantity: (
+        <EditableNumber
+          value={item.multiplier ?? 1}
+          readOnly={locked}
+          label={cellLabelOf('quantity', item, 'Multiplicateur')}
+          decimals={2}
+          suffix="fois"
+          min={SHEET_MULTIPLIER_MIN}
+          max={999}
+          validate={(value) => firstIssue(newSheetMultiplierSchema, value)}
+          onSave={(multiplier) => multiplier !== null && mutations.setChildMultiplier.mutate({ id: item.id, multiplier }, ON_ERROR)}
+        />
+      ),
+      unit: null,
+      consumable: null,
+      store: null,
+      conservation: null,
+      people: null,
+      url: null,
+      optional: null,
+      note: null,
+    };
+  };
+
   return (
     <Stack gap="lg">
       <DetailHeader
@@ -246,7 +305,7 @@ export function SheetPage() {
         badges={sheet.archived && <ArchivedBadge feminine />}
         subtitle={
           <Text size="sm" c="dimmed">
-            {`${countOf(sheet.items.length, 'élément')}${sheet.usedBy ? ` · rattachée à ${countOf(sheet.usedBy, 'routine')}, ${plural(sheet.usedBy, 'évènement')} ou ${plural(sheet.usedBy, 'tâche')}` : ''}`}
+            {`${countOf(sheet.items.length, 'élément')}${sheet.usedBy ? ` · rattachée à ${countOf(sheet.usedBy, 'routine')}, ${plural(sheet.usedBy, 'évènement')} ou ${plural(sheet.usedBy, 'tâche')}` : ''}${sheet.containedBy ? ` · contenue dans ${countOf(sheet.containedBy, 'fiche')}` : ''}`}
           </Text>
         }
         actions={
@@ -254,7 +313,7 @@ export function SheetPage() {
             <ActionButton
               priority="secondary"
               icon={<CookingPotIcon aria-hidden />}
-              onClick={() => openFormPanel(`Utiliser « ${sheet.label} »`, (close) => <SheetUseForm sheetId={sheet.id} label={sheet.label} onDone={close} />)}
+              onClick={() => openFormPanel(`Utiliser « ${sheet.label} »`, (close) => <SheetUseForm sheetId={sheet.id} label={sheet.label} portions={sheet.portions} onDone={close} />)}
             >
               Utiliser cette fiche
             </ActionButton>
@@ -297,14 +356,34 @@ export function SheetPage() {
         bar={{
           searchLabel: 'Rechercher (élément, description)',
           actions: (
-            <ActionButton
-              icon={<ListPlusIcon aria-hidden />}
-              priority="secondary"
-              disabled={locked}
-              onClick={() => openFormPanel('Ajouter des produits', (close) => <SheetProductsForm sheetId={sheet.id} onDone={close} />)}
-            >
-              Depuis les produits
-            </ActionButton>
+            <>
+              <ActionButton
+                icon={<ListPlusIcon aria-hidden />}
+                priority="secondary"
+                disabled={locked}
+                onClick={() => openFormPanel('Ajouter des produits', (close) => <SheetProductsForm sheetId={sheet.id} onDone={close} />)}
+              >
+                Depuis les produits
+              </ActionButton>
+              <ActionButton
+                icon={<ClipboardTextIcon aria-hidden />}
+                priority="secondary"
+                disabled={locked}
+                onClick={() =>
+                  openFormPanel('Ajouter une fiche', (close) => (
+                    <SheetPicker
+                      description="Ses éléments comptent dans cette fiche, multipliés : la changer change cette fiche ; les listes déjà faites gardent leur copie."
+                      offered={(other) => !sheetWouldLoop(childrenOf, sheet.id, other.id)}
+                      withPortions={false}
+                      onAdd={(childSheetId, multiplier) => mutations.addChild.mutateAsync({ sheetId: sheet.id, childSheetId, multiplier })}
+                      onDone={close}
+                    />
+                  ))
+                }
+              >
+                Une fiche
+              </ActionButton>
+            </>
           ),
         }}
         empty={
@@ -316,88 +395,92 @@ export function SheetPage() {
         }
         addRow={locked ? undefined : addRow}
         getKey={(item) => item.id}
-        cells={(item) => ({
-          label: <EditableText value={item.label} readOnly={locked} label={cellLabelOf('label', item, 'Libellé')} strong onSave={(next) => next && bulk('label')(item, { label: next })} />,
-          product: (
-            <EditableSelect
-              value={item.productId ?? null}
-              readOnly={locked}
-              label={cellLabelOf('product', item, 'Produit')}
-              nullable
-              data={offeredProducts(shopping, item.productId).map((product) => ({ value: product.id, label: product.label }))}
-              onSave={(productId) => bulk('product')(item, { productId })}
-            />
-          ),
-          category: (
-            <CategoryCell
-              value={item.categoryId ?? null}
-              categories={shoppingCategories}
-              readOnly={locked}
-              label={cellLabelOf('category', item, 'Catégorie')}
-              onSave={(categoryId) => bulk('category')(item, { categoryId })}
-            />
-          ),
-          quantity: (
-            <EditableNumber
-              value={item.quantity ?? null}
-              readOnly={locked}
-              label={cellLabelOf('quantity', item, 'Quantité')}
-              decimals={3}
-              nullable
-              onSave={(quantity) => bulk('quantity')(item, { quantity })}
-            />
-          ),
-          unit: <UnitCell value={item.unitId ?? null} readOnly={locked} label={cellLabelOf('unit', item, 'Unité')} onSave={(unitId) => bulk('unit')(item, { unitId })} />,
-          consumable: (
-            <StateButton {...CONSUMABLE_STATES} value={item.consumable} readOnly={locked} label={cellLabelOf('consumable', item, 'Consommable')} onChange={(consumable) => bulk('consumable')(item, { consumable })} />
-          ),
-          store: (
-            <StoreCell
-              value={item.storeId ?? null}
-              stores={shopping?.shoppingStores ?? []}
-              readOnly={locked}
-              label={cellLabelOf('store', item, 'Magasin')}
-              onSave={(storeId) => bulk('store')(item, { storeId })}
-            />
-          ),
-          conservation: (
-            <ConservationCell
-              perishable={item.perishable}
-              storageId={item.storageId ?? null}
-              storages={shopping?.shoppingStorages ?? []}
-              readOnly={locked}
-              label={cellLabelOf('conservation', item, 'Conservation')}
-              onSave={(conservation) => bulk('conservation')(item, conservation)}
-            />
-          ),
-          people: (
-            <PeopleCell
-              memberIds={item.memberIds}
-              relationIds={item.relationIds}
-              readOnly={locked}
-              label={cellLabelOf('people', item, 'Bénéficiaires')}
-              onSave={(chosen) =>
-                bulk('people')(item, (target) => ({
-                  memberIds: applyDiff(target.memberIds, item.memberIds, chosen.memberIds),
-                  relationIds: applyDiff(target.relationIds, item.relationIds, chosen.relationIds),
-                }))
+        cells={(item) =>
+          item.childSheetId
+            ? childCells(item)
+            : {
+                label: <EditableText value={item.label} readOnly={locked} label={cellLabelOf('label', item, 'Libellé')} strong onSave={(next) => next && bulk('label')(item, { label: next })} />,
+                product: (
+                  <EditableSelect
+                    value={item.productId ?? null}
+                    readOnly={locked}
+                    label={cellLabelOf('product', item, 'Produit')}
+                    nullable
+                    data={offeredProducts(shopping, item.productId).map((product) => ({ value: product.id, label: product.label }))}
+                    onSave={(productId) => bulk('product')(item, { productId })}
+                  />
+                ),
+                category: (
+                  <CategoryCell
+                    value={item.categoryId ?? null}
+                    categories={shoppingCategories}
+                    readOnly={locked}
+                    label={cellLabelOf('category', item, 'Catégorie')}
+                    onSave={(categoryId) => bulk('category')(item, { categoryId })}
+                  />
+                ),
+                quantity: (
+                  <EditableNumber
+                    value={item.quantity ?? null}
+                    readOnly={locked}
+                    label={cellLabelOf('quantity', item, 'Quantité')}
+                    decimals={3}
+                    nullable
+                    onSave={(quantity) => bulk('quantity')(item, { quantity })}
+                  />
+                ),
+                unit: <UnitCell value={item.unitId ?? null} readOnly={locked} label={cellLabelOf('unit', item, 'Unité')} onSave={(unitId) => bulk('unit')(item, { unitId })} />,
+                consumable: (
+                  <StateButton {...CONSUMABLE_STATES} value={item.consumable} readOnly={locked} label={cellLabelOf('consumable', item, 'Consommable')} onChange={(consumable) => bulk('consumable')(item, { consumable })} />
+                ),
+                store: (
+                  <StoreCell
+                    value={item.storeId ?? null}
+                    stores={shopping?.shoppingStores ?? []}
+                    readOnly={locked}
+                    label={cellLabelOf('store', item, 'Magasin')}
+                    onSave={(storeId) => bulk('store')(item, { storeId })}
+                  />
+                ),
+                conservation: (
+                  <ConservationCell
+                    perishable={item.perishable}
+                    storageId={item.storageId ?? null}
+                    storages={shopping?.shoppingStorages ?? []}
+                    readOnly={locked}
+                    label={cellLabelOf('conservation', item, 'Conservation')}
+                    onSave={(conservation) => bulk('conservation')(item, conservation)}
+                  />
+                ),
+                people: (
+                  <PeopleCell
+                    memberIds={item.memberIds}
+                    relationIds={item.relationIds}
+                    readOnly={locked}
+                    label={cellLabelOf('people', item, 'Bénéficiaires')}
+                    onSave={(chosen) =>
+                      bulk('people')(item, (target) => ({
+                        memberIds: applyDiff(target.memberIds, item.memberIds, chosen.memberIds),
+                        relationIds: applyDiff(target.relationIds, item.relationIds, chosen.relationIds),
+                      }))
+                    }
+                  />
+                ),
+                url: (
+                  <EditableText
+                    link
+                    value={item.url ?? null}
+                    readOnly={locked}
+                    label={cellLabelOf('url', item, 'Lien')}
+                    placeholder="https://…"
+                    schema={shoppingItemSchema.shape.url}
+                    onSave={(url) => bulk('url')(item, { url })}
+                  />
+                ),
+                optional: <StateButton {...OPTIONAL_STATES} value={item.optional} readOnly={locked} label={cellLabelOf('optional', item, 'Facultatif')} onChange={(optional) => bulk('optional')(item, { optional })} />,
+                note: <EditableMarkdown value={item.note ?? null} readOnly={locked} label={cellLabelOf('note', item, 'Description')} onSave={(note) => bulk('note')(item, { note })} />,
               }
-            />
-          ),
-          url: (
-            <EditableText
-              link
-              value={item.url ?? null}
-              readOnly={locked}
-              label={cellLabelOf('url', item, 'Lien')}
-              placeholder="https://…"
-              schema={shoppingItemSchema.shape.url}
-              onSave={(url) => bulk('url')(item, { url })}
-            />
-          ),
-          optional: <StateButton {...OPTIONAL_STATES} value={item.optional} readOnly={locked} label={cellLabelOf('optional', item, 'Facultatif')} onChange={(optional) => bulk('optional')(item, { optional })} />,
-          note: <EditableMarkdown value={item.note ?? null} readOnly={locked} label={cellLabelOf('note', item, 'Description')} onSave={(note) => bulk('note')(item, { note })} />,
-        })}
+        }
         actions={(item) => (
           <RowActions
             name={item.label}

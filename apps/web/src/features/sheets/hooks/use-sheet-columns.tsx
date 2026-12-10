@@ -10,6 +10,8 @@ import { commentColumn } from '../../comments/components/comment-column';
 import { optionalColumn, sheetShoppingColumns } from '../../shopping/lib/shopping-columns';
 import { usePeople } from '../../shopping/hooks/use-people';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
+import { sourcesFilter } from '../lib/sheet-sources';
+import { sheetLineAmount } from '../lib/sheet-format';
 import { useSheetCategories, type ChecklistItem, type Sheet, type SheetCategory, type SheetDetail, type SheetDetailItem } from '../api';
 
 
@@ -33,7 +35,7 @@ function sheetColumns(context: TaskContext | null, categories: SheetCategory[], 
       .map((id) => categoryLabel.get(id) ?? '')
       .filter(Boolean)
       .join(', ');
-  const itemText = (item: Sheet['items'][number]) => `${item.label}${fmt.quantity(item) ? ` · ${fmt.quantity(item)}` : ''}`;
+  const itemText = (item: Sheet['items'][number]) => `${item.label}${sheetLineAmount(item) ? ` · ${sheetLineAmount(item)}` : ''}`;
   return [
     { id: 'label', required: true, label: 'Libellé', size: 240, locked: true, sortValue: (sheet) => sheet.label, text: (sheet) => sheet.label },
     {
@@ -174,11 +176,7 @@ export function useChecklistColumns(list: { items: readonly ChecklistItem[] } | 
       label: 'Fiches',
       size: 170,
       text: (item) => item.sources.map((source) => source.label).join(', '),
-      filter: {
-        kind: 'choices',
-        value: (item) => item.sources.map((source) => source.sheetId),
-        options: [...new Map((list?.items ?? []).flatMap((item) => item.sources.map((source) => [source.sheetId, source.label] as const)))].map(([value, label]) => ({ value, label })),
-      },
+      filter: sourcesFilter(list?.items ?? [], (item) => item.sources),
       groupable: true,
     },
   ];
