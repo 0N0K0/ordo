@@ -16,6 +16,9 @@ import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { twoDigits } from '../core/numbers';
 import { personDetailsChangesSchema } from '../people/person-details';
 
+/** Refusal of an amount of 0: of an entry, of a budget, or the other amount of an occurrence « modifiée » of a forecast. */
+export const AMOUNT_NOT_ZERO = 'Le montant ne peut pas être nul.';
+
 /** Documents a tracking status applies to: quotes or invoices. */
 export const DOCUMENT_STATUS_SCOPES = ['QUOTE', 'INVOICE'] as const;
 export type DocumentStatusScope = (typeof DOCUMENT_STATUS_SCOPES)[number];
@@ -188,6 +191,39 @@ export function splitAmounts(entryAmount: number, lines: readonly { mode: Treasu
   return { amounts, remainder: total - sumOf(amounts, (value) => value) };
 }
 
+/** Refusal of a split going past the amount of its entry (or of an occurrence « modifiée » of a forecast). */
+export const SPLIT_OVER_AMOUNT = 'La répartition dépasse le montant du mouvement.';
+
+/**
+ * How far the lines of an amount go past it, in cents (0: within it): what they leave (« non réparti ») of the other
+ * sign than the amount. Only their total counts (a line the other way is allowed: −100 € split into −120 € and +20 €).
+ * Counted twice, each line rounded to the cent (`splitAmounts`) and the lines in percent together, rounded once: past
+ * it only when both are (5 € + 25,04 % + 25,04 % of 10 €, or 2 × 50 % of 10,01 €, are not), by the smaller. No lines,
+ * or an amount of 0: within it only when they leave nothing.
+ * @param {number} amount Signed amount (the entry's, or that of an occurrence of a forecast).
+ * @param {readonly { mode: TreasuryLineMode, value: number }[]} lines Lines.
+ * @returns {number} Cents past it (0: within it).
+ */
+export function splitOverrun(amount: number, lines: readonly { mode: TreasuryLineMode; value: number }[]): number {
+  if (!lines.length) return 0;
+  const total = toCents(amount);
+  const fixed = sumOf(lines, (line) => (line.mode === 'PERCENT' ? 0 : toCents(line.value)));
+  const percent = sumOf(lines, (line) => (line.mode === 'PERCENT' ? line.value : 0));
+  const once = total - fixed - percentOf(total, percent);
+  const perLine = splitAmounts(amount, lines).remainder;
+  // Past it: of the other sign (an amount of 0: anything left).
+  const past = (left: number) => (total === 0 ? Math.abs(left) : Math.max(0, -Math.sign(total) * left));
+  return Math.min(past(once), past(perLine));
+}
+
+/**
+ * Whether the lines of an amount go past it (`splitOverrun`).
+ * @param {number} amount Signed amount (the entry's, or that of an occurrence of a forecast).
+ * @param {readonly { mode: TreasuryLineMode, value: number }[]} lines Lines.
+ * @returns {boolean} The split goes past the amount.
+ */
+export const splitExceeds = (amount: number, lines: readonly { mode: TreasuryLineMode; value: number }[]): boolean => splitOverrun(amount, lines) > 0;
+
 /** Person out of the team or household (friend, family, partner…) a line or a budget can be for. */
 export const treasuryRelationSchema = z.object({
   name,
@@ -228,7 +264,7 @@ export const treasuryBudgetSchema = z
     /** At least one: it counts the movements having exactly them (the same set). */
     categoryIds: treasuryCategoryIdsSchema.refine((ids) => ids.length > 0, 'Choisissez au moins une catégorie.'),
     /** Signed: negative for money out (spending allowed), positive for money in (income expected). */
-    amount: amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.'),
+    amount: amount.refine((value) => value !== 0, AMOUNT_NOT_ZERO),
     /** Every n months; none: that month only. */
     repeatEvery: z.number().int().min(1).max(24).nullable(),
     /** Last month (YYYY-MM), included; none: no end. */
@@ -451,7 +487,7 @@ export const TREASURY_ENTRY_STATUSES = ['ACTUAL', 'FORECAST'] as const;
 /** Account of an entry: required. */
 const entryAccountSchema = z.string().min(1, 'Le compte est requis.');
 /** Amount of an entry: signed, not zero. */
-const entryAmountSchema = amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.');
+const entryAmountSchema = amount.refine((value) => value !== 0, AMOUNT_NOT_ZERO);
 
 export const treasuryEntrySchema = z
   .object({

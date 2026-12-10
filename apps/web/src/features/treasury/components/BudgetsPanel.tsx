@@ -13,7 +13,7 @@ import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { MonthField } from '../../../components/inputs/MonthField';
-import { categorySetKey, directionOf, EVERYDAY_CONTEXT, joinedKey, toCents, treasuryBudgetSchema, type TreasuryBudgetInput } from '@ordo/shared';
+import { AMOUNT_NOT_ZERO, categorySetKey, directionOf, EVERYDAY_CONTEXT, joinedKey, toCents, treasuryBudgetSchema, type TreasuryBudgetInput } from '@ordo/shared';
 import { ChartPieSliceIcon, PencilSimpleIcon, PlusIcon, WarningIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { unarchived } from '../../../lib/archive';
@@ -662,7 +662,7 @@ export function BudgetsPanel() {
                       signed
                       value={budget.amount}
                       label={cellLabelOf('amount', budget, 'Montant')}
-                      validate={(amount) => (amount !== 0 ? null : 'Le montant ne peut pas être nul.')}
+                      validate={(amount) => (amount !== 0 ? null : AMOUNT_NOT_ZERO)}
                       onSave={(amount) => amount !== null && bulk('amount')(budget, { amount })}
                     />
                   ),

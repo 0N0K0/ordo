@@ -9,7 +9,9 @@ import {
   parseDay,
   parseOptionalDay,
   SETTLED_OVER_AMOUNT,
+  SPLIT_OVER_AMOUNT,
   splitAmounts,
+  splitOverrun,
   splitTargetKind,
   storedRepetition,
   sumOf,
@@ -431,7 +433,7 @@ const TARGET = {
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   linkedByLines: ID_ONLY,
-  lines: { select: { id: true } },
+  lines: { select: { id: true, mode: true, value: true } },
   allocations: { select: { amount: true } },
 } as const;
 
@@ -514,7 +516,8 @@ function joinedNote(note: string | null, sources: readonly SourceEntry[]): strin
  * target not split yet with categories, a context or a project of its own keeps them on what is left of it, a line of
  * its label first (`ownLine`); its documents and links go to its first line (`withOwnParts`), but the lines linked to
  * it, which stay on it (linked to what its lines leave) when it gets no line of its own. At most
- * `TREASURY_LINES_MAX` lines.
+ * `TREASURY_LINES_MAX` lines; the new lines never take its split past its amount, nor further past it when it was
+ * already (`splitOverrun`).
  * @param {Target} target Entry.
  * @param {readonly SourceEntry[]} sources Entries, in order.
  * @returns {Promise<void>}
@@ -536,6 +539,9 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
     });
   }
   if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
+  // Only what comes in is checked: a split stored past its amount takes lines that do not take it further.
+  const stored = target.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }));
+  if (splitOverrun(fromDecimal(target.amount), [...stored, ...lines]) > splitOverrun(fromDecimal(target.amount), stored)) throw fieldError('targetId', SPLIT_OVER_AMOUNT);
   const ids: string[] = [];
   for (const [index, line] of lines.entries()) {
     const created = await prisma.treasuryEntryLine.create({

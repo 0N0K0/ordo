@@ -191,15 +191,6 @@ export function symmetricLinks(before: readonly LineValues[], after: readonly Li
   });
 }
 
-/**
- * Lines of an entry whose direction changes: those of its former direction follow it (their values, relative to it,
- * kept), those it had the other way keep theirs (a refund in a purchase stays money in): their relative value turns
- * round.
- * @param {readonly LineValues[]} lines Lines, values relative to the former direction.
- * @returns {LineValues[]} Lines, values relative to the new one.
- */
-export const linesForNewDirection = (lines: readonly LineValues[]): LineValues[] => lines.map((line) => (line.value < 0 ? { ...line, value: -line.value } : line));
-
 /** Entry found by the search of a link, with its lines. */
 export interface FoundEntry {
   id: string;

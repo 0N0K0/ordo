@@ -4,7 +4,7 @@ import { memberOrRelation, memberOrRelationKey, memberRelationOptions, parsePers
 import { unarchived } from '../../../lib/archive';
 import { Group, Stack, Text } from '@mantine/core';
 import { TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { splitAmounts, type TreasuryLineMode, fromCents } from '@ordo/shared';
+import { SPLIT_OVER_AMOUNT, splitAmounts, splitExceeds, type TreasuryLineMode, fromCents } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
@@ -46,7 +46,8 @@ const ME = ME_KEY;
 /**
  * Split of an entry unfolded under it, as a table like every other (views, search, filters, sorts, groups, columns,
  * footer): its lines are added, changed in place and removed here, each change saving the entry; what the lines leave
- * (« Non réparti ») is told in its toolbar, with the lines of other entries linked to it (« Non réparti lié à : »,
+ * (« Non réparti ») is told in its toolbar (in the error colour, with the refusal, when the split goes past the amount:
+ * `splitExceeds`), with the lines of other entries linked to it (« Non réparti lié à : »,
  * each unlinked from its cross). An entry that is not split yet shows how to start.
  * @param {{ entry: AnyEntry, env: EntryEnv, save: EntryUpdate }} props Component props.
  * @returns {JSX.Element} Table.
@@ -70,6 +71,8 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
   const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
   // What is left to split, in the direction of the entry (cents): what a new line takes.
   const left = remainder * sign;
+  // A split stored past its amount (refused at its next change of amount or lines): told with its « Non réparti ».
+  const over = splitExceeds(entry.amount, entry.lines);
   // Lines of other entries linked to what its lines leave (split), unlinked here.
   const linkedToRemainder = remainderLinks(entry);
 
@@ -176,11 +179,12 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
           <>
             {equalSharesButton}
             {remainder !== 0 && (
-              <Text size="sm" c="dimmed">
+              <Text size="sm" c={over ? 'var(--mantine-color-error)' : 'dimmed'}>
                 Non réparti :{' '}
-                <Text span inherit fw={600} ff="monospace" c="var(--mantine-color-text)">
+                <Text span inherit fw={600} ff="monospace" c={over ? 'var(--mantine-color-error)' : 'var(--mantine-color-text)'}>
                   {signedText(remainder, fmt.moneyCents)}
                 </Text>
+                {over && ` — ${SPLIT_OVER_AMOUNT}`}
               </Text>
             )}
             {linkedToRemainder.length > 0 && (
