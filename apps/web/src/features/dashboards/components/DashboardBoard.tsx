@@ -12,7 +12,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { openFormPanel } from '../../../components/panels/panels';
 import { Group, Paper, Stack, Text } from '@mantine/core';
 
-import { chartLabelSchema, dashboardLabelSchema, movableChartPeriod, parseChartConfig, SECTION_SOURCES, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
+import { chartLabelSchema, dashboardLabelSchema, movableChartPeriod, parseChartConfig, SECTION_SOURCES, treasuryOnlyPeriod, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
 import {
   ArrowBendUpRightIcon,
   ArrowsHorizontalIcon,
@@ -238,7 +238,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                 {data && ` · ${countLabel(config, data.taskCount)}`}
               </Text>
             </Stack>
-            {movable && <ChartPeriodNav chart={chart.label} saved={saved.period} shown={config.period} onChange={setMoved} />}
+            {movable && <ChartPeriodNav chart={chart.label} treasuryOnly={treasuryOnlyPeriod(saved)} saved={saved.period} shown={config.period} onChange={setMoved} />}
           </Group>
           <ActionsMenu
             name={chart.label}

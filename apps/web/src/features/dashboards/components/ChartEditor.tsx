@@ -10,13 +10,10 @@ import { BlockSkeleton } from '../../../components/feedback/Skeletons';
 import { Divider, Fieldset, Grid, Paper, Select, SegmentedControl, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
 import {
   CHART_BUCKETS,
-  CHART_PERIODS,
   chartConfigSchema,
   chartFormSchema,
   defaultChartConfig,
-  parseChartConfig,
-  SECTION_SOURCES,
-  type DashboardSection,
+  chartReadsPeriod,
   isTimeDimension,
   issueMessage,
   SCALE_LABELS,
@@ -26,15 +23,14 @@ import {
   SOURCE_TIME_DIMENSIONS,
   type ChartConfig,
   type ChartDimension,
-  type ChartFormValues,
   type ChartSource,
 } from '@ordo/shared';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { calendarParts, countLabel, DIMENSION_LABELS, measureLabel, NEW_CHART_LABELS, periodLabel } from '../lib/aggregate';
+import { countLabel, DIMENSION_LABELS, measureLabel, NEW_CHART_LABELS, ROLLING_PERIOD_OPTIONS } from '../lib/aggregate';
 import { CalendarPeriodPicker } from './CalendarPeriodPicker';
 import { useDashboardMutations, useDashboards, type DashboardChart, type DashboardsScope } from '../api';
 import { useChartData } from '../hooks/use-chart-data';
-import { offeredSources, SOURCE_LABELS } from '../lib/chart-data';
+import { chartValues, offeredSources, SOURCE_LABELS, type ChartValues } from '../lib/chart-data';
 import { ChartView } from './ChartView';
 import { DatasetsEditor } from './DatasetsEditor';
 import { SourceFilters } from './SourceFilters';
@@ -61,22 +57,6 @@ interface ChartEditorProps {
   scope: DashboardsScope;
   context: TaskContext;
   onDone: () => void;
-}
-
-/** Values of the chart editor: title, configuration, full width. */
-type ChartValues = Omit<ChartFormValues, 'config'> & { config: ChartConfig };
-
-/**
- * Values of the editor of a chart. Invoicing and treasury charts follow a calendar month, quarter or year (an older
- * rolling period becomes the current year).
- * @param {DashboardChart} chart Chart.
- * @param {DashboardSection} section Section of its dashboard (the default configuration of a stored one that no longer validates).
- * @returns {ChartValues} Values.
- */
-function chartValues(chart: DashboardChart, section: DashboardSection): ChartValues {
-  const config = parseChartConfig(chart.config, SECTION_SOURCES[section]);
-  const { scale, anchor } = calendarParts(config.period);
-  return { label: chart.label, config: config.source !== 'tasks' ? { ...config, period: `${scale}:${anchor}` as ChartConfig['period'] } : config, wide: chart.wide };
 }
 
 /**
@@ -127,6 +107,8 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
   const sources = offeredSources(scope.section, perso, source);
   const burndown = config.type === 'burndown';
   const time = isTimeDimension(config.dimension);
+  // A date axis, or the treasury on any axis: only the records of the period count.
+  const readsPeriod = chartReadsPeriod(config);
   // The balance of the treasury: its cash at each date, not a sum of movements.
   const treasuryBalance = source === 'treasury' && config.measure === 'balance';
   const validation = chartConfigSchema.safeParse(config);
@@ -263,32 +245,32 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
                     onChange={(measure) => measure && change({ measure: measure as ChartConfig['measure'] })}
                   />
                 </SimpleGrid>
-                {time && (
+                {(time || readsPeriod) && (
                   <SimpleGrid cols={2} spacing="sm">
-                    <Select
-                      label="Regrouper par"
-                      allowDeselect={false}
-                      data={CHART_BUCKETS.map((value) => ({
-                        value,
-                        label: SCALE_LABELS[value],
-                      }))}
-                      value={config.bucket}
-                      onChange={(bucket) => bucket && change({ bucket: bucket as ChartConfig['bucket'] })}
-                    />
-                    {source !== 'tasks' ? (
-                      <CalendarPeriodPicker value={config.period} onChange={(period) => change({ period })} />
-                    ) : (
+                    {time && (
                       <Select
-                        label="Période"
+                        label="Regrouper par"
                         allowDeselect={false}
-                        data={CHART_PERIODS.map((value) => ({
+                        data={CHART_BUCKETS.map((value) => ({
                           value,
-                          label: periodLabel(value),
+                          label: SCALE_LABELS[value],
                         }))}
-                        value={config.period}
-                        onChange={(period) => period && change({ period: period as ChartConfig['period'] })}
+                        value={config.bucket}
+                        onChange={(bucket) => bucket && change({ bucket: bucket as ChartConfig['bucket'] })}
                       />
                     )}
+                    {readsPeriod &&
+                      (source !== 'tasks' ? (
+                        <CalendarPeriodPicker value={config.period} onChange={(period) => change({ period })} />
+                      ) : (
+                        <Select
+                          label="Période"
+                          allowDeselect={false}
+                          data={ROLLING_PERIOD_OPTIONS}
+                          value={config.period}
+                          onChange={(period) => period && change({ period: period as ChartConfig['period'] })}
+                        />
+                      ))}
                   </SimpleGrid>
                 )}
                 {config.type !== 'donut' && !treasuryBalance && (

@@ -41,7 +41,7 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 - Deux colonnes sur grand écran, une sur petit. Un graphique est en demi-largeur ou en « Pleine largeur ».
 - Chaque carte : poignée de déplacement, titre, sous-titre décrivant le graphique (ex. « Tâches · Nombre · par date de création · par semaine, 3 derniers mois ») suivi du nombre d’éléments comptés (« 12 tâches », « 4 documents », « 30 mouvements », ou « points » pour un solde), puis le dessin (hauteur 288 px).
 - Réordonner : glisser-déposer par la poignée (ou clavier), ou les entrées de déplacement du menu.
-- Sur un axe de dates, la période du graphique se déplace depuis sa carte (voir [Période d’un graphique](#période-dun-graphique)).
+- Sur un axe de dates, et pour la trésorerie sur tout axe, la période du graphique se déplace depuis sa carte (voir [Période d’un graphique](#période-dun-graphique)).
 - État vide du tableau : « Ce tableau de bord n’a pas encore de graphique. »
 - Graphique sans donnée : « Aucune donnée ne correspond à ce graphique. » (burndown sans sprint : « Choisissez le sprint suivi. »).
 - Squelette pendant le chargement ; erreur de chargement en alerte.
@@ -66,10 +66,10 @@ Sur un tableau archivé, seuls les quatre exports restent. Les exports sont dés
 
 ### Période d’un graphique
 
-Dans l’en-tête de la carte, à droite du titre (en dessous sur une carte étroite ; le nom de la période coupé, entier en infobulle), pour un graphique sur un axe de dates (pas un burndown, pas « Toute la période ») ; aussi sur un tableau archivé :
+Dans l’en-tête de la carte, à droite du titre (en dessous sur une carte étroite ; le nom de la période coupé, entier en infobulle), pour un graphique qui lit une période : sur un axe de dates, ou de trésorerie sur tout axe (un anneau par catégorie ; sa source ou un jeu de données) ; pas un burndown, pas « Toute la période » ; aussi sur un tableau archivé :
 
 - « Revenir à la période enregistrée » (icône de « Aujourd’hui ») : revient à la période enregistrée ; inactif quand elle est affichée.
-- « Période précédente » / « Période suivante » : un mois, un trimestre ou une année de plus ou de moins pour une période calendaire ; la même durée avant ou après pour une période glissante (« 3 derniers mois » → les 3 mois d’avant).
+- « Période précédente » / « Période suivante » : un mois, un trimestre ou une année de plus ou de moins pour une période calendaire ; la même durée avant ou après pour une période glissante (« 3 derniers mois » → les 3 mois d’avant). Un graphique d’une autre source dont seul le jeu de trésorerie suit la période (hors axe de dates) le dit : « Période précédente de la trésorerie », « Revenir à la période enregistrée de la trésorerie », et son sous-titre « trésorerie : … ».
 - Le nom de la période affichée (« Ce mois-ci », « Novembre 2026 », « T3 2026 », « Du 11 juin au 9 sept. 2026 ») ouvre un sélecteur : un mois (un trimestre par l’un de ses mois) ou une année pour une période calendaire, le dernier jour (« Dernier jour de la période ») pour une période glissante.
 - Affichage seulement : la période enregistrée ne change pas (elle se change dans l’éditeur) ; la page rechargée, chaque graphique revient à la sienne. Chaque graphique se déplace seul, dans tous les tableaux de bord (généraux, de projet, de la trésorerie, de la facturation).
 - Le dessin, ses autres jeux de données et comparaisons, le sous-titre et les données des exports suivent la période affichée ; seuls les exports PDF la nomment.
@@ -93,7 +93,7 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 - **Burndown** : « Sprint » (requis ; placeholder « Aucun sprint : créez-en dans l’onglet Sprints d’un projet » s’il n’y en a pas ; dans un projet, ses sprints seulement ; les sprints archivés ne sont plus proposés sauf celui du graphique) et « Reste à faire » : « Tâches » ou « Effort ».
 - **Axe** (« Parts » pour un anneau), groupé en « Dates » et « Champs » selon la source (voir tableau ci-dessous).
 - **Mesure** selon la source.
-- Sur un axe de dates : **« Regrouper par »** (jour, semaine, mois, trimestre, année) et **« Période »**. Pour les tâches, période glissante : « 4 dernières semaines », « 3 derniers mois », « 6 derniers mois », « 12 derniers mois », « 24 derniers mois », « 3 prochains mois », « 6 prochains mois », « 12 prochains mois », « Toute la période ». Pour la facturation et la trésorerie, période calendaire : mois, trimestre ou année, au choix « courant », « précédent » ou « choisi » (sélecteur de mois ou d’année ; un trimestre se choisit par l’un de ses mois) ; un graphique de facturation ou de trésorerie qui avait une période glissante est ramené à l’année courante.
+- Sur un axe de dates : **« Regrouper par »** (jour, semaine, mois, trimestre, année) et **« Période »** ; pour la trésorerie (sa source ou un jeu de données) sur un autre axe, **« Période »** seule (ses mouvements sont ceux de la période ; les tâches et la facturation sur un autre axe comptent tout, sans période). Pour les tâches, période glissante : « 4 dernières semaines », « 3 derniers mois », « 6 derniers mois », « 12 derniers mois », « 24 derniers mois », « 3 prochains mois », « 6 prochains mois », « 12 prochains mois », « Toute la période ». Pour la facturation et la trésorerie, une liste en deux groupes : « Calendaire » (mois, trimestre ou année, au choix « courant », « précédent » ou « choisi » ; sélecteur de mois ou d’année, un trimestre se choisit par l’un de ses mois) et « Glissante » (les mêmes que pour les tâches). L’éditeur montre et garde la période enregistrée, celle que montre la carte.
 - **« Séries »** (« Séries du jeu principal » avec plusieurs jeux) : un champ de la source autre que l’axe, ou « Aucune (une seule série) ». Absent pour un anneau et pour le solde de trésorerie.
 - **« Cumulé (total depuis le début de la période) »** : sur un axe de dates, sauf anneau et solde.
 - **« Pleine largeur »**.

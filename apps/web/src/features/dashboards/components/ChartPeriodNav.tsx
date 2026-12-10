@@ -11,6 +11,8 @@ interface ChartPeriodNavProps {
   saved: ChartConfig['period'];
   /** Period shown (the saved one, or the one it was moved to). */
   shown: ChartConfig['period'];
+  /** Only the treasury part of the chart follows its period (`treasuryOnlyPeriod`): the buttons say so. Optional. Default = false. */
+  treasuryOnly?: boolean;
   /** Shows a period, or the saved one again (null). */
   onChange: (period: ChartConfig['period'] | null) => void;
 }
@@ -18,11 +20,12 @@ interface ChartPeriodNavProps {
 /**
  * Period shown by a chart of a dashboard, moved from its card, compact: « Aujourd’hui » back to the saved period, the
  * previous and next periods (a calendar month, quarter or year by one; a rolling period by its length), and the
- * period chosen by a month, a year, or the last day of a rolling period. The saved period does not change.
+ * period chosen by a month, a year, or the last day of a rolling period. The saved period does not change. When only
+ * its treasury part follows the period, the buttons name it.
  * @param {ChartPeriodNavProps} props Component props.
  * @returns {JSX.Element} Navigation.
  */
-export function ChartPeriodNav({ chart, saved, shown, onChange }: ChartPeriodNavProps) {
+export function ChartPeriodNav({ chart, saved, shown, treasuryOnly = false, onChange }: ChartPeriodNavProps) {
   const today = parisToday();
   const pick = chartPeriodPick(shown, today);
   /**
@@ -30,13 +33,15 @@ export function ChartPeriodNav({ chart, saved, shown, onChange }: ChartPeriodNav
    * @param {ChartConfig['period']} period Period.
    * @returns {void}
    */
+  const of = treasuryOnly ? ' de la trésorerie' : '';
   const show = (period: ChartConfig['period']) => onChange(sameChartPeriod(period, saved, today) ? null : period);
   return (
     <PeriodNav
       compact
       item={chart}
       current={shown === saved}
-      todayHint="Revenir à la période enregistrée"
+      todayHint={`Revenir à la période enregistrée${of}`}
+      labels={{ previous: `Période précédente${of}`, next: `Période suivante${of}` }}
       onToday={() => onChange(null)}
       onPrevious={() => show(shiftChartPeriod(shown, -1, today))}
       onNext={() => show(shiftChartPeriod(shown, 1, today))}

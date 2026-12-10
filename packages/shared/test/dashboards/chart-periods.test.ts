@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartConfigSchema, chartPeriodAt, chartPeriodPick, movableChartPeriod, sameChartPeriod, shiftChartPeriod, shownRange } from '../../src/dashboards/dashboards';
+import { chartConfigSchema, chartPeriodAt, chartReadsPeriod, chartPeriodPick, movableChartPeriod, sameChartPeriod, shiftChartPeriod, shownRange, treasuryOnlyPeriod } from '../../src/dashboards/dashboards';
 
 /** Wednesday 9 December 2026. */
 const TODAY = '2026-12-09';
@@ -84,12 +84,44 @@ describe('sameChartPeriod: two periods covering the same days today', () => {
   });
 });
 
+/** Sources of a chart: its own, without other data set. */
+const only = (source: 'tasks' | 'documents' | 'treasury') => ({ source, datasets: [] });
+
+describe('chartReadsPeriod: which charts count only the records of their period', () => {
+  it('a date axis, whatever the source', () => {
+    expect(chartReadsPeriod({ type: 'bar', dimension: 'createdAt', ...only('tasks') })).toBe(true);
+    expect(chartReadsPeriod({ type: 'bar', dimension: 'issueDate', ...only('documents') })).toBe(true);
+  });
+
+  it('the treasury on another axis too (a donut by category), its own source or a data set', () => {
+    expect(chartReadsPeriod({ type: 'donut', dimension: 'category', ...only('treasury') })).toBe(true);
+    expect(chartReadsPeriod({ type: 'bar', dimension: 'project', source: 'tasks', datasets: [{ source: 'treasury' }] })).toBe(true);
+  });
+
+  it('tasks and invoicing on another axis count everything; a burndown follows its sprint', () => {
+    expect(chartReadsPeriod({ type: 'bar', dimension: 'status', ...only('tasks') })).toBe(false);
+    expect(chartReadsPeriod({ type: 'donut', dimension: 'client', ...only('documents') })).toBe(false);
+    expect(chartReadsPeriod({ type: 'burndown', dimension: 'createdAt', ...only('tasks') })).toBe(false);
+  });
+});
+
+describe('treasuryOnlyPeriod: only the treasury part of a chart follows its period', () => {
+  it('another source on another axis, with a treasury data set', () => {
+    expect(treasuryOnlyPeriod({ type: 'bar', dimension: 'project', source: 'tasks', datasets: [{ source: 'treasury' }] })).toBe(true);
+    expect(treasuryOnlyPeriod({ type: 'donut', dimension: 'category', ...only('treasury') })).toBe(false);
+    expect(treasuryOnlyPeriod({ type: 'bar', dimension: 'createdAt', source: 'tasks', datasets: [{ source: 'treasury' }] })).toBe(false);
+    expect(treasuryOnlyPeriod({ type: 'bar', dimension: 'status', ...only('tasks') })).toBe(false);
+  });
+});
+
 describe('movableChartPeriod: which charts move their period from their card', () => {
-  it('a date axis, not a burndown, not the whole period', () => {
-    expect(movableChartPeriod({ type: 'bar', dimension: 'createdAt', period: 'past:91' })).toBe(true);
-    expect(movableChartPeriod({ type: 'bar', dimension: 'status', period: 'past:91' })).toBe(false);
-    expect(movableChartPeriod({ type: 'burndown', dimension: 'createdAt', period: 'past:91' })).toBe(false);
-    expect(movableChartPeriod({ type: 'line', dimension: 'date', period: 'all' })).toBe(false);
+  it('a chart reading its period, not a burndown, not the whole period', () => {
+    expect(movableChartPeriod({ type: 'bar', dimension: 'createdAt', period: 'past:91', ...only('tasks') })).toBe(true);
+    expect(movableChartPeriod({ type: 'donut', dimension: 'category', period: 'year:0', ...only('treasury') })).toBe(true);
+    expect(movableChartPeriod({ type: 'bar', dimension: 'status', period: 'past:91', ...only('tasks') })).toBe(false);
+    expect(movableChartPeriod({ type: 'burndown', dimension: 'createdAt', period: 'past:91', ...only('tasks') })).toBe(false);
+    expect(movableChartPeriod({ type: 'line', dimension: 'date', period: 'all', ...only('treasury') })).toBe(false);
+    expect(movableChartPeriod({ type: 'donut', dimension: 'category', period: 'all', ...only('treasury') })).toBe(false);
   });
 });
 

@@ -123,14 +123,38 @@ function chartPeriodDays(period: string, today: string): [string, string] | null
   return calendarRange(period, today) ?? shownRange(period) ?? filterPeriod(period, today);
 }
 
+/** What tells whether a chart reads a period: its type, its axis, its sources (its own and those of its data sets). */
+type PeriodReader = { type: ChartType; dimension: ChartDimension; source: ChartSource; datasets: readonly { source: ChartSource }[] };
+
 /**
- * Whether the period of a chart can be moved from its card (previous, next, chosen): a chart on a date axis, but not
- * a burndown (it follows a sprint) nor a chart over the whole period.
- * @param {{ type: ChartType, dimension: ChartDimension, period: string }} config Configuration of the chart.
+ * Whether a chart counts only the records of its period: on a date axis, or of the treasury on any axis (its movements
+ * are read over the period); not a burndown (it follows a sprint). Tasks and invoicing on another axis count everything.
+ * @param {PeriodReader} config Configuration of the chart.
+ * @returns {boolean} True when it reads its period.
+ */
+export function chartReadsPeriod(config: PeriodReader): boolean {
+  if (config.type === 'burndown') return false;
+  return isTimeDimension(config.dimension) || chartSources(config).includes('treasury');
+}
+
+/**
+ * Whether only the treasury part of a chart reads its period: a chart of another source, not on a date axis, with a
+ * treasury data set (the tasks and invoicing parts count everything).
+ * @param {PeriodReader} config Configuration of the chart.
+ * @returns {boolean} True when only its treasury part follows its period.
+ */
+export function treasuryOnlyPeriod(config: PeriodReader): boolean {
+  return chartReadsPeriod(config) && !isTimeDimension(config.dimension) && config.source !== 'treasury';
+}
+
+/**
+ * Whether the period of a chart can be moved from its card (previous, next, chosen): a chart that reads its period
+ * (`chartReadsPeriod`), but not over the whole period.
+ * @param {PeriodReader & { period: string }} config Configuration of the chart.
  * @returns {boolean} True when it can be moved.
  */
-export function movableChartPeriod(config: { type: ChartType; dimension: ChartDimension; period: string }): boolean {
-  return config.type !== 'burndown' && config.period !== 'all' && isTimeDimension(config.dimension);
+export function movableChartPeriod(config: PeriodReader & { period: string }): boolean {
+  return config.period !== 'all' && chartReadsPeriod(config);
 }
 
 /**

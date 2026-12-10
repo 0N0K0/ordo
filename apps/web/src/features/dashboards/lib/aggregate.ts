@@ -1,6 +1,7 @@
 import {
   addDays,
   CALENDAR_PERIOD,
+  CHART_PERIODS,
   calendarRange,
   type CalendarScale,
   calendarStart,
@@ -256,6 +257,9 @@ export function periodLabel(period: ChartConfig['period']): string {
   if (match[2] === '0' || match[2] === '-1') return relativePeriodName(scale, match[2] === '-1');
   return periodName(scale, match[2]);
 }
+
+/** Rolling periods with their names, for a choice (« 3 derniers mois »…, « Toute la période »). */
+export const ROLLING_PERIOD_OPTIONS = CHART_PERIODS.map((value) => ({ value, label: periodLabel(value) }));
 
 /**
  * Compares two keys by their order, "none" last.

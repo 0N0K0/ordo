@@ -20,7 +20,9 @@ Voir aussi : [Fonctionnalités : tableaux de bord](../../features/resources/dash
 | `ChartPeriod`, `ShownRange` | Période glissante ou calendaire ; `ShownRange` : plage `range:YYYY-MM-DD:YYYY-MM-DD` (`[premier jour, lendemain du dernier]`) d’un graphique déplacé depuis sa carte, affichée seulement (le type de `ChartConfig["period"]` la contient, `chartConfigSchema` la refuse). |
 | `calendarRange(period, today)`                                         | `[premier jour, lendemain du dernier]` d'une période calendaire, ou `null`.                                                                                                                                                                       |
 | `shownRange(period)` | `[premier jour, lendemain du dernier]` d’une plage `range:`, ou `null`. |
-| `movableChartPeriod(config)` | Vrai quand la période d’un graphique se déplace depuis sa carte : axe de dates, ni burndown ni `all`. |
+| `chartReadsPeriod(config)` | Vrai quand un graphique ne compte que les éléments de sa période : axe de dates, ou trésorerie (sa source ou celle d’un jeu) sur tout axe ; faux pour un burndown. |
+| `treasuryOnlyPeriod(config)` | Vrai quand seul le jeu de trésorerie d’un graphique suit sa période : une autre source principale, hors axe de dates. |
+| `movableChartPeriod(config)` | Vrai quand la période d’un graphique se déplace depuis sa carte : `chartReadsPeriod` et pas `all`. |
 | `shiftChartPeriod(period, delta, today)` | Période déplacée de `delta` crans : calendaire d’autant de mois, trimestres ou années (devient une période choisie `scale:YYYY-MM-DD`), glissante ou plage de sa propre longueur (devient une plage `range:`) ; `all` et `delta = 0` inchangés. |
 | `chartPeriodAt(period, day, today)` | Période choisie par un jour : le mois, trimestre ou année de ce jour, ou une plage de même longueur finissant ce jour ; `all` inchangée. |
 | `chartPeriodPick(period, today)` | Sélecteur de la période affichée : `{ scale, day }` (mois, trimestre ou année depuis son premier jour ; `day` et son dernier jour pour une période glissante), `null` pour `all`. |
