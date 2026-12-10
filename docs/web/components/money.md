@@ -15,7 +15,7 @@ Affichage et saisie d'un montant signé (mouvement d'argent ou de stock) : entr�
 
 ## `AmountTile.tsx`
 
-- `AmountTile({ label, value, hint?, color?, details?, loading? })` : chiffre clé qui est un montant (`StatTile`, `fmt.money`) : orange sous zéro (`signedColor`), sinon la couleur donnée ; `details` sous l’indice ; `loading` : squelette. Utilisé par `TreasuryDashboard` (trésorerie) et `AccountingDashboard` (facturation).
+- `AmountTile({ label, value, hint?, color?, details?, loading?, failed? })` : chiffre clé qui est un montant (`StatTile`, `fmt.money`) : orange sous zéro (`signedColor`), sinon la couleur donnée ; `details` sous l’indice ; `loading` : squelette ; `failed` : celui de `StatTile`. Utilisé par `TreasuryDashboard` (trésorerie) et `AccountingDashboard` (facturation).
 
 ## `MoneyTotals.tsx`
 

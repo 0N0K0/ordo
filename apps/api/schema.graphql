@@ -63,7 +63,7 @@ type AccountingDocument {
   otherMentions: String
 
   """
-  Final invoice still due after its due date, or quote waiting after its validity.
+  Final invoice late (isInvoiceLate: still due, payable before today), or quote waiting after its validity.
   """
   overdue: Boolean!
 
@@ -2022,6 +2022,11 @@ type ImportedDocument {
   label: String
   note: String
   number: String!
+
+  """
+  Imported invoice late (isInvoiceLate: still due, payable before today).
+  """
+  overdue: Boolean!
   paid: Float
   payments: [TreasuryAllocation!]!
   projectId: ID
@@ -3423,7 +3428,7 @@ type Mutation {
   setAccountingDocumentProject(id: ID!, projectId: ID): Boolean!
 
   """
-  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today.
+  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today; an invoice or deposit invoice still due (of Ordo or imported) is not archived.
   """
   setArchived(
     archived: Boolean!
@@ -4617,9 +4622,9 @@ type Query {
   otherWorkspaceSchedules: [ForeignWorkSchedule!]!
 
   """
-  Final invoices still due, sent 15 days ago or more (the sending counts, not the due date), sent first first.
+  Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than 15 days, today in Paris), the first payable first.
   """
-  overdueInvoices(today: Date!): [AccountingDocument!]!
+  overdueInvoices: [AccountingDocument!]!
   places: [Place!]!
 
   """Quantities in stock of the references (for the shopping lists)."""
@@ -4845,7 +4850,7 @@ type Query {
   treasuryPaymentMethods: [TreasuryPaymentMethod!]!
 
   """
-  Forecast of all open accounts, or of one account (its entries and the documents collected on it).
+  Forecast of all open accounts, or of one account (its entries and the documents collected on it), from today in Paris.
   """
   treasuryProjection(
     """One account only (archived or not). None: all open accounts."""
@@ -4856,7 +4861,6 @@ type Query {
     Makes the balance and the curve of each account (`accounts`). None: `accounts` empty.
     """
     perAccount: Boolean
-    today: Date!
     until: Date!
   ): TreasuryProjection!
 

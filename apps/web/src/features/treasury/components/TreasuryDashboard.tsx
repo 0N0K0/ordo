@@ -69,7 +69,7 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
   const [picking, setPicking] = useState(false);
   const { from, last: periodLast, until } = projectionPeriod(scale, periodFirst, today);
   // The balance and the curve of each account: for all accounts only.
-  const { data: projection, isPending: projectionPending, isPlaceholderData: refreshing } = useTreasuryProjection({ today, from, until, accountId, perAccount: accountId === null });
+  const { data: projection, isPending: projectionPending, isError: projectionError, isPlaceholderData: refreshing } = useTreasuryProjection({ today, from, until, accountId, perAccount: accountId === null });
   const theme = useMantineTheme();
   // A personal workspace has no invoicing: nothing to cash in, no due date passed.
   const { perso } = useActiveWorkspace();
@@ -84,6 +84,8 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
   // One open account only: its curve is the total, drawn once.
   const perAccount = accountId || (projection?.accounts.length ?? 0) < 2 ? null : (projection?.accounts ?? null);
   const invoices = !perso;
+  // Without projection read, no figure: never a false 0.
+  const failed = projectionError && !projection;
 
   return (
     <Stack gap="md">
@@ -94,6 +96,7 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
             label="Solde aujourd’hui"
             value={projection?.balance ?? 0}
             loading={projectionPending}
+            failed={failed}
             hint={accountId ? undefined : countOf(unarchived(accounts).length, 'compte')}
             details={
               perAccount ? (
@@ -103,13 +106,14 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
           />
           {invoices && (
             <>
-              <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" loading={projectionPending} />
+              <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" loading={projectionPending} failed={failed} />
               <AmountTile
                 label="En retard"
                 value={lateTotal}
                 hint={`${countOf(late.length, 'échéance')} ${plural(late.length, 'dépassée')}`}
                 color={late.length ? LATE_COLOR : undefined}
                 loading={projectionPending}
+                failed={failed}
               />
             </>
           )}
@@ -117,6 +121,7 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
             label={`${end?.forecast === false ? 'Solde au' : 'Solde prévu au'} ${end ? fmt.day(end.date) : '—'}`}
             value={end?.balance ?? 0}
             loading={projectionPending}
+            failed={failed}
             hint={lowest ? `Point bas ${fmt.money(lowest.balance)} le ${fmt.day(lowest.date)}` : undefined}
           />
         </SimpleGrid>

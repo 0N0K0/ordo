@@ -214,8 +214,8 @@ const ForecastEntriesDocument = graphql(`
 `);
 
 const ProjectionDocument = graphql(`
-  query TreasuryProjection($today: Date!, $from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
-    treasuryProjection(today: $today, from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {
+  query TreasuryProjection($from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
+    treasuryProjection(from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {
       balance
       series {
         date
@@ -578,6 +578,7 @@ export function useForecastEntries() {
  * Balance over a period: actual until today, forecast after, with the expected movements; of one account (its entries
  * and the documents collected on it), or of all open accounts; the balance and the curve of each account when asked
  * (`perAccount`). The data of the previous variables stay shown while the next ones load (another account, period).
+ * Today is the API's (in Paris); the one given here only keys the query, so that it is read again on a new day.
  * @param {{ today: string, from: string, until: string, accountId?: string | null, perAccount?: boolean }} variables Today, period, account (none: all open accounts), curve of each account.
  * @param {boolean} [enabled] Loaded (else left aside). Optional. Default = true.
  * @returns {UseQueryResult} Query state.
@@ -587,7 +588,10 @@ export function useTreasuryProjection(variables: { today: string; from: string; 
     enabled,
     placeholderData: keepPreviousData,
     queryKey: [...treasuryProjectionKey, variables],
-    queryFn: async () => (await execute(ProjectionDocument, variables)).treasuryProjection,
+    queryFn: async () => {
+      const { from, until, accountId, perAccount } = variables;
+      return (await execute(ProjectionDocument, { from, until, accountId, perAccount })).treasuryProjection;
+    },
   });
 }
 

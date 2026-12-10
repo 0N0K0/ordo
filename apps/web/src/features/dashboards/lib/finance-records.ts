@@ -14,7 +14,7 @@ import {
   DRAFT_NAME,
   type WeekSpan,
 } from '@ordo/shared';
-import { parisDay, parisToday } from '../../../lib/dates';
+import { parisDay } from '../../../lib/dates';
 import { unarchived } from '../../../lib/archive';
 import type { AccountingDocumentSummary, ImportedDocument } from '../../accounting/api/documents';
 import { DOCUMENT_TYPE_LABELS } from '../../accounting/lib/labels';
@@ -143,7 +143,7 @@ function chartDocuments(documents: AccountingDocumentSummary[], imported: Import
         totalGross: document.totalGross,
         paid: document.paid ?? 0,
         balance: document.balance ?? 0,
-        overdue: Boolean(document.dueDate && (document.balance ?? 0) > 0 && document.dueDate < parisToday()),
+        overdue: document.overdue,
       }))
     : [];
   return [...own, ...before].filter(

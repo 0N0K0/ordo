@@ -4,15 +4,15 @@ import { Group, SimpleGrid, Stack } from '@mantine/core';
 import { addDays, formatDuration } from '@ordo/shared';
 import { useLocalStorage } from '@mantine/hooks';
 import { ArrowCounterClockwiseIcon, FolderPlusIcon, UserPlusIcon } from '@phosphor-icons/react';
-import { useMemo, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { arrayMove } from '@dnd-kit/sortable';
-import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import { useMe } from '../../auth/api';
 import { ChronoCard } from '../components/ChronoCard';
 import { BillingCard, QuotesCard, TreasuryCard } from '../components/FinanceCards';
 import { StatTile } from '../../../components/page/StatTile';
-import { balanceIn30Days, IN_30_DAYS, billingSummary } from '../lib/home-data';
+import { balanceIn30Days, IN_30_DAYS } from '../lib/home-data';
 import { useMyTodayTasks, useWeekTime } from '../hooks/use-home-data';
+import { useBillingSummary } from '../../accounting/hooks/use-billing-summary';
 import { MailCard } from '../components/MailCard';
 import { SortableGrid } from '../../../components/dnd/SortableGrid';
 import { RoutinesCard, ShoppingCard } from '../components/LifeCards';
@@ -20,6 +20,7 @@ import { AgendaCard, TasksCard, TimeCard } from '../components/WorkCards';
 import { useMailAccounts, useUnreadMailCount } from '../../mail/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useTreasuryProjection } from '../../treasury/api';
+import { useReceivables } from '../../treasury/hooks/use-receivables';
 import { useEntityActions } from '../../projects/hooks/use-entity-actions';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useToday } from '../../../hooks/use-now';
@@ -48,9 +49,6 @@ export function HomePage() {
   const { context } = useTaskContext();
   const myTasks = useMyTodayTasks(context, today);
   const time = useWeekTime(today);
-  const documents = useAccountingDocuments();
-  const imported = useImportedDocuments();
-  const summary = useMemo(() => (documents.data && imported.data ? billingSummary(documents.data, today, imported.data) : null), [documents.data, imported.data, today]);
   const projection = useTreasuryProjection({ today, from: today, until: addDays(today, 90) });
   const at30 = projection.data ? balanceIn30Days(projection.data.series, today) : undefined;
   const accounts = useMailAccounts();
@@ -58,6 +56,9 @@ export function HomePage() {
   const unread = useUnreadMailCount(hasMail);
   const actions = useEntityActions();
   const { perso } = useActiveWorkspace();
+  // A personal workspace has no invoicing: its figures are not read.
+  const { summary, isError: summaryFailed } = useBillingSummary(today, !perso);
+  const receivables = useReceivables(!perso);
   const [storedOrder, setStoredOrder] = useLocalStorage<CardId[]>({ key: 'ordo.home.cards', defaultValue: DEFAULT_ORDER });
   // Cards added since the order was saved go last; removed ones are dropped.
   const order = [...storedOrder.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !storedOrder.includes(id))];
@@ -69,8 +70,8 @@ export function HomePage() {
     agenda: <AgendaCard today={today} />,
     chrono: <ChronoCard context={context} />,
     shopping: <ShoppingCard />,
-    billing: <BillingCard summary={summary} today={today} />,
-    quotes: <QuotesCard summary={summary} today={today} />,
+    billing: <BillingCard summary={summary} failed={summaryFailed} today={today} />,
+    quotes: <QuotesCard summary={summary} failed={summaryFailed} today={today} />,
     treasury: <TreasuryCard projection={projection.data} today={today} />,
     mail: <MailCard today={today} />,
     time: <TimeCard context={context} time={time} />,
@@ -115,13 +116,14 @@ export function HomePage() {
           <>
             <StatTile
               label="À encaisser"
-              value={fmt.money(summary?.receivable ?? 0)}
-              hint={summary && summary.overdue > 0 ? `${fmt.money(summary.overdue)} en retard` : 'Rien en retard'}
-              hintColor={summary && summary.overdue > 0 ? LATE_COLOR : 'dimmed'}
+              value={fmt.money(receivables.receivable)}
+              hint={receivables.lateTotal > 0 ? `${fmt.money(receivables.lateTotal)} en retard` : 'Rien en retard'}
+              hintColor={receivables.lateTotal > 0 ? LATE_COLOR : 'dimmed'}
               to={OVERDUE_INVOICES_PATH}
-              loading={!summary}
+              loading={receivables.isPending}
+              failed={receivables.isError}
             />
-            <StatTile label="Devis en attente" value={summary?.pendingQuotes.length ?? 0} hint={`${fmt.money(summary?.pendingQuotesNet ?? 0)} HT`} to={PENDING_QUOTES_PATH} loading={!summary} />
+            <StatTile label="Devis en attente" value={summary?.pendingQuotes.length ?? 0} hint={`${fmt.money(summary?.pendingQuotesNet ?? 0)} HT`} to={PENDING_QUOTES_PATH} loading={!summary} failed={summaryFailed} />
           </>
         )}
         <StatTile

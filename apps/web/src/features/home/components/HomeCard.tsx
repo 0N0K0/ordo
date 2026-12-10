@@ -1,4 +1,5 @@
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
+import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { Anchor, Group, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import { ArrowRightIcon } from '@phosphor-icons/react';
 import { DragHandle } from '../../../components/dnd/DragHandle';
@@ -14,6 +15,8 @@ interface HomeCardProps {
   linkLabel?: string;
   /** Skeleton while the data loads. */
   loading?: boolean;
+  /** The data could not be read: « Chargement impossible. » in place of the content, never an empty one. Optional. */
+  failed?: boolean;
   /** Small line under the title: what the card shows (the view of a page). Optional. */
   note?: ReactNode;
   children: ReactNode;
@@ -25,7 +28,7 @@ interface HomeCardProps {
  * @param {HomeCardProps} props Component props.
  * @returns {JSX.Element} Card.
  */
-export function HomeCard({ title, icon, to, linkLabel = 'Tout voir', loading, note, children }: HomeCardProps) {
+export function HomeCard({ title, icon, to, linkLabel = 'Tout voir', loading, failed, note, children }: HomeCardProps) {
   const handle = useGridHandle();
   return (
     <Paper withBorder radius="md" p="md" h="100%">
@@ -54,7 +57,7 @@ export function HomeCard({ title, icon, to, linkLabel = 'Tout voir', loading, no
             {note}
           </Text>
         )}
-        {loading ? <ListSkeleton items={3} dense /> : children}
+        {failed ? <ErrorAlert p="xs">Chargement impossible.</ErrorAlert> : loading ? <ListSkeleton items={3} dense /> : children}
       </Stack>
     </Paper>
   );

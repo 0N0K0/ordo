@@ -54,8 +54,10 @@ Onglet « Tableau de bord » : quatre tuiles (une, deux ou quatre colonnes selon
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Facturé cette année » | Chiffre d’affaires HT des documents définitifs (et importés) non archivés émis dans l’année civile, avoirs déduits, devis exclus (comme l’accueil) ; indice « HT, avoirs déduits ». |
 | « À encaisser »        | Comme la tuile de la trésorerie (tous les comptes) : factures validées et factures importées encore dues ; indice « Factures validées non réglées ».                           |
-| « En retard »          | Comme la tuile de la trésorerie : échéances positives dépassées ; indice « N échéances dépassées » ; orange (couleur de retard) s’il y en a.                                  |
+| « En retard »          | Comme la tuile de la trésorerie : les factures en retard (voir [Retard](../../business-rules/finances/accounting.md#retard)) ; indice « N échéances dépassées » ; orange (couleur de retard) s’il y en a.                                  |
 | « Devis en attente »   | Total HT des devis définitifs non archivés au statut de catégorie « Envoyé » (comme l’accueil) ; indice « HT · N devis envoyés ».                                             |
+
+« À encaisser » et « En retard » montrent « — » et « Chargement impossible » (en rouge) quand la projection de trésorerie n’a pas pu être lue, « Facturé cette année » et « Devis en attente » de même quand les documents n’ont pas pu être lus : jamais 0.
 
 ### Tableau des documents
 
@@ -76,7 +78,7 @@ Colonnes :
 | « Client »                  | Masquée sur la fiche d’un client et l’onglet d’un projet. Filtre parmi les clients présents, regroupable.                                                                                         |
 | « Projet »                  | Modifiable en place (brouillon comme définitif ; pas pour un document archivé), en lot. Filtre, regroupable.                                                                                      |
 | « Objet »                   | Objet ; pour un devis : « Facturé à N % » ; « Depuis D2600004 » pour un document établi depuis un autre.                                                                                          |
-| « Statut »                  | Brouillon, ou statut de suivi modifiable en place (menu), en lot ; badge orange « En retard » (facture) ou « Expiré » (devis) ; pour un importé autre qu’un devis, badge « Reste … » / « Réglé ».        |
+| « Statut »                  | Brouillon, ou statut de suivi modifiable en place (menu), en lot ; badge orange « En retard » (facture en retard, d’Ordo ou importée, voir [Retard](../../business-rules/finances/accounting.md#retard)) ou « Expiré » (devis) ; pour un importé autre qu’un devis, badge « Reste … » / « Réglé ».        |
 | « Origine »                 | Pastille « Ordo » (bleue) ou « Importé » (cyan), centrée, triée dans cet ordre ; masquée par défaut.                                                                                                     |
 | « Total HT », « Total TTC » | Avec total de colonne ; sous le TTC : « Reste … » ou « À rembourser … » quand une partie est réglée.                                                                                              |
 | « Reste dû »                | Masquée par défaut ; vide pour un devis et pour un brouillon (aucun reste calculé) : le filtre « est vide » les garde.                                                                                                                                                                              |
@@ -90,7 +92,7 @@ Actions d’une ligne d’Ordo :
 - action principale « Enregistrer un paiement » (facture) ou « Enregistrer un remboursement » (avoir) quand il reste un solde ;
 - « Dupliquer » (copie en brouillon enregistrée tout de suite, « Document dupliqué en brouillon. », puis ouverture de la copie ) ;
 - « Télécharger le PDF » (définitifs seulement) ;
-- « Archiver » / « Restaurer ».
+- « Archiver » / « Restaurer » ; une facture ou un acompte encore dû ne s’archive pas : toast d’erreur « Facture non réglée : elle ne peut pas être archivée. » (de même pour un document importé et pour une sélection).
 
 Actions d’une ligne importée : « Voir le fichier », « Télécharger le fichier », « Facture d’acompte » (devis non archivé ; grisé avec « Rattachez le devis à un client pour facturer un acompte » sans client), « Modifier », « Archiver » / « Restaurer », « Supprimer » (confirmation : le document et son fichier sont supprimés définitivement).
 
@@ -254,7 +256,7 @@ Accès : menu « Nouveau document », bouton « Facture d’acompte » d’un de
 Section « Suivi » de la page d’un document définitif (seulement affichée, sans modification, s’il est archivé) :
 
 - « Statut » : statuts de la portée du document ; un statut « Envoyé » ouvre le panneau « Envoi ».
-- Alerte : « Date de validité dépassée sans réponse. » (devis) ou « Échéance dépassée : … restent dus. ».
+- Alerte : « Date de validité dépassée sans réponse. » (devis) ou « Échéance dépassée : … restent dus. » (« Payable à réception : … restent dus. » sans échéance).
 - Envoi : « Envoyé par mail le … », « Déposé sur Chorus Pro le … »… ou « Pas encore envoyé. » ; bouton « Marquer envoyé » / « Modifier ».
 - Devis : « Accepté le … », devis signé (ouvrir, retirer avec confirmation « Retirer le devis signé » : « Le devis signé « … » sera supprimé définitivement ; l’acceptation du devis reste notée. », toast « Devis signé retiré. »), bouton « Enregistrer l’acceptation » / « Joindre le devis signé » / « Remplacer le devis signé ».
 - Factures et avoirs : « Avoirs », « Payé » (« Remboursé »), « Reste dû » / « Trop-perçu » / « À rembourser », liste des paiements (date, compte, moyen, montant), bouton « Enregistrer un paiement » / « Enregistrer un remboursement » tant qu’il reste un solde.
@@ -281,14 +283,14 @@ Panneaux :
 
 ## Relances
 
-Onglet « À relancer » : factures et acomptes définitifs envoyés depuis 15 jours ou plus et encore dus (archivés exclus).
+Onglet « À relancer » : les factures et acomptes d’Ordo **à relancer** : envoyés, encore dus et en retard de plus de 15 jours (voir [Envoi, acceptation, relances](../../business-rules/finances/accounting.md#envoi-acceptation-relances) : l’échéance, sinon la date d’émission — payable à réception —, plus 15 jours est passée), de la première payable à la dernière puis par numéro (archivés exclus). Une facture en retard depuis 15 jours ou moins, jamais envoyée, ou importée n’y est pas : elle garde son badge « En retard » dans son tableau.
 
-- Colonnes : « Facture » (lien, client), « Client » (masquée), « Envoi » (date, moyen, badge « Envoyée il y a N jours » orange, rouge au-delà de 45 jours, échéance), « Reste dû », « Dernière relance » (date, ancienneté, nombre ; « Jamais »), « Destinataire » (« Aucune adresse » en rouge).
+- Colonnes : « Facture » (lien, client), « Client » (masquée), « Envoi » (date, moyen, badge « Envoyée il y a N jours » orange, rouge au-delà de 45 jours ; « Échéance … », ou « Payable à réception, le … » sans échéance), « Reste dû », « Dernière relance » (date, ancienneté, nombre ; « Jamais »), « Destinataire » (« Aucune adresse » en rouge).
 - Cases à cocher (désactivées sans adresse), « Non relancées depuis 7 jours (N) » sélectionne celles-là, choix de la boîte d’envoi (s’il y en a plusieurs), « Relancer (N) ».
 - Résumé : « N factures en retard, … à encaisser. » ; l’en-tête de chaque groupe : « Reste dû X » (un total par devise).
 - Confirmation : « N mails partiront depuis …, un par facture, avec la facture en PDF et le reste dû. Chaque relance sera notée sur sa facture. » ; toasts « N relances envoyées. » et une erreur par facture non relancée ; les factures en échec restent sélectionnées.
 - Sans boîte mail : « Aucune boîte mail : ajoutez-en une dans les boîtes mail pour envoyer les relances. »
-- État vide : « Aucune facture à relancer : celles envoyées depuis 15 jours ou plus sont réglées. »
+- État vide : « Aucune facture à relancer : celles envoyées et en retard de plus de 15 jours sont réglées. »
 - Note : « Pour personnaliser le texte, relancez depuis la facture (« Relancer par mail »). »
 
 ## Factures récurrentes

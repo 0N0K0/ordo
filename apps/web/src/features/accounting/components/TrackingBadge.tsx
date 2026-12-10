@@ -92,8 +92,21 @@ export function DraftBadge() {
 }
 
 /**
+ * Badge of a late document (its `overdue` flag): « Expiré » for a quote, « En retard » for an invoice.
+ * @param {{ type: string }} props Type of the document.
+ * @returns {JSX.Element} Badge.
+ */
+export function OverdueBadge({ type }: { type: string }) {
+  return (
+    <Badge size="sm" variant="light" color={LATE_COLOR}>
+      {type === 'QUOTE' ? 'Expiré' : 'En retard'}
+    </Badge>
+  );
+}
+
+/**
  * Tracking of a document: its status (draft, or configurable status of a final document, changed from its menu
- * when `editable` and not archived), and "overdue" for an invoice still due after its due date or a quote waiting
+ * when `editable` and not archived), and "overdue" for a late invoice (`isInvoiceLate`, read from the API) or a quote waiting
  * after its validity.
  * @param {{ document: TrackedDocument, editable?: boolean, onSelect?: (status: { id: string, category: string }) => void }} props Document, editable, and what a chosen status does (default: set on it). Optional.
  * @returns {JSX.Element} Badges.
@@ -103,11 +116,7 @@ export function TrackingBadge({ document, editable = false, onSelect }: { docume
   return (
     <Group gap={4} wrap="nowrap">
       {editable && !document.archived ? <DocumentStatusMenu document={document} onSelect={onSelect} /> : <ItemBadge size="sm" item={document.trackingStatus} />}
-      {document.overdue && (
-        <Badge size="sm" variant="light" color={LATE_COLOR}>
-          {document.type === 'QUOTE' ? 'Expiré' : 'En retard'}
-        </Badge>
-      )}
+      {document.overdue && <OverdueBadge type={document.type} />}
     </Group>
   );
 }

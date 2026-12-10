@@ -138,7 +138,7 @@ export function TrackingPanel({ document, onRemind, remindPending }: { document:
           } else mutations.setStatus.mutate({ id: document.id, statusId }, ON_ERROR);
         }}
       />
-      {document.overdue && <ErrorAlert p="xs">{isQuote ? 'Date de validité dépassée sans réponse.' : `Échéance dépassée : ${money(balance)} restent dus.`}</ErrorAlert>}
+      {document.overdue && <ErrorAlert p="xs">{isQuote ? 'Date de validité dépassée sans réponse.' : `${document.dueDate ? 'Échéance dépassée' : 'Payable à réception'} : ${money(balance)} restent dus.`}</ErrorAlert>}
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm" c="dimmed">
           {document.sentAt ? `${SENT_VIA_LABELS[document.sentVia as SendingChannel] ?? 'Envoyé'} le ${fmt.day(document.sentAt)}` : 'Pas encore envoyé.'}

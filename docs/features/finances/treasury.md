@@ -46,8 +46,10 @@ Dans un espace personnel (sans facturation), « À encaisser » et « En retard 
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Solde aujourd’hui »                 | Solde de tous les comptes ouverts aujourd’hui (orange si négatif) ; indice : nombre de comptes non archivés (« 2 comptes ») ; dessous, avec au moins deux comptes ouverts, une ligne par compte, l’une sous l’autre (pastille de sa couleur, libellé, solde, orange si négatif : « Courant 1 240 € »). Avec un compte choisi : son solde seul, sans indice. |
 | « À encaisser »                       | Somme des factures validées et des factures importées encore dues (montants positifs du prévisionnel) ; indice « Factures validées non réglées ».                 |
-| « En retard »                         | Somme des échéances positives dépassées (hors prévisions saisies) ; indice « N échéances dépassées » ; en orange (couleur de retard) s’il y en a.                             |
+| « En retard »                         | Somme des factures en retard (voir [Retard](../../business-rules/finances/accounting.md#retard) ; hors prévisions saisies) ; indice « N échéances dépassées » ; en orange (couleur de retard) s’il y en a.                             |
 | « Solde au … » / « Solde prévu au … » | Solde au dernier jour de la période affichée (réel si la période est passée, prévu sinon) ; indice « Point bas X le JJ/MM » : plus bas solde prévu de la période. |
+
+Une tuile dont la projection n’a pas pu être lue montre « — » et « Chargement impossible » (en rouge), jamais 0.
 
 ### Évolution du solde
 

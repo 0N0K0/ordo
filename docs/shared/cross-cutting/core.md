@@ -203,6 +203,7 @@ Le moteur commun de l’héritage des sous-tâches et sous-routines (`effectiveT
 | Export                                | Rôle                                                                                                     |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `mapById(items)`                      | `Map` par `id` (le dernier gagne).                                                                       |
+| `inOrderOf(ids, items)` | Les éléments dans l’ordre de leurs ids (une requête par ids les rend dans n’importe quel ordre) ; un id sans élément est sauté. |
 | `groupBy(items, keyOf)`               | Groupes par clé, dans l'ordre d'apparition.                                                              |
 | `uniqueByKey(lists, keyOf)` | Éléments de plusieurs listes en une, chaque clé une fois (trouvé dans plusieurs : gardé de la première ; une liste absente est sautée). Testé. Utilisé par `useDayBlocks` (web). |
 | `byPosition(a, b)`                    | Comparateur par `position` (ordre manuel, voir [Ordre](../../business-rules/cross-cutting/ordering.md)). |

@@ -12,7 +12,7 @@ Tous les fichiers de `apps/web/src/features/accounting/` (api, pages, components
 | `features/projects/pages/ProjectPage.tsx`                       | `ProjectBillingPanel`, `ProjectResourcesPanel`.                                                                                |
 | `features/tasks/api/index.ts`, `features/treasury/api/index.ts` | `accountingQueryKey` (invalidation).                                                                                           |
 | `features/treasury/components/EntryForm.tsx`                    | `useAccountingDocuments`, `useImportedDocuments`.                                                                              |
-| `features/home/**`                                              | `useAccountingDocuments`, `useImportedDocuments`, `useOverdueInvoices`, types `AccountingDocumentSummary`, `ImportedDocument`. |
+| `features/home/**`                                              | `useBillingSummary`, `useOverdueInvoices`, types `BillingSummary`, `AccountingDocumentSummary`, `ImportedDocument`. |
 | `features/dashboards/**`                                        | `useAccountingDocuments`, `useImportedDocuments`, `useDocumentStatuses`, `DOCUMENT_TYPE_LABELS`, types.                        |
 | `features/time/components/TimeLog.tsx`                          | `DRAFT_NAME`.                                                                                                                  |
 | `features/treasury/pages/TreasuryPage.tsx`                      | `useRecurringInvoices`, `useRecurringOccurrenceMenu` (actions d’une occurrence d’une facture récurrente dans le prévisionnel). |
@@ -82,9 +82,9 @@ Statuts, factures à relancer et suivi. Documents `DocumentStatuses`, `OverdueIn
 | Export                              | Rôle                                                                                                                  |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `DocumentStatus` (type)             | Statut de suivi.                                                                                                      |
-| `OverdueInvoice` (type)             | Facture à relancer.                                                                                                   |
+| `OverdueInvoice` (type)             | Facture à relancer (envoyée, encore due, en retard de plus de 15 jours). |
 | `useDocumentStatuses()`             | Statuts des deux portées. `TrackingPanel`, `StatusMenu`, `DocumentStatusSettings`, tableaux de bord.                  |
-| `useOverdueInvoices(today)`         | Factures à relancer, archivées retirées. `AccountingPage`, `OverdueInvoicesPanel`, accueil.                           |
+| `useOverdueInvoices(today)`         | Factures à relancer (`reminderRefusal`, aujourd’hui de l’API ; `today` ne sert qu’à la clé de la requête), dans l’ordre de l’API (`byPayableDay`), archivées retirées. `AccountingPage`, `OverdueInvoicesPanel`, accueil (`BillingCard`). |
 | `useDocumentStatusMutations(scope)` | `create`, `update`, `remove`, au format du gestionnaire de listes (`SettingsList`).                                   |
 | `useTrackingMutations()`            | `setStatus`, `markSent`, `accept`, `removeSigned`, `addReminder`, `sendReminders`, `deleteReminder`, `recordPayment`. |
 
@@ -145,13 +145,13 @@ Statuts, factures à relancer et suivi. Documents `DocumentStatuses`, `OverdueIn
 | `Row` (`DocumentRow`), `rowKey`                                                                             | Ligne étiquetée `ordo` / `imported` et sa clé (`taggedKey`).                                                                                                                                                                                                                                                                                                                                                        |
 | `DOCUMENT_VIEWS`                                                                            | « Cette année », « L’année dernière », « Tous ».                                                                                                                                                                                                                                                                                                                                                                    |
 | `StatusChoice`, `scopeOf(type)`                                                             | Statut choisi avec sa portée ; portée d’un type.                                                                                                                                                                                                                                                                                                                                                                    |
-| `ImportedTracking`                                                                          | Cellule statut d’un importé : `StatusMenu` et `DocumentBalanceBadge`.                                                                                                                                                                                                                                                                                                                                               |
+| `ImportedTracking`                                                                          | Cellule statut d’un importé : `StatusMenu`, `DocumentBalanceBadge` et `OverdueBadge` (son champ `overdue`).                                                                                                                                                                                                                                                                                                                                               |
 | `OrdoActions`                                                                               | Actions d’un document d’Ordo : paiement / remboursement (`openPaymentDialog`), dupliquer (`duplicateRowsAction`, copie en brouillon ouverte), PDF, archiver.                                                                                                                                                                                                                                                                                                            |
 | `setTracking`, `deleteImported`, `ordoCells`, `importedCells` (internes à `DocumentsTable`) | Statut sur plusieurs lignes (envoi via `openSentDialog`), suppression d’importés, cellules propres à chaque origine.                                                                                                                                                                                                                                                                                                |
 
 ### `components/AccountingDashboard.tsx`
 
-- `AccountingDashboard()` : onglet « Tableau de bord » de `AccountingPage` : 4 tuiles `AmountTile` — « Facturé cette année » (`yearNet`) et « Devis en attente » (`pendingQuotesNet`, nombre de `pendingQuotes`) de `billingSummary` (accueil), « À encaisser » et « En retard » de `useReceivables` (trésorerie) — puis `DashboardBoard section="ACCOUNTING" title="Facturation"`.
+- `AccountingDashboard()` : onglet « Tableau de bord » de `AccountingPage` : 4 tuiles `AmountTile` — « Facturé cette année » (`yearNet`) et « Devis en attente » (`pendingQuotesNet`, nombre de `pendingQuotes`) de `useBillingSummary`, « À encaisser » et « En retard » de `useReceivables` (trésorerie ; « Chargement impossible » si la projection n’a pas pu être lue, `failed`) — puis `DashboardBoard section="ACCOUNTING" title="Facturation"`.
 
 ### `components/AccountingColumnDefaults.tsx`
 
@@ -174,7 +174,8 @@ Statuts, factures à relancer et suivi. Documents `DocumentStatuses`, `OverdueIn
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `StatusMenu({ type, current, onSelect, pending, readOnly })` | Badge du statut avec menu des statuts non archivés de la portée (l’actuel gardé) ; badge seul en lecture seule ou sans statut (« Sans statut »). Utilisé par `DocumentsTable`, `ImportedDocumentPage`. |
 | `DraftBadge()`                                               | Badge « Brouillon ».                                                                                                                                                                                   |
-| `TrackingBadge({ document, editable, onSelect })`            | Statut d’un document (brouillon, ou statut modifiable via `DocumentStatusMenu`) et badge « En retard » / « Expiré ».                                                                                   |
+| `TrackingBadge({ document, editable, onSelect })`            | Statut d’un document (brouillon, ou statut modifiable via `DocumentStatusMenu`) et `OverdueBadge`.                                                                                   |
+| `OverdueBadge({ type })` | Badge orange d’un document en retard (son champ `overdue`) : « Expiré » (devis) ou « En retard ». `TrackingBadge`, `ImportedTracking` (`DocumentsTable`). |
 
 Interne : `DocumentStatusMenu` (statut d’un document d’Ordo, par défaut via `chooseTrackingStatus`), type `TrackedDocument`.
 
@@ -266,7 +267,7 @@ Les deux sont utilisés par `DocumentsTable`.
 
 | Élément                             | Rôle                                                                                                                                                                              |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OverdueInvoicesPanel()` (export)   | Onglet « À relancer » : tableau (reste dû de chaque groupe : `moneyGroupSummary`), sélection (`leading`), choix de la boîte mail, « Non relancées depuis 7 jours », confirmation puis `sendReminders` avec bilan. `AccountingPage`. |
+| `OverdueInvoicesPanel()` (export)   | Onglet « À relancer » : tableau (reste dû de chaque groupe : `moneyGroupSummary`), sélection (`leading` ; sans adresse, pas sélectionnable), envoi et jour payable (`payableOn`), état vide avec `REMINDER_DELAY_DAYS`, choix de la boîte mail, « Non relancées depuis 7 jours », confirmation puis `sendReminders` avec bilan. `AccountingPage`. |
 | `REMIND_AFTER_DAYS`                 | 7 jours sans relance.                                                                                                                                                             |
 | `daysSinceReminder(invoice, today)` | Jours depuis la dernière relance.                                                                                                                                                 |
 
@@ -353,6 +354,17 @@ Utilisés par `ClientBillingSection` et `openContactForm`.
 - `useRecurringOccurrenceMenu()` : `(recurring, date) => { primary, items }` : actions d’une occurrence d’une facture récurrente (une ligne du prévisionnel, `date` : son jour de la règle, `occurrenceDate`) : « Modifier la planification » (principale, `openRecurringForm`), ou « Émettre » en principale (`useIssueRecurringEntry` avec sa date d’émission : son jour, ou celui de son exception modifiée), « Modifier la planification » en tête du menu ; menu « Modifier la date » et « Annuler » (cette occurrence seule : son exception, modifiée ou annulée, ouverte dans la modale des exceptions, sa carte développée, `openRecurringExceptions` avec `opened` ; toasts « Occurrence du … modifiée. », « Occurrence du … annulée. », avec « Annuler » qui remet la répétition d’avant, `undoableRepetitionSave`), « Ouvrir le modèle », « Supprimer » (`askOccurrenceDeletion`, « Toutes » : `useDeleteRecurringInvoices`). Chaque changement n’envoie que sa répétition (`ruleApart`). Utilisé par `TreasuryPage`.
 
 ## lib
+
+### `hooks/use-billing-summary.ts`
+
+- `useBillingSummary(today, enabled?)` : `{ summary, isError }` : `billingSummary` des documents (`useAccountingDocuments`) et des importés (`useImportedDocuments`), `null` pendant le chargement ; `isError` quand l’une des deux lectures a échoué sans données d’avant (tuiles et cartes en `failed`) ; `enabled` à faux, rien n’est lu (accueil d’un espace PERSO). Utilisé par `HomePage` (accueil) et `AccountingDashboard`.
+
+### `lib/billing-summary.ts`
+
+| Export | Rôle |
+| --- | --- |
+| `BillingSummary` | CA HT du mois et de l’année, devis en attente (et total HT), brouillons. Utilisé par `useBillingSummary`, `BillingCard` et `QuotesCard` (accueil). |
+| `billingSummary(documents, today, imported?)` | Calcul du résumé : archivés exclus ; brouillons comptés à part ; devis en attente = catégorie de suivi `SENT` ; avoirs en négatif ; documents importés (hors devis) comptés dans le CA ; devis triés du plus ancien envoi. Les sommes à encaisser sont celles de la trésorerie (`receivablesOf`). Utilisé par `useBillingSummary`. |
 
 ### `lib/labels.ts`
 

@@ -396,9 +396,6 @@ export const SENT_VIA_LABELS: Record<SendingChannel, string> = {
   OTHER: 'Envoyé',
 };
 
-/** Days after an invoice was sent before it may be reminded. */
-export const REMINDER_DELAY_DAYS = 15;
-
 /** Frequencies of a recurring invoice: every month or every year (never every day nor every week). */
 export const RECURRING_INVOICE_FREQUENCIES: readonly RecurrenceFrequency[] = ['MONTHLY', 'YEARLY'];
 

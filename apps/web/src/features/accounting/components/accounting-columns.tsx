@@ -41,7 +41,7 @@ export const OVERDUE_COLUMNS: DataColumn<OverdueInvoice>[] = [
   { id: 'client', label: 'Client', size: 200, hiddenByDefault: true, sortValue: (invoice) => invoice.clientName ?? null, text: (invoice) => invoice.clientName ?? '', groupable: true },
   {
     id: 'sent',
-    // Invoices to remind were all sent.
+    // Invoices to remind were all sent; when it was payable tells how late.
     required: true,
     label: 'Envoi',
     size: 230,

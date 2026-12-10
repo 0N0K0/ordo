@@ -8,6 +8,17 @@ export function mapById<T extends { id: string }>(items: readonly T[]): Map<stri
 }
 
 /**
+ * Items in the order of their ids (a query by ids gives them in any order); an id without item is skipped.
+ * @param {readonly string[]} ids Ids, in order.
+ * @param {readonly T[]} items Items.
+ * @returns {T[]} Items in that order.
+ */
+export function inOrderOf<T extends { id: string }>(ids: readonly string[], items: readonly T[]): T[] {
+  const byId = mapById(items);
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/**
  * Items grouped by a key, in their order, the groups in the order of their first item.
  * @param {readonly T[]} items Items.
  * @param {(item: T) => K} keyOf Key of an item.

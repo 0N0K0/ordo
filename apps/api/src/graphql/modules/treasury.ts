@@ -2,12 +2,12 @@ import { CONFIRM_LOSS_DESCRIPTION } from '../occurrence-fields';
 import { peopleSettler } from '../../services/routines/routines';
 import { done } from '../errors';
 import {
-  addDays,
   DOCUMENT_STATUS_CATEGORIES,
   DOCUMENT_STATUS_SCOPES,
   formatDay,
   fromCents,
-  INVOICE_TYPES,
+  inOrderOf,
+  isInvoiceLate,
   lineCents,
   monthOfDate,
   parseDay,
@@ -674,14 +674,15 @@ builder.prismaObjectFields('AccountingDocument', (t) => ({
     },
   }),
   overdue: t.boolean({
-    description: 'Final invoice still due after its due date, or quote waiting after its validity.',
+    description: 'Final invoice late (isInvoiceLate: still due, payable before today), or quote waiting after its validity.',
     select: { trackingStatus: { select: { category: true } } },
     resolve: async (document, _args, ctx) => {
-      if (document.status !== 'FINAL' || !document.dueDate || formatDay(document.dueDate) >= parisToday()) return false;
-      const category = document.trackingStatus?.category;
-      if (document.type === 'QUOTE') return category === 'TO_SEND' || category === 'SENT';
-      if (document.type === 'CREDIT_NOTE') return false;
-      return ((await balancesOf(ctx)).get(document.id)?.balance ?? 0) > 0;
+      if (document.status !== 'FINAL') return false;
+      if (document.type === 'QUOTE') {
+        const category = document.trackingStatus?.category;
+        return Boolean(document.dueDate && formatDay(document.dueDate) < parisToday()) && (category === 'TO_SEND' || category === 'SENT');
+      }
+      return isInvoiceLate(tracking.dueDays(document), (await balancesOf(ctx)).get(document.id)?.balance ?? 0, parisToday());
     },
   }),
   reminders: t.relation('reminders', { query: { orderBy: { date: 'desc' } } }),
@@ -725,6 +726,10 @@ builder.prismaObjectFields('ImportedDocument', (t) => ({
       const balance = (await importedBalancesOf(ctx)).get(document.id);
       return balance ? fromCents(balance.balance) : null;
     },
+  }),
+  overdue: t.boolean({
+    description: 'Imported invoice late (isInvoiceLate: still due, payable before today).',
+    resolve: async (document, _args, ctx) => isInvoiceLate(tracking.dueDays(document), (await importedBalancesOf(ctx)).get(document.id)?.balance ?? 0, parisToday()),
   }),
   payments: t.relation('allocations'),
 }));
@@ -1041,18 +1046,10 @@ builder.queryFields((t) => ({
   }),
   overdueInvoices: t.prismaField({
     type: ['AccountingDocument'],
-    description: `Final invoices still due, sent ${REMINDER_DELAY_DAYS} days ago or more (the sending counts, not the due date), sent first first.`,
-    args: { today: t.arg({ type: 'Date', required: true }) },
-    resolve: async (query, _root, args, ctx) => {
-      const balances = await balancesOf(ctx);
-      // Sent on the 1st: reminded from the 16th.
-      const sentBefore = parseDay(addDays(args.today, -(REMINDER_DELAY_DAYS - 1)));
-      const late = await prisma.accountingDocument.findMany({
-        where: { status: 'FINAL', type: { in: [...INVOICE_TYPES] }, sentAt: { lt: sentBefore } },
-        select: { id: true },
-      });
-      const ids = late.filter((document) => (balances.get(document.id)?.balance ?? 0) > 0).map((document) => document.id);
-      return prisma.accountingDocument.findMany({ ...query, where: { id: { in: ids } }, orderBy: [{ sentAt: 'asc' }, { number: 'asc' }] });
+    description: `Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than ${REMINDER_DELAY_DAYS} days, today in Paris), the first payable first.`,
+    resolve: async (query, _root, _args, ctx) => {
+      const ids = await tracking.remindableInvoiceIds(parisToday(), await balancesOf(ctx));
+      return inOrderOf(ids, await prisma.accountingDocument.findMany({ ...query, where: { id: { in: ids } } }));
     },
   }),
   invoiceTreasuryCategories: t.field({
@@ -1126,15 +1123,14 @@ builder.queryFields((t) => ({
   }),
   treasuryProjection: t.field({
     type: Projection,
-    description: 'Forecast of all open accounts, or of one account (its entries and the documents collected on it).',
+    description: 'Forecast of all open accounts, or of one account (its entries and the documents collected on it), from today in Paris.',
     args: {
-      today: t.arg({ type: 'Date', required: true }),
       from: t.arg({ type: 'Date', required: true }),
       until: t.arg({ type: 'Date', required: true }),
       accountId: t.arg.id({ description: 'One account only (archived or not). None: all open accounts.' }),
       perAccount: t.arg.boolean({ description: 'Makes the balance and the curve of each account (`accounts`). None: `accounts` empty.' }),
     },
-    resolve: (_root, args) => treasury.treasuryProjection(args.today, args.from, args.until, { accountId: args.accountId ?? null, perAccount: args.perAccount ?? false }),
+    resolve: (_root, args) => treasury.treasuryProjection(parisToday(), args.from, args.until, { accountId: args.accountId ?? null, perAccount: args.perAccount ?? false }),
   }),
 }));
 

@@ -1,10 +1,11 @@
-import { formatOptionalDay, isInvoice, mapById, reminderMail, sendRemindersSchema } from '@ordo/shared';
+import { formatOptionalDay, isInvoice, mapById, reminderMail, reminderRefusal, sendRemindersSchema } from '@ordo/shared';
+import { parisToday } from '../../today';
 import { prisma } from '../../db';
 import { parseInput, userErrorMessage } from '../../graphql/errors';
 import { ARCHIVED_MESSAGE } from '../core/archive';
 import { documentPdf } from './accounting-pdf';
 import { getCompanyProfile } from './company';
-import { documentBalances } from './document-tracking';
+import { documentBalances, dueDays } from './document-tracking';
 import { findAccount } from '../mail/accounts';
 import { sendMail } from '../mail/sender';
 import { decimalCents } from '../core/decimal';
@@ -51,6 +52,11 @@ export async function billingRecipients(documents: BilledDocument[]): Promise<Bi
   });
 }
 
+/** Refusal of a reminder of an imported invoice: Ordo did not issue it. */
+export const IMPORTED_REMINDER_MESSAGE = 'Facture importée : elle se relance hors d’Ordo.';
+/** Refusal of a reminder of an id that is no document. */
+export const UNKNOWN_INVOICE_MESSAGE = 'Facture introuvable.';
+
 export interface ReminderResult {
   documentId: string;
   number: string;
@@ -60,8 +66,8 @@ export interface ReminderResult {
 
 /**
  * Sends the reminder of several unpaid invoices from a mail account, one mail per invoice with its PDF
- * (and the signature of the account), each noted as a reminder. An invoice that cannot be reminded (paid
- * meanwhile, no address, sending error) is skipped and reported.
+ * (and the signature of the account), each noted as a reminder. An invoice that cannot be reminded (not found,
+ * imported, never sent, paid meanwhile, late by less than `REMINDER_DELAY_DAYS`, no address, sending error) is skipped and reported, one result per id asked.
  * @param {{ accountId: string, documentIds: string[] }} input Mail account and invoices.
  * @returns {Promise<ReminderResult[]>} Outcome per invoice.
  */
@@ -70,8 +76,18 @@ export async function sendReminders(input: { accountId: string; documentIds: str
   const account = await findAccount(accountId);
   const company = await getCompanyProfile();
   const balances = await documentBalances();
-  const documents = await prisma.accountingDocument.findMany({ where: { id: { in: [...new Set(documentIds)] } } });
-  const results: ReminderResult[] = [];
+  const ids = [...new Set(documentIds)];
+  const documents = await prisma.accountingDocument.findMany({ where: { id: { in: ids } } });
+  const found = new Set(documents.map((document) => document.id));
+  const missing = ids.filter((id) => !found.has(id));
+  const imported = missing.length ? await prisma.importedDocument.findMany({ where: { id: { in: missing } }, select: { id: true, number: true } }) : [];
+  const importedOf = mapById(imported);
+  // An id that is no document of Ordo: imported (reminded outside Ordo), or unknown.
+  const results: ReminderResult[] = missing.map((id) => ({
+    documentId: id,
+    number: importedOf.get(id)?.number ?? '',
+    error: importedOf.has(id) ? IMPORTED_REMINDER_MESSAGE : UNKNOWN_INVOICE_MESSAGE,
+  }));
   for (const document of documents) {
     const result: ReminderResult = { documentId: document.id, number: document.number ?? '', error: null };
     results.push(result);
@@ -84,8 +100,10 @@ export async function sendReminders(input: { accountId: string; documentIds: str
       result.error = ARCHIVED_MESSAGE;
       continue;
     }
-    if (balance <= 0) {
-      result.error = 'Déjà réglée.';
+    // Sent, still due and late by REMINDER_DELAY_DAYS at least.
+    const refusal = reminderRefusal({ ...dueDays(document), sentAt: document.sentAt?.toISOString() ?? null }, balance, parisToday());
+    if (refusal) {
+      result.error = refusal;
       continue;
     }
     const recipient = await billingRecipient(document);

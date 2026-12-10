@@ -99,6 +99,7 @@ Les projets, tâches, routines, contacts et contributeurs utilisent un indicateu
 
 ## Effets de l'archivage ailleurs
 
+- Factures et acomptes encore dus (d’Ordo ou importés) : l’archivage est refusé (« Facture non réglée : elle ne peut pas être archivée. ») ; archivés, ils ne pourraient plus recevoir leur paiement (voir [Facturation](../finances/accounting.md#archivage)).
 - Factures récurrentes archivées : n'ont rien à émettre ; l'archivage est refusé tant qu'une récurrente de la sélection a des factures à émettre (« Émettez ou annulez d’abord les factures à émettre. ») ; à la restauration, elles repartent d'aujourd'hui, sans rattraper les dates tombées pendant l'archivage (voir [Comptabilité](../finances/accounting.md#factures-récurrentes)).
 - Boîtes mail archivées : leurs envois programmés attendent la restauration ; le suivi des conversations les ignore.
 - Calendriers archivés : jamais affichés ni proposés dans un autre espace ; leurs abonnements sont supprimés à l'archivage, pour de bon (voir [Règles de l’agenda](../activities/calendar.md#abonnements-aux-calendriers-dautres-espaces)).

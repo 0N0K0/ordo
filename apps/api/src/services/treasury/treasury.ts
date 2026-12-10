@@ -5,6 +5,8 @@ import {
   fitName,
   formatDay,
   formatOptionalDay,
+  isInvoiceLate,
+  payableOn,
   exceptionOn,
   exceptionTakenRefusal,
   expectedOccurrences,
@@ -34,7 +36,7 @@ import type { SettingsListRows } from '../core/settings-lists';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { Prisma, type TreasuryAccount, type TreasuryEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
-import { documentBalances, importedBalances, syncPaymentStatus } from '../accounting/document-tracking';
+import { documentBalances, dueDays, importedBalances, syncPaymentStatus } from '../accounting/document-tracking';
 import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
@@ -1228,7 +1230,8 @@ export async function treasuryProjection(today: string, from: string, until: str
   }
 
   /**
-   * Item of a document still due: on its due date (else its issue date), late after today, an invoice or a credit note.
+   * Item of a document still due: on the day it is payable (`payableOn`: its due date, else its issue date), expected
+   * today once passed; an invoice late as `isInvoiceLate` says, a credit note past due expected today too.
    * @param {{ id: string, type: string, number: string | null, issueDate: Date, dueDate: Date | null, archivedAt: Date | null }} document Document.
    * @param {number} balance What remains due.
    * @param {string} clientName Its client.
@@ -1241,7 +1244,8 @@ export async function treasuryProjection(today: string, from: string, until: str
     clientName: string,
     importedOne: boolean,
   ) => {
-    const date = formatDay(document.dueDate ?? document.issueDate);
+    const days = dueDays(document);
+    const date = payableOn(days);
     const credit = document.type === 'CREDIT_NOTE';
     return {
       ...base,
@@ -1249,7 +1253,8 @@ export async function treasuryProjection(today: string, from: string, until: str
       dueDate: date,
       label: fitName(`${credit ? 'Avoir' : 'Facture'} ${document.number}${importedOne ? ' (importé)' : ''} — `, clientName),
       amount: (credit ? -1 : 1) * balance,
-      overdue: date < today,
+      // Money out owed to the client is not late, only expected today.
+      overdue: credit ? date < today : isInvoiceLate(days, balance, today),
       archived: document.archivedAt !== null,
       credit,
     };

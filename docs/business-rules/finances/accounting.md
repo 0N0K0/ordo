@@ -219,22 +219,24 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 
 Destinataire (`billingRecipient` ; `billingRecipients` pour une liste, champ `billingEmail`) : email du contact, sinon du service, sinon du client.
 
-Factures à relancer (requête `overdueInvoices`) : factures et acomptes définitifs envoyés au moins `REMINDER_DELAY_DAYS` (15) jours avant (envoyée le 1er : relançable dès le 16) et encore dus, la date d’envoi comptant et non l’échéance ; triées par date d’envoi puis numéro. Écran : voir [Relances](../../features/finances/accounting.md#relances).
+Factures à relancer (requête `overdueInvoices`, sans argument : aujourd’hui à Paris côté API ; `remindableInvoiceIds` de `services/accounting/document-tracking.ts`, qui ne lit que les factures encore dues et envoyées) : factures et acomptes d’Ordo définitifs **qu’on peut relancer** (`reminderRefusal`, `packages/shared/src/accounting/accounting.ts`) : envoyés (`sentAt`), encore dus, et en retard de plus de `REMINDER_DELAY_DAYS` (15) jours : le jour où ils sont payables (`payableOn`) plus 15 jours est avant aujourd’hui (payable le 1er : relançable dès le 17). Triés de la première payable à la dernière, puis par numéro (`byPayableDay`). Une facture en retard depuis 15 jours ou moins, jamais envoyée, ou importée (Ordo ne l’a pas émise) n’y est pas ; elle reste « En retard » (voir [Retard](#retard)). `dueDays` (même fichier) lit les dates d’un document stocké en jours pour `isInvoiceLate` et `reminderRefusal`, aussi pour le prévisionnel. Écran : voir [Relances](../../features/finances/accounting.md#relances).
 
 Relance groupée (`sendReminders`, `apps/api/src/services/accounting/reminders.ts`) :
 
 - boîte d’envoi requise (« Choisissez la boîte d’envoi. »), de 1 à 100 factures (« Aucune facture choisie. », « 100 factures maximum à la fois. ») ;
 - un mail par facture avec son PDF et la signature de la boîte ; texte de `reminderMail` (objet « Relance — Facture F… — Société », montant, échéance, reste dû) ;
-- une facture est sautée et signalée : « Ce n’est pas une facture validée. », message d’archivage, « Déjà réglée. », « Aucune adresse mail pour ce client. », ou l’erreur d’envoi (« Envoi impossible. ») ;
+- un résultat par id demandé : un id d’un document importé est refusé « Facture importée : elle se relance hors d’Ordo. », un id inconnu « Facture introuvable. » ;
+- une facture est sautée et signalée : « Ce n’est pas une facture validée. », message d’archivage, les refus de `reminderRefusal` (« Pas encore envoyée. », « Déjà réglée. », « Pas encore à relancer : 15 jours après l’échéance. »), « Aucune adresse mail pour ce client. », ou l’erreur d’envoi (« Envoi impossible. ») ;
 - chaque relance envoyée est notée « Relance par mail (groupée) ».
 
 ## Retard
 
-Champ `overdue` : document définitif avec une échéance passée (jour de Paris) ;
+Une seule règle du retard d’une facture, pour toute l’application (`isInvoiceLate`, `packages/shared/src/accounting/accounting.ts`) : une facture ou une facture d’acompte, d’Ordo ou importée, est **en retard** quand il en reste un montant dû (reste dû > 0 : ni réglée, ni trop payée) et que le jour où elle est payable est passé (avant aujourd’hui, jour de Paris). Ce jour (`payableOn`) est son échéance, sinon (sans échéance) sa date d’émission : elle est alors payable à réception. Un avoir ou un devis n’est jamais en retard.
 
-- devis : statut « À envoyer » ou « Envoyé » (« Expiré ») ;
-- avoir : jamais ;
-- facture et acompte : reste dû positif (« En retard »).
+- Reste dû : `documentBalances` pour un document d’Ordo (avoirs définitifs déduits, voir [Paiements et soldes](#paiements-et-soldes)), `importedBalances` pour un importé (TTC moins ses règlements, 0 une fois « réglé » ; ses avoirs importés ne le réduisent pas).
+- Utilisée par : le champ `overdue` d’un document d’Ordo et d’un importé (badge « En retard » de leur tableau, alerte du suivi), le prévisionnel de la trésorerie (mouvements attendus `INVOICE` et `IMPORTED` en retard, « En retard » de ses tableaux de bord et de la tuile « À encaisser » de l’accueil, voir [Trésorerie](treasury.md#prévisionnel)), les graphiques des tableaux de bord (état « En retard »).
+- Une facture en retard ne se relance qu’une fois en retard de plus de `REMINDER_DELAY_DAYS` (15) jours, si elle a été envoyée (voir les factures à relancer, ci-dessus).
+- Devis (champ `overdue`, « Expiré ») : définitif, statut « À envoyer » ou « Envoyé », date de validité (`dueDate`) passée.
 
 ## Paiements et soldes
 
@@ -363,4 +365,4 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
 ## Archivage
 
-Documents d’Ordo (`ACCOUNTING_DOCUMENT`), récurrentes (`RECURRING_INVOICE`), documents importés (`IMPORTED_DOCUMENT`), articles (`CATALOG_ITEM`) et statuts (`DOCUMENT_STATUS`) s’archivent par la mutation générique (voir [Archivage](../cross-cutting/archiving.md)). Archivé : lecture seule (« Élément archivé : restaurez-le pour le modifier. »), rien ne peut en être créé (facture, avoir, acompte, duplication, récurrente), mais un définitif archivé garde son numéro et son PDF. Les commentaires des documents, importés et articles suivent les règles de [Commentaires](../cross-cutting/comments.md).
+Documents d’Ordo (`ACCOUNTING_DOCUMENT`), récurrentes (`RECURRING_INVOICE`), documents importés (`IMPORTED_DOCUMENT`), articles (`CATALOG_ITEM`) et statuts (`DOCUMENT_STATUS`) s’archivent par la mutation générique (voir [Archivage](../cross-cutting/archiving.md)). Archivé : lecture seule (« Élément archivé : restaurez-le pour le modifier. »), rien ne peut en être créé (facture, avoir, acompte, duplication, récurrente), mais un définitif archivé garde son numéro et son PDF. Une facture ou un acompte encore dû (d’Ordo, définitif, ou importé ; `assertSettledBeforeArchive`, `services/accounting/document-tracking.ts`) ne s’archive pas : archivé, il ne pourrait plus recevoir son paiement ; refus « Facture non réglée : elle ne peut pas être archivée. » (plusieurs : « N factures non réglées ne peuvent pas être archivées : F…, F…. »). La restauration n’est jamais refusée. Une facture déjà archivée encore due reste comptée par la trésorerie (« À encaisser », « En retard »). Les commentaires des documents, importés et articles suivent les règles de [Commentaires](../cross-cutting/comments.md).

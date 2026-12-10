@@ -3,6 +3,7 @@ import { Caption } from './Caption';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { TextSkeleton } from '../feedback/Skeletons';
+import { FEEDBACK_COLORS } from '../feedback/feedback-colors';
 import classes from './StatTile.module.css';
 
 interface StatTileProps {
@@ -17,6 +18,8 @@ interface StatTileProps {
   details?: ReactNode;
   to?: string;
   loading?: boolean;
+  /** The figure could not be loaded: « — » and « Chargement impossible » in the error colour, never a false value. Optional. */
+  failed?: boolean;
 }
 
 /**
@@ -24,7 +27,8 @@ interface StatTileProps {
  * @param {StatTileProps} props Component props.
  * @returns {JSX.Element} Tile.
  */
-export function StatTile({ label, value, hint, hintColor = 'dimmed', valueColor, details, to, loading }: StatTileProps) {
+export function StatTile({ label, value, hint, hintColor = 'dimmed', valueColor, details, to, loading, failed }: StatTileProps) {
+  if (failed) return <StatTile label={label} value="—" hint="Chargement impossible" hintColor={FEEDBACK_COLORS.error} to={to} />;
   const content = (
     <Stack gap={2}>
       <Caption truncate>{label}</Caption>

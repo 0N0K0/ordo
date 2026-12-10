@@ -5,11 +5,12 @@ import { defaultProjectionPeriod, receivablesOf, type Receivables } from '../lib
 /**
  * Money to cash in of every open account (`receivablesOf`), read from the treasury projection as the treasury page
  * asks it when it opens (the same query).
- * @returns {Receivables & { isPending: boolean }} Amounts, and whether they first load.
+ * @param {boolean} [enabled] Whether the projection is read (not where the figures are hidden). Optional. Default = true.
+ * @returns {Receivables & { isPending: boolean, isError: boolean }} Amounts, whether they first load, whether they could not be loaded.
  */
-export function useReceivables(): Receivables & { isPending: boolean } {
+export function useReceivables(enabled = true): Receivables & { isPending: boolean; isError: boolean } {
   const today = parisToday();
   const { from, until } = defaultProjectionPeriod(today);
-  const { data, isPending } = useTreasuryProjection({ today, from, until, accountId: null, perAccount: true });
-  return { ...receivablesOf(data?.items ?? []), isPending };
+  const { data, isPending, isError } = useTreasuryProjection({ today, from, until, accountId: null, perAccount: true }, enabled);
+  return { ...receivablesOf(data?.items ?? []), isPending, isError: isError && !data };
 }

@@ -9,6 +9,7 @@ import { assertPeopleArchivable, LINKED_PEOPLE_KINDS, linkedPeople } from '../..
 import { automated } from '../../services/tasks/task-automation-engine';
 import { archivedUnsubscribed } from '../../services/calendar/calendars';
 import { settleRecurringArchive } from '../../services/accounting/recurring-invoices';
+import { assertSettledBeforeArchive } from '../../services/accounting/document-tracking';
 import { parisToday } from '../../today';
 import { setArchived } from '../../services/workspaces/archive';
 
@@ -67,7 +68,7 @@ for (const type of TYPES) {
 
 builder.mutationFields((t) => ({
   setArchived: t.boolean({
-    description: 'Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today.',
+    description: 'Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today; an invoice or deposit invoice still due (of Ordo or imported) is not archived.',
     args: {
       kind: t.arg({ type: ArchivableKindEnum, required: true }),
       ids: t.arg.idList({ required: true }),
@@ -82,6 +83,8 @@ builder.mutationFields((t) => ({
           along: LINKED_PEOPLE_KINDS.has(kind) ? (found) => linkedPeople(kind, found) : undefined,
           settle: async (changing) => {
             await assertPeopleArchivable(changing, archived);
+            // An invoice still due is not archived: archived, it could no longer take its payment.
+            await assertSettledBeforeArchive(changing, archived);
             // A recurring invoice is archived with nothing to issue; restored, it starts again from today.
             await settleRecurringArchive(changing.RECURRING_INVOICE ?? [], archived, parisToday());
             const edit = archiveEdit(changing, archived);

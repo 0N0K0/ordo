@@ -148,7 +148,7 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 - Documents d’Ordo et, si demandé, importés ; archivés exclus ; brouillons exclus sauf option ; filtres types, clients, statuts de suivi ; dans un tableau de projet, seuls les documents rattachés au projet ou à ses sous-projets.
 - Avoirs : montants négatifs quand `creditNotesNegative` (le nombre reste positif).
-- Paiement : brouillon ou devis « Sans objet » ; avoir avec reste « À rembourser », sinon « Soldé » ; facture sans reste « Payé », en retard « En retard », partiellement payée « Partiellement payé », sinon « À payer ». Un importé est en retard si son échéance est passée avec un reste dû.
+- Paiement : brouillon ou devis « Sans objet » ; avoir avec reste « À rembourser », sinon « Soldé » ; facture sans reste « Payé », en retard « En retard » (d’Ordo ou importée, son champ `overdue` : voir [Retard](../finances/accounting.md#retard)), partiellement payée « Partiellement payé », sinon « À payer ».
 
 ### Trésorerie (`finance-records.ts`)
 
