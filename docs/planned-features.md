@@ -204,3 +204,45 @@ La rédaction s’ouvre dans le panneau latéral, verrouillé pendant l’écrit
 ### Ce qu’il faut changer
 
 Une fenêtre de rédaction flottante propre aux mails, qui garde les brouillons en cours de chaque fenêtre ouverte.
+
+## Économat : produits, listes, stock et commandes
+
+### Besoin
+
+- Des **listes d’achats**.
+- Des **listes** réutilisables (aujourd’hui « fiches ») dans les listes d’achats, les tâches, les routines et les évènements, qui peuvent contenir d’autres listes.
+- Un **catalogue de produits** utilisable dans les listes et les listes d’achats.
+- Un **suivi du stock** après achat et consommation, qui dit ce qui manque.
+- Des **commandes** à distance suivies colis par colis.
+
+### Ce qui existe
+
+Quatre notions se recouvrent : la référence (`ShoppingBaseList`, un groupe de produits dont chaque produit fait partie, avec son « Manque »), la fiche (`Sheet`, une liste d’éléments réutilisable), le produit (dans une référence) et l’article du stock (`StockItem`, une copie du produit avec ses lots, possible sans produit). Une liste d’achats a une « commande à distance » (un interrupteur et un lieu) et des livraisons ; une livraison réceptionnée coche achetés tous ses éléments.
+
+### Ce qu’il faut changer
+
+**Produits.** Un seul catalogue de l’espace, rangé par l’arbre des catégories des achats ; un produit n’appartient plus à une référence. Il porte ses réglages (unité, magasin, conservation, suivi en stock, consommable) et dit s’il est **à renouveler régulièrement** (le lait, consommé chaque jour) ou **occasionnel** (la pâte feuilletée, achetée quand une liste en a besoin).
+
+**Manque.**
+
+- Produit à renouveler, suivi en stock : en manque quand son stock passe sous son seuil (facultatif ; sans seuil, à 0).
+- Produit à renouveler, non suivi : « Manque » à la main, comme aujourd’hui.
+- Produit occasionnel : jamais en manque de lui-même, même absent du stock ; il est acheté quand une liste ajoutée à une liste d’achats en demande plus que le stock n’en a.
+
+**Listes** (les fiches, qui remplacent aussi les références). Une ligne est un produit avec une quantité, un texte libre (« Passeport »), ou une **autre liste** avec un multiplicateur (« Week-end ski » contient « Valise de base » × 1). Une liste imbriquée est un lien vivant : la changer change les listes qui la contiennent ; une liste d’achats ou une liste à cocher déjà faite garde sa copie. Une liste mise dans elle-même, même par un détour, est refusée. Une liste a un nombre de **portions** de base : demandée « pour 6 » quand elle est faite pour 4, elle est multipliée par 1,5. Les listes servent comme les fiches aujourd’hui : ajoutées à une liste d’achats, attachées à une tâche, une routine ou un évènement (sa liste à cocher), « utilisées » pour sortir leurs produits du stock. Elles regroupent aussi les produits (« Courses de la semaine »).
+
+**Stock.** Les lots sont rangés par produit et par emplacement, sans article : tout ce qui est en stock est un produit du catalogue. Entrées : les achats et les réceptions ; sorties : les coches des listes à cocher et l’usage d’une liste. Un encart « Bientôt périmés » (économat, « Ma journée ») lit les dates des lots.
+
+**Listes d’achats.** Remplies depuis les listes (multipliées, les listes imbriquées dépliées), les produits un par un, ou « les produits en manque ». Le mode collecte, les quantités additionnées par produit, le lien avec la trésorerie et les bénéficiaires restent.
+
+**Commandes.** Une commande a un magasin, une date, un numéro, un lien vers la commande sur le site du magasin, un montant (lié à un mouvement de trésorerie) et ses livraisons. Une liste d’achats peut avoir plusieurs commandes, et une commande peut exister sans liste (ses produits ajoutés directement).
+
+- **Livraisons** d’une commande : plusieurs colis ou retraits, chacun avec ses éléments, son lieu (livraison ou retrait, ouvert sur la carte), sa période attendue et son lien de suivi.
+- **État** d’une livraison : « À venir », « En retard » (période passée sans réception), « Livrée le … » ; un retrait : « À retirer avant le … », « Retirée le … ».
+- **Réception élément par élément** : quantité reçue, « Manquant » (remis à acheter), « Remplacé par… » (un autre produit) ; les éléments reçus entrent dans le stock.
+- Une livraison attendue apparaît dans l’agenda et dans « Ma journée » (« Drive à retirer, 17:00 – 19:00 »).
+- **Retours** : un élément renvoyé ressort du stock et peut être lié au remboursement en trésorerie.
+
+**Données en place.** Une migration fait de chaque référence une liste de ses produits (sans quantité), met les produits au catalogue, rattache chaque article du stock à son produit (en créant le produit d’un article qui n’en a pas) et fait de chaque commande à distance une commande de sa liste avec ses livraisons.
+
+**Mots.** « Fiche » devient « Liste » ; « Référence » disparaît ; « Liste d’achats » (partout, jamais « liste de courses ») et « Liste à cocher » restent.
