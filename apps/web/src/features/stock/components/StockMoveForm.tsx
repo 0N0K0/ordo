@@ -1,4 +1,4 @@
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { STOCK_MOVEMENT_LABELS, type StockMovementKind } from '@ordo/shared';
 import { DateField } from '../../../components/inputs/DateField';

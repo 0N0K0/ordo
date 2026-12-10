@@ -1,20 +1,20 @@
 import { effectiveRoutineTiming, formatDay, occurrenceDueDay, relinkedOccurrence, type InheritingRoutine } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Routine } from '../../generated/prisma/client';
-import { liveMoves, loadScheduleContext, occurrenceSpansBetween, type RoutineTiming, type ScheduleContext } from '../routines/routine-occurrences';
+import { liveExceptions, loadScheduleContext, occurrenceSpansBetween, type RoutineTiming, type ScheduleContext } from '../routines/routine-occurrences';
 
 /**
  * A routine with what tells the exceptions it goes by, up its parents: its « quand » (a sub-routine may go by its
  * parent's exceptions, which apply on the days of the rule it goes by).
  */
-interface MovesChain extends RoutineTiming, Pick<Routine, 'scheduleId' | 'scheduleAnchor'> {
+interface ExceptionsChain extends RoutineTiming, Pick<Routine, 'scheduleId' | 'scheduleAnchor'> {
   id: string;
   parentId: string | null;
   inheritedFields: string[];
-  parent?: MovesChain | null;
+  parent?: ExceptionsChain | null;
 }
 
-/** One level of `MOVES_CHAIN`: its « quand » (exceptions included), its parent and whether it inherits them. */
+/** One level of `EXCEPTIONS_CHAIN`: its « quand » (exceptions included), its parent and whether it inherits them. */
 const LEVEL = {
   id: true,
   parentId: true,
@@ -24,7 +24,7 @@ const LEVEL = {
   scheduleId: true,
   scheduleAnchor: true,
   cases: true,
-  moves: true,
+  exceptions: true,
   moments: true,
   fromTime: true,
   dueTime: true,
@@ -35,36 +35,36 @@ const LEVEL = {
 } as const;
 
 /** What tells the exceptions a routine goes by: its own, else those of its parents (four levels up). */
-const MOVES_CHAIN = { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: LEVEL } } } } } } } } as const;
+const EXCEPTIONS_CHAIN = { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: LEVEL } } } } } } } } as const;
 
 /** Prisma `select` of a link of an event with a routine: the routine, its day, and what tells the day it shows on. */
-export const ROUTINE_LINK_SELECT = { routineId: true, date: true, routine: { select: MOVES_CHAIN } } as const;
+export const ROUTINE_LINK_SELECT = { routineId: true, date: true, routine: { select: EXCEPTIONS_CHAIN } } as const;
 
 /** A link of an event with an occurrence of a routine, as `ROUTINE_LINK_SELECT` reads it. */
 export interface RoutineLinkRow {
   routineId: string;
   date: Date;
-  routine?: MovesChain;
+  routine?: ExceptionsChain;
 }
 
 /**
  * Day an occurrence of a routine linked to an event shows on: its real due day (the last day of its opening that its
  * condition allows a moment on, the occurrence shows on it in the agenda), else its due day (the day it was moved to
  * when moved onto a day that has its own and kept apart), from the day that identifies it (the day stored in the
- * link), by the exceptions that apply (`liveMoves`: one left by a change of its rule moves nothing), on the « quand »
+ * link), by the exceptions that apply (`liveExceptions`: one left by a change of its rule moves nothing), on the « quand »
  * it goes by (its parents' when it inherits it).
  * @param {string} date Day that identifies the occurrence.
- * @param {MovesChain | undefined} routine Routine with its « quand » (and that of its parents).
+ * @param {ExceptionsChain | undefined} routine Routine with its « quand » (and that of its parents).
  * @param {ScheduleContext} schedules Schedules of the workspace (`loadScheduleContext`), its exceptions that apply remembered in it by routine.
  * @returns {string} Day it shows on.
  */
-function shownDay(date: string, routine: MovesChain | undefined, schedules: ScheduleContext): string {
+function shownDay(date: string, routine: ExceptionsChain | undefined, schedules: ScheduleContext): string {
   if (!routine) return date;
-  const byId = new Map<string, MovesChain>();
-  for (let level: MovesChain | null | undefined = routine; level; level = level.parent) byId.set(level.id, level);
+  const byId = new Map<string, ExceptionsChain>();
+  for (let level: ExceptionsChain | null | undefined = routine; level; level = level.parent) byId.set(level.id, level);
   // Only the columns of its « quand » are read up the chain.
   const timing = effectiveRoutineTiming(routine, byId as unknown as ReadonlyMap<string, InheritingRoutine>);
-  const due = occurrenceDueDay(liveMoves(timing, schedules), date);
+  const due = occurrenceDueDay(liveExceptions(timing, schedules), date);
   // A cancelled one too: it shows struck through on its real due day.
   return occurrenceSpansBetween(timing, due, due, schedules, true).find((span) => span.date === date)?.due ?? due;
 }
@@ -85,8 +85,8 @@ export function linkShownDays(schedules: ScheduleContext): (link: RoutineLinkRow
  */
 export async function loadLinkShownDays(links: readonly { routineId: string; date: string }[]): Promise<(link: { routineId: string; date: string }) => string> {
   const ids = [...new Set(links.map((link) => link.routineId))];
-  const [routines, schedules] = ids.length ? await Promise.all([prisma.routine.findMany({ where: { id: { in: ids } }, select: MOVES_CHAIN }), loadScheduleContext()]) : [[], null];
-  const byId = new Map<string, MovesChain>(routines.map((routine) => [routine.id, routine]));
+  const [routines, schedules] = ids.length ? await Promise.all([prisma.routine.findMany({ where: { id: { in: ids } }, select: EXCEPTIONS_CHAIN }), loadScheduleContext()]) : [[], null];
+  const byId = new Map<string, ExceptionsChain>(routines.map((routine) => [routine.id, routine]));
   return (link) => (schedules ? shownDay(link.date, byId.get(link.routineId), schedules) : link.date);
 }
 

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { requiredText, shortTextSchema } from '../core/rules';
 import { ACCOUNTING_DOCUMENT_TYPES } from '../accounting/accounting';
 import { calendarStart, shiftCalendar, type CalendarScale } from '../dates/periods';
+import { addDays, daysBetween } from '../dates/days';
+import { filterPeriod } from '../tables/filters';
 import { emptyTableFilter, searchTextSchema, tableFilterSchema } from '../tables/table-views';
 
 /** What a chart is drawn from: tasks, accounting documents (quotes, invoices…), treasury movements. */
@@ -80,6 +82,13 @@ export const CALENDAR_PERIOD = /^(month|quarter|year):(0|-1|\d{4}-\d{2}-\d{2})$/
 export type ChartPeriod = (typeof CHART_PERIODS)[number] | `${CalendarScale}:${string}`;
 
 /**
+ * Period a chart shows when it is moved away from its saved one by the arrows of its card: from a day to the day
+ * after the last one ("range:2026-06-12:2026-09-11"). Shown only, never saved (`chartConfigSchema` refuses it).
+ */
+const SHOWN_RANGE = /^range:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/;
+export type ShownRange = `range:${string}:${string}`;
+
+/**
  * First day and day after the last one of a calendar period, or null when the period is not one.
  * @param {string} period Period ("month:0", "quarter:-1", "year:2026-01-01"…).
  * @param {string} today Today in Paris.
@@ -91,6 +100,128 @@ export function calendarRange(period: string, today: string): [string, string] |
   const scale = match[1] as CalendarScale;
   const start = match[2] === '0' ? calendarStart(scale, today) : match[2] === '-1' ? shiftCalendar(scale, calendarStart(scale, today), -1) : calendarStart(scale, match[2]);
   return [start, shiftCalendar(scale, start, 1)];
+}
+
+/**
+ * First day and day after the last one of a period shown away from its saved one, or null when the period is not one.
+ * @param {string} period Period ("range:2026-06-12:2026-09-11").
+ * @returns {[string, string] | null} Range.
+ */
+export function shownRange(period: string): [string, string] | null {
+  const match = SHOWN_RANGE.exec(period);
+  return match ? [match[1], match[2]] : null;
+}
+
+/**
+ * Days of a period of a chart: calendar, rolling, or shown away from its saved one; null for everything (`all`).
+ * @param {string} period Period.
+ * @param {string} today Today in Paris.
+ * @returns {[string, string] | null} First day and day after the last one.
+ */
+function chartPeriodDays(period: string, today: string): [string, string] | null {
+  if (period === 'all') return null;
+  return calendarRange(period, today) ?? shownRange(period) ?? filterPeriod(period, today);
+}
+
+/** What tells whether a chart reads a period: its type, its axis, its sources (its own and those of its data sets). */
+type PeriodReader = { type: ChartType; dimension: ChartDimension; source: ChartSource; datasets: readonly { source: ChartSource }[] };
+
+/**
+ * Whether a chart counts only the records of its period: on a date axis, or of the treasury on any axis (its movements
+ * are read over the period); not a burndown (it follows a sprint). Tasks and invoicing on another axis count everything.
+ * @param {PeriodReader} config Configuration of the chart.
+ * @returns {boolean} True when it reads its period.
+ */
+export function chartReadsPeriod(config: PeriodReader): boolean {
+  if (config.type === 'burndown') return false;
+  return isTimeDimension(config.dimension) || chartSources(config).includes('treasury');
+}
+
+/**
+ * Whether only the treasury part of a chart reads its period: a chart of another source, not on a date axis, with a
+ * treasury data set (the tasks and invoicing parts count everything).
+ * @param {PeriodReader} config Configuration of the chart.
+ * @returns {boolean} True when only its treasury part follows its period.
+ */
+export function treasuryOnlyPeriod(config: PeriodReader): boolean {
+  return chartReadsPeriod(config) && !isTimeDimension(config.dimension) && config.source !== 'treasury';
+}
+
+/**
+ * Whether the period of a chart can be moved from its card (previous, next, chosen): a chart that reads its period
+ * (`chartReadsPeriod`), but not over the whole period.
+ * @param {PeriodReader & { period: string }} config Configuration of the chart.
+ * @returns {boolean} True when it can be moved.
+ */
+export function movableChartPeriod(config: PeriodReader & { period: string }): boolean {
+  return config.period !== 'all' && chartReadsPeriod(config);
+}
+
+/**
+ * Period of a chart moved by some steps: a calendar month, quarter or year by as many of them, a rolling period
+ * (« 3 derniers mois ») by its own length (the 3 months before), a period already moved by its length too.
+ * The whole period (`all`) stays.
+ * @param {ChartConfig['period']} period Period shown.
+ * @param {number} delta Steps to move (negative: back).
+ * @param {string} today Today in Paris.
+ * @returns {ChartConfig['period']} Period moved: a chosen calendar period, or a range of days.
+ */
+export function shiftChartPeriod(period: ChartConfig['period'], delta: number, today: string): ChartConfig['period'] {
+  const days = chartPeriodDays(period, today);
+  if (!days || delta === 0) return period;
+  const calendar = CALENDAR_PERIOD.exec(period);
+  if (calendar) {
+    const scale = calendar[1] as CalendarScale;
+    return `${scale}:${shiftCalendar(scale, days[0], delta)}`;
+  }
+  const step = delta * daysBetween(days[0], days[1]);
+  return `range:${addDays(days[0], step)}:${addDays(days[1], step)}`;
+}
+
+/**
+ * Period of a chart chosen by one of its days: the calendar month, quarter or year of that day, or a period of the
+ * same length as the one shown ending on that day. The whole period (`all`) stays.
+ * @param {ChartConfig['period']} period Period shown.
+ * @param {string} day Day chosen.
+ * @param {string} today Today in Paris.
+ * @returns {ChartConfig['period']} Period chosen.
+ */
+export function chartPeriodAt(period: ChartConfig['period'], day: string, today: string): ChartConfig['period'] {
+  const days = chartPeriodDays(period, today);
+  if (!days) return period;
+  const calendar = CALENDAR_PERIOD.exec(period);
+  if (calendar) {
+    const scale = calendar[1] as CalendarScale;
+    return `${scale}:${calendarStart(scale, day)}`;
+  }
+  return `range:${addDays(day, 1 - daysBetween(days[0], days[1]))}:${addDays(day, 1)}`;
+}
+
+/**
+ * How the period shown by a chart is chosen: by a month or a year (a quarter by one of its months) for a calendar
+ * period, from its first day; by its last day for a rolling period. Null for the whole period.
+ * @param {ChartConfig['period']} period Period shown.
+ * @param {string} today Today in Paris.
+ * @returns {{ scale: CalendarScale | 'day', day: string } | null} Scale of the picker and the day it shows.
+ */
+export function chartPeriodPick(period: ChartConfig['period'], today: string): { scale: CalendarScale | 'day'; day: string } | null {
+  const days = chartPeriodDays(period, today);
+  if (!days) return null;
+  const calendar = CALENDAR_PERIOD.exec(period);
+  return calendar ? { scale: calendar[1] as CalendarScale, day: days[0] } : { scale: 'day', day: addDays(days[1], -1) };
+}
+
+/**
+ * Whether two periods of a chart cover the same days today (« Ce mois-ci » and the month chosen of today).
+ * @param {string} a Period.
+ * @param {string} b Period.
+ * @param {string} today Today in Paris.
+ * @returns {boolean} True for the same days.
+ */
+export function sameChartPeriod(a: string, b: string, today: string): boolean {
+  const first = chartPeriodDays(a, today);
+  const second = chartPeriodDays(b, today);
+  return first === null || second === null ? first === second : first[0] === second[0] && first[1] === second[1];
 }
 
 /**
@@ -193,7 +324,8 @@ export const chartConfigSchema = z
     dimension: z.enum(CHART_DIMENSIONS),
     bucket: z.enum(CHART_BUCKETS).default('week'),
     /** Rolling period (tasks), or a calendar month, quarter or year (invoicing, treasury). */
-    period: z.union([z.enum(CHART_PERIODS), z.string().regex(CALENDAR_PERIOD) as unknown as z.ZodType<`${CalendarScale}:${string}`>]).default('past:91'),
+    // Its type also holds the range shown by a chart moved from its card (`ShownRange`), which never validates.
+    period: z.union([z.enum(CHART_PERIODS), z.string().regex(CALENDAR_PERIOD) as unknown as z.ZodType<`${CalendarScale}:${string}` | ShownRange>]).default('past:91'),
     measure: z.enum(CHART_MEASURES).default('count'),
     /** Series: one line, bar or area per value of this field. */
     series: z.enum(CHART_GROUP_DIMENSIONS).nullable().default(null),
@@ -255,6 +387,43 @@ export const chartConfigSchema = z
   });
 export type ChartConfig = z.infer<typeof chartConfigSchema>;
 
+/**
+ * Where a dashboard is shown: the general dashboards (page « Tableaux de bord » and the projects), the tab
+ * « Tableau de bord » of the treasury page, or the one of the accounting documents page.
+ */
+export const DASHBOARD_SECTIONS = ['GENERAL', 'TREASURY', 'ACCOUNTING'] as const;
+export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
+
+/** Only source of the charts of a section (their data sets too); null: every source. */
+export const SECTION_SOURCES: Record<DashboardSection, ChartSource | null> = { GENERAL: null, TREASURY: 'treasury', ACCOUNTING: 'documents' };
+
+/** Refusal of a chart whose source a section does not show. */
+const SECTION_SOURCE_MESSAGES: Record<DashboardSection, string> = {
+  GENERAL: '',
+  TREASURY: 'Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie.',
+  ACCOUNTING: 'Un tableau de bord de la facturation ne montre que des graphiques de facturation.',
+};
+
+/**
+ * Sources of a chart: its own and those of its data sets.
+ * @param {{ source: ChartSource, datasets: { source: ChartSource }[] }} config Configuration of the chart.
+ * @returns {ChartSource[]} Sources, each once.
+ */
+export function chartSources(config: { source: ChartSource; datasets: readonly { source: ChartSource }[] }): ChartSource[] {
+  return [...new Set([config.source, ...config.datasets.map((dataset) => dataset.source)])];
+}
+
+/**
+ * Why a section refuses a chart: one of its sources (its own or that of a data set) is not the source of the section.
+ * @param {DashboardSection} section Section of the dashboard.
+ * @param {{ source: ChartSource, datasets: { source: ChartSource }[] }} config Configuration of the chart.
+ * @returns {string | null} Message, null when the section takes it.
+ */
+export function sectionChartIssue(section: DashboardSection, config: { source: ChartSource; datasets: readonly { source: ChartSource }[] }): string | null {
+  const only = SECTION_SOURCES[section];
+  return only && chartSources(config).some((source) => source !== only) ? SECTION_SOURCE_MESSAGES[section] : null;
+}
+
 export const chartLabelSchema = requiredText();
 export const dashboardLabelSchema = requiredText();
 
@@ -286,4 +455,16 @@ export function defaultChartConfig(source: ChartSource = 'tasks'): ChartConfig {
   }
   if (source === 'treasury') return chartConfigSchema.parse({ source, type: 'bar', dimension: 'date', bucket: 'month', period: 'year:0', measure: 'amount', series: 'direction' });
   return chartConfigSchema.parse({ type: 'bar', dimension: 'createdAt', filter: emptyTableFilter() });
+}
+
+/**
+ * Stored configuration of a chart, or the default one of a source when it no longer validates: that of the section
+ * of its dashboard (`SECTION_SOURCES`), tasks for a general one.
+ * @param {unknown} config Stored configuration.
+ * @param {ChartSource | null} [fallback] Source of the configuration read when it no longer validates (null: tasks). Optional. Default = tasks.
+ * @returns {ChartConfig} Configuration.
+ */
+export function parseChartConfig(config: unknown, fallback: ChartSource | null = null): ChartConfig {
+  const result = chartConfigSchema.safeParse(config);
+  return result.success ? result.data : defaultChartConfig(fallback ?? 'tasks');
 }

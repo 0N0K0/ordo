@@ -1,27 +1,23 @@
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
-import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';
-import { PeriodNav } from '../../../components/page/PeriodNav';
-import { StatTile } from '../../../components/page/StatTile';
+import { PAGES, documentPath } from '../../../app/pages';
+import { SETTINGS_PARAM } from '../../../components/page/page-settings';
 import { openFormPanel } from '../../../components/panels/panels';
-import { countOf, plural } from '../../../lib/text';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
-import { BlockSkeleton, DetailSkeleton } from '../../../components/feedback/Skeletons';
+import { DetailSkeleton } from '../../../components/feedback/Skeletons';
 
 import { useEntryCellSave } from '../hooks/use-entry-cell-save';
 import { useEntryDuplicate } from '../hooks/use-entry-duplicate';
 
-import { SettingsSection } from '../../../components/settings/SettingsSection';
-import { Anchor, Badge, Button, ColorSwatch, Group, Popover, SegmentedControl, Select, SimpleGrid, Stack, Text, useMantineTheme } from '@mantine/core';
-import { MonthPicker, YearPicker } from '@mantine/dates';
-import { addDays, CALENDAR_SCALE_OPTIONS, mapById, calendarEnd, type CalendarScale, calendarStart, shiftCalendar, sumOf } from '@ordo/shared';
+import { Anchor, Badge, Group, Select, Stack, Text } from '@mantine/core';
+import { mapById } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, unarchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableText } from '../../../components/data-table/cells/EditableCells';
@@ -39,7 +35,6 @@ import {
   type TreasuryAccount,
   type TreasuryEntry,
 } from '../api';
-import { periodName } from '../../../lib/periods';
 import { EntriesPanel } from '../components/EntriesPanel';
 import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../components/entry-columns';
@@ -58,12 +53,11 @@ import { AccountItemForm } from '../components/TreasuryItemForms';
 import { BudgetsPanel } from '../components/BudgetsPanel';
 import { LoansPanel } from '../components/LoansPanel';
 import { PageTabs } from '../../../components/tabs/PageTabs';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import * as fmt from '../../../lib/format';
 import { archiveItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
-import { signedColor } from '../../../components/money/signed-text';
 import { useDeleteEntries, useDeleteForecastOccurrence } from '../hooks/use-delete-entries';
 import { useSplitMoves } from '../hooks/use-split-moves';
 import { compensationEntry } from '../components/open-compensation';
@@ -72,11 +66,9 @@ import { occurrenceEntry } from '../../../components/actions/occurrence-entries'
 import { useRecurringInvoices } from '../../accounting/api/documents';
 import { useRecurringOccurrenceMenu } from '../../accounting/hooks/use-recurring-occurrence-menu';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
-import { useActiveWorkspace } from '../../workspaces/api';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { StackedValues } from '../../../components/data-table/cells/StackedValues';
-import { BalanceChart } from '../components/BalanceChart';
-import { Refreshing } from '../../../components/feedback/Refreshing';
+import { TreasuryDashboard } from '../components/TreasuryDashboard';
+import { defaultProjectionPeriod } from '../lib/receivables';
 import { chosenAccountId, shownItems } from '../lib/account-balances';
 import { useShownAccounts } from '../hooks/use-shown-accounts';
 
@@ -86,51 +78,18 @@ const NO_ACCOUNTS: TreasuryAccount[] = [];
 /** Search parameter of the account chosen on the page (none: all open accounts). */
 const ACCOUNT_PARAM = 'account';
 
-/**
- * Key figure of the treasury: an amount (orange below zero, as money out); a skeleton while it first loads.
- * @param {{ label: string, value: number, hint?: string, color?: string, details?: ReactNode, loading?: boolean }} props Component props.
- * @returns {JSX.Element} Tile.
- */
-function AmountTile({ label, value, hint, color, details, loading }: { label: string; value: number; hint?: string; color?: string; details?: ReactNode; loading?: boolean }) {
-  return <StatTile label={label} value={fmt.money(value)} hint={hint} valueColor={color ?? (value < 0 ? signedColor(value) : undefined)} details={details} loading={loading} />;
-}
-
-/**
- * Balance of each account under the total, one under the other: its color, its label and its balance (orange below
- * zero).
- * @param {{ balances: { id: string, label: string, color: string, balance: number }[] }} props Component props.
- * @returns {JSX.Element} Lines.
- */
-function AccountBalanceLines({ balances }: { balances: { id: string; label: string; color: string; balance: number }[] }) {
-  return (
-    <StackedValues>
-      {balances.map((account) => (
-        <Group key={account.id} gap={6} wrap="nowrap">
-          <ColorSwatch color={account.color} size={8} withShadow={false} />
-          <Text size="xs" truncate>
-            {account.label}
-          </Text>
-          <Text size="xs" fw={600} c={account.balance < 0 ? signedColor(account.balance) : undefined} style={{ whiteSpace: 'nowrap' }}>
-            {fmt.money(account.balance)}
-          </Text>
-        </Group>
-      ))}
-    </StackedValues>
-  );
-}
-
 type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST' } | { kind: 'realize'; item: ProjectionItem } | null;
 
-/** Tabs of the treasury page. */
-const TREASURY_TABS = ['forecast', 'entries', 'budgets', 'loans'] as const;
+/** Tabs of the treasury page: its dashboard first. */
+const TREASURY_TABS = ['dashboard', 'forecast', 'entries', 'budgets', 'loans'] as const;
 
 /** Former tabs of the page: the settings and the accounts, in the settings sidebar. */
 const TREASURY_MOVED_TABS = { settings: { changes: { [SETTINGS_PARAM]: '1' }, only: true }, accounts: { changes: { [SETTINGS_PARAM]: '1' }, only: true } };
 
 /**
- * Treasury: balance of the accounts, balance curve (actual, then forecast) over a month, a quarter or a
- * calendar year moved with arrows, expected movements (forecasts, invoices due, coming recurring invoices), actual movements of a
- * month or a year, the accounts, and the settings (categories, payment methods, counterparties).
+ * Treasury: its dashboard (key figures, balance curve, dashboards of the treasury), expected movements (forecasts,
+ * invoices due, coming recurring invoices), actual movements of a month or a year, budgets, loans, and the settings
+ * (accounts, categories, payment methods, counterparties); the account chosen in the header filters every tab.
  * @returns {JSX.Element} Page.
  */
 export function TreasuryPage() {
@@ -138,14 +97,8 @@ export function TreasuryPage() {
   const [settingsParam] = useSearchParam(SETTINGS_PARAM);
   // The old settings and accounts tabs: in the settings sidebar.
   const [tab, setTab] = usePageTab(TREASURY_TABS, TREASURY_TABS[0], TREASURY_MOVED_TABS);
-  // Period of the chart: a month, quarter or calendar year, moved with arrows.
-  const [scale, setScale] = useState<CalendarScale>('month');
-  const [periodFirst, setPeriodFirst] = useState(() => calendarStart('month', today));
-  const [picking, setPicking] = useState(false);
-  const from = periodFirst;
-  const periodLast = calendarEnd(scale, periodFirst);
-  // The forecast (expected movements) always reaches a year ahead, whatever the period shown.
-  const until = periodLast > addDays(today, 365) ? periodLast : addDays(today, 365);
+  // The forecast (expected movements) reaches a year ahead; asked as the dashboard asks it by default (one query).
+  const { from, until } = defaultProjectionPeriod(today);
   // Each account in the color it has everywhere (its avatar, its balance, its curve).
   const { accounts: stored, colors, isPending: accountsPending } = useShownAccounts();
   // Read by the display bricks (selects, chips of the columns) in the color they have everywhere.
@@ -154,10 +107,7 @@ export function TreasuryPage() {
   const [accountParam, setAccountParam] = useSearchParam(ACCOUNT_PARAM);
   const accountId = chosenAccountId(accounts ?? NO_ACCOUNTS, accountParam);
   // The balance and the curve of each account: for all accounts only.
-  const { data: projection, isPending: projectionPending, isPlaceholderData: refreshing } = useTreasuryProjection({ today, from, until, accountId, perAccount: accountId === null }, !accountsPending);
-  const theme = useMantineTheme();
-  // A personal workspace has no invoicing: nothing to cash in, no due date passed.
-  const { perso } = useActiveWorkspace();
+  const { data: projection } = useTreasuryProjection({ today, from, until, accountId, perAccount: accountId === null }, !accountsPending);
   const { data: forecasts } = useForecastEntries();
   const deleteEntries = useDeleteEntries();
   const deleteForecastOccurrence = useDeleteForecastOccurrence();
@@ -276,23 +226,6 @@ export function TreasuryPage() {
     );
   }
 
-  const items = projection?.items ?? [];
-  const receivable = sumOf(
-    items.filter((item) => item.amount > 0 && (item.kind === 'INVOICE' || item.kind === 'IMPORTED')),
-    (item) => item.amount,
-  );
-  const late = items.filter((item) => item.overdue && item.amount > 0 && item.kind !== 'FORECAST');
-  const forecastSeries = (projection?.series ?? []).filter((point) => point.forecast && point.date >= from && point.date <= periodLast);
-  const lowest = forecastSeries.reduce<(typeof forecastSeries)[number] | null>((low, point) => (!low || point.balance < low.balance ? point : low), null);
-  // Balance at the end of the period (actual for a past year).
-  const shown = (projection?.series ?? []).filter((point) => point.date >= from && point.date <= periodLast);
-  const end = shown.at(-1);
-  // All accounts: each one has its balance under the total and its curve, in its color (the same everywhere).
-  const looks = new Map(accounts.map((account) => [account.id, { label: account.label, color: colors.get(account.id) ?? theme.colors.gray[6] }]));
-  // One open account only: its curve is the total, drawn once.
-  const perAccount = accountId || (projection?.accounts.length ?? 0) < 2 ? null : (projection?.accounts ?? null);
-  // A personal workspace has no invoicing.
-  const invoices = !perso;
   return (
     <Stack gap="md">
       <PageHeader
@@ -310,103 +243,6 @@ export function TreasuryPage() {
           />
         }
       />
-      {/* The figures of before stay, dimmed, while those of another account or period load. */}
-      <Refreshing active={refreshing}>
-      <SimpleGrid cols={{ base: 1, xs: 2, md: invoices ? 4 : 2 }} spacing="md">
-        <AmountTile
-          label="Solde aujourd’hui"
-          value={projection?.balance ?? 0}
-          loading={projectionPending}
-          hint={accountId ? undefined : countOf(unarchived(accounts).length, 'compte')}
-          details={
-            perAccount ? (
-              <AccountBalanceLines balances={perAccount.map((account) => ({ id: account.accountId, label: '', color: 'gray', ...looks.get(account.accountId), balance: account.balance }))} />
-            ) : undefined
-          }
-        />
-        {invoices && (
-          <>
-            <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" loading={projectionPending} />
-            <AmountTile
-              label="En retard"
-              value={sumOf(late, (item) => item.amount)}
-              hint={`${countOf(late.length, 'échéance')} ${plural(late.length, 'dépassée')}`}
-              color={late.length ? LATE_COLOR : undefined}
-              loading={projectionPending}
-            />
-          </>
-        )}
-        <AmountTile
-          label={`${end?.forecast === false ? 'Solde au' : 'Solde prévu au'} ${end ? fmt.day(end.date) : '—'}`}
-          value={end?.balance ?? 0}
-          loading={projectionPending}
-          hint={lowest ? `Point bas ${fmt.money(lowest.balance)} le ${fmt.day(lowest.date)}` : undefined}
-        />
-      </SimpleGrid>
-      </Refreshing>
-
-      <SettingsSection
-        title="Évolution du solde"
-        actions={
-          <Group gap="xs">
-            <PeriodNav
-              current={periodFirst === calendarStart(scale, today)}
-              onToday={() => setPeriodFirst(calendarStart(scale, today))}
-              onPrevious={() => setPeriodFirst(shiftCalendar(scale, periodFirst, -1))}
-              onNext={() => setPeriodFirst(shiftCalendar(scale, periodFirst, 1))}
-            >
-              <Popover opened={picking} onChange={setPicking} position="bottom" shadow="md" withArrow>
-                <Popover.Target>
-                  {/* eslint-disable-next-line no-restricted-syntax -- a period picker showing its value (no icon), small and discreet like a field. */}
-                  <Button size="xs" variant="subtle" color="gray" miw={150} onClick={() => setPicking((open) => !open)} aria-label={`Choisir la période (${periodName(scale, periodFirst)})`}>
-                    {periodName(scale, periodFirst)}
-                  </Button>
-                </Popover.Target>
-                <Popover.Dropdown>
-                  {scale === 'year' ? (
-                    <YearPicker
-                      value={periodFirst}
-                      onChange={(value) => {
-                        if (value) setPeriodFirst(calendarStart('year', value));
-                        setPicking(false);
-                      }}
-                    />
-                  ) : (
-                    // A quarter is chosen by one of its months.
-                    <MonthPicker
-                      value={periodFirst}
-                      onChange={(value) => {
-                        if (value) setPeriodFirst(calendarStart(scale, value));
-                        setPicking(false);
-                      }}
-                    />
-                  )}
-                </Popover.Dropdown>
-              </Popover>
-            </PeriodNav>
-            <SegmentedControl
-              size="xs"
-              aria-label="Durée de la période"
-              data={CALENDAR_SCALE_OPTIONS}
-              value={scale}
-              // The new period contains the first day of the previous one.
-              onChange={(value) => {
-                setScale(value as CalendarScale);
-                setPeriodFirst(calendarStart(value as CalendarScale, periodFirst));
-              }}
-            />
-          </Group>
-        }
-      >
-        {projectionPending ? (
-          <BlockSkeleton height={11} />
-        ) : (
-          <Refreshing active={refreshing}>
-            <BalanceChart series={projection?.series ?? []} accounts={perAccount} labels={looks} from={from} last={periodLast} />
-          </Refreshing>
-        )}
-      </SettingsSection>
-
       <PageTabs
         value={tab}
         onChange={(value) =>
@@ -416,11 +252,16 @@ export function TreasuryPage() {
         keepMounted={false}
       >
         <PageTabs.List>
+          <PageTabs.Tab value="dashboard">Tableau de bord</PageTabs.Tab>
           <PageTabs.Tab value="forecast">Prévisionnel</PageTabs.Tab>
           <PageTabs.Tab value="entries">Mouvements</PageTabs.Tab>
           <PageTabs.Tab value="budgets">Budgets</PageTabs.Tab>
           <PageTabs.Tab value="loans">Prêts</PageTabs.Tab>
         </PageTabs.List>
+
+        <PageTabs.Panel value="dashboard">
+          <TreasuryDashboard accounts={accounts} accountId={accountId} colors={colors} />
+        </PageTabs.Panel>
 
         <PageTabs.Panel value="forecast">
           <DataTable

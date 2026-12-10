@@ -1,12 +1,15 @@
-import { personNameSchema, optionalColorSchema } from '@ordo/shared';
+import { CLIENT_WITH_DOCUMENTS, clientDetailsSchema, personNameSchema, optionalColorSchema, type ClientDetailsInput } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import type { Client, Prisma } from '../../generated/prisma/client';
+import { Prisma, type Client } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
-import { isArchivedAs, findActive } from '../core/archive';
+import { archivedAlong, isArchivedAs, findActive } from '../core/archive';
+import { checkedPatch, givenColumns } from '../core/patch';
+import { contactsArchivedAlongClient } from '../accounting/client-parties';
+import { contributorsArchivedAlongClient, contributorsLeavingClient } from '../people/contributors';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
-import { requirePro } from '../workspaces/workspaces';
+import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
+import { requirePro } from '../workspaces/current-workspace';
 import { findOrNotFound } from '../core/lookup';
 import { projectLosses, releaseProjects, type ProjectLosses } from './projects';
 import { automated } from '../tasks/task-automation-engine';
@@ -71,6 +74,39 @@ export async function setClientFavorite(id: string, favorite: boolean): Promise<
 }
 
 /**
+ * Changes some billing details of a client (`undefined`: unchanged; kind, address, identifiers, contact information),
+ * checked as the whole details; not an archived client. Only the columns of the fields given written (its kind with
+ * the names or identifiers it takes away: an individual has no company identifiers, a company no first and last name).
+ * @param {string} id Client id.
+ * @param {Partial<ClientDetailsInput>} changes Fields given.
+ * @returns {Promise<Client>} Client.
+ */
+export async function updateClientDetails(id: string, changes: Partial<ClientDetailsInput>): Promise<Client> {
+  const client = await findActive(prisma.client, id, 'Client');
+  const stored = {
+    kind: client.kind,
+    firstName: client.firstName,
+    lastName: client.lastName,
+    address: client.address as ClientDetailsInput['address'],
+    email: client.email,
+    phones: client.phones as ClientDetailsInput['phones'],
+    website: client.website,
+    vatNumber: client.vatNumber,
+    siren: client.siren,
+    siret: client.siret,
+    activityCode: client.activityCode,
+  };
+  const { values } = checkedPatch(clientDetailsSchema, stored, changes);
+  const individual = values.kind === 'INDIVIDUAL';
+  // An individual has no company identifiers.
+  const cleared = individual ? { vatNumber: null, siren: null, siret: null, activityCode: null } : { firstName: null, lastName: null };
+  return prisma.client.update({
+    where: { id },
+    data: { ...givenColumns({ ...values, address: values.address ?? Prisma.DbNull, ...cleared }, changes), ...(changes.kind !== undefined && cleared) },
+  });
+}
+
+/**
  * Writes archiving along with a client (`archivedByCascade`) its active projects, its active contacts and the active
  * contributors linked to them, or restoring those archived along with it (not those archived on their own).
  * @param {string} id Client.
@@ -79,14 +115,9 @@ export async function setClientFavorite(id: string, favorite: boolean): Promise<
  * @returns {Prisma.PrismaPromise<unknown>[]} Writes.
  */
 function alongClient(id: string, archived: boolean, now: Date): Prisma.PrismaPromise<unknown>[] {
-  const data = archived ? { archivedAt: now, archivedByCascade: true } : { archivedAt: null, archivedByCascade: false };
-  const touched = archived ? { archivedAt: null } : { archivedByCascade: true };
-  return [
-    prisma.project.updateMany({ where: { clientId: id, ...touched }, data }),
-    prisma.clientContact.updateMany({ where: { clientId: id, ...touched }, data }),
-    // « Moi » is never linked to a contact: never archived along.
-    prisma.contributor.updateMany({ where: { contact: { is: { clientId: id } }, userId: null, ...touched }, data }),
-  ];
+  const along = archivedAlong(archived, now);
+  // Its contacts and their contributors written by their own services.
+  return [prisma.project.updateMany({ where: { clientId: id, ...along.where }, data: along.data }), contactsArchivedAlongClient(id, along), contributorsArchivedAlongClient(id, along)];
 }
 
 /**
@@ -104,9 +135,6 @@ export async function setClientArchived(id: string, archived: boolean): Promise<
   const [updated] = await prisma.$transaction([prisma.client.update({ where: { id }, data: { archivedAt: archived ? now : null } }), ...alongClient(id, archived, now)]);
   return updated;
 }
-
-/** Refusal of the deletion of a client that has accounting documents (they keep it). */
-export const CLIENT_WITH_DOCUMENTS = 'Ce client a des documents comptables : archivez-le plutôt.';
 
 /**
  * Deletes a client; its projects are either deleted (their tasks, their time and their alarms outlive them, `releaseProjects`) or moved to "no
@@ -126,7 +154,7 @@ export const deleteClient = automated(async function deleteClient(id: string, de
   });
 
   // The contributors of its contacts archived along with it stay archived, on their own.
-  const contributorsAlone = prisma.contributor.updateMany({ where: { contact: { is: { clientId: id } } }, data: { archivedByCascade: false } });
+  const contributorsAlone = contributorsLeavingClient(id);
   if (deleteProjects) {
     // Their tasks are not deleted: they leave the projects.
     await releaseProjects(projects.map((project) => project.id));
@@ -141,7 +169,7 @@ export const deleteClient = automated(async function deleteClient(id: string, de
   await prisma.$transaction([
     contributorsAlone,
     prisma.project.updateMany({ where: { clientId: id }, data: { clientId: null, archivedByCascade: false } }),
-    ...roots.map((project, index) => prisma.project.update({ where: { id: project.id }, data: { position: start + index } })),
+    ...roots.map((project, index) => prisma.project.update(atPosition(project.id, start + index))),
     prisma.client.delete({ where: { id } }),
   ]);
   await deleteOrphanIcons([client.iconId]);
@@ -167,5 +195,5 @@ export async function clientProjectsLosses(id: string): Promise<ProjectLosses> {
  */
 export async function moveClient(id: string, index: number): Promise<void> {
   await findClient(id);
-  await moveInList('client', id, index, { archivedAt: null });
+  await moveInList('client', (item, position) => prisma.client.update(atPosition(item, position)), id, index, { archivedAt: null });
 }

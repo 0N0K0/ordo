@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { getSession, type SessionInfo } from '../auth/session';
+import { getSession, type SessionInfo } from '../services/account/sessions';
 import { unauthenticated } from './errors';
 import { hasWorkspace, runInWorkspace, type WorkspaceScope } from '../workspace-context';
 

@@ -7,10 +7,11 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import * as fmt from '../../../lib/format';
-import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifyError, notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 import { pushQueryKey, usePushConfig, usePushMutations, type PushDevice } from '../../alarms/api';
-import { currentPushSubscription, pushSupported, subscribeThisDevice, unsubscribeThisDevice } from '../../alarms/lib/push';
+import { subscribeThisDevice, unsubscribeThisDevice } from '../../alarms/api/push';
+import { currentPushSubscription, pushSupported } from '../../alarms/lib/push';
 
 /**
  * Endpoint of the push subscription of this device, followed (null: not subscribed).

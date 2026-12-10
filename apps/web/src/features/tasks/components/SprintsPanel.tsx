@@ -24,10 +24,10 @@ import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useSprintMutations, type Sprint } from '../api';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { useTaskContext } from '../hooks/use-task-context';

@@ -14,15 +14,24 @@ Fragments `AlarmFields`, `ReminderFields` (un rappel : `before`, `at`, `days`, `
 | `AlarmInput` (type réexporté) | Entrée GraphQL d’une alarme                                                     | `AlarmForm`                                                                      |
 | `useAlarms()`                 | Toutes les alarmes de l’espace, rechargées toutes les 5 minutes (onglet en arrière-plan compris) | `AlarmsPage`, `useRingSources`, `ChronoCard` et `WorkCards` (accueil)            |
 | `useTaskAlarmCounts()`        | Nombre d’alarmes **actives** par tâche (`countBy`)                              | `TaskBoard`, `use-task-columns` (tâches)                                         |
-| `useAlarmMutations()`         | `create`, `patch` (`{ id, input }` : les champs changés seulement, `patchAlarm` ; l’alarme rendue écrite dans la liste, rien d’autre rechargé), `split` (`{ id, date }` : « Celle-ci et les suivantes », `splitAlarm` ; renvoie l’id de la nouvelle alarme, l’alarme elle-même sur sa première occurrence ; les alarmes rechargées), `remove` (id), `markFired` (`{ id, at }`) | `AlarmForm`, `AlarmList`, `AlarmCenter`, `useAlarmOccurrenceMenu` |
+| `useAlarmMutations()`         | `create`, `patch` (`{ id, input }` : les champs changés seulement, `patchAlarm` ; l’alarme rendue écrite dans la liste, rien d’autre rechargé), `split` (`{ id, date }` : « Celle-ci et les suivantes », `splitAlarm` ; renvoie l’id de la nouvelle alarme, l’alarme elle-même sur sa première occurrence ; les alarmes rechargées), `undoSplit` (`{ id, splitId, date, recurrence, exceptions }` : l’annulation de la coupe, `undoAlarmSplit` ; les alarmes rechargées), `remove` (id), `markFired` (`{ id, at }`) | `AlarmForm`, `AlarmList`, `AlarmCenter`, `useAlarmOccurrenceMenu` |
 | `AlarmRing` (type)            | Une sonnerie gardée par l’API (`AlarmRingFieldsFragment`)          | `components/ringing.tsx`                                                                |
 | `fetchAlarmRings()`           | Sonneries de l’utilisateur des 6 dernières heures, arrêtées comprises           | `loadRings`                                                                      |
 | `sendAlarmRing(input)`        | Une sonnerie commence (première ou répétition) ; renvoie l’état gardé           | `components/ringing.tsx`                                                                |
 | `sendAlarmSnooze(key)`, `sendAlarmStop(key)` | « Répéter dans N min », « Arrêter »                              | `components/ringing.tsx`                                                                |
 | `PushConfig`, `PushDevice` (types), `pushQueryKey` | Push de ce serveur (clé publique VAPID, null : désactivé) et appareils de l’utilisateur (`endpoint`, `label`, `createdAt`, `lastSuccessAt`) | `OutsideRings` (compte), `lib/push.ts` |
 | `fetchPushConfig()`, `usePushConfig()` | Clé publique et appareils (tous espaces)                                       | `OutsideRings`                                                                   |
-| `sendPushSubscription(input)`, `sendPushRemoval(id)` | Abonne un appareil (renvoie son id) ; retire un appareil          | `lib/push.ts`                                                                    |
+| `sendPushSubscription(input)`, `sendPushRemoval(id)` | Abonne un appareil (renvoie son id) ; retire un appareil          | `api/push.ts`                                                                    |
 | `usePushMutations()`          | `remove` (id), `test` (id : vrai si le service push l’a acceptée) ; rechargent les appareils | `OutsideRings`                                                     |
+
+### `api/push.ts`
+
+Abonnement de cet appareil aux notifications push, envoyé à l’API (`sendPushSubscription`, `sendPushRemoval`).
+
+| Export | Rôle | Utilisé par |
+| --- | --- | --- |
+| `subscribeThisDevice(publicKey)`        | Demande l’autorisation, abonne le service worker avec la clé du serveur, donne l’abonnement à l’API ; une erreur dit quoi faire (pas de service worker, autorisation refusée) | `OutsideRings` |
+| `unsubscribeThisDevice(devices)`        | Désabonne cet appareil (navigateur et API)                                                                                                 | `OutsideRings`   |
 
 ## pages
 
@@ -51,7 +60,7 @@ La page n’a pas de `PageSettings`.
 - Sonnerie : `configureRinging` avec les réglages de l’utilisateur (`useMe().ringSettings`, `readRingSettings`), l’espace ouvert (`useWorkspaces`) et l’ouverture d’une page (`navigate`, ou `switchWorkspace` pour une sonnerie d’un autre espace) ; `loadRings()` au montage puis chaque minute (`RINGS_MS`) : les sonneries gardées par l’API (rechargement, autre onglet, autre appareil) ; `restore` refait les actions d’une sonnerie remontrée de l’espace ouvert depuis sa clé : « Marquer comme faite » (`routineRingOf`, occurrence en cours, `markDoneAction` : `openRoutineTick`), « Ouvrir la fiche » (`birthdayRingOf`) ; `refreshRestoredRings()` une fois les routines et les anniversaires chargés.
 - Vérification toutes les `TICK_MS` = 15 s : `ringReminders` (lien « Voir l’agenda »), `ringRoutineReminders` (lien « Voir les routines », « Marquer comme faite » : « Faite le » dans le panneau latéral, `openRoutineTick`, report via `deferRoutine` (`useSlotRules().nextAllowedAt(routineDoable(routine), at)`, `nextAllowedMoment` partagé avec le serveur, heure de Paris)), `ringTaskReminders` (lien vers la tâche, `alarmTarget`), `ringEphemerisReminders` (lien « Voir l’agenda »), `ringBirthdayReminders` (« Ouvrir la fiche » : `usePersonOpener`), puis `dueAlarms` + `ringAlarm` (liens `alarmTarget`, `markFired`).
 - Les liens des toasts naviguent avec `useNavigate` (les toasts sont hors du routeur) et portent leur page (`to`, liens communs `calendarRingPage()` et `routinesRingPage()` de `@ordo/shared`), gardée avec la sonnerie. Valeurs les plus récentes lues par une ref `latest`. Paliers des alarmes de chrono : ref `trackingSteps`.
-- `listenToPushes()` au montage : ce que dit le service worker (une sonnerie poussée pendant qu’un onglet est visible, un arrêt ou une répétition depuis une notification, une notification ouverte).
+- `usePushListener()` (`hooks/use-push-listener.ts`) : ce que dit le service worker (une sonnerie poussée pendant qu’un onglet est visible, un arrêt ou une répétition depuis une notification, une notification ouverte).
 
 ### `components/ring.tsx`
 
@@ -75,7 +84,7 @@ La page n’a pas de `PageSettings`.
 
 ### `components/ReminderItemPanel.tsx`
 
-`ReminderItemPanel({ reminder, close })` : contenu du panneau latéral d’un rappel à venir : `SaveStatus`, l’icône, le titre et l’échéance de l’élément, puis ses « Rappels » seulement, par le champ de sa sorte (`TaskRemindersField` avec son ouverture suivie, son « Début » et son échéance suivie ; `RoutineRemindersField` avec `routineHasHoursOf` ; `EventRemindersField` avec sa journée entière ; voir [Composants de saisie](../../components/inputs.md#itemreminderstsx)), lus dans le cache tels qu’ils sont (interne `useCurrentItem` : la tâche, la routine ou l’occurrence actuelle, `useUpcomingSources` ; et s’il manque ; manquant : avertissement `NoticeAlert` « Élément introuvable », champ et « Ouvrir » désactivés (sans lien vers la tâche), rien n’est enregistré depuis l’élément cliqué), enregistrés à chaque changement (les rappels choisis restent affichés jusqu’à ce que le cache change ; un échec remontre ceux enregistrés et le dit dans un toast d’erreur, `onMutationError`) ; « Ouvrir » (`ActionButton` secondaire) ferme d’abord ce panneau, puis ouvre la page de la tâche (`taskPath`, son panneau ouvert), le panneau de la routine sur l’occurrence du rappel (`openRoutineForm`), le panneau de l’occurrence de l’évènement (`useEventForm`, qui demande la portée pour un évènement récurrent). Interne `useItemRemindersSave(reminder)` : tâche `useUpdateTask` (`{ reminders }`), routine `useRoutineMutations().patch` (`{ reminders }`), évènement par `useEventChangeSave` (unique : `{ reminders }` seulement ; d’une série : toute la série, l’occurrence actuelle avec les nouveaux rappels, portée `ALL`, comme le panneau « Toutes les occurrences » ; l’aide du champ suit la journée entière de la série). Utilisé par `openReminderPanel`.
+`ReminderItemPanel({ reminder, close })` : contenu du panneau latéral d’un rappel à venir : `SaveStatus`, l’icône, le titre et l’échéance de l’élément, puis ses « Rappels » seulement, par le champ de sa sorte (`TaskRemindersField` avec son ouverture suivie, son « Début » et son échéance suivie ; `RoutineRemindersField` avec `routineHasHoursOf` ; `EventRemindersField` avec sa journée entière ; voir [Composants de saisie](../../components/inputs.md#itemreminderstsx)), lus dans le cache tels qu’ils sont (interne `useCurrentItem` : la tâche, la routine ou l’occurrence actuelle, `useUpcomingSources` ; et s’il manque ; manquant : avertissement `NoticeAlert` « Élément introuvable », champ et « Ouvrir » désactivés (sans lien vers la tâche), rien n’est enregistré depuis l’élément cliqué), enregistrés à chaque changement (les rappels choisis restent affichés jusqu’à ce que le cache change ; un échec remontre ceux enregistrés et le dit dans un toast d’erreur, `onMutationError`) ; « Ouvrir » (`ActionButton` secondaire, dans le pied du panneau toujours visible : `DialogFooter`) ferme d’abord ce panneau, puis ouvre la page de la tâche (`taskPath`, son panneau ouvert), le panneau de la routine sur l’occurrence du rappel (`openRoutineForm`), le panneau de l’occurrence de l’évènement (`useEventForm`, qui demande la portée pour un évènement récurrent). Interne `useItemRemindersSave(reminder)` : tâche `useUpdateTask` (`{ reminders }`), routine `useRoutineMutations().patch` (`{ reminders }`), évènement par `useEventChangeSave` (unique : `{ reminders }` seulement ; d’une série : toute la série, l’occurrence actuelle avec les nouveaux rappels, portée `ALL`, comme le panneau « Toutes les occurrences » ; l’aide du champ suit la journée entière de la série). Utilisé par `openReminderPanel`.
 
 ### `components/AlarmForm.tsx`
 
@@ -90,13 +99,18 @@ La page n’a pas de `PageSettings`.
 
 ## hooks
 
+### `hooks/use-push-listener.ts`
+
+- `usePushListener()` : écoute le service worker du montage au démontage : `ordo.push.ring` → `ringPushed` (une sonnerie poussée pendant qu’un onglet est visible sonne ici, sans notification), `ordo.push.changed` → `loadRings` (un arrêt ou une répétition depuis une notification), `ordo.push.open` → `openRingTarget` (une notification ouverte ouvre sa page dans son espace) ; rien sans prise en charge du push (`pushSupported`). Utilisé par `AlarmCenter`.
+- Internes : `listenToPushes()` (renvoie l’arrêt), `PushMessage`.
+
 ### `hooks/use-alarm-page.ts`
 
 - `useAlarmPage()`, `AlarmPage` (type) : `{ edit(id), add(taskId?) }` : mène à une carte de la page « Alarmes », le seul endroit où une alarme se modifie et se crée (`alarmEditPath`, `newAlarmPath`) : depuis une autre page, une entrée d’historique ajoutée ; depuis la page elle-même, la sienne remplacée. Garde eslint : `navigate(alarmEditPath|newAlarmPath(…))` interdit ailleurs. Utilisé par `useAlarmOccurrenceMenu`, `AlarmsCell` (tâches), `ChronoCard` (accueil), `QuickActions` (app).
 
 ### `hooks/use-alarm-occurrence-menu.tsx`
 
-- `useAlarmOccurrenceMenu(onDeleteAll)` : `(alarm, occurrence) => RowMenuEntry[]` : menu d’une occurrence d’une alarme répétée : « Modifier » (`askScope`, « Celle-ci et les suivantes » ni sur la première ni sur la dernière, `followingScopeOffered` : « Cette occurrence » ouvre `openAlarmExceptions` avec un changement de ce jour ajouté, sa carte développée (`opened` ; celui d’une période qui le couvre mis à part d’elle, `dayExceptionOn`, `withException`) ; « Celle-ci et les suivantes » : `split` (toast « « X » s’arrête avant le … : la suite est une nouvelle alarme. »), puis la nouvelle alarme ouverte dans sa carte ; « Toutes » : l’alarme ouverte dans sa carte ; ouverte par `useAlarmPage` ; « Modifier » désactivé tant qu’une coupe s’enregistre, `split.isPending`), puis (`occurrenceEntry`) « Annuler » (`withException` `cancelled`, son déplacement gardé) ou « Rétablir » (`withoutException`, ou son déplacement seul gardé), « Supprimer » avec la question commune (`askOccurrenceDeletion`, « Supprimer une occurrence d’alarme ») : « Cette occurrence », « Celle-ci et les suivantes » (`ruleCutBefore` : les occurrences d’avant déplacées à ce jour ou après supprimées avec la suite ; aucune avant : toute l’alarme), « Toutes » (`onDeleteAll`, sa confirmation) ; chaque changement de la règle enregistré (`patch` de sa répétition, `alarmPatch`) avec un toast « Annuler » qui remet la règle d’avant (`undoableRepetitionSave`). Une alarme sans répétition : aucun. Utilisé par `AlarmList`.
+- `useAlarmOccurrenceMenu(onDeleteAll)` : `(alarm, occurrence) => RowMenuEntry[]` : menu d’une occurrence d’une alarme répétée : « Modifier » (`askScope`, « Celle-ci et les suivantes » ni sur la première ni sur la dernière, `followingScopeOffered` : « Cette occurrence » ouvre `openAlarmExceptions` avec un changement de ce jour ajouté, sa carte développée (`opened` ; celui d’une période qui le couvre mis à part d’elle, `dayExceptionOn`, `withException`) ; « Celle-ci et les suivantes » : `split` (toast « « X » s’arrête avant le … : la suite est une nouvelle alarme. » avec « Annuler », `notifyWithUndo` : `undoSplit` avec la répétition et les exceptions que l’alarme avait ; l’alarme elle-même rendue : ni toast ni « Annuler », elle est ouverte), puis la nouvelle alarme ouverte dans sa carte ; « Toutes » : l’alarme ouverte dans sa carte ; ouverte par `useAlarmPage` ; « Modifier » désactivé tant qu’une coupe s’enregistre, `split.isPending`), puis (`occurrenceEntry`) « Annuler » (`withException` `cancelled`, son déplacement gardé) ou « Rétablir » (`withoutException`, ou son déplacement seul gardé), « Supprimer » avec la question commune (`askOccurrenceDeletion`, « Supprimer une occurrence d’alarme ») : « Cette occurrence », « Celle-ci et les suivantes » (`ruleCutBefore` : les occurrences d’avant déplacées à ce jour ou après supprimées avec la suite ; aucune avant : toute l’alarme), « Toutes » (`onDeleteAll`, sa confirmation) ; chaque changement de la règle enregistré (`patch` de sa répétition, `alarmPatch`) avec un toast « Annuler » qui remet la règle d’avant (`undoableRepetitionSave`). Une alarme sans répétition : aucun. Utilisé par `AlarmList`.
 
 ### `hooks/use-upcoming-reminders.ts`
 
@@ -142,18 +156,17 @@ La page n’a pas de `PageSettings`.
 
 ### `lib/push.ts`
 
-Notifications push de cet appareil (Web Push). Le service worker de l’app (`public/push-sw.js`, importé par celui généré : `workbox.importScripts` de `vite.config.ts`) montre les sonneries poussées app fermée.
+Notifications push de cet appareil (Web Push) : ce qui se lit de l’appareil (ce que dit le service worker à l’app ouverte : `usePushListener`). Le service worker de l’app (`public/push-sw.js`, importé par celui généré : `workbox.importScripts` de `vite.config.ts`) montre les sonneries poussées app fermée. L’abonnement de l’appareil et son envoi à l’API : `api/push.ts`.
 
 | Export                                  | Rôle                                                                                                                                       | Utilisé par      |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| `pushSupported()`                       | Ce navigateur reçoit-il des notifications push (service worker, Push API, notifications)                                                  | `OutsideRings`   |
-| `currentPushSubscription()`             | Abonnement push de cet appareil, s’il y en a un (aucun service worker en développement)                                                   | `OutsideRings`   |
-| `deviceLabel(userAgent?)`               | « Chrome · Android » d’après l’agent utilisateur                                                                                           | ici              |
-| `subscribeThisDevice(publicKey)`        | Demande l’autorisation, abonne le service worker avec la clé du serveur, donne l’abonnement à l’API ; une erreur dit quoi faire (pas de service worker, autorisation refusée) | `OutsideRings` |
-| `unsubscribeThisDevice(devices)`        | Désabonne cet appareil (navigateur et API)                                                                                                 | `OutsideRings`   |
-| `listenToPushes()`                      | Écoute le service worker : `ordo.push.ring` → `ringPushed`, `ordo.push.changed` → `loadRings`, `ordo.push.open` → `openRingTarget` ; renvoie l’arrêt | `AlarmCenter` |
+| `pushSupported()`                       | Ce navigateur reçoit-il des notifications push (service worker, Push API, notifications)                                                  | `OutsideRings`, `api/push.ts` |
+| `pushRegistration()`                    | Enregistrement du service worker de l’app, s’il en a un (aucun en développement)                                                          | `api/push.ts`    |
+| `currentPushSubscription()`             | Abonnement push de cet appareil, s’il y en a un (aucun service worker en développement)                                                   | `OutsideRings`, `api/push.ts` |
+| `deviceLabel(userAgent?)`               | « Chrome · Android » d’après l’agent utilisateur                                                                                           | `api/push.ts`    |
+| `vapidKeyBytes(key)`                    | Clé publique du serveur (base64url) en octets, comme la Push API la prend                                                                  | `api/push.ts`    |
 
-Internes : `registration()`, `keyBytes(key)` (base64url → octets), `BROWSERS`, `SYSTEMS`, `PushMessage`.
+Internes : `BROWSERS`, `SYSTEMS`.
 
 ### `public/push-sw.js` (hors de `src`)
 

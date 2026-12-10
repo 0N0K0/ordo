@@ -1,4 +1,4 @@
-import { notifyWithUndo, onMutationError } from '../../../lib/notify';
+import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { useRoutineMutations } from '../api';
 
 /** A time of the day of an occurrence of a routine, as it is ticked. */

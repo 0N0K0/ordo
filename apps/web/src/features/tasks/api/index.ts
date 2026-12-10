@@ -1,16 +1,13 @@
-import { tasksQueryKey, doableTasksKey, birthdaysQueryKey } from '../../../api/query-keys';
-import type { ContributorLinkValues, TaskBulkChanges, TaskCloseReason, TaskInput, TaskLinksLost, TaskWaitReason } from '@ordo/shared';
-import { accountingQueryKey } from '../../accounting/api';
+import { tasksQueryKey, doableTasksKey } from '../../../api/query-keys';
+import type { TaskBulkChanges, TaskCloseReason, TaskInput, TaskLinksLost, TaskWaitReason } from '@ordo/shared';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { moveToIndex, patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { byPosition, movedTo } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
-  ContributorFieldsFragment,
   MilestoneFieldsFragment,
   SprintFieldsFragment,
-  TaskCommentFieldsFragment,
   TaskFieldsFragment,
   TaskLabelFieldsFragment,
   DoableTasksQuery,
@@ -19,42 +16,15 @@ import type {
   TypedDocumentString,
 } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { withLossConfirmation } from '../../time/components/confirm-loss';
-import { linkLossDialog, type LinkLoss } from '../../people/lib/link-loss';
-import { routinesKey } from '../../routines/api';
 import { taskRow } from '../lib/task-inheritance';
 
 export type Task = TaskFieldsFragment;
-export type TaskComment = TaskCommentFieldsFragment;
-export type Contributor = ContributorFieldsFragment;
 export type TaskLabel = TaskLabelFieldsFragment;
 export type TaskStatus = TasksDataQuery['taskStatuses'][number];
 export type Milestone = MilestoneFieldsFragment;
 export type Sprint = SprintFieldsFragment;
 export type { TaskStatusCategory };
 type TasksData = TasksDataQuery;
-
-graphql(`
-  fragment ContributorFields on Contributor {
-    id
-    archived
-    name
-    handle
-    avatarUrl
-    isMe
-    projectIds
-    link
-    relationId
-    contactId
-    linkName
-    birthDate
-    birthdayReminders {
-      ...ReminderFields
-    }
-    emails
-    phones
-  }
-`);
 
 graphql(`
   fragment SprintFields on Sprint {
@@ -188,15 +158,6 @@ graphql(`
   }
 `);
 
-graphql(`
-  fragment TaskCommentFields on TaskComment {
-    id
-    body
-    createdAt
-    githubAuthor
-  }
-`);
-
 const TasksDataDocument = graphql(`
   query TasksData {
     tasks {
@@ -238,17 +199,6 @@ const TasksDataDocument = graphql(`
     }
     sprints {
       ...SprintFields
-    }
-  }
-`);
-
-const TaskCommentsDocument = graphql(`
-  query TaskComments($id: ID!) {
-    task(id: $id) {
-      id
-      comments {
-        ...TaskCommentFields
-      }
     }
   }
 `);
@@ -305,56 +255,6 @@ const AddTaskRelationDocument = graphql(`
 const RemoveTaskRelationDocument = graphql(`
   mutation RemoveTaskRelation($taskId: ID!, $otherId: ID!) {
     removeTaskRelation(taskId: $taskId, otherId: $otherId)
-  }
-`);
-
-const AddTaskCommentDocument = graphql(`
-  mutation AddTaskComment($taskId: ID!, $body: String!) {
-    addTaskComment(taskId: $taskId, body: $body) {
-      ...TaskCommentFields
-    }
-  }
-`);
-
-const UpdateTaskCommentDocument = graphql(`
-  mutation UpdateTaskComment($id: ID!, $body: String!) {
-    updateTaskComment(id: $id, body: $body) {
-      ...TaskCommentFields
-    }
-  }
-`);
-
-const DeleteTaskCommentDocument = graphql(`
-  mutation DeleteTaskComment($id: ID!) {
-    deleteTaskComment(id: $id)
-  }
-`);
-
-const CreateContributorDocument = graphql(`
-  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {
-    createContributor(input: $input, confirmLoss: $confirmLoss) {
-      ...ContributorFields
-    }
-  }
-`);
-
-const UpdateContributorDocument = graphql(`
-  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {
-    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {
-      ...ContributorFields
-    }
-  }
-`);
-
-const SetProjectContributorsDocument = graphql(`
-  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {
-    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)
-  }
-`);
-
-const DeleteContributorDocument = graphql(`
-  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {
-    deleteContributor(id: $id, confirmLoss: $confirmLoss)
   }
 `);
 
@@ -464,18 +364,6 @@ export function useTasksData() {
 }
 
 /**
- * Comments of a task.
- * @param {string} id Task id.
- * @returns {UseQueryResult<TaskComment[]>} Query state.
- */
-export function useTaskComments(id: string) {
-  return useQuery({
-    queryKey: [...tasksQueryKey, id, 'comments'],
-    queryFn: async () => (await execute(TaskCommentsDocument, { id })).task?.comments ?? [],
-  });
-}
-
-/**
  * Mutation refreshing the task data afterwards.
  * @param {(variables: TVariables) => Promise<TResult>} mutationFn Request.
  * @returns {UseMutationResult<TResult, Error, TVariables>} Mutation state.
@@ -497,15 +385,6 @@ export type TaskSave = (input: Omit<TaskInputValues, 'projectId'>) => Promise<un
 export function useCreateTask() {
   return useTasksMutation(async (input: TaskInputValues & { label: string }) => (await execute(CreateTaskDocument, { input })).createTask);
 }
-
-/**
- * Writes a contributor as saved in the task data (its contributors).
- * @param {QueryClient} queryClient Query client.
- * @param {ContributorFieldsFragment} contributor Contributor saved.
- * @returns {void}
- */
-export const writeContributor = (queryClient: QueryClient, contributor: ContributorFieldsFragment) =>
-  patchQuery<TasksData>(queryClient, tasksQueryKey, (data) => ({ ...data, contributors: replacedById(data.contributors, contributor) }));
 
 /** Fields of a task that touch only the task itself: saved alone, nothing is reloaded. */
 const TASK_OWN_FIELDS = { label: [], description: [], effort: [], duration: [], links: [] } as const;
@@ -603,52 +482,6 @@ export function useTaskRelation() {
   return useTasksMutation(async ({ add, ...variables }: { add: boolean; taskId: string; otherId: string }) =>
     add ? (await execute(AddTaskRelationDocument, variables)).addTaskRelation : (await execute(RemoveTaskRelationDocument, variables)).removeTaskRelation,
   );
-}
-
-/**
- * Adds, edits or deletes a comment.
- * @returns {object} Comment mutations.
- */
-export function useTaskCommentMutations() {
-  return {
-    add: useTasksMutation(async (variables: { taskId: string; body: string }) => (await execute(AddTaskCommentDocument, variables)).addTaskComment),
-    update: useTasksMutation(async (variables: { id: string; body: string }) => (await execute(UpdateTaskCommentDocument, variables)).updateTaskComment),
-    remove: useTasksMutation(async (variables: { id: string }) => (await execute(DeleteTaskCommentDocument, variables)).deleteTaskComment),
-  };
-}
-
-/**
- * Creates, updates or deletes a contributor.
- * @returns {object} Contributor mutations.
- */
-export function useContributorMutations() {
-  // Its birthday added, moved or gone (its link: a membership, a relation): the occurrences of routines lost are
-  // confirmed first, as for a change of schedule (with the details of a member a link to a relation or a contact erases), and the routines refreshed with the tasks (the birthdays and the
-  // tasks doable now are under them), the members and relations (treasury) with them.
-  const people = { invalidate: [tasksQueryKey, routinesKey, accountingQueryKey] };
-  return {
-    create: useInvalidatingMutation(
-      async (input: { name: string; handle: string; avatar?: File | null; projectIds?: string[]; link?: ContributorLinkValues }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(CreateContributorDocument, { input, confirmLoss })).createContributor),
-      people,
-    ),
-    // Written from the answer; its name, handle and avatar reload only the members and relations (treasury) showing them,
-    // and its name the birthdays.
-    update: useInvalidatingMutation(
-      async (variables: { id: string; input: { name?: string; handle?: string; avatar?: File | null; removeAvatar?: boolean; projectIds?: string[]; link?: ContributorLinkValues } }) =>
-        withLossConfirmation<ContributorFieldsFragment, LinkLoss>(async (confirmLoss) => (await execute(UpdateContributorDocument, { ...variables, confirmLoss })).updateContributor, linkLossDialog),
-      {
-        invalidate: ({ input }) => touchedKeys(input, { name: [accountingQueryKey, birthdaysQueryKey], handle: [accountingQueryKey], avatar: [accountingQueryKey], removeAvatar: [accountingQueryKey] }, people.invalidate),
-        holds: [tasksQueryKey],
-        written: (queryClient, contributor) => writeContributor(queryClient, contributor),
-      },
-    ),
-    // Members and relations (treasury) follow: a relation loses its contributor.
-    remove: useInvalidatingMutation(async (variables: { id: string }) => withLossConfirmation(async (confirmLoss) => (await execute(DeleteContributorDocument, { ...variables, confirmLoss })).deleteContributor), {
-      invalidate: people.invalidate,
-    }),
-    setProjectContributors: useTasksMutation(async (variables: { projectId: string; contributorIds: string[] }) => (await execute(SetProjectContributorsDocument, variables)).setProjectContributors),
-  };
 }
 
 export type TaskLabelKind = keyof typeof LabelDocuments;

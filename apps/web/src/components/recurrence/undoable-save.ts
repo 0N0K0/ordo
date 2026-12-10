@@ -1,5 +1,5 @@
 import type { Recurrence } from '@ordo/shared';
-import { notifyWithUndo, ON_ERROR, onMutationError } from '../../lib/notify';
+import { notifyWithUndo, ON_ERROR, onMutationError } from '../feedback/notify';
 
 /** Callbacks of a save (those of a mutation). */
 export interface SaveCallbacks {

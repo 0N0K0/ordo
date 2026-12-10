@@ -51,7 +51,7 @@ describe('what a patch of a routine reloads besides the routines written from it
   it('its « quand »: the routines (their occurrences); its project or parent: the tasks too', () => {
     expect(routineTouchedKeys({ moments: [] })).toEqual([routinesKey]);
     expect(routineTouchedKeys({ inherit: ['MOMENTS'] })).toEqual([routinesKey]);
-    expect(routineTouchedKeys({ restoredMoves: ['2026-12-01'] })).toEqual([routinesKey]);
+    expect(routineTouchedKeys({ restoredExceptions: ['2026-12-01'] })).toEqual([routinesKey]);
     expect(routineTouchedKeys({ projectId: 'project' })).toEqual([routinesKey, tasksQueryKey]);
   });
 });

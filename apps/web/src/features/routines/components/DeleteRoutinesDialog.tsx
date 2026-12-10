@@ -3,7 +3,7 @@ import { subtreeOf } from '@ordo/shared';
 import { useState } from 'react';
 
 import { CascadeChoice, DestructiveActions, DestructiveRisks } from '../../../components/dialogs/DestructiveActions';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { countWith, plural } from '../../../lib/text';
 import { useRoutineMutations, type Routine } from '../api';
 import { routinesLabel } from '../lib/routine-cell-edit';

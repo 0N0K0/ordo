@@ -1,6 +1,14 @@
 /** Separator of the levels of a path (« Maison › Cuisine »). */
 export const LEVEL = ' › ';
 
+/** Refusal of an item of a tree put under itself or one of its descendants (a task, a routine, a project, a category…). */
+// eslint-disable-next-line no-restricted-syntax -- the message itself.
+export const TREE_LOOP_MESSAGE = 'Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments.';
+
+/** Refusal of a link that would close a loop (a task blocking, a routine requiring, back to itself through others). */
+// eslint-disable-next-line no-restricted-syntax -- the message itself.
+export const LINK_LOOP_MESSAGE = 'Ce lien créerait une boucle.';
+
 /** Item of a tree: its id and its parent (none, or unknown: the top level). */
 export interface TreeItem {
   id: string;

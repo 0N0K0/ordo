@@ -2,7 +2,7 @@ import { useSetParams, useSearchParam } from '../../../hooks/use-search-params';
 import { byPosition } from '@ordo/shared';
 import { ArrowClockwiseIcon } from '@phosphor-icons/react';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { notifyFailure, onMutationError, ON_ERROR } from '../../../lib/notify';
+import { notifyFailure, onMutationError, ON_ERROR } from '../../feedback/notify';
 import { fetchTaskViews, useTaskViewMutations, useTaskViews, type TaskViewRecord, type ViewKind } from './api';
 
 /** Saved view with its configuration parsed. */

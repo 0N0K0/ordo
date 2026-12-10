@@ -1,7 +1,7 @@
 import { Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { HouseIcon } from '@phosphor-icons/react';
-import { PAGES } from '../../app/pages';
+import { APP_PATHS } from '@ordo/shared';
 import { ActionButton } from '../actions/ActionButton';
 
 interface PageMessageProps {
@@ -37,7 +37,7 @@ export function PageMessage({ icon, title, message, code }: PageMessageProps) {
       <Text c="dimmed" ta="center">
         {message}
       </Text>
-      <ActionButton priority="secondary" to={PAGES.home.path} icon={<HouseIcon aria-hidden />}>
+      <ActionButton priority="secondary" to={APP_PATHS.home} icon={<HouseIcon aria-hidden />}>
         Retour à l’accueil
       </ActionButton>
     </Stack>

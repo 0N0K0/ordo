@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
-import { meQueryKey } from '../features/auth/api';
+import { meQueryKey } from './query-keys';
 import { GraphQLRequestError } from './graphql-client';
 
 /**

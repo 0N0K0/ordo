@@ -1,6 +1,6 @@
 # Règles métier : liaison et synchronisation GitHub
 
-Règles de la connexion à GitHub, de la liaison d’un projet à un tableau GitHub Projects (v2) et de la synchronisation dans les deux sens des tâches, sprints et commentaires. Sources : `apps/api/src/services/github/**` (`client.ts` dont `stopsSync` et `isGoneOnGithub`, `links-admin.ts`, `links.ts` dont `forgetGithubItems`, `githubItemsLeaving` et `linksByProject`, `board.ts` dont `addIssueToBoard`, `issueGone`, `iterationField` et `setIterations`, `iterations.ts`, `sync.ts` dont `sendTasksToGithub`), `apps/api/src/graphql/modules/github.ts`, `packages/shared/src/tasks/github.ts`, `packages/shared/src/tasks/github-merge.ts`, `packages/shared/src/tasks/github-iterations.ts`.
+Règles de la connexion à GitHub, de la liaison d’un projet à un tableau GitHub Projects (v2) et de la synchronisation dans les deux sens des tâches, sprints et commentaires. Sources : `apps/api/src/services/github/**` (`client.ts` dont `stopsSync` et `isGoneOnGithub`, `links-admin.ts`, `links.ts` dont `forgetGithubItems`, `githubItemsLeaving` et `linksByProject`, `board.ts` dont `addIssueToBoard`, `issueGone`, `iterationField` et `setIterations`, `iterations.ts`, `sync.ts` dont `sendTasksToGithub`), les écritures de ses tâches, étiquettes, jalons, sprints et commentaires par leur domaine (`services/tasks/task-github.ts` : `writeTaskGithubLink`, `writeTasksGithubLinks`, `writePulledTaskValues`, `setTaskNumber` ; `TASK_TAG_ROWS` de `services/tasks/task-labels.ts` ; `addMilestoneOfGithub` de `services/tasks/milestones.ts` ; `writeSprintGithubLink`, `writePulledSprintValues`, `createSprintOfIteration`, `mergeSprintInto`, `forgetSprintsGithubLinks` de `services/tasks/sprints.ts` ; `writeSyncedComment`, `addSyncedComment`, `deleteSyncedComment`, `addAppTaskComments`, `forgetGithubComments` de `services/core/comments.ts`), `apps/api/src/graphql/modules/github.ts`, `packages/shared/src/tasks/github.ts`, `packages/shared/src/tasks/github-merge.ts`, `packages/shared/src/tasks/github-iterations.ts`.
 
 ## Connexion (jeton)
 
@@ -33,6 +33,7 @@ GitHub injoignable, jeton refusé (401), limite de requêtes (429, 403 que GitHu
 - Format : 1 à 39 caractères, lettres, chiffres et « - », commençant par une lettre ou un chiffre : « Login GitHub invalide. ».
 - Le contributeur doit exister et ne pas être archivé.
 - Unique dans l’espace, sans tenir compte de la casse : « Ce login GitHub est déjà celui de <nom>. » (CONFLICT).
+- Le contributeur actif, l’unicité et l’écriture sont vérifiés par le service des contributeurs (`setGithubLogin`, `services/people/contributors.ts`), le format par celui de GitHub.
 - La liste `githubContributors` ne propose que les contributeurs non archivés, par nom.
 
 ## Liaison d’un projet

@@ -1,6 +1,6 @@
 import { IconAction } from '../../components/actions/IconAction';
 import { GearSixIcon } from '@phosphor-icons/react';
-import { usePageSettings, useSettingsOpened } from './page-settings';
+import { usePageSettings, useSettingsOpened } from '../../components/page/page-settings';
 
 /**
  * Button of the header opening or closing the settings of the page (light, its panel told open by `aria-expanded`),

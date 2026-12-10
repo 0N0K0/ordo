@@ -1,9 +1,9 @@
-import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf } from '@ordo/shared';
+import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Prisma, Project } from '../../generated/prisma/client';
 import { fieldError, notFound, parseField, parseInput } from '../../graphql/errors';
-import { activeIds, assertActive, refuseArchived, isArchivedAs, cascadeArchive, findActive } from '../core/archive';
+import { activeIds, assertActive, refuseArchived, isArchivedAs, cascadeArchive, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInOrder, nextPositionIn } from '../core/ordering';
 import { findOrNotFound } from '../core/lookup';
@@ -121,7 +121,7 @@ function assertParent(tree: ProjectTree, parentId: string, movedId: string | nul
   if (!parent) throw notFound('Projet parent');
   refuseArchived(parent, 'parentId');
   if (movedId && (parentId === movedId || tree.ancestors(parentId).some((ancestor) => ancestor.id === movedId))) {
-    throw fieldError('parentId', 'Un projet ne peut pas être placé dans l’un de ses sous-projets.');
+    throw fieldError('parentId', TREE_LOOP_MESSAGE);
   }
   const height = movedId ? tree.height(movedId) : 1;
   if (tree.depth(parentId) + height > MAX_PROJECT_DEPTH) {
@@ -332,6 +332,12 @@ export async function setProjectFavorite(id: string, favorite: boolean): Promise
   return prisma.project.update({ where: { id }, data: { favorite } });
 }
 
+/** Writes of the projects archived or restored in cascade (`cascadeArchive`). */
+const PROJECT_CASCADE_ROWS: CascadeRows<Project> = {
+  writeMany: (where, data) => prisma.project.updateMany({ where, data }),
+  writeOne: (id, data) => prisma.project.update({ where: { id }, data }),
+};
+
 /**
  * Archives a project with its active sub-projects, or restores it with the sub-projects archived along.
  * Restoring a project inside an archived parent or client restores those ancestors too (alone).
@@ -344,7 +350,7 @@ export async function setProjectArchived(id: string, archived: boolean): Promise
   if (isArchivedAs(project, archived)) return project;
   const tree = await ProjectTree.load();
   const descendantIds = tree.descendants(id).map((descendant) => descendant.id);
-  if (archived) return cascadeArchive<Project>('project', id, true, { descendantIds });
+  if (archived) return cascadeArchive<Project>(PROJECT_CASCADE_ROWS, id, true, { descendantIds });
 
   // Archived ancestors come back alone: their other sub-projects stay archived on their own.
   const ancestorIds = tree
@@ -353,7 +359,7 @@ export async function setProjectArchived(id: string, archived: boolean): Promise
     .map((ancestor) => ancestor.id);
   const client = project.clientId ? await prisma.client.findUnique({ where: { id: project.clientId }, select: { archivedAt: true } }) : null;
   const clientId = client?.archivedAt ? project.clientId : null;
-  return cascadeArchive<Project>('project', id, false, {
+  return cascadeArchive<Project>(PROJECT_CASCADE_ROWS, id, false, {
     descendantIds,
     ancestorIds,
     // Projects archived along with a restored client too.
@@ -497,3 +503,9 @@ export const moveProject = automated(async function moveProject(id: string, { pa
   const project = await findActive(prisma.project, id, 'Projet');
   await placeProject(await ProjectTree.load(), project, parentId, clientId, index);
 });
+
+/** Writes of the archive of the elements of the projects (their statuses and categories) archived through the generic mutation (`setArchived`). */
+export const PROJECTS_ARCHIVE_WRITES = {
+  PROJECT_STATUS: (ids, archivedAt) => prisma.projectStatus.updateMany(archivedRows(ids, archivedAt)),
+  PROJECT_CATEGORY: (ids, archivedAt) => prisma.projectCategory.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

@@ -13,7 +13,9 @@ import { calendarEventsGone } from '../../services/calendar/calendars';
 import { EventScope } from './calendar';
 import { reloaded } from '../reload';
 import { commentsLostOnDelete } from '../../services/core/comments';
-import { routineLinksLost, startedChecklistsLost, type OccurrenceLoss } from '../../services/core/occurrence-rows';
+import type { OccurrenceLoss } from '../../services/core/occurrence-rows';
+import { routineLinksLostOnDelete } from '../../services/calendar/occurrence-rows';
+import { startedChecklistsLost } from '../../services/shopping/sheets';
 
 const LostOnDeleteRef = builder.objectRef<OccurrenceLoss>('LostOnDelete').implement({
   description: 'What a deletion takes with it, for its confirmation.',
@@ -253,7 +255,7 @@ builder.queryFields((t) => ({
         times: times.length,
         comments: await commentsLostOnDelete(gone),
         checklists: await startedChecklistsLost(gone, tasksGone),
-        links: await routineLinksLost(gone, await Promise.all(events.map(routineLinksGoneWhere))),
+        links: await routineLinksLostOnDelete(gone, await Promise.all(events.map(routineLinksGoneWhere))),
       };
     },
   }),
@@ -336,6 +338,20 @@ builder.mutationFields((t) => ({
       '« Celle-ci et les suivantes » from an occurrence of a repeated alarm, in one transaction: the alarm stops before it, a new alarm with the same settings starts on it with the rest of its repetition and its exceptions from then. Gives the new alarm (the alarm itself on its first occurrence: « Toutes »).',
     args: { id: t.arg.id({ required: true }), date: t.arg({ type: 'Date', required: true, description: 'Occurrence (the day of its rule).' }) },
     resolve: async (query, _root, { id, date }) => reloaded(prisma.alarm, query, alarms.splitAlarm(id, date)),
+  }),
+  undoAlarmSplit: t.prismaField({
+    type: 'Alarm',
+    description:
+      'Undo of « Celle-ci et les suivantes » (splitAlarm), in one transaction: the alarm gets back the repetition and exceptions it had, the new alarm is deleted; refused once either one changed (the new one must still be what the split made; a rung occurrence changes nothing) or no longer exists. Its schedule goes on from the last occurrence either one rang. Gives the alarm.',
+    args: {
+      id: t.arg.id({ required: true, description: 'Alarm split.' }),
+      splitId: t.arg.id({ required: true, description: 'New alarm the split created.' }),
+      date: t.arg({ type: 'Date', required: true, description: 'Occurrence it was split at (the day of its rule).' }),
+      recurrence: t.arg({ type: 'JSON', required: true, description: 'Repetition of the alarm before the split, its rhythm alone (as stored).' }),
+      exceptions: t.arg({ type: 'JSON', required: true, description: 'Exceptions of the alarm before the split: [{ date, to?, kind, startDate?, time? }].' }),
+    },
+    resolve: async (query, _root, { id, splitId, date, recurrence, exceptions }) =>
+      reloaded(prisma.alarm, query, alarms.undoAlarmSplit(id, splitId, date, { recurrence: recurrence as AlarmInput['recurrence'], exceptions: exceptions as AlarmInput['exceptions'] })),
   }),
   markAlarmFired: t.boolean({
     description: 'Records that an alarm rang for the occurrence at `at`.',

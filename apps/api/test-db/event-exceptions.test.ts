@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { formatDay, type CalendarEventInput } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { deleteCalendarEvent, eventOccurrences, updateCalendarEvent } from '../src/services/calendar/calendar-events';
+import { deleteCalendarEvent, eventOccurrences, updateCalendarEvent, type EventExceptionsChange } from '../src/services/calendar/calendar-events';
+import { addComment } from '../src/services/core/comments';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { calendarEventFactory, parisAt, rule } from '../prisma/fixtures/factories';
+import { calendarEventFactory, parisAt, routineFactory, rule, timeEntryFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
 // Exceptions of a recurring event (`docs/business-rules/activities/calendar.md`, « Portées d’un évènement récurrent »):
 // « Cette occurrence », « Celle-ci et les suivantes », « Toutes », written in `CalendarEventException` (one row per
-// event and day) by the services, read back by the occurrences of the agenda.
+// event and day) by the services, read back by the occurrences of the agenda; restored and changed from the list of
+// the exceptions with the save of the series (`restoreEventException`, `changeEventException`), with what their
+// occurrences hold (comments, times, routine links).
 
 let workspace: WorkspaceScope;
 
@@ -191,5 +194,134 @@ describe('Toutes les occurrences (ALL)', () => {
     // Without end again: the 16th at its usual hours.
     await runInWorkspace(workspace, () => updateCalendarEvent(id, input, 'ALL', '2026-11-02', true));
     expect((await runInWorkspace(workspace, () => eventOccurrences('2026-11-16', '2026-11-16')))[0]).toMatchObject({ startTime: '09:30' });
+  });
+});
+
+describe('liste des exceptions : rétablir et modifier avec l’enregistrement de la série', () => {
+  /**
+   * Saves the series as it is (`ALL` from its first day, no field given again: its routine links not rewritten) with
+   * changes of its exceptions, as its list of exceptions does.
+   * @param {string} id Event.
+   * @param {CalendarEventInput} input Series as created.
+   * @param {Partial<EventExceptionsChange>} exceptions Exceptions restored and changed.
+   * @param {boolean} [confirmLoss] Losses confirmed. Optional. Default = false.
+   * @returns {Promise<unknown>} Event saved.
+   */
+  const saveExceptions = (id: string, input: CalendarEventInput, exceptions: Partial<EventExceptionsChange>, confirmLoss = false) =>
+    runInWorkspace(workspace, () => updateCalendarEvent(id, input, 'ALL', '2026-11-02', confirmLoss, null, { restored: [], changed: [], written: [], ...exceptions }, new Set()));
+
+  /**
+   * A routine, from Tuesday 3 November 2026.
+   * @param {number[] | null} weekdays Its days of the week; none: every day.
+   * @returns {Promise<string>} Routine id.
+   */
+  const routine = async (weekdays: number[] | null) =>
+    (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Préparer la salle', startDate: '2026-11-03', recurrence: weekdays ? rule({ weekdays }) : rule({ frequency: 'DAILY' }) }))).id;
+
+  /**
+   * Routine links of an event: the day of the occurrence of the routine each one points to.
+   * @param {string} eventId Event.
+   * @returns {Promise<string[]>} Days.
+   */
+  const linkDays = async (eventId: string) =>
+    (await runInWorkspace(workspace, () => prisma.calendarEventRoutine.findMany({ where: { eventId }, orderBy: { date: 'asc' } }))).map((link) => formatDay(link.date));
+
+  /**
+   * Occurrences the comments and the times of an event are on.
+   * @param {string} eventId Event.
+   * @returns {Promise<{ comments: (string | null)[], times: (string | null)[] }>} Days.
+   */
+  const heldOn = async (eventId: string) =>
+    runInWorkspace(workspace, async () => ({
+      comments: (await prisma.comment.findMany({ where: { eventId } })).map((comment) => comment.occurrenceDate && formatDay(comment.occurrenceDate)),
+      times: (await prisma.timeEntryEvent.findMany({ where: { eventId } })).map((link) => link.occurrenceDate && formatDay(link.occurrenceDate)),
+    }));
+
+  /**
+   * A comment and a time on an occurrence of an event.
+   * @param {string} eventId Event.
+   * @param {string} date Day of its rule.
+   * @returns {Promise<void>}
+   */
+  const commentAndTime = async (eventId: string, date: string) => {
+    await runInWorkspace(workspace, () => addComment('EVENT', eventId, 'Ordre du jour', date));
+    await runInWorkspace(workspace, () => timeEntryFactory.create({ events: [{ eventId, occurrenceDate: date }] } as Parameters<typeof timeEntryFactory.create>[0]));
+  };
+
+  it('restores an occurrence moved alone: back on its day and hours, its comments and times kept, its routine link moved back with it', async () => {
+    const { id, input } = await createMeeting();
+    const routineId = await routine(null);
+    await runInWorkspace(workspace, () =>
+      updateCalendarEvent(id, { ...input, startDate: '2026-11-10', endDate: '2026-11-10', startTime: '11:00', endTime: '11:30', routineLinks: [{ routineId, date: '2026-11-10' }] }, 'THIS', '2026-11-09'),
+    );
+    await commentAndTime(id, '2026-11-09');
+    expect(await linkDays(id)).toEqual(['2026-11-10']);
+
+    await saveExceptions(id, input, { restored: ['2026-11-09'] });
+    expect(await exceptionRows(id)).toEqual([]);
+    expect((await runInWorkspace(workspace, () => eventOccurrences('2026-11-09', '2026-11-10'))).map((occurrence) => [occurrence.startDate, occurrence.startTime])).toEqual([['2026-11-09', '09:30']]);
+    expect(await heldOn(id)).toEqual({ comments: ['2026-11-09'], times: ['2026-11-09'] });
+    expect(await linkDays(id)).toEqual(['2026-11-09']);
+  });
+
+  it('a routine link with no occurrence of its routine on the day it goes back to: lost, confirmed first, nothing changed before', async () => {
+    const { id, input } = await createMeeting();
+    // On Tuesdays only: none on Monday the 9th.
+    const routineId = await routine([2]);
+    await runInWorkspace(workspace, () =>
+      updateCalendarEvent(id, { ...input, startDate: '2026-11-10', endDate: '2026-11-10', startTime: '11:00', endTime: '11:30', routineLinks: [{ routineId, date: '2026-11-10' }] }, 'THIS', '2026-11-09'),
+    );
+
+    await expect(saveExceptions(id, input, { restored: ['2026-11-09'] })).rejects.toThrow('confirmez pour continuer');
+    expect((await exceptionRows(id)).map((row) => formatDay(row.date))).toEqual(['2026-11-09']);
+    expect(await linkDays(id)).toEqual(['2026-11-10']);
+
+    await saveExceptions(id, input, { restored: ['2026-11-09'] }, true);
+    expect(await exceptionRows(id)).toEqual([]);
+    expect(await linkDays(id)).toEqual([]);
+  });
+
+  it('restores an occurrence deleted from a series « N fois »: the last one leaves with its comment and its time, once confirmed', async () => {
+    const input = { ...meeting(), recurrence: rule({ weekdays: [1], count: 4 }) };
+    const { id } = await runInWorkspace(workspace, () => calendarEventFactory.create(input));
+    // The 9th deleted: the series takes the 30th instead.
+    await runInWorkspace(workspace, () => deleteCalendarEvent(id, 'THIS', '2026-11-09'));
+    await commentAndTime(id, '2026-11-30');
+    expect(Object.keys(await labelsBetween('2026-11-02', '2026-12-06'))).toEqual(['2026-11-02', '2026-11-16', '2026-11-23', '2026-11-30']);
+
+    await expect(saveExceptions(id, input, { restored: ['2026-11-09'] })).rejects.toThrow('confirmez pour continuer');
+    expect(await heldOn(id)).toEqual({ comments: ['2026-11-30'], times: ['2026-11-30'] });
+
+    await saveExceptions(id, input, { restored: ['2026-11-09'] }, true);
+    expect(await exceptionRows(id)).toEqual([]);
+    expect(Object.keys(await labelsBetween('2026-11-02', '2026-12-06'))).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']);
+    expect(await heldOn(id)).toEqual({ comments: [], times: [] });
+  });
+
+  it('changes an occurrence alone from the list: its label, day, hours and reason; its comments and times stay on its day, its routine link moves with it', async () => {
+    const routineId = await routine(null);
+    const input = { ...meeting(), routineLinks: [{ routineId, date: '2026-11-16' }] };
+    const { id } = await runInWorkspace(workspace, () => calendarEventFactory.create(input));
+    await commentAndTime(id, '2026-11-16');
+
+    const change = { date: '2026-11-16', reason: 'Salle prise', label: 'Point équipe (mardi)', allDay: false, startDate: '2026-11-17', startTime: '14:00', endDate: '2026-11-17', endTime: '14:30' };
+    await saveExceptions(id, input, { changed: [change] });
+    const rows = await exceptionRows(id);
+    expect(rows.map((row) => [formatDay(row.date), formatDay(row.startDate!), row.startTime, row.label, row.reason])).toEqual([['2026-11-16', '2026-11-17', '14:00', 'Point équipe (mardi)', 'Salle prise']]);
+    expect(await labelsBetween('2026-11-16', '2026-11-22')).toEqual({ '2026-11-17': 'Point équipe (mardi)' });
+    expect(await heldOn(id)).toEqual({ comments: ['2026-11-16'], times: ['2026-11-16'] });
+    expect(await linkDays(id)).toEqual(['2026-11-17']);
+  });
+
+  it('refuses to change an occurrence deleted alone; one restored in the same save is not changed', async () => {
+    const { id, input } = await createMeeting();
+    await runInWorkspace(workspace, () => deleteCalendarEvent(id, 'THIS', '2026-11-16'));
+    const change = { date: '2026-11-16', label: 'Point équipe (mardi)', allDay: false, startDate: '2026-11-17', startTime: '14:00', endDate: '2026-11-17', endTime: '14:30' };
+    await expect(saveExceptions(id, input, { changed: [change] })).rejects.toThrow('Exception introuvable.');
+    expect((await exceptionRows(id)).map((row) => [formatDay(row.date), row.cancelled])).toEqual([['2026-11-16', true]]);
+
+    await saveExceptions(id, input, { restored: ['2026-11-16'], changed: [change] });
+    expect(await exceptionRows(id)).toEqual([]);
+    expect(await labelsBetween('2026-11-16', '2026-11-22')).toEqual({ '2026-11-16': 'Point équipe' });
   });
 });

@@ -121,3 +121,17 @@ export const projectTreeQueryKey = ['workspace'] as const;
  * @returns {QueryKey} Key.
  */
 export const projectLossesQueryKey = (target: { projectId: string } | { clientId: string } | null): QueryKey => ['project-losses', target];
+
+/**
+ * Key of the count of the accounting documents of a client, read when its deletion dialog opens: out of the project
+ * tree, as the losses of a deletion.
+ * @param {string} clientId Client.
+ * @returns {QueryKey} Key.
+ */
+export const clientDocumentCountQueryKey = (clientId: string): QueryKey => ['client-document-count', clientId];
+
+/** Key of the user signed in (`useMe`), emptied by the client of queries when the session expires. */
+export const meQueryKey = ['me'] as const;
+
+/** Key of the workspaces and of the one the app works in (`useWorkspaces`), read for the week of the workspace. */
+export const workspacesQueryKey = ['workspaces'] as const;

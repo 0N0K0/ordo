@@ -8,7 +8,7 @@ import { deleteDraft } from './drafts';
 import { withImap } from './imap';
 import { specialFolder } from './organize';
 import { deliverMessage, type SendMailInput } from './sender';
-import { forEachWorkspace, schedulePerWorkspace } from '../workspaces/workspaces';
+import { forEachWorkspace, schedulePerWorkspace } from '../workspaces/jobs';
 import { canScheduleAt, NO_SUBJECT, SCHEDULE_IN_PAST } from '@ordo/shared';
 
 /**

@@ -1,6 +1,6 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import { changedScheduleSlot, changedWholeDaysPeriod, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
-import { notifyFailure, revertOnError, toastCallbacks } from '../../../lib/notify';
+import { notifyFailure, revertOnError, toastCallbacks } from '../../../components/feedback/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
 import { useWorkScheduleMutations, type CalendarEventScope } from '../api';

@@ -54,9 +54,9 @@ const RESTRICTED_PATHS = [
   },
   {
     name: '@mantine/dates',
-    importNames: ['DatePickerInput', 'DateInput', 'DateTimePicker', 'MonthPickerInput', 'DatePicker'],
+    importNames: ['DatePickerInput', 'DateInput', 'DateTimePicker', 'MonthPickerInput', 'DatePicker', 'MonthPicker', 'YearPicker'],
     message:
-      'Utiliser DateField, DateTimeField, PeriodField ou MonthField (components/inputs) : « Aujourd’hui » et le jour mis en avant partout, une date et son heure dans un seul champ, une période dans un seul champ.',
+      'Utiliser DateField, DateTimeField, PeriodField ou MonthField (components/inputs) : « Aujourd’hui » et le jour mis en avant partout, une date et son heure dans un seul champ, une période dans un seul champ ; la période d’une navigation (PeriodNav) : PeriodPicker (components/page).',
   },
   {
     name: '@phosphor-icons/react',
@@ -110,6 +110,36 @@ const NO_API_CODE = {
   message: "Le web n'importe pas le code de l'API : passer par GraphQL (types générés dans src/graphql) ou une route HTTP.",
 };
 
+// lib/ is pure computation: it shows nothing (a toast, a component: components/), calls no API and reads no cache of
+// the queries (src/api/).
+const LIB_PURE = [
+  { group: ['**/components/**'], message: 'lib/ = calcul pur : un toast, un composant, un retour de formulaire vont dans components/.' },
+  { group: ['**/api', '**/api/**'], message: 'lib/ = calcul pur : un appel de l’API, une lecture du cache des requêtes (queryClient) vont dans src/api/.' },
+  { group: ['**/graphql'], importNames: ['graphql'], message: 'lib/ = calcul pur : une requête GraphQL va dans src/api/ (ou api/ de sa feature).' },
+];
+
+// The lib/ of a feature is pure computation too: it reads the types and keys of the api/ of its feature, but calls no
+// API, reads no cache of the queries and downloads nothing from the API (its feature's api/ or hooks/ do, from the
+// content its lib/ computes).
+const FEATURE_LIB_PURE = [
+  {
+    group: ['**/api/exports', '**/api/current-week', '**/api/graphql-client', '**/api/query-client', '**/api/api-fetch', '**/api/archive'],
+    message: 'lib/ d’une feature = calcul pur : un appel ou un téléchargement de l’API va dans api/ (ou hooks/) de la feature, la semaine de l’espace (currentWeek) se reçoit en paramètre.',
+  },
+  {
+    // The pure helpers of the mutations (touchedKeys, reloadingNothing, moveToIndex) stay readable.
+    group: ['**/api/mutation'],
+    importNames: ['useInvalidatingMutation', 'invalidatingMutationOptions', 'writeInLists', 'patchQuery', 'cachedItem', 'useCachedItem', 'objectPatchOptions'],
+    message: 'lib/ d’une feature = calcul pur : une mutation ou une lecture / écriture du cache des requêtes va dans api/ (ou hooks/) de la feature.',
+  },
+];
+
+// The imports banned in the treasury: the same, and a table made by hand.
+const TREASURY_PATHS = [
+  ...RESTRICTED_PATHS,
+  { name: '@mantine/core', importNames: ['Table'], message: 'Utiliser DataTable (components/data-table) : la trésorerie n’a pas de tableau fait à la main (la répartition est EntryLinesTable).' },
+];
+
 // The same, Menu allowed: the genuinely special menus.
 const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
 
@@ -145,8 +175,25 @@ const FOLDERS_PLUGIN = {
       meta: { type: 'problem', messages: { page: 'pages/ ne tient que les pages routées (…Page.tsx) : un composant va dans components/, un hook dans hooks/.' } },
       create: (context) => ({ Program: (node) => context.report({ node, messageId: 'page' }) }),
     },
+    'page-imports': {
+      meta: { type: 'problem', messages: { page: 'Une page (pages/) n’est importée que par le routeur (app/router.tsx) : ce qu’une autre partie partage avec elle (un panneau, des styles) va dans components/ de sa feature.' } },
+      create: (context) => {
+        const inPages = /[\\/]pages[\\/]/.test(context.filename);
+        /**
+         * Reports an import of a page (or of a file of pages/), or of another page from a page.
+         * @param {object} node Import.
+         * @returns {void}
+         */
+        const check = (node) => {
+          const source = node.source?.value;
+          if (typeof source !== 'string') return;
+          if (/(^|\/)pages\//.test(source) || (inPages && /^\.\/[^/]+$/.test(source) && !source.endsWith('.css'))) context.report({ node, messageId: 'page' });
+        };
+        return { ImportDeclaration: check, ImportExpression: check, ExportNamedDeclaration: check, ExportAllDeclaration: check };
+      },
+    },
     'pure-lib': {
-      meta: { type: 'problem', messages: { jsx: 'lib/ d’une feature = calcul pur : un composant, une modale, un panneau ou une cellule va dans components/.' } },
+      meta: { type: 'problem', messages: { jsx: 'lib/ = calcul pur (celle d’une feature comme src/lib) : un composant, une modale, un panneau, une cellule, un toast ou une entrée de menu avec son icône va dans components/.' } },
       create: (context) => ({
         ':matches(JSXElement, JSXFragment)': (node) => {
           if (!['JSXElement', 'JSXFragment', 'JSXExpressionContainer'].includes(node.parent.type)) context.report({ node, messageId: 'jsx' });
@@ -158,9 +205,19 @@ const FOLDERS_PLUGIN = {
 
 // The shared bricks (components/, api/, hooks/, lib/) never depend on a feature.
 const NO_FEATURES = {
-  group: ['**/features/**'],
+  group: ['**/features', '**/features/**'],
   message: "Une brique commune (components/, api/, hooks/, lib/) ne dépend pas d'une feature : déplacer le code dans la feature, ou la brique dans components/, api/, hooks/ ou lib/.",
 };
+
+// Nor on the app (app/: start, routes, layout, register of the pages): what the app gives them comes as a parameter or
+// a context, and a brick the features read from app/ goes to components/.
+const NO_APP = {
+  group: ['**/app', '**/app/**'],
+  message: "Une brique commune (components/, api/, hooks/, lib/) n'importe pas app/ : recevoir la donnée en paramètre ou par un contexte, ou ranger la brique dans components/.",
+};
+
+// What every shared brick may not import.
+const SHARED_PATTERNS = [NO_FEATURES, NO_APP, NO_RULE_FIELD, NO_API_CODE];
 
 // Dates, numbers and amounts: one format per role, in lib/format; and every other shared brick (no-restricted-syntax).
 const RESTRICTED_SYNTAX = [
@@ -185,7 +242,7 @@ const RESTRICTED_SYNTAX = [
   // The error of a failed write shown in its form goes through formFailureMessage (a page of an older version: its toast).
   {
     selector: "CallExpression[callee.name=/^set\\w*Error$/] > MemberExpression.arguments[property.name='message']",
-    message: 'Message d’un échec dans un formulaire : formFailureMessage(error) (lib/notify).',
+    message: 'Message d’un échec dans un formulaire : formFailureMessage(error) (components/feedback/notify).',
   },
   // The hours of a moment of a routine (start, duration, over several days too) are read by its accessor; the windows of
   // a day the API gives (`slots`, `windowFrom` / `windowTo`) are read as they are.
@@ -476,7 +533,7 @@ const RESTRICTED_SYNTAX = [
   ...RECURRENCE_RULES,
   {
     // Exceptions of a repetition listed by hand in JSX: the summary and the list are the same everywhere.
-    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map']:matches([callee.object.name=/^(exceptions|moves)$/], [callee.object.property.name=/^(exceptions|moves)$/])",
+    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map']:matches([callee.object.name='exceptions'], [callee.object.property.name='exceptions'])",
     message: 'Utiliser ExceptionsSummary (synthèse sous la répétition) ou ExceptionsList (modale) de components/recurrence : les exceptions s’affichent partout de la même façon.',
   },
   {
@@ -556,12 +613,12 @@ const RESTRICTED_SYNTAX = [
   // Toasts: errors stay, the others close on their own, one style.
   {
     selector: "CallExpression[callee.object.name='notifications'][callee.property.name=/^(show|update)$/]",
-    message: 'Utiliser lib/notify (notifySuccess, notifyInfo, notifyWarning, notifyError, notifyWithUndo).',
+    message: 'Utiliser components/feedback/notify (notifySuccess, notifyInfo, notifyWarning, notifyError, notifyWithUndo).',
   },
   {
     selector:
       "Property[key.name='onSuccess'] > ArrowFunctionExpression[body.type='CallExpression'][body.callee.name='notifySuccess'], Property[key.name='onSuccess'] > ArrowFunctionExpression > BlockStatement > ExpressionStatement:first-child > CallExpression[callee.name='notifySuccess']",
-    message: 'Utiliser toastCallbacks(message) (lib/notify) ou formCallbacks(form, message, onDone) (lib/form).',
+    message: 'Utiliser toastCallbacks(message) (components/feedback/notify) ou formCallbacks(form, message, onDone) (components/feedback/form-feedback).',
   },
   {
     selector:
@@ -570,7 +627,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "ObjectExpression[properties.length=1] > Property[key.name='onError'][value.name='onMutationError']",
-    message: 'Utiliser ON_ERROR (lib/notify).',
+    message: 'Utiliser ON_ERROR (components/feedback/notify).',
   },
   // Archived elements: one filter, one switch.
   {
@@ -626,7 +683,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       'JSXText[value=/^\\s*(Archiver|Restaurer)\\s*$/], JSXOpeningElement[name.name=/^(IconAction|Tooltip|Button|ActionButton|ActionIcon)$/] JSXAttribute Literal[value=/^(Archiver|Restaurer)$/]',
-    message: 'Utiliser archiveEntry(élément, mutation, id) (lib/archive) dans le menu « … » (ActionsMenu, RowActions, DetailHeader menu) : « Archiver » n’est jamais un bouton.',
+    message: 'Utiliser archiveEntry(élément, mutation, id) (components/actions/archive-entries) dans le menu « … » (ActionsMenu, RowActions, DetailHeader menu) : « Archiver » n’est jamais un bouton.',
   },
   // Links of tasks and routines inside one project tree.
   {
@@ -774,12 +831,12 @@ const RESTRICTED_SYNTAX = [
   // « Archiver » / « Restaurer » entry written by hand.
   {
     selector: "Property[key.name='label'] > Literal[value=/^(Archiver|Restaurer)$/], Property[key.name='label'] > ConditionalExpression > Literal[value=/^(Archiver|Restaurer)$/]",
-    message: 'Utiliser archiveEntry(element, setArchived, id) (lib/archive) : libellé, icône, annulation et menu.',
+    message: 'Utiliser archiveEntry(element, setArchived, id) (components/actions/archive-entries) : libellé, icône, annulation et menu.',
   },
-  // The message of an error toast: notifyFailure (lib/notify) has the fallback of an error without one.
+  // The message of an error toast: notifyFailure (components/feedback/notify) has the fallback of an error without one.
   {
     selector: "CallExpression[callee.name='notifyError'][arguments.0.property.name='message']",
-    message: 'Utiliser notifyFailure(error) ou onMutationError (lib/notify) : un message de repli pour une erreur sans message.',
+    message: 'Utiliser notifyFailure(error) ou onMutationError (components/feedback/notify) : un message de repli pour une erreur sans message.',
   },
   // A tooltip around an action button: hidden when the button is disabled.
   {
@@ -801,6 +858,11 @@ const RESTRICTED_SYNTAX = [
   {
     selector: 'Literal[value=/^(Proches?|Relations?)$/], JSXText[value=/^\\s*(Proches?|Relations?)\\s*$/]',
     message: 'Utiliser relationNoun(perso, many) (components/people/people-options) : « Relations » en pro, « Proches » en perso.',
+  },
+  {
+    selector:
+      'ConditionalExpression[consequent.value=/^([Ff]oyer|du foyer)$/][alternate.value=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/], ConditionalExpression[consequent.value=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/][alternate.value=/^([Ff]oyer|du foyer)$/], ConditionalExpression[consequent.quasis.0.value.raw=/^([Ff]oyer|du foyer)$/][alternate.quasis.0.value.raw=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/], ConditionalExpression[consequent.quasis.0.value.raw=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/][alternate.quasis.0.value.raw=/^([Ff]oyer|du foyer)$/]',
+    message: 'Utiliser teamWords(perso) (components/people/people-options) : « Équipe » en pro, « Foyer » en perso.',
   },
   {
     selector: "ConditionalExpression[consequent.value='Créneaux'][alternate.value=/^(Créneaux|Plages|Horaires) de travail$/]",
@@ -1031,7 +1093,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "Literal[value='max(36rem, calc(100dvh - 16rem))']",
-    message: 'Utiliser PAGE_PREVIEW_HEIGHT (features/files/components/FilePreview).',
+    message: 'Utiliser PAGE_PREVIEW_HEIGHT (components/files/FilePreview).',
   },
   {
     selector: 'TemplateLiteral > TemplateElement[value.raw=/^(doc|imp):$/]',
@@ -1206,7 +1268,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "CallExpression[callee.property.name='mutate'] > ObjectExpression > Property[key.name='onError'] > ArrowFunctionExpression > CallExpression[callee.name='showFormError']",
-    message: 'Utiliser formCallbacks(form, message ou null) (lib/form).',
+    message: 'Utiliser formCallbacks(form, message ou null) (components/feedback/form-feedback).',
   },
   {
     selector: "Property[key.name='beneficiaryRelationIds'] > CallExpression[callee.name='applyDiff']",
@@ -1355,7 +1417,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "BinaryExpression[right.value='UNAUTHENTICATED']",
-    message: 'Une session expirée est silencieuse dans notifyFailure (lib/notify) : ne pas la tester à part.',
+    message: 'Une session expirée est silencieuse dans notifyFailure (components/feedback/notify) : ne pas la tester à part.',
   },
   {
     selector: "CallExpression[callee.property.name='startsWith'][arguments.0.value=/^(la|le|l’) ?$/]",
@@ -1688,10 +1750,7 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            ...RESTRICTED_PATHS,
-            { name: '@mantine/core', importNames: ['Table'], message: 'Utiliser DataTable (components/data-table) : la trésorerie n’a pas de tableau fait à la main (la répartition est EntryLinesTable).' },
-          ],
+          paths: TREASURY_PATHS,
           patterns: [NO_RULE_FIELD, NO_API_CODE],
         },
       ],
@@ -1725,6 +1784,38 @@ export default defineConfig([
     // The other places where the « Rappels » of a task, a routine or an event are edited: their field (ItemReminders).
     files: ['src/features/tasks/components/TaskCreateForm.tsx', 'src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+  },
+  {
+    // The contributors, their queries and their mutations are read from the people api (useContributors,
+    // useContributorMutations): the people screens never read them from the task data nor from the task context.
+    files: ['src/features/people/{components,hooks}/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: RESTRICTED_PATHS,
+          patterns: [
+            NO_RULE_FIELD,
+            NO_API_CODE,
+            { group: ['**/tasks/api', '**/tasks/api/**', '**/tasks/hooks/use-task-context'], message: 'Utiliser useContributors, useContributorMutations et Contributor (features/people/api) : les contributeurs sont rangés dans leur domaine.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // lib/ of a feature: pure computation (the options of a rule replace those of the blocks above, so they are
+    // repeated here, the treasury and the alarms with their own).
+    files: ['src/features/*/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
+  },
+  {
+    files: ['src/features/treasury/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: TREASURY_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
+  },
+  {
+    files: ['src/features/alarms/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
   },
   {
     // Several values of a cell are shown one under the other (StackedValues, StackedLines, the `values` of a column),
@@ -1780,27 +1871,26 @@ export default defineConfig([
   },
   {
     files: ['src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}', 'src/api/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: SHARED_PATTERNS }] },
   },
   {
-    // App-wide features the bricks read (the user, the active workspace and its week, a file link): known exceptions.
-    files: ['src/api/query-client.ts', 'src/lib/week.ts', 'src/components/people/people-options.ts', 'src/components/markdown/MarkdownRenderer.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+    files: ['src/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [...SHARED_PATTERNS, ...LIB_PURE] }] },
   },
   {
     // operatorsFor reads the operators of each kind.
     files: ['src/components/filters/filter-meta.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: SHARED_PATTERNS }] },
   },
   {
     // ActionsMenu wraps Menu.
     files: ['src/components/actions/ActionsMenu.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: SHARED_PATTERNS }] },
   },
   {
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: SHARED_PATTERNS }] },
   },
   {
     // The one editor of the slot conditions of tasks and routines.
@@ -1819,11 +1909,12 @@ export default defineConfig([
   },
   planReferencesConfig(['**/*.{ts,tsx,js}']),
   { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/hooks-in-hooks': 'error' } },
-  { files: ['src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/pure-lib': 'error' } },
+  { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/pure-lib': 'error' } },
+  { files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'], ignores: ['src/app/router.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/page-imports': 'error' } },
   { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
-    files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx', 'src/components/page/PeriodPicker.tsx'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: SHARED_PATTERNS }] },
   },
   {
     files: ['src/app/theme.ts'],

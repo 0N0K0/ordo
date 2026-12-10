@@ -9,7 +9,7 @@ import { FolderPlusIcon, FoldersIcon } from '@phosphor-icons/react';
 import { useParams } from 'react-router';
 import { ClientBillingSection } from '../../accounting/components/ClientBillingSection';
 import { ProjectBillingPanel } from '../../accounting/components/ProjectBillingPanel';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/SettingsTabs';
 import { ClientForm } from '../components/ClientForm';
 import { useProjectTree } from '../api';

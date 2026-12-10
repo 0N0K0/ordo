@@ -6,8 +6,9 @@ import { assertNotArchived, type ArchivableKind, type ArchiveTargets } from '../
 import { isMember } from './members';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { NOTHING_AFTER, refusedLoss, type OccurrenceLoss } from '../core/occurrence-rows';
-import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT } from '../core/person-details';
+import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT, type StoredPersonDetails } from '../core/person-details';
 import { updateClientContact } from '../accounting/client-parties';
+import { linkRelationToContributor } from '../treasury/relation-links';
 
 /** What a contributor's link and its details are read from: its membership, its relation, its contact. */
 export const CONTRIBUTOR_LINK_SELECT = {
@@ -38,8 +39,8 @@ export interface ContributorDetails {
 
 /**
  * Link of a contributor and the details that apply to it: a member's own (stored on its row), its relation's, its
- * contact's (its single email, its phones, no birthday), or none. Its own details stay stored, unused, while it is
- * not a member.
+ * contact's (its single email, its phones, no birthday), or none. Linked to a relation or a contact, its row has no
+ * details; linked to nothing, it may keep them, unused (a former member: `keptPersonDetails`).
  * @param {LinkedContributor} contributor Contributor (`CONTRIBUTOR_LINK_SELECT`).
  * @returns {ContributorDetails} Link and details.
  */
@@ -75,6 +76,23 @@ export function contributorDetails(contributor: LinkedContributor): ContributorD
 }
 
 /**
+ * Details a contributor linked to nothing kept on its row (a former member): those its next relation or contact gets
+ * (`contributorLink`), listed; none for another link or a row without details.
+ * @param {LinkedContributor} contributor Contributor (`CONTRIBUTOR_LINK_SELECT`).
+ * @returns {LostPersonDetails | null} Details kept, or none.
+ */
+export function keptPersonDetails(contributor: LinkedContributor): LostPersonDetails | null {
+  if (contributorDetails(contributor).link !== 'NONE') return null;
+  const kept: LostPersonDetails = {
+    birthDate: contributor.birthDate,
+    birthdayReminders: readReminders(contributor.birthdayReminders).length,
+    emails: readEmails(contributor.emails).map((email) => email.address),
+    phones: readPhones(contributor.phones).map((phone) => phone.number),
+  };
+  return kept.birthDate || kept.birthdayReminders || kept.emails.length || kept.phones.length ? kept : null;
+}
+
+/**
  * Refuses to make a contributor a member or a relation when it is already linked to something else (a contributor
  * is linked to a membership, a relation or a contact, one at most).
  * @param {string} contributorId Contributor.
@@ -97,11 +115,11 @@ export async function assertNoOtherLink(contributorId: string, as: 'MEMBER' | 'R
   if (contributor.link === 'CONTACT') throw refused(`Ce contributeur est le contact « ${contributor.linkName} » : il ne peut pas aussi être ${what}.`);
 }
 
-/** Question of a link that erases details of the member (CONFIRMATION_REQUIRED). */
-export const LINK_DETAILS_LOST = 'Les coordonnées du membre que la fiche liée a déjà, ou ne peut pas tenir, seront effacées : confirmez pour continuer.';
+/** Question of a link that erases details of the contributor (CONFIRMATION_REQUIRED). */
+export const LINK_DETAILS_LOST = 'Les coordonnées du contributeur que la fiche liée a déjà, ou ne peut pas tenir, seront effacées : confirmez pour continuer.';
 
 /**
- * Refusal of a link while the details of the member it erases are not confirmed: CONFIRMATION_REQUIRED, extension
+ * Refusal of a link while the details of the contributor it erases are not confirmed: CONFIRMATION_REQUIRED, extension
  * `lost` with them (`details`), and the occurrences of the routines it makes disappear when there are some (one
  * question for both).
  * @param {LostPersonDetails} details Details lost.
@@ -111,18 +129,65 @@ export const LINK_DETAILS_LOST = 'Les coordonnées du membre que la fiche liée 
 const detailsLossRefused = (details: LostPersonDetails, occurrences: OccurrenceLoss | null) => clientError('CONFIRMATION_REQUIRED', LINK_DETAILS_LOST, { lost: { ...occurrences, details } });
 
 /**
+ * Settles a change of the people that may erase details of a contributor: the details unconfirmed and the occurrences
+ * the settling makes disappear asked once, together (CONFIRMATION_REQUIRED, `detailsLossRefused`); the details alone
+ * asked when nothing else is lost.
+ * @param {() => Promise<typeof NOTHING_AFTER>} settle Settling of the birthdays (its own refusal for the occurrences lost).
+ * @param {LostPersonDetails | null} unconfirmed Details erased not yet confirmed, or none.
+ * @returns {Promise<typeof NOTHING_AFTER>} Work to run once saved.
+ */
+export async function settledWithDetailsLoss(settle: () => Promise<typeof NOTHING_AFTER>, unconfirmed: LostPersonDetails | null): Promise<typeof NOTHING_AFTER> {
+  let after: typeof NOTHING_AFTER;
+  try {
+    after = await settle();
+  } catch (error) {
+    const occurrences = unconfirmed ? refusedLoss(error) : null;
+    if (occurrences) throw detailsLossRefused(unconfirmed!, occurrences);
+    throw error;
+  }
+  if (unconfirmed) throw detailsLossRefused(unconfirmed, null);
+  return after;
+}
+
+/**
+ * Details a contributor linked to nothing kept on its row (`keptPersonDetails`) handed over to the relation it is
+ * linked to from the relation's card: each one the relation has none of (`linkedPersonDetails`), the others lost;
+ * none when it kept nothing.
+ * @param {string} contributorId Contributor linked.
+ * @param {StoredPersonDetails} relation Details of the relation as it is saved.
+ * @returns {Promise<Pick<ReturnType<typeof linkedPersonDetails>, 'relation' | 'lost'> | null>} Prisma data of the relation and what is lost, or none.
+ */
+export async function keptDetailsHandedOver(contributorId: string, relation: StoredPersonDetails) {
+  const row = await prisma.contributor.findUniqueOrThrow({ where: { id: contributorId }, select: CONTRIBUTOR_LINK_SELECT });
+  if (!keptPersonDetails(row)) return null;
+  const { relation: moved, lost } = linkedPersonDetails(row, { kind: 'RELATION', row: relation });
+  return { relation: moved, lost };
+}
+
+/**
+ * Empties the details on a contributor's row, once they went to what it is linked to (one person, one place of its details).
+ * @param {string} contributorId Contributor.
+ * @returns {Promise<void>}
+ */
+export async function emptyContributorDetails(contributorId: string): Promise<void> {
+  await prisma.contributor.update({ where: { id: contributorId }, data: EMPTY_PERSON_DETAILS });
+}
+
+/**
  * Links a contributor to one of a membership of the team or household, a relation, a contact or nothing: the link
  * replaces the one it had (a relation it was loses it). "Moi" always is a member. A relation or a contact is one
  * contributor at most; an archived relation, an archived contact or a contact of an archived client, is not newly
- * chosen. A member linked to a relation or a contact gives it its details (`linkedPersonDetails`: each one the target
- * has none of), the others erased once confirmed (`confirmLoss`; unconfirmed: CONFIRMATION_REQUIRED, extension
- * `lost.details`), its row emptied. Checked first, then settled (the birthday that applies to it moves), then
+ * chosen. A contributor whose details are on its row (a member, or one linked to nothing that kept them) linked to a
+ * relation or a contact gives it its details (`linkedPersonDetails`: each one the target has none of), the others
+ * erased once confirmed (`confirmLoss`; unconfirmed: CONFIRMATION_REQUIRED, extension
+ * `lost.details`), its row emptied; a contributor leaving a relation or a contact has its row emptied too (a
+ * contributor linked to one has no details of its own). Checked first, then settled (the birthday that applies to it moves), then
  * returned as the work that saves it, in one transaction (the caller runs the check in the same one, so that the
  * details of the relation or the contact read are those written over).
  * @param {{ id: string, userId: string | null } | null} contributor Contributor, or none for a new one.
  * @param {ContributorLinkInput} input Link.
  * @param {PeopleChangeSettler} [settle] Run once checked, before it is saved, when the birthdays change. Optional. Default = none.
- * @param {boolean | null} [confirmLoss] Details of the member erased are confirmed (the same answer as `settle`'s). Optional. Default = to confirm.
+ * @param {boolean | null} [confirmLoss] Details of the contributor erased are confirmed (the same answer as `settle`'s). Optional. Default = to confirm.
  * @returns {Promise<(contributorId: string) => Promise<void>>} Save of the link, for this contributor (a new one once created).
  */
 export async function contributorLink(
@@ -133,17 +198,19 @@ export async function contributorLink(
 ): Promise<(contributorId: string) => Promise<void>> {
   const link = parseField('link', contributorLinkSchema, input);
   if (contributor?.userId && link.kind !== 'MEMBER') throw fieldError('link', 'Vous êtes toujours membre de votre équipe ou de votre foyer.');
-  const current = contributor ? contributorDetails(await prisma.contributor.findUniqueOrThrow({ where: { id: contributor.id }, select: CONTRIBUTOR_LINK_SELECT })) : null;
+  const row = contributor ? await prisma.contributor.findUniqueOrThrow({ where: { id: contributor.id }, select: CONTRIBUTOR_LINK_SELECT }) : null;
+  const current = row ? contributorDetails(row) : null;
   const relationId = link.kind === 'RELATION' ? link.relationId! : null;
   const contactId = link.kind === 'CONTACT' ? link.contactId! : null;
-  // A member linked to a relation or a contact: its details go there, those it already has erased.
-  const leavesMember = current?.link === 'MEMBER' && Boolean(relationId || contactId);
+  // A contributor whose details are on its row (a member, or one linked to nothing that kept them) linked to a
+  // relation or a contact: its details go there, those it already has erased. One already linked keeps its own.
+  const ownDetails = row && (current!.link === 'MEMBER' || current!.link === 'NONE') && Boolean(relationId || contactId) ? row : null;
   let details: ReturnType<typeof linkedPersonDetails> | null = null;
   if (relationId) {
     const relation = await orNotFound(prisma.treasuryRelation.findUnique({ where: { id: relationId }, select: { contributorId: true, ...PERSON_DETAILS_SELECT } }), 'Relation', 'link.relationId');
     if (relation.contributorId && relation.contributorId !== contributor?.id) throw fieldError('link.relationId', 'Cette relation est déjà liée à un autre contributeur.');
     await assertNotArchived('treasuryRelation', relationId, { keep: current?.relationId, field: 'link.relationId' });
-    if (leavesMember) details = linkedPersonDetails(current!, { kind: 'RELATION', row: relation });
+    if (ownDetails) details = linkedPersonDetails(ownDetails, { kind: 'RELATION', row: relation });
   }
   if (contactId) {
     const contact = await orNotFound(
@@ -156,15 +223,14 @@ export async function contributorLink(
       await assertNotArchived('client', contact.clientId, { field: 'link.contactId' });
       await assertNotArchived('clientContact', contactId, { field: 'link.contactId' });
     }
-    if (leavesMember) details = linkedPersonDetails(current!, { kind: 'CONTACT', email: contact.email, phones: contact.phones });
+    if (ownDetails) details = linkedPersonDetails(ownDetails, { kind: 'CONTACT', email: contact.email, phones: contact.phones });
   }
   const unconfirmed = details?.lost && !confirmLoss ? details.lost : null;
   const moved = details?.relation ?? {};
   const member = link.kind === 'MEMBER';
-  let after = NOTHING_AFTER;
+  // The birthday that applies to it: its own as a member, its relation's (with the birth date and reminders it takes from the contributor's row).
+  const changes: PeopleChange[] = [];
   if (contributor && current) {
-    // The birthday that applies to it: its own as a member, its relation's (with the member's birth date and reminders it takes).
-    const changes: PeopleChange[] = [];
     if (member !== (current.link === 'MEMBER')) changes.push(personChange('contributor', contributor.id, { member }));
     if (current.relationId !== relationId) {
       if (current.relationId) changes.push(personChange('relation', current.relationId, { contributorId: null }));
@@ -177,24 +243,19 @@ export async function contributorLink(
           }),
         );
     }
-    try {
-      if (changes.length) after = await settle(peopleChanges(changes));
-    } catch (error) {
-      // Occurrences and details lost: asked once, together.
-      const occurrences = unconfirmed ? refusedLoss(error) : null;
-      if (occurrences) throw detailsLossRefused(unconfirmed!, occurrences);
-      throw error;
-    }
   }
-  if (unconfirmed) throw detailsLossRefused(unconfirmed, null);
+  const after = await settledWithDetailsLoss(() => (changes.length ? settle(peopleChanges(changes)) : Promise.resolve(NOTHING_AFTER)), unconfirmed);
   const contactChanges = details?.contact ?? {};
   return (contributorId) =>
     inTransaction(async () => {
-      await prisma.treasuryRelation.updateMany({ where: { contributorId, ...(relationId && { id: { not: relationId } }) }, data: { contributorId: null } });
-      if (relationId) await prisma.treasuryRelation.update({ where: { id: relationId }, data: { contributorId, ...moved } });
+      // The relation linked, written by its own service.
+      await linkRelationToContributor(contributorId, relationId, moved);
       // The contact's email and phones, written by its own service.
       if (contactId && Object.keys(contactChanges).length) await updateClientContact(contactId, contactChanges);
-      await prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: member, contactId, ...(details && EMPTY_PERSON_DETAILS) } });
+      // Its row emptied when its details went to the relation or the contact, and when it leaves one (nothing stale
+      // comes back as its own).
+      const emptied = details || current?.link === 'RELATION' || current?.link === 'CONTACT';
+      await prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: member, contactId, ...(emptied && EMPTY_PERSON_DETAILS) } });
       // Once saved: the comments of the occurrences it made disappear.
       await after();
     });

@@ -9,7 +9,7 @@ import { taskParentName } from '../lib/task-inheritance';
 import { useTaskLink } from '../hooks/use-task-link';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCreateTask, type Task } from '../api';
 import { inProjectTree, linkableTasks } from '../lib/task-links';
 import { AssigneesSelect, LabelSelect, ProjectSelect, TagsSelect, TaskSelect } from './task-ui';

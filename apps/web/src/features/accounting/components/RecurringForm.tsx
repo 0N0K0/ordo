@@ -2,7 +2,7 @@ import { Fieldset, Input, Stack, Switch } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { DEFAULT_RECURRENCE, recurrenceSchema, RECURRING_INVOICE_FREQUENCIES, recurringInvoiceSchema, ruleApart, storedRepetition, type Recurrence } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { useRecurringInvoices, useRecurringMutations, type RecurringInvoice } from '../api/documents';

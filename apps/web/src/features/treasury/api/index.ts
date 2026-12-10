@@ -2,7 +2,7 @@ import { sheetsKey, shoppingKey, stockKey, treasuryBudgetsKey, TREASURY_ENTRY_KE
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { notifyWithUndo, onMutationError } from '../../../lib/notify';
+import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry } from './entry-cache';
 import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
@@ -20,11 +20,13 @@ import { execute } from '../../../api/graphql-client';
 import { budgetTouchedKeys, entryTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { accountingQueryKey } from '../../accounting/api';
-import { tasksQueryKey, writeContributor } from '../../tasks/api';
+import { tasksQueryKey } from '../../tasks/api';
+import { writeContributor } from '../../people/api';
 import { projectTreeQueryKey } from '../../projects/api';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS } from '../../calendar/api';
 import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { commentsKey } from '../../comments/api';
+import { linkLossDialog } from '../../people/lib/link-loss';
 
 export type TreasuryAccount = TreasuryAccountsQuery['treasuryAccounts'][number];
 export type TreasuryEntry = TreasuryEntriesQuery['treasuryEntries'][number];
@@ -212,8 +214,8 @@ const ForecastEntriesDocument = graphql(`
 `);
 
 const ProjectionDocument = graphql(`
-  query TreasuryProjection($today: Date!, $from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
-    treasuryProjection(today: $today, from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {
+  query TreasuryProjection($from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
+    treasuryProjection(from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {
       balance
       series {
         date
@@ -576,6 +578,7 @@ export function useForecastEntries() {
  * Balance over a period: actual until today, forecast after, with the expected movements; of one account (its entries
  * and the documents collected on it), or of all open accounts; the balance and the curve of each account when asked
  * (`perAccount`). The data of the previous variables stay shown while the next ones load (another account, period).
+ * Today is the API's (in Paris); the one given here only keys the query, so that it is read again on a new day.
  * @param {{ today: string, from: string, until: string, accountId?: string | null, perAccount?: boolean }} variables Today, period, account (none: all open accounts), curve of each account.
  * @param {boolean} [enabled] Loaded (else left aside). Optional. Default = true.
  * @returns {UseQueryResult} Query state.
@@ -585,7 +588,10 @@ export function useTreasuryProjection(variables: { today: string; from: string; 
     enabled,
     placeholderData: keepPreviousData,
     queryKey: [...treasuryProjectionKey, variables],
-    queryFn: async () => (await execute(ProjectionDocument, variables)).treasuryProjection,
+    queryFn: async () => {
+      const { from, until, accountId, perAccount } = variables;
+      return (await execute(ProjectionDocument, { from, until, accountId, perAccount })).treasuryProjection;
+    },
   });
 }
 
@@ -840,13 +846,13 @@ export function useTreasuryTeamMutations() {
       },
     ),
     createRelation: useInvalidatingMutation(
-      async (input: RelationValues) => withLossConfirmation(async (confirmLoss) => (await execute(CreateRelation, { input, confirmLoss })).createTreasuryRelation),
+      async (input: RelationValues) => withLossConfirmation(async (confirmLoss) => (await execute(CreateRelation, { input, confirmLoss })).createTreasuryRelation, linkLossDialog),
       people,
     ),
     // Written from the answer (in the settings); what its fields touch reloaded (`relationTouchedKeys`).
     updateRelation: useInvalidatingMutation(
       async (variables: { id: string; input: Partial<RelationValues> }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRelation, { ...variables, confirmLoss })).updateTreasuryRelation),
+        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRelation, { ...variables, confirmLoss })).updateTreasuryRelation, linkLossDialog),
       {
         invalidate: ({ input }) => relationTouchedKeys(input, people.invalidate),
         holds: [treasurySettingsKey],

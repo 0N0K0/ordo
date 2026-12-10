@@ -5,9 +5,11 @@ import type { Comment, Prisma } from '../../generated/prisma/client';
 import { clientError, notFound, orNotFound, parseField } from '../../graphql/errors';
 import { assertNotArchived, type ArchivableModel } from './archive';
 import { deleteOrNotFound, findOrNotFound } from './lookup';
+import { occurrenceRowMove, occurrenceRowsWhere, ownedRow, OWNED_ROW_SELECT, type OccurrenceRowStore } from './occurrence-rows';
 
-/** Items that take comments (tasks have their own), and their column on a comment. */
+/** Items that take comments, and their column on a comment. */
 export const COMMENT_TARGETS = {
+  TASK: 'taskId',
   ROUTINE: 'routineId',
   EVENT: 'eventId',
   SCHEDULE: 'scheduleId',
@@ -24,7 +26,7 @@ export const COMMENT_TARGETS = {
   BUDGET: 'budgetId',
   RELATION: 'relationId',
   LIBRARY_DOCUMENT: 'libraryDocumentId',
-  MAIL: 'mailMessageId',
+  MAIL: 'mailHeaderId',
 } as const;
 export type CommentTarget = keyof typeof COMMENT_TARGETS;
 
@@ -38,6 +40,7 @@ type TargetModel = { model: string; lock?: ArchivableModel; via?: string; parent
 
 /** Model of each item that takes comments (a mail is named by its Message-ID, kept on its server). */
 const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
+  TASK: { model: 'task', lock: 'task' },
   ROUTINE: { model: 'routine', lock: 'routine', occurrences: 'ALWAYS' },
   EVENT: { model: 'calendarEvent', lock: 'calendarEvent', occurrences: 'RECURRING' },
   SCHEDULE: { model: 'workSchedule', lock: 'workSchedule' },
@@ -114,12 +117,33 @@ export function commentsWhere(target: CommentTarget, id: string, occurrenceDate:
 /**
  * Checks that the item of a comment can still take changes (assertTarget).
  * @param {string} id Comment id.
- * @returns {Promise<void>}
+ * @returns {Promise<Comment>} The comment.
  */
-async function assertCommentTarget(id: string): Promise<void> {
+async function assertCommentTarget(id: string): Promise<Comment> {
   const comment = await findOrNotFound(prisma.comment, id, 'Commentaire');
   const target = (Object.keys(COMMENT_TARGETS) as CommentTarget[]).find((kind) => comment[COMMENT_TARGETS[kind]]);
   if (target) await assertTarget(target, comment[COMMENT_TARGETS[target]]!);
+  return comment;
+}
+
+/** Every target of a comment emptied, before another one is set. */
+const NO_TARGET = Object.fromEntries(Object.values(COMMENT_TARGETS).map((column) => [column, null])) as Record<(typeof COMMENT_TARGETS)[CommentTarget], null>;
+
+/** The GitHub link of a task's comment, emptied: only a task's comments are synchronized with GitHub. */
+const NO_GITHUB_LINK = { githubCommentId: null, githubBody: null, githubAuthor: null } as const;
+
+/**
+ * Moves comments to another item (a task made a routine, a routine made a task), with their ids and text: on one of
+ * its occurrences for a routine or a recurring event. Moved off a task, a comment loses its GitHub link.
+ * @param {Prisma.CommentWhereInput} where Comments moved.
+ * @param {CommentTarget} target Kind of the item they go to.
+ * @param {string} id Item they go to.
+ * @param {Date | null} occurrenceDate Occurrence they go to (null: an item without occurrences, or a one-off event).
+ * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<void>}
+ */
+export async function moveComments(where: Prisma.CommentWhereInput, target: CommentTarget, id: string, occurrenceDate: Date | null, client: Prisma.TransactionClient = prisma): Promise<void> {
+  await client.comment.updateMany({ where, data: { ...NO_TARGET, ...(target === 'TASK' ? {} : NO_GITHUB_LINK), [COMMENT_TARGETS[target]]: id, occurrenceDate } });
 }
 
 /** Kinds of items whose comments are on their occurrences. */
@@ -152,6 +176,13 @@ export async function placeLegacyComments(
   }
   for (const [day, commentIds] of byDay) await prisma.comment.updateMany({ where: { id: { in: commentIds }, occurrenceDate: null }, data: { occurrenceDate: parseOptionalDay(day) } });
 }
+
+/** The comments as rows kept per occurrence of an event or a routine: they follow their occurrence (`remapRows`). */
+export const COMMENT_OCCURRENCE_ROWS: OccurrenceRowStore = {
+  find: async (owner, query, client) =>
+    (await client.comment.findMany({ where: occurrenceRowsWhere(owner, query) as Prisma.CommentWhereInput, select: OWNED_ROW_SELECT })).map((row) => ownedRow(owner, row)),
+  move: (owner, ids, to, day, client) => client.comment.updateMany({ where: { id: { in: [...ids] } }, data: occurrenceRowMove(owner, to, day) as Prisma.CommentUncheckedUpdateManyInput }),
+};
 
 /** Occurrences about to be deleted: one (`on`), from one on (`from`), or every one (neither). */
 export interface GoneCommentOccurrences {
@@ -294,7 +325,7 @@ export async function addComment(target: CommentTarget, id: string, body: string
  * @returns {Promise<void>}
  */
 export async function deleteMailComments(messageIds: readonly string[]): Promise<void> {
-  if (messageIds.length) await prisma.comment.deleteMany({ where: { mailMessageId: { in: [...messageIds] } } });
+  if (messageIds.length) await prisma.comment.deleteMany({ where: { mailHeaderId: { in: [...messageIds] } } });
 }
 
 /**
@@ -312,9 +343,68 @@ export async function updateComment(id: string, body: string): Promise<Comment> 
 /**
  * Deletes a comment (not one of an archived item).
  * @param {string} id Comment id.
+ * @returns {Promise<Comment>} The comment deleted (its GitHub comment, for a task's comment synchronized, deleted there by the caller).
+ */
+export async function deleteComment(id: string): Promise<Comment> {
+  const comment = await assertCommentTarget(id);
+  await deleteOrNotFound(prisma.comment.deleteMany({ where: { id } }), 'Commentaire');
+  return comment;
+}
+
+/** Columns a GitHub sync writes on a task's comment: its text and its GitHub comment (id, last body synchronized, author). */
+export type SyncedCommentData = Pick<Prisma.CommentUpdateInput, 'body' | 'githubCommentId' | 'githubBody' | 'githubAuthor'>;
+
+/**
+ * Writes what a GitHub sync gives a task's comment, as given: the text is the one of GitHub or of Ordo already, the item
+ * is not checked (an archived task is synchronized as any other).
+ * @param {string} id Comment.
+ * @param {SyncedCommentData} data Columns to write.
  * @returns {Promise<void>}
  */
-export async function deleteComment(id: string): Promise<void> {
-  await assertCommentTarget(id);
-  await deleteOrNotFound(prisma.comment, id, 'Commentaire');
+export async function writeSyncedComment(id: string, data: SyncedCommentData): Promise<void> {
+  await prisma.comment.update({ where: { id }, data });
+}
+
+/**
+ * Deletes a task's comment deleted on GitHub (the item is not checked, as for `writeSyncedComment`).
+ * @param {string} id Comment.
+ * @returns {Promise<void>}
+ */
+export async function deleteSyncedComment(id: string): Promise<void> {
+  await prisma.comment.delete({ where: { id } });
+}
+
+/**
+ * Creates a task's comment copied from GitHub, with its date and its GitHub comment.
+ * @param {object} data Comment.
+ * @param {string} data.taskId Task.
+ * @param {string} data.body Text, as on GitHub.
+ * @param {Date} data.createdAt Date of the comment on GitHub.
+ * @param {string} data.githubCommentId GitHub comment.
+ * @param {string | null} data.githubAuthor Its author on GitHub.
+ * @returns {Promise<void>}
+ */
+export async function addSyncedComment(data: { taskId: string; body: string; createdAt: Date; githubCommentId: string; githubAuthor: string | null }): Promise<void> {
+  await prisma.comment.create({ data: { ...data, githubBody: data.body } });
+}
+
+/**
+ * Comments tasks with a text written by the app (a GitHub sync saying what it did): neither the text nor the tasks are
+ * checked. Not yet sent, so that it can go in a batch (`prisma.$transaction([...])`).
+ * @param {readonly string[]} taskIds Tasks.
+ * @param {string} body Text.
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Creation, not yet sent.
+ */
+export function addAppTaskComments(taskIds: readonly string[], body: string): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.comment.createMany({ data: taskIds.map((taskId) => ({ taskId, body })) });
+}
+
+/**
+ * Clears the GitHub link of comments (their GitHub comment and last body synchronized; their GitHub author kept). Not yet
+ * sent, so that it can go in a batch.
+ * @param {Prisma.CommentWhereInput} where Comments.
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Write, not yet sent.
+ */
+export function forgetGithubComments(where: Prisma.CommentWhereInput): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.comment.updateMany({ where, data: { githubCommentId: null, githubBody: null } });
 }

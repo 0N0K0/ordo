@@ -2,6 +2,7 @@ import type { MyDaySettings } from '@ordo/shared';
 import * as myDay from '../../services/calendar/my-day-settings';
 import { builder } from '../builder';
 import { signedInSession } from '../context';
+import { patchOf } from '../patch-input';
 
 /** Settings of « Ma journée » of the user in the current workspace. */
 const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').implement({
@@ -18,15 +19,15 @@ const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').imple
   }),
 });
 
-const MyDaySettingsInput = builder.inputType('MyDaySettingsInput', {
-  description: 'Settings of « Ma journée », saved as a whole, read as a view of the agenda (a field invalid takes its default).',
+const MyDaySettingsPatch = builder.inputType('MyDaySettingsPatch', {
+  description: 'Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).',
   fields: (t) => ({
-    tasks: t.boolean({ required: true }),
-    routines: t.boolean({ required: true }),
-    schedules: t.boolean({ required: true }),
-    hiddenCalendarIds: t.stringList({ required: true }),
-    hiddenScheduleIds: t.stringList({ required: true }),
-    filters: t.field({ type: 'JSON', required: true }),
+    tasks: t.boolean(),
+    routines: t.boolean(),
+    schedules: t.boolean(),
+    hiddenCalendarIds: t.stringList(),
+    hiddenScheduleIds: t.stringList(),
+    filters: t.field({ type: 'JSON' }),
   }),
 });
 
@@ -41,8 +42,8 @@ builder.queryFields((t) => ({
 builder.mutationFields((t) => ({
   updateMyDaySettings: t.field({
     type: MyDaySettingsRef,
-    description: 'Saves the settings of « Ma journée » of the user in the current workspace.',
-    args: { input: t.arg({ type: MyDaySettingsInput, required: true }) },
-    resolve: (_root, { input }, ctx) => myDay.updateMyDaySettings(signedInSession(ctx).userId, input as MyDaySettings),
+    description: 'Changes some of the settings of « Ma journée » of the user in the current workspace; gives them back as saved.',
+    args: { input: t.arg({ type: MyDaySettingsPatch, required: true }) },
+    resolve: (_root, { input }, ctx) => myDay.updateMyDaySettings(signedInSession(ctx).userId, patchOf(input, []) as Partial<MyDaySettings>),
   }),
 }));

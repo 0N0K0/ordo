@@ -118,7 +118,7 @@ Exceptions d'une seule règle dans une modale de répétition (`openRuleExceptio
 - `ExceptionsFocusContext` : vrai dans une modale de répétition ouverte par « Modifier les exceptions » : `ExceptionsList` y défile jusqu’à elle une fois montrée (`useScrollIntoView`).
 - `OpenedExceptionContext` : le jour de l'exception sur laquelle une action d'une occurrence ouvre la modale (« Modifier » d'une alarme, « Annuler » et « Modifier la date » d'une facture récurrente) : sa carte est développée à l'ouverture, son « Motif » et ce qu'elle change visibles ; aucun : toutes réduites.
 
-Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….exceptions.map(…)`, `….moves.map(…)`) est refusée.
+Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….exceptions.map(…)`) est refusée.
 
 ### `exceptions.ts`
 
@@ -146,7 +146,7 @@ Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….excep
 La même question partout où il y a une répétition (évènements, routines, créneaux, éphémérides, alarmes, prévisions, factures récurrentes) : « Cette occurrence », « Celle-ci et les suivantes » (jamais sur la première occurrence affichée ni sur la dernière : `allowFollowing` faux, `hasOccurrenceBefore`, `hasOccurrenceAfter`), « Toutes les occurrences ».
 
 - `ScopeQuestion` (interface) : `action` (`update`, `delete`, `cancel`, `restore`), `allowThis`, `allowFollowing`, `allowAll`, `title`, `note` (ce que la modification emporte aussi, après la question).
-- `ScopeChoices({ …question, onAnswer })` : texte et boutons (icônes de `OCCURRENCE_ACTIONS` ; rouges pour une suppression), « Annuler », par `ChoiceList` ([Dialogues](dialogs.md#ask-choicetsx-choicelisttsx)).
+- `ScopeChoices({ …question, onAnswer })` : texte et boutons (icônes de `OCCURRENCE_ACTIONS` ; rouges pour une suppression, « Annuler » prenant alors le focus à l'ouverture), « Annuler », par `ChoiceList` ([Dialogues](dialogs.md#ask-choicetsx-choicelisttsx)).
 - `askScope(question)` : ouvre `ScopeChoices` dans une modale (`answerInModal`, au-dessus du panneau), résout la portée (`EventScope` de `@ordo/shared`) ou `null` (fermée). Utilisé par l’agenda (`CalendarPage`, `useEventForm`, `useEventMenu`, `calendar-edits`), `event-cells` (tâches), « Modifier » d’une occurrence d’alarme et `askOccurrenceDeletion`.
 - `askOccurrenceDeletion({ rule, start, date, title, label, save, removeAll })` (`ask-occurrence-deletion.ts`, interface `RuleOccurrenceDeletion`) : « Supprimer » depuis une occurrence d’un élément répété par une seule règle (alarme, prévision, facture récurrente) : « Cette occurrence » (une occurrence supprimée, toast « Occurrence du … supprimée. »), « Celle-ci et les suivantes » (`ruleCutBefore` de `@ordo/shared` : la règle s’arrête avant, une occurrence d’avant déplacée à ce jour ou après part avec la suite ; toast « « … » s’arrête avant le …. »), « Toutes les occurrences » (`removeAll` : l’élément lui-même, sa confirmation habituelle ; de même quand rien ne reste avant).
 - `undoableRepetitionSave(save, before)` (`undoable-save.ts`, types `RepetitionSave`, `SaveCallbacks`) : `(rule, done) => void` : enregistre une répétition changée depuis une occurrence (supprimée, coupée, annulée, modifiée, rétablie), puis le dit dans un toast avec « Annuler » (`notifyWithUndo`) qui enregistre la répétition d’avant ; un échec en toast d’erreur. Le même chemin pour les alarmes (`useAlarmOccurrenceMenu`), les prévisions (`useDeleteForecastOccurrence`) et les factures récurrentes (`useRecurringOccurrenceMenu`) ; passé à `askOccurrenceDeletion` comme `save`.

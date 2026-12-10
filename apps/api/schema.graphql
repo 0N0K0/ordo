@@ -63,7 +63,7 @@ type AccountingDocument {
   otherMentions: String
 
   """
-  Final invoice still due after its due date, or quote waiting after its validity.
+  Final invoice late (isInvoiceLate: still due, payable before today), or quote waiting after its validity.
   """
   overdue: Boolean!
 
@@ -472,9 +472,13 @@ type BirthdayLook {
   shown: Boolean!
 }
 
-input BirthdayLookInput {
+"""
+Changes of the birthdays display (omitted fields unchanged; a null leaves « shown » unchanged, but clears the color).
+"""
+input BirthdayLookPatch {
+  """Null: none (the gray of the éphémérides)."""
   color: String
-  shown: Boolean!
+  shown: Boolean
 }
 
 """
@@ -941,9 +945,7 @@ type CalendarWorkspace {
   label: String!
 }
 
-"""
-Product or service of the catalogue: default fields of a document line.
-"""
+"""Item or service of the catalogue: default fields of a document line."""
 type CatalogItem {
   """Archived: hidden by default, read only."""
   archived: Boolean!
@@ -1025,6 +1027,11 @@ type Client {
   archived: Boolean!
   color: String
   contacts: [ClientContact!]!
+
+  """
+  Accounting documents of the client: one at least, it cannot be deleted (archived instead, `CLIENT_WITH_DOCUMENTS`).
+  """
+  documentCount: Int!
   email: String
   favorite: Boolean!
   firstName: String
@@ -1145,6 +1152,11 @@ input ClientUpdateInput {
 type Comment {
   body: String!
   createdAt: DateTime!
+
+  """
+  Author on GitHub of a task comment, when someone else than the connected account (or the last one, once its token is forgotten).
+  """
+  githubAuthor: String
   id: ID!
   updatedAt: DateTime!
 }
@@ -1169,7 +1181,7 @@ input CommentSnapshotInput {
   updatedAt: DateTime!
 }
 
-"""Kind of item a comment goes on (tasks have their own comments)."""
+"""Kind of item a comment goes on."""
 enum CommentTarget {
   BUDGET
   CATALOG_ITEM
@@ -1186,6 +1198,7 @@ enum CommentTarget {
   SHOPPING_LIST
   SHOPPING_PRODUCT
   STOCK_ITEM
+  TASK
   TIME_ENTRY
   TREASURY_ENTRY
 }
@@ -1275,6 +1288,11 @@ type Contributor {
 
   """Whether this contributor is the app user."""
   isMe: Boolean!
+
+  """
+  Linked to nothing: the details kept on its row (a former member), given to the relation or the contact it is linked to next: { birthDate, birthdayReminders (count), emails (addresses), phones (numbers) }; none otherwise.
+  """
+  keptDetails: JSON
 
   """
   What its details come from: itself as a member (its own), a relation, a contact, or nothing.
@@ -1434,7 +1452,9 @@ input CountdownInput {
   workspaceId: ID
 }
 
-"""Dashboard of charts on the tasks, global or of a project tree."""
+"""
+Dashboard of charts: general (of a project tree, or without project), of the treasury or of the accounting.
+"""
 type Dashboard {
   """Archived: hidden by default, read only."""
   archived: Boolean!
@@ -1443,6 +1463,7 @@ type Dashboard {
   label: String!
   position: Int!
   projectId: ID
+  section: DashboardSection!
 }
 
 type DashboardChart {
@@ -1466,6 +1487,15 @@ input DashboardChartPatch {
   config: JSON
   label: String
   wide: Boolean
+}
+
+"""
+Where a dashboard is shown: general (page and projects), treasury page (treasury charts only), accounting documents page (invoicing charts only).
+"""
+enum DashboardSection {
+  ACCOUNTING
+  GENERAL
+  TREASURY
 }
 
 """Calendar date, YYYY-MM-DD."""
@@ -1529,14 +1559,18 @@ type DefaultScheduleKind {
   monthDisplay: String!
 }
 
-input DefaultScheduleKindInput {
+"""
+Changes of the schedules without kind (omitted fields unchanged; a null leaves a field unchanged, but clears the color).
+"""
+input DefaultScheduleKindPatch {
+  """Null: none (the green of working hours)."""
   color: String
-  dayBar: Boolean!
-  dayDisplay: String!
+  dayBar: Boolean
+  dayDisplay: String
 
   """Empty: "Travail"."""
-  label: String!
-  monthDisplay: String!
+  label: String
+  monthDisplay: String
 }
 
 enum DiscountType {
@@ -1988,6 +2022,11 @@ type ImportedDocument {
   label: String
   note: String
   number: String!
+
+  """
+  Imported invoice late (isInvoiceLate: still due, payable before today).
+  """
+  overdue: Boolean!
   paid: Float
   payments: [TreasuryAllocation!]!
   projectId: ID
@@ -2094,6 +2133,18 @@ input LabelColorInput {
 """Changes of an item of a simple list (omitted fields unchanged)."""
 input LabelColorPatch {
   color: String
+  label: String
+}
+
+"""Label of an item of a simple list without color."""
+input LabelInput {
+  label: String!
+}
+
+"""
+Changes of an item of a simple list without color (omitted fields unchanged).
+"""
+input LabelPatch {
   label: String
 }
 
@@ -2529,7 +2580,6 @@ type Mutation {
 
   """blockerId blocks blockedId."""
   addTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
-  addTaskComment(body: String!, taskId: ID!): TaskComment!
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
@@ -2633,7 +2683,7 @@ type Mutation {
   changePassword(currentPassword: String!, password: String!): Boolean!
 
   """
-  Changes the day and the times of one time of the day of an occurrence (date: the day that identifies it): this one (an exception), it and the following ones, or all. This one onto a day that has its own occurrence: sameDay. Returns the day that identifies it now.
+  Changes the day and the times of one time of the day of an occurrence (date: the day that identifies it): this one (an exception), it and the following ones, or all. This one onto a day that has its own occurrence: sameDay. Returns the occurrence of that time of the day now: the day that identifies it and its rank there.
   """
   changeRoutineOccurrence(
     """
@@ -2662,7 +2712,7 @@ type Mutation {
     scope: CalendarEventScope!
     slot: Int!
     to: Date!
-  ): Date!
+  ): RoutineOccurrenceChanged!
   changeUsername(currentPassword: String!, username: String!): User!
 
   """Works without a session: the link may be opened on another device."""
@@ -2717,7 +2767,11 @@ type Mutation {
     confirmLoss: Boolean
     input: ContributorInput!
   ): Contributor!
-  createDashboard(label: String!, projectId: ID): ID!
+
+  """
+  Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project.
+  """
+  createDashboard(label: String!, projectId: ID, section: DashboardSection = GENERAL): ID!
   createDashboardChart(dashboardId: ID!, input: DashboardChartInput!): ID!
 
   """
@@ -2763,7 +2817,7 @@ type Mutation {
   createShoppingProduct(input: ShoppingProductInput!): ID!
   createShoppingStorage(input: LabelColorInput!): ShoppingStorage!
   createShoppingStore(input: LabelColorInput!): ShoppingStore!
-  createShoppingUnit(input: LabelColorInput!): ShoppingUnit!
+  createShoppingUnit(input: LabelInput!): ShoppingUnit!
   createSprint(input: SprintInput!, projectId: ID!): ID!
   createStockItem(input: StockItemInput!): ID!
   createStockLocation(input: StockLocationInput!): ID!
@@ -2787,7 +2841,7 @@ type Mutation {
   """Creates a relation."""
   createTreasuryRelation(
     """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions).
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).
     """
     confirmLoss: Boolean
     input: TreasuryRelationInput!
@@ -2827,6 +2881,10 @@ type Mutation {
   ): Boolean!
   deleteClientContact(id: ID!): Boolean!
   deleteClientService(id: ID!): Boolean!
+
+  """
+  Deletes a comment; the comment of a task synchronized with GitHub is deleted there too.
+  """
   deleteComment(id: ID!): Boolean!
   deleteContributor(
     """
@@ -2913,7 +2971,6 @@ type Mutation {
   deleteStockItem(id: ID!): Boolean!
   deleteStockLocation(id: ID!): Boolean!
   deleteTaskAutomation(id: ID!): Boolean!
-  deleteTaskComment(id: ID!): Boolean!
   deleteTaskPriority(id: ID!): Boolean!
   deleteTaskStatus(id: ID!): Boolean!
   deleteTaskTag(id: ID!): Boolean!
@@ -3166,9 +3223,9 @@ type Mutation {
     input: RoutinePatch!
 
     """
-    Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
+    Keys of exceptions (occurrences moved, cancelled) restored with the save (`removeRoutineException`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
-    restoredMoves: [String!]
+    restoredExceptions: [String!]
   ): RoutinePatchResult!
 
   """
@@ -3226,7 +3283,7 @@ type Mutation {
   """
   Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before.
   """
-  removeRoutineMove(
+  removeRoutineException(
     """Comments deleted with the occurrence, given back on it."""
     comments: [CommentSnapshotInput!]
     from: Date!
@@ -3315,8 +3372,16 @@ type Mutation {
   Records that the end of a timer rang (its ring goes on as an AlarmRing): it no longer shows. False when not recorded: not running, not ended yet for the server (a few seconds of clock gap allowed), already rung or cancelled.
   """
   ringCountdown(id: ID!): Boolean!
-  saveBirthdayLook(input: BirthdayLookInput!): BirthdayLook!
-  saveDefaultScheduleKind(input: DefaultScheduleKindInput!): DefaultScheduleKind!
+
+  """
+  Changes some fields of the birthdays display (shown, color); gives it back as saved.
+  """
+  saveBirthdayLook(input: BirthdayLookPatch!): BirthdayLook!
+
+  """
+  Changes some fields of the schedules without kind (label, color, display); gives them back as saved.
+  """
+  saveDefaultScheduleKind(input: DefaultScheduleKindPatch!): DefaultScheduleKind!
 
   """Links a project to a board, or changes the settings of its link."""
   saveGithubLink(input: GithubLinkInput!, projectId: ID!): Boolean!
@@ -3363,7 +3428,7 @@ type Mutation {
   setAccountingDocumentProject(id: ID!, projectId: ID): Boolean!
 
   """
-  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today.
+  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today; an invoice or deposit invoice still due (of Ordo or imported) is not archived.
   """
   setArchived(
     archived: Boolean!
@@ -3620,7 +3685,7 @@ type Mutation {
   testPushSubscription(id: ID!): Boolean!
 
   """
-  Moves a chart to another dashboard (or to the first one of a project, created if needed); returns that dashboard.
+  Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); returns that dashboard.
   """
   transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): ID!
 
@@ -3645,6 +3710,30 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
   ): ID!
+
+  """
+  Undo of « Celle-ci et les suivantes » (splitAlarm), in one transaction: the alarm gets back the repetition and exceptions it had, the new alarm is deleted; refused once either one changed (the new one must still be what the split made; a rung occurrence changes nothing) or no longer exists. Its schedule goes on from the last occurrence either one rang. Gives the alarm.
+  """
+  undoAlarmSplit(
+    """Occurrence it was split at (the day of its rule)."""
+    date: Date!
+
+    """
+    Exceptions of the alarm before the split: [{ date, to?, kind, startDate?, time? }].
+    """
+    exceptions: JSON!
+
+    """Alarm split."""
+    id: ID!
+
+    """
+    Repetition of the alarm before the split, its rhythm alone (as stored).
+    """
+    recurrence: JSON!
+
+    """New alarm the split created."""
+    splitId: ID!
+  ): Alarm!
 
   """
   Undo of a transfer, in one transaction (all or nothing): the tasks go back to their project group after group (archived tasks and projects accepted), then the links it removed (its lost result) come back. Archived values are accepted; tasks deleted since are passed over.
@@ -3760,9 +3849,9 @@ type Mutation {
   updateMilestone(id: ID!, input: MilestoneUpdateInput!): Milestone!
 
   """
-  Saves the settings of « Ma journée » of the user in the current workspace.
+  Changes some of the settings of « Ma journée » of the user in the current workspace; gives them back as saved.
   """
-  updateMyDaySettings(input: MyDaySettingsInput!): MyDaySettings!
+  updateMyDaySettings(input: MyDaySettingsPatch!): MyDaySettings!
 
   """
   Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.
@@ -3799,9 +3888,9 @@ type Mutation {
     input: RoutineInput!
 
     """
-    Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
+    Keys of exceptions (occurrences moved, cancelled) restored with the save (`removeRoutineException`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
-    restoredMoves: [String!]
+    restoredExceptions: [String!]
 
     """
     Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.
@@ -3856,7 +3945,7 @@ type Mutation {
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
   """Renames a unit; the lines in it show its new label."""
-  updateShoppingUnit(id: ID!, input: LabelColorPatch!): ShoppingUnit!
+  updateShoppingUnit(id: ID!, input: LabelPatch!): ShoppingUnit!
 
   """
   Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.
@@ -3880,7 +3969,6 @@ type Mutation {
     restoring: Boolean
   ): Task!
   updateTaskAutomation(id: ID!, input: TaskAutomationPatch!): TaskAutomation!
-  updateTaskComment(body: String!, id: ID!): TaskComment!
   updateTaskPriority(id: ID!, input: TaskLabelUpdateInput!): TaskPriority!
   updateTaskStatus(id: ID!, input: TaskLabelUpdateInput!): TaskStatus!
   updateTaskTag(id: ID!, input: TaskLabelUpdateInput!): TaskTag!
@@ -3929,7 +4017,7 @@ type Mutation {
   """
   updateTreasuryRelation(
     """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (birth date, contributor; slot conditions).
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).
     """
     confirmLoss: Boolean
     id: ID!
@@ -3992,15 +4080,15 @@ type MyDaySettings {
 }
 
 """
-Settings of « Ma journée », saved as a whole, read as a view of the agenda (a field invalid takes its default).
+Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).
 """
-input MyDaySettingsInput {
-  filters: JSON!
-  hiddenCalendarIds: [String!]!
-  hiddenScheduleIds: [String!]!
-  routines: Boolean!
-  schedules: Boolean!
-  tasks: Boolean!
+input MyDaySettingsPatch {
+  filters: JSON
+  hiddenCalendarIds: [String!]
+  hiddenScheduleIds: [String!]
+  routines: Boolean
+  schedules: Boolean
+  tasks: Boolean
 }
 
 """Kind of notification a workspace can give while another one is open."""
@@ -4370,8 +4458,10 @@ type Query {
   """
   currentWorkspaceId: ID!
 
-  """Dashboards of a project, or the global ones."""
-  dashboards(projectId: ID): [Dashboard!]!
+  """
+  Dashboards of a section (general by default): of a project, or those without project.
+  """
+  dashboards(projectId: ID, section: DashboardSection = GENERAL): [Dashboard!]!
 
   """
   Final deposit invoices of a client not deducted in full yet (the deductions of `documentId` left out).
@@ -4532,9 +4622,9 @@ type Query {
   otherWorkspaceSchedules: [ForeignWorkSchedule!]!
 
   """
-  Final invoices still due, sent 15 days ago or more (the sending counts, not the due date), sent first first.
+  Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than 15 days, today in Paris), the first payable first.
   """
-  overdueInvoices(today: Date!): [AccountingDocument!]!
+  overdueInvoices: [AccountingDocument!]!
   places: [Place!]!
 
   """Quantities in stock of the references (for the shopping lists)."""
@@ -4618,7 +4708,7 @@ type Query {
   """Sheets, in their order: all, or those of a project."""
   sheets(projectId: ID): [Sheet!]!
 
-  """Base lists ("listes types")."""
+  """Base lists (« références »)."""
   shoppingBaseLists: [ShoppingBaseList!]!
 
   """Categories of the shopping products (a tree)."""
@@ -4760,7 +4850,7 @@ type Query {
   treasuryPaymentMethods: [TreasuryPaymentMethod!]!
 
   """
-  Forecast of all open accounts, or of one account (its entries and the documents collected on it).
+  Forecast of all open accounts, or of one account (its entries and the documents collected on it), from today in Paris.
   """
   treasuryProjection(
     """One account only (archived or not). None: all open accounts."""
@@ -4771,7 +4861,6 @@ type Query {
     Makes the balance and the curve of each account (`accounts`). None: `accounts` empty.
     """
     perAccount: Boolean
-    today: Date!
     until: Date!
   ): TreasuryProjection!
 
@@ -4953,7 +5042,7 @@ type Routine {
   beneficiaryRelationIds: [ID!]!
 
   """
-  Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in moves); empty: its repetition.
+  Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in the field exceptions); empty: its repetition.
   """
   cases: JSON!
 
@@ -4998,6 +5087,11 @@ type Routine {
   """Values it goes by."""
   effective: RoutineEffective!
 
+  """
+  Its own exceptions (inheriting its parent's, EXCEPTIONS: those it adds to them, effective.exceptions those it goes by): [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
+  """
+  exceptions: JSON!
+
   """First occurrence of the routine (from its start)."""
   firstDate: Date
 
@@ -5038,11 +5132,6 @@ type Routine {
   """
   moments: JSON!
 
-  """
-  Its own exceptions (inheriting its parent's, MOVES: those it adds to them, effective.moves those it goes by): [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
-  """
-  moves: JSON!
-
   """First occurrence after today, by the day that identifies it."""
   nextDate: Date
 
@@ -5075,7 +5164,7 @@ type Routine {
   projectResourceIds: [ID!]!
 
   """
-  Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in moves.
+  Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in the field exceptions.
   """
   recurrence: JSON!
 
@@ -5230,7 +5319,7 @@ type RoutineCheck {
 }
 
 """
-Values a routine goes by: each inherited field from its parent, live. Its « quand » (startDate, recurrence, cases, moments, moves, opensOn) is given here; its occurrences (currentDate, slots, routineOccurrences…) are computed from it.
+Values a routine goes by: each inherited field from its parent, live. Its « quand » (startDate, recurrence, cases, moments, exceptions, opensOn) is given here; its occurrences (currentDate, slots, routineOccurrences…) are computed from it.
 """
 type RoutineEffective {
   assigneeIds: [ID!]!
@@ -5238,11 +5327,11 @@ type RoutineEffective {
   beneficiaryRelationIds: [ID!]!
   cases: JSON!
   categoryIds: [ID!]!
+  exceptions: JSON!
   location: String
   locationLat: Float
   locationLon: Float
   moments: JSON!
-  moves: JSON!
   opensOn: JSON
   priorityId: ID
   projectId: ID
@@ -5252,16 +5341,16 @@ type RoutineEffective {
 }
 
 """
-Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, MOVES and OPENS_ON make its « quand ».
+Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS and OPENS_ON make its « quand ».
 """
 enum RoutineInheritableField {
   ASSIGNEES
   BENEFICIARIES
   CASES
   CATEGORIES
+  EXCEPTIONS
   LOCATION
   MOMENTS
-  MOVES
   OPENS_ON
   PRIORITY
   PROJECT
@@ -5292,6 +5381,11 @@ input RoutineInput {
   """HH:MM."""
   dueTime: String
 
+  """
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent's, EXCEPTIONS, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring).
+  """
+  exceptions: JSON
+
   """HH:MM."""
   fromTime: String
 
@@ -5318,11 +5412,6 @@ input RoutineInput {
   Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin).
   """
   moments: JSON
-
-  """
-  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
-  """
-  moves: JSON
 
   """
   « Ouverture » of the occurrences of its rule: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none.
@@ -5417,6 +5506,21 @@ type RoutineOccurrence {
   startDate: Date!
 }
 
+"""
+Occurrence of the time of the day changed from the calendar, as it is now: what its panel follows.
+"""
+type RoutineOccurrenceChanged {
+  """
+  Day that identifies its occurrence now (its new day, or the day of its rule when kept apart).
+  """
+  date: Date!
+
+  """
+  Its rank in that occurrence (another case due on its new day may come first); null: not one of it (merged into another occurrence): nothing to follow.
+  """
+  slot: Int
+}
+
 type RoutineOccurrenceDeletion {
   """Comments deleted with this occurrence alone (THIS), for an undo."""
   comments: [CommentSnapshot!]!
@@ -5455,6 +5559,11 @@ input RoutinePatch {
   """HH:MM; null: no limit."""
   dueTime: String
 
+  """
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent's, EXCEPTIONS, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring).
+  """
+  exceptions: JSON
+
   """HH:MM; null: no limit."""
   fromTime: String
 
@@ -5479,11 +5588,6 @@ input RoutinePatch {
 
   """Times of the day following its rule."""
   moments: JSON
-
-  """
-  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
-  """
-  moves: JSON
 
   """« Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none."""
   opensOn: JSON
@@ -6057,7 +6161,7 @@ type SheetUse {
   taken: Int!
 }
 
-"""Base list ("liste type"): products usually bought together."""
+"""Base list (« référence »): products usually bought together."""
 type ShoppingBaseList {
   """Archived: hidden by default, read only."""
   archived: Boolean!
@@ -6390,9 +6494,6 @@ type ShoppingUnit {
   """Archived: hidden by default, read only."""
   archived: Boolean!
 
-  """Unused."""
-  color: String!
-
   """Image shown as its avatar (none: its initials on its color)."""
   iconUrl: String
   id: ID!
@@ -6588,7 +6689,7 @@ type StockMovement {
   shoppingListId: ID
 
   """
-  What it comes from: the shopping list, the sheet, the checklist, the inventory.
+  What it comes from: the shopping list, the sheet, the checklist, the count.
   """
   source: String
 }
@@ -6659,7 +6760,6 @@ type Task {
   closed: Boolean!
   closedAt: DateTime
   commentCount: Int!
-  comments: [TaskComment!]!
   createdAt: DateTime!
 
   """« Temps morts »: waits a timer is launched for."""
@@ -6874,17 +6974,6 @@ How a task is closed: done (COMPLETED) or cancelled (NOT_PLANNED, « Annulée »
 enum TaskCloseReason {
   COMPLETED
   NOT_PLANNED
-}
-
-type TaskComment {
-  body: String!
-  createdAt: DateTime!
-
-  """
-  Author on GitHub, when someone else than the connected account (or the last one, once its token is forgotten).
-  """
-  githubAuthor: String
-  id: ID!
 }
 
 """An open task and whether it can be done now."""

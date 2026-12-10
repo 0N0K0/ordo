@@ -9,7 +9,7 @@ import { routineTimer, type TimeEntry } from '../../time/api';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';
 import { CELL_JUSTIFY } from '../../../components/data-table/cells/cell-field';
 import { useRoutineMutations, type Routine } from '../api';
-import { DAILY, moveTo, momentsAtHour, NO_ROUTINE_DUE_DAY, ROUTINE_DUE_SHIFT_REASON, scheduleOf, currentRoutineState, runningUntil, windowOf, windowText } from '../lib/routine-format';
+import { DAILY, moveTo, momentsAtHour, NO_ROUTINE_DUE_DAY, ROUTINE_DUE_SHIFT_REASON, scheduleOf, routineCellState, runningUntil, windowOf, windowText } from '../lib/routine-format';
 import { RealDueDate } from '../../../components/feedback/RealDueDate';
 import classes from './Routines.module.css';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
@@ -81,15 +81,14 @@ function DueBadge({ routine, busy = false }: { routine: Routine; busy?: boolean 
 
 /**
  * Where a routine stands today: due (the next thing to do), late since a date, done, or its next date. Due when its
- * slots or its assignees do not allow it now (« à venir » for the filters), it still shows the next thing to do,
- * greyed: never the date of the next occurrence while something remains to do.
+ * slots or its assignees do not allow it now, it shows the next thing to do greyed: never the date of the next
+ * occurrence while something remains to do.
  * @param {{ routine: Routine, doable: boolean }} props Component props: `doable` when its slots allow now.
  * @returns {JSX.Element} Badge or text.
  */
 export function StateCell({ routine, doable }: { routine: Routine; doable: boolean }) {
-  const state = currentRoutineState(routine, doable);
-  const busy = state === 'upcoming' && currentRoutineState(routine) === 'due';
-  const shown = busy ? 'due' : state;
+  // Due, but its slots or its assignees do not allow it now: the next thing to do, greyed.
+  const { state: shown, busy } = routineCellState(routine, doable);
   const next = routine.nextDueDate ? `Prochaine fois : ${fmt.weekday(routine.nextDueDate)}` : 'Plus d’occurrence à venir';
   // The occurrence shown comes from another day (an exception).
   const moved = moveTo(routine, shown === 'upcoming' ? routine.nextDate : routine.currentDate);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createDocument, defaultFields, finalizeDocument } from '../src/services/accounting/accounting-documents';
-import { updateClientDetails } from '../src/services/accounting/client-parties';
+import { updateClientDetails } from '../src/services/projects/clients';
 import { invoiceCategories, updateCompanyProfile } from '../src/services/accounting/company';
 import { recordPayment } from '../src/services/accounting/document-tracking';
 import { createClient } from '../src/services/projects/clients';
@@ -11,7 +11,8 @@ import { createCategory, deleteCategory, setInvoiceCategories } from '../src/ser
 import { saveContext } from '../src/services/treasury/treasury-team';
 import { assertKindContextsKept } from '../src/services/treasury/treasury-contexts';
 import { deleteScheduleType } from '../src/services/calendar/work-schedules';
-import { ARCHIVED_MESSAGE, setArchived } from '../src/services/core/archive';
+import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
+import { setArchived } from '../src/services/workspaces/archive';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { createEntry, EMPTY_ENTRY, parisAt, treasuryCategoryIds, workspaceOf } from '../prisma/fixtures/factories';

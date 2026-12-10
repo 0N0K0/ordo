@@ -37,7 +37,7 @@ export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
 export const STOCK_MOVEMENT_LABELS: Record<StockMovementKind, string> = {
   PURCHASE: 'Achat',
   CONSUMPTION: 'Consommation',
-  COUNT: 'Inventaire',
+  COUNT: 'Comptage',
   LOSS: 'Perte',
   CORRECTION: 'Correction',
 };

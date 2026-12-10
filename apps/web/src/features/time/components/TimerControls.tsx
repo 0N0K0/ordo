@@ -1,7 +1,7 @@
 import { IconAction } from '../../../components/actions/IconAction';
 import { Group, type ActionIconProps } from '@mantine/core';
 import { PauseIcon, PlayIcon } from '@phosphor-icons/react';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTimeMutations, type TimeEntry } from '../api';
 import { StopTimerButton } from './TimerStop';
 

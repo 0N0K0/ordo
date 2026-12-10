@@ -7,8 +7,8 @@ import {
 } from "@ordo/shared";
 import { ArrowsClockwiseIcon, CalendarPlusIcon, CheckSquareOffsetIcon, PlusIcon, SunIcon } from "@phosphor-icons/react";
 import { useMemo, useState, type CSSProperties } from "react";
-import { useProvideAddDay, type AddDay } from "../../../app/layout/page-add";
-import { PageSettings } from "../../../app/layout/PageSettings";
+import { useProvideAddDay, type AddDay } from "../../../components/page/page-add";
+import { PageSettings } from "../../../components/page/PageSettings";
 import { PAGES } from "../../../app/pages";
 import { ActionButton } from "../../../components/actions/ActionButton";
 import { ErrorAlert } from "../../../components/feedback/ErrorAlert";

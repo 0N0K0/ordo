@@ -1,7 +1,7 @@
 import { Group, Select, Text } from '@mantine/core';
 import { readWeek, WEEKDAY_LABELS, weekLength } from '@ordo/shared';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { countOf } from '../../../lib/text';
 import { useActiveWorkspace, useWorkspaceMutations } from '../../workspaces/api';
 

@@ -1,14 +1,14 @@
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
 import { openRoutineForm } from '../components/open-routine-form';
 import { bindsHeirs, exceptionKey, writtenFromList } from '@ordo/shared';
 import { inheritedExceptionLine, parentExceptionAction } from '../../../components/recurrence/exceptions';
-import { inheritedRoutineExceptionsOf, isInheritedException, movesOf, routineMoveLine } from '../lib/routine-format';
+import { inheritedRoutineExceptionsOf, isInheritedException, occurrenceChangesOf, routineMoveLine } from '../lib/routine-format';
 
 /** Moves restored in a draft (the repetition modal): applied with it, dropped with it. */
-export interface DraftRestoredMoves {
-  /** Keys of the moves restored (`exceptionKey`: a day of the rule, or a period). */
+export interface DraftRestoredExceptions {
+  /** Keys of the exceptions restored (`exceptionKey`: a day of the rule, or a period). */
   restored: readonly string[];
   /** Restores one in the draft (by its key). */
   onRestore: (key: string) => void;
@@ -27,22 +27,22 @@ export function useParentRoutineLink(routine: Pick<Routine, 'parentId'> | undefi
 }
 
 /**
- * Exceptions of a routine that are moves (occurrences cancelled, moved or with other times, a day or a period, those it
- * goes by), each of its own removed by « Rétablir » (`removeMove`: the occurrence goes back to its own day and times; a
+ * Exceptions of a routine that change occurrences (occurrences cancelled, moved or with other times, a day or a period, those it
+ * goes by), each of its own removed by « Rétablir » (`removeException`: the occurrence goes back to its own day and times; a
  * period whole): at once, or in a draft (`draft`: hidden there, removed with the save of the repetition, all or
- * nothing: `restoredMoves` of `update` / `patch`; its own ones the list of its exceptions writes, `writtenFromList`,
+ * nothing: `restoredExceptions` of `update` / `patch`; its own ones the list of its exceptions writes, `writtenFromList`,
  * are edited there instead, not given here). Those it takes from its parent are shown read only, « (exception
  * héritée) », with « Modifier dans la routine parente » on those that bind it (`bindsHeirs`).
  * @param {Routine | undefined} routine Routine (none: a new one, without any).
- * @param {DraftRestoredMoves} [draft] Restored in a draft. Optional. Default = at once.
+ * @param {DraftRestoredExceptions} [draft] Restored in a draft. Optional. Default = at once.
  * @returns {ExceptionEntry[]} Exceptions.
  */
-export function useRoutineMoveEntries(routine: Routine | undefined, draft?: DraftRestoredMoves): ExceptionEntry[] {
-  const { removeMove } = useRoutineMutations();
+export function useRoutineMoveEntries(routine: Routine | undefined, draft?: DraftRestoredExceptions): ExceptionEntry[] {
+  const { removeException } = useRoutineMutations();
   const parent = useParentRoutineLink(routine);
   if (!routine) return [];
   const inherited = inheritedRoutineExceptionsOf(routine);
-  return movesOf(routine)
+  return occurrenceChangesOf(routine)
     .filter((move) => !draft?.restored.includes(exceptionKey(move)))
     .flatMap((move) => {
       if (isInheritedException(inherited, move)) return [{ ...inheritedExceptionLine(routineMoveLine(move)), ...(bindsHeirs(move) && parent && { opens: parent }) }];
@@ -51,8 +51,8 @@ export function useRoutineMoveEntries(routine: Routine | undefined, draft?: Draf
       return [
         {
           ...routineMoveLine(move),
-          restoring: removeMove.isPending && removeMove.variables?.from === move.date,
-          onRestore: () => (draft ? draft.onRestore(exceptionKey(move)) : removeMove.mutate({ id: routine.id, from: move.date, to: move.to ?? null }, ON_ERROR)),
+          restoring: removeException.isPending && removeException.variables?.from === move.date,
+          onRestore: () => (draft ? draft.onRestore(exceptionKey(move)) : removeException.mutate({ id: routine.id, from: move.date, to: move.to ?? null }, ON_ERROR)),
         },
       ];
     });

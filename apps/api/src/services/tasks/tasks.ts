@@ -1,22 +1,21 @@
-import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
+import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
-import { BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
-import { Prisma, type Task, type TaskComment } from '../../generated/prisma/client';
+import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
+import { Prisma, type Task } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
-import { assertProjectContributors, attachAssignees } from '../projects/contributors';
-import { forgetGithubComment, forgetGithubItems, githubItemsLeaving } from '../github/links';
+import { assertProjectContributors, attachAssignees } from '../people/contributors';
+import { forgetGithubItems, githubItemsLeaving } from '../github/links';
 import { releaseSubjectTime } from './time-entries';
-import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, findActive } from '../core/archive';
-import { deleteTreeItems, subtreeIds, topmostIds } from '../core/trees';
+import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
+import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
 import { connectIds, orderedPair } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
-import { commentBody } from '../core/comments';
 import { toJson } from '../core/json';
 import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
@@ -51,7 +50,7 @@ export async function assertParent(parentId: string, projectId: string | null, c
     throw fieldError('parentId', projectId ? 'La tâche parente doit appartenir au même projet ou à l’un de ses sous-projets.' : 'La tâche parente doit aussi être sans projet.');
   }
   if (childId && (parentId === childId || (await subtreeIds('task', childId, false)).includes(parentId))) {
-    throw fieldError('parentId', 'Une tâche ne peut pas être placée sous l’une de ses sous-tâches.');
+    throw fieldError('parentId', TREE_LOOP_MESSAGE);
   }
 }
 
@@ -473,6 +472,12 @@ function touchesInheritance(input: TaskInput): boolean {
   return input.parentId !== undefined || taskFieldsGiven(input).length > 0 || Boolean(input.clear?.length) || Boolean(input.inherit?.length);
 }
 
+/** Writes of the tasks archived or restored in cascade (`archiveTree`). */
+const TASK_CASCADE_ROWS: CascadeRows<Task> = {
+  writeMany: (where, data) => prisma.task.updateMany({ where, data }),
+  writeOne: (id, data) => prisma.task.update({ where: { id }, data }),
+};
+
 /**
  * Archives a task with its active sub-tasks, or restores it with the sub-tasks archived along (and its archived
  * ancestors, alone: their other sub-tasks archived along with them then stay archived on their own).
@@ -481,7 +486,7 @@ function touchesInheritance(input: TaskInput): boolean {
  * @returns {Promise<Task>} Updated task.
  */
 export const setTaskArchived = automated(async function setTaskArchived(id: string, archived: boolean): Promise<Task> {
-  return archiveTree<Task>('task', id, archived, 'Tâche');
+  return archiveTree<Task>('task', TASK_CASCADE_ROWS, id, archived, 'Tâche');
 });
 
 /**
@@ -743,7 +748,7 @@ async function blocksPath(from: string, to: string): Promise<boolean> {
 export async function addTaskBlock(blockerId: string, blockedId: string, restoring = false): Promise<void> {
   await assertSameTree(blockerId, blockedId, restoring);
   if (await blocksPath(blockedId, blockerId)) {
-    throw clientError('BAD_USER_INPUT', 'Ce lien créerait un blocage circulaire.');
+    throw clientError('BAD_USER_INPUT', LINK_LOOP_MESSAGE);
   }
   await prisma.taskBlock.upsert({
     where: { blockerId_blockedId: { blockerId, blockedId } },
@@ -801,49 +806,6 @@ export async function removeTaskRelation(taskId: string, otherId: string, restor
 }
 
 /**
- * Checks that a comment exists and that its task can still take changes (not archived).
- * @param {string} id Comment id.
- * @returns {Promise<void>}
- */
-async function assertCommentTask(id: string): Promise<void> {
-  const comment = await orNotFound(prisma.taskComment.findUnique({ where: { id }, select: { task: { select: { archivedAt: true } } } }), 'Commentaire');
-  refuseArchived(comment.task);
-}
-
-/**
- * Adds a comment to a task (not an archived one: its comments are read only too).
- * @param {string} taskId Task id.
- * @param {string} body Markdown body.
- * @returns {Promise<TaskComment>} Comment.
- */
-export async function addComment(taskId: string, body: string): Promise<TaskComment> {
-  await findActive(prisma.task, taskId, 'Tâche');
-  return prisma.taskComment.create({ data: { taskId, body: commentBody(body) } });
-}
-
-/**
- * Edits a comment (not one of an archived task).
- * @param {string} id Comment id.
- * @param {string} body New markdown body.
- * @returns {Promise<TaskComment>} Comment.
- */
-export async function updateComment(id: string, body: string): Promise<TaskComment> {
-  await assertCommentTask(id);
-  return prisma.taskComment.update({ where: { id }, data: { body: commentBody(body) } });
-}
-
-/**
- * Deletes a comment (not one of an archived task).
- * @param {string} id Comment id.
- * @returns {Promise<void>}
- */
-export async function deleteComment(id: string): Promise<void> {
-  await assertCommentTask(id);
-  await forgetGithubComment(id);
-  await deleteOrNotFound(prisma.taskComment, id, 'Commentaire');
-}
-
-/**
  * Moves a task (not an archived one) in the global manual order, just before another task (or at the end), and
  * optionally under another parent. Placing relative to a neighbour works the same in a filtered view.
  * @param {string} id Task id.
@@ -859,7 +821,7 @@ export const moveTask = automated(async function moveTask(id: string, beforeId: 
   // Placed under a parent after the fact: its empty fields inherit, as at its creation.
   const adopted = parentId && !task.parentId ? { inheritedFields: await adoptedTaskFields(id) } : {};
   const reparent = parentId !== undefined && parentId !== task.parentId ? [...frozen, prisma.task.update({ where: { id }, data: { parentId, ...adopted } })] : [];
-  await moveBefore('task', id, beforeId, 'Tâche', reparent);
+  await moveBefore('task', (item, position) => prisma.task.update(atPosition(item, position)), id, beforeId, 'Tâche', reparent);
   // Under a parent of another project of the tree: one inheriting its project follows it.
   if (reparent.length) await followParentProjects([id]);
   // Under a parent: a value equal to its parent's inherited.
@@ -1230,6 +1192,13 @@ export const bulkSetTasksArchived = automated(async function bulkSetTasksArchive
   for (const id of await topmostIds('task', ids)) await setTaskArchived(id, archived);
 });
 
+/** Writes of the tasks deleted (`deleteTreeItems`). */
+const TASK_TREE_ROWS: TreeItemRows = {
+  liftChildren: (id, parentId) => prisma.task.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.task.delete({ where: { id } }),
+  removeAll: (ids) => prisma.task.deleteMany({ where: { id: { in: ids } } }),
+};
+
 /** Deletion of tasks whose transaction ran out of time (rolled back). */
 const DELETE_TIMEOUT_ERROR = 'La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de tâches.';
 
@@ -1244,7 +1213,7 @@ export const bulkDeleteTasks = automated(async function bulkDeleteTasks(ids: str
   await assertTasks(ids);
   // One transaction: their GitHub items leave the board (their issues closed) once it is committed, never if it fails.
   await inTransaction(() =>
-    deleteTreeItems('task', ids, deleteSubtasks, async (gone) => {
+    deleteTreeItems('task', TASK_TREE_ROWS, ids, deleteSubtasks, async (gone) => {
       // Sub-tasks left by their deleted parent keep, as their own, what they inherited.
       await freezeTaskInheritance((await prisma.task.findMany({ where: { parentId: { in: gone }, id: { notIn: gone } }, select: { id: true } })).map((task) => task.id));
       await forgetGithubItems(gone);
@@ -1260,3 +1229,15 @@ registerTaskAutomationWrites({
   setClosed: (ids, closed, restoring, reason) => setTasksClosed(ids, closed, restoring, reason),
   archive: (id, archived) => setTaskArchived(id, archived),
 });
+
+/** Writes of the archive of the elements of the tasks (milestones, sprints, their settings, saved countdowns, automations) archived through the generic mutation (`setArchived`). */
+export const TASKS_ARCHIVE_WRITES = {
+  MILESTONE: (ids, archivedAt) => prisma.milestone.updateMany(archivedRows(ids, archivedAt)),
+  SPRINT: (ids, archivedAt) => prisma.sprint.updateMany(archivedRows(ids, archivedAt)),
+  TASK_STATUS: (ids, archivedAt) => prisma.taskStatus.updateMany(archivedRows(ids, archivedAt)),
+  TASK_PRIORITY: (ids, archivedAt) => prisma.taskPriority.updateMany(archivedRows(ids, archivedAt)),
+  TASK_TYPE: (ids, archivedAt) => prisma.taskType.updateMany(archivedRows(ids, archivedAt)),
+  TASK_TAG: (ids, archivedAt) => prisma.taskTag.updateMany(archivedRows(ids, archivedAt)),
+  SAVED_COUNTDOWN: (ids, archivedAt) => prisma.savedCountdown.updateMany(archivedRows(ids, archivedAt)),
+  TASK_AUTOMATION: (ids, archivedAt) => prisma.taskAutomation.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

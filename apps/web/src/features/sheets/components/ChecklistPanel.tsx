@@ -15,7 +15,7 @@ import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { openFormPanel } from '../../../components/panels/panels';
 
 import * as fmt from '../../../lib/format';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useShoppingData } from '../../shopping/api';
 import { useChecklist, useSheetMutations, type ChecklistItem, type SheetOwner } from '../api';
 import { SheetLinksField } from './SheetLinksField';

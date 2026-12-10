@@ -1,4 +1,4 @@
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
@@ -21,7 +21,7 @@ import {
 } from '@phosphor-icons/react';
 import { useDndContext, useDndMonitor, useDraggable, useDroppable } from '@dnd-kit/core';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { fetchFolderLostComments, useMailActions, useMailFolderMutations, useMailFolders, type MailAccount } from '../api';
 import { lostOnDeleteText } from '../../time/lib/lost-on-delete';
 import { MailCountBadges } from './MailCountBadges';
@@ -196,7 +196,6 @@ export function AccountFolders({ account, selected, onSelect, onDropped }: Accou
   const askCreate = (parent: string | null) => {
     openLabelForm(parent ? 'Nouveau sous-dossier' : 'Nouveau dossier', {
       initial: '',
-      fieldLabel: 'Nom',
       schema: mailFolderNameSchema,
       submitLabel: 'Créer',
       onSubmit: (name) => create.mutateAsync({ accountId: account.id, parent, name }).then(() => notifySuccess('Dossier créé.')),
@@ -211,7 +210,6 @@ export function AccountFolders({ account, selected, onSelect, onDropped }: Accou
   const askRename = (folder: { path: string; name: string }) => {
     openLabelForm('Renommer le dossier', {
       initial: folder.name,
-      fieldLabel: 'Nom',
       schema: mailFolderNameSchema,
       submitLabel: 'Renommer',
       onSubmit: (name) =>

@@ -10,8 +10,8 @@ import { Anchor, Badge, Divider, Group, Paper, Select, SimpleGrid, Stack, Switch
 import { ArrowsClockwiseIcon, GithubLogoIcon, LinkBreakIcon, PencilSimpleIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { toastCallbacks } from '../../../lib/notify';
-import { formCallbacks } from '../../../lib/form';
+import { toastCallbacks } from '../../../components/feedback/notify';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
@@ -467,7 +467,7 @@ export function ProjectGithubPanel({ projectId }: { projectId: string }) {
                 Synchroniser
               </ActionButton>
               <ActionButton priority="secondary" icon={<PencilSimpleIcon aria-hidden />} onClick={() => setEditing((value) => !value)}>
-                Réglages
+                Paramètres
               </ActionButton>
               <ActionButton danger icon={<LinkBreakIcon aria-hidden />} onClick={confirmUnlink}>
                 Délier

@@ -1,4 +1,5 @@
-import { downloadCsv, postTablePdf } from '../../../lib/download';
+import { downloadCsv } from '../../../lib/download';
+import { postTablePdf } from '../../../api/exports';
 import type { ShownColumn } from './data-table';
 import type { RowGroup } from './table-engine';
 

@@ -1,5 +1,5 @@
 import { outermost } from '../../../components/data-table/selection/selection-actions';
-import { notifyWithUndo, onMutationError } from '../../../lib/notify';
+import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { removedLinksNote } from '../../../lib/text';
 import { useBulkTaskMutations, type Task } from '../api';
 import { useBulkUndo } from './use-bulk-undo';

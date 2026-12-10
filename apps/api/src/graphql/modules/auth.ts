@@ -1,6 +1,6 @@
 import { done } from '../errors';
 import { prisma } from '../../db';
-import * as auth from '../../services/core/auth';
+import * as auth from '../../services/account/account';
 import { builder } from '../builder';
 import { inRequestWorkspace, signedInSession } from '../context';
 import { ensureWorkspace } from '../../services/workspaces/workspaces';

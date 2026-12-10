@@ -466,7 +466,7 @@ export function previousException(move: RoutineException): RoutineException | nu
 }
 
 /**
- * Cases of a routine read with its exceptions (`storedExceptions` of its `moves`): each rule its rhythm with them, as
+ * Cases of a routine read with its exceptions (`storedExceptions` of its `exceptions`): each rule its rhythm with them, as
  * its rule is (`storedRepetition`), so that its occurrences « supprimées » and « annulées » take no place in a number of
  * times; an exception of a day none of a case's days is not read by it.
  * @template T
@@ -481,7 +481,7 @@ export const casesWithExceptions = <T extends { recurrence: Recurrence }>(cases:
 export type RoutineMoveJoin = 'OWN' | 'APART' | 'MERGED';
 
 /**
- * Exceptions of a routine as sent (`moves`): the common limits (`refineExceptionLimits`: 5000 in all, 500 « annulée »
+ * Exceptions of a routine as sent (`exceptions`): the common limits (`refineExceptionLimits`: 5000 in all, 500 « annulée »
  * or « modifiée ») and shape (`refineExceptionShapes`: one per day).
  */
 export const routineExceptionsSchema = z
@@ -553,7 +553,7 @@ export const routineSchema = z
      * replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by
      * their own actions (move, change, cancel, restore) and given back by an undo only.
      */
-    moves: routineExceptionsSchema.optional(),
+    exceptions: routineExceptionsSchema.optional(),
   })
   .refine(...endAfter('fromTime', 'dueTime', true))
   .refine((routine) => !routine.moments.length || routine.moments.some((moment) => !moment.optional), { path: ['moments'], message: 'Au moins un moment doit être obligatoire.' })
@@ -1183,12 +1183,12 @@ export const moveKey = (move: RoutineException): string => (move.apart ? move.da
 
 /**
  * Due day of an occurrence, from the day that identifies it: the day it was moved to when kept apart, else itself.
- * @param {readonly RoutineException[]} moves Exceptions.
+ * @param {readonly RoutineException[]} exceptions Exceptions.
  * @param {string} date Occurrence (the day that identifies it).
  * @returns {string} Due day.
  */
-export function occurrenceDueDay(moves: readonly RoutineException[], date: string): string {
-  const apart = moves.find((move) => move.apart && move.date === date);
+export function occurrenceDueDay(exceptions: readonly RoutineException[], date: string): string {
+  const apart = exceptions.find((move) => move.apart && move.date === date);
   return (apart && exceptionDay(apart)) ?? date;
 }
 
@@ -1275,24 +1275,24 @@ export function lastTicked(dates: readonly string[], ticks: readonly OccurrenceT
  * to (the occurrences before it do not come back). Each is given by the day that identifies it (`moveKey`); two due the
  * same day (one kept apart), the first of them in the order of their days (`pick` chooses the current one).
  * @param {(today: string) => { current: string | null, next: string | null }} compute Occurrences of the rule alone, on a day.
- * @param {readonly RoutineException[]} moves Exceptions.
+ * @param {readonly RoutineException[]} exceptions Exceptions.
  * @param {string} today Today.
  * @param {(dates: string[]) => string} [pick] Current occurrence among several due the same day (in order). Optional. Default = the first.
  * @returns {{ current: string | null, next: string | null }} Dates.
  */
 export function movedOccurrences(
   compute: (today: string) => { current: string | null; next: string | null },
-  moves: readonly RoutineException[],
+  exceptions: readonly RoutineException[],
   today: string,
   pick: (dates: string[]) => string = (dates) => dates[0],
 ): { current: string | null; next: string | null } {
   const base = compute(today);
-  if (!moves.length) return base;
-  const movedAway = new Set(moves.filter(movesAway).map((move) => move.date));
+  if (!exceptions.length) return base;
+  const movedAway = new Set(exceptions.filter(movesAway).map((move) => move.date));
   const latest = base.current;
   const kept = latest && !movedAway.has(latest) ? latest : null;
   let current = kept;
-  for (const move of moves) {
+  for (const move of exceptions) {
     const to = exceptionDay(move);
     if (!movesIn(move) || !to || to > today) continue;
     // After the latest occurrence of the rule, or the latest one itself brought forward / postponed to today at most.
@@ -1303,7 +1303,7 @@ export function movedOccurrences(
   for (let scanned = 0; next && movedAway.has(next) && scanned < MOVED_SCAN; scanned += 1) next = compute(next).next;
   if (next && movedAway.has(next)) next = null;
   const ruledNext = next;
-  for (const move of moves) {
+  for (const move of exceptions) {
     const to = exceptionDay(move);
     if (movesIn(move) && to && to > today && (!next || to < next)) next = to;
   }
@@ -1315,7 +1315,7 @@ export function movedOccurrences(
    * @returns {string[]} Days, in order.
    */
   const dueOn = (due: string, ruled: boolean) =>
-    [...new Set([...(ruled && !movedAway.has(due) ? [due] : []), ...moves.filter((move) => movesIn(move) && exceptionDay(move) === due).map(moveKey)])].sort();
+    [...new Set([...(ruled && !movedAway.has(due) ? [due] : []), ...exceptions.filter((move) => movesIn(move) && exceptionDay(move) === due).map(moveKey)])].sort();
   const at = (due: string | null, ruled: boolean, choose: (dates: string[]) => string) => {
     if (!due) return null;
     const dates = dueOn(due, ruled);
@@ -1327,13 +1327,13 @@ export function movedOccurrences(
 /**
  * Day of the rule an occurrence comes from: the day it was moved from, or itself (an occurrence others were merged
  * into stays the one of its own day).
- * @param {readonly RoutineException[]} moves Exceptions.
+ * @param {readonly RoutineException[]} exceptions Exceptions.
  * @param {string} date Occurrence (the day that identifies it).
  * @returns {string} Day of the rule (its times of the day are those of that day).
  */
-export function movedFrom(moves: readonly RoutineException[], date: string): string {
-  if (moves.some((move) => move.apart && move.date === date)) return date;
-  return moves.find((move) => !move.apart && !move.merged && exceptionDay(move) === date)?.date ?? date;
+export function movedFrom(exceptions: readonly RoutineException[], date: string): string {
+  if (exceptions.some((move) => move.apart && move.date === date)) return date;
+  return exceptions.find((move) => !move.apart && !move.merged && exceptionDay(move) === date)?.date ?? date;
 }
 
 /**
@@ -1342,26 +1342,26 @@ export function movedFrom(moves: readonly RoutineException[], date: string): str
  * changed); false when its exception took it away (merged into another occurrence, moved to another day: the day is
  * no longer its own, e.g. from a stale tab); null when no exception is about it (an occurrence when its rule has that
  * day).
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} date Day given.
  * @returns {boolean | null} Designated, gone, or up to the rule.
  */
-export function occurrenceByMoves(moves: readonly RoutineException[], date: string): boolean | null {
-  const from = movedFrom(moves, date);
-  const current = moves.find((move) => move.date === from);
+export function occurrenceByExceptions(exceptions: readonly RoutineException[], date: string): boolean | null {
+  const from = movedFrom(exceptions, date);
+  const current = exceptions.find((move) => move.date === from);
   if (!current) return null;
   return !current.merged && moveKey(current) === date;
 }
 
 /**
  * Whether a day given for a write on an occurrence (move, change, cancel) designates one: as its exceptions tell
- * (`occurrenceByMoves`), else when it is a day of its rule (its doability aside).
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * (`occurrenceByExceptions`), else when it is a day of its rule (its doability aside).
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} date Day given.
  * @param {(day: string) => boolean} ruleDay Whether a day is a day of its rule (asked only without an exception about it).
  * @returns {boolean} Designated.
  */
-export const designatesOccurrence = (moves: readonly RoutineException[], date: string, ruleDay: (day: string) => boolean): boolean => occurrenceByMoves(moves, date) ?? ruleDay(date);
+export const designatesOccurrence = (exceptions: readonly RoutineException[], date: string, ruleDay: (day: string) => boolean): boolean => occurrenceByExceptions(exceptions, date) ?? ruleDay(date);
 
 /** What becomes of the occurrence of a sub-routine going by a routine whose occurrence moves: it follows it, it would disappear, or it stays as it is. */
 export type FollowedOccurrence = 'FOLLOWS' | 'STRANDED' | 'STAYS';
@@ -1398,11 +1398,11 @@ export function mergeRefusal(stranded: number, rows = 0): string | null {
 /**
  * Whether a day is the day of the rule of an occurrence merged into another one: it keeps it until the merge is
  * undone (rows of its own may have stayed there), no other occurrence takes it as its identity.
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} day Day.
  * @returns {boolean} Merged away from it.
  */
-export const mergedAway = (moves: readonly RoutineException[], day: string): boolean => moves.some((move) => move.merged && move.date === day);
+export const mergedAway = (exceptions: readonly RoutineException[], day: string): boolean => exceptions.some((move) => move.merged && move.date === day);
 
 /**
  * What the exceptions of a routine tell of whether a day identifies another occurrence than the one coming from a day
@@ -1411,15 +1411,15 @@ export const mergedAway = (moves: readonly RoutineException[], day: string): boo
  * already had stay there until the merge is undone: the day stays its own, `mergedAway`); false when it is that day of
  * its rule, or the occurrence of the rule there moved elsewhere; null when no exception is about it (the occurrence of
  * the rule there, if it has one).
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} from Day of the rule of the occurrence looked at.
  * @param {string} day Day.
  * @returns {boolean | null} Taken, free, or up to the rule.
  */
-export function dayTakenByMoves(moves: readonly RoutineException[], from: string, day: string): boolean | null {
-  if (moves.some((move) => move.date !== from && !move.merged && moveKey(move) === day)) return true;
-  if (day !== from && mergedAway(moves, day)) return true;
-  if (day === from || moves.some((move) => move.date === day)) return false;
+export function dayTakenByExceptions(exceptions: readonly RoutineException[], from: string, day: string): boolean | null {
+  if (exceptions.some((move) => move.date !== from && !move.merged && moveKey(move) === day)) return true;
+  if (day !== from && mergedAway(exceptions, day)) return true;
+  if (day === from || exceptions.some((move) => move.date === day)) return false;
   return null;
 }
 
@@ -1436,10 +1436,10 @@ export function dayTakenByMoves(moves: readonly RoutineException[], from: string
  */
 export function withMove(given: readonly RoutineException[], date: string, to: string | null, times?: RoutineMoveTimes, join?: RoutineMoveJoin): RoutineException[] {
   // A day of a period stands apart from it: its own exception changes.
-  const moves = withDayApart(given, movedFrom(given, date));
-  const from = movedFrom(moves, date);
-  const current = moves.find((move) => move.date === from);
-  const others = moves.filter((move) => move.date !== from);
+  const exceptions = withDayApart(given, movedFrom(given, date));
+  const from = movedFrom(exceptions, date);
+  const current = exceptions.find((move) => move.date === from);
+  const others = exceptions.filter((move) => move.date !== from);
   const elsewhere = to !== null && to !== from;
   const merged = elsewhere && (join ? join === 'MERGED' : (current?.merged ?? false));
   // Written without its last moments left as they are (null): the fewest entries.

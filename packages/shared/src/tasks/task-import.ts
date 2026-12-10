@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { parseCsvRows } from '../core/csv';
 import { firstIssue, markdownSchema } from '../core/rules';
 import { nameKey } from '../core/text';
-import { reaches } from '../core/tree';
+import { LINK_LOOP_MESSAGE, reaches } from '../core/tree';
 import { labelTextSchema } from '../core/workspace';
 import { effortSchema, milestoneLabelSchema, taskLabelSchema, taskReferenceLink } from './tasks';
 
@@ -250,7 +250,7 @@ export function readTaskImport(text: string): TaskImportTable {
       if (!lineOf.has(key) || key === task.key) continue;
       // The same check as the link itself: no blocking path back from the task to its dependency.
       if (reaches((id) => blockers.get(id) ?? [], [task.key], key)) {
-        fail(`${TASK_IMPORT_COLUMNS.blockedBy} : « ${key} » : ce lien créerait un blocage circulaire.`);
+        fail(`${TASK_IMPORT_COLUMNS.blockedBy} : « ${key} » : ${LINK_LOOP_MESSAGE}`);
         continue;
       }
       if (blocks.some((block) => block.blockerKey === key && block.blockedKey === task.key)) continue;

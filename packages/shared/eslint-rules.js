@@ -190,6 +190,15 @@ export const GLOSSARY_RULES = [
     selector: 'Literal[value=/[Mm]ails? programmés?/], TemplateElement[value.raw=/[Mm]ails? programmés?/], JSXText[value=/[Mm]ails? programmés?/]',
     message: '« Envoi programmé », pas « mail programmé » (glossaire : ScheduledMail).',
   },
+  {
+    selector: 'Literal[value=/[Pp]roduit ou service/], TemplateElement[value.raw=/[Pp]roduit ou service/], JSXText[value=/[Pp]roduit ou service/]',
+    message: '« Article ou prestation », pas « produit ou service » (glossaire : type ITEM d’une ligne, CatalogItem).',
+  },
+  {
+    selector:
+      'Literal[value=/ne peut pas être (rangée?|placée?) (sous|dans)|blocage circulaire|forment une boucle|créerait une boucle/], TemplateElement[value.raw=/ne peut pas être (rangée?|placée?) (sous|dans)|blocage circulaire|forment une boucle|créerait une boucle/]',
+    message: 'Utiliser TREE_LOOP_MESSAGE (arbre) ou LINK_LOOP_MESSAGE (boucle de liens) (@ordo/shared) : un seul message chacun.',
+  },
 ];
 
 export const SHARED_SYNTAX_RULES = [

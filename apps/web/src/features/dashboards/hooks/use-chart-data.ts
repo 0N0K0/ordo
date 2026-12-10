@@ -1,6 +1,7 @@
 import { useDebouncedValue } from '@mantine/hooks';
 import { addDays, type ChartConfig, subtreeOf } from '@ordo/shared';
 import { useMemo } from 'react';
+import { currentWeek } from '../../../api/current-week';
 import { parisToday } from '../../../lib/dates';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import type { Task } from '../../tasks/api';
@@ -9,28 +10,25 @@ import { useTaskColumns } from '../../tasks/hooks/use-task-columns';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useTreasuryAccounts, useTreasuryEntries, useTreasuryProjection, useTreasurySettings } from '../../treasury/api';
 import { periodRange, type ChartData } from '../lib/aggregate';
-import { sprintTaskKey, useSprintTaskStatuses } from '../api';
+import { sprintTaskKey, useSprintTaskStatuses, type DashboardsScope } from '../api';
 import { datasetParts, mergeDatasets } from '../lib/datasets';
 import { documentChartData, treasuryChartData } from '../lib/finance-records';
 import { taskChartData, type SprintView } from '../lib/task-records';
-
-/** Scope of a dashboard: every record, or those of a project tree. */
-export interface ChartScope {
-  /** Project of the dashboard (its tree), or null. */
-  projectId: string | null;
-}
 
 /**
  * Data of a chart: each of its data sets from its source (tasks: its filter on top of the dashboard scope;
  * accounting documents or treasury movements: of the project tree for a project dashboard), joined on the
  * axis with their comparisons when there are several.
  * @param {ChartConfig} config Configuration.
- * @param {ChartScope} scope Scope of the dashboard.
+ * @param {DashboardsScope} scope Scope of the dashboard: every record, or those of a project tree.
  * @param {TaskContext | null} context Task context.
  * @returns {{ data: ChartData | null, isPending: boolean, error: Error | null }} Data.
  */
-export function useChartData(config: ChartConfig, scope: ChartScope, context: TaskContext | null) {
+export function useChartData(config: ChartConfig, scope: DashboardsScope, context: TaskContext | null) {
   const today = parisToday();
+  // The week of the workspace, the same object while its days stay the same (the data are not computed again).
+  const { start: weekStart, end: weekEnd } = currentWeek();
+  const week = useMemo(() => ({ start: weekStart, end: weekEnd }), [weekStart, weekEnd]);
   const parts = useMemo(() => datasetParts(config), [config]);
   const sources = new Set(parts.map((part) => part.config.source));
 
@@ -81,7 +79,7 @@ export function useChartData(config: ChartConfig, scope: ChartScope, context: Ta
   );
 
   // Treasury: actual entries of the period, the projection for the balance and the expected movements.
-  const [from, to] = periodRange(config.period, today);
+  const [from, to] = periodRange(config.period, today, week);
   const range = {
     from: from ?? '2000-01-01',
     to: to ? addDays(to, -1) : addDays(today, 365),
@@ -127,10 +125,10 @@ export function useChartData(config: ChartConfig, scope: ChartScope, context: Ta
             extraTasks: [...extraIds].map((id) => context.taskById.get(id)).filter((task): task is Task => task !== undefined),
           };
         }
-        partData = taskChartData(tasks, partConfig, context, today, bySprint);
+        partData = taskChartData(tasks, partConfig, context, today, week, bySprint);
       } else if (partConfig.source === 'documents') {
         if (!documents.data || (partConfig.documents.includeImported && !imported.data)) return null;
-        partData = documentChartData(documents.data, imported.data ?? [], partConfig, context, projects, today);
+        partData = documentChartData(documents.data, imported.data ?? [], partConfig, context, projects, today, week);
       } else {
         if (!entries.data || !accounts.data || !treasurySettings.data || (needsProjection && !projection.data)) return null;
         partData = treasuryChartData({
@@ -145,6 +143,7 @@ export function useChartData(config: ChartConfig, scope: ChartScope, context: Ta
           context,
           projects,
           today,
+          week,
         });
       }
       results.push({ part, data: partData });
@@ -168,6 +167,7 @@ export function useChartData(config: ChartConfig, scope: ChartScope, context: Ta
     config,
     projects,
     today,
+    week,
   ]);
 
   const pending = (sources.has('tasks') && !context) || (sources.has('documents') && documents.isPending) || (treasury && entries.isPending);

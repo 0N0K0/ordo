@@ -18,11 +18,12 @@ import {
   type ChartConfig,
   type ChartDataset,
   type ChartSource,
+  type DashboardSection,
 } from '@ordo/shared';
 import { CopyIcon, PlusIcon } from '@phosphor-icons/react';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { DIMENSION_LABELS, MEASURE_LABELS, measureLabel, SERIES_TYPE_LABELS } from '../lib/aggregate';
-import { SOURCE_LABELS } from '../lib/chart-data';
+import { offeredSources, SOURCE_LABELS } from '../lib/chart-data';
 import { SourceFilters } from './SourceFilters';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
@@ -44,16 +45,19 @@ interface DatasetsEditorProps {
   /** Changes the configuration; `typing`: a text being typed, saved on leaving it (an empty change saves it). */
   change: (changes: Partial<ChartConfig>, typing?: boolean) => void;
   context: TaskContext;
+  /** Section of the dashboard: a treasury or accounting one keeps every data set on its source. */
+  section: DashboardSection;
 }
 
 /**
  * Data sets of a chart and their comparisons: the main data set (the fields above) can be named and duplicated,
- * other data sets have their own source, measure, date and filters; a comparison gives the share of a data set
+ * other data sets have their own source (the one of a treasury or accounting dashboard, not offered), measure, date
+ * and filters; a comparison gives the share of a data set
  * in another (percent) or their difference.
  * @param {DatasetsEditorProps} props Component props.
  * @returns {JSX.Element} Editor.
  */
-export function DatasetsEditor({ config, change, context }: DatasetsEditorProps) {
+export function DatasetsEditor({ config, change, context, section }: DatasetsEditorProps) {
   // No invoicing in a personal workspace.
   const { perso } = useActiveWorkspace();
   const time = isTimeDimension(config.dimension);
@@ -149,6 +153,7 @@ export function DatasetsEditor({ config, change, context }: DatasetsEditorProps)
         <Accordion variant="separated" multiple chevronPosition="left">
           {config.datasets.map((dataset, index) => {
             const dateOptions = SOURCE_TIME_DIMENSIONS[dataset.source];
+            const sources = offeredSources(section, perso, dataset.source);
             return (
               <Accordion.Item key={dataset.id} value={dataset.id}>
                 <Group gap={4} wrap="nowrap" pr="xs">
@@ -166,11 +171,10 @@ export function DatasetsEditor({ config, change, context }: DatasetsEditorProps)
                 <Accordion.Panel>
                   <Stack gap="sm">
                     <LabelField sticky={false} value={dataset.label} onChange={(event) => setDataset(index, { label: event.currentTarget.value }, true)} onBlur={() => change({})} />
+                    {sources.length > 1 && (
                     <SegmentedControl
                       fullWidth
-                      data={(Object.keys(SOURCE_LABELS) as ChartSource[])
-                        .filter((value) => !perso || value !== 'documents' || dataset.source === 'documents')
-                        .map((value) => ({ value, label: SOURCE_LABELS[value] }))}
+                      data={sources.map((value) => ({ value, label: SOURCE_LABELS[value] }))}
                       value={dataset.source}
                       // Another source starts from its defaults.
                       onChange={(value) => {
@@ -186,6 +190,7 @@ export function DatasetsEditor({ config, change, context }: DatasetsEditorProps)
                         });
                       }}
                     />
+                    )}
                     <SimpleGrid cols={time ? 2 : 1} spacing="sm">
                       <Select
                         label="Mesure"

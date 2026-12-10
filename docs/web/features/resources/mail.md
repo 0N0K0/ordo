@@ -79,11 +79,11 @@ Mutations :
   - sinon : `PageSettings` (« Paramètres des mails » : `MailSettings`), `PageHeader` avec `MailHeaderActions`, puis un `DndContext` (capteurs partagés, collision la plus intérieure, clic supprimé après dépôt, `DragOverlay` avec `DragLabel`) contenant la grille : navigation (« Envois programmés » et son badge, `MailSearchFolders`, un `AccountFolders` par boîte active), liste (`ScheduledMailsList`, ou recherche avancée `AdvancedSearchHeader` + `AdvancedSearchPanel` (`place` = boîte et dossier affichés) + `MailListControls` (tri `MAIL_SORTS_ACROSS`) + `MailSearchList`, ou dossier de recherche `MailSearchList`, ou dossier `MailListPane` avec `MailSearchBar`, `MailListControls` / `MailSelectionBar` et des `MailListItem` glissables), et lecture (`MailReader`, clé par mail).
   - La sélection (`usePageSelection`) est liée à boîte, dossier, page, filtre et texte.
 
-### `pages/MailPage.module.css`
-
-Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `column`, `pane`, `paneScroll`, `listHeader`, `listFooter`, `item` (états `data-active`, `data-unread`, `data-done`, `data-selected`), `sender`, `subject`. Aussi importé par `MailListPane`, `MailListItem`, `ProjectMailsPanel`.
-
 ## components
+
+### `components/MailPanes.module.css`
+
+Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `column`, `pane`, `paneScroll`, `listHeader`, `listFooter`, `item` (états `data-active`, `data-unread`, `data-done`, `data-selected`), `sender`, `subject`. Importé par `MailPage`, `MailListPane`, `MailListItem`, `ProjectMailsPanel`.
 
 ### `components/MailFolders.tsx`
 

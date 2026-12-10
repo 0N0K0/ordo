@@ -5,7 +5,7 @@ import { readSheetSources } from '@ordo/shared';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
-import { LABEL_COLOR_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
+import { LABEL_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
 import { SheetSourceRef } from './sheets';
 import { fromDecimal } from '../../services/core/decimal';
 import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
@@ -19,7 +19,7 @@ builder.prismaObjectFields('ShoppingCategory', (t) => ({
 
 labelObject('ShoppingStorage', { description: 'Storage mode of perishable products (fresh, frozen…).' });
 
-labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.', colorDescription: 'Unused.' });
+labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.', withColor: false });
 
 const UsageRef = builder.objectRef<shopping.ShoppingUsage>('ShoppingUsage').implement({
   description: 'Rows in a unit or a category: products, items of shopping lists, of the stock, of sheets and of checklists.',
@@ -29,7 +29,7 @@ const UsageRef = builder.objectRef<shopping.ShoppingUsage>('ShoppingUsage').impl
 labelObject('ShoppingStore', { description: 'Store (or supplier) a product is bought at.' });
 
 builder.prismaObject('ShoppingBaseList', {
-  description: 'Base list ("liste type"): products usually bought together.',
+  description: 'Base list (« référence »): products usually bought together.',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
@@ -215,7 +215,7 @@ builder.queryFields((t) => ({
   }),
   shoppingBaseLists: t.prismaField({
     type: ['ShoppingBaseList'],
-    description: 'Base lists ("listes types").',
+    description: 'Base lists (« références »).',
     resolve: (query) => prisma.shoppingBaseList.findMany({ ...query, orderBy: BY_POSITION }),
   }),
   shoppingUnits: t.prismaField({
@@ -375,7 +375,7 @@ builder.mutationFields((t) => ({
 
 labelMutations('ShoppingStore', shopping.shoppingStores);
 labelMutations('ShoppingStorage', shopping.shoppingStorages);
-labelMutations('ShoppingUnit', { create: shopping.createUnit, update: shopping.updateUnit, remove: shopping.deleteUnit }, LABEL_COLOR_INPUTS, {
+labelMutations('ShoppingUnit', { create: shopping.createUnit, update: shopping.updateUnit, remove: shopping.deleteUnit }, LABEL_INPUTS, {
   update: 'Renames a unit; the lines in it show its new label.',
   delete: 'Deletes a unit; the lines in it are left without one (their quantity kept).',
 });

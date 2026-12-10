@@ -4,7 +4,7 @@ import { PanelTitle } from '../../components/panels/SidePanel';
 import { XIcon } from '@phosphor-icons/react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { ResizeHandle } from '../../components/panels/ResizeHandle';
-import { usePageSettings, useSettingsOpened } from './page-settings';
+import { usePageSettings, useSettingsOpened } from '../../components/page/page-settings';
 import classes from './SettingsAside.module.css';
 import { useIsPhone } from '../../hooks/use-is-phone';
 

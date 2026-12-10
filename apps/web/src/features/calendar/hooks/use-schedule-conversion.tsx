@@ -57,7 +57,7 @@ export function useScheduleConversion() {
      */
     type: (type: { id: string; label: string; ephemeris: boolean; budgetContext: boolean; archived: boolean }, count: number): RowAction => {
       const toEphemeris = !type.ephemeris;
-      const label = toEphemeris ? 'Convertir en type d’éphémérides' : 'Convertir en type de créneaux';
+      const label = toEphemeris ? 'Convertir en type d’éphémérides' : 'Convertir en type de créneau';
       const schedules = countOf(count, toEphemeris ? 'créneau' : 'éphéméride', toEphemeris ? 'créneaux' : 'éphémérides');
       return {
         label,

@@ -1,7 +1,7 @@
-import { openFile } from '../../files/components/open-file';
+import { openFile } from '../../../components/files/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { SubSection } from '../../../components/page/SubSection';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { openFormPanel } from '../../../components/panels/panels';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 
@@ -13,7 +13,7 @@ import { PLAIN_TEXT_MAX, SENT_VIA_LABELS, type SendingChannel } from '@ordo/shar
 import { BellRingingIcon, CheckIcon, CoinsIcon, FileArrowUpIcon, NotePencilIcon, PaperPlaneTiltIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import type { AccountingDocument } from '../api/documents';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { PaymentForm } from './PaymentForm';
@@ -138,7 +138,7 @@ export function TrackingPanel({ document, onRemind, remindPending }: { document:
           } else mutations.setStatus.mutate({ id: document.id, statusId }, ON_ERROR);
         }}
       />
-      {document.overdue && <ErrorAlert p="xs">{isQuote ? 'Date de validité dépassée sans réponse.' : `Échéance dépassée : ${money(balance)} restent dus.`}</ErrorAlert>}
+      {document.overdue && <ErrorAlert p="xs">{isQuote ? 'Date de validité dépassée sans réponse.' : `${document.dueDate ? 'Échéance dépassée' : 'Payable à réception'} : ${money(balance)} restent dus.`}</ErrorAlert>}
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm" c="dimmed">
           {document.sentAt ? `${SENT_VIA_LABELS[document.sentVia as SendingChannel] ?? 'Envoyé'} le ${fmt.day(document.sentAt)}` : 'Pas encore envoyé.'}

@@ -2,6 +2,7 @@ import { formatDay, fromCents, joinedKey } from '@ordo/shared';
 import type { AccountingUnit, Address, DocumentTotals } from '@ordo/shared';
 import type { AccountingDocumentType } from '../../generated/prisma/client';
 import { lineInput, type Buyer, type DocumentWithLines, type Seller } from './accounting-documents';
+import { markdownText } from '../core/printed-markdown';
 
 /** Name of the embedded invoice, imposed by Factur-X. */
 export const FACTUR_X_FILENAME = 'factur-x.xml';
@@ -236,7 +237,7 @@ export function facturXml(document: DocumentWithLines, totals: DocumentTotals, s
       return [
         '<ram:IncludedSupplyChainTradeLineItem>',
         `<ram:AssociatedDocumentLineDocument>${element('ram:LineID', String(index + 1))}</ram:AssociatedDocumentLineDocument>`,
-        `<ram:SpecifiedTradeProduct>${element('ram:Name', line.label || '-')}${element('ram:Description', line.description)}</ram:SpecifiedTradeProduct>`,
+        `<ram:SpecifiedTradeProduct>${element('ram:Name', line.label || '-')}${element('ram:Description', line.description && markdownText(line.description))}</ram:SpecifiedTradeProduct>`,
         `<ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice>${element('ram:ChargeAmount', decimal(Math.abs(line.unitPrice)))}</ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement>`,
         `<ram:SpecifiedLineTradeDelivery>${element('ram:BilledQuantity', decimal(line.quantity * sign), `unitCode="${UNIT_CODES[line.unit]}"`)}</ram:SpecifiedLineTradeDelivery>`,
         '<ram:SpecifiedLineTradeSettlement>',

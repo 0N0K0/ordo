@@ -3,7 +3,7 @@ import { DescriptionSection } from '../../../components/markdown/DescriptionSect
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { notifyFailure } from '../../../lib/notify';
+import { notifyFailure } from '../../../components/feedback/notify';
 import type { Task, TaskSave } from '../api';
 import type { TaskContext } from '../hooks/use-task-context';
 

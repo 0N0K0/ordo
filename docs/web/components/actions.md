@@ -165,3 +165,10 @@ Garde eslint : « Annuler l’évènement », « Annuler cette occurrence », «
 - `FoldSummary` (type) : ce que tient un groupe réduit : ses valeurs (les vides ignorées) ou le nombre de ses personnes ou éléments.
 - `foldSummary(summary)` : `{ text, full }` : 2 valeurs au plus puis « +N » (constante interne `SHOWN_VALUES`), ou le nombre seul ; la liste entière pour l'infobulle ; `null` pour un groupe vide. Utilisé par `FoldHeading`.
 - `summaryLabels(items, ids)` : libellés des éléments choisis, dans l'ordre choisi (résumé d'un « Classement »).
+
+## `archive-entries.tsx`
+
+Archiver ou restaurer depuis un menu, dit avec son annulation (le calcul de l'archivage : [lib/archive](../lib.md#archivage-archivets)).
+
+- `archiveWithUndo(mutation, { ids, archived, label, feminine, cascade })` : archive ou restaure, puis toast avec « Annuler » ; échec en toast d'erreur.
+- `archiveEntry(element, mutation, id, onDone?)` : entrée « Archiver » / « Restaurer » du menu « … » d'un élément (icône archive ou flèche de retour, `inMenu: true` : « Archiver » n'est jamais un bouton, toujours dans le menu « … »), message « Liste « Courses » archivée. » (type puis libellé) avec annulation. Imposé par eslint (« Archiver » écrit à la main interdit). ~23 fichiers.

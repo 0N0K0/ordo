@@ -1,4 +1,4 @@
-import { chartConfigSchema, sumOf } from '@ordo/shared';
+import { chartConfigSchema, DEFAULT_WEEK, sumOf } from '@ordo/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { categoryDetailKeys, treasuryChartData } from '../src/features/dashboards/lib/finance-records';
 import { categorySetItems } from '../src/features/treasury/lib/categories';
@@ -79,6 +79,7 @@ const slices = (config: object) =>
     context: {} as TaskContext,
     projects: null,
     today: '2026-12-07',
+    week: DEFAULT_WEEK,
   }).slices.map(({ name, value }) => ({ name, value }));
 
 describe('categories of the treasury as sets', () => {
@@ -130,6 +131,7 @@ describe('categories of the treasury as sets', () => {
       context: {} as TaskContext,
       projects: null,
       today: '2026-12-07',
+      week: DEFAULT_WEEK,
     });
     expect(filtered.slices.map((slice) => slice.name)).toEqual(['Informatique › Écrans']);
   });
@@ -148,6 +150,7 @@ describe('categories of the treasury as sets', () => {
       context: {} as TaskContext,
       projects: null,
       today: '2026-12-07',
+      week: DEFAULT_WEEK,
     });
     expect(data.slices.map(({ name, value }) => ({ name, value }))).toEqual(
       expect.arrayContaining([
@@ -171,6 +174,7 @@ describe('categories of the treasury as sets', () => {
       context: {} as TaskContext,
       projects: null,
       today: '2026-12-07',
+      week: DEFAULT_WEEK,
     });
     expect(data.slices.map(({ name, value }) => ({ name, value }))).toEqual(
       expect.arrayContaining([
@@ -214,6 +218,7 @@ describe('linked movements in the treasury charts', () => {
       context: {} as TaskContext,
       projects: null,
       today: '2026-12-07',
+      week: DEFAULT_WEEK,
     }).slices.map(({ name, value }) => ({ name, value }));
 
   it('amounts: linked money in and out offset each other, a movement fully offset left out', () => {

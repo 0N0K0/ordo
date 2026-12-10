@@ -263,7 +263,7 @@ export const taskAutomationActionsSchema = z
 
 /** A rule of the workspace, as saved: its name and color (a settings list), on or off, trigger, condition, actions. */
 export const taskAutomationSchema = z.object({
-  label: requiredText('Le nom est requis.'),
+  label: requiredText(),
   color: colorSchema,
   enabled: z.boolean().default(true),
   trigger: taskAutomationTriggerSchema,

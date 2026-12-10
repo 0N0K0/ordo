@@ -1,5 +1,6 @@
 import { Select, Stack, Text } from '@mantine/core';
-import { fetchDownload, fileName } from '../../../lib/download';
+import { fileName } from '../../../lib/download';
+import { fetchDownload } from '../../../api/exports';
 import { useState } from 'react';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 import { PERIOD_PRESETS, type PeriodPreset } from '../../../lib/periods';

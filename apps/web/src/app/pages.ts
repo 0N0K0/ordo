@@ -18,7 +18,8 @@ import {
   UserCircleIcon,
   type Icon,
 } from '@phosphor-icons/react';
-import { APP_PATHS, projectPath, taskPath } from '@ordo/shared';
+import { APP_PATHS, projectPath, taskPath, type AccountingDocumentType } from '@ordo/shared';
+import { SETTINGS_PARAM } from '../components/page/page-settings';
 import { SETTINGS_TAB_PARAM } from '../components/tabs/use-settings-tab';
 
 /** A page of the app: its address, its name (menu, header, page title) and its icon (menu). */
@@ -55,6 +56,16 @@ export const AUTH_PATHS = { login: '/login', forgotPassword: '/forgot-password',
 
 /** Overdue invoices: their tab of the billing. */
 export const OVERDUE_INVOICES_PATH = `${PAGES.accounting.path}?tab=overdue`;
+
+/**
+ * Tab of the billing listing the documents of a type, Ordo’s and imported (the way back from a document).
+ * @param {AccountingDocumentType} [type] Type. Optional. Default = QUOTE (a document not found).
+ * @returns {string} Path.
+ */
+export const documentsTabPath = (type: AccountingDocumentType = 'QUOTE'): string => `${PAGES.accounting.path}?tab=${type}`;
+
+/** Quotes waiting for an answer: the tab of the quotes of the billing. */
+export const PENDING_QUOTES_PATH = documentsTabPath('QUOTE');
 
 /** Automations of the tasks: their page, opened from the settings of the tasks. */
 export const TASK_AUTOMATIONS_PATH = `${PAGES.tasks.path}/automations`;
@@ -176,9 +187,6 @@ export const newAlarmPath = (taskId?: string): string => `${PAGES.alarms.path}?$
  * @returns {string} Path.
  */
 export const timePath = (taskId: string): string => `${PAGES.time.path}?task=${taskId}`;
-
-/** Parameter of the address opening the settings of a page (closed without it). */
-export const SETTINGS_PARAM = 'settings';
 
 /**
  * Address of a page with its settings open, on a tab (optional): `/mail?settings=1`, `/accounting?settings=1&section=company`.

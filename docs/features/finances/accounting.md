@@ -12,13 +12,13 @@ Ce que l’utilisateur peut faire dans la facturation : devis, factures, facture
 
 | Page             | Adresse                                         | Contenu                                                                                                                            |
 | ---------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Facturation      | `/accounting` (onglet `?tab=…`)                 | Onglets des documents par type, « À envoyer », « À relancer », « Récurrentes », « Catalogue » ; paramètres dans la barre latérale. |
+| Facturation      | `/accounting` (onglet `?tab=…`)                 | « Tableau de bord » (par défaut), onglets des documents par type, « À envoyer », « À relancer », « Récurrentes », « Catalogue » ; paramètres dans la barre latérale. |
 | Document d’Ordo  | `/accounting/:id`                               | Éditeur d’un brouillon ou d’un modèle de facture récurrente, lecture d’un document définitif.                                      |
 | Document importé | `/accounting/imported/:id`                      | Fichier du document importé, ses informations et son suivi.                                                                        |
 | Fiche client     | `/clients/:id`                                  | Section « Facturation » (coordonnées, services, contacts) dans les paramètres du client, et tableau « Documents comptables ».      |
 | Projet           | `/projects/:id?tab=billing` et `?tab=resources` | Onglet des documents comptables du projet ; onglet des ressources (fichiers et liens) du projet.                                   |
 
-Adresses utiles : `/accounting?tab=overdue` (`OVERDUE_INVOICES_PATH`, utilisée par l’accueil), `/accounting?settings=1&section=company` (paramètres ouverts sur « Ma société »). L’ancien onglet `?tab=tracking` ouvre les paramètres ; l’ancien paramètre `settingsTab` est converti vers celui de toutes les pages.
+Adresses utiles : `/accounting?tab=overdue` (`OVERDUE_INVOICES_PATH`, utilisée par l’accueil), `/accounting?tab=<type>` (`documentsTabPath`, l’onglet des documents d’un type : retour d’un document ; `PENDING_QUOTES_PATH` = `?tab=QUOTE`, utilisée par l’accueil pour « Devis en attente »), `/accounting?settings=1&section=company` (paramètres ouverts sur « Ma société »). L’ancien onglet `?tab=tracking` ouvre les paramètres ; l’ancien paramètre `settingsTab` est converti vers celui de toutes les pages.
 
 ## Page « Facturation »
 
@@ -34,7 +34,8 @@ Bouton « Nouveau document », dans la barre du tableau de chaque onglet de docu
 
 | Onglet          | Valeur `tab`         | Contenu                                                                                                                                                |
 | --------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| « Devis »       | `QUOTE` (par défaut) | Devis d’Ordo et devis importés.                                                                                                                        |
+| « Tableau de bord » | `dashboard` (par défaut) | Chiffres clés et tableaux de bord de la facturation (voir [Tableau de bord](#tableau-de-bord)). |
+| « Devis »       | `QUOTE`              | Devis d’Ordo et devis importés.                                                                                                                        |
 | « Factures »    | `INVOICE`            | Factures d’Ordo et importées.                                                                                                                          |
 | « Acomptes »    | `DEPOSIT_INVOICE`    | Factures d’acompte.                                                                                                                                    |
 | « Avoirs »      | `CREDIT_NOTE`        | Avoirs.                                                                                                                                                |
@@ -44,6 +45,19 @@ Bouton « Nouveau document », dans la barre du tableau de chaque onglet de docu
 | « Catalogue »   | `catalog`            | Articles du catalogue.                                                                                                                                 |
 
 Pendant le chargement, un squelette de tableau s’affiche.
+
+### Tableau de bord
+
+Onglet « Tableau de bord » : quatre tuiles (une, deux ou quatre colonnes selon la largeur ; squelette au premier chargement), puis les tableaux de bord de la facturation (`DashboardBoard`, section `ACCOUNTING` : graphiques de facturation seulement, « Nouveau graphique » sans menu de source ; voir [Tableaux de bord](../resources/dashboards.md)).
+
+| Tuile                  | Contenu                                                                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| « Facturé cette année » | Chiffre d’affaires HT des documents définitifs (et importés) non archivés émis dans l’année civile, avoirs déduits, devis exclus (comme l’accueil) ; indice « HT, avoirs déduits ». |
+| « À encaisser »        | Comme la tuile de la trésorerie (tous les comptes) : factures validées et factures importées encore dues ; indice « Factures validées non réglées ».                           |
+| « En retard »          | Comme la tuile de la trésorerie : les factures en retard (voir [Retard](../../business-rules/finances/accounting.md#retard)) ; indice « N échéances dépassées » ; orange (couleur de retard) s’il y en a.                                  |
+| « Devis en attente »   | Total HT des devis définitifs non archivés au statut de catégorie « Envoyé » (comme l’accueil) ; indice « HT · N devis envoyés ».                                             |
+
+« À encaisser » et « En retard » montrent « — » et « Chargement impossible » (en rouge) quand la projection de trésorerie n’a pas pu être lue, « Facturé cette année » et « Devis en attente » de même quand les documents n’ont pas pu être lus : jamais 0.
 
 ### Tableau des documents
 
@@ -64,7 +78,7 @@ Colonnes :
 | « Client »                  | Masquée sur la fiche d’un client et l’onglet d’un projet. Filtre parmi les clients présents, regroupable.                                                                                         |
 | « Projet »                  | Modifiable en place (brouillon comme définitif ; pas pour un document archivé), en lot. Filtre, regroupable.                                                                                      |
 | « Objet »                   | Objet ; pour un devis : « Facturé à N % » ; « Depuis D2600004 » pour un document établi depuis un autre.                                                                                          |
-| « Statut »                  | Brouillon, ou statut de suivi modifiable en place (menu), en lot ; badge orange « En retard » (facture) ou « Expiré » (devis) ; pour un importé autre qu’un devis, badge « Reste … » / « Réglé ».        |
+| « Statut »                  | Brouillon, ou statut de suivi modifiable en place (menu), en lot ; badge orange « En retard » (facture en retard, d’Ordo ou importée, voir [Retard](../../business-rules/finances/accounting.md#retard)) ou « Expiré » (devis) ; pour un importé autre qu’un devis, badge « Reste … » / « Réglé ».        |
 | « Origine »                 | Pastille « Ordo » (bleue) ou « Importé » (cyan), centrée, triée dans cet ordre ; masquée par défaut.                                                                                                     |
 | « Total HT », « Total TTC » | Avec total de colonne ; sous le TTC : « Reste … » ou « À rembourser … » quand une partie est réglée.                                                                                              |
 | « Reste dû »                | Masquée par défaut ; vide pour un devis et pour un brouillon (aucun reste calculé) : le filtre « est vide » les garde.                                                                                                                                                                              |
@@ -78,7 +92,7 @@ Actions d’une ligne d’Ordo :
 - action principale « Enregistrer un paiement » (facture) ou « Enregistrer un remboursement » (avoir) quand il reste un solde ;
 - « Dupliquer » (copie en brouillon enregistrée tout de suite, « Document dupliqué en brouillon. », puis ouverture de la copie ) ;
 - « Télécharger le PDF » (définitifs seulement) ;
-- « Archiver » / « Restaurer ».
+- « Archiver » / « Restaurer » ; une facture ou un acompte encore dû ne s’archive pas : toast d’erreur « Facture non réglée : elle ne peut pas être archivée. » (de même pour un document importé et pour une sélection).
 
 Actions d’une ligne importée : « Voir le fichier », « Télécharger le fichier », « Facture d’acompte » (devis non archivé ; grisé avec « Rattachez le devis à un client pour facturer un acompte » sans client), « Modifier », « Archiver » / « Restaurer », « Supprimer » (confirmation : le document et son fichier sont supprimés définitivement).
 
@@ -106,9 +120,9 @@ Actions : « Modifier la planification » (panneau « Facture récurrente », en
 
 ### Catalogue (onglet « Catalogue »)
 
-Tableau des articles : « Article » (libellé modifiable, badge « Débours », description en aperçu), « Nature » (pastille centrée « Prestation » bleue / « Débours » violette, choisie en place dans la liste des pastilles, triée dans cet ordre, masquée par défaut), « Unité », « Prix HT », « TVA » (vide pour un débours), commentaires. Libellé, nature, unité, prix et TVA se modifient en place et en lot.
+Tableau des articles : « Article » (libellé modifiable, badge « Débours », description en aperçu), « Nature » (pastille centrée « Article ou prestation » bleue / « Débours » violette, choisie en place dans la liste des pastilles, triée dans cet ordre, masquée par défaut), « Unité », « Prix HT », « TVA » (vide pour un débours), commentaires. Libellé, nature, unité, prix et TVA se modifient en place et en lot.
 
-- « Nouvel article » ouvre le formulaire (bouton « Ajouter », toast « Article ajouté au catalogue. ») ; « Modifier » ouvre le panneau de l’article, enregistré champ par champ : chaque champ dès qu’il change (« Libellé », « Description » et « Prix unitaire HT » en les quittant), « Enregistrement… » puis « Enregistré » en haut, sans bouton ; un champ invalide garde son erreur dessous et n’est pas enregistré, un échec le remet comme il était, dans un toast d’erreur ; un article archivé s’ouvre en lecture seule. Champs : nature (« Produit ou service » / « Débours » ; un débours passe à TVA 0 et unité forfait), « Libellé » (obligatoire), « Description » (markdown, reprise dans la ligne), « Unité » (heure par défaut), « Prix unitaire HT », « TVA » (20 %, ou 0 % si la société n’applique pas la TVA). Les commentaires de l’article sont sous le formulaire.
+- « Nouvel article » ouvre le formulaire (bouton « Ajouter », toast « Article ajouté au catalogue. ») ; « Modifier » ouvre le panneau de l’article, enregistré champ par champ : chaque champ dès qu’il change (« Libellé », « Description » et « Prix unitaire HT » en les quittant), « Enregistrement… » puis « Enregistré » en haut, sans bouton ; un champ invalide garde son erreur dessous et n’est pas enregistré, un échec le remet comme il était, dans un toast d’erreur ; un article archivé s’ouvre en lecture seule. Champs : nature (« Article ou prestation » / « Débours » ; un débours passe à TVA 0 et unité forfait), « Libellé » (obligatoire), « Description » (markdown, reprise dans la ligne), « Unité » (heure par défaut), « Prix unitaire HT », « TVA » (20 %, ou 0 % si la société n’applique pas la TVA). Les commentaires de l’article sont sous le formulaire.
 - « Archiver » : l’article n’est plus proposé et passe en lecture seule. « Afficher les archivés » les montre.
 - « Supprimer » : confirmation (« … sera supprimé du catalogue. Les documents qui l’utilisent gardent leurs lignes. Pour seulement ne plus le proposer, archivez-le. »).
 - État vide : « Catalogue vide. Ajoutez vos prestations (journée, heure, forfait…) avec leur prix et leur TVA : vous les ajouterez aux documents en un clic. »
@@ -126,6 +140,7 @@ Tableau des articles : « Article » (libellé modifiable, badge « Débours »,
 
 ### En-tête
 
+- Lien de retour « Facturation » : l’onglet du type du document (`?tab=QUOTE`, `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`), pas le tableau de bord ; de même pour un document importé.
 - Titre : « Facture F2600042 », « Devis Brouillon »… ; pour un modèle : « Modèle de facture récurrente ».
 - Badge : « Définitif » (vert), « Modèle » (violet) ou « Brouillon » (gris) ; badge « Archivé ».
 - Sous-titre : « Établi à partir de D2600004 » (lien), ou « Établi à partir du devis importé … ».
@@ -140,7 +155,7 @@ Boutons selon l’état :
 | « Facture acquittée »               | Facture ou acompte définitif entièrement payé : PDF portant « acquittée » et ses règlements.                             |
 | « Envoyer »                         | Définitif non archivé : ouvre un mail préparé (voir [Envoi par mail](#envoi-par-mail)).                                  |
 | « Valider »                         | Brouillon non archivé (voir [Validation](#validation)).                                                                  |
-| « Supprimer le brouillon »          | Brouillon : confirmation « Ce brouillon sera supprimé définitivement avec ses pièces jointes. », puis retour à la liste. |
+| « Supprimer le brouillon »          | Brouillon : confirmation « Ce brouillon sera supprimé définitivement avec ses pièces jointes. », puis retour à l’onglet de son type. |
 | « Facture d’acompte », « Facturer » | Devis définitif non archivé.                                                                                             |
 | « Créer un avoir »                  | Facture ou acompte définitif non archivé.                                                                                |
 | « Rendre récurrente »               | Facture (pas un modèle), non archivée.                                                                                   |
@@ -170,7 +185,7 @@ Section « Contenu » : « Objet » (le champ de libellé commun, facultatif), �
 
 Lignes (voir aussi [Règles de calcul](../../business-rules/finances/accounting.md#lignes-et-totaux)) :
 
-- types : « Article », « Débours » (hors TVA), « Texte » (titre de section, note), « Déjà facturé » (déduction ; badge « Acompte » quand elle est liée à une facture d’acompte) ;
+- types : « Article ou prestation », « Débours » (hors TVA), « Texte » (titre de section, note), « Déjà facturé » (déduction ; badge « Acompte » quand elle est liée à une facture d’acompte) ;
 - champs d’une ligne chiffrée : « Libellé », « Quantité », « Unité » (« Unité », « Heure », « Jour », « Mois », « Forfait », « Acompte »), « Prix unitaire HT » (« Montant HT déduit » pour une déduction), « TVA » (si la TVA s’applique, pas pour un débours), « Remise » (% ou montant, articles seulement), « Total HT » calculé ; description markdown repliable ;
 - menu d’une ligne : « Description », monter / descendre, « Retirer la ligne » ;
 - ajout : « Ajouter un article », « Ajouter un débours », « Ajouter un texte », « Depuis le catalogue… » (articles non archivés), « Temps passé » (facture brouillon), « Déduire un acompte » (factures, quand le client a des acomptes à déduire) ;
@@ -198,7 +213,7 @@ Section « Conditions et mentions » :
 - « Documents liés » : documents établis à partir de celui-ci, avec leur total.
 - Commentaires du document (lecture seule si archivé).
 
-États : squelette pendant le chargement, message d’erreur, « Ce document » introuvable avec retour à la facturation.
+États : squelette pendant le chargement, message d’erreur, « Ce document » introuvable avec retour à la facturation (onglet « Devis »).
 
 ### Validation
 
@@ -241,7 +256,7 @@ Accès : menu « Nouveau document », bouton « Facture d’acompte » d’un de
 Section « Suivi » de la page d’un document définitif (seulement affichée, sans modification, s’il est archivé) :
 
 - « Statut » : statuts de la portée du document ; un statut « Envoyé » ouvre le panneau « Envoi ».
-- Alerte : « Date de validité dépassée sans réponse. » (devis) ou « Échéance dépassée : … restent dus. ».
+- Alerte : « Date de validité dépassée sans réponse. » (devis) ou « Échéance dépassée : … restent dus. » (« Payable à réception : … restent dus. » sans échéance).
 - Envoi : « Envoyé par mail le … », « Déposé sur Chorus Pro le … »… ou « Pas encore envoyé. » ; bouton « Marquer envoyé » / « Modifier ».
 - Devis : « Accepté le … », devis signé (ouvrir, retirer avec confirmation « Retirer le devis signé » : « Le devis signé « … » sera supprimé définitivement ; l’acceptation du devis reste notée. », toast « Devis signé retiré. »), bouton « Enregistrer l’acceptation » / « Joindre le devis signé » / « Remplacer le devis signé ».
 - Factures et avoirs : « Avoirs », « Payé » (« Remboursé »), « Reste dû » / « Trop-perçu » / « À rembourser », liste des paiements (date, compte, moyen, montant), bouton « Enregistrer un paiement » / « Enregistrer un remboursement » tant qu’il reste un solde.
@@ -268,14 +283,14 @@ Panneaux :
 
 ## Relances
 
-Onglet « À relancer » : factures et acomptes définitifs envoyés depuis 15 jours ou plus et encore dus (archivés exclus).
+Onglet « À relancer » : les factures et acomptes d’Ordo **à relancer** : envoyés, encore dus et en retard de plus de 15 jours (voir [Envoi, acceptation, relances](../../business-rules/finances/accounting.md#envoi-acceptation-relances) : l’échéance, sinon la date d’émission — payable à réception —, plus 15 jours est passée), de la première payable à la dernière puis par numéro (archivés exclus). Une facture en retard depuis 15 jours ou moins, jamais envoyée, ou importée n’y est pas : elle garde son badge « En retard » dans son tableau.
 
-- Colonnes : « Facture » (lien, client), « Client » (masquée), « Envoi » (date, moyen, badge « Envoyée il y a N jours » orange, rouge au-delà de 45 jours, échéance), « Reste dû », « Dernière relance » (date, ancienneté, nombre ; « Jamais »), « Destinataire » (« Aucune adresse » en rouge).
+- Colonnes : « Facture » (lien, client), « Client » (masquée), « Envoi » (date, moyen, badge « Envoyée il y a N jours » orange, rouge au-delà de 45 jours ; « Échéance … », ou « Payable à réception, le … » sans échéance), « Reste dû », « Dernière relance » (date, ancienneté, nombre ; « Jamais »), « Destinataire » (« Aucune adresse » en rouge).
 - Cases à cocher (désactivées sans adresse), « Non relancées depuis 7 jours (N) » sélectionne celles-là, choix de la boîte d’envoi (s’il y en a plusieurs), « Relancer (N) ».
 - Résumé : « N factures en retard, … à encaisser. » ; l’en-tête de chaque groupe : « Reste dû X » (un total par devise).
 - Confirmation : « N mails partiront depuis …, un par facture, avec la facture en PDF et le reste dû. Chaque relance sera notée sur sa facture. » ; toasts « N relances envoyées. » et une erreur par facture non relancée ; les factures en échec restent sélectionnées.
 - Sans boîte mail : « Aucune boîte mail : ajoutez-en une dans les boîtes mail pour envoyer les relances. »
-- État vide : « Aucune facture à relancer : celles envoyées depuis 15 jours ou plus sont réglées. »
+- État vide : « Aucune facture à relancer : celles envoyées et en retard de plus de 15 jours sont réglées. »
 - Note : « Pour personnaliser le texte, relancez depuis la facture (« Relancer par mail »). »
 
 ## Factures récurrentes

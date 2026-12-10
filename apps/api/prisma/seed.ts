@@ -71,7 +71,7 @@ const counts = async (): Promise<Record<string, number>> => ({
   jalons: await prisma.milestone.count(),
   sprints: await prisma.sprint.count(),
   tâches: await prisma.task.count(),
-  commentaires: await prisma.taskComment.count(),
+  commentaires: await prisma.comment.count(),
   temps: await prisma.timeEntry.count(),
   évènements: await prisma.calendarEvent.count(),
   créneaux: await prisma.workSchedule.count(),

@@ -3,7 +3,7 @@ import { Divider, SegmentedControl, SimpleGrid, Stack, Switch, Text, TextInput }
 import { listSelectProps } from '../../../components/items/item-look';
 import { EMPTY_MAIL_SEARCH, mailSearchSchema, type MailSearchCriteria, type MailSearchInput } from '@ordo/shared';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useMailAccounts, useMailLabels, useMailSearches, useMailSearchMutations, type MailSearch } from '../api';

@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { execute, parse } from 'graphql';
+import type { Request, Response } from 'express';
+import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
 import { CLIENT_SIREN_REQUIRED, createDocument, DEDUCTED_TOO_MUCH, defaultFields, duplicateDocument, finalizeDocument } from '../src/services/accounting/accounting-documents';
-import { updateClientDetails } from '../src/services/accounting/client-parties';
+import { updateClientDetails } from '../src/services/projects/clients';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { setCompanyLogo, updateCompanyProfile } from '../src/services/accounting/company';
 import { createRecurringInvoice } from '../src/services/accounting/recurring-invoices';
-import { CLIENT_WITH_DOCUMENTS, createClient, deleteClient } from '../src/services/projects/clients';
+import { createClient, deleteClient } from '../src/services/projects/clients';
 import { prisma } from '../src/db';
+import { schema } from '../src/graphql/schema';
+import type { Context } from '../src/graphql/context';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, rule } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
@@ -75,6 +80,23 @@ describe('suppression d’un client', () => {
     });
     await expect(runInWorkspace(workspace, () => deleteClient(clientId, false))).rejects.toThrow(CLIENT_WITH_DOCUMENTS);
     expect(await runInWorkspace(workspace, () => prisma.client.count({ where: { id: clientId } }))).toBe(1);
+  });
+
+  it('counts its documents for the deletion dialog (`documentCount`): one draft, one', async () => {
+    const clientId = await runInWorkspace(workspace, async () => {
+      const client = await createClient({ name: 'Boulangerie Martin', color: '#fab005', icon: null });
+      await updateClientDetails(client.id, COMPANY);
+      await draft(client.id);
+      return client.id;
+    });
+    // A signed-in request of the workspace (the session is only checked to be there).
+    const context = { req: {} as Request, res: {} as Response, session: {} as Context['session'], enteredWorkspace: null } satisfies Context;
+    const result = await runInWorkspace(workspace, async () =>
+      execute({ schema, document: parse('query ($id: ID!) { client(id: $id) { documentCount } }'), variableValues: { id: clientId }, contextValue: context }),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({ client: { documentCount: 1 } });
+    await expect(runInWorkspace(workspace, () => deleteClient(clientId, false))).rejects.toThrow(CLIENT_WITH_DOCUMENTS);
   });
 });
 

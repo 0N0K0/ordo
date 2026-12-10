@@ -29,6 +29,7 @@ import {
 import { z } from 'zod';
 import { parseInput } from '../../graphql/errors';
 import { PDF_TABLE, PDF_TEXT, type PdfDoc, PRINTED_LABEL_MAX, REPORT_MARGIN, reportHeadingSchema, type ReportFile, startReport } from '../core/pdf-report';
+import { reportIssuer } from '../accounting/company';
 
 /** Local date and time, "YYYY-MM-DDTHH:MM". */
 const localDateTime = z.string().regex(LOCAL_DATE_TIME_PATTERN);
@@ -677,7 +678,7 @@ function drawCalendarPage(doc: PdfDoc, top: number, items: readonly CalendarPdfI
 export async function calendarPdf(input: CalendarPdfInput): Promise<ReportFile> {
   const view = parseInput(calendarPdfSchema, input);
   const { today } = view;
-  const { doc, top, finish } = await startReport({ title: view.title, singlePageNumber: false });
+  const { doc, top, finish } = startReport({ title: view.title, issuer: await reportIssuer(), singlePageNumber: false });
   drawCalendarPage(doc, top, view.items, (area) => {
     if (view.view === 'month') drawMonth(doc, view, area, today);
     else {
@@ -719,8 +720,9 @@ type TypicalWeeksPdfInput = z.input<typeof typicalWeeksPdfSchema>;
  */
 export async function typicalWeeksPdf(input: TypicalWeeksPdfInput): Promise<ReportFile> {
   const { title, weeks } = parseInput(typicalWeeksPdfSchema, input);
-  const { doc, top, finish } = await startReport({
+  const { doc, top, finish } = startReport({
     title: `Semaines types — ${title}`,
+    issuer: await reportIssuer(),
     pageTitles: weeks.map((week) => `${week.name} · ${title}`),
     autoFirstPage: false,
     singlePageNumber: false,

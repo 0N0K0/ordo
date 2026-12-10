@@ -57,12 +57,39 @@ export type ArchivableKind = keyof typeof ARCHIVABLE;
 /** Prisma model (delegate name) of an element that can be archived, those with their own mutations included. */
 export type ArchivableModel = (typeof ARCHIVABLE)[ArchivableKind] | 'client' | 'project' | 'task' | 'routine';
 
-/** What the archivable models have in common (each delegate of Prisma has these). */
+/** What the archivable models are read with (each delegate of Prisma has these). */
 interface ArchiveDelegate {
   count(args: { where: Record<string, unknown> }): PromiseLike<number>;
-  updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Prisma.PrismaPromise<unknown>;
   findMany(args: { where: Record<string, unknown>; select: { id: true } }): PromiseLike<{ id: string }[]>;
 }
+
+/**
+ * Write of the archive (an archive date) or of the restore (null) of rows of one kind, on their own, given by the
+ * domain that owns them (`archivedRows`, or `archivedOnTheirOwn` for rows also archived along with a parent).
+ */
+export type ArchiveWrite = (ids: string[], archivedAt: Date | null) => Prisma.PrismaPromise<unknown>;
+
+/** Writes of the archive of every kind of the generic mutation, each given by the domain of its rows. */
+export type ArchiveWrites = Record<ArchivableKind, ArchiveWrite>;
+
+/**
+ * Prisma arguments of an archive or a restore of rows on their own (for the `ArchiveWrite` of the domains).
+ * @param {string[]} ids Rows.
+ * @param {Date | null} archivedAt Date of the archive, null for a restore.
+ * @returns {{ where: { id: { in: string[] } }, data: { archivedAt: Date | null } }} Arguments of `updateMany`.
+ */
+// eslint-disable-next-line no-restricted-syntax -- archivedRows itself.
+export const archivedRows = (ids: string[], archivedAt: Date | null) => ({ where: { id: { in: ids } }, data: { archivedAt } });
+
+/**
+ * Prisma arguments of an archive or a restore on their own of rows also archived along with a parent (contributors,
+ * contacts of clients): archived or restored here, they are on their own (`archivedByCascade` cleared).
+ * @param {string[]} ids Rows.
+ * @param {Date | null} archivedAt Date of the archive, null for a restore.
+ * @returns {{ where: { id: { in: string[] } }, data: { archivedAt: Date | null, archivedByCascade: false } }} Arguments of `updateMany`.
+ */
+// eslint-disable-next-line no-restricted-syntax -- archivedOnTheirOwn itself.
+export const archivedOnTheirOwn = (ids: string[], archivedAt: Date | null) => ({ where: { id: { in: ids } }, data: { archivedAt, archivedByCascade: false as const } });
 
 /**
  * Elements of the generic mutation read only through their parent while it is archived, and their relation to it: an
@@ -70,9 +97,6 @@ interface ArchiveDelegate {
  * list. They are neither archived nor restored then.
  */
 const LOCKED_BY: Partial<Record<ArchivableKind, string>> = { CALENDAR_EVENT: 'calendar', DASHBOARD: 'project', MILESTONE: 'project', SPRINT: 'project', SHOPPING_PRODUCT: 'baseList' };
-
-/** Models of the generic mutation also archived along with a parent (`archivedByCascade`): archived or restored here, they are on their own. */
-const ALONG_WITH_PARENT = new Set<ArchivableModel>(['contributor', 'clientContact']);
 
 /** Elements by kind. */
 export type ArchiveTargets = Partial<Record<ArchivableKind, readonly string[]>>;
@@ -102,7 +126,7 @@ const isKind = (target: ArchivableKind | ArchivableModel): target is ArchivableK
 const modelOf = (target: ArchivableKind | ArchivableModel): ArchivableModel => (isKind(target) ? ARCHIVABLE[target] : target);
 
 /**
- * Delegate of a model.
+ * Delegate of a model, to read it.
  * @param {ArchivableModel} model Model.
  * @returns {ArchiveDelegate} Its Prisma delegate (scoped to the current workspace, as every model).
  */
@@ -122,14 +146,16 @@ const archivedWhere = (archived: boolean): Record<string, unknown> => ({ archive
  * `settle` runs once they are found, before they change: what it does elsewhere (the occurrences of routines a
  * schedule, a kind or a person archived makes disappear, asked then; their comments deleted by what it returns, once
  * saved). `writes` are saved with the change, in the same transaction (the subscriptions of other workspaces to an
- * archived calendar or kind of schedules).
+ * archived calendar or kind of schedules). The rows are written by the domain of each kind (`rows`): this engine only
+ * decides which change, and when.
+ * @param {ArchiveWrites} rows Writes of the archive of each kind, given by their domains.
  * @param {ArchivableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} archived Archives (else restores).
  * @param {ArchiveOptions} [options] Elements along and what it does elsewhere. Optional. Default = none.
  * @returns {Promise<void>}
  */
-export async function setArchived(kind: ArchivableKind, ids: readonly string[], archived: boolean, { along, settle, writes }: ArchiveOptions = {}): Promise<void> {
+export async function archiveElements(rows: ArchiveWrites, kind: ArchivableKind, ids: readonly string[], archived: boolean, { along, settle, writes }: ArchiveOptions = {}): Promise<void> {
   const unique = [...new Set(ids)];
   await assertAllExist(delegate(ARCHIVABLE[kind]), unique, 'Élément');
   if (!unique.length) return;
@@ -146,9 +172,7 @@ export async function setArchived(kind: ArchivableKind, ids: readonly string[], 
   const after = settle && Object.values(changing).some((list) => list.length) ? await settle(changing) : undefined;
   const archivedAt = archived ? new Date() : null;
   await prisma.$transaction([
-    ...(Object.entries(changing) as [ArchivableKind, string[]][]).map(([target, targetIds]) =>
-      delegate(ARCHIVABLE[target]).updateMany({ where: { id: { in: targetIds } }, data: { archivedAt, ...(ALONG_WITH_PARENT.has(ARCHIVABLE[target]) && { archivedByCascade: false }) } }),
-    ),
+    ...(Object.entries(changing) as [ArchivableKind, string[]][]).map(([target, targetIds]) => rows[target](targetIds, archivedAt)),
     ...(writes?.(changing) ?? []),
   ]);
   if (after) await after();
@@ -339,13 +363,32 @@ export function isArchivedAs(record: { archivedAt: Date | null }, archived: bool
   return (record.archivedAt !== null) === archived;
 }
 
-/** Models archived in cascade, with `archivedByCascade`. */
-type CascadeModel = 'task' | 'project' | 'routine';
+/** Rows archived or restored along with a parent: those it touches (`where`), and what it writes on them (`data`). */
+export interface AlongArchive {
+  where: { archivedAt: null } | { archivedByCascade: true };
+  data: { archivedAt: Date; archivedByCascade: true } | { archivedAt: null; archivedByCascade: false };
+}
 
-/** What the models archived in cascade (tasks, projects, routines) have in common. */
-interface CascadeDelegate<T> {
-  updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Prisma.PrismaPromise<unknown>;
-  update(args: { where: { id: string }; data: Record<string, unknown> }): Prisma.PrismaPromise<T>;
+/**
+ * Archiving along with a parent (`archivedByCascade`) of its active rows, or restoring those archived along with it
+ * (not those archived on their own): each domain writes its own rows with it.
+ * @param {boolean} archived Archives (else restores).
+ * @param {Date} now Date of the archive.
+ * @returns {AlongArchive} Rows touched and data written.
+ */
+export function archivedAlong(archived: boolean, now: Date): AlongArchive {
+  return archived ? { where: { archivedAt: null }, data: { archivedAt: now, archivedByCascade: true } } : { where: { archivedByCascade: true }, data: { archivedAt: null, archivedByCascade: false } };
+}
+
+/**
+ * Writes of the rows of a model archived in cascade (tasks, projects, routines, with `archivedByCascade`), given by
+ * the domain that owns them: the engine below decides which rows and what they get.
+ */
+export interface CascadeRows<T> {
+  /** Writes the rows matching `where`. */
+  writeMany(where: Record<string, unknown>, data: Record<string, unknown>): Prisma.PrismaPromise<unknown>;
+  /** Writes one row, given back. */
+  writeOne(id: string, data: Record<string, unknown>): Prisma.PrismaPromise<T>;
 }
 
 /** What an archiving in cascade touches, besides the element itself. */
@@ -363,32 +406,28 @@ export interface Cascade {
 /**
  * Archives an element with its active sub-elements, or restores it with the sub-elements archived along and its
  * archived ancestors (alone: their other sub-elements archived along then stay archived on their own), in one transaction.
- * @param {CascadeModel} model Prisma model (with `archivedByCascade`).
+ * @param {CascadeRows<T>} items Writes of the rows of its model (with `archivedByCascade`), given by its domain.
  * @param {string} id Element.
  * @param {boolean} archived Archives (else restores).
  * @param {Cascade} cascade Elements touched.
  * @returns {Promise<T>} Updated element.
  */
-export async function cascadeArchive<T>(model: CascadeModel, id: string, archived: boolean, cascade: Cascade): Promise<T> {
-  const items = modelDelegate<CascadeDelegate<T>>(model);
+export async function cascadeArchive<T>(items: CascadeRows<T>, id: string, archived: boolean, cascade: Cascade): Promise<T> {
   const descendantIds = [...cascade.descendantIds];
   const ancestorIds = [...(cascade.ancestorIds ?? [])];
   if (archived) {
     const now = new Date();
     const [, updated] = await prisma.$transaction([
-      items.updateMany({ where: { id: { in: descendantIds }, archivedAt: null }, data: { archivedAt: now, archivedByCascade: true } }),
-      items.update({ where: { id }, data: { archivedAt: now, archivedByCascade: false } }),
+      items.writeMany({ id: { in: descendantIds }, archivedAt: null }, { archivedAt: now, archivedByCascade: true }),
+      items.writeOne(id, { archivedAt: now, archivedByCascade: false }),
     ]);
     return updated;
   }
   const [, , , updated] = await prisma.$transaction([
-    items.updateMany({ where: { id: { in: descendantIds }, archivedByCascade: true }, data: { archivedAt: null, archivedByCascade: false } }),
-    items.updateMany({ where: { id: { in: ancestorIds } }, data: { archivedAt: null, archivedByCascade: false } }),
-    items.updateMany({
-      where: { archivedByCascade: true, id: { notIn: [id, ...descendantIds] }, OR: [{ parentId: { in: ancestorIds } }, ...(cascade.alongWith ?? [])] },
-      data: { archivedByCascade: false },
-    }),
-    items.update({ where: { id }, data: { archivedAt: null, archivedByCascade: false } }),
+    items.writeMany({ id: { in: descendantIds }, archivedByCascade: true }, { archivedAt: null, archivedByCascade: false }),
+    items.writeMany({ id: { in: ancestorIds } }, { archivedAt: null, archivedByCascade: false }),
+    items.writeMany({ archivedByCascade: true, id: { notIn: [id, ...descendantIds] }, OR: [{ parentId: { in: ancestorIds } }, ...(cascade.alongWith ?? [])] }, { archivedByCascade: false }),
+    items.writeOne(id, { archivedAt: null, archivedByCascade: false }),
     ...(cascade.restoreAlso ?? []),
   ]);
   return updated as T;
@@ -404,13 +443,14 @@ interface ArchiveTreeDelegate<T> {
  * Archives an item of a tree (task, routine) with its active sub-items, or restores it with the sub-items archived
  * along and its archived ancestors (alone: their other sub-items archived along then stay archived on their own).
  * Already in that state: nothing changes.
- * @param {'task' | 'routine'} model Prisma model (with `parentId` and `archivedByCascade`).
+ * @param {'task' | 'routine'} model Prisma model (with `parentId` and `archivedByCascade`), read here.
+ * @param {CascadeRows<T>} rows Writes of its rows, given by its domain.
  * @param {string} id Item.
  * @param {boolean} archived Archives (else restores).
  * @param {string} what Human-readable name of the item (« Tâche », « Routine »), for « X introuvable. ».
  * @returns {Promise<T>} Item.
  */
-export async function archiveTree<T extends { archivedAt: Date | null }>(model: 'task' | 'routine', id: string, archived: boolean, what: string): Promise<T> {
+export async function archiveTree<T extends { archivedAt: Date | null }>(model: 'task' | 'routine', rows: CascadeRows<T>, id: string, archived: boolean, what: string): Promise<T> {
   const items = modelDelegate<ArchiveTreeDelegate<T>>(model);
   const item = await findOrNotFound(items, id, what);
   if (isArchivedAs(item, archived)) return item;
@@ -419,7 +459,7 @@ export async function archiveTree<T extends { archivedAt: Date | null }>(model: 
   const ancestorIds = ancestorsOf(mapById(all), id)
     .filter((ancestor) => ancestor.archivedAt)
     .map((ancestor) => ancestor.id);
-  return cascadeArchive<T>(model, id, archived, { descendantIds, ancestorIds });
+  return cascadeArchive<T>(rows, id, archived, { descendantIds, ancestorIds });
 }
 
 /**

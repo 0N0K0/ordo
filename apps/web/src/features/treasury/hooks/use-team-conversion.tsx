@@ -1,8 +1,8 @@
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
 import type { RowAction } from '../../../components/actions/ActionsMenu';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
-import { relationWords } from '../../../components/people/people-options';
-import { notifyWithUndo, onMutationError, toastCallbacks } from '../../../lib/notify';
+import { relationWords, teamWords } from '../../../components/people/people-options';
+import { notifyWithUndo, onMutationError, toastCallbacks } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useTreasuryTeamMutations, type TreasuryRelation } from '../api';
@@ -22,7 +22,7 @@ export function useTeamConversion() {
   const { memberToRelation, relationToMember } = useTreasuryTeamMutations();
   const { perso } = useActiveWorkspace();
   const words = relationWords(perso);
-  const team = perso ? 'du foyer' : 'de l’équipe';
+  const team = teamWords(perso).of;
   const { context } = useTaskContext();
   const contributorName = new Map((context?.contributors ?? []).map((contributor) => [contributor.id, contributor.name]));
   return {

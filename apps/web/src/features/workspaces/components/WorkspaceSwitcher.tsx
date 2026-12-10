@@ -4,7 +4,7 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { GearSixIcon } from '@phosphor-icons/react';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { useActiveWorkspace, useWorkspaces } from '../api';
-import { switchWorkspace } from '../lib/switch';
+import { switchWorkspace } from '../api/switch';
 import { WorkspaceKindIcon } from './WorkspaceKindIcon';
 import { WorkspacesManager } from './WorkspacesManager';
 import classes from './WorkspaceSwitcher.module.css';

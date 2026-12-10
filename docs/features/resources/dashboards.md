@@ -8,8 +8,10 @@ Ce que l’utilisateur peut faire avec les tableaux de bord et leurs graphiques 
 | ---------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Page « Tableaux de bord » (menu « Ressources »)            | `/dashboards`                       | Tableaux généraux : toutes les tâches, tous les documents, tous les mouvements. Titre des exports : « Tous les projets ».                                                                                 |
 | Onglet « Vue d’ensemble » d’un projet, sous la description | `/projects/:id` (onglet `overview`) | Tableaux du projet : seules les tâches du projet **et de ses sous-projets** comptent ; pour la facturation et la trésorerie, seuls les documents et mouvements rattachés au projet ou à ses sous-projets. |
+| Onglet « Tableau de bord » de la page Trésorerie, sous les chiffres clés et l’évolution du solde | `/treasury` (onglet `dashboard`) | Tableaux de la trésorerie : graphiques de trésorerie seulement, tous les mouvements. Titre des exports : « Trésorerie ». Voir [Trésorerie](../finances/treasury.md#tableau-de-bord). |
+| Onglet « Tableau de bord » de la page Facturation, sous les chiffres clés | `/accounting` (onglet `dashboard`, PRO) | Tableaux de la facturation : graphiques de facturation seulement, tous les documents. Titre des exports : « Facturation ». Voir [Facturation](../finances/accounting.md#tableau-de-bord). |
 
-Les deux endroits affichent le même composant (`DashboardBoard`) ; seule la portée change. Les tableaux d’un projet et les tableaux généraux sont des listes distinctes.
+Tous ces endroits affichent le même composant (`DashboardBoard`) ; seule la portée change. Les tableaux généraux, ceux de chaque projet, ceux de la trésorerie et ceux de la facturation sont des listes distinctes : la page « Tableaux de bord » ne montre pas ceux de la trésorerie ni de la facturation.
 
 ## Onglets de tableaux
 
@@ -22,19 +24,24 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 - **Projet archivé** : ses tableaux sont en lecture seule avec lui : ni « Nouveau tableau de bord » (ni le « + » des onglets), ni « Renommer », « Archiver » / « Restaurer » ou « Supprimer » dans le menu d’un onglet, ni « Nouveau graphique » ; ses graphiques n’ont que leurs exports.
 - **Supprimer** : menu de l’onglet, après confirmation « Supprimer le tableau de bord » : « « X » et ses N graphiques seront supprimés définitivement. Les données affichées ne sont pas modifiées. » Notification « Tableau de bord supprimé. »
 
-État vide (aucun tableau visible) : « Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné… », avec l’interrupteur « Afficher les archivés » et « Nouveau tableau de bord ».
+État vide (aucun tableau visible), avec l’interrupteur « Afficher les archivés » et « Nouveau tableau de bord » :
+
+- général et projets : « Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné… » ;
+- trésorerie : « Aucun tableau de bord. Créez-en un pour suivre votre trésorerie : entrées et sorties par mois, dépenses par catégorie, solde… » ;
+- facturation : « Aucun tableau de bord. Créez-en un pour suivre votre facturation : chiffre d’affaires par mois, par client, reste dû… ».
 
 ## Barre d’actions du tableau ouvert
 
 - « Afficher les archivés » (interrupteur, visible quand il y a des archivés).
 - « Exporter en PDF » : tous les graphiques du tableau dans un PDF A4 paysage, un graphique par page (désactivé sans graphique).
-- « Nouveau graphique » (désactivé sur un tableau archivé), menu de source : « Tâches », « Facturation (devis, factures…) », « Trésorerie ».
+- « Nouveau graphique » (désactivé sur un tableau archivé), menu de source : « Tâches », « Facturation (devis, factures…) », « Trésorerie ». Sur un tableau de la trésorerie ou de la facturation, un simple bouton : le graphique prend la source du tableau.
 
 ## Grille de graphiques
 
 - Deux colonnes sur grand écran, une sur petit. Un graphique est en demi-largeur ou en « Pleine largeur ».
 - Chaque carte : poignée de déplacement, titre, sous-titre décrivant le graphique (ex. « Tâches · Nombre · par date de création · par semaine, 3 derniers mois ») suivi du nombre d’éléments comptés (« 12 tâches », « 4 documents », « 30 mouvements », ou « points » pour un solde), puis le dessin (hauteur 288 px).
 - Réordonner : glisser-déposer par la poignée (ou clavier), ou les entrées de déplacement du menu.
+- Sur un axe de dates, et pour la trésorerie sur tout axe, la période du graphique se déplace depuis sa carte (voir [Période d’un graphique](#période-dun-graphique)).
 - État vide du tableau : « Ce tableau de bord n’a pas encore de graphique. »
 - Graphique sans donnée : « Aucune donnée ne correspond à ce graphique. » (burndown sans sprint : « Choisissez le sprint suivi. »).
 - Squelette pendant le chargement ; erreur de chargement en alerte.
@@ -57,6 +64,16 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 
 Sur un tableau archivé, seuls les quatre exports restent. Les exports sont désactivés quand le graphique est vide ou pas encore calculé.
 
+### Période d’un graphique
+
+Dans l’en-tête de la carte, à droite du titre (en dessous sur une carte étroite ; le nom de la période coupé, entier en infobulle), pour un graphique qui lit une période : sur un axe de dates, ou de trésorerie sur tout axe (un anneau par catégorie ; sa source ou un jeu de données) ; pas un burndown, pas « Toute la période » ; aussi sur un tableau archivé :
+
+- « Revenir à la période enregistrée » (icône de « Aujourd’hui ») : revient à la période enregistrée ; inactif quand elle est affichée.
+- « Période précédente » / « Période suivante » : un mois, un trimestre ou une année de plus ou de moins pour une période calendaire ; la même durée avant ou après pour une période glissante (« 3 derniers mois » → les 3 mois d’avant). Un graphique d’une autre source dont seul le jeu de trésorerie suit la période (hors axe de dates) le dit : « Période précédente de la trésorerie », « Revenir à la période enregistrée de la trésorerie », et son sous-titre « trésorerie : … ».
+- Le nom de la période affichée (« Ce mois-ci », « Novembre 2026 », « T3 2026 », « Du 11 juin au 9 sept. 2026 ») ouvre un sélecteur : un mois (un trimestre par l’un de ses mois) ou une année pour une période calendaire, le dernier jour (« Dernier jour de la période ») pour une période glissante.
+- Affichage seulement : la période enregistrée ne change pas (elle se change dans l’éditeur) ; la page rechargée, chaque graphique revient à la sienne. Chaque graphique se déplace seul, dans tous les tableaux de bord (généraux, de projet, de la trésorerie, de la facturation).
+- Le dessin, ses autres jeux de données et comparaisons, le sous-titre et les données des exports suivent la période affichée ; seuls les exports PDF la nomment.
+
 ## Éditeur de graphique
 
 Ouvert dans le panneau latéral (taille large), en deux colonnes : réglages à gauche, « Aperçu » en direct à droite (avec le nombre d’éléments comptés et des remarques : « l’effort d’une tâche parente est celui de ses sous-tâches », « une tâche à plusieurs assignés compte pour chacun »). Un nouveau graphique : boutons « Ajouter le graphique » et « Annuler », notification « Graphique ajouté. ». Un graphique existant s’enregistre dès qu’il change, sans bouton : chaque choix aussitôt, un texte (recherche, libellés des jeux et des comparaisons) en le quittant ; « Enregistrement… » / « Enregistré » en haut des réglages. La première erreur de validation s’affiche en alerte et bloque l’enregistrement (rien n’est enregistré tant qu’elle reste). Sur un tableau archivé, l’éditeur est en lecture seule.
@@ -71,12 +88,12 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 
 ### Champs
 
-- **Source** (contrôle segmenté) : « Tâches », « Facturation », « Trésorerie ». Changer de source repart des réglages par défaut de la nouvelle source. Dans un espace PERSO, « Facturation » n’est pas proposée (sauf pour un graphique déjà sur cette source).
+- **Source** (contrôle segmenté) : « Tâches », « Facturation », « Trésorerie ». Changer de source repart des réglages par défaut de la nouvelle source. Dans un espace PERSO, « Facturation » n’est pas proposée (sauf pour un graphique déjà sur cette source). Absente sur un tableau de la trésorerie ou de la facturation (une seule source permise, celle du tableau ; de même pour chaque jeu de données).
 - **Type** : « Barres », « Barres empilées », « Courbes », « Aires », « Anneau », « Burndown de sprint » (tâches seulement). Avec des jeux de données supplémentaires ou des comparaisons, ni anneau ni burndown.
 - **Burndown** : « Sprint » (requis ; placeholder « Aucun sprint : créez-en dans l’onglet Sprints d’un projet » s’il n’y en a pas ; dans un projet, ses sprints seulement ; les sprints archivés ne sont plus proposés sauf celui du graphique) et « Reste à faire » : « Tâches » ou « Effort ».
 - **Axe** (« Parts » pour un anneau), groupé en « Dates » et « Champs » selon la source (voir tableau ci-dessous).
 - **Mesure** selon la source.
-- Sur un axe de dates : **« Regrouper par »** (jour, semaine, mois, trimestre, année) et **« Période »**. Pour les tâches, période glissante : « 4 dernières semaines », « 3 derniers mois », « 6 derniers mois », « 12 derniers mois », « 24 derniers mois », « 3 prochains mois », « 6 prochains mois », « 12 prochains mois », « Toute la période ». Pour la facturation et la trésorerie, période calendaire : mois, trimestre ou année, au choix « courant », « précédent » ou « choisi » (sélecteur de mois ou d’année ; un trimestre se choisit par l’un de ses mois) ; un graphique de facturation ou de trésorerie qui avait une période glissante est ramené à l’année courante.
+- Sur un axe de dates : **« Regrouper par »** (jour, semaine, mois, trimestre, année) et **« Période »** ; pour la trésorerie (sa source ou un jeu de données) sur un autre axe, **« Période »** seule (ses mouvements sont ceux de la période ; les tâches et la facturation sur un autre axe comptent tout, sans période). Pour les tâches, période glissante : « 4 dernières semaines », « 3 derniers mois », « 6 derniers mois », « 12 derniers mois », « 24 derniers mois », « 3 prochains mois », « 6 prochains mois », « 12 prochains mois », « Toute la période ». Pour la facturation et la trésorerie, une liste en deux groupes : « Calendaire » (mois, trimestre ou année, au choix « courant », « précédent » ou « choisi » ; sélecteur de mois ou d’année, un trimestre se choisit par l’un de ses mois) et « Glissante » (les mêmes que pour les tâches). L’éditeur montre et garde la période enregistrée, celle que montre la carte.
 - **« Séries »** (« Séries du jeu principal » avec plusieurs jeux) : un champ de la source autre que l’axe, ou « Aucune (une seule série) ». Absent pour un anneau et pour le solde de trésorerie.
 - **« Cumulé (total depuis le début de la période) »** : sur un axe de dates, sauf anneau et solde.
 - **« Pleine largeur »**.
@@ -107,7 +124,7 @@ Section « Jeux de données et comparaisons » (absente pour un burndown, un ann
 
 ## Déplacer un graphique vers un autre tableau
 
-Panneau « Déplacer « X » » : « Destination » (« Tableau de bord général (tous les projets) » ou un projet non archivé, en arborescence), puis « Tableau de bord » parmi ceux, non archivés, de la destination. Sans tableau à la destination : « Ce projet n’a pas encore de tableau de bord : un tableau « Tableau de bord » sera créé. » (ou « Aucun autre tableau de bord général… »). Rappel : « Le graphique quitte son tableau de bord actuel. Il ne comptera plus que le projet et ses sous-projets. » (ou « Il comptera tous les projets. »). Notification « Graphique déplacé. »
+Panneau « Déplacer « X » » : « Destination » (« Tableau de bord général (tous les projets) », « Tableau de bord de la trésorerie » pour un graphique dont toutes les sources sont la trésorerie, « Tableau de bord de la facturation » pour un graphique de facturation seulement (PRO), ou un projet non archivé, en arborescence), puis « Tableau de bord » parmi ceux, non archivés, de la destination. La trésorerie ou la facturation sans tableau : « Aucun autre tableau de bord de la trésorerie : créez-en un dans l’onglet « Tableau de bord » de la page Trésorerie. » (ou « … de la facturation … page Facturation. »), et « Déplacer » désactivé. Sans tableau à la destination : « Ce projet n’a pas encore de tableau de bord : un tableau « Tableau de bord » sera créé. » (ou « Aucun autre tableau de bord général… »). Rappel : « Le graphique quitte son tableau de bord actuel. Il ne comptera plus que le projet et ses sous-projets. » (ou « Il comptera tous les projets. »). Notification « Graphique déplacé. »
 
 ## Exports
 
@@ -119,7 +136,7 @@ Panneau « Déplacer « X » » : « Destination » (« Tableau de bord généra
 | Données en CSV     | Une ligne par valeur de l’axe, une colonne par série ; ligne « Total » quand une somme a du sens ; format tableur français (points-virgules, virgules décimales, UTF-8 avec BOM), colonnes de pourcentage suffixées « (%) »                                                                                                                | `<portée> — <tableau> — <titre>.csv` |
 | Données en PDF     | Même tableau, montants en euros, ratios en %, mis en page par l’API                                                                                                                                                                                                                                                                        | `<titre>.pdf`                        |
 
-Un graphique pas encore affiché ne peut pas être exporté (« « X » n’est pas encore affiché. ») ; un graphique vide non plus (« « X » est vide. »).
+Chaque export reprend les données de la période affichée par la carte (voir [Période d’un graphique](#période-dun-graphique)) ; seuls les exports PDF la nomment (dans la description du graphique) : l’image PNG et le CSV ne la nomment pas. Un graphique pas encore affiché ne peut pas être exporté (« « X » n’est pas encore affiché. ») ; un graphique vide non plus (« « X » est vide. »).
 
 ## Calculs visibles
 
@@ -133,4 +150,4 @@ Un graphique pas encore affiché ne peut pas être exporté (« « X » n’est 
 
 ## Différences PRO / PERSO
 
-Dans un espace PERSO, la source « Facturation » n’est pas proposée dans l’éditeur ni pour les jeux de données (un graphique existant sur cette source la garde). Tout le reste est identique.
+Dans un espace PERSO, la source « Facturation » n’est pas proposée dans l’éditeur ni pour les jeux de données (un graphique existant sur cette source la garde), ni la destination « Tableau de bord de la facturation » d’un déplacement ; la page Facturation et ses tableaux n’existent pas. Tout le reste est identique.

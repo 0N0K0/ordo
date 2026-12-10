@@ -7,9 +7,10 @@ import {
   type TreasuryPaymentMethodInput,
 } from '@ordo/shared';
 import { nextPositionIn } from '../core/ordering';
-import { treeListService } from '../core/trees';
+import { treeListService, type TreeListRows } from '../core/trees';
 import { inTransaction, prisma } from '../../db';
-import type { TreasuryCategory, TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
+import type { SettingsListRows } from '../core/settings-lists';
+import type { Prisma, TreasuryCategory, TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
 import { fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { getCompanyProfile, invoiceCategories } from '../accounting/company';
 import { activeIds, findActive, refuseArchived } from '../core/archive';
@@ -20,13 +21,22 @@ import { checkedPatch } from '../core/patch';
 /** Category of the treasury as validated. */
 type ParsedCategory = ReturnType<typeof treasuryCategorySchema.parse>;
 
+/** Writes of the categories of the treasury. */
+export const TREASURY_CATEGORY_ROWS: TreeListRows<TreasuryCategory> = {
+  insertOne: (data) => prisma.treasuryCategory.create({ data: data as Prisma.TreasuryCategoryUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.treasuryCategory.update({ where: { id }, data }),
+  liftChildren: (id, parentId) => prisma.treasuryCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.treasuryCategory.delete({ where: { id } }),
+};
+
 /**
  * Categories of the treasury, in one tree (for money in and out alike); a deleted one's sub-categories move up to its
  * parent, its entries and lines lose it.
  */
 const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCategoryInput>(
   'treasuryCategory',
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente', loop: 'Une catégorie ne peut pas être rangée sous elle-même.' },
+  TREASURY_CATEGORY_ROWS,
+  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     async parse(input, current) {
       const data = parseInput(treasuryCategorySchema, input);
@@ -123,7 +133,7 @@ export async function updatePaymentMethod(id: string, changes: Partial<TreasuryP
  * @returns {Promise<void>}
  */
 export async function deletePaymentMethod(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryPaymentMethod, id, 'Moyen de paiement');
+  await deleteOrNotFound(prisma.treasuryPaymentMethod.deleteMany({ where: { id } }), 'Moyen de paiement');
 }
 
 /**
@@ -154,7 +164,7 @@ export async function updateCounterparty(id: string, changes: Partial<TreasuryCo
  * @returns {Promise<void>}
  */
 export async function deleteCounterparty(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryCounterparty, id, 'Tiers');
+  await deleteOrNotFound(prisma.treasuryCounterparty.deleteMany({ where: { id } }), 'Tiers');
 }
 
 /** Categories of the invoicing settings changed: those of the payments of invoices, of the refunds of credit notes. */
@@ -185,3 +195,13 @@ export async function setInvoiceCategories(input: InvoiceCategoriesChange): Prom
   }
   if (Object.keys(data).length) await prisma.companyProfile.update({ where: { id: company.id }, data });
 }
+
+/** Writes of the payment methods as a settings list (their look and order). */
+export const TREASURY_PAYMENT_METHOD_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.treasuryPaymentMethod.update({ where: { id }, data }),
+};
+
+/** Writes of the counterparties as a settings list (their look and order). */
+export const TREASURY_COUNTERPARTY_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.treasuryCounterparty.update({ where: { id }, data }),
+};

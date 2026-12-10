@@ -137,7 +137,7 @@ export async function updateBudget(id: string, changes: Partial<TreasuryBudgetIn
  * @returns {Promise<void>}
  */
 export async function deleteBudget(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryBudget, id, 'Budget');
+  await deleteOrNotFound(prisma.treasuryBudget.deleteMany({ where: { id } }), 'Budget');
 }
 
 /**

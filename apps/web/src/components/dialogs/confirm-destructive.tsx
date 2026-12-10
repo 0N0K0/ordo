@@ -1,6 +1,6 @@
 import { Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { ActionDeclined, notifySuccess, onMutationError } from '../../lib/notify';
+import { ActionDeclined, notifySuccess, onMutationError } from '../feedback/notify';
 import { DestructiveActions, DestructiveRisks } from './DestructiveActions';
 import { openModal } from '../panels/open-modal';
 

@@ -77,8 +77,8 @@ Chaque boîte active est une entrée dépliable portant son libellé et, dessous
 
 Formulaires (fenêtre de libellé) :
 
-- « Nouveau dossier » / « Nouveau sous-dossier » : champ « Nom », bouton « Créer », toast « Dossier créé. ».
-- « Renommer le dossier » : champ « Nom », bouton « Renommer », toast « Dossier renommé. » ; le dossier affiché suit son nouveau chemin.
+- « Nouveau dossier » / « Nouveau sous-dossier » : champ « Libellé », bouton « Créer », toast « Dossier créé. ».
+- « Renommer le dossier » : champ « Libellé », bouton « Renommer », toast « Dossier renommé. » ; le dossier affiché suit son nouveau chemin.
 - « Déplacer vers… » (panneau latéral « Déplacer « X » ») : texte « Le dossier, ses sous-dossiers et leurs mails changent de place. », puis « Premier niveau » et la liste des dossiers possibles (pas lui-même ni ses sous-dossiers). Toasts « « X » rangé dans « Y ». » ou « « X » placé au premier niveau. ».
 - « Supprimer le dossier » : confirmation destructive « Le dossier « X », ses sous-dossiers et tous leurs mails seront supprimés définitivement du serveur. », suivie de « N commentaire(s) sera / seront aussi supprimé(s). » quand leurs mails en ont (sauf ceux des mails gardés par un projet), toast « Dossier supprimé. ». Le menu du dossier tourne le temps de compter ces commentaires. Si le dossier affiché était dedans, retour à la réception.
 

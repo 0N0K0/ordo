@@ -60,7 +60,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
    * @returns {RoutineState} State.
    */
   const state = (routine: Routine): RoutineState => {
-    if (!routine.hasSubRoutines) return currentRoutineState(routine, env.doable(routine));
+    if (!routine.hasSubRoutines) return currentRoutineState(routine);
     const group = env.groupStates?.get(routine.id);
     return group?.counted ? (group.complete ? 'done' : 'due') : 'upcoming';
   };

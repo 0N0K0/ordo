@@ -20,7 +20,7 @@ export const ROUTINE_FIELD_LABELS: Record<RoutineInheritableField, string> = {
   RECURRENCE: 'répétition',
   CASES: 'cas',
   MOMENTS: 'moments',
-  MOVES: 'exceptions',
+  EXCEPTIONS: 'exceptions',
 };
 
 /** Name of each inherited field of a routine as a label of its own (« Héritage… »). */
@@ -35,7 +35,7 @@ const ROUTINE_OPTION_LABELS = Object.fromEntries(Object.entries(ROUTINE_FIELD_LA
  * disappear with it are confirmed, as for any change of it); the first time and the repetition are never emptied.
  */
 export const ROUTINE_INHERITANCE_OPTIONS: InheritableFieldOption<RoutineInheritableField>[] = (
-  ['PROJECT', 'CATEGORIES', 'PRIORITY', 'ASSIGNEES', 'BENEFICIARIES', 'LOCATION', 'SLOT_CONDITION', 'OPENS_ON', 'START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES'] as const
+  ['PROJECT', 'CATEGORIES', 'PRIORITY', 'ASSIGNEES', 'BENEFICIARIES', 'LOCATION', 'SLOT_CONDITION', 'OPENS_ON', 'START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'] as const
 ).map((field) => ({
   field,
   label: ROUTINE_OPTION_LABELS[field],
@@ -44,7 +44,7 @@ export const ROUTINE_INHERITANCE_OPTIONS: InheritableFieldOption<RoutineInherita
 
 
 /** Fields of the form « Répétition et moments » changes in the panel (its first time apart), saved together. */
-export const ROUTINE_REPETITION_KEYS = ['recurrence', 'cases', 'slotCondition', 'moments', 'opensOn', 'moves'] as const;
+export const ROUTINE_REPETITION_KEYS = ['recurrence', 'cases', 'slotCondition', 'moments', 'opensOn', 'exceptions'] as const;
 
 /** Inherited field shown by each column of the routine table. */
 export const ROUTINE_CELL_FIELDS: Partial<Record<string, RoutineInheritableField>> = {
@@ -64,9 +64,9 @@ export const ROUTINE_CELL_FIELDS: Partial<Record<string, RoutineInheritableField
 
 /**
  * Columns of the inherited fields a row of a routine shows as it goes: all but its exceptions, whose own ones stay in
- * its `moves` (they add to those it inherits; those it goes by: `routineExceptionsOf`).
+ * its `exceptions` (they add to those it inherits; those it goes by: `routineExceptionsOf`).
  */
-const ROW_COLUMNS = Object.fromEntries(Object.entries(ROUTINE_INHERITED_COLUMNS).filter(([field]) => field !== 'MOVES')) as Partial<Record<string, readonly (keyof RoutineRow)[]>>;
+const ROW_COLUMNS = Object.fromEntries(Object.entries(ROUTINE_INHERITED_COLUMNS).filter(([field]) => field !== 'EXCEPTIONS')) as Partial<Record<string, readonly (keyof RoutineRow)[]>>;
 
 /**
  * Routine as the screens read it: each inherited field but its exceptions takes the value it goes by (`effective`),

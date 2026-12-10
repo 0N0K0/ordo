@@ -1,6 +1,6 @@
 import { changedList } from '@ordo/shared';
 import { createContext, useContext } from 'react';
-import { notifySuccess } from '../../../lib/notify';
+import { notifySuccess } from '../../feedback/notify';
 import { countOf } from '../../../lib/text';
 import { itemCellLabel } from '../cells/cell-field';
 import { ALL_COLUMNS, type BulkSelection } from './bulk-selection';

@@ -7,7 +7,7 @@ import type { Task } from '../api';
 
 import { CascadeChoice, DestructiveActions, DestructiveRisks } from '../../../components/dialogs/DestructiveActions';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { plural, countWith, countOf } from '../../../lib/text';
 import { useBulkTaskMutations } from '../api';
 import { countSubtasks, inProjectTree, subtasksOf } from '../lib/task-links';

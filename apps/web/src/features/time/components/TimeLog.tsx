@@ -11,7 +11,7 @@ import { bulkCellLabels, bulkSaver } from '../../../components/data-table/select
 import { StackedLines, StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { treeSelectProps } from '../../../components/tree/tree-select';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { useDataView, type FirstTableView, withinFilter } from '../../../components/data-table/views/use-data-view';
 import { TaskRef } from '../../tasks/components/task-ui';

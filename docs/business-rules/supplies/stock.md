@@ -1,6 +1,6 @@
 # Règles du stock
 
-Règles appliquées par l'API au stock : emplacements, articles, lots, mouvements, inventaires, réglages de stock des produits, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes à distance, aussi dans `stock.ts`, sont décrites dans [Règles des achats](shopping.md#commandes-à-distance-et-livraisons).
+Règles appliquées par l'API au stock : emplacements, articles, lots, mouvements, comptages, réglages de stock des produits, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes à distance, aussi dans `stock.ts`, sont décrites dans [Règles des achats](shopping.md#commandes-à-distance-et-livraisons).
 
 Toutes les données sont propres à l'espace courant. Erreurs au format commun ([Erreurs](../cross-cutting/errors.md)).
 
@@ -17,9 +17,9 @@ Source : `stock.ts` (« Places »), `services/core/trees.ts`.
 - Arbre à ordre manuel : créé en dernier parmi ses frères ; changé de parent, il passe en dernier ; déplacement (`moveStockLocation`) sous un parent ou à la racine, à un index (dernier sans index).
 - Libellé requis, 250 caractères (`TEXT_MAX`) ; couleur facultative (`#rrggbb`).
 - Modification (`updateStockLocation`, `TreeItemPatch`) : les champs changés seulement, vérifiés comme l'emplacement entier (voir [Ordre](../cross-cutting/ordering.md)).
-- Parent existant (« Emplacement parent introuvable. ») et ni lui-même ni un descendant (« Un emplacement ne peut pas être rangé sous lui-même. »). Rien de nouveau sous un emplacement archivé.
-- Un emplacement archivé ne se modifie ni ne se déplace, et n'est plus accepté comme nouveau choix (article, inventaire, achat, réglage d'un produit) ; il reste valable là où il est déjà.
-- Suppression : ses sous-emplacements remontent d'un niveau, ses articles et les produits qui y allaient restent sans emplacement, ses inventaires aussi.
+- Parent existant (« Emplacement parent introuvable. ») et ni lui-même ni un descendant (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. »). Rien de nouveau sous un emplacement archivé.
+- Un emplacement archivé ne se modifie ni ne se déplace, et n'est plus accepté comme nouveau choix (article, comptage, achat, réglage d'un produit) ; il reste valable là où il est déjà.
+- Suppression : ses sous-emplacements remontent d'un niveau, ses articles et les produits qui y allaient restent sans emplacement, ses comptages aussi.
 
 ## Articles
 
@@ -37,7 +37,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | `memberIds`, `relationIds` | 50 au plus chacun (`BENEFICIARIES_MAX`, comme les produits, éléments et éléments de fiche) ; bénéficiaires (tout contributeur, toute relation, voir [Personnes](../cross-cutting/people.md)).      |
 | `quantity`, `expiresAt`    | Création seulement : quantité de départ (0 à 999 999) et date du premier lot.                                              |
 
-- Création : en dernier ; si une quantité de départ est donnée, elle entre par un mouvement « Inventaire » (`COUNT`) noté « Quantité de départ », dans un lot daté si l'article est périssable.
+- Création : en dernier ; si une quantité de départ est donnée, elle entre par un mouvement « Comptage » (`COUNT`) noté « Quantité de départ », dans un lot daté si l'article est périssable.
 - Modification (`updateStockItem`, `StockItemPatch`) : les champs changés seulement, vérifiés comme l'article entier ; seul ce qu'ils désignent est vérifié de nouveau (produit, catégorie, emplacement, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits ; refusée si l'article est archivé (« Article introuvable. » s'il n'existe pas) ; les quantités ne changent pas.
 - Suppression (`deleteStockItem`) : supprime l'article, ses lots et tout son historique (cascade). Possible même archivé.
 - `consumable` (lu) : celui de son produit ; un article sans produit est consommable.
@@ -51,11 +51,11 @@ Types (`STOCK_MOVEMENT_KINDS`, noms `STOCK_MOVEMENT_LABELS`) :
 | ------------- | ---------------- | --------------------------------------------------------------------------------------- |
 | `PURCHASE`    | « Achat »        | Ajout à la main, achat d'une liste d'achats.                                            |
 | `CONSUMPTION` | « Consommation » | Sortie à la main, fiche utilisée, liste à cocher cochée.                                |
-| `COUNT`       | « Inventaire »   | Inventaire, quantité de départ d'un article.                                            |
+| `COUNT`       | « Comptage »     | Comptage, quantité de départ d'un article.                                              |
 | `LOSS`        | « Perte »        | Sortie à la main.                                                                       |
 | `CORRECTION`  | « Correction »   | Quantité d'un lot changée à la main ; reprise d'un achat ou d'une consommation annulés. |
 
-Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, avec son lot (vidé si le lot a disparu) et la date de ce lot à ce moment (`lotExpiresAt`, gardée quand le lot disparaît), sa note et sa source : élément de liste d'achats, fiche, élément de liste à cocher, ou inventaire. Source affichée (`source`) : « Liste « X » », « Fiche « X » », « Liste à cocher », « Inventaire ». La requête `stockMovements` renvoie les 2000 plus récents (d'un article, ou de tous).
+Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, avec son lot (vidé si le lot a disparu) et la date de ce lot à ce moment (`lotExpiresAt`, gardée quand le lot disparaît), sa note et sa source : élément de liste d'achats, fiche, élément de liste à cocher, ou comptage. Source affichée (`source`) : « Liste « X » », « Fiche « X » », « Liste à cocher », « Comptage ». La requête `stockMovements` renvoie les 2000 plus récents (d'un article, ou de tous).
 
 ### Entrée (`addIn`)
 
@@ -72,7 +72,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 
 ### Mouvement à la main (`moveStock`)
 
-- `stockMoveSchema` : type parmi « Achat », « Consommation », « Perte », « Correction » (pas « Inventaire ») ; quantité non nulle (« Quantité non nulle attendue. »), entre −999 999 et 999 999, positive sauf pour une correction (« Quantité positive attendue. ») ; note markdown de 65 536 caractères (`markdownSchema`, « Texte trop long. »), blanche → null, enregistrée telle qu'écrite.
+- `stockMoveSchema` : type parmi « Achat », « Consommation », « Perte », « Correction » (pas « Comptage ») ; quantité non nulle (« Quantité non nulle attendue. »), entre −999 999 et 999 999, positive sauf pour une correction (« Quantité positive attendue. ») ; note markdown de 65 536 caractères (`markdownSchema`, « Texte trop long. »), blanche → null, enregistrée telle qu'écrite.
 - Article archivé refusé.
 - Achat ou correction positive : entrée (lot donné, ou date `expiresAt`). Consommation, perte ou correction négative : sortie.
 - Rien n'a pu sortir : « Il n'y en a plus en stock. ».
@@ -82,7 +82,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 
 `setStockLotExpiry(id, expiresAt)` : « Lot introuvable. » ; refusé si l'article est archivé ; les mouvements du lot prennent sa nouvelle date (`lotExpiresAt`).
 
-## Inventaires
+## Comptages
 
 `recordStockCount` (`stockCountSchema`) :
 
@@ -93,7 +93,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
   - positif : entre dans le lot à la date la plus tardive (un nouveau lot sans date s'il n'y a aucun lot) ;
   - négatif : sort des lots qui périment le plus tôt ;
   - nul : rien n'est enregistré.
-- Les mouvements sont de type « Inventaire », liés à l'inventaire ; le nombre d'« Écarts notés » est le nombre de ces mouvements (`lines`).
+- Les mouvements sont de type « Comptage », liés au comptage ; le nombre d'« Écarts notés » est le nombre de ces mouvements (`lines`).
 
 ## Réglages de stock d'un produit
 
@@ -142,7 +142,7 @@ Voir aussi [Fiches](sheets.md).
 ## Commentaires et archivage
 
 - Les articles prennent des commentaires, bloqués quand l'article est archivé ([Commentaires](../cross-cutting/comments.md)).
-- Articles archivés par la mutation générique (`STOCK_ITEM`), emplacements par la liste de paramètres (`STOCK_LOCATION`). Un article archivé est en lecture seule : ni modification, ni mouvement, ni inventaire, ni date de lot ; il ne reçoit plus d'achats ni de consommations (un nouvel article est créé pour un achat). Voir [Archivage](../cross-cutting/archiving.md).
+- Articles archivés par la mutation générique (`STOCK_ITEM`), emplacements par la liste de paramètres (`STOCK_LOCATION`). Un article archivé est en lecture seule : ni modification, ni mouvement, ni comptage, ni date de lot ; il ne reçoit plus d'achats ni de consommations (un nouvel article est créé pour un achat). Voir [Archivage](../cross-cutting/archiving.md).
 
 ## Tâches de fond
 

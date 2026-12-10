@@ -10,7 +10,7 @@ import { PlannedTime } from '../components/PlannedTime';
 import { TimeLog } from '../components/TimeLog';
 import { useTimeEntryDialogs } from '../hooks/use-time-dialogs';
 import { useActiveWorkspace } from '../../workspaces/api';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { TimeSettings } from '../components/TimeSettings';
 
 /**

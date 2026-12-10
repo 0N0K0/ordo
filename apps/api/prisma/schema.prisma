@@ -40,10 +40,6 @@ model Workspace {
   /// still ring) and color (none: the gray of the éphémérides).
   birthdayShown             Boolean                    @default(true)
   birthdayColor             String?
-  /// Unused: birthdays no longer have a display of their own (they are all-day events).
-  birthdayDayDisplay        String                     @default("SLOT_BACKGROUND")
-  birthdayDayBar            Boolean                    @default(true)
-  birthdayMonthDisplay      String                     @default("BACKGROUND")
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   icons                     Icon[]
@@ -62,7 +58,6 @@ model Workspace {
   taskStatusChanges         TaskStatusChange[]
   taskBlocks                TaskBlock[]
   taskRelations             TaskRelation[]
-  taskComments              TaskComment[]
   taskViews                 TaskView[]
   milestones                Milestone[]
   sprints                   Sprint[]
@@ -139,7 +134,7 @@ model Workspace {
   sheetCategories           SheetCategory[]
   savedCountdowns           SavedCountdown[]
   taskAutomations           TaskAutomation[]
-  /// Rings and timers of the users opening an item of the workspace.
+  /// Rings and countdowns of the users opening an item of the workspace.
   alarmRings                AlarmRing[]
   countdowns                Countdown[]
   stockItems                StockItem[]
@@ -261,10 +256,10 @@ model PushSubscription {
   @@index([userId])
 }
 
-/// A timer (« minuteur », countdown) of the user, shared by the workspaces as its rings: it counts down
+/// A countdown (« minuteur ») of the user, shared by the workspaces as its rings: it counts down
 /// and rings at its end. Running: `endsAt` (the moment the server can push its end); paused: `remainingSeconds`.
-/// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the timer no longer shows; removed 6 hours
-/// after. A timer launched for an item (a dead time or a saved timer of a task, a routine and its occurrence, an event and
+/// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the countdown no longer shows; removed 6 hours
+/// after. A countdown launched for an item (a dead time or a saved countdown of a task, a routine and its occurrence, an event and
 /// its occurrence, a sheet) keeps it (ids only: no relation).
 model Countdown {
   id               String     @id @default(cuid())
@@ -280,7 +275,7 @@ model Countdown {
   remainingSeconds Int?
   /// Ringtone at its end; none: the one of the settings.
   ringtone         String?
-  /// Workspace of its item (its link opens it there); deleting the workspace deletes the timer.
+  /// Workspace of its item (its link opens it there); deleting the workspace deletes the countdown.
   workspaceId      String?
   workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// Item it was launched for: a task, a routine and its occurrence, an event (and its occurrence), a sheet (ids only).
@@ -289,7 +284,7 @@ model Countdown {
   eventId          String?
   sheetId          String?
   occurrenceDate   DateTime?  @db.Date
-  /// Name of the item, shown with the timer and its ring.
+  /// Name of the item, shown with the countdown and its ring.
   subject          String?
   /// Page of the app its ring links to, and the label of the link.
   path             String?
@@ -304,7 +299,7 @@ model Countdown {
   @@index([workspaceId])
 }
 
-/// Saved timer (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
+/// Saved countdown (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
 /// again in one click, alone or from the tasks, routines, events and sheets it is linked to.
 model SavedCountdown {
   id          String          @id @default(cuid())
@@ -674,8 +669,9 @@ model Contributor {
   /// GitHub login: assignees are synchronized with the GitHub boards through it.
   githubLogin           String?
   /// Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its own details (birth date, birthday
-  /// reminders, email addresses, phones) apply only while it is a member of the team or household; otherwise they stay
-  /// stored, unused, and its details are those of what it is linked to (relation, contact).
+  /// reminders, email addresses, phones) apply only while it is a member of the team or household. Linked to a relation
+  /// or a contact, it has none (its details are those of what it is linked to; for a contact, the check
+  /// "Contributor_contact_no_details_check" of the migrations); linked to nothing, it may keep them (a former member).
   birthDate             String?
   /// Reminders of its birthday: [{ before: null, at: "HH:MM", days }] (on the day or some days before).
   birthdayReminders     Json                @default("[]")
@@ -873,7 +869,7 @@ model Task {
   /// rung every day from « Ouverture » to « Échéance » (the « Échéance » day only without « Ouverture »; never without
   /// « Échéance »), or [{ before: null, at: "HH:MM", days: N }] N days before the « Échéance ».
   reminders            Json               @default("[]")
-  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a timer is launched for.
+  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a countdown is launched for.
   deadTimes            Json               @default("[]")
   /// Parent task, possibly in another project of the same tree.
   parentId             String?
@@ -899,7 +895,7 @@ model Task {
   beneficiaries        Contributor[]      @relation("TaskBeneficiaries")
   beneficiaryRelations TreasuryRelation[] @relation("TaskBeneficiaryRelations")
   tags                 TaskTag[]          @relation("TaskTags")
-  /// Saved timers launched from it.
+  /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]   @relation("TaskSavedCountdowns")
   /// Sprints of the project tree the task is planned in (it may run over several).
   sprints              Sprint[]           @relation("TaskSprints")
@@ -912,7 +908,7 @@ model Task {
   /// Symmetric relations, stored once with taskAId < taskBId.
   relationsA           TaskRelation[]     @relation("RelationA")
   relationsB           TaskRelation[]     @relation("RelationB")
-  comments             TaskComment[]
+  comments             Comment[]
   /// Sheets the task gets a checklist of.
   sheetLinks           SheetLink[]
   checklists           Checklist[]
@@ -982,36 +978,15 @@ model TaskRelation {
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// Never itself: the check "TaskRelation_not_self_check" of the migrations.
+  /// Never itself, and stored once, the smaller id first: the checks "TaskRelation_not_self_check" and
+  /// "TaskRelation_ordered_pair_check" of the migrations.
   @@id([taskAId, taskBId])
   @@index([taskBId])
   @@index([workspaceId])
 }
 
-model TaskComment {
-  id              String    @id @default(cuid())
-  taskId          String
-  task            Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  /// Markdown.
-  body            String
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  /// Comment of the GitHub issue it is synchronized with.
-  githubCommentId String?   @unique
-  /// Body at the last sync, for the three-way merge.
-  githubBody      String?
-  /// Author on GitHub (the account connected included; a comment published from Ordo: the account it was published with); null: written in Ordo and never sent, or synchronized before authors were recorded.
-  githubAuthor    String?
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId     String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([taskId])
-  @@index([workspaceId])
-}
-
-/// Comment (markdown) of an item other than a task (those have their own): exactly one target set — a row of the app,
-/// or a mail by its Message-ID (mails stay on their server).
+/// Comment (markdown) of an item: exactly one target set — a row of the app (a task included), or a mail by its
+/// Message-ID (mails stay on their server).
 model Comment {
   id                 String              @id @default(cuid())
   /// Markdown.
@@ -1053,12 +1028,23 @@ model Comment {
   relation           TreasuryRelation?   @relation(fields: [relationId], references: [id], onDelete: Cascade)
   libraryDocumentId  String?
   libraryDocument    LibraryDocument?    @relation(fields: [libraryDocumentId], references: [id], onDelete: Cascade)
-  /// Message-ID header of the mail (without angle brackets).
-  mailMessageId      String?
+  /// Message-ID header of the mail (without angle brackets); no foreign key: the mail stays on its server.
+  mailHeaderId       String?
+  taskId             String?
+  task               Task?               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// Comment of the GitHub issue it is synchronized with (a task's comment only).
+  githubCommentId    String?             @unique
+  /// Body at the last sync, for the three-way merge.
+  githubBody         String?
+  /// Author on GitHub (the account connected included; a comment published from Ordo: the account it was published
+  /// with); null: written in Ordo and never sent, or synchronized before authors were recorded.
+  githubAuthor       String?
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// Exactly one target (the columns above, the mail and the task included): the check "Comment_one_target_check" of
+  /// the migrations. The GitHub columns are empty unless the target is a task: the check "Comment_github_task_check".
   @@index([routineId])
   @@index([eventId])
   @@index([scheduleId])
@@ -1075,7 +1061,8 @@ model Comment {
   @@index([budgetId])
   @@index([relationId])
   @@index([libraryDocumentId])
-  @@index([mailMessageId])
+  @@index([mailHeaderId])
+  @@index([taskId])
   @@index([workspaceId])
 }
 
@@ -1235,12 +1222,15 @@ model GithubProjectLink {
   @@index([workspaceId])
 }
 
-/// Dashboard of charts on the tasks: global (no project) or of a project tree.
+/// Dashboard of charts: global (no project), of a project tree, or of the treasury or accounting page.
 model Dashboard {
   id          String           @id @default(cuid())
   projectId   String?
   project     Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   label       String
+  /// Where it is shown: general (page « Tableaux de bord », projects), treasury page, accounting documents page; a
+  /// dashboard of the treasury or of the accounting has no project (database check).
+  section     DashboardSection @default(GENERAL)
   position    Int              @default(0)
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
@@ -1252,6 +1242,13 @@ model Dashboard {
 
   @@index([projectId])
   @@index([workspaceId])
+}
+
+/// Where a dashboard is shown; a treasury dashboard takes only treasury charts, an accounting one only invoicing charts.
+enum DashboardSection {
+  GENERAL
+  TREASURY
+  ACCOUNTING
 }
 
 /// Chart of a dashboard: type, axes, measure, series and filters (JSON, validated by the shared schema).
@@ -1682,6 +1679,8 @@ model Calendar {
   workspaceId   String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// A label is unique in the workspace (archived calendars included).
+  @@unique([workspaceId, label])
   @@index([workspaceId])
 }
 
@@ -1728,7 +1727,7 @@ model CalendarCategory {
 model CalendarEvent {
   id                   String                   @id @default(cuid())
   label                String
-  /// Saved timers launched from it (the whole series).
+  /// Saved countdowns launched from it (the whole series).
   savedCountdowns      SavedCountdown[]         @relation("EventSavedCountdowns")
   /// Markdown.
   description          String?
@@ -2161,7 +2160,7 @@ model AccountingDocument {
 }
 
 enum AccountingLineKind {
-  /// Product or service.
+  /// Item or service (« Article ou prestation »).
   ITEM
   /// Expense paid on behalf of the client, re-invoiced without VAT or margin.
   DISBURSEMENT
@@ -2234,7 +2233,7 @@ model RecurringInvoice {
   @@index([workspaceId])
 }
 
-/// Product or service of the catalogue: default label, description, unit, price and VAT of a line.
+/// Item or service of the catalogue: default label, description, unit, price and VAT of a line.
 model CatalogItem {
   id          String             @id @default(cuid())
   /// Item or disbursement.
@@ -2863,7 +2862,8 @@ model Place {
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// A label is unique among the zones of a place (those at the top are checked by the app: a null parent is never equal).
+  /// A label is unique among the zones of a place; among the places at the top too, by the partial index
+  /// "Place_top_label_key" of the migrations (not expressible here: a null parent is never equal).
   @@unique([workspaceId, parentId, label])
 }
 
@@ -2944,17 +2944,15 @@ model ShoppingStorage {
   @@index([workspaceId])
 }
 
-/// Base list ("liste type"): products usually bought together (food, school supplies, children's clothes…).
+/// Base list (« référence »): products usually bought together (food, school supplies, children's clothes…).
 /// Unit of quantity (« kg », « boîte »…), set per workspace; products, items of shopping lists, of the stock, of sheets
 /// and of checklists point to it (`unitId`).
 model ShoppingUnit {
   id          String    @id @default(cuid())
   label       String
-  /// Image shown as its avatar (none: its initials on its color).
+  /// Image shown as its avatar (none: its initials).
   iconId      String?
   icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  /// Unused (labels have one).
-  color       String    @default("gray")
   position    Int       @default(0)
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
@@ -3366,7 +3364,7 @@ model Sheet {
   links           SheetLink[]
   /// Categories it is filed in (flat, set in the settings).
   categories      SheetCategory[]  @relation("SheetCategories")
-  /// Saved timers launched from it.
+  /// Saved countdowns launched from it.
   savedCountdowns SavedCountdown[] @relation("SheetSavedCountdowns")
   stockMovements  StockMovement[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -3549,7 +3547,7 @@ model Routine {
   priority             TaskPriority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   typeId               String?
   type                 TaskType?              @relation(fields: [typeId], references: [id], onDelete: SetNull)
-  /// Saved timers launched from it.
+  /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]       @relation("RoutineSavedCountdowns")
   /// Parent routine (null for a top-level one). Deleting a routine deletes its sub-routines or puts them one level up
   /// (chosen by the API).
@@ -3557,7 +3555,7 @@ model Routine {
   parent               Routine?               @relation("RoutineTree", fields: [parentId], references: [id], onDelete: SetNull)
   children             Routine[]              @relation("RoutineTree")
   /// Fields it takes from its parent, live: PROJECT, ASSIGNEES, BENEFICIARIES, SLOT_CONDITION, OPENS_ON,
-  /// LOCATION, CATEGORIES, PRIORITY, START_DATE, RECURRENCE, CASES, MOMENTS, MOVES. A field not listed is its own value (emptied
+  /// LOCATION, CATEGORIES, PRIORITY, START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS. A field not listed is its own value (emptied
   /// on purpose when it has none); always empty for a top-level routine. Its effective values: `effectiveRoutine`.
   inheritedFields      String[]               @default([])
   /// First occurrence: the rule repeats from it.
@@ -3573,8 +3571,8 @@ model Routine {
   cases                Json                   @default("[]")
   /// Exceptions, in the common shape of the exceptions of a rule: [{ date, to?, kind, startDate?, times, apart?,
   /// merged?, mergedRows?, previous? }] by day of the rule (YYYY-MM-DD): occurrences removed (NONE), cancelled, changed
-  /// or moved (MOVED). The `exceptions` of the other repeated items, under the name `moves`.
-  moves                Json                   @default("[]")
+  /// or moved (MOVED).
+  exceptions           Json                   @default("[]")
   /// Calendar schedule ("créneau") it follows instead of its own times and repetition: it occurs on the days of the
   /// schedule, before its start (START), during it (WHOLE) or after its end (END).
   scheduleId           String?
@@ -3592,7 +3590,7 @@ model Routine {
   /// Reminders, 10 at most: [{ before: minutes (24 hours at most), at: null }] before the first day of an occurrence
   /// (« Ouverture ») at the start of each time of the day (« dès »), or [{ before: null, at: "HH:MM" }] on that day.
   reminders            Json                   @default("[]")
-  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a timer is launched for, from an occurrence
+  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a countdown is launched for, from an occurrence
   ///.
   deadTimes            Json                   @default("[]")
   /// « Ouverture » of the occurrences of its rule: { mode: DAY, day, month } | { mode: WEEKDAY, position, weekday,
@@ -3677,7 +3675,8 @@ model RoutineRelation {
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// Never itself: the check "RoutineRelation_not_self_check" of the migrations.
+  /// Never itself, and stored once, the smaller id first: the checks "RoutineRelation_not_self_check" and
+  /// "RoutineRelation_ordered_pair_check" of the migrations.
   @@id([routineAId, routineBId])
   @@index([routineBId])
   @@index([workspaceId])

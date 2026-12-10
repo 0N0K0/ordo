@@ -14,7 +14,7 @@ const SHOPPING: RoutineTiming = {
   startDate: new Date('2026-11-29T00:00:00Z'),
   recurrence: { ...DEFAULT_RECURRENCE, weekdays: [7] },
   cases: [],
-  moves: [],
+  exceptions: [],
   fromTime: null,
   dueTime: null,
   scheduleIds: [],
@@ -117,7 +117,7 @@ describe('moments on some weekdays of a routine without « Ouverture »', () => 
   });
 
   it('Friday moved to Saturday shows B there, with its hours or those of its exception; it counts as any occurrence', () => {
-    const moved: RoutineTiming = { ...WEEKDAYS, moves: [{ date: '2026-12-04', kind: 'MOVED', startDate: '2026-12-05', times: null }] };
+    const moved: RoutineTiming = { ...WEEKDAYS, exceptions: [{ date: '2026-12-04', kind: 'MOVED', startDate: '2026-12-05', times: null }] };
     expect(occurrencesBetween(moved, '2026-11-30', '2026-12-06')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05']);
     const slots = slotsOf(moved, '2026-12-05', NONE);
     expect(slots.map(({ moment, fromTime, dueTime, windows }) => ({ moment, fromTime, dueTime, possible: windows.length > 0 }))).toEqual([
@@ -129,7 +129,7 @@ describe('moments on some weekdays of a routine without « Ouverture »', () => 
     expect(momentsDone(slots, (index) => index === 1)).toBe(true);
     expect(momentsDone(slots, () => false)).toBe(false);
     expect(occurrenceEndOf(moved, '2026-12-05', NONE).lateFrom).toEqual(parisInstant('2026-12-05', '16:00'));
-    const changed: RoutineTiming = { ...WEEKDAYS, moves: [{ date: '2026-12-04', kind: 'MOVED', startDate: '2026-12-05', times: [null, { fromTime: '14:00', dueTime: '15:00' }] }] };
+    const changed: RoutineTiming = { ...WEEKDAYS, exceptions: [{ date: '2026-12-04', kind: 'MOVED', startDate: '2026-12-05', times: [null, { fromTime: '14:00', dueTime: '15:00' }] }] };
     expect(slotsOf(changed, '2026-12-05', NONE).map(({ moment, fromTime, dueTime, windows }) => ({ moment, fromTime, dueTime, possible: windows.length > 0 }))[1]).toEqual({ moment: 1, fromTime: '14:00', dueTime: '15:00', possible: true });
   });
 

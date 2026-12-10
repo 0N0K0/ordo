@@ -1,4 +1,4 @@
-import { addDays, type ChartConfig, type ChartDimension, type ChartGroupDimension, type ChartMeasure, mapById, round2, TASK_STATUS_CATEGORY_LABELS, sumOf } from '@ordo/shared';
+import { addDays, type ChartConfig, type WeekSpan, type ChartDimension, type ChartGroupDimension, type ChartMeasure, mapById, round2, TASK_STATUS_CATEGORY_LABELS, sumOf } from '@ordo/shared';
 import { parisDay } from '../../../lib/dates';
 import type { Task } from '../../tasks/api';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
@@ -228,10 +228,11 @@ function burndown(tasks: Task[], config: ChartConfig, context: TaskContext, toda
  * @param {ChartConfig} config Configuration.
  * @param {TaskContext} context Task context.
  * @param {string} today Today in Paris (YYYY-MM-DD).
+ * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @param {SprintView} [bySprint] Sprint view of the tasks (charts by sprint). Optional.
  * @returns {ChartData} Data.
  */
-export function taskChartData(tasks: Task[], config: ChartConfig, context: TaskContext, today: string, bySprint?: SprintView): ChartData {
+export function taskChartData(tasks: Task[], config: ChartConfig, context: TaskContext, today: string, week: WeekSpan, bySprint?: SprintView): ChartData {
   if (config.type === 'burndown') return burndown(tasks, config, context, today);
   const sprintChart = bySprint !== undefined && (config.dimension === 'sprint' || config.series === 'sprint');
   // By sprint, a task counts in each of its sprints where it matched the filter (at the end of an ended sprint,
@@ -255,5 +256,6 @@ export function taskChartData(tasks: Task[], config: ChartConfig, context: TaskC
     })),
     config,
     today,
+    week,
   );
 }

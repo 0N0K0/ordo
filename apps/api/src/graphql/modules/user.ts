@@ -2,7 +2,7 @@ import { RINGTONE_IDS, readRingSettings, type RingSettings } from '@ordo/shared'
 import { prisma } from '../../db';
 import * as rings from '../../services/tasks/alarm-rings';
 import * as push from '../../services/tasks/push';
-import * as workspaces from '../../services/workspaces/workspaces';
+import { meContributorId } from '../../services/people/contributors';
 import { builder } from '../builder';
 import { inRequestWorkspace, signedInSession } from '../context';
 import { done } from '../errors';
@@ -42,7 +42,7 @@ builder.prismaObject('User', {
     contributorId: t.id({
       nullable: true,
       description: 'Contributor profile ("Moi") in the current workspace.',
-      resolve: (user, _args, ctx) => inRequestWorkspace(ctx, () => workspaces.meContributorId(user.id)),
+      resolve: (user, _args, ctx) => inRequestWorkspace(ctx, () => meContributorId(user.id)),
     }),
     ringSettings: t.field({ type: RingSettingsRef, description: 'How alarms and reminders ring, in every workspace.', resolve: (user) => readRingSettings(user.ringSettings) }),
   }),

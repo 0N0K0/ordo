@@ -30,7 +30,7 @@ import {
   moreRuleOverlaps,
 } from '@ordo/shared';
 import { BY_POSITION } from '../core/ordering';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, findActive, refuseArchived, refuseForeignArchived } from '../core/archive';
 import { prisma, unscopedPrisma } from '../../db';
@@ -38,7 +38,7 @@ import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/
 import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-contexts';
 import { currentWorkspaceId } from '../../workspace-context';
-import { currentWorkspaceFields } from '../workspaces/current-workspace';
+import { currentWorkspaceFields, patchCurrentWorkspaceSetting } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
 import { assertRhythmsOnly, RULE_WITH_EXCEPTIONS_REFUSAL } from '../core/repetition';
 import { NOTHING_AFTER, type AfterSave } from '../core/occurrence-rows';
@@ -257,7 +257,7 @@ export async function updateWorkSchedule(id: string, changes: Partial<WorkSchedu
 export async function deleteWorkSchedule(id: string, settle: ScheduleChangeSettler = NO_SETTLER): Promise<void> {
   await assertExists(prisma.workSchedule, id, 'Créneau de travail');
   const after = await settle((own) => own.filter((rule) => rule.id !== id));
-  await deleteOrNotFound(prisma.workSchedule, id, 'Créneau de travail');
+  await deleteOrNotFound(prisma.workSchedule.deleteMany({ where: { id } }), 'Créneau de travail');
   await after();
 }
 
@@ -302,8 +302,15 @@ export async function setScheduleTypeEphemeris(id: string, ephemeris: boolean, s
   await after();
 }
 
+/** Writes of the kinds of time slots. */
+export const SCHEDULE_TYPE_ROWS: LabelRows<ScheduleType> = {
+  insertOne: (data) => prisma.scheduleType.create({ data: data as Prisma.ScheduleTypeUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.scheduleType.update({ where: { id }, data }),
+  removeById: (id) => prisma.scheduleType.deleteMany({ where: { id } }),
+};
+
 /** Kinds of time slots (label, color and display, checked here); the schedules of a deleted one stay, without kind. */
-const baseScheduleTypes = createLabelService<ScheduleType>('scheduleType', { notFound: 'Type de créneau', conflict: 'Un type porte déjà ce libellé.' }, { schema: scheduleTypeSchema });
+const baseScheduleTypes = createLabelService<ScheduleType>('scheduleType', SCHEDULE_TYPE_ROWS, { notFound: 'Type de créneau', conflict: 'Un type porte déjà ce libellé.' }, { schema: scheduleTypeSchema });
 
 /**
  * Budget fields of a kind as it would be saved, checked (`scheduleTypeContextError`).
@@ -521,24 +528,29 @@ export async function defaultScheduleKind(): Promise<DefaultScheduleKind> {
   return defaultKindOf(workspace);
 }
 
+/** Column of the workspace of each field of its default kind. */
+const DEFAULT_KIND_COLUMNS = {
+  label: 'scheduleLabel',
+  color: 'scheduleColor',
+  dayDisplay: 'scheduleDayDisplay',
+  dayBar: 'scheduleDayBar',
+  monthDisplay: 'scheduleMonthDisplay',
+} as const;
+
 /**
- * Saves the default kind of this workspace: label (empty: 'Travail'), color (none: the green of working hours) and
- * display of its schedules without kind.
- * @param {DefaultScheduleKindInput} input Label, color and display.
+ * Changes the default kind of this workspace, field by field: label (empty: 'Travail'), color (null: none, the green
+ * of working hours) and display of its schedules without kind; a field omitted stays as stored. The kind patched is
+ * checked as a whole (`checkedPatch`), only the fields given are written.
+ * @param {Partial<DefaultScheduleKindInput>} changes Fields changed.
  * @returns {Promise<DefaultScheduleKind>} Kind.
  */
-export async function saveDefaultScheduleKind(input: DefaultScheduleKindInput): Promise<DefaultScheduleKind> {
-  const data = parseInput(defaultScheduleKindSchema, input);
-  const workspace = await unscopedPrisma.workspace.update({
-    where: { id: currentWorkspaceId() },
-    data: {
-      scheduleLabel: data.label || null,
-      scheduleColor: data.color,
-      scheduleDayDisplay: data.dayDisplay,
-      scheduleDayBar: data.dayBar,
-      scheduleMonthDisplay: data.monthDisplay,
-    },
+export async function saveDefaultScheduleKind(changes: Partial<DefaultScheduleKindInput>): Promise<DefaultScheduleKind> {
+  const stored = defaultKindOf(await currentWorkspaceFields(defaultKindSelect));
+  const workspace = await patchCurrentWorkspaceSetting(defaultScheduleKindSchema, { label: stored.label, color: stored.color, ...stored.display }, changes, {
+    columns: DEFAULT_KIND_COLUMNS,
     select: defaultKindSelect,
+    // An empty label: none stored (« Travail »).
+    stored: (field, value) => (field === 'label' ? value || null : value),
   });
   return defaultKindOf(workspace);
 }
@@ -573,21 +585,14 @@ export async function birthdayLook(): Promise<BirthdayLook> {
 }
 
 /**
- * Saves the birthdays display of this workspace: shown or not in its calendar (hidden, their reminders
- * still ring) and color (none: the gray of the éphémérides).
- * @param {BirthdayLookInput} input Shown and color.
+ * Changes the birthdays display of this workspace, field by field: shown or not in its calendar (hidden, their
+ * reminders still ring) and color (null: none, the gray of the éphémérides); a field omitted stays as stored.
+ * @param {Partial<BirthdayLookInput>} changes Fields changed.
  * @returns {Promise<BirthdayLook>} Display.
  */
-export async function saveBirthdayLook(input: BirthdayLookInput): Promise<BirthdayLook> {
-  const data = parseInput(birthdayLookSchema, input);
-  const workspace = await unscopedPrisma.workspace.update({
-    where: { id: currentWorkspaceId() },
-    data: {
-      birthdayShown: data.shown,
-      birthdayColor: data.color,
-    },
-    select: birthdayLookSelect,
-  });
+export async function saveBirthdayLook(changes: Partial<BirthdayLookInput>): Promise<BirthdayLook> {
+  const stored = birthdayLookOf(await currentWorkspaceFields(birthdayLookSelect));
+  const workspace = await patchCurrentWorkspaceSetting(birthdayLookSchema, stored, changes, { columns: { shown: 'birthdayShown', color: 'birthdayColor' }, select: birthdayLookSelect });
   return birthdayLookOf(workspace);
 }
 

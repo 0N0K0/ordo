@@ -6,7 +6,7 @@ import { addDays, daysBetween, formatDuration } from '@ordo/shared';
 import { ArrowsClockwiseIcon, CalendarBlankIcon } from '@phosphor-icons/react';
 import { useNow } from '../../../hooks/use-now';
 
-import { notifySuccess, ON_ERROR } from '../../../lib/notify';
+import { notifySuccess, ON_ERROR } from '../../../components/feedback/notify';
 import { countOf } from '../../../lib/text';
 import { bulkTargets, useBulkTable } from '../../../components/data-table/selection/bulk-edit';
 import { eventRowKey, type TaskTableRow } from '../lib/task-columns';

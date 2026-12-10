@@ -1,6 +1,6 @@
 # Fichiers : visionneuse et téléchargement
 
-Comment l’application ouvre les fichiers qu’elle stocke (pièces jointes de textes Markdown, ressources de projet, documents comptables, pièces de trésorerie, pièces jointes de mails, documents) : visionneuse intégrée pour les PDF et images, téléchargement pour le reste. Code web : `apps/web/src/features/files/` (voir [Fichiers, code web](../../web/features/cross-cutting/files.md)) ; API : `apps/api/src/services/core/attachments.ts`, `apps/api/src/routes/attachments.ts` ; règles : [Fichiers et pièces jointes](../../business-rules/cross-cutting/files-and-attachments.md).
+Comment l’application ouvre les fichiers qu’elle stocke (pièces jointes de textes Markdown, ressources de projet, documents comptables, pièces de trésorerie, pièces jointes de mails, documents) : visionneuse intégrée pour les PDF et images, téléchargement pour le reste. Code web : `apps/web/src/components/files/` (voir [Fichiers, code web](../../web/components/files.md)) ; API : `apps/api/src/services/core/attachments.ts`, `apps/api/src/routes/attachments.ts` ; règles : [Fichiers et pièces jointes](../../business-rules/cross-cutting/files-and-attachments.md).
 
 ## Ouvrir un fichier
 

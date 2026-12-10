@@ -1,6 +1,6 @@
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, tasksQueryKey } from '../../../api/query-keys';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
-import { patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
+import { objectPatchOptions, patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import { countedSchedules, reminderDayRange, readScheduleCases, readScheduleExceptions, slotSchedules, type Recurrence, type ScheduleDisplay, type ScheduleSubscriptionLook, type WorkScheduleInput, type WorkScheduleRule } from '@ordo/shared';
@@ -295,7 +295,7 @@ const SubscribeScheduleKindDocument = graphql(`
 `);
 
 const SaveDefaultScheduleKindDocument = graphql(`
-  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindInput!) {
+  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindPatch!) {
     saveDefaultScheduleKind(input: $input) {
       label
     }
@@ -303,7 +303,7 @@ const SaveDefaultScheduleKindDocument = graphql(`
 `);
 
 const SaveBirthdayLookDocument = graphql(`
-  mutation SaveBirthdayLook($input: BirthdayLookInput!) {
+  mutation SaveBirthdayLook($input: BirthdayLookPatch!) {
     saveBirthdayLook(input: $input) {
       shown
     }
@@ -561,6 +561,11 @@ function occurrencesOf(data: CalendarEventsQuery, includeArchived = false): Even
 
 /** Key of the schedules, their kinds and their looks. */
 const workSchedulesKey = [...calendarQueryKey, 'work-schedules'];
+
+/** Schedules without kind of the workspace, as the query of the schedules holds them. */
+type DefaultKind = WorkSchedulesQuery['defaultScheduleKind'];
+/** Birthdays display of the workspace, as the query of the schedules holds it. */
+type BirthdayLook = WorkSchedulesQuery['birthdayLook'];
 
 /** Key of the lists of event occurrences of a period. */
 const eventOccurrencesKey = [...calendarQueryKey, 'events'];
@@ -1031,10 +1036,27 @@ export function useWorkScheduleMutations() {
       [...SLOT_DEPENDENT_KEYS, treasuryKey],
     ),
     subscribe: useCalendarMutation(async (kind: { workspaceId: string; typeId: string | null }) => (await execute(SubscribeScheduleKindDocument, kind)).subscribeScheduleKind),
-    saveDefaultKind: useCalendarMutation(
-      async (input: { label: string; color: string | null } & ScheduleDisplay) => (await execute(SaveDefaultScheduleKindDocument, { input })).saveDefaultScheduleKind,
-    ),
-    saveBirthdayLook: useCalendarMutation(async (input: { shown: boolean; color: string | null }) => (await execute(SaveBirthdayLookDocument, { input })).saveBirthdayLook),
+    // The fields changed only, shown at once (the settings show the last value sent).
+    saveDefaultKind: useInvalidatingMutation(async (input: Partial<DefaultKind>) => (await execute(SaveDefaultScheduleKindDocument, { input })).saveDefaultScheduleKind, {
+      invalidate: [calendarQueryKey],
+      holds: [workSchedulesKey],
+      queue: { id: 'default-schedule-kind' },
+      ...objectPatchOptions<WorkSchedulesQuery, DefaultKind>(
+        workSchedulesKey,
+        (data) => data.defaultScheduleKind,
+        (data, defaultScheduleKind) => ({ ...data, defaultScheduleKind }),
+      ),
+    }),
+    saveBirthdayLook: useInvalidatingMutation(async (input: Partial<BirthdayLook>) => (await execute(SaveBirthdayLookDocument, { input })).saveBirthdayLook, {
+      invalidate: [calendarQueryKey],
+      holds: [workSchedulesKey],
+      queue: { id: 'birthday-look' },
+      ...objectPatchOptions<WorkSchedulesQuery, BirthdayLook>(
+        workSchedulesKey,
+        (data) => data.birthdayLook,
+        (data, birthdayLook) => ({ ...data, birthdayLook }),
+      ),
+    }),
     setLook: useCalendarMutation(
       async (variables: { workspaceId: string; typeId: string | null; input: ScheduleSubscriptionLook }) => (await execute(SetScheduleSubscriptionLookDocument, variables)).setScheduleSubscriptionLook,
     ),

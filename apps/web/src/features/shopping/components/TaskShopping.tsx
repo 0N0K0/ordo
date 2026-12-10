@@ -3,7 +3,7 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { Select } from '@mantine/core';
 import { PlusIcon } from '@phosphor-icons/react';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import type { Task } from '../../tasks/api';
 import { useShoppingLists, useShoppingMutations } from '../api';
 import { ShoppingListLinks } from './ShoppingListLinks';

@@ -4,7 +4,7 @@ import { Prisma, type Routine } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
 import { toJson } from '../core/json';
 import { connectIds } from '../core/relations';
-import { storedMoves } from './routine-occurrences';
+import { storedRoutineExceptions } from './routine-occurrences';
 
 /** People and categories of a routine its inheritance reads (a Prisma include). */
 const INHERITED_LINKS = {
@@ -84,24 +84,24 @@ export function clearedRoutineInput(fields: readonly RoutineInheritableField[] |
     ...(cleared.has('PRIORITY') && { priorityId: null }),
     ...(cleared.has('CASES') && { cases: [] }),
     ...(cleared.has('MOMENTS') && { moments: [], fromTime: null, dueTime: null }),
-    ...(cleared.has('MOVES') && { moves: [] }),
+    ...(cleared.has('EXCEPTIONS') && { exceptions: [] }),
   };
 }
 
 /**
- * Exceptions of the parent of a routine that inherits them (`MOVES`), as its parent goes by them, and its label; none
+ * Exceptions of the parent of a routine that inherits them (`EXCEPTIONS`), as its parent goes by them, and its label; none
  * when it does not inherit them.
  * @param {{ parentId: string | null, inheritedFields: readonly string[] }} routine Routine.
  * @param {ReadonlyMap<string, StoredInheritingRoutine>} [byId] Routines already loaded for the same change. Optional. Default = loaded here.
- * @returns {Promise<{ label: string, moves: RoutineException[] } | null>} Exceptions of its parent.
+ * @returns {Promise<{ label: string, exceptions: RoutineException[] } | null>} Exceptions of its parent.
  */
 export async function parentExceptions(
   routine: { parentId: string | null; inheritedFields: readonly string[] },
   byId?: ReadonlyMap<string, StoredInheritingRoutine>,
-): Promise<{ label: string; moves: RoutineException[] } | null> {
-  if (!marksInherited(routine, 'MOVES')) return null;
+): Promise<{ label: string; exceptions: RoutineException[] } | null> {
+  if (!marksInherited(routine, 'EXCEPTIONS')) return null;
   const parent = effectiveRoutineOf(byId ?? (await loadRoutineInheritance()), routine.parentId!);
-  return parent ? { label: parent.routine.label, moves: storedMoves(parent.routine.moves) } : null;
+  return parent ? { label: parent.routine.label, exceptions: storedRoutineExceptions(parent.routine.exceptions) } : null;
 }
 
 /**
@@ -114,29 +114,29 @@ export async function parentExceptions(
  */
 export async function assertNotBoundByParent(routine: { parentId: string | null; inheritedFields: readonly string[] }, day: string): Promise<void> {
   const parent = await parentExceptions(routine);
-  if (parent && boundByParent(parent.moves, day)) throw clientError('BAD_USER_INPUT', inheritedExceptionRefusal('routine', parent.label));
+  if (parent && boundByParent(parent.exceptions, day)) throw clientError('BAD_USER_INPUT', inheritedExceptionRefusal('routine', parent.label));
 }
 
 /**
  * Data saving exceptions written on a routine (an occurrence moved, cancelled, merged or given back): those it goes by
- * once written, as its own ones (`moves`). While it inherits its parent's (`MOVES`), each one added or changed becomes
+ * once written, as its own ones (`exceptions`). While it inherits its parent's (`EXCEPTIONS`), each one added or changed becomes
  * its own (`ownExceptionsAfter`); a write touching one of its parent's that binds it is refused
  * (`inheritedExceptionRefusal`). A change of its whole rhythm (`beside`) keeps its own ones on the days those of its
  * parent leave free, never touching its parent's (`ownExceptionsBeside`).
- * @param {{ parentId: string | null, inheritedFields: readonly string[], moves: unknown }} routine Routine (its parent, stored list and own exceptions).
+ * @param {{ parentId: string | null, inheritedFields: readonly string[], exceptions: unknown }} routine Routine (its parent, stored list and own exceptions).
  * @param {readonly RoutineException[]} after Exceptions it goes by once written (`beside`: its own ones once written).
  * @param {boolean} [beside] A change of its whole rhythm. Optional. Default = false.
- * @returns {Promise<{ moves: Prisma.InputJsonValue, inheritedFields: string[] }>} Prisma data.
+ * @returns {Promise<{ exceptions: Prisma.InputJsonValue, inheritedFields: string[] }>} Prisma data.
  */
-export async function ownMovesData(
-  routine: { parentId: string | null; inheritedFields: readonly string[]; moves: unknown },
+export async function ownExceptionsData(
+  routine: { parentId: string | null; inheritedFields: readonly string[]; exceptions: unknown },
   after: readonly RoutineException[],
   beside = false,
-): Promise<{ moves: Prisma.InputJsonValue; inheritedFields: string[] }> {
+): Promise<{ exceptions: Prisma.InputJsonValue; inheritedFields: string[] }> {
   const parent = await parentExceptions(routine);
-  const own = !parent ? after : beside ? ownExceptionsBeside(parent.moves, after) : ownExceptionsAfter(parent.moves, after, storedMoves(routine.moves));
+  const own = !parent ? after : beside ? ownExceptionsBeside(parent.exceptions, after) : ownExceptionsAfter(parent.exceptions, after, storedRoutineExceptions(routine.exceptions));
   if (!own) throw clientError('BAD_USER_INPUT', inheritedExceptionRefusal('routine', parent!.label));
-  return { moves: toJson(own), inheritedFields: [...routine.inheritedFields] };
+  return { exceptions: toJson(own), inheritedFields: [...routine.inheritedFields] };
 }
 
 /**
@@ -146,10 +146,10 @@ export async function ownMovesData(
  * @returns {Promise<() => Promise<void>>} Puts their inherited lists and own values of a combined field (exceptions, « Horaires ») back (the change that took their parent away failed).
  */
 export async function freezeRoutineInheritance(ids: readonly string[]): Promise<() => Promise<void>> {
-  const inheriting = await prisma.routine.findMany({ where: { id: { in: [...ids] }, NOT: { inheritedFields: { isEmpty: true } } }, select: { id: true, inheritedFields: true, moves: true } });
+  const inheriting = await prisma.routine.findMany({ where: { id: { in: [...ids] }, NOT: { inheritedFields: { isEmpty: true } } }, select: { id: true, inheritedFields: true, exceptions: true } });
   // Its own exceptions back too (frozen, they became those it went by).
   const thaw = async () => {
-    await prisma.$transaction(inheriting.map((routine) => prisma.routine.update({ where: { id: routine.id }, data: { inheritedFields: routine.inheritedFields, moves: toJson(routine.moves) } })));
+    await prisma.$transaction(inheriting.map((routine) => prisma.routine.update({ where: { id: routine.id }, data: { inheritedFields: routine.inheritedFields, exceptions: toJson(routine.exceptions) } })));
   };
   if (!inheriting.length) return thaw;
   const byId = await loadRoutineInheritance();
@@ -174,7 +174,7 @@ export async function freezeRoutineInheritance(ids: readonly string[]): Promise<
           ...(inherited.has('RECURRENCE') && { recurrence: toJson(routine.recurrence), scheduleId: routine.scheduleId, scheduleAnchor: routine.scheduleAnchor }),
           ...(inherited.has('CASES') && { cases: toJson(routine.cases) }),
           ...(inherited.has('MOMENTS') && { moments: toJson(routine.moments), fromTime: routine.fromTime, dueTime: routine.dueTime }),
-          ...(inherited.has('MOVES') && { moves: toJson(routine.moves) }),
+          ...(inherited.has('EXCEPTIONS') && { exceptions: toJson(routine.exceptions) }),
         },
       });
     }),
@@ -203,7 +203,7 @@ export async function syncInheritedRoutineProjects(): Promise<string[]> {
  * (combined with its parent's, compared exception by exception).
  */
 const COMPARED_ROUTINE_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof StoredInheritingRoutine)[]>> = Object.fromEntries(
-  Object.entries(ROUTINE_INHERITED_COLUMNS).filter(([field]) => field !== 'MOVES'),
+  Object.entries(ROUTINE_INHERITED_COLUMNS).filter(([field]) => field !== 'EXCEPTIONS'),
 );
 
 /**
@@ -231,19 +231,19 @@ export async function inheritEqualRoutineValues(ids: readonly string[]): Promise
     );
     // Its exceptions, day by day: those identical to its parent's left out; all the same, inherited.
     const parent = byId.get(routine.parentId);
-    const ownMoves = datedExceptions(routine.moves);
-    const moves = parent ? settledOwnExceptions(marksInherited(routine, 'MOVES'), datedExceptions(effectiveRoutine(parent, byId).routine.moves), ownMoves) : { inherit: false, own: null };
+    const ownExceptions = datedExceptions(routine.exceptions);
+    const exceptions = parent ? settledOwnExceptions(marksInherited(routine, 'EXCEPTIONS'), datedExceptions(effectiveRoutine(parent, byId).routine.exceptions), ownExceptions) : { inherit: false, own: null };
     // Its exceptions inherited only with its repetition (its parent's would apply to a rhythm of its own otherwise).
     const repetitionInherited = ROUTINE_REPETITION_FIELDS.every((field) => marksInherited(routine, field) || fields.includes(field));
-    if (moves.inherit && repetitionInherited) fields.push('MOVES');
-    const settledMoves = moves.inherit && !repetitionInherited ? null : moves.own && keptEntries(routine.moves, ownMoves, moves.own);
-    if (!fields.length && !settledMoves) continue;
+    if (exceptions.inherit && repetitionInherited) fields.push('EXCEPTIONS');
+    const settledExceptions = exceptions.inherit && !repetitionInherited ? null : exceptions.own && keptEntries(routine.exceptions, ownExceptions, exceptions.own);
+    if (!fields.length && !settledExceptions) continue;
     writes.push(
       prisma.routine.update({
         where: { id },
         data: {
           ...(fields.length && { inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => marksInherited(routine, field) || fields.includes(field)) }),
-          ...(settledMoves && { moves: toJson(settledMoves) }),
+          ...(settledExceptions && { exceptions: toJson(settledExceptions) }),
         },
       }),
     );

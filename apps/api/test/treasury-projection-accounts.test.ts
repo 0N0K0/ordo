@@ -172,6 +172,30 @@ describe('treasuryProjection of one account', () => {
   });
 });
 
+describe('treasuryProjection of the documents still due', () => {
+  /** Imported documents still due: an invoice partly paid (due on the 15th) and a credit note. */
+  const IMPORTED = [
+    { id: 'imported-invoice', type: 'INVOICE', settled: false, number: 'I-1', totalGross: decimal(120), allocations: [{ amount: decimal(20) }], issueDate: new Date('2026-11-01T00:00:00Z'), dueDate: new Date('2026-11-15T00:00:00Z'), archivedAt: null, collectionAccountId: 'current', clientName: 'Importé', client: null },
+    { id: 'imported-credit', type: 'CREDIT_NOTE', settled: false, number: 'I-2', totalGross: decimal(50), allocations: [], issueDate: new Date('2026-11-02T00:00:00Z'), dueDate: null, archivedAt: null, collectionAccountId: 'current', clientName: 'Importé', client: null },
+  ];
+
+  it('expects an invoice without due date on its issue date, late after it; an imported one on its due date, for what remains due', async () => {
+    fake.client = countingClient((model, operation, args) => (model === 'importedDocument' ? rowsAnswer({ importedDocument: IMPORTED })(model, operation, args) : answer(model, operation, args))).client;
+    try {
+      const { items } = await inWorkspace(() => treasuryProjection('2026-11-20', '2026-11-01', '2026-11-30'));
+      expect(items.map((item) => [item.kind, item.dueDate, item.date, item.amount, item.overdue])).toEqual([
+        // No due date: its issue date (10th), passed, so expected today.
+        ['INVOICE', '2026-11-10', '2026-11-20', 300_00, true],
+        ['IMPORTED', '2026-11-15', '2026-11-20', 100_00, true],
+        // An imported credit note is a movement out.
+        ['IMPORTED', '2026-11-02', '2026-11-20', -50_00, true],
+      ]);
+    } finally {
+      fake.client = counter.client;
+    }
+  });
+});
+
 describe('roles of the accounts', () => {
   beforeEach(() => counter.reset());
 

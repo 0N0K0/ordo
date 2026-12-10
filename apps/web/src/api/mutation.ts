@@ -3,6 +3,9 @@ import { hashKey, partialMatchKey, useMutation, useQueryClient, type MutationOpt
 import { useSyncExternalStore } from 'react';
 import { patchedById, replacedById } from '../lib/sets';
 
+/** Data of the queries holding an item, each by its key, as they were before a change shown at once. */
+export type HeldData = readonly (readonly [QueryKey, unknown])[];
+
 /** What a mutation refreshes once done, and what it shows before. */
 interface InvalidatingOptions<V, R = unknown> {
   /**
@@ -15,9 +18,10 @@ interface InvalidatingOptions<V, R = unknown> {
   /**
    * Puts back on an error only what `optimistic` changed, item by item, instead of the data held before it (a change
    * of other items saved meanwhile stays: pointing two lines one after the other, the first saved and the second
-   * failing). Optional. Default = the data held before put back.
+   * failing); given the data held before (for a `queue`, before the first of its changes still waiting). Optional.
+   * Default = the data held before put back.
    */
-  rollback?: (queryClient: QueryClient, variables: V) => void;
+  rollback?: (queryClient: QueryClient, variables: V, before: HeldData) => void;
   /**
    * Queries holding the item the mutation changes, those `optimistic` changes and `written` writes: cancelled before the
    * optimistic change and kept to be put back on an error; one loading when the answer is written (a load started before
@@ -27,28 +31,26 @@ interface InvalidatingOptions<V, R = unknown> {
   holds?: readonly QueryKey[];
   /**
    * Writes the answer of the mutation in the cache (the item saved, as the API gives it back) in place of a reload of
-   * it: the item shows as saved at once, and `invalidate` lists only what the change touches besides (never written for
-   * a save of a queue not sent, `superseded`). Optional.
+   * it: the item shows as saved at once, and `invalidate` lists only what the change touches besides. Optional.
    */
   written?: (queryClient: QueryClient, result: R, variables: V) => void;
   /** Refreshed in the background: the mutation does not wait for the reload (the change is shown already). Optional. Default = false. */
   background?: boolean;
   /**
-   * Saves of one thing in a row (a set of settings saved as a whole): the mutations of the same `id` run one after the
-   * other, and the queries are refreshed after the last only (a reload between two saves would show the first one back
-   * for a moment); a save that fails while a newer one waits leaves the data shown as the newer one changed it. With
-   * `superseded`, a save a newer one waits behind is not sent (the newer one sends it all) and resolves with
-   * `superseded(variables)`. Optional. Default = each mutation on its own.
+   * Saves of one thing in a row (the settings of a page changed one after the other): the mutations of the same `id`
+   * run one after the other, and the queries are refreshed after the last only (a reload between two saves would show
+   * the first one back for a moment); a save that fails while a newer one waits leaves the data shown as the newer one
+   * changed it; the last one failing puts back the data held before the first of them still waiting (`rollback`:
+   * given that data). Optional. Default = each mutation on its own.
    */
-  queue?: { id: string; superseded?: (variables: V) => R };
+  queue?: { id: string };
 }
 
 /**
- * Variables of the saves of a queue not sent (a newer one sends it all): their stand-in result is not written. Kept
- * apart from the options, made again at each render while the save runs (the same variables from its request to its
- * answer).
+ * Data held before the first change still waiting of each queue (by its id): what the last one failing puts back.
+ * Kept apart from the options, made again at each render while the saves run.
  */
-const SUPERSEDED = new Set<unknown>();
+const QUEUE_BEFORE = new Map<string, HeldData>();
 
 /**
  * Options of a mutation of the app (`useInvalidatingMutation`), for a query client: its request, its optimistic
@@ -82,23 +84,22 @@ export function invalidatingMutationOptions<V, R>(
    */
   const othersQueued = () => Boolean(queue) && queryClient.isMutating({ predicate: (mutation) => mutation.options.scope?.id === queue?.id }) > 1;
   return {
-    mutationFn: (variables) => {
-      if (!queue?.superseded || !othersQueued()) return mutationFn(variables);
-      SUPERSEDED.add(variables);
-      return Promise.resolve(queue.superseded(variables));
-    },
+    mutationFn,
     scope: queue ? { id: queue.id } : undefined,
     onMutate: async (variables) => {
       if (!optimistic) return { previous: [], stale: [] };
       // Loads cancelled for the change shown at once: loaded again once the save is done.
       const stale = loading();
       await Promise.all(held.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-      const previous = held.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
+      const current = held.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
+      // In a queue: the data before the first change still waiting (those after it show changes not saved yet).
+      const previous = (queue && QUEUE_BEFORE.get(queue.id)) || current;
+      if (queue) QUEUE_BEFORE.set(queue.id, previous);
       optimistic(queryClient, variables);
       return { previous, stale };
     },
     onSuccess: async (result, variables, context) => {
-      if (SUPERSEDED.delete(variables) || !written) return;
+      if (!written) return;
       // Loads started before the save, cancelled (they would show the item as it was): loaded again once it is done.
       const loads = loading();
       await Promise.all(loads.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true })));
@@ -108,14 +109,14 @@ export function invalidatingMutationOptions<V, R>(
     // A newer save of the queue waiting holds the data shown: kept, the refresh after it shows what was saved.
     // An item-by-item rollback undoes this change only (a change saved meanwhile stays).
     onError: (_error, variables, context) => {
-      SUPERSEDED.delete(variables);
       if (othersQueued()) return;
-      if (rollback) rollback(queryClient, variables);
+      if (rollback) rollback(queryClient, variables, context?.previous ?? []);
       else context?.previous.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
     },
     onSettled: async (_result, _error, variables, context) => {
       // A save of the queue still waiting: the refresh comes after it.
       if (othersQueued()) return;
+      if (queue) QUEUE_BEFORE.delete(queue.id);
       const keys = keysOf(variables);
       // Loads to redo, once each, unless the queries refreshed hold them already.
       const stale = [...new Map((context?.stale ?? []).map((queryKey) => [hashKey(queryKey), queryKey])).values()].filter((queryKey) => !keys.some((key) => partialMatchKey(queryKey, key)));
@@ -130,7 +131,7 @@ export function invalidatingMutationOptions<V, R>(
 
 /** What a mutation keeps from its start to its end: the data shown before its optimistic change, the loads to redo. */
 interface MutationContext {
-  previous: (readonly [QueryKey, unknown])[];
+  previous: HeldData;
   /** Queries holding the item whose load was cancelled for the change of the cache (each by its own key): refreshed once it is done. */
   stale: QueryKey[];
 }
@@ -261,4 +262,33 @@ export function useCachedItem<D, T>(queryKey: QueryKey, items: (data: D) => read
     (onChange) => queryClient.getQueryCache().subscribe(onChange),
     () => cachedFind(queryClient, queryKey, items, match),
   );
+}
+
+/**
+ * Optimistic change and rollback of the saves of some fields of one object held in a query (a set of settings saved
+ * field by field, with a `queue`): the fields sent merged into it at once (the data shown is the last value sent); on
+ * an error, only the fields this save sent put back as they were before the first change still waiting, the others
+ * kept as shown. Nothing changes while the query is not loaded.
+ * @param {QueryKey} queryKey Query holding the object.
+ * @param {(data: D) => T} read Object, in the data of the query.
+ * @param {(data: D, value: T) => D} write Data of the query with the object changed.
+ * @returns {{ optimistic: (queryClient: QueryClient, variables: Partial<T>) => void, rollback: (queryClient: QueryClient, variables: Partial<T>, before: HeldData) => void }} Options of `useInvalidatingMutation`.
+ */
+export function objectPatchOptions<D, T extends object>(queryKey: QueryKey, read: (data: D) => T, write: (data: D, value: T) => D) {
+  /**
+   * Sets some fields of the object held.
+   * @param {QueryClient} queryClient Query client.
+   * @param {Partial<T>} fields Fields set.
+   * @returns {void}
+   */
+  const change = (queryClient: QueryClient, fields: Partial<T>) => queryClient.setQueryData<D>(queryKey, (data) => data && write(data, { ...read(data), ...fields }));
+  return {
+    optimistic: (queryClient: QueryClient, variables: Partial<T>) => change(queryClient, variables),
+    rollback: (queryClient: QueryClient, variables: Partial<T>, before: HeldData) => {
+      const held = before.find(([key]) => hashKey(key) === hashKey(queryKey))?.[1] as D | undefined;
+      if (held === undefined) return;
+      const old = read(held) as Record<string, unknown>;
+      change(queryClient, Object.fromEntries(Object.keys(variables).map((field) => [field, old[field]])) as Partial<T>);
+    },
+  };
 }

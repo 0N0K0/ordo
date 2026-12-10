@@ -2,12 +2,12 @@ import { CONFIRM_LOSS_DESCRIPTION } from '../occurrence-fields';
 import { peopleSettler } from '../../services/routines/routines';
 import { done } from '../errors';
 import {
-  addDays,
   DOCUMENT_STATUS_CATEGORIES,
   DOCUMENT_STATUS_SCOPES,
   formatDay,
   fromCents,
-  INVOICE_TYPES,
+  inOrderOf,
+  isInvoiceLate,
   lineCents,
   monthOfDate,
   parseDay,
@@ -38,7 +38,7 @@ import * as statements from '../../services/treasury/treasury-import';
 import * as loans from '../../services/treasury/treasury-loans';
 import * as pointing from '../../services/treasury/treasury-pointing';
 import * as team from '../../services/treasury/treasury-team';
-import { meContributorId } from '../../services/workspaces/workspaces';
+import { meContributorId } from '../../services/people/contributors';
 import { ReminderRef } from '../reminder-fields';
 import { BIRTH_DATE_DESCRIPTION, personDetailsInputFields } from '../person-fields';
 import { currentWorkspace, currentWorkspaceId } from '../../workspace-context';
@@ -674,14 +674,15 @@ builder.prismaObjectFields('AccountingDocument', (t) => ({
     },
   }),
   overdue: t.boolean({
-    description: 'Final invoice still due after its due date, or quote waiting after its validity.',
+    description: 'Final invoice late (isInvoiceLate: still due, payable before today), or quote waiting after its validity.',
     select: { trackingStatus: { select: { category: true } } },
     resolve: async (document, _args, ctx) => {
-      if (document.status !== 'FINAL' || !document.dueDate || formatDay(document.dueDate) >= parisToday()) return false;
-      const category = document.trackingStatus?.category;
-      if (document.type === 'QUOTE') return category === 'TO_SEND' || category === 'SENT';
-      if (document.type === 'CREDIT_NOTE') return false;
-      return ((await balancesOf(ctx)).get(document.id)?.balance ?? 0) > 0;
+      if (document.status !== 'FINAL') return false;
+      if (document.type === 'QUOTE') {
+        const category = document.trackingStatus?.category;
+        return Boolean(document.dueDate && formatDay(document.dueDate) < parisToday()) && (category === 'TO_SEND' || category === 'SENT');
+      }
+      return isInvoiceLate(tracking.dueDays(document), (await balancesOf(ctx)).get(document.id)?.balance ?? 0, parisToday());
     },
   }),
   reminders: t.relation('reminders', { query: { orderBy: { date: 'desc' } } }),
@@ -725,6 +726,10 @@ builder.prismaObjectFields('ImportedDocument', (t) => ({
       const balance = (await importedBalancesOf(ctx)).get(document.id);
       return balance ? fromCents(balance.balance) : null;
     },
+  }),
+  overdue: t.boolean({
+    description: 'Imported invoice late (isInvoiceLate: still due, payable before today).',
+    resolve: async (document, _args, ctx) => isInvoiceLate(tracking.dueDays(document), (await importedBalancesOf(ctx)).get(document.id)?.balance ?? 0, parisToday()),
   }),
   payments: t.relation('allocations'),
 }));
@@ -1041,18 +1046,10 @@ builder.queryFields((t) => ({
   }),
   overdueInvoices: t.prismaField({
     type: ['AccountingDocument'],
-    description: `Final invoices still due, sent ${REMINDER_DELAY_DAYS} days ago or more (the sending counts, not the due date), sent first first.`,
-    args: { today: t.arg({ type: 'Date', required: true }) },
-    resolve: async (query, _root, args, ctx) => {
-      const balances = await balancesOf(ctx);
-      // Sent on the 1st: reminded from the 16th.
-      const sentBefore = parseDay(addDays(args.today, -(REMINDER_DELAY_DAYS - 1)));
-      const late = await prisma.accountingDocument.findMany({
-        where: { status: 'FINAL', type: { in: [...INVOICE_TYPES] }, sentAt: { lt: sentBefore } },
-        select: { id: true },
-      });
-      const ids = late.filter((document) => (balances.get(document.id)?.balance ?? 0) > 0).map((document) => document.id);
-      return prisma.accountingDocument.findMany({ ...query, where: { id: { in: ids } }, orderBy: [{ sentAt: 'asc' }, { number: 'asc' }] });
+    description: `Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than ${REMINDER_DELAY_DAYS} days, today in Paris), the first payable first.`,
+    resolve: async (query, _root, _args, ctx) => {
+      const ids = await tracking.remindableInvoiceIds(parisToday(), await balancesOf(ctx));
+      return inOrderOf(ids, await prisma.accountingDocument.findMany({ ...query, where: { id: { in: ids } } }));
     },
   }),
   invoiceTreasuryCategories: t.field({
@@ -1126,15 +1123,14 @@ builder.queryFields((t) => ({
   }),
   treasuryProjection: t.field({
     type: Projection,
-    description: 'Forecast of all open accounts, or of one account (its entries and the documents collected on it).',
+    description: 'Forecast of all open accounts, or of one account (its entries and the documents collected on it), from today in Paris.',
     args: {
-      today: t.arg({ type: 'Date', required: true }),
       from: t.arg({ type: 'Date', required: true }),
       until: t.arg({ type: 'Date', required: true }),
       accountId: t.arg.id({ description: 'One account only (archived or not). None: all open accounts.' }),
       perAccount: t.arg.boolean({ description: 'Makes the balance and the curve of each account (`accounts`). None: `accounts` empty.' }),
     },
-    resolve: (_root, args) => treasury.treasuryProjection(args.today, args.from, args.until, { accountId: args.accountId ?? null, perAccount: args.perAccount ?? false }),
+    resolve: (_root, args) => treasury.treasuryProjection(parisToday(), args.from, args.until, { accountId: args.accountId ?? null, perAccount: args.perAccount ?? false }),
   }),
 }));
 
@@ -1222,9 +1218,9 @@ builder.mutationFields((t) => ({
     description: 'Creates a relation.',
     args: {
       input: t.arg({ type: RelationInput, required: true }),
-      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday applies (birth date, contributor; slot conditions).` }),
+      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).` }),
     },
-    resolve: async (_root, { input, confirmLoss }) => (await team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss))).id,
+    resolve: async (_root, { input, confirmLoss }) => (await team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss), confirmLoss)).id,
   }),
   updateTreasuryRelation: t.prismaField({
     type: 'TreasuryRelation',
@@ -1232,9 +1228,9 @@ builder.mutationFields((t) => ({
     args: {
       id: t.arg.id({ required: true }),
       input: t.arg({ type: RelationPatch, required: true }),
-      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (birth date, contributor; slot conditions).` }),
+      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).` }),
     },
-    resolve: (query, _root, { id, input, confirmLoss }) => reloaded(prisma.treasuryRelation, query, team.saveRelation(id, patchOf(input, ['note', 'contributorId', 'birthDate', 'birthdayReminders', 'emails', 'phones']) as team.RelationChanges, peopleSettler(confirmLoss))),
+    resolve: (query, _root, { id, input, confirmLoss }) => reloaded(prisma.treasuryRelation, query, team.saveRelation(id, patchOf(input, ['note', 'contributorId', 'birthDate', 'birthdayReminders', 'emails', 'phones']) as team.RelationChanges, peopleSettler(confirmLoss), confirmLoss)),
   }),
   deleteTreasuryRelation: t.boolean({
     description: "Deletes a relation: its budgets go with it, its lines become the app user's.",

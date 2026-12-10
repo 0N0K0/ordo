@@ -814,7 +814,7 @@ const skippedCache = new WeakMap<readonly ScheduleException[], Map<ScheduleExcep
  * Case read with the occurrences « supprimées » of its schedule that do not take place: those whose every day the
  * exceptions without hours of the schedule cover, so that they take no place in its number of times (only a rule
  * limited to a number of times: any other one is not changed, the days are left out anyway, `casesOn`). The one
- * reader of the cases of a schedule (`casesOn`, `plannedSlots`, the moves, the typical weeks); written back through
+ * reader of the cases of a schedule (`casesOn`, `plannedSlots`, the exceptions, the typical weeks); written back through
  * `rhythmCase`.
  * @param {ScheduleCase} item Case.
  * @param {readonly ScheduleException[]} exceptions Exceptions of the schedule.

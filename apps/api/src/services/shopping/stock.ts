@@ -26,7 +26,7 @@ import {
   subtreeOf,
   sumOf,
 } from '@ordo/shared';
-import { treeListService } from '../core/trees';
+import { treeListService, type TreeListRows } from '../core/trees';
 import { prisma } from '../../db';
 import { Prisma, type ShoppingDelivery, type StockCount, type StockItem, type StockLocation, type StockMovementKind } from '../../generated/prisma/client';
 import { peopleData, peopleIds, assertPeople, withPeople } from './people';
@@ -52,10 +52,19 @@ export function lotsQuantity(lots: { quantity: Prisma.Decimal }[]): number {
 
 // Places ---------------------------------------------------------------------------------------------------------
 
+/** Writes of the places of the stock. */
+export const STOCK_LOCATION_ROWS: TreeListRows<StockLocation> = {
+  insertOne: (data) => prisma.stockLocation.create({ data: data as Prisma.StockLocationUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.stockLocation.update({ where: { id }, data }),
+  liftChildren: (id, parentId) => prisma.stockLocation.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.stockLocation.delete({ where: { id } }),
+};
+
 /** Places of the stock, in a tree; a deleted one's sub-places go up a level, its items are left without place. */
 const locations = treeListService<StockLocation, StockLocationInput>(
   'stockLocation',
-  { notFound: 'Emplacement', missingParent: 'Emplacement parent', loop: 'Un emplacement ne peut pas être rangé sous lui-même.' },
+  STOCK_LOCATION_ROWS,
+  { notFound: 'Emplacement', missingParent: 'Emplacement parent' },
   {
     parse: (input) => parseInput(stockLocationSchema, input),
     moveInput: (place, parentId) => ({ label: place.label, color: place.color, parentId }),
@@ -205,7 +214,7 @@ export async function updateStockItem(id: string, changes: Partial<StockItemInpu
  * @returns {Promise<void>}
  */
 export async function deleteStockItem(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.stockItem, id, 'Article');
+  await deleteOrNotFound(prisma.stockItem.deleteMany({ where: { id } }), 'Article');
 }
 
 // Quantities -------------------------------------------------------------------------------------------------------
@@ -706,7 +715,7 @@ export async function updateDelivery(id: string, changes: Partial<ShoppingDelive
 export async function deleteDelivery(id: string): Promise<void> {
   const delivery = await prisma.shoppingDelivery.findUnique({ where: { id }, select: { listId: true } });
   await assertNotArchived('SHOPPING_LIST', delivery?.listId);
-  await deleteOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
+  await deleteOrNotFound(prisma.shoppingDelivery.deleteMany({ where: { id } }), 'Livraison');
 }
 
 /**

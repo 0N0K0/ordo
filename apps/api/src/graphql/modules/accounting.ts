@@ -2,6 +2,7 @@ import { done } from '../errors';
 import { ACCOUNTING_DOCUMENT_TYPES, CLIENT_KINDS } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as parties from '../../services/accounting/client-parties';
+import { updateClientDetails } from '../../services/projects/clients';
 import * as company from '../../services/accounting/company';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type InputFields } from '../builder';
@@ -293,7 +294,7 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: ClientDetailsPatch, required: true }),
     },
     resolve: (query, _root, { id, input }) =>
-      reloaded(prisma.client, query, parties.updateClientDetails(id, unchecked(patchOf(input, ['firstName', 'lastName', 'address', 'email', 'website', 'vatNumber', 'siren', 'siret', 'activityCode'])))),
+      reloaded(prisma.client, query, updateClientDetails(id, unchecked(patchOf(input, ['firstName', 'lastName', 'address', 'email', 'website', 'vatNumber', 'siren', 'siret', 'activityCode'])))),
   }),
   createClientService: t.prismaField({
     type: 'ClientService',

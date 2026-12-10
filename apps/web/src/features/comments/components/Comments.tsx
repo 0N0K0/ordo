@@ -23,7 +23,7 @@ interface CommentsProps {
 }
 
 /**
- * Comments of an item (routine, event, document, mail…), of one occurrence for a routine or an event: the shared thread,
+ * Comments of an item (task, routine, event, document, mail…), of one occurrence for a routine or an event: the shared thread,
  * under its heading (read only on an archived item).
  * @param {CommentsProps} props Component props.
  * @returns {JSX.Element} Comments.
@@ -31,7 +31,7 @@ interface CommentsProps {
 export function Comments({ target, id, occurrenceDate = null, mail = null, projectId = null, title = 'Commentaires', readOnly = false }: CommentsProps) {
   const { context } = useTaskContext();
   const comments = useComments(target, id, occurrenceDate);
-  const mutations = useCommentMutations();
+  const mutations = useCommentMutations(target);
   const thread = (
     <CommentThread
       comments={comments.data}

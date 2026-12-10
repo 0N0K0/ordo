@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const toasts: { message: string; onUndo: () => void }[] = [];
 // The toasts of the app: the one with « Annuler » kept to be clicked.
-vi.mock('../src/lib/notify', () => ({
+vi.mock('../src/components/feedback/notify', () => ({
   notifyWithUndo: (message: string, onUndo: () => void) => toasts.push({ message, onUndo }),
   onMutationError: () => undefined,
   ON_ERROR: { onError: () => undefined },

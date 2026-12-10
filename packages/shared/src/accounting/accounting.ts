@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { legalTextSchema, optionalLegalText, optionalText, personNameSchema, plainTextSchema, requiredText, shortTextSchema } from '../core/rules';
 import { twoDigits } from '../core/numbers';
+import { addDays } from '../dates/days';
 import { optionalEmailSchema, PHONE_MAX, phonesSchema } from '../people/contact';
 
 /** Most characters of a postal code (a format, not a free text). */
@@ -206,6 +207,62 @@ export const INVOICE_TYPES = ['INVOICE', 'DEPOSIT_INVOICE'] as const satisfies r
  * @returns {boolean} An invoice.
  */
 export const isInvoice = (type: string): boolean => (INVOICE_TYPES as readonly string[]).includes(type);
+
+/** Dates of a document still due (YYYY-MM-DD): its due date, none when it has none. */
+export interface DueDates {
+  issueDate: string;
+  dueDate: string | null;
+}
+
+/**
+ * Day a document is payable: its due date, else its issue date (payable on receipt).
+ * @param {DueDates} document Document (of Ordo or imported).
+ * @returns {string} Day, YYYY-MM-DD.
+ */
+export const payableOn = (document: DueDates): string => document.dueDate ?? document.issueDate;
+
+/**
+ * Order of documents to follow up: the first payable first (`payableOn`), then by number.
+ * @param {DueDates & { number: string | null }} a A document.
+ * @param {DueDates & { number: string | null }} b Another.
+ * @returns {number} Comparison.
+ */
+export const byPayableDay = (a: DueDates & { number: string | null }, b: DueDates & { number: string | null }): number =>
+  payableOn(a).localeCompare(payableOn(b)) || (a.number ?? '').localeCompare(b.number ?? '');
+
+/**
+ * Whether an invoice is late: an invoice or a deposit invoice (of Ordo or imported) with an amount still due, payable
+ * before today (`payableOn`). A credit note or a quote is never late.
+ * @param {DueDates & { type: string }} document Document.
+ * @param {number} balance What remains due by the client.
+ * @param {string} today Today in Paris, YYYY-MM-DD.
+ * @returns {boolean} Late.
+ */
+export const isInvoiceLate = (document: DueDates & { type: string }, balance: number, today: string): boolean => isInvoice(document.type) && balance > 0 && payableOn(document) < today;
+
+/** Days after the day an invoice was payable (`payableOn`) before it may be reminded. */
+export const REMINDER_DELAY_DAYS = 15;
+/** Refusal of a reminder of an invoice never sent. */
+export const NOT_SENT_MESSAGE = 'Pas encore envoyée.';
+/** Refusal of a reminder of an invoice paid. */
+export const SETTLED_MESSAGE = 'Déjà réglée.';
+/** Refusal of a reminder of an invoice late by `REMINDER_DELAY_DAYS` days or less. */
+export const REMINDER_TOO_EARLY_MESSAGE = `Pas encore à relancer : ${REMINDER_DELAY_DAYS} jours après l’échéance.`;
+
+/**
+ * Why an invoice of Ordo cannot be reminded yet, or null when it can: sent, still due, and late by more than
+ * `REMINDER_DELAY_DAYS` (its payable day plus that many days before today).
+ * @param {DueDates & { sentAt: string | null }} document Invoice (its sending, YYYY-MM-DD or a date-time).
+ * @param {number} balance What remains due by the client.
+ * @param {string} today Today in Paris, YYYY-MM-DD.
+ * @returns {string | null} Refusal, null when it may be reminded.
+ */
+export function reminderRefusal(document: DueDates & { sentAt: string | null }, balance: number, today: string): string | null {
+  if (!document.sentAt) return NOT_SENT_MESSAGE;
+  if (balance <= 0) return SETTLED_MESSAGE;
+  if (addDays(payableOn(document), REMINDER_DELAY_DAYS) >= today) return REMINDER_TOO_EARLY_MESSAGE;
+  return null;
+}
 
 /** Name of each document type (« Facture »). */
 export const DOCUMENT_TYPE_LABELS: Record<AccountingDocumentType, string> = {

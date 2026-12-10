@@ -34,11 +34,11 @@ Hooks transverses de l'application web, sans rien d'une feature : action envoyé
 
 ## Archivage
 
-Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les fonctions de `lib/archive.tsx` ([Utilitaires](lib.md#archivage-archivetsx)).
+Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les fonctions de `lib/archive.ts` ([Utilitaires](lib.md#archivage-archivets)) et `components/actions/archive-entries.tsx` ([Actions](components/actions.md#archive-entriestsx)).
 
 ### `use-set-archived.ts`
 
-- `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation, puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
+- `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation (`setArchived` de `api/archive.ts`), puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
 
 ### `use-archived-toggle.ts`
 

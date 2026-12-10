@@ -1,6 +1,6 @@
 # Structure des pages : en-têtes, sections, tuiles
 
-En-têtes de page et de détail, titres de section, légendes, lien de retour, navigation entre périodes, tuiles de chiffres clés. Source : `apps/web/src/components/page/`.
+En-têtes de page et de détail, titres de section, légendes, lien de retour, navigation entre périodes, tuiles de chiffres clés, réglages et jour d’une page. Source : `apps/web/src/components/page/`.
 
 ## En-têtes
 
@@ -14,7 +14,7 @@ Titre d'une page (`h1`, taille `h2`) affiché sur téléphone seulement : à par
 
 ### `DetailHeader`
 
-En-tête de la page (ou du panneau) d'un élément, le même partout (retour, libellé en h3, badges, actions ; « Archiver » et « Supprimer » dans le menu « … ») : document de facturation, document importé, fiche, liste de courses, projet, client (les panneaux d’une tâche, d’une routine et d’un évènement prennent `DetailLayout`, voir [Panneaux](panels.md#detaillayouttsx)). Props :
+En-tête de la page (ou du panneau) d'un élément, le même partout (retour, libellé en h3, badges, actions ; « Archiver » et « Supprimer » dans le menu « … ») : document de facturation, document importé, fiche, liste d'achats, projet, client (les panneaux d’une tâche, d’une routine et d’un évènement prennent `DetailLayout`, voir [Panneaux](panels.md#detaillayouttsx)). Props :
 
 - `back` : `{ to, label }`, lien de retour au-dessus (`BackLink`) ;
 - `page` : un `PageHeader` entre le retour et le nom ;
@@ -48,10 +48,30 @@ Navigation entre jours, la même partout où une page montre un jour (« Ma jour
 
 ### `PeriodNav`
 
-Navigation entre périodes (agenda, graphique de la trésorerie, « Ma journée » par `DayNav`), la même partout : « Aujourd'hui » (`secondary`, désactivé si la période du jour est affichée), puis flèche précédente, la période affichée (nom ou sélecteur), flèche suivante (désactivée avec `last`). Props : `children`, `onPrevious`, `onNext`, `onToday`, `current`, `last`, `labels` (défaut « Période précédente » / « Période suivante »).
+Navigation entre périodes (agenda, graphique de la trésorerie, cartes des graphiques des tableaux de bord, « Ma journée » par `DayNav`), la même partout : « Aujourd'hui » (`secondary`, désactivé si la période du jour est affichée), puis flèche précédente, la période affichée (nom ou sélecteur), flèche suivante (désactivée avec `last`). Props : `children`, `onPrevious`, `onNext`, `onToday`, `current`, `last`, `labels` (défaut « Période précédente » / « Période suivante »), `todayHint` (infobulle de « Aujourd'hui » : ce vers quoi il revient), `compact` (dans une carte : « Aujourd'hui » en icône seule nommée par `todayHint`, flèches plus petites), `item` (élément dont la période change, un graphique : son nom dans les libellés cachés des boutons).
+
+### `PeriodPicker`
+
+Période affichée au milieu d'un `PeriodNav`, choisie depuis lui : son nom en petit bouton discret (« Choisir la période (…) ») qui ouvre un sélecteur de mois (un trimestre par l'un de ses mois), d'année ou de jour (aujourd'hui en heure de Paris mis en avant), fermé dès qu'une valeur est choisie. Props : `label`, `scale` (`month`, `quarter`, `year`, `day`), `day` (jour montré), `onChange(day)` (premier jour du mois ou de l'année choisis, ou le jour), `caption` (ce qu'est le jour choisi, au-dessus du sélecteur), `compact` (sans largeur minimale, nom coupé à 12rem et entier en infobulle), `item` (son nom dans le libellé caché : « Choisir la période de « X » (…) »). Utilisé par `TreasuryDashboard` (« Évolution du solde ») et `ChartPeriodNav` (tableaux de bord). Garde ESLint : `MonthPicker`, `YearPicker` et `DatePicker` de `@mantine/dates` importés ailleurs sont refusés (`no-restricted-imports`).
 
 ## Chiffres clés
 
 ### `StatTile`
 
-Chiffre clé (accueil, trésorerie) : légende (`Caption`), valeur en gras (couleur `valueColor`, rouge sous zéro par exemple), détail en dessous (`hint`, couleur `hintColor`, défaut atténué) ; lien vers sa page avec `to` (survol : `StatTile.module.css`). `loading` : squelette de titre. Hauteur stable (ligne de détail réservée même vide). `details` : contenu sous le détail (le solde de chaque compte sous « Solde aujourd’hui » de la trésorerie).
+Chiffre clé (accueil, tableaux de bord de la trésorerie et de la facturation ; un montant : `AmountTile` de [money](money.md)) : légende (`Caption`), valeur en gras (couleur `valueColor`, rouge sous zéro par exemple), détail en dessous (`hint`, couleur `hintColor`, défaut atténué) ; lien vers sa page avec `to` (survol : `StatTile.module.css`). `loading` : squelette de titre. `failed` : le chiffre n’a pas pu être lu : « — » et « Chargement impossible » en couleur d’erreur, jamais une fausse valeur (un 0). Hauteur stable (ligne de détail réservée même vide). `details` : contenu sous le détail (le solde de chaque compte sous « Solde aujourd’hui » de la trésorerie).
+
+## Réglages et jour d’une page
+
+Contextes posés par la mise en page de l’app (`AppLayout`, [App](../app.md#réglages-de-page)), lus par les pages et par l’en-tête.
+
+- `page-settings.ts` :
+  - `SETTINGS_PARAM` (`settings`) : paramètre de l'adresse qui ouvre les réglages de la page (lu par `settingsPath` de `app/pages`, `ProjectPage`, `TreasuryPage`, `AccountingPage`, `MailPage`) ;
+  - `PageSettingsContext` : contexte `{ title, setTitle, container }` (titre des réglages de la page affichée, `null` sans réglages ; élément où la page dessine ses réglages) ;
+  - `useSettingsOpened()` : `{ opened, setOpened }`, ouvert si `?settings=1` (fermé par défaut, un lien peut l'ouvrir : `settingsPath`) ;
+  - `usePageSettings()` : lit le contexte.
+- `page-add.ts` (le jour où la page affichée ajoute, contexte posé dans `AppLayout`) :
+  - `AddDay` (type) : `{ day, hiddenCalendarIds }`, le jour affiché et les calendriers que la page masque ;
+  - `PageAddContext` : contexte `{ addDay, setAddDay }` (`null` sur une page sans jour) ;
+  - `usePageAddDay()` : le jour de la page affichée, lu par `QuickActions` (en-tête de l'app) ;
+  - `useProvideAddDay(addDay)` : la page le pose tant qu'elle est affichée (retiré en la quittant ; nul tant que ses données chargent). Utilisé par `MyDayPage`.
+- `PageSettings` : composant qu'une page rend pour déclarer ses réglages : pose le titre (retiré au démontage) et, quand ils sont ouverts, dessine `children` dans l'aside des réglages (`SettingsAside` de `app/layout`) par un portail, dans `InDialogContext` (les boutons de leurs formulaires restent en bas de l'aside pendant qu'il défile, `DialogFooter`) ; les réglages restent dans l'arbre de la page (son état, ses données). Utilisé par ~15 pages (projets, trésorerie, tâches, stock, achats, fiches, routines, chronos, alarmes, mails, facturation…). Voir [Fonctionnalités : réglages](../../features/cross-cutting/settings.md).

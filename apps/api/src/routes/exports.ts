@@ -3,6 +3,7 @@ import { calendarIcs } from '../services/calendar/calendar-ics';
 import { calendarPdf, typicalWeeksPdf } from '../services/calendar/calendar-pdf';
 import { chartsPdf } from '../services/dashboards/charts-pdf';
 import { tablePdf } from '../services/core/table-pdf';
+import { reportIssuer } from '../services/accounting/company';
 import { downloadRoute, queryText, sessionRequired } from './http';
 
 export const exportsRouter: Router = Router();
@@ -12,7 +13,7 @@ exportsRouter.post(
   '/table.pdf',
   sessionRequired,
   express.json({ limit: '5mb' }),
-  downloadRoute(async (req) => ({ ...(await tablePdf(req.body)), type: 'application/pdf' }), 'Export PDF impossible.'),
+  downloadRoute(async (req) => ({ ...(await tablePdf(req.body, reportIssuer)), type: 'application/pdf' }), 'Export PDF impossible.'),
 );
 
 // PDF of charts drawn by the app (PNG images), downloaded.

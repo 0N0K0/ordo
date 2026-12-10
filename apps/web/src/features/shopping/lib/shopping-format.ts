@@ -1,4 +1,3 @@
-import { DEFAULT_LABEL_COLOR } from '@ordo/shared';
 import { idsOfKind, peopleKeys } from '../../../components/people/people-keys';
 import { mapById, lineageOf } from '@ordo/shared';
 import { categoryTree } from '../../../components/tree/category-tree';
@@ -368,9 +367,6 @@ export function listClosed(list: { closed: boolean; closedAt: string | null; tas
 export function listsOfProjects<T extends { taskIds: string[] }>(lists: T[], context: TaskContext | null, projectIds: ReadonlySet<string>): T[] {
   return lists.filter((list) => listTasks(list, context).some((task) => task.projectId !== null && projectIds.has(task.projectId)));
 }
-
-/** Color of the units (they show none: the color rule asks for one). */
-export const UNIT_COLOR = DEFAULT_LABEL_COLOR;
 
 /**
  * « Gâteau · 1,5 »: a sheet an item of a list comes from, with its share (none: its label alone).

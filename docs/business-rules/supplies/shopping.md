@@ -1,6 +1,6 @@
 # Règles des achats
 
-Règles appliquées par l'API aux références (listes types), produits, listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `refs.ts`, `people.ts`, la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
+Règles appliquées par l'API aux références, produits, listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `refs.ts`, `people.ts`, la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
 
 Toutes les données sont propres à l'espace de travail courant (colonne `workspaceId`, voir [Espaces et accès](../cross-cutting/workspaces-and-access.md)). Les erreurs suivent le format commun ([Erreurs](../cross-cutting/errors.md)) : « X introuvable. » (NOT_FOUND), « Élément archivé : restaurez-le pour le modifier. » (BAD_USER_INPUT, sous le champ quand il y en a un).
 
@@ -34,7 +34,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 ### Catégories (arbre)
 
 - Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom, couleur et références.
-- Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Une catégorie ne peut pas être rangée sous elle-même. », sous `parentId`).
+- Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. », sous `parentId`).
 - Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
 - Couleur facultative (`#rrggbb`) ; l’affichage d’une sous-catégorie sans couleur : voir [Paramètres des achats](../../features/supplies/shopping.md#paramètres-des-achats).
 - Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).
@@ -50,7 +50,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 ### Unités
 
-- Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. »), couleur inutilisée (`gray` par défaut).
+- Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. ») ; une unité n'a pas de couleur : son libellé seul (`shoppingUnitSchema`, entrées `LabelInput` / `LabelPatch`) et son image (sans image : ses initiales). Une couleur donnée à son apparence (`setSettingsItemLook`) est refusée : « Les éléments de cette liste n’ont pas de couleur. » (sous `color`).
 - Les produits, les éléments des listes d'achats, les articles du stock, les éléments des fiches et les éléments des listes à cocher désignent leur unité par son identifiant (`unitId`, clé étrangère) ; l'API donne aussi son libellé (`unit`). Renommer une unité : toutes ses lignes montrent le nouveau libellé, rien n'est réécrit.
 - Supprimer une unité la retire de tout ce qui l'avait (`onDelete: SetNull` ; leur quantité reste).
 - Usage d'une unité (`unitUsage`, requête `shoppingUnitUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises) ; même forme que celui des catégories (`ShoppingUsage` : `id`, `count`).
@@ -60,7 +60,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, un produit (archivé, ou d’une référence archivée : `assertProductsActive`) ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
 
-## Références (listes types)
+## Références
 
 - Création en dernier (`nextPositionIn`). Ordre changé comme les autres listes de paramètres (`reorderSettingsItems('SHOPPING_BASE_LIST')`).
 - Renommer : refusé si archivée (« Référence introuvable. » si absente).
@@ -71,7 +71,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Création et modification
 
-- Champs : ceux d'un élément + `baseListId` (requis : « La liste type est requise. ») + `missing`.
+- Champs : ceux d'un élément + `baseListId` (requis : « La référence est requise. ») + `missing`.
 - La catégorie, le magasin et le mode doivent exister (« Catégorie introuvable. », « Magasin introuvable. », « Mode de conservation introuvable. ») et ne pas être nouvellement archivés.
 - La référence choisie doit exister et ne pas être archivée (« Référence introuvable. » / « Élément archivé… » sous `baseListId`).
 - Modification refusée pour un produit archivé (« Produit introuvable. » s'il n'existe pas) ou dont la référence actuelle est archivée (`assertNotArchived('SHOPPING_BASE_LIST')`).

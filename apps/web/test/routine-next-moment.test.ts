@@ -1,7 +1,7 @@
 import { DEFAULT_RECURRENCE, twoDigits } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import type { Routine } from '../src/features/routines/api';
-import { currentRoutineState, exceptionMomentTimes, momentsAtHour, windowOf } from '../src/features/routines/lib/routine-format';
+import { currentRoutineState, exceptionMomentTimes, momentsAtHour, routineCellState, windowOf } from '../src/features/routines/lib/routine-format';
 import { occurrenceOpensWords } from '../src/features/routines/lib/routine-view';
 
 /**
@@ -47,7 +47,15 @@ const meals = (done: boolean[] = [false, false], lateFrom = '2026-12-09T20:00:00
 describe('the next moment of the day to do', () => {
   it('at 08:57: lunch, 12:00–14:00 (not the next occurrence)', () => {
     expect(momentsAtHour(meals(), at('08:57'))).toEqual({ missedAfter: null, next: { fromTime: '12:00', dueTime: '14:00' } });
-    expect(currentRoutineState(meals(), true, new Date('2026-12-09T07:57:00Z'))).toBe('due');
+    expect(currentRoutineState(meals(), new Date('2026-12-09T07:57:00Z'))).toBe('due');
+  });
+
+  it('due but not doable now (between its slots, assignees busy): « À faire », its cell greyed; doable: not greyed', () => {
+    expect(routineCellState(meals(), false, at('16:00'))).toEqual({ state: 'due', busy: true });
+    expect(routineCellState(meals(), true, at('16:00'))).toEqual({ state: 'due', busy: false });
+    // Late or done: never greyed.
+    expect(routineCellState(meals(), false, at('21:30'))).toEqual({ state: 'late', busy: false });
+    expect(routineCellState(meals([true, true]), false, at('16:00'))).toEqual({ state: 'done', busy: false });
   });
 
   it('at 12:30: lunch, running', () => {
@@ -65,7 +73,7 @@ describe('the next moment of the day to do', () => {
 
   it('at 21:30, nothing ticked: late (the end of its last window)', () => {
     expect(momentsAtHour(meals(), at('21:30'))).toEqual({ missedAfter: '14:00', next: null });
-    expect(currentRoutineState(meals(), true, new Date('2026-12-09T20:30:00Z'))).toBe('late');
+    expect(currentRoutineState(meals(), new Date('2026-12-09T20:30:00Z'))).toBe('late');
   });
 
   it('without moments to read: the window the API gives', () => {

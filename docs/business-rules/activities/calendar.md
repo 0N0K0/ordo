@@ -8,7 +8,7 @@ Toutes les données sont propres à l’espace courant (colonne `workspaceId`, v
 
 Source : `apps/api/src/services/calendar/calendars.ts`, schéma `calendarFormSchema` (`packages/shared/src/calendar/calendar.ts`).
 
-- Champs : libellé requis (250 caractères max ; « Le libellé est requis. »), unique dans l’espace, calendriers archivés compris (« Un calendrier porte déjà ce libellé. » sous `label`, à la création et au renommage, vérifié par le service `assertLabelFree` : comparaison exacte), couleur `#rrggbb` (« Couleur invalide (format #rrggbb). »), image facultative, position.
+- Champs : libellé requis (250 caractères max ; « Le libellé est requis. »), unique dans l’espace, calendriers archivés compris (« Un calendrier porte déjà ce libellé. » sous `label`, à la création et au renommage, vérifié par le service `assertLabelFree` : comparaison exacte ; tenu aussi par la base, index unique `Calendar_workspaceId_label_key`), couleur `#rrggbb` (« Couleur invalide (format #rrggbb). »), image facultative, position.
 - Création : en dernière position (`nextPositionIn('calendar')`).
 - Modification : refusée si archivé (`ARCHIVED_MESSAGE` « Élément archivé : restaurez-le pour le modifier. »).
 - Calendrier par défaut d’un évènement (`resolveCalendarId`) : celui demandé (doit exister dans l’espace, sinon « Calendrier » introuvable), sinon le premier non archivé (ordre de position), sinon le premier (tous archivés : refusé ensuite, champ `calendarId`) ; si l’espace n’en a aucun, un calendrier est créé au nom de l’espace, couleur `#228be6`.
@@ -32,7 +32,7 @@ Source : `apps/api/src/services/calendar/calendar-categories.ts` (service d’ar
 - Libellé requis (250 caractères), couleur requise `#rrggbb`, parent facultatif, image.
 - Création : à la fin des enfants de son parent ; parent inexistant : « Catégorie parente » introuvable.
 - Modification : changer de parent la place en dernier.
-- Déplacement (`moveCalendarCategory`) : sous un autre parent (ou à la racine) puis à un index parmi ses frères ; refus des boucles : « Une catégorie ne peut pas être placée sous elle-même ou sous l’une de ses sous-catégories. ».
+- Déplacement (`moveCalendarCategory`) : sous un autre parent (ou à la racine) puis à un index parmi ses frères ; refus des boucles : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. ».
 - Suppression : ses sous-catégories remontent d’un niveau (sous son parent), ses évènements la perdent seulement.
 - Archivage générique (`CALENDAR_CATEGORY`) : une catégorie archivée ne peut plus être ajoutée à un évènement ; celles déjà présentes restent.
 
@@ -67,7 +67,7 @@ Source : `apps/api/src/services/calendar/calendar-events.ts`, schéma `calendarE
 
 - Projet : doit exister et ne pas être archivé, sauf s’il est déjà celui de l’évènement.
 - Contributeurs : doivent exister ; avec un projet, uniquement les contributeurs du projet (et de sa lignée) : « Seuls les contributeurs du projet peuvent être choisis. » ; ceux déjà présents restent. Voir [Personnes](../cross-cutting/people.md).
-- Changement de projet (portée `ALL`, `FOLLOWING`, évènement unique, report) : les contributeurs restent et **suivent** l'évènement ; ceux qui ne sont pas rattachés au nouveau projet (ni à un de ses parents) y sont rattachés (`followProject`). Avec `FOLLOWING`, la série d'avant garde son projet. `THIS` ne change pas le projet (celui de la série reste). Les relations (participants hors équipe ou foyer) ne sont pas des contributeurs : rien n'est rattaché pour elles. Ses documents de projet hors de l'arborescence du nouveau projet sont retirés sans erreur (le panneau les retire aussi et le dit).
+- Changement de projet (portée `ALL`, `FOLLOWING`, évènement unique, report) : les contributeurs restent et **suivent** l'évènement ; ceux qui ne sont pas rattachés au nouveau projet (ni à un de ses parents) y sont rattachés (`followProject`). Avec `FOLLOWING`, la série d'avant garde son projet. `THIS` ne change pas le projet (celui de la série reste). Les relations assignées (hors équipe ou foyer) ne sont pas des contributeurs : rien n'est rattaché pour elles. Ses documents de projet hors de l'arborescence du nouveau projet sont retirés sans erreur (le panneau les retire aussi et le dit).
 - Bénéficiaires (contributeurs ou relations) : vérifiés par `assertBeneficiaries` (existence, non archivés, sauf ceux déjà présents).
 - Relations : doivent exister, non archivées (sauf déjà présentes).
 - Catégories : doivent exister, non archivées (sauf déjà présentes).
@@ -257,6 +257,7 @@ Source : `apps/api/src/services/calendar/work-schedules.ts` (`setWorkScheduleEph
 
 - Stocké sur l’espace (`scheduleLabel`, `scheduleColor`, `scheduleDayDisplay`, `scheduleDayBar`, `scheduleMonthDisplay`).
 - Libellé 250 caractères max ; vide → « Travail » (`DEFAULT_SCHEDULE_KIND_LABEL`) ; couleur facultative (aucune : le vert des heures de travail).
+- Enregistré champ par champ (`saveDefaultScheduleKind`, `DefaultScheduleKindPatch`) : seuls les champs donnés sont écrits, un champ omis garde sa valeur (un `null` aussi, sauf pour la couleur, qu’il efface) ; vérifiés comme le type entier (`checkedPatch`), une valeur invalide refusée sous son champ.
 
 ### Abonnements aux types de créneaux d’autres espaces
 
@@ -292,7 +293,7 @@ Source : `apps/api/src/services/calendar/birthdays.ts` (requête `birthdays`), `
 
 - Un anniversaire découle de la date de naissance d'un membre de l'équipe ou du foyer ou d'une relation (un contributeur lié à une relation a celui de la relation) : il n'est pas enregistré (pas de `WorkSchedule`), il est calculé à la lecture, donc toujours à jour. Règles de la date et des rappels : [Personnes](../cross-cutting/people.md#coordonnées-date-de-naissance-anniversaire).
 - Un **évènement d'une journée entière** « Anniversaire de Paul — 40 ans » (l'âge quand l'année est connue), tiré de la date de naissance : il ne se change que par la personne (la relation, sinon le contributeur), sa date et ses rappels. Écran : voir [Anniversaires](../../features/activities/calendar.md#anniversaires).
-- **Affichage des anniversaires** : stocké sur l'espace comme le type par défaut (`birthdayShown`, `birthdayColor` ; requête `birthdayLook`, mutation `saveBirthdayLook`, `birthdayLookSchema`) : affichés ou non (défaut : oui) et couleur facultative (aucune : le gris des éphémérides). Ils n'ont pas d'affichage de créneau (semaine/jour, bandeau, mois) : les colonnes `birthdayDayDisplay`, `birthdayDayBar` et `birthdayMonthDisplay` de l'espace ne sont plus lues ni écrites. Masqués, ils ne s'affichent plus dans l'agenda, mais leurs rappels sonnent toujours et ils comptent toujours dans les conditions de créneaux.
+- **Affichage des anniversaires** : stocké sur l'espace comme le type par défaut (`birthdayShown`, `birthdayColor` ; requête `birthdayLook`, mutation `saveBirthdayLook`, `birthdayLookSchema`) : affichés ou non (défaut : oui) et couleur facultative (aucune : le gris des éphémérides) ; enregistré champ par champ comme le type par défaut (`BirthdayLookPatch` : un champ omis ou `null` garde sa valeur, sauf une couleur `null`, qui l’efface ; une valeur invalide refusée sous son champ). Ils n'ont pas d'affichage de créneau (semaine/jour, bandeau, mois). Masqués, ils ne s'affichent plus dans l'agenda, mais leurs rappels sonnent toujours et ils comptent toujours dans les conditions de créneaux.
 - Personnes archivées : pas d'anniversaire (ni affiché, ni sonné, ni compté par les conditions ; la requête `birthdays(archived: true)` les donne aussi, marqués `archived`, pour nommer ceux qu'une condition cite encore ; la requête `birthdayPersonNames` donne le nom de toute personne de l'espace, archivée ou sans anniversaire, pour la condition écrite). Autres espaces : non affiché (aucun abonnement ne montre les éphémérides sans type), mais ses rappels sonnent quel que soit l'espace ouvert.
 - Citable par une condition de créneaux : celui d'une personne parmi les créneaux, tous parmi les types ; pas un contexte du budget. Règles : [Personnes](../cross-cutting/people.md#coordonnées-date-de-naissance-anniversaire) et la section suivante.
 

@@ -12,8 +12,9 @@ import {
   linkedEntryParts,
   round2,
   DRAFT_NAME,
+  type WeekSpan,
 } from '@ordo/shared';
-import { parisDay, parisToday } from '../../../lib/dates';
+import { parisDay } from '../../../lib/dates';
 import { unarchived } from '../../../lib/archive';
 import type { AccountingDocumentSummary, ImportedDocument } from '../../accounting/api/documents';
 import { DOCUMENT_TYPE_LABELS } from '../../accounting/lib/labels';
@@ -142,7 +143,7 @@ function chartDocuments(documents: AccountingDocumentSummary[], imported: Import
         totalGross: document.totalGross,
         paid: document.paid ?? 0,
         balance: document.balance ?? 0,
-        overdue: Boolean(document.dueDate && (document.balance ?? 0) > 0 && document.dueDate < parisToday()),
+        overdue: document.overdue,
       }))
     : [];
   return [...own, ...before].filter(
@@ -164,6 +165,7 @@ function chartDocuments(documents: AccountingDocumentSummary[], imported: Import
  * @param {TaskContext} context Task context (projects).
  * @param {Set<string> | null} projects Projects of the dashboard scope, or null.
  * @param {string} today Today in Paris.
+ * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @returns {ChartData} Data.
  */
 export function documentChartData(
@@ -173,6 +175,7 @@ export function documentChartData(
   context: TaskContext,
   projects: Set<string> | null,
   today: string,
+  week: WeekSpan,
 ): ChartData {
   const records: ChartRecord[] = chartDocuments(documents, imported, config, projects).map((document) => {
     const sign = document.type === 'CREDIT_NOTE' && config.documents.creditNotesNegative ? -1 : 1;
@@ -291,7 +294,7 @@ export function documentChartData(
               )[measure] || 0,
     };
   });
-  return aggregate(records, config, today);
+  return aggregate(records, config, today, week);
 }
 
 /** A movement of the charts: actual entry, or expected movement of the forecast. */
@@ -354,6 +357,7 @@ export function categoryDetailKeys(categoryIds: readonly string[], detailId: str
  * @param {TaskContext} input.context Task context (projects).
  * @param {Set<string> | null} input.projects Projects of the dashboard scope, or null.
  * @param {string} input.today Today in Paris.
+ * @param {WeekSpan} input.week Week of the workspace (`currentWeek`).
  * @returns {ChartData} Data.
  */
 export function treasuryChartData({
@@ -368,6 +372,7 @@ export function treasuryChartData({
   context,
   projects,
   today,
+  week,
 }: {
   entries: TreasuryEntry[];
   categories: TreasuryCategory[];
@@ -380,8 +385,9 @@ export function treasuryChartData({
   context: TaskContext;
   projects: Set<string> | null;
   today: string;
+  week: WeekSpan;
 }): ChartData {
-  if (config.measure === 'balance') return balanceChartData(projection, config, today);
+  if (config.measure === 'balance') return balanceChartData(projection, config, today, week);
   const filter = config.treasury;
   const expected: ChartMovement[] =
     filter.includeForecast && projection
@@ -411,7 +417,7 @@ export function treasuryChartData({
   const offset = config.measure !== 'count';
   const parts = linkedEntryParts(
     entries.filter((entry) => entry.status === 'ACTUAL'),
-    offset ? (day) => (config.type === 'donut' ? 'all' : bucketOf(day, config.bucket)) : null,
+    offset ? (day) => (config.type === 'donut' ? 'all' : bucketOf(day, config.bucket, week)) : null,
   );
   const actual: ChartMovement[] = parts
     .map(({ entry, line, date, amount, remaining }) => {
@@ -506,7 +512,7 @@ export function treasuryChartData({
     },
     value: (measure: ChartMeasure) => (measure === 'count' ? 1 : measure === 'income' ? Math.max(0, movement.amount) : measure === 'expense' ? Math.max(0, -movement.amount) : movement.amount),
   }));
-  return aggregate(records, config, today);
+  return aggregate(records, config, today, week);
 }
 
 /**
@@ -515,9 +521,10 @@ export function treasuryChartData({
  * @param {TreasuryProjection | null} projection Projection.
  * @param {ChartConfig} config Configuration.
  * @param {string} today Today in Paris.
+ * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @returns {ChartData} Data.
  */
-function balanceChartData(projection: TreasuryProjection | null, config: ChartConfig, today: string): ChartData {
+function balanceChartData(projection: TreasuryProjection | null, config: ChartConfig, today: string, week: WeekSpan): ChartData {
   const empty: ChartData = {
     rows: [],
     series: [],
@@ -527,13 +534,13 @@ function balanceChartData(projection: TreasuryProjection | null, config: ChartCo
   };
   if (!projection || projection.series.length === 0) return empty;
   const points = [...projection.series].sort((a, b) => a.date.localeCompare(b.date));
-  const [from, to] = periodRange(config.period, today);
+  const [from, to] = periodRange(config.period, today, week);
   const first = from ?? points[0].date;
   const end = to ?? addDays(points[points.length - 1].date, 1);
   const rows: Record<string, string | number | null>[] = [];
   let index = 0;
   let last: number | null = null;
-  for (let start = bucketOf(first, config.bucket); start < end; start = nextBucket(start, config.bucket)) {
+  for (let start = bucketOf(first, config.bucket, week); start < end; start = nextBucket(start, config.bucket)) {
     const limit = nextBucket(start, config.bucket);
     while (index < points.length && points[index].date < limit) last = points[index++].balance;
     const forecast = start > today;

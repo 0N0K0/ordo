@@ -18,11 +18,11 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Espace** : toute ligne appartient à un espace (`workspaceId`, rempli par le client Prisma étendu de `apps/api/src/db.ts`, suppression en cascade avec l’espace), sauf `Workspace`, `User`, `Session`, `AuthToken`, `RateLimit`, `AlarmRing`, `Countdown` et `PushSubscription`, qui sont à l’utilisateur (une sonnerie et un minuteur gardent l’espace de leur élément, clé étrangère facultative : ils partent avec lui). L’espace d’une ligne ne change jamais. Voir [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md).
 - **Archivage** : `archivedAt` (date, nul : actif) ; `archivedByCascade` sur les éléments archivés avec leur parent. Voir [Archivage](business-rules/cross-cutting/archiving.md).
 - **Ordre manuel** : `position` (entier). Voir [Ordre manuel](business-rules/cross-cutting/ordering.md).
-- **Libellé, nom, unicité** : `label` pour tout libellé, `name` pour les personnes ; les libellés uniques le sont par une contrainte `@@unique` (liste dans [Nommage](business-rules/cross-cutting/naming.md#unicité)), sauf les calendriers et les lieux de premier niveau, vérifiés par le service seulement.
+- **Libellé, nom, unicité** : `label` pour tout libellé, `name` pour les personnes ; les libellés uniques le sont par une contrainte de la base, `@@unique` ou, pour les lieux de premier niveau, l’index unique partiel `Place_top_label_key` (liste dans [Nommage](business-rules/cross-cutting/naming.md#unicité)) ; le service vérifie d’abord les calendriers et les lieux de premier niveau, pour son message sous le champ.
 - **Jours et heures** : un jour est une colonne `@db.Date` (ou `"YYYY-MM-DD"` dans un JSON), une heure du jour un texte `"HH:MM"` à l’heure de Paris. Voir [Dates](business-rules/cross-cutting/dates.md).
-- **Répétition** : un JSON `recurrence` (la règle commune, son rythme seul) et un JSON `exceptions` à côté (`[{ date, to?, kind, … }]` ; la colonne des routines s’appelle `moves`, celle des évènements est la table `CalendarEventException`), jamais les exceptions dans la règle ; les cas (`cases`) d’un créneau, d’une routine ou des horaires d’une tâche ont la même forme partout. Schémas : `packages/shared/src/dates`. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Répétition** : un JSON `recurrence` (la règle commune, son rythme seul) et un JSON `exceptions` à côté (`[{ date, to?, kind, … }]` ; pour les évènements, la table `CalendarEventException`), jamais les exceptions dans la règle ; les cas (`cases`) d’un créneau, d’une routine ou des horaires d’une tâche ont la même forme partout. Schémas : `packages/shared/src/dates`. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 - **Écriture JSON** : un JSON est validé par son schéma de `@ordo/shared` avant d’être écrit, et écrit par `toJson` (`services/core/json.ts`).
-- **Listes de réglages** : les listes simples (couleur, image, libellé, ordre) sont créées, modifiées et rangées par `services/core/settings-lists.ts` (`SETTINGS_LISTS`) ; leurs règles propres restent dans le service de leur domaine.
+- **Listes de réglages** : les listes simples (couleur, image, libellé, ordre) suivent les règles communes de `services/core/settings-lists.ts` (`SETTINGS_LISTS`), `labels.ts` et `trees.ts`, mais leurs lignes sont écrites par le service de leur domaine (`<LISTE>_ROWS`), où restent aussi leurs règles propres.
 - **Image** : `Icon` (octets à part, pour que les listes ne les chargent pas), liée par `iconId` (supprimée : `iconId` vidé) ; écrite par `services/core/icons.ts`.
 - **Contraintes des migrations seulement** : Prisma n’écrit ni les contraintes `CHECK` ni les index uniques partiels ; ils sont dans les migrations (`apps/api/prisma/migrations`), nommés dans le commentaire du champ de `schema.prisma` et dans les invariants ci-dessous (`TaskView_single_default`, `Checklist_eventId_single_key`, `…_check`). Chaque migration qui en ajoute un donne en tête la requête, en lecture seule, qui compte les lignes qui le violeraient : la migration ne change aucune donnée et échoue tant qu’il en reste. Le service vérifie la même règle avant d’écrire (son message) ; la base est le filet.
 
@@ -31,7 +31,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Espace
 
 - **Définition** : espace de travail séparé, professionnel (`PRO`) ou personnel (`PERSO`) ; toutes les données lui appartiennent.
-- **Où** : `Workspace` ; `services/workspaces/workspaces.ts` (création, mise en place, suppression), `services/workspaces/current-workspace.ts` (espace de la requête).
+- **Où** : `Workspace` ; `services/workspaces/workspaces.ts` (création, mise en place, suppression), `services/workspaces/current-workspace.ts` (espace de la requête, ses réglages rangés dans ses colonnes : `patchCurrentWorkspaceSetting`, appelé par l’agenda pour le type par défaut des créneaux et l’aspect des anniversaires).
 - **Forme** : `label`, `kind` (`PRO` / `PERSO`), `position`, `notifyElsewhere`, `weekStart` / `weekEnd`, réglages des créneaux sans type et des anniversaires ; `tableColumns` JSON `{ [tableKey]: { columnOrder, hiddenColumns } }` (colonnes de départ des nouvelles vues).
 - **Invariants** : supprimer un espace supprime tout son contenu (cascade) ; le dernier espace ne se supprime pas ; un espace PERSO n’a ni clients ni facturation.
 - **Règles** : [Espaces](business-rules/cross-cutting/workspaces.md), [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md).
@@ -39,7 +39,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Utilisateur, session, réglages de l’utilisateur
 
 - **Définition** : compte qui se connecte ; ses sessions, ses jetons envoyés par mail, ses compteurs de tentatives, ses réglages par espace.
-- **Où** : `User` (`services/core/auth.ts` ; aussi écrit par `cli/create-user.ts` et `services/tasks/alarm-rings.ts`), `Session` (`auth/session.ts`), `AuthToken` (`services/core/auth.ts`), `RateLimit` (`auth/rate-limit.ts`), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
+- **Où** : `User` (`services/account/account.ts`, créé par `createAccount` ; aussi écrit par `services/tasks/alarm-rings.ts`), `Session` (`services/account/sessions.ts`), `AuthToken` (`services/account/account.ts`), `RateLimit` (`auth/rate-limit.ts` : écrite par la bibliothèque `rate-limiter-flexible` elle-même, `RateLimiterPrisma`, sans `prisma.<modèle>.create…` que la garde `NO_WRITE_OUTSIDE_SERVICES` verrait ; seule exception à l'écriture par les services), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
 - **Forme** : `User` : `username`, `email`, `passwordHash`, `ringSettings` JSON (sonnerie des alarmes). `UserWorkspaceSettings.myDay` JSON `{ tasks, routines, schedules, hiddenCalendarIds, hiddenScheduleIds, filters }` (lu par `readMyDaySettings`).
 - **Invariants** : `username` et `email` uniques dans l’application ; `tokenHash` unique ; une ligne de réglages par utilisateur et espace (`@@unique([workspaceId, userId])`) ; tout part avec l’utilisateur (cascade).
 - **Règles** : [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md#compte-et-utilisateurs).
@@ -47,21 +47,21 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Personnes : contributeur, relation
 
 - **Définition** : un **contributeur** est une personne de l’équipe (PRO) ou du foyer (PERSO), assignable aux tâches, routines et évènements, l’utilisateur compris (« Moi ») ; une **relation** (« proche » en PERSO) est une personne hors de l’équipe ou du foyer, pour qui sont des lignes, budgets et éléments.
-- **Où** : `Contributor` (`services/projects/contributors.ts`, profil « Moi » créé par `services/workspaces/workspaces.ts`) ; `TreasuryRelation` (`services/treasury/treasury-team.ts`) ; liens entre eux : `services/people/contributor-links.ts`, membres : `services/people/members.ts`.
+- **Où** : `Contributor` (`services/people/contributors.ts`, y compris le profil « Moi » : `ensureMeContributor`, appelé à la mise en place d’un espace et à la création du compte, l’appartenance à l’équipe ou au foyer écrite pour la trésorerie, `setTeamMember`, `updateMemberOwnDetails`, et le login GitHub, `setGithubLogin`) ; `TreasuryRelation` (`services/treasury/treasury-team.ts`, y compris son lien à un contributeur, `linkRelationToContributor` de `services/treasury/relation-links.ts`) ; liens entre eux : `services/people/contributor-links.ts`, membres : `services/people/members.ts`.
 - **Forme** : `Contributor` : `name`, `handle` (identifiant de mention), `userId`, `githubLogin`, `teamMember`, `contactId` (contact client lié), `birthDate` (`YYYY-MM-DD` ou `--MM-DD`), JSON `birthdayReminders` `[{ before, at, days }]`, `emails`, `phones`. `TreasuryRelation` : `name`, `contributorId`, mêmes JSON.
-- **Invariants** : `handle`, `githubLogin` et `userId` uniques dans l’espace ; un contact client au plus un contributeur (`contactId` unique) ; relation unique par nom et par contributeur dans l’espace ; un contributeur lié à un contact n’est pas membre (ni `teamMember` ni « Moi », contrainte `Contributor_contact_not_member_check`) ; un membre n’est lié à aucune relation (vérifié par le service : deux tables).
+- **Invariants** : `handle`, `githubLogin` et `userId` uniques dans l’espace ; un contact client au plus un contributeur (`contactId` unique) ; relation unique par nom et par contributeur dans l’espace ; un contributeur lié à un contact n’est pas membre (ni `teamMember` ni « Moi », contrainte `Contributor_contact_not_member_check`) et n’a aucune coordonnée sur sa ligne (`Contributor_contact_no_details_check`) ; un membre n’est lié à aucune relation (vérifié par le service : deux tables).
 - **Coordonnées selon le lien** (date de naissance, rappels d’anniversaire, adresses mail, téléphones ; lues par `contributorDetails`, `services/people/contributor-links.ts`) : un seul enregistrement les tient pour une personne, selon ce à quoi le contributeur est lié.
   - Membre (`teamMember`, ou « Moi » par `userId`) : la ligne `Contributor` elle-même.
   - Relation (la `TreasuryRelation` dont `contributorId` est le sien) : la ligne de la relation ; celles de la ligne `Contributor` ne servent pas.
   - Contact (`contactId`) : le `ClientContact` (son seul `email` et ses `phones`, ni date de naissance ni rappels) ; celles de la ligne `Contributor` ne servent pas.
   - Aucun lien : aucune coordonnée ; celles de la ligne `Contributor` ne servent pas.
-  - Un membre lié à une relation ou à un contact lui donne ses coordonnées (`linkedPersonDetails`, `services/core/person-details.ts`, écrit par `contributorLink`) : chacune passe à la relation ou au contact qui n’en a pas (la date de naissance quand il n’en a pas ; les rappels, les adresses mail, les téléphones, chaque liste quand la sienne est vide ; un contact sans `email` prend la première adresse, sans son libellé, un `email` de contact n’en ayant pas, par `updateClientContact`) ; les autres sont effacées, une fois confirmé ; sa ligne `Contributor` est vidée dans la même transaction que le lien (`updateContributor`). Seules celles d’un membre passent : un contributeur qui n’est pas membre (« Aucun ») lié à une relation ou à un contact garde sur sa ligne celles qu’il y a, inutilisées ; retiré de l’équipe ou du foyer sans autre lien, un membre garde aussi les siennes, qui servent de nouveau s’il redevient membre. La transformation d’un membre en relation et celle d’une relation en membre les font aussi passer d’une ligne à l’autre ([Personnes](business-rules/cross-cutting/people.md#lien-dun-contributeur)).
+  - Un contributeur dont la ligne porte des coordonnées (un membre, ou un contributeur lié à rien qui a gardé les siennes) lié à une relation ou à un contact lui donne ses coordonnées (`linkedPersonDetails`, `services/core/person-details.ts`, écrit par `contributorLink`, et par `saveRelation` quand le lien est choisi depuis la fiche de la relation) : chacune passe à la relation ou au contact qui n’en a pas (la date de naissance quand il n’en a pas ; les rappels, les adresses mail, les téléphones, chaque liste quand la sienne est vide ; un contact sans `email` prend la première adresse, sans son libellé, un `email` de contact n’en ayant pas, par `updateClientContact`) ; les autres sont effacées, une fois confirmé ; sa ligne `Contributor` est vidée dans la même transaction que le lien (`updateContributor`). Un contributeur déjà lié à une relation ou à un contact n’en donne aucune en changeant de lien, et sa ligne, sans coordonnées, est vidée quand il quitte ce lien (lié à un contact, la base refuse toute coordonnée sur sa ligne : `Contributor_contact_no_details_check`) ; retiré de l’équipe ou du foyer sans autre lien, un membre garde les siennes sur sa ligne, inutilisées, qui servent de nouveau s’il redevient membre ou passent à la relation ou au contact auquel il est lié ensuite. La transformation d’un membre en relation et celle d’une relation en membre les font aussi passer d’une ligne à l’autre ([Personnes](business-rules/cross-cutting/people.md#lien-dun-contributeur)).
 - **Règles** : [Personnes](business-rules/cross-cutting/people.md).
 
 ### Client, service, contact
 
 - **Définition** : client d’un espace PRO (société ou particulier), ses services (départements, agences) et ses contacts.
-- **Où** : `Client` (`services/projects/clients.ts`), `ClientService` et `ClientContact` (`services/accounting/client-parties.ts`).
+- **Où** : `Client` (`services/projects/clients.ts`, ses coordonnées de facturation comprises : `updateClientDetails`), `ClientService` et `ClientContact` (`services/accounting/client-parties.ts`). Un client archivé ou restauré archive ou restaure avec lui ses contacts et leurs contributeurs, écrits par leurs services (`contactsArchivedAlongClient`, `contributorsArchivedAlongClient`, la même règle `archivedAlong` de `services/core/archive.ts`).
 - **Forme** : `Client.kind` (`COMPANY` / `INDIVIDUAL`), `name` ou `firstName` / `lastName`, identifiants légaux, `address` JSON (adresse postale), `phones` JSON `[{ label, number }]` ; `ClientContact.serviceId`.
 - **Invariants** : un service et un contact appartiennent à un client (cascade) ; un contact perd son service quand celui-ci est supprimé ; un client lié à un document comptable ne se supprime pas (`Restrict`).
 - **Règles** : [Projets et clients](business-rules/cross-cutting/projects.md).
@@ -76,18 +76,18 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Commentaire
 
-- **Définition** : texte markdown écrit sur un élément ; les tâches ont leur propre table (synchronisée avec GitHub).
-- **Où** : `Comment` (`services/core/comments.ts`) ; `TaskComment` (`services/tasks/tasks.ts`, `services/github/sync.ts`).
-- **Forme** : `Comment.body` et une cible parmi `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son Message-ID (`mailMessageId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement. `TaskComment.body`, `githubCommentId`.
-- **Invariants** : exactement une cible (tenue par le service) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailMessageId` est un Message-ID, sans clé étrangère) ; `githubCommentId` unique.
+- **Définition** : texte markdown écrit sur un élément ; ceux d’une tâche sont synchronisés avec GitHub.
+- **Où** : `Comment` (`services/core/comments.ts`, qui écrit aussi ce que la synchronisation GitHub lui donne : `writeSyncedComment`, `addSyncedComment`, `deleteSyncedComment`, `addAppTaskComments`, `forgetGithubComments` ; appelés par `services/github/sync.ts` et `links-admin.ts`).
+- **Forme** : `Comment.body` et une cible parmi `taskId`, `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement ; pour une tâche, son lien GitHub `githubCommentId`, `githubBody`, `githubAuthor`.
+- **Invariants** : exactement une cible (contrainte `Comment_one_target_check` : `num_nonnulls` des colonnes de cible, `mailHeaderId` compris, égal à 1) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailHeaderId` est un en-tête Message-ID, sans clé étrangère : le mail reste sur son serveur) ; `githubCommentId` unique ; lien GitHub vide sauf sur une tâche (contrainte `Comment_github_task_check`).
 - **Règles** : [Commentaires](business-rules/cross-cutting/comments.md).
 
 ### Pièce jointe
 
 - **Définition** : fichier joint à un texte markdown, un mail lié, un document comptable, une ressource de projet ou un document de la bibliothèque.
-- **Où** : `Attachment` (`services/core/attachments.ts` : `storeAttachment`, `deleteAttachment`).
+- **Où** : `Attachment` (`services/core/attachments.ts` : `storeAttachment` pour un fichier envoyé, `storeFetchedFile` pour une pièce jointe d’un mail copié dans un projet, `deleteAttachment`).
 - **Forme** : `filename`, `mimeType`, `size`, `data` (octets) ; `mailMessageId`, `accountingDocumentId`, `contentId` (image d’un mail).
-- **Invariants** : 10 Mo au plus, jamais vide.
+- **Invariants** : un fichier envoyé : 10 Mo au plus, jamais vide ; une pièce jointe d’un mail copié : gardée entière, telle que le serveur la tient.
 - **Règles** : [Fichiers et pièces jointes](business-rules/cross-cutting/files-and-attachments.md).
 
 ### Lieu
@@ -95,7 +95,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Définition** : lieu enregistré (« Maison », « Bureau »), une adresse et son point, et ses zones.
 - **Où** : `Place` (`services/core/geo.ts`).
 - **Forme** : `label`, `address`, `lat` / `lon`, `parentId` (zone d’un lieu).
-- **Invariants** : libellé unique parmi les zones d’un même lieu (`@@unique([workspaceId, parentId, label])`) ; parmi les lieux de premier niveau, vérifié par le service ; supprimer un lieu supprime ses zones.
+- **Invariants** : libellé unique parmi les zones d’un même lieu (`@@unique([workspaceId, parentId, label])`) ; parmi les lieux de premier niveau aussi, archivés compris (index unique partiel `Place_top_label_key`, vérifié d’abord par le service) ; supprimer un lieu supprime ses zones.
 - **Règles** : [Lieux, adresses et trajets](business-rules/cross-cutting/geo.md).
 
 ### Liaison GitHub
@@ -111,9 +111,9 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Tâche
 
 - **Définition** : travail à faire, dans un projet ou non, en arbre (sous-tâches), fermée une fois faite ou annulée.
-- **Où** : `Task` (`services/tasks/tasks.ts` ; héritage : `task-inheritance.ts`, horaires : `task-hours.ts`, copie : `task-copy.ts`, import : `task-import.ts`) ; liens `TaskBlock` (« bloque ») et `TaskRelation` (« relative à ») dans `tasks.ts` ; historique des statuts `TaskStatusChange` (écrit par un déclencheur de la base).
+- **Où** : `Task` (`services/tasks/tasks.ts` ; héritage : `task-inheritance.ts`, horaires : `task-hours.ts`, copie : `task-copy.ts`, import : `task-import.ts`, colonnes GitHub et valeurs tirées de GitHub : `task-github.ts`, appelé par `services/github`) ; liens `TaskBlock` (« bloque ») et `TaskRelation` (« relative à ») dans `tasks.ts` ; historique des statuts `TaskStatusChange` (écrit par un déclencheur de la base).
 - **Forme** : `number` (numéro dans le projet), `label`, `description`, `projectId`, `parentId`, `statusId`, `priorityId`, `typeId`, `milestoneId`, `minDate` (« Ouverture »), `deadline` (« Échéance »), `startDate` / `endDate`, `effort`, `duration`, `closedAt` / `closeReason` (`COMPLETED` / `NOT_PLANNED`), `inheritedFields` (champs suivis de la parente) ; JSON `hours` `{ cases, exceptions }` (« Horaires »), `slotCondition` (condition de créneaux, groupes « et » / « ou »), `reminders` `[{ before, at }]`, `deadTimes` `[{ label, minutes, ringtone? }]`, `links` `[{ url, label }]`.
-- **Invariants** : numéro unique dans le projet (`@@unique([projectId, number])`, donné par le déclencheur `task_project_number`) ; une sous-tâche perd sa parente supprimée (`SetNull`) ; « bloque » est rangé `(blocker, blocked)`, « relative à » une fois par paire ; une tâche ne se bloque pas et n’est pas relative à elle-même (contraintes `TaskBlock_not_self_check`, `TaskRelation_not_self_check`) ; un lien part avec l’une de ses tâches (cascade) ; une tâche fermée ne bloque plus. Exception voulue : l’historique des statuts (`TaskStatusChange.statusId`) garde l’identifiant du statut sans clé étrangère, encore là après la suppression du statut : c’est un historique, il dit ce qui a été, même quand ce statut n’existe plus.
+- **Invariants** : numéro unique dans le projet (`@@unique([projectId, number])`, donné par le déclencheur `task_project_number`) ; une sous-tâche perd sa parente supprimée (`SetNull`) ; « bloque » est rangé `(blocker, blocked)`, « relative à » une fois par paire, la plus petite d’abord (`orderedPair` ; contrainte `TaskRelation_ordered_pair_check`, ordre des octets) ; une tâche ne se bloque pas et n’est pas relative à elle-même (contraintes `TaskBlock_not_self_check`, `TaskRelation_not_self_check`) ; un lien part avec l’une de ses tâches (cascade) ; une tâche fermée ne bloque plus. Exception voulue : l’historique des statuts (`TaskStatusChange.statusId`) garde l’identifiant du statut sans clé étrangère, encore là après la suppression du statut : c’est un historique, il dit ce qui a été, même quand ce statut n’existe plus.
 - **Règles** : [Tâches](business-rules/activities/tasks.md), [Automatisations des tâches](business-rules/activities/task-automations.md).
 
 ### Statut, priorité, type, étiquette de tâche
@@ -126,7 +126,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Jalon, sprint
 
 - **Définition** : un **jalon** est une étape d’un projet, utilisable par les tâches de son arbre ; un **sprint** une période où sont planifiées des tâches de l’arbre du projet.
-- **Où** : `Milestone` (`services/tasks/milestones.ts`), `Sprint` (`services/tasks/sprints.ts`, itérations GitHub : `services/github/iterations.ts`).
+- **Où** : `Milestone` (`services/tasks/milestones.ts`), `Sprint` (`services/tasks/sprints.ts` ; les itérations GitHub sont lues et fusionnées par `services/github/iterations.ts`, qui écrit les sprints par `sprints.ts`).
 - **Forme** : jalon : `label`, `dueDate` ; sprint : `label`, `goal`, `startDate` / `endDate`.
 - **Invariants** : supprimés avec leur projet (cascade) ; un jalon supprimé est retiré de ses tâches.
 - **Règles** : [Tâches](business-rules/activities/tasks.md).
@@ -151,14 +151,14 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : tâche qui se répète selon une règle de calendrier, cochée une fois faite pour chaque occurrence ; en arbre (sous-routines qui héritent de leur parente).
 - **Où** : `Routine` (`services/routines/routines.ts` ; occurrences : `routine-occurrences.ts`, héritage : `routine-inheritance.ts`, tâche ↔ routine : `conversion.ts`) ; `RoutineCheck` (coches), `RoutineDependency` (« dépend de »), `RoutineRelation` (« relative à »), `RoutineCategory` (liste de réglages).
-- **Forme** : `label`, `parentId`, `inheritedFields`, `startDate`, `recurrence` JSON, `cases` JSON (cas de jours et de moments), `moves` JSON (ses exceptions dans la forme commune `[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }]` : occurrences supprimées, annulées, modifiées ou déplacées ; voir [Dates](business-rules/cross-cutting/dates.md#répétitions)), `moments` JSON `[{ fromTime, dueTime, optional }]`, `slotCondition` JSON, `opensOn` JSON (« Ouverture »), `reminders`, `deadTimes`, `links` JSON, `projectId` ; ancienne forme encore gardée et lue : `fromTime` / `dueTime` (fenêtre), `scheduleId` / `scheduleAnchor` (créneau suivi), `scheduleIds` / `excludedScheduleIds` (voir [Écarts relevés](discrepancies.md#ancienne-forme-lue-au-lieu-dune-migration)). `RoutineCheck` : `(routineId, date, slot)`, `doneAt`.
-- **Invariants** : une coche par routine, jour et moment ; « dépend de » et « relative à » une fois par paire, jamais vers elle-même (contraintes `RoutineDependency_not_self_check`, `RoutineRelation_not_self_check`), partis avec l’une des routines ; une sous-routine perd sa parente supprimée (`SetNull`).
+- **Forme** : `label`, `parentId`, `inheritedFields`, `startDate`, `recurrence` JSON, `cases` JSON (cas de jours et de moments), `exceptions` JSON (ses exceptions dans la forme commune `[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }]` : occurrences supprimées, annulées, modifiées ou déplacées ; voir [Dates](business-rules/cross-cutting/dates.md#répétitions)), `moments` JSON `[{ fromTime, dueTime, optional }]`, `slotCondition` JSON, `opensOn` JSON (« Ouverture »), `reminders`, `deadTimes`, `links` JSON, `projectId` ; ancienne forme encore gardée et lue : `fromTime` / `dueTime` (fenêtre), `scheduleId` / `scheduleAnchor` (créneau suivi), `scheduleIds` / `excludedScheduleIds` (voir [Écarts relevés](discrepancies.md#ancienne-forme-lue-au-lieu-dune-migration)). `RoutineCheck` : `(routineId, date, slot)`, `doneAt`.
+- **Invariants** : une coche par routine, jour et moment ; « dépend de » et « relative à » une fois par paire, jamais vers elle-même (contraintes `RoutineDependency_not_self_check`, `RoutineRelation_not_self_check`) ; « relative à » rangé la plus petite d’abord (`orderedPair` ; contrainte `RoutineRelation_ordered_pair_check`), partis avec l’une des routines ; une sous-routine perd sa parente supprimée (`SetNull`).
 - **Règles** : [Routines](business-rules/activities/routines.md), [« Ma journée »](business-rules/activities/my-day.md).
 
 ### Évènement, agenda, catégorie d’agenda
 
 - **Définition** : un **évènement** est un moment de l’agenda, unique ou répété, dans un **calendrier** de l’espace ; ses occurrences peuvent être changées ou annulées une à une (exceptions) ; il peut porter sur l’occurrence d’une routine.
-- **Où** : `CalendarEvent`, `CalendarEventException`, `CalendarEventRoutine` (`services/calendar/calendar-events.ts`) ; `Calendar` et `CalendarSubscription` (`services/calendar/calendars.ts`) ; `CalendarCategory` (`services/calendar/calendar-categories.ts`).
+- **Où** : `CalendarEvent`, `CalendarEventException`, `CalendarEventRoutine` (`services/calendar/calendar-events.ts` ; ceux des occurrences disparues comptés et supprimés par `services/calendar/occurrence-rows.ts`) ; `Calendar` et `CalendarSubscription` (`services/calendar/calendars.ts`) ; `CalendarCategory` (`services/calendar/calendar-categories.ts`).
 - **Forme** : `label`, `calendarId`, `allDay`, `startDate` / `startTime`, `endDate` / `endTime` (heure de Paris), `recurrence` JSON, `weekdayHours` JSON `[{ weekdays, startTime, endTime }]`, `reminders`, `links`, `busy`, `calledOff`, `postponedFromId` / `postponedFromDate` ; exception : `(eventId, date)`, `to`, champs changés, `cancelled` ; lien de routine : `(eventId, routineId, date)`.
 - **Invariants** : une exception par évènement et jour ; un lien de routine par évènement, routine et jour ; un abonnement par espace et calendrier ; supprimer un calendrier supprime ses évènements.
 - **Règles** : [Agenda](business-rules/activities/calendar.md).
@@ -199,7 +199,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Référence, produit
 
-- **Définition** : une **référence** (liste type) regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
+- **Définition** : une **référence** regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
 - **Où** : `ShoppingBaseList` (liste de réglages), `ShoppingProduct` (`services/shopping/shopping.ts`).
 - **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
 - **Invariants** : supprimé avec sa référence (cascade).
@@ -220,9 +220,9 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher désignent leur unité par une clé étrangère (`unitId`, `SetNull` : la supprimer la leur retire).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
-### Stock : emplacement, article, lot, mouvement, inventaire
+### Stock : emplacement, article, lot, mouvement, comptage
 
-- **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **inventaire** compte les quantités un jour.
+- **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **comptage** compte les quantités un jour.
 - **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
 - **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, `lotExpiresAt` (date de son lot à ce moment, gardée quand le lot disparaît), origine, une au plus (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId` ; aucune : fait à la main), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
 - **Invariants** : lots et mouvements partent avec leur article (cascade) ; un mouvement a une origine au plus (contrainte `StockMovement_one_origin_check`).
@@ -282,10 +282,10 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Tableau de bord, graphique
 
-- **Définition** : tableau de graphiques, général ou d’un arbre de projets ; chaque graphique lit une source de données.
+- **Définition** : tableau de graphiques, général (sans projet ou d’un arbre de projets), de la trésorerie ou de la facturation ; chaque graphique lit une source de données.
 - **Où** : `Dashboard`, `DashboardChart` (`services/dashboards/dashboards.ts`).
-- **Forme** : graphique : `label`, `wide`, `config` JSON (type, axes, mesure, séries, filtres ; schéma de `@ordo/shared`, `dashboards`).
-- **Invariants** : les graphiques partent avec leur tableau, le tableau avec son projet (cascade).
+- **Forme** : tableau : `label`, `section` (enum `DashboardSection` : `GENERAL` par défaut, `TREASURY`, `ACCOUNTING`), `projectId`, `position` ; graphique : `label`, `wide`, `config` JSON (type, axes, mesure, séries, filtres ; schéma de `@ordo/shared`, `dashboards`).
+- **Invariants** : les graphiques partent avec leur tableau, le tableau avec son projet (cascade) ; un tableau de la trésorerie ou de la facturation n’a pas de projet (contrainte `Dashboard_section_project_check`) ; ses graphiques n’ont que la source de sa section (service) ; l’ordre est par section et projet.
 - **Règles** : [Tableaux de bord](business-rules/resources/dashboards.md).
 
 ### Bibliothèque

@@ -7,7 +7,7 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { Stack, Text } from '@mantine/core';
 import { AlarmIcon, BellIcon, BellRingingIcon, PlusIcon, TimerIcon } from '@phosphor-icons/react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { notifyError } from '../../../lib/notify';
+import { notifyError } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { AlarmList } from '../components/AlarmList';
 import type { AlarmDefaults } from '../components/AlarmForm';

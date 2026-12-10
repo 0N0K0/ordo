@@ -16,7 +16,7 @@ Gardes eslint (`apps/web/eslint.config.js`) :
 - `FormActions` (sauf `size="xs"`, une édition sur place) enfant direct d'autre chose qu'une `Stack` ou un `form` (un `Group`, une grille…), d'un fragment ou d'une liste (`.map`), y compris derrière une condition (`{cond && <FormActions />}`) ;
 - un élément après `FormActions` (même parent), y compris derrière une condition, des deux côtés.
 
-Tests : `apps/web/test/dialog-footer.test.ts` (pied collé dans une modale ou un panneau, pas hors d'eux ni en `xs` ; ordre `danger`, `secondary`, « Annuler », action).
+Tests : `apps/web/test/dialog-footer.test.ts` (pied collé dans une modale ou un panneau, pas hors d'eux ni en `xs` ; ordre `danger`, `secondary`, « Annuler », action ; réponses de `ChoiceList` dans le pied, au-dessus d'« Annuler », dans un groupe nommé par la question ; focus sur « Annuler » avec une réponse qui supprime, sinon sur aucune).
 
 Ces gardes voient ce qui est écrit dans un même composant : un pied rendu par un composant à soi (`PanelFoot` de l'agenda) n'est vu que par ses propres lignes.
 
@@ -45,7 +45,7 @@ La modale se ferme avant l'action. eslint interdit d'écrire « irréversible »
 
 ## `DestructiveActions.tsx`
 
-- `DestructiveActions` : boutons de tout dialogue destructif, en bas à droite : confirmation (rouge plein, `data-autofocus`) puis « Annuler » (`secondary`) ; dans le pied de la modale (`DialogFooter`). Props : `onConfirm`, `onCancel`, `loading`, `confirmLabel` (défaut « Supprimer »), `confirmIcon`, `disabled` (la confirmation attend un choix du dialogue, un champ encore vide, ou ce qu’il charge ; désactivée à l’ouverture, elle reçoit le focus une fois activée). Utilisé par `confirmDestructive` et par les dialogues destructifs à options (agenda, tâches, projets, mouvements mis dans une répartition ou groupés).
+- `DestructiveActions` : boutons de tout dialogue destructif, en bas à droite : confirmation (rouge plein, `data-autofocus`) puis « Annuler » (`secondary`) ; dans le pied de la modale (`DialogFooter`). Props : `onConfirm`, `onCancel`, `loading`, `confirmLabel` (défaut « Supprimer »), `confirmIcon`, `disabled` (la confirmation attend un choix du dialogue, un champ encore vide, ou ce qu’il charge ; désactivée à l’ouverture, elle reçoit le focus une fois activée, sauf si l’utilisateur l’a déplacé entre-temps : seulement quand il est encore sur rien, le corps de la page, la fenêtre ou là où elle l’a mis en s’ouvrant, `focusUntouched` de `focus-untouched.ts`, testé par `apps/web/test/focus-untouched.test.ts`). Utilisé par `confirmDestructive` et par les dialogues destructifs à options (agenda, tâches, projets, mouvements mis dans une répartition ou groupés).
 - `DeleteButton` : bouton « Supprimer » d'un formulaire (corbeille, rouge plein), à placer dans la zone `danger` de `FormActions` ; la suppression passe par `confirmDestructive`. Props : `onClick`, `loading`, `children` (défaut « Supprimer »).
 - `DestructiveRisks({ children, reversible? })` : texte des risques suivi de « Cette action est irréversible. » (constante interne `IRREVERSIBLE`, le seul endroit où la phrase est écrite), sauf `reversible`.
 - `RiskList({ heading, items })` : une liste dans les risques d’un dialogue destructif (ce qui est perdu, ce qui reste), après son titre (« Elle perd : »), une ligne par élément ; rien sans élément. Utilisé par `conversionDialog` (routines) et `DeleteDialogs` (projets).
@@ -65,7 +65,9 @@ Boutons de tout formulaire et dialogue, en bas à droite : « Annuler » (`secon
 - `autoFocus` : le bouton de soumission prend le focus à l'ouverture ;
 - `size` : boutons plus petits pour une édition en place (`xs` : espacement réduit, pas de pied) ; un formulaire dans un popover (même ouvert d'un panneau) n'a pas de pied non plus : `InDialogContext` à faux autour de lui (`DoneAtForm`) ;
 - `danger` : actions sur l'élément, à gauche, à part (« Supprimer » avec `DeleteButton` d'abord, « Annuler l'occurrence ») ;
-- `secondary` : autres actions, qui ne détruisent rien, à gauche après `danger` (« Tester la connexion », « Joindre des fichiers », « Programmer », « Ouvrir la routine », le menu « … » d'un créneau) : un appelant ne met jamais `FormActions` dans un `Group` à côté d'autres boutons.
+- `secondary` : autres actions, qui ne détruisent rien, à gauche après `danger` (« Tester la connexion », « Joindre des fichiers », « Programmer », « Ouvrir la routine », le menu « … » d'un créneau) : un appelant ne met jamais `FormActions` dans un `Group` à côté d'autres boutons ;
+- `focusCancel` : « Annuler » prend le focus à l'ouverture (`data-autofocus`), pour une question dont une réponse supprime (`ChoiceList`) ;
+- `above` : actions au-dessus de la ligne de boutons, dans le même pied (les réponses d'une question, l'une sous l'autre : `ChoiceList`).
 
 Les dialogues destructifs ont leurs propres boutons, dans l'ordre inverse (`DestructiveActions`).
 
@@ -86,7 +88,7 @@ Aperçu en lecture d'un élément, dans une modale (`openModal`) : la seule moda
 Question qui n'est pas la confirmation d'une action destructive, posée dans une modale (`openModal`) et attendue en promesse.
 
 - `Choice<T>` (interface) : une réponse : `value`, `label`, `icon`, `danger` (rouge).
-- `ChoiceList({ question, choices, onAnswer })` (`ChoiceList.tsx`) : la question, un bouton par réponse (l'un sous l'autre), puis « Annuler » en bas à droite (`FormActions` sans bouton de soumission) ; `onAnswer(null)` pour « Annuler ». Utilisé par `ScopeChoices` (agenda) et `askChoice`.
+- `ChoiceList({ question, choices, onAnswer })` (`ChoiceList.tsx`) : la question, puis, dans le pied toujours visible de la modale, un bouton par réponse (l'un sous l'autre) et « Annuler » en bas à droite (`FormActions` sans bouton de soumission, réponses en `above`, dans un `role="group"` nommé par la question, `aria-labelledby`) ; une réponse `danger` (une suppression) donne le focus à « Annuler » à l'ouverture (`focusCancel`) : Entrée ne supprime rien sans choix ; `onAnswer(null)` pour « Annuler ». Utilisé par `ScopeChoices` (agenda) et `askChoice`.
 - `answerInModal(title, render)` : ouvre la modale et attend la réponse que donne son contenu ; `null` si elle est fermée sans réponse (« Annuler », Échap, clic à côté). Utilisé par `askScope` (agenda) et `askChoice`.
 - `askChoice(title, question, choices)` : `ChoiceList` dans `answerInModal`. Utilisé par `askSameDay` (routines : « Garder les deux » / « Fusionner »).
 

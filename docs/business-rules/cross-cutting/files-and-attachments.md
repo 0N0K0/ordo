@@ -1,6 +1,6 @@
 # Fichiers et pièces jointes
 
-Stockage des fichiers téléversés (pièces jointes, ressources de projet, documents, logo), des icônes et avatars, leur service par l'API (affichage ou téléchargement, cache, sécurité) et les exports. Sources : `apps/api/src/services/core/attachments.ts`, `apps/api/src/services/projects/linked-documents.ts`, `apps/api/src/services/core/icons.ts`, `apps/api/src/services/core/settings-lists.ts`, `apps/api/src/services/core/zip.ts`, `apps/api/src/routes/**`, `packages/shared/src/core/workspace.ts`, `packages/shared/src/core/text.ts`.
+Stockage des fichiers téléversés (pièces jointes, ressources de projet, documents, logo), des icônes et avatars, leur service par l'API (affichage ou téléchargement, cache, sécurité) et les exports. Sources : `apps/api/src/services/core/attachments.ts`, `apps/api/src/services/projects/linked-documents.ts`, `apps/api/src/services/core/icons.ts`, `apps/api/src/services/core/settings-lists.ts`, `apps/api/src/services/workspaces/settings-lists.ts`, `apps/api/src/services/core/zip.ts`, `apps/api/src/routes/**`, `packages/shared/src/core/workspace.ts`, `packages/shared/src/core/text.ts`.
 
 Voir aussi : [Nommage](naming.md) (noms de fichiers), [Erreurs](errors.md), [Espaces et accès](workspaces-and-access.md).
 
@@ -21,6 +21,7 @@ Règles identiques partout (texte markdown, documents comptables, documents impo
 - Logo de l'entreprise : PNG ou JPEG uniquement (« Logo en PNG ou JPEG uniquement. »), pour les PDF des documents ; l'ancien logo est supprimé.
 - Documents comptables : des fichiers peuvent être joints aux brouillons comme aux définitifs (ils ne font pas partie du document) ; pas sur un document archivé.
 - Ressources de projet : fichiers (libellé = nom du fichier) ou liens (http/https), ajoutés en fin de liste ; pas sur un projet archivé ; supprimer une ressource fichier supprime le fichier.
+- Pièces jointes d’un mail copié dans un projet (`storeFetchedFile`, `services/mail/linked.ts`) : rangées comme les autres (nom et type comme ci-dessus ; sans nom : « sans-nom », `UNNAMED_FILE`), avec la copie du mail et leur Content-ID (une image montrée dans son texte), dans la transaction de la copie ; ni vides refusées ni limitées à 10 Mo : ce n’est pas un envoi, le fichier est gardé tel que le serveur le tient.
 
 ### Suppression
 
@@ -45,9 +46,9 @@ Icônes des clients, projets, éléments des listes de réglages ; avatars des c
 - 1 Mo au plus : « Image trop lourde (1 Mo maximum). ».
 - Formats reconnus par leurs octets : PNG, JPEG, WebP, SVG ; sinon « Format non pris en charge (JPG, PNG, WebP ou SVG). » (GIF refusé).
 - Les images matricielles sont redressées (EXIF) et redimensionnées dans un carré de 256 px, converties en WebP (qualité 85) ; illisible : « Cette image est illisible. ».
-- Les SVG sont nettoyés (DOMPurify : scripts, gestionnaires d'événements, références externes retirés) ; invalide : « Ce fichier SVG est invalide. ».
+- Les SVG sont nettoyés (DOMPurify : scripts, gestionnaires d'évènements, références externes retirés) ; invalide : « Ce fichier SVG est invalide. ».
 - Remplacer ou retirer une icône (`resolveIconUpdate`) puis supprimer les icônes orphelines, plus utilisées par rien (`deleteOrphanIcons`).
-- Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook`.
+- Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook` (`services/workspaces/settings-lists.ts`, moteur `changeLook`, la ligne écrite par le domaine de la liste) ; refusée aux listes sans couleur (les unités de quantité) : « Les éléments de cette liste n’ont pas de couleur. ».
 - URL : `/api/icons/{id}`.
 
 ## Service des fichiers
@@ -68,13 +69,14 @@ Toutes les routes exigent une session (401 sinon) et envoient `X-Content-Type-Op
 | `POST /api/exports/charts.pdf`                             | PDF de graphiques (images PNG, 50 Mo max)                          | Téléchargement                                                                                             | sans cache                                         |
 | `POST /api/exports/calendar.pdf`                           | PDF d'une vue du calendrier                                        | Téléchargement                                                                                             | sans cache                                         |
 | `POST /api/exports/typical-weeks.pdf`                      | PDF des semaines types d'une période                               | Téléchargement                                                                                             | sans cache                                         |
-| `GET /api/exports/calendar.ics?calendar`                   | iCalendar d'un agenda ou de tous                                   | Téléchargement                                                                                             | sans cache                                         |
+| `GET /api/exports/calendar.ics?calendar`                   | iCalendar d'un calendrier ou de tous                                   | Téléchargement                                                                                             | sans cache                                         |
 
 Sécurité des fichiers affichés (`fileSecurityPolicy`) : aucun contenu ne s'exécute (`default-src 'none'; sandbox`) ; un PDF affiché en place peut être encadré par l'application (`frame-ancestors 'self'`, sans `sandbox` : les navigateurs n'affichent pas un PDF dans un cadre isolé). Un fichier n'est reconnu PDF que par ses premiers octets (`%PDF-`).
 
 ## Exports PDF et ZIP
 
 - Gabarit commun des exports PDF (`apps/api/src/services/core/pdf-report.ts`) : A4 paysage, police Inter, logo de l'entreprise (ou nom de l'entreprise, ou de l'espace) et titre en haut de chaque page (le titre de chaque page avec `pageTitles` : les semaines types), pied « Émetteur · Exporté le … » à l'heure de Paris, numéros de page (avec `singlePageNumber: false`, aucun quand le document n'a qu'une page : l'agenda) ; en tête du contenu, le titre de l'export en 16 pt gras et son sous-titre en 10 pt gris (`writeHeading` ; l'agenda n'en a pas, sa période est dans l'en-tête).
-- Nom de l'émetteur : la société en espace PRO, sinon le libellé de l'espace (`issuerName`).
+- Émetteur : la société (son nom et son logo) en espace PRO, sinon le libellé de l'espace (`reportIssuer`, `issuerName` de `apps/api/src/services/accounting/company.ts`), lu par chaque export et donné au gabarit (`startReport({ issuer })`).
+- Markdown imprimé hors de l'app (`apps/api/src/services/core/printed-markdown.ts`, la même lecture partout) : `markdownBlocks` (blocs à imprimer : titres, listes, listes de tâches, blocs de code avec leurs lignes, paragraphes ; marques retirées ; un lien avec son adresse, un lien de l'app avec son texte seul ; « @nom » et « #12 » tels qu'écrits) et `markdownText` (le même texte brut, une ligne par bloc). Utilisés par le PDF et le Factur-X d'un document comptable ([Facturation](../finances/accounting.md#pdf)).
 - ZIP sans compression (PDF et images déjà compressés), noms UTF-8, dossiers par « / » (`zipFiles`).
 - Nom d'un fichier exporté : `fileName(libellé, extension)` (voir [Nommage](naming.md)).

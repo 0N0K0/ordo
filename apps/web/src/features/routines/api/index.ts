@@ -79,7 +79,7 @@ graphql(`
       }
     }
     cases
-    moves
+    exceptions
     done
     hasSubRoutines
     slots {
@@ -149,7 +149,7 @@ graphql(`
       recurrence
       cases
       moments
-      moves
+      exceptions
     }
   }
 `);
@@ -220,16 +220,16 @@ const CreateRoutineDocument = graphql(`
 `);
 
 const UpdateRoutineDocument = graphql(`
-  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredMoves: [String!]) {
-    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
+  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
+    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredExceptions: $restoredExceptions) {
       removedLinks
     }
   }
 `);
 
 const PatchRoutineDocument = graphql(`
-  mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredMoves: [String!]) {
-    patchRoutine(id: $id, input: $input, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
+  mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
+    patchRoutine(id: $id, input: $input, confirmLoss: $confirmLoss, restoredExceptions: $restoredExceptions) {
       removedLinks
       routines {
         ...RoutineFields
@@ -308,7 +308,10 @@ const ChangeRoutineOccurrenceDocument = graphql(`
       confirmLoss: $confirmLoss
       sameDay: $sameDay
       movedRule: $movedRule
-    )
+    ) {
+      date
+      slot
+    }
   }
 `);
 
@@ -324,9 +327,9 @@ const DeleteRoutineOccurrenceDocument = graphql(`
   }
 `);
 
-const RemoveRoutineMoveDocument = graphql(`
-  mutation RemoveRoutineMove($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {
-    removeRoutineMove(id: $id, from: $from, comments: $comments, undo: $undo, to: $to)
+const RemoveRoutineExceptionDocument = graphql(`
+  mutation RemoveRoutineException($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {
+    removeRoutineException(id: $id, from: $from, comments: $comments, undo: $undo, to: $to)
   }
 `);
 
@@ -435,14 +438,15 @@ export async function fetchRoutine(queryClient: QueryClient, id: string): Promis
  * @param {(variables: V) => Promise<R>} fn Request.
  * @param {(data: RoutinesDataQuery, variables: V) => RoutinesDataQuery} [patch] Immediate cache change. Optional.
  * @param {readonly QueryKey[]} [also] Other queries refreshed too. Optional. Default = none.
+ * @param {boolean} [background] Refreshed in the background (the change, shown at once, not held up by the reload of
+ * every routine); false: its success comes once the routines are reloaded. Optional. Default = true.
  * @returns {UseMutationResult} Mutation state.
  */
-function useRoutineMutation<V, R>(fn: (variables: V) => Promise<R>, patch?: (data: RoutinesDataQuery, variables: V) => RoutinesDataQuery, also: readonly QueryKey[] = []) {
+function useRoutineMutation<V, R>(fn: (variables: V) => Promise<R>, patch?: (data: RoutinesDataQuery, variables: V) => RoutinesDataQuery, also: readonly QueryKey[] = [], background = true) {
   return useInvalidatingMutation(fn, {
     invalidate: [routinesKey, ...also],
     optimistic: patch && ((queryClient, variables) => patchQuery<RoutinesDataQuery>(queryClient, routinesKey, (data) => patch(data, variables))),
-    // Refreshed in the background: the change (shown at once) is not held up by the reload of every routine.
-    background: true,
+    background,
   });
 }
 
@@ -485,7 +489,7 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     savedCountdownIds: [],
     reminderOccurrences: [],
     cases: input.cases ?? [],
-    moves: [],
+    exceptions: [],
     done: false,
     windowFrom: input.fromTime ?? null,
     windowTo: input.dueTime ?? null,
@@ -537,7 +541,7 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
       recurrence: input.recurrence,
       cases: input.cases ?? [],
       moments: input.moments ?? [],
-      moves: [],
+      exceptions: [],
     },
   };
 }
@@ -664,7 +668,7 @@ export interface RoutinePatchValues {
   dueTime?: string | null;
   startDate?: string;
   /** Its occurrences « supprimées » (exceptions `NONE`, the common shape), replacing those it has; its other exceptions stay. */
-  moves?: RoutineException[];
+  exceptions?: RoutineException[];
   recurrence?: Recurrence;
   /** Whole repetition (with recurrence): its cases (empty: its rule), moments and condition. */
   cases?: RoutineCaseInput[];
@@ -675,7 +679,7 @@ export interface RoutinePatchValues {
   /** Fields emptied on purpose (« Vider »; never its first time nor its repetition). */
   clear?: RoutineInheritableField[];
   /** Days of the rule of exceptions restored with the change, all or nothing (sent apart from the patch). */
-  restoredMoves?: string[];
+  restoredExceptions?: string[];
 }
 
 export type { RoutineBulkChanges };
@@ -720,7 +724,7 @@ export function routineInputOf(routine: Routine): RoutineInput {
     // Its inheritance given back too (an undo, a copy under the same parent).
     inheritedFields: routine.inheritedFields as RoutineInheritableField[],
     // Its own exceptions, given back by an undo (a new routine, a copy, takes none).
-    moves: routine.moves as RoutineInput['moves'],
+    exceptions: routine.exceptions as RoutineInput['exceptions'],
   };
 }
 
@@ -800,9 +804,9 @@ export function useRoutineMutations() {
     // Shown at once; the routine and its sub-routines written from the answer, and only what its fields touch reloaded
     // besides (its « quand »: the occurrences; its project or parent: the tasks too, contributors attached).
     patch: useInvalidatingMutation(
-      // Exceptions restored with it (`restoredMoves`, sent apart): all or nothing, with the change.
-      async ({ id, input: { restoredMoves, ...input } }: { id: string; input: RoutinePatchValues }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(PatchRoutineDocument, { id, input, confirmLoss, restoredMoves })).patchRoutine),
+      // Exceptions restored with it (`restoredExceptions`, sent apart): all or nothing, with the change.
+      async ({ id, input: { restoredExceptions, ...input } }: { id: string; input: RoutinePatchValues }) =>
+        withLossConfirmation(async (confirmLoss) => (await execute(PatchRoutineDocument, { id, input, confirmLoss, restoredExceptions })).patchRoutine),
       {
         invalidate: ({ input }) => routineTouchedKeys(input),
         holds: [routinesKey],
@@ -811,9 +815,9 @@ export function useRoutineMutations() {
             patchRoutine(data, id, (routine) => ({
               // Its values given are its own at once; inherited again or emptied, the answer tells their values.
               ...ownedFields(routine, routineFieldsGiven(input)),
-              ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves' && key !== 'moves')) as Partial<Routine>),
+              ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredExceptions' && key !== 'exceptions')) as Partial<Routine>),
               // Its own occurrences « supprimées » given, its other exceptions kept (as the API saves them).
-              ...(input.moves && withOwnListed(routine, input.moves)),
+              ...(input.exceptions && withOwnListed(routine, input.exceptions)),
               reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
             })),
           ),
@@ -841,6 +845,7 @@ export function useRoutineMutations() {
       return { key, merged: chosen === 'MERGE' };
     }),
     // A rule on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`).
+    // Its success comes once the occurrences are reloaded: the panel then follows the day and rank it gives back.
     changeOccurrence: useRoutineMutation(
       async (variables: { id: string; date: string; scope: CalendarEventScope; to: string; slot: number; fromTime: string | null; dueTime: string | null; at?: string | null }) =>
         withMovedRuleChoice((movedRule) =>
@@ -848,12 +853,15 @@ export function useRoutineMutations() {
             withSameDayChoice(async (sameDay) => (await execute(ChangeRoutineOccurrenceDocument, { ...variables, confirmLoss, sameDay, movedRule } as never)).changeRoutineOccurrence),
           ),
         ),
+      undefined,
+      [],
+      false,
     ),
     deleteOccurrence: useRoutineMutation(
       async (variables: { id: string; date: string; scope: CalendarEventScope }) => (await execute(DeleteRoutineOccurrenceDocument, variables as never)).deleteRoutineOccurrence,
     ),
-    removeMove: useRoutineMutation(
-      async (variables: { id: string; from: string; comments?: CommentSnapshot[]; undo?: boolean; to?: string | null }) => (await execute(RemoveRoutineMoveDocument, variables as never)).removeRoutineMove,
+    removeException: useRoutineMutation(
+      async (variables: { id: string; from: string; comments?: CommentSnapshot[]; undo?: boolean; to?: string | null }) => (await execute(RemoveRoutineExceptionDocument, variables as never)).removeRoutineException,
     ),
     bulkUpdate: useRoutineMutation(
       async (variables: { ids: string[]; changes: RoutineBulkChanges }) =>

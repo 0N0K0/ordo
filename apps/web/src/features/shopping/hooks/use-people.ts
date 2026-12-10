@@ -1,5 +1,6 @@
 import { personKey, personKeyOptions } from '../../../components/people/people-keys';
-import { personName, usePeopleOptions } from '../../../components/people/people-options';
+import { personName } from '../../../components/people/people-options';
+import { usePeopleOptions } from '../../people/hooks/use-people-options';
 import { useTreasurySettings } from '../../treasury/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 

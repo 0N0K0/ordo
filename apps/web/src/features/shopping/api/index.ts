@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { reorderSettingsItems } from '../../../components/settings/settings-api';
 import { moveToIndex, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { patchedById } from '../../../lib/sets';
-import type { ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput } from '@ordo/shared';
+import type { ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput, ShoppingUnitInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
@@ -123,7 +123,6 @@ const ShoppingDataDocument = graphql(`
       id
       archived
       label
-      color
       iconUrl
       position
     }
@@ -201,14 +200,14 @@ const MoveCategory = graphql(`
   }
 `);
 const CreateUnit = graphql(`
-  mutation CreateShoppingUnit($input: LabelColorInput!) {
+  mutation CreateShoppingUnit($input: LabelInput!) {
     createShoppingUnit(input: $input) {
       id
     }
   }
 `);
 const UpdateUnit = graphql(`
-  mutation UpdateShoppingUnit($id: ID!, $input: LabelColorPatch!) {
+  mutation UpdateShoppingUnit($id: ID!, $input: LabelPatch!) {
     updateShoppingUnit(id: $id, input: $input) {
       id
     }
@@ -544,9 +543,9 @@ export function useShoppingMutations() {
       (client, { id, parentId, index }) =>
         client.setQueryData<ShoppingDataQuery>(shoppingDataKey, (data) => data && { ...data, shoppingCategories: moveInTree(data.shoppingCategories, id, parentId, index) }),
     ),
-    createUnit: useShoppingMutation(async (input: ShoppingStoreInput) => (await execute(CreateUnit, { input })).createShoppingUnit),
+    createUnit: useShoppingMutation(async (input: ShoppingUnitInput) => (await execute(CreateUnit, { input })).createShoppingUnit),
     // A renamed or deleted unit changes the label of every line in it: the shopping, the stock and the sheets refreshed.
-    updateUnit: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingStoreInput> }) => (await execute(UpdateUnit, variables)).updateShoppingUnit, {
+    updateUnit: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingUnitInput> }) => (await execute(UpdateUnit, variables)).updateShoppingUnit, {
       invalidate: [shoppingKey, stockKey, sheetsKey],
     }),
     deleteUnit: useInvalidatingMutation(async ({ id }: { id: string }) => (await execute(DeleteUnit, { id })).deleteShoppingUnit, { invalidate: [shoppingKey, stockKey, sheetsKey] }),

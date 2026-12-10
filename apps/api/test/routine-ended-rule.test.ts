@@ -47,7 +47,7 @@ const routine = (rule: Partial<Recurrence> = {}): RoutineTiming => ({
   startDate: new Date('2025-01-01T00:00:00Z'),
   recurrence: { ...yearly(11, -1), ...rule },
   cases: [],
-  moves: [],
+  exceptions: [],
   fromTime: null,
   dueTime: null,
   scheduleIds: [],

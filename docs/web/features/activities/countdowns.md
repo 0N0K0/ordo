@@ -26,7 +26,7 @@ Interne : `useCountdownMutation`.
 
 ### `components/CountdownForm.tsx`
 
-- `CountdownForm({ item?, deadTimes?, deadTime?, onDone })` : « Nouveau minuteur » / « Lancer un temps mort » (`countdownFormSchema`) : « Minuteur enregistré » (sans élément, quand l’espace en a de non archivés : reprend nom, durée et sonnerie), « Temps mort » (choix parmi ceux de l’élément, s’il en a plusieurs), « Nom » (« Minuteur » par défaut), « Durée » (`parseDuration`), durées proposées (`COUNTDOWN_PRESETS`, `Chip`), « Sonnerie » (`RingtoneSelect`), « Lancer » ; toast « Minuteur lancé : 10 min. » (`countdownStartedMessage`). Lancé pour un élément, le minuteur garde l’élément, son nom, son lien et l’espace ouvert (`countdownItemInput`).
+- `CountdownForm({ item?, deadTimes?, deadTime?, onDone })` : « Nouveau minuteur » / « Lancer un temps mort » (`countdownFormSchema`) : « Minuteur enregistré » (sans élément, quand l’espace en a de non archivés : reprend nom, durée et sonnerie), « Temps mort » (choix parmi ceux de l’élément, s’il en a plusieurs), « Libellé » (« Minuteur » par défaut), « Durée » (`parseDuration`), durées proposées (`COUNTDOWN_PRESETS`, `Chip`), « Sonnerie » (`RingtoneSelect`), « Lancer » ; toast « Minuteur lancé : 10 min. » (`countdownStartedMessage`). Lancé pour un élément, le minuteur garde l’élément, son nom, son lien et l’espace ouvert (`countdownItemInput`).
 - `CountdownFormProps` (type). Interne : `valuesOf(deadTime)`.
 
 ### `components/CountdownRow.tsx`
@@ -64,7 +64,7 @@ Interne : `useCountdownMutation`.
 - `useStartSavedCountdown()` : lance un minuteur enregistré aussitôt (nom, durée, sonnerie), seul ou pour un élément ; toast « Minuteur lancé : 9 min. ». Utilisé aussi par `SavedCountdownsSettings`.
 - `useItemLaunchers()` : les lanceurs d’un élément (libellé `timerLabel`, action) : les temps morts ouvrent le formulaire, les minuteurs enregistrés démarrent aussitôt. Utilisé par `useCountdownMenuEntries`.
 - `useCountdownMenuEntries()` : entrées du menu « … » d’un élément, sections « Temps morts » et « Minuteurs », « Lancer « … » » ; rien sans eux. Utilisé par `useTaskActions`, `useRoutineOccurrenceMenu`, `RoutineForm`, `useEventMenu`, `SheetPage`.
-- `SavedCountdownExtra` (type), `useSavedCountdownItems()` : la liste et le formulaire des minuteurs enregistrés (`SettingsItemKind` : « Nom », « Durée » tapée enregistrée en la quittant, « Sonnerie » `RingtoneSelect` ; `savedCountdownFormSchema`, minutes par `parseDuration`).
+- `SavedCountdownExtra` (type), `useSavedCountdownItems()` : la liste et le formulaire des minuteurs enregistrés (`SettingsItemKind` : « Libellé », « Durée » tapée enregistrée en la quittant, « Sonnerie » `RingtoneSelect` ; `savedCountdownFormSchema`, minutes par `parseDuration`).
 
 ### `hooks/use-countdown-ringer.ts`
 

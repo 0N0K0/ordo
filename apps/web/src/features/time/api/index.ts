@@ -6,7 +6,7 @@ import type { TimeEntryFieldsFragment } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 import type { QueryClient } from '@tanstack/react-query';
 import type { RoutinesDataQuery, TasksDataQuery } from '../../../graphql/graphql';
-import { notifyWarning } from '../../../lib/notify';
+import { notifyWarning } from '../../../components/feedback/notify';
 import { routinesKey } from '../../routines/api';
 import { routineDoable, useSlotRules, type SlotRules } from '../../calendar/hooks/use-slot-rules';
 import { unavailableWarning } from '../../calendar/lib/schedule-text';

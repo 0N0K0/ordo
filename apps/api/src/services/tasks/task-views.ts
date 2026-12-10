@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Prisma, TaskView, ViewKind } from '../../generated/prisma/client';
 import { clientError, parseField, parseInput } from '../../graphql/errors';
-import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { findOrNotFound } from '../core/lookup';
 import { assertActive } from '../core/archive';
 import { toJson } from '../core/json';
@@ -140,5 +140,5 @@ export async function setDefaultView(id: string): Promise<void> {
  */
 export async function moveView(id: string, index: number): Promise<void> {
   const view = await findView(id);
-  await moveInList('taskView', id, index, scopeOf(view));
+  await moveInList('taskView', (item, position) => prisma.taskView.update(atPosition(item, position)), id, index, scopeOf(view));
 }

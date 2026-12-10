@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Milestone } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
-import { moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, moveInList, nextPositionIn } from '../core/ordering';
 import { assertNotArchived, assertActive, assertParentsActive, findActive } from '../core/archive';
 import { deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
@@ -85,7 +85,7 @@ export const updateMilestone = automated(async function updateMilestone(id: stri
  */
 export const deleteMilestone = automated(async function deleteMilestone(id: string): Promise<void> {
   await assertParentsActive(prisma.milestone, [id], 'project');
-  await deleteOrNotFound(prisma.milestone, id, 'Jalon');
+  await deleteOrNotFound(prisma.milestone.deleteMany({ where: { id } }), 'Jalon');
 });
 
 /**
@@ -96,5 +96,18 @@ export const deleteMilestone = automated(async function deleteMilestone(id: stri
  */
 export async function moveMilestone(id: string, index: number): Promise<void> {
   const milestone = await findEditableMilestone(id);
-  await moveInList('milestone', id, index, { projectId: milestone.projectId });
+  await moveInList('milestone', (item, position) => prisma.milestone.update(atPosition(item, position)), id, index, { projectId: milestone.projectId });
+}
+
+/**
+ * Creates a milestone at the end of its project's list, with a label already cut to the rule of the milestones (the
+ * title of a GitHub milestone): neither the project nor the label is checked again.
+ * @param {string} projectId Project.
+ * @param {string} label Label.
+ * @returns {Promise<string>} Milestone id.
+ */
+export async function addMilestoneOfGithub(projectId: string, label: string): Promise<string> {
+  const position = await nextPositionIn('milestone', { projectId });
+  const { id } = await prisma.milestone.create({ data: { projectId, label, position }, select: { id: true } });
+  return id;
 }

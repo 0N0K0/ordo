@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SHOPPING_UNITS,
   formatOptionalDay,
   fromCents,
   lineageOf,
@@ -13,16 +14,19 @@ import {
   type ShoppingProductInput,
   shoppingProductSchema,
   shoppingShares,
-  type ShoppingStoreInput,
+  type ShoppingUnitInput,
+  shoppingUnitSchema,
   sumOf,
   TREASURY_LINES_MAX,
 } from '@ordo/shared';
-import { treeListService } from '../core/trees';
-import { createLabelService } from '../core/labels';
+import { treeListService, type TreeListRows } from '../core/trees';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { prisma } from '../../db';
+import type { SettingsListRows } from '../core/settings-lists';
 import { purchaseEffects, syncExpiry } from './stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
+  type Prisma,
   type ShoppingBaseList,
   type ShoppingCategory,
   type ShoppingItem,
@@ -35,7 +39,7 @@ import {
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { type ActiveOptions, assertActive, assertNotArchived, assertParentsActive, refuseArchived, activeIds, findActive } from '../core/archive';
+import { type ActiveOptions, assertActive, assertNotArchived, assertParentsActive, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -169,13 +173,22 @@ type CategoryWithLists = ShoppingCategory & { baseLists: { id: string }[] };
 /** Category of products as validated. */
 type ParsedCategory = ReturnType<typeof shoppingCategorySchema.parse>;
 
+/** Writes of the categories of products (given back as written, without their base lists). */
+export const SHOPPING_CATEGORY_ROWS: TreeListRows<ShoppingCategory> = {
+  insertOne: (data) => prisma.shoppingCategory.create({ data: data as Prisma.ShoppingCategoryCreateInput }),
+  writeOne: (id, data) => prisma.shoppingCategory.update({ where: { id }, data }),
+  liftChildren: (id, parentId) => prisma.shoppingCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.shoppingCategory.delete({ where: { id } }),
+};
+
 /**
  * Categories of products, in a tree, each with the base lists it belongs to; a deleted one's sub-categories go up a
  * level, its products and items are left without one.
  */
-const categories = treeListService<CategoryWithLists, ParsedCategory, ShoppingCategoryInput>(
+const categories = treeListService<CategoryWithLists, ParsedCategory, ShoppingCategoryInput, ShoppingCategory>(
   'shoppingCategory',
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente', loop: 'Une catégorie ne peut pas être rangée sous elle-même.' },
+  SHOPPING_CATEGORY_ROWS,
+  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     include: { baseLists: { select: { id: true } } },
     async parse(input, current) {
@@ -199,11 +212,25 @@ export const { create: createCategory, update: updateCategory, move: moveCategor
 
 // Stores and storage modes --------------------------------------------------------------------------------------
 
+/** Writes of the stores. */
+export const SHOPPING_STORE_ROWS: LabelRows<ShoppingStore> = {
+  insertOne: (data) => prisma.shoppingStore.create({ data: data as Prisma.ShoppingStoreUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.shoppingStore.update({ where: { id }, data }),
+  removeById: (id) => prisma.shoppingStore.deleteMany({ where: { id } }),
+};
+
+/** Writes of the storage modes. */
+export const SHOPPING_STORAGE_ROWS: LabelRows<ShoppingStorage> = {
+  insertOne: (data) => prisma.shoppingStorage.create({ data: data as Prisma.ShoppingStorageUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.shoppingStorage.update({ where: { id }, data }),
+  removeById: (id) => prisma.shoppingStorage.deleteMany({ where: { id } }),
+};
+
 /** Stores (or suppliers) the products are bought at; products and items of a deleted one are left without one. */
-export const shoppingStores = createLabelService<ShoppingStore>('shoppingStore', { notFound: 'Magasin', conflict: 'Un magasin porte déjà ce libellé.' });
+export const shoppingStores = createLabelService<ShoppingStore>('shoppingStore', SHOPPING_STORE_ROWS, { notFound: 'Magasin', conflict: 'Un magasin porte déjà ce libellé.' });
 
 /** Storage modes of the perishable products; products and items of a deleted one are left without one. */
-export const shoppingStorages = createLabelService<ShoppingStorage>('shoppingStorage', { notFound: 'Mode de conservation', conflict: 'Un mode de conservation porte déjà ce libellé.' });
+export const shoppingStorages = createLabelService<ShoppingStorage>('shoppingStorage', SHOPPING_STORAGE_ROWS, { notFound: 'Mode de conservation', conflict: 'Un mode de conservation porte déjà ce libellé.' });
 
 // Base lists -----------------------------------------------------------------------------------------------------
 
@@ -245,7 +272,7 @@ export async function renameBaseList(id: string, label: string): Promise<Shoppin
  * @returns {Promise<void>}
  */
 export async function deleteBaseList(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingBaseList, id, 'Référence');
+  await deleteOrNotFound(prisma.shoppingBaseList.deleteMany({ where: { id } }), 'Référence');
 }
 
 // Products -------------------------------------------------------------------------------------------------------
@@ -302,7 +329,7 @@ export async function setProductsMissing(ids: string[], missing: boolean): Promi
 export async function deleteProduct(id: string): Promise<void> {
   // A product of an archived base list is read only with it (deleting it changes the list).
   await assertParentsActive(prisma.shoppingProduct, [id], 'baseList');
-  await deleteOrNotFound(prisma.shoppingProduct, id, 'Produit');
+  await deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit');
 }
 
 /**
@@ -349,11 +376,18 @@ export async function moveProducts(ids: string[], baseListId: string): Promise<n
 
 // Units ----------------------------------------------------------------------------------------------------------
 
+/** Writes of the units of quantity. */
+export const SHOPPING_UNIT_ROWS: LabelRows<ShoppingUnit> = {
+  insertOne: (data) => prisma.shoppingUnit.create({ data: data as Prisma.ShoppingUnitUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.shoppingUnit.update({ where: { id }, data }),
+  removeById: (id) => prisma.shoppingUnit.deleteMany({ where: { id } }),
+};
+
 /**
  * Units of quantity: products, items of shopping lists, of the stock, of sheets and of checklists point to them
  * (`unitId`): renamed, they show the new label; deleted, they are left without unit (`onDelete: SetNull`).
  */
-const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' });
+const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', SHOPPING_UNIT_ROWS, { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' }, { schema: shoppingUnitSchema });
 
 /** Rows in a setting of the articles (a unit, a category): how many of each kind are in it. */
 export interface ShoppingUsage {
@@ -388,20 +422,20 @@ export async function categoryUsage(): Promise<ShoppingUsage[]> {
 
 /**
  * Creates a unit of quantity, after the others.
- * @param {ShoppingStoreInput} input Name (and color, unused).
+ * @param {ShoppingUnitInput} input Label.
  * @returns {Promise<ShoppingUnit>} Unit.
  */
-export function createUnit(input: ShoppingStoreInput): Promise<ShoppingUnit> {
+export function createUnit(input: ShoppingUnitInput): Promise<ShoppingUnit> {
   return shoppingUnits.create(input);
 }
 
 /**
  * Renames a unit: the rows in it show its new label.
  * @param {string} id Unit id.
- * @param {Partial<ShoppingStoreInput>} input Changes.
+ * @param {Partial<ShoppingUnitInput>} input Changes.
  * @returns {Promise<ShoppingUnit>} Unit.
  */
-export function updateUnit(id: string, input: Partial<ShoppingStoreInput>): Promise<ShoppingUnit> {
+export function updateUnit(id: string, input: Partial<ShoppingUnitInput>): Promise<ShoppingUnit> {
   return shoppingUnits.update(id, input);
 }
 
@@ -411,7 +445,7 @@ export function updateUnit(id: string, input: Partial<ShoppingStoreInput>): Prom
  * @returns {Promise<void>}
  */
 export async function deleteUnit(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingUnit, id, 'Unité');
+  await deleteOrNotFound(prisma.shoppingUnit.deleteMany({ where: { id } }), 'Unité');
 }
 
 // Lists ----------------------------------------------------------------------------------------------------------
@@ -580,7 +614,7 @@ export async function duplicateList(id: string): Promise<ShoppingList> {
  * @returns {Promise<void>}
  */
 export async function deleteList(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingList, id, 'Liste');
+  await deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste');
 }
 
 /**
@@ -768,3 +802,32 @@ export async function deleteItem(id: string): Promise<void> {
   await assertItemEditable(await findItem(id));
   await prisma.shoppingItem.delete({ where: { id } });
 }
+
+/**
+ * Gives the current workspace the usual units of quantity of the shopping products when it has none (a new
+ * workspace).
+ * @returns {Promise<void>}
+ */
+export async function ensureDefaultShoppingUnits(): Promise<void> {
+  if (!(await prisma.shoppingUnit.count())) await prisma.shoppingUnit.createMany({ data: DEFAULT_SHOPPING_UNITS.map((label, position) => ({ label, position })) });
+}
+
+/** Writes of the archive of the elements of the shopping (lists, products, stock, sheets and their settings) archived through the generic mutation (`setArchived`). */
+export const SHOPPING_ARCHIVE_WRITES = {
+  SHOPPING_LIST: (ids, archivedAt) => prisma.shoppingList.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_PRODUCT: (ids, archivedAt) => prisma.shoppingProduct.updateMany(archivedRows(ids, archivedAt)),
+  STOCK_ITEM: (ids, archivedAt) => prisma.stockItem.updateMany(archivedRows(ids, archivedAt)),
+  SHEET: (ids, archivedAt) => prisma.sheet.updateMany(archivedRows(ids, archivedAt)),
+  SHEET_CATEGORY: (ids, archivedAt) => prisma.sheetCategory.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_STORE: (ids, archivedAt) => prisma.shoppingStore.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_UNIT: (ids, archivedAt) => prisma.shoppingUnit.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_STORAGE: (ids, archivedAt) => prisma.shoppingStorage.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_BASE_LIST: (ids, archivedAt) => prisma.shoppingBaseList.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_CATEGORY: (ids, archivedAt) => prisma.shoppingCategory.updateMany(archivedRows(ids, archivedAt)),
+  STOCK_LOCATION: (ids, archivedAt) => prisma.stockLocation.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;
+
+/** Writes of the base lists as a settings list (their look and order). */
+export const SHOPPING_BASE_LIST_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.shoppingBaseList.update({ where: { id }, data }),
+};

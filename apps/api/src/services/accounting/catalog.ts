@@ -2,7 +2,7 @@ import { catalogItemSchema, type CatalogItemInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import { type CatalogItem } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { findActive } from '../core/archive';
 import { checkedPatch, givenColumns } from '../core/patch';
 import { deleteOrNotFound } from '../core/lookup';
@@ -23,7 +23,7 @@ function itemData(data: ReturnType<typeof catalogItemSchema.parse>) {
 }
 
 /**
- * Adds a product or service to the catalogue.
+ * Adds an item or service to the catalogue.
  * @param {CatalogItemInput} input Item.
  * @returns {Promise<CatalogItem>} Item.
  */
@@ -53,5 +53,5 @@ export async function updateCatalogItem(id: string, changes: Partial<CatalogItem
  * @returns {Promise<void>}
  */
 export async function deleteCatalogItem(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.catalogItem, id, 'Article');
+  await deleteOrNotFound(prisma.catalogItem.deleteMany({ where: { id } }), 'Article');
 }

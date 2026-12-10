@@ -18,6 +18,7 @@ import { chosenRule, CONFIRM_LOSS_DESCRIPTION, MOVED_RULE_DESCRIPTION } from '..
 import { LabelColorInput, LabelColorPatch, labelMutations, labelObject, TreeItemPatch } from '../label-inputs';
 import { reloaded } from '../reload';
 import { unchecked } from '../unchecked';
+import { patchOf } from '../patch-input';
 
 builder.prismaObject('CalendarCategory', {
   fields: (t) => ({
@@ -350,13 +351,14 @@ const DefaultScheduleKindRef = builder.objectRef<schedules.DefaultScheduleKind>(
   }),
 });
 
-const DefaultScheduleKindInput = builder.inputType('DefaultScheduleKindInput', {
+const DefaultScheduleKindPatch = builder.inputType('DefaultScheduleKindPatch', {
+  description: 'Changes of the schedules without kind (omitted fields unchanged; a null leaves a field unchanged, but clears the color).',
   fields: (t) => ({
-    label: t.string({ required: true, description: 'Empty: "Travail".' }),
-    color: t.string(),
-    dayDisplay: t.string({ required: true }),
-    dayBar: t.boolean({ required: true }),
-    monthDisplay: t.string({ required: true }),
+    label: t.string({ description: 'Empty: "Travail".' }),
+    color: t.string({ description: 'Null: none (the green of working hours).' }),
+    dayDisplay: t.string(),
+    dayBar: t.boolean(),
+    monthDisplay: t.string(),
   }),
 });
 
@@ -368,8 +370,9 @@ const BirthdayLookRef = builder.objectRef<schedules.BirthdayLook>('BirthdayLook'
   }),
 });
 
-const BirthdayLookInput = builder.inputType('BirthdayLookInput', {
-  fields: (t) => ({ shown: t.boolean({ required: true }), color: t.string() }),
+const BirthdayLookPatch = builder.inputType('BirthdayLookPatch', {
+  description: 'Changes of the birthdays display (omitted fields unchanged; a null leaves « shown » unchanged, but clears the color).',
+  fields: (t) => ({ shown: t.boolean(), color: t.string({ description: 'Null: none (the gray of the éphémérides).' }) }),
 });
 
 const ScheduleSubscriptionLookInput = builder.inputType('ScheduleSubscriptionLookInput', {
@@ -796,15 +799,17 @@ builder.mutationFields((t) => ({
   }),
   saveDefaultScheduleKind: t.field({
     type: DefaultScheduleKindRef,
-    args: { input: t.arg({ type: DefaultScheduleKindInput, required: true }) },
+    description: 'Changes some fields of the schedules without kind (label, color, display); gives them back as saved.',
+    args: { input: t.arg({ type: DefaultScheduleKindPatch, required: true }) },
     // Display values are checked by the service.
-    resolve: (_root, { input }) => schedules.saveDefaultScheduleKind(unchecked({ ...input, color: input.color ?? null })),
+    resolve: (_root, { input }) => schedules.saveDefaultScheduleKind(unchecked(patchOf(input, ['color']))),
   }),
   saveBirthdayLook: t.field({
     type: BirthdayLookRef,
-    args: { input: t.arg({ type: BirthdayLookInput, required: true }) },
+    description: 'Changes some fields of the birthdays display (shown, color); gives it back as saved.',
+    args: { input: t.arg({ type: BirthdayLookPatch, required: true }) },
     // The color is checked by the service.
-    resolve: (_root, { input }) => schedules.saveBirthdayLook(unchecked({ ...input, color: input.color ?? null })),
+    resolve: (_root, { input }) => schedules.saveBirthdayLook(unchecked(patchOf(input, ['color']))),
   }),
   setScheduleSubscriptionLook: t.boolean({
     description: 'Color and display of a kind of schedules subscribed to, in this workspace (null fields: those of the kind).',

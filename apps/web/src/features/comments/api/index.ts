@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { useInvalidatingMutation } from '../../../api/mutation';
 import { useMemo } from 'react';
 import { graphql } from '../../../graphql';
 import type { CommentTarget, MailLocationInput } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
+import { tasksQueryKey, treasurySettingsKey } from '../../../api/query-keys';
 
 export type { CommentTarget };
 
@@ -16,6 +17,7 @@ const CommentsDocument = graphql(`
       id
       body
       createdAt
+      githubAuthor
     }
   }
 `);
@@ -84,12 +86,18 @@ export function useCommentCounts(target: CommentTarget, ids: readonly string[]):
   return useMemo(() => new Map((data ?? []).map((item) => [item.id, item.count])), [data]);
 }
 
+/** Queries of the items of a kind that hold their number of comments, refreshed along with the threads (`commentCount` of the tasks and of the treasury relations). */
+const COUNTED_ON_ITEMS: Partial<Record<CommentTarget, QueryKey>> = { TASK: tasksQueryKey, RELATION: treasurySettingsKey };
+
 /**
- * Adding, changing and deleting comments (every count and thread refreshed after).
+ * Adding, changing and deleting the comments of items of a kind (every count and thread refreshed after, and the items
+ * that hold their number of comments).
+ * @param {CommentTarget} target Kind of the items commented.
  * @returns {object} Mutations.
  */
-export function useCommentMutations() {
-  const invalidate = [commentsKey];
+export function useCommentMutations(target: CommentTarget) {
+  const items = COUNTED_ON_ITEMS[target];
+  const invalidate = items ? [commentsKey, items] : [commentsKey];
   return {
     add: useInvalidatingMutation((variables: { target: CommentTarget; id: string; body: string; occurrenceDate?: string | null; mail?: MailLocationInput | null }) => execute(AddCommentDocument, variables), {
       invalidate,

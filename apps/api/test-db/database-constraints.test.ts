@@ -5,16 +5,19 @@ import { createAccount } from '../src/services/treasury/treasury';
 import { subscribeScheduleKind } from '../src/services/calendar/work-schedules';
 import { ringAlarm } from '../src/services/tasks/alarm-rings';
 import { startCountdown } from '../src/services/tasks/countdowns';
+import { orderedPair } from '../src/services/core/relations';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace, withDisposableUser } from './database';
 
 // Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, a loan
-// always with a relation, one
-// target of a sheet link and of a checklist, one origin at most of a stock movement, a contact never a member, one
-// subscription to the schedules without type, no link of an item to itself, the workspace of a ring or a timer. The
-// services refuse these first; the database is their safety net, tried here by writing past the services. Each
-// refusal has its counterpart accepted: the same row with one of the two values only.
+// always with a relation, one target of a sheet link and of a checklist, one origin at most of a stock movement, a
+// contact never a member, no details of its own on a contributor linked to a contact, one subscription to the
+// schedules without type, no link of an item to itself, the workspace of a ring or a timer, exactly one target of a
+// comment (a task included) and its GitHub link on a task's comment only, the pair of a symmetric link stored the smaller id first, the label of a calendar and of a place at the top
+// unique in the workspace. The services refuse these
+// first; the database is their safety net, tried here by writing past the services. Each refusal has its counterpart
+// accepted: the same row with one of the two values only.
 
 let workspace: WorkspaceScope;
 
@@ -121,6 +124,17 @@ describe('lien d’un contributeur', () => {
       await expect(prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', teamMember: true } })).resolves.toBeTruthy();
     });
   });
+
+  it('refuses details on a contributor linked to a contact, keeps them on one linked to nothing', async () => {
+    await inWorkspace(async () => {
+      const client = await prisma.client.create({ data: { name: 'Société' } });
+      const contact = await prisma.clientContact.create({ data: { clientId: client.id, firstName: 'Anne', lastName: 'Martin' } });
+      await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id, birthDate: '1990-03-03' } })).rejects.toThrow();
+      await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id, phones: [{ label: '', number: '0600000000' }] } })).rejects.toThrow();
+      await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id } })).resolves.toBeTruthy();
+      await expect(prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', birthDate: '1990-03-03' } })).resolves.toBeTruthy();
+    });
+  });
 });
 
 describe('abonnement aux créneaux sans type', () => {
@@ -142,7 +156,8 @@ describe('lien d’un élément vers lui-même', () => {
       await expect(prisma.taskBlock.create({ data: { blockerId: task.id, blockedId: task.id } })).rejects.toThrow();
       await expect(prisma.taskRelation.create({ data: { taskAId: task.id, taskBId: task.id } })).rejects.toThrow();
       await expect(prisma.taskBlock.create({ data: { blockerId: task.id, blockedId: other.id } })).resolves.toBeTruthy();
-      await expect(prisma.taskRelation.create({ data: { taskAId: task.id, taskBId: other.id } })).resolves.toBeTruthy();
+      const [taskAId, taskBId] = orderedPair(task.id, other.id);
+      await expect(prisma.taskRelation.create({ data: { taskAId, taskBId } })).resolves.toBeTruthy();
     });
   });
 
@@ -152,7 +167,82 @@ describe('lien d’un élément vers lui-même', () => {
       await expect(prisma.routineDependency.create({ data: { routineId: routine.id, requiredId: routine.id } })).rejects.toThrow();
       await expect(prisma.routineRelation.create({ data: { routineAId: routine.id, routineBId: routine.id } })).rejects.toThrow();
       await expect(prisma.routineDependency.create({ data: { routineId: routine.id, requiredId: other.id } })).resolves.toBeTruthy();
-      await expect(prisma.routineRelation.create({ data: { routineAId: routine.id, routineBId: other.id } })).resolves.toBeTruthy();
+      const [routineAId, routineBId] = orderedPair(routine.id, other.id);
+      await expect(prisma.routineRelation.create({ data: { routineAId, routineBId } })).resolves.toBeTruthy();
+    });
+  });
+});
+
+describe('paire d’un lien symétrique', () => {
+  it('refuses a pair of tasks or of routines stored the larger id first, keeps it the smaller first', async () => {
+    await inWorkspace(async () => {
+      const [smallTask, largeTask] = orderedPair(...((await taskFactory.createList(2)).map((task) => task.id) as [string, string]));
+      await expect(prisma.taskRelation.create({ data: { taskAId: largeTask, taskBId: smallTask } })).rejects.toThrow();
+      await expect(prisma.taskRelation.create({ data: { taskAId: smallTask, taskBId: largeTask } })).resolves.toBeTruthy();
+      const [smallRoutine, largeRoutine] = orderedPair(...((await routineFactory.createList(2)).map((routine) => routine.id) as [string, string]));
+      await expect(prisma.routineRelation.create({ data: { routineAId: largeRoutine, routineBId: smallRoutine } })).rejects.toThrow();
+      await expect(prisma.routineRelation.create({ data: { routineAId: smallRoutine, routineBId: largeRoutine } })).resolves.toBeTruthy();
+    });
+  });
+});
+
+describe('cible d’un commentaire', () => {
+  it('refuses a comment with no target or two, keeps one on a single target (a mail included)', async () => {
+    await inWorkspace(async () => {
+      const routine = await routineFactory.create();
+      const list = await prisma.shoppingList.create({ data: { label: 'Courses' } });
+      await expect(prisma.comment.create({ data: { body: 'Rien' } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Deux', routineId: routine.id, shoppingListId: list.id } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Deux', shoppingListId: list.id, mailHeaderId: 'message@exemple.fr' } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Routine', routineId: routine.id, occurrenceDate: new Date('2026-10-01') } })).resolves.toBeTruthy();
+      await expect(prisma.comment.create({ data: { body: 'Liste', shoppingListId: list.id } })).resolves.toBeTruthy();
+      await expect(prisma.comment.create({ data: { body: 'Mail', mailHeaderId: 'message@exemple.fr' } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses a comment on a task and another item, keeps one on the task alone', async () => {
+    await inWorkspace(async () => {
+      const task = await taskFactory.create();
+      const routine = await routineFactory.create();
+      await expect(prisma.comment.create({ data: { body: 'Deux', taskId: task.id, routineId: routine.id, occurrenceDate: new Date('2026-10-01') } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Tâche', taskId: task.id } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses a GitHub link on the comment of another item than a task, keeps it on a task', async () => {
+    await inWorkspace(async () => {
+      const task = await taskFactory.create();
+      const list = await prisma.shoppingList.create({ data: { label: 'Courses' } });
+      await expect(prisma.comment.create({ data: { body: 'Liste', shoppingListId: list.id, githubCommentId: 'IC_1' } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Liste', shoppingListId: list.id, githubAuthor: 'someone' } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Tâche', taskId: task.id, githubCommentId: 'IC_1', githubBody: 'Tâche', githubAuthor: 'someone' } })).resolves.toBeTruthy();
+    });
+  });
+});
+
+describe('libellé unique d’un calendrier et d’un lieu du haut', () => {
+  it('refuses a calendar label taken in the workspace (by an archived one too), keeps another case and another workspace', async () => {
+    const label = 'Calendrier des contraintes';
+    await inWorkspace(async () => {
+      await prisma.calendar.create({ data: { label, color: '#228be6', archivedAt: new Date() } });
+      await expect(prisma.calendar.create({ data: { label, color: '#228be6' } })).rejects.toThrow();
+      await expect(prisma.calendar.create({ data: { label: label.toUpperCase(), color: '#228be6' } })).resolves.toBeTruthy();
+    });
+    const other = await workspaceOf('PERSO', 'Maison');
+    await runInWorkspace({ id: other.id, kind: other.kind }, async () => {
+      const calendar = await prisma.calendar.create({ data: { label, color: '#228be6' } });
+      expect(calendar.label).toBe(label);
+      await prisma.calendar.delete({ where: { id: calendar.id } });
+    });
+  });
+
+  it('refuses a place at the top with a label taken by another one (archived too), keeps a zone of that label', async () => {
+    await inWorkspace(async () => {
+      const home = await prisma.place.create({ data: { label: 'Maison', archivedAt: new Date() } });
+      await expect(prisma.place.create({ data: { label: 'Maison' } })).rejects.toThrow();
+      await expect(prisma.place.create({ data: { label: 'Bureau' } })).resolves.toBeTruthy();
+      await expect(prisma.place.create({ data: { label: 'Maison', parentId: home.id } })).resolves.toBeTruthy();
+      await expect(prisma.place.create({ data: { label: 'Maison', parentId: home.id } })).rejects.toThrow();
     });
   });
 });

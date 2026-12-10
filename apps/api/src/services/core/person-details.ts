@@ -36,6 +36,9 @@ export function personDetailsData(input: PersonDetailsFields) {
   };
 }
 
+/** Columns of the details of a person on its row (a member's, a relation's): birth date, birthday reminders, email addresses, phones. */
+export type PersonDetailsData = Pick<Prisma.ContributorUncheckedUpdateInput & Prisma.TreasuryRelationUncheckedUpdateInput, 'birthDate' | 'birthdayReminders' | 'emails' | 'phones'>;
+
 /** Details of a person as they are read from its row (a member's, a relation's). */
 export const PERSON_DETAILS_SELECT = { birthDate: true, birthdayReminders: true, emails: true, phones: true } as const;
 
@@ -63,31 +66,31 @@ export function movedPersonDetails(row: StoredPersonDetails) {
   };
 }
 
-/** What a member is linked to, with the details it already has: a relation (all of them), a contact (its single email, its phones). */
+/** What a contributor is linked to, with the details it already has: a relation (all of them), a contact (its single email, its phones). */
 export type DetailsTarget = { kind: 'RELATION'; row: StoredPersonDetails } | { kind: 'CONTACT'; email: string | null; phones: unknown };
 
 /**
- * Details of a member linked to a relation or a contact: each one moves there when it has none of its own (birth
- * date: none; reminders, email addresses, phones: each list when the target's is empty; a contact takes the first
- * address as its single email when it has none, without its label: a contact's email has none); the others are lost
- * (the target has its own, or cannot hold them: a contact has no birth date, no reminders, a single email). The
- * member's row is then emptied (`EMPTY_PERSON_DETAILS`).
- * @param {StoredPersonDetails} member Details stored on the member's row.
+ * Details on the row of a contributor (a member, or one linked to nothing that kept them) linked to a relation or a
+ * contact: each one moves there when it has none of its own (birth date: none; reminders, email addresses, phones:
+ * each list when the target's is empty; a contact takes the first address as its single email when it has none,
+ * without its label: a contact's email has none); the others are lost (the target has its own, or cannot hold them: a
+ * contact has no birth date, no reminders, a single email). The contributor's row is then emptied (`EMPTY_PERSON_DETAILS`).
+ * @param {StoredPersonDetails} own Details stored on the contributor's row.
  * @param {DetailsTarget} target Relation or contact linked.
  * @returns {{ relation: object, contact: { email?: string, phones?: Phone[] }, lost: LostPersonDetails | null }} Prisma
  * data of a relation, changes of a contact (only what moves, empty for the other kind), and what is lost (null: nothing).
  */
-export function linkedPersonDetails(member: StoredPersonDetails, target: DetailsTarget) {
-  const reminders = readReminders(member.birthdayReminders);
-  const emails = readEmails(member.emails);
-  const phones = readPhones(member.phones);
+export function linkedPersonDetails(own: StoredPersonDetails, target: DetailsTarget) {
+  const reminders = readReminders(own.birthdayReminders);
+  const emails = readEmails(own.emails);
+  const phones = readPhones(own.phones);
   const lost: LostPersonDetails = { birthDate: null, birthdayReminders: 0, emails: [], phones: [] };
   const relation: { birthDate?: string; birthdayReminders?: Prisma.InputJsonValue; emails?: Prisma.InputJsonValue; phones?: Prisma.InputJsonValue } = {};
   const contact: { email?: string; phones?: Phone[] } = {};
   const row = target.kind === 'RELATION' ? target.row : null;
-  if (member.birthDate) {
-    if (row && !row.birthDate) relation.birthDate = member.birthDate;
-    else lost.birthDate = member.birthDate;
+  if (own.birthDate) {
+    if (row && !row.birthDate) relation.birthDate = own.birthDate;
+    else lost.birthDate = own.birthDate;
   }
   if (reminders.length) {
     if (row && !readReminders(row.birthdayReminders).length) relation.birthdayReminders = toJson(reminders);

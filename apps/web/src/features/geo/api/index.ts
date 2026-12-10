@@ -5,7 +5,7 @@ import type { GeoPoint, PlaceInput, TravelMode } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { PlacesQuery, SearchAddressesQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { notifyFailure } from '../../../lib/notify';
+import { notifyFailure } from '../../../components/feedback/notify';
 
 export type Place = PlacesQuery['places'][number];
 export type AddressSuggestion = SearchAddressesQuery['searchAddresses'][number];

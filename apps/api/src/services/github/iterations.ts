@@ -32,6 +32,7 @@ import { errorMessage } from '../../graphql/errors';
 import { toJson } from '../core/json';
 import { iterationField, setIterations, type Board, type BoardField } from './board';
 import { stopsSync } from './client';
+import { createSprintOfIteration, mergeSprintInto, writePulledSprintValues, writeSprintGithubLink, type SprintGithubLink } from '../tasks/sprints';
 
 /** What the mirror of the sprints and iterations did. */
 export interface IterationSyncResult {
@@ -86,14 +87,13 @@ async function updateLink(link: GithubProjectLink, data: Pick<Prisma.GithubProje
  * the sprint (the merge compares that date with the last change of the field). Changed meanwhile by a user, the sprint
  * is not written when `required` is false (the next sync takes it again), or written with the date of now.
  * @param {Sprint} sprint Sprint, as read by the sync (updated in place).
- * @param {Prisma.SprintUpdateManyMutationInput} data GitHub link to write.
+ * @param {SprintGithubLink} data GitHub link to write.
  * @param {boolean} required Written even when the sprint changed meanwhile.
  * @returns {Promise<void>}
  */
-async function writeSprintLink(sprint: Sprint, data: Prisma.SprintUpdateManyMutationInput, required: boolean): Promise<void> {
-  const { count } = await prisma.sprint.updateMany({ where: { id: sprint.id, updatedAt: sprint.updatedAt }, data: { ...data, updatedAt: sprint.updatedAt } });
-  if (!count && !required) return;
-  Object.assign(sprint, count ? await prisma.sprint.findUniqueOrThrow({ where: { id: sprint.id } }) : await prisma.sprint.update({ where: { id: sprint.id }, data }));
+async function writeSprintLink(sprint: Sprint, data: SprintGithubLink, required: boolean): Promise<void> {
+  const written = await writeSprintGithubLink(sprint, data, required);
+  if (written) Object.assign(sprint, written);
 }
 
 /**
@@ -256,9 +256,7 @@ export async function syncIterations(token: string, board: Board, link: GithubPr
     if (paired && paired.githubSnapshot === null && twin) {
       // Paired before the mirror (no snapshot), with an unpaired sprint of the same name: it was created from the
       // iteration by a former sync, its tasks join the sprint written in Ordo, which takes the iteration.
-      const tasks = await prisma.task.findMany({ where: { sprints: { some: { id: paired.id } } }, select: { id: true } });
-      if (tasks.length) await prisma.sprint.update({ where: { id: twin.id }, data: { tasks: { connect: tasks } } });
-      await prisma.sprint.delete({ where: { id: paired.id } });
+      await mergeSprintInto(paired.id, twin.id);
       sprints.splice(sprints.indexOf(paired), 1);
     } else if (paired) continue;
     if (twin) {
@@ -269,15 +267,13 @@ export async function syncIterations(token: string, board: Board, link: GithubPr
       // Paired at the last sync, its sprint deleted in Ordo since: the iteration stays on GitHub, not made a sprint again.
       continue;
     } else {
-      const sprint = await prisma.sprint.create({
-        data: {
-          projectId: link.projectId,
-          label: clipText(iteration.title),
-          startDate: parseDay(iteration.startDate),
-          endDate: parseDay(iterationEndDate(iteration)),
-          githubIterationId: iteration.id,
-          githubSnapshot: toJson(iterationSnapshot(iteration)),
-        },
+      const sprint = await createSprintOfIteration({
+        projectId: link.projectId,
+        label: clipText(iteration.title),
+        startDate: parseDay(iteration.startDate),
+        endDate: parseDay(iterationEndDate(iteration)),
+        githubIterationId: iteration.id,
+        githubSnapshot: toJson(iterationSnapshot(iteration)),
       });
       sprints.push(sprint);
       created.add(sprint.id);
@@ -303,12 +299,9 @@ export async function syncIterations(token: string, board: Board, link: GithubPr
     const merge = mergeIteration(valuesOfSprint(sprint), iteration, snapshot, true);
     if (Object.keys(merge.pull).length) {
       const { title, startDate } = merge.sprint;
-      const { count } = await prisma.sprint.updateMany({
-        where: { id: sprint.id, updatedAt: sprint.updatedAt },
-        data: { label: title, startDate: parseDay(startDate), endDate: parseDay(iterationEndDate(merge.sprint)) },
-      });
-      if (!count) continue;
-      Object.assign(sprint, await prisma.sprint.findUniqueOrThrow({ where: { id: sprint.id } }));
+      const written = await writePulledSprintValues(sprint, { label: title, startDate: parseDay(startDate), endDate: parseDay(iterationEndDate(merge.sprint)) });
+      if (!written) continue;
+      Object.assign(sprint, written);
       result.changed += 1;
     }
     merges.set(sprint.id, merge);

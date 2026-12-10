@@ -4,7 +4,7 @@ import { unarchived } from '../../../lib/archive';
 import { TimerIcon } from '@phosphor-icons/react';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useWorkspaces } from '../../workspaces/api';
 import { useCountdownMutations, useSavedCountdowns } from '../api';
@@ -60,7 +60,7 @@ export function CountdownForm({ item, deadTimes = [], deadTime = deadTimes[0], o
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
-        <LabelField label="Nom" required={false} placeholder={COUNTDOWN_DEFAULT_NAME} data-autofocus={item ? undefined : true} {...form.getInputProps('label')} />
+        <LabelField required={false} placeholder={COUNTDOWN_DEFAULT_NAME} data-autofocus={item ? undefined : true} {...form.getInputProps('label')} />
         {deadTimes.length > 1 && (
           <Select
             label="Temps mort"

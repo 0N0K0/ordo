@@ -1,4 +1,4 @@
-import { type AccountingDocumentType, isInvoice, VAT_RATES } from '@ordo/shared';
+import { type AccountingDocumentType, isInvoice, type LineKind, VAT_RATES } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 
 export { DOCUMENT_TYPE_LABELS, documentName, documentTitle, DRAFT_NAME } from '@ordo/shared';
@@ -22,6 +22,17 @@ export const CLIENT_KIND_LABELS: Record<'COMPANY' | 'INDIVIDUAL', string> = {
   INDIVIDUAL: 'Particulier',
 };
 /* eslint-enable no-restricted-syntax */
+
+/**
+ * Kind of a line of a document, the same words for the nature of an item of the catalogue (`ITEM`, `DISBURSEMENT`):
+ * one bills items or services (« Article ou prestation »), disbursements, a text line, what was already billed.
+ */
+export const LINE_KIND_LABELS: Record<LineKind, string> = {
+  ITEM: 'Article ou prestation',
+  DISBURSEMENT: 'Débours',
+  TEXT: 'Texte',
+  DEDUCTION: 'Déjà facturé',
+};
 
 export const NEW_DOCUMENT_TITLES: Record<AccountingDocumentType, string> = {
   QUOTE: 'Nouveau devis',

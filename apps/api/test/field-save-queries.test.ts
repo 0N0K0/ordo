@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateContributor } from '../src/services/projects/contributors';
+import { updateContributor } from '../src/services/people/contributors';
 import { updateProject } from '../src/services/projects/projects';
 import { updateMilestone } from '../src/services/tasks/milestones';
 import { updateTask } from '../src/services/tasks/tasks';

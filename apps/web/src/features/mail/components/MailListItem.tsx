@@ -4,7 +4,7 @@ import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
 import { useDraggable } from '@dnd-kit/core';
 import type { ReactNode } from 'react';
 import { correspondent, listDate, MAIL_DONE_STATES, type Address } from '../lib/mail-format';
-import classes from '../pages/MailPage.module.css';
+import classes from './MailPanes.module.css';
 
 /** What a row of a mail list shows of a mail. */
 interface MailListMessage {
