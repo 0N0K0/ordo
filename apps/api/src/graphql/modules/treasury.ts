@@ -24,6 +24,7 @@ import {
   type TreasuryRealizedPart,
   type TreasuryAccountInput,
   type TreasuryEntryInput,
+  type TreasuryEntryLineInput,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import { reloaded } from '../reload';
@@ -832,26 +833,57 @@ const AllocationInput = builder.inputType('TreasuryAllocationInput', {
   }),
 });
 
+/**
+ * Fields of a line of a split: its unit and value required (`required`), or every field optional for a change of some
+ * of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the fields a new line needs are required.
+ * @returns {object} Fields.
+ */
+const lineFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string(),
+  relationId: t.id({ description: 'Relation it is for, instead of a member.' }),
+  loan: t.boolean(),
+  date: t.field({ type: 'Date' }),
+  mode: t.field({ type: LineModeEnum, required }),
+  value: t.float({ required, description: 'Signed: in the direction of the entry, or the other way.' }),
+  memberId: t.id(),
+  categoryIds: t.idList(),
+  contextId: t.id(),
+  projectId: t.id(),
+  counterpartyId: t.id({ description: 'Payer or payee of the line: a counterparty.' }),
+  url: t.string({ description: 'Page about it on the internet (an online order…).' }),
+  libraryDocumentIds: t.idList(),
+  projectResourceIds: t.idList(),
+  linkedLineIds: t.idList({ description: 'Other lines: of other entries, or of the same entry (both ways: a link is stored once).' }),
+  linkedEntryIds: t.idList({ description: 'Other entries, without lines.' }),
+});
+
 const LineInput = builder.inputType('TreasuryEntryLineInput', {
   fields: (t) => ({
-    id: t.id({ description: 'Line kept (its links from other entries stay); none for a new line.' }),
-    label: t.string(),
-    relationId: t.id({ description: 'Relation it is for, instead of a member.' }),
-    loan: t.boolean(),
-    date: t.field({ type: 'Date' }),
-    mode: t.field({ type: LineModeEnum, required: true }),
-    value: t.float({ required: true }),
-    memberId: t.id(),
-    categoryIds: t.idList(),
-    contextId: t.id(),
-    projectId: t.id(),
-    counterpartyId: t.id({ description: 'Payer or payee of the line: a counterparty.' }),
-    url: t.string({ description: 'Page about it on the internet (an online order…).' }),
-    libraryDocumentIds: t.idList(),
-    projectResourceIds: t.idList(),
-    linkedLineIds: t.idList({ description: 'Other lines: of other entries, or of the same entry.' }),
-    linkedEntryIds: t.idList({ description: 'Other entries, without lines.' }),
+    id: t.id({ description: 'Line kept (its links from other entries stay); none for a new line (left out when a line is added).' }),
+    ...lineFields(t, true),
   }),
+});
+
+const ListChange = builder.inputType('TreasuryLineListChange', {
+  description: 'Ids added to a list of a line and removed from it, the others of the line kept as stored.',
+  fields: (t) => ({ added: t.idList({ required: true }), removed: t.idList({ required: true }) }),
+});
+
+const LineLists = builder.inputType('TreasuryEntryLineLists', {
+  description: 'Lists of a line changed by what is added and removed (applied to the line as stored when saved: a change made from a list not yet refreshed never undoes another one).',
+  fields: (t) => ({
+    linkedLineIds: t.field({ type: ListChange }),
+    linkedEntryIds: t.field({ type: ListChange }),
+    libraryDocumentIds: t.field({ type: ListChange }),
+    projectResourceIds: t.field({ type: ListChange }),
+  }),
+});
+
+const LinePatch = builder.inputType('TreasuryEntryLinePatch', {
+  description: 'Changes of a line of a split (omitted fields unchanged; null empties the fields that may be empty).',
+  fields: (t) => lineFields(t, false),
 });
 
 /**
@@ -946,6 +978,15 @@ const allocationInputs = (allocations: (typeof AllocationInput.$inferInput)[]): 
     importedDocumentId: allocation.importedDocumentId ?? null,
     amount: allocation.amount,
   }));
+
+/**
+ * Changes of a line as the service reads them: omitted fields left undefined (unchanged), null empties those that may
+ * be empty; its unit, value, loan and lists unchanged when null.
+ * @param {typeof LinePatch.$inferInput} input GraphQL input.
+ * @returns {Partial<TreasuryEntryLineInput>} Service input.
+ */
+const linePatch = (input: typeof LinePatch.$inferInput): Partial<TreasuryEntryLineInput> =>
+  patchOf(input, ['label', 'relationId', 'date', 'memberId', 'contextId', 'projectId', 'counterpartyId', 'url']) as Partial<TreasuryEntryLineInput>;
 
 /**
  * Lines of a split entry with their omitted optional fields as null.
@@ -1411,6 +1452,28 @@ builder.mutationFields((t) => ({
     description: 'Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: EntryPatch, required: true }) },
     resolve: (query, _root, { id, input }) => reloaded(prisma.treasuryEntry, query, treasury.updateEntry(id, entryPatch(input))),
+  }),
+  addTreasuryEntryLine: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Adds a line to the split of an entry, after its other lines, checked as a change of its split; gives the entry back as saved.',
+    args: { entryId: t.arg.id({ required: true }), input: t.arg({ type: LineInput, required: true }) },
+    resolve: (query, _root, { entryId, input }) => {
+      const [line] = lineInputs([input]) ?? [];
+      return reloaded(prisma.treasuryEntry, query, treasury.addLine(entryId, line));
+    },
+  }),
+  updateTreasuryEntryLine: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Changes some fields of a line of a split (its links and documents also by what is added and removed: lists), checked as the whole line in its split; writes only what changed; gives its entry back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: LinePatch, required: true }), lists: t.arg({ type: LineLists }) },
+    resolve: (query, _root, { id, input, lists }) =>
+      reloaded(prisma.treasuryEntry, query, treasury.updateLine(id, linePatch(input), Object.fromEntries(Object.entries(lists ?? {}).filter(([, change]) => change)) as treasury.LineListChanges)),
+  }),
+  removeTreasuryEntryLine: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Removes a line from the split of its entry (its documents and links with it); gives the entry back as saved.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (query, _root, { id }) => reloaded(prisma.treasuryEntry, query, treasury.removeLine(id)),
   }),
   pointTreasuryItems: t.prismaField({
     type: ['TreasuryEntry'],

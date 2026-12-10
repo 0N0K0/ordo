@@ -180,6 +180,7 @@ vi.mock('../src/db', async (importOriginal) => ({
   prisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
   unscopedPrisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
   inTransaction: (work: () => Promise<unknown>) => work(),
+  inOpenTransaction: () => true,
   afterCommit: (job: () => void) => job(),
 }));
 
@@ -220,7 +221,8 @@ describe('save of one field of a finance item: the queries it sends, the fields 
 
   it('an entry label: nothing else checked, its documents settled neither rewritten nor their payment status', async () => {
     const { queries, written } = await saveOf('treasuryEntry', () => updateEntry('entry', { label: 'Règlement F-001' }));
-    expect(queries).toEqual(['treasuryEntry.findUnique', 'treasuryEntry.update']);
+    // The entry locked first (`FOR UPDATE`), then read.
+    expect(queries).toEqual(['$raw.$queryRaw', 'treasuryEntry.findUnique', 'treasuryEntry.update']);
     expect(written).toEqual(['label']);
     expect(syncPaymentStatus).not.toHaveBeenCalled();
   });

@@ -525,6 +525,9 @@ type Documents = {
     "\n  mutation DeleteTreasuryAccount($id: ID!) {\n    deleteTreasuryAccount(id: $id)\n  }\n": typeof types.DeleteTreasuryAccountDocument,
     "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input)\n  }\n": typeof types.CreateTreasuryEntryDocument,
     "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.UpdateTreasuryEntryDocument,
+    "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.AddTreasuryEntryLineDocument,
+    "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.UpdateTreasuryEntryLineDocument,
+    "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.RemoveTreasuryEntryLineDocument,
     "\n  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {\n    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.PointTreasuryItemsDocument,
     "\n  mutation DeleteTreasuryEntry($id: ID!) {\n    deleteTreasuryEntry(id: $id)\n  }\n": typeof types.DeleteTreasuryEntryDocument,
     "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)\n  }\n": typeof types.RealizeTreasuryForecastDocument,
@@ -1073,6 +1076,9 @@ const documents: Documents = {
     "\n  mutation DeleteTreasuryAccount($id: ID!) {\n    deleteTreasuryAccount(id: $id)\n  }\n": types.DeleteTreasuryAccountDocument,
     "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input)\n  }\n": types.CreateTreasuryEntryDocument,
     "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.UpdateTreasuryEntryDocument,
+    "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.AddTreasuryEntryLineDocument,
+    "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.UpdateTreasuryEntryLineDocument,
+    "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.RemoveTreasuryEntryLineDocument,
     "\n  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {\n    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.PointTreasuryItemsDocument,
     "\n  mutation DeleteTreasuryEntry($id: ID!) {\n    deleteTreasuryEntry(id: $id)\n  }\n": types.DeleteTreasuryEntryDocument,
     "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)\n  }\n": types.RealizeTreasuryForecastDocument,
@@ -3151,6 +3157,18 @@ export function graphql(source: "\n  mutation CreateTreasuryEntry($input: Treasu
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n"): typeof import('./graphql').UpdateTreasuryEntryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n"): typeof import('./graphql').AddTreasuryEntryLineDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n"): typeof import('./graphql').UpdateTreasuryEntryLineDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n"): typeof import('./graphql').RemoveTreasuryEntryLineDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

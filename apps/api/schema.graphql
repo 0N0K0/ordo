@@ -2583,6 +2583,11 @@ type Mutation {
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
+  Adds a line to the split of an entry, after its other lines, checked as a change of its split; gives the entry back as saved.
+  """
+  addTreasuryEntryLine(entryId: ID!, input: TreasuryEntryLineInput!): TreasuryEntry!
+
+  """
   Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.
   """
   addTreasuryMember(
@@ -3305,6 +3310,11 @@ type Mutation {
   removeTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
+  Removes a line from the split of its entry (its documents and links with it); gives the entry back as saved.
+  """
+  removeTreasuryEntryLine(id: ID!): TreasuryEntry!
+
+  """
   Removes a member from the team or household (they stay a contributor, without details of their own).
   """
   removeTreasuryMember(
@@ -3996,6 +4006,11 @@ type Mutation {
   Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.
   """
   updateTreasuryEntry(id: ID!, input: TreasuryEntryPatch!): TreasuryEntry!
+
+  """
+  Changes some fields of a line of a split (its links and documents also by what is added and removed: lists), checked as the whole line in its split; writes only what changed; gives its entry back as saved.
+  """
+  updateTreasuryEntryLine(id: ID!, input: TreasuryEntryLinePatch!, lists: TreasuryEntryLineLists): TreasuryEntry!
 
   """
   Changes the details of a member of the team or household (omitted: left unchanged); only a member has details of its own.
@@ -7971,7 +7986,9 @@ input TreasuryEntryLineInput {
   counterpartyId: ID
   date: Date
 
-  """Line kept (its links from other entries stay); none for a new line."""
+  """
+  Line kept (its links from other entries stay); none for a new line (left out when a line is added).
+  """
   id: ID
   label: String
   libraryDocumentIds: [ID!]
@@ -7979,7 +7996,9 @@ input TreasuryEntryLineInput {
   """Other entries, without lines."""
   linkedEntryIds: [ID!]
 
-  """Other lines: of other entries, or of the same entry."""
+  """
+  Other lines: of other entries, or of the same entry (both ways: a link is stored once).
+  """
   linkedLineIds: [ID!]
   loan: Boolean
   memberId: ID
@@ -7992,7 +8011,55 @@ input TreasuryEntryLineInput {
 
   """Page about it on the internet (an online order…)."""
   url: String
+
+  """Signed: in the direction of the entry, or the other way."""
   value: Float!
+}
+
+"""
+Lists of a line changed by what is added and removed (applied to the line as stored when saved: a change made from a list not yet refreshed never undoes another one).
+"""
+input TreasuryEntryLineLists {
+  libraryDocumentIds: TreasuryLineListChange
+  linkedEntryIds: TreasuryLineListChange
+  linkedLineIds: TreasuryLineListChange
+  projectResourceIds: TreasuryLineListChange
+}
+
+"""
+Changes of a line of a split (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input TreasuryEntryLinePatch {
+  categoryIds: [ID!]
+  contextId: ID
+
+  """Payer or payee of the line: a counterparty."""
+  counterpartyId: ID
+  date: Date
+  label: String
+  libraryDocumentIds: [ID!]
+
+  """Other entries, without lines."""
+  linkedEntryIds: [ID!]
+
+  """
+  Other lines: of other entries, or of the same entry (both ways: a link is stored once).
+  """
+  linkedLineIds: [ID!]
+  loan: Boolean
+  memberId: ID
+  mode: TreasuryLineMode
+  projectId: ID
+  projectResourceIds: [ID!]
+
+  """Relation it is for, instead of a member."""
+  relationId: ID
+
+  """Page about it on the internet (an online order…)."""
+  url: String
+
+  """Signed: in the direction of the entry, or the other way."""
+  value: Float
 }
 
 """
@@ -8052,6 +8119,14 @@ input TreasuryEntryPatch {
 enum TreasuryEntryStatus {
   ACTUAL
   FORECAST
+}
+
+"""
+Ids added to a list of a line and removed from it, the others of the line kept as stored.
+"""
+input TreasuryLineListChange {
+  added: [ID!]!
+  removed: [ID!]!
 }
 
 enum TreasuryLineMode {

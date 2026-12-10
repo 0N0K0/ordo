@@ -102,6 +102,7 @@ vi.mock('../src/db', async (importOriginal) => ({
   prisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
   unscopedPrisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
   inTransaction: (work: () => Promise<unknown>) => work(),
+  inOpenTransaction: () => true,
   afterCommit: (job: () => void) => job(),
 }));
 

@@ -131,6 +131,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Rattachement à un mouvement de trésorerie
 
+- En une transaction, le mouvement verrouillé d’abord, puis la liste (ses éléments, son archivage) et le mouvement lus (`lockEntries`, comme tout ce qui écrit des lignes de trésorerie : voir [Trésorerie](../finances/treasury.md#enregistrement-ligne-par-ligne)).
 `attachShoppingListEntry(id, entryId)` :
 
 - Refusé si la liste est archivée.

@@ -11,9 +11,6 @@ export type AnyEntry = TreasuryEntry | ForecastEntry;
 /** Saves fields of an entry changed in a cell: the same change for each entry of the bulk selection, or made for each. */
 export type EntrySave = (entry: AnyEntry, change: BulkChange<AnyEntry, Partial<EntryValues>>) => void;
 
-/** Saves fields of one entry. */
-export type EntryUpdate = (entry: AnyEntry, change: Partial<EntryValues>) => void;
-
 /** Supporting document of an entry or a line. */
 export type EntryDocument = TreasuryEntry['documents'][number];
 
@@ -74,4 +71,22 @@ export function recurrenceText(entry: AnyEntry): string {
   if (entry.recurrence == null) return '';
   const rule = storedRepetition(entry.recurrence, entry.exceptions);
   return rule ? describeRecurrence(rule, entry.date) : '';
+}
+
+/**
+ * Whether a line of a split is shown by other movements, which a change of it reloads (`lineTouchedKeys`): linked to
+ * other movements (or what the lines of its entry leave, linked), realizing an occurrence of a forecast, or a part of a
+ * forecast realized by an actual entry; a line added or removed (`added`, or `removed`): also when its entry realizes
+ * a forecast or has occurrences realized (what its lines leave changes the parts expected).
+ * @param {AnyEntry} entry Its entry.
+ * @param {{ id: string | null, links: readonly unknown[] } | null} line Line (none: a line added).
+ * @param {boolean} [splitChanged] A line added or removed. Optional. Default = false.
+ * @returns {boolean} Shown elsewhere.
+ */
+export function lineLinked(entry: AnyEntry, line: { id: string | null; links: readonly unknown[] } | null, splitChanged = false): boolean {
+  if (remainderLinks(entry).length) return true;
+  if (splitChanged && (entry.realizedForecast || entry.realizations.length)) return true;
+  if (!line) return false;
+  const cached = line.id ? entry.lines.find((item) => item.id === line.id) : undefined;
+  return line.links.length > 0 || Boolean(cached?.realizedForecast) || entry.realizations.some((realization) => line.id !== null && realization.partLineId === line.id);
 }

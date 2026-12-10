@@ -1,6 +1,7 @@
-import { mappedExceptions, ruleApart, ruleExceptions, type Recurrence, type TreasuryEntryInput } from '@ordo/shared';
+import { mappedExceptions, ruleApart, ruleExceptions, type Recurrence, type TreasuryEntryInput, type TreasuryEntryLineInput } from '@ordo/shared';
 import type { EntryValues } from './entry-values';
 import { signedAmount } from './direction';
+import type { LineValues } from './lines';
 
 /**
  * Whether a rule has an occurrence « modifiée » with another amount.
@@ -35,9 +36,37 @@ export function entryPayload(input: EntryValues) {
     amount: direction === 'IN' ? input.amount : -input.amount,
     ...(input.status === 'FORECAST' && input.recurrence ? ruleApart(exceptionsSignedBy(input.recurrence, direction) as Recurrence) : { recurrence: null, exceptions: [] }),
     allocations: input.status === 'ACTUAL' ? input.allocations : [],
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    lines: input.lines.map(({ links: _links, ...line }) => ({ ...line, value: line.mode === 'AMOUNT' && direction === 'OUT' ? -line.value : line.value })),
+    lines: input.lines.map((line) => linePayload(line, direction)),
   };
+}
+
+/**
+ * Input of a line saved from its values: its value signed by the direction of its entry (an amount; a percentage is
+ * of the amount, already signed), its links as shown left out.
+ * @param {LineValues} line Line.
+ * @param {EntryValues['direction']} direction Direction of its entry.
+ * @returns {object} Input of the save.
+ */
+export function linePayload(line: LineValues, direction: EntryValues['direction']) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { links: _links, ...fields } = line;
+  return { ...fields, value: line.mode === 'AMOUNT' && direction === 'OUT' ? -line.value : line.value };
+}
+
+/**
+ * Patch of a line from fields of its values changed: those fields only (`linePayload` of the line once changed),
+ * never the whole line nor its id; its value whenever its unit changes too (its sign follows its unit); its links as
+ * shown never sent.
+ * @param {Partial<LineValues>} changes Fields changed.
+ * @param {LineValues} previous The line before the change.
+ * @param {EntryValues['direction']} direction Direction of its entry.
+ * @returns {Partial<TreasuryEntryLineInput>} Patch.
+ */
+export function linePatch(changes: Partial<LineValues>, previous: LineValues, direction: EntryValues['direction']): Partial<TreasuryEntryLineInput> {
+  const payload: Record<string, unknown> = linePayload({ ...previous, ...changes }, direction);
+  const fields = new Set(Object.keys(changes).filter((field) => field !== 'id' && field !== 'links' && changes[field as keyof LineValues] !== undefined));
+  if (fields.has('mode')) fields.add('value');
+  return Object.fromEntries([...fields].map((field) => [field, payload[field]])) as Partial<TreasuryEntryLineInput>;
 }
 
 /**
@@ -93,4 +122,34 @@ export function directionChange(
     allocations: [],
     methodId: method && (direction === 'IN' ? method.incoming : method.outgoing) ? method.id : null,
   };
+}
+
+/** Lists of a line sent as what is added and removed (`lineListChanges`). */
+const LINE_LISTS = ['linkedLineIds', 'linkedEntryIds', 'libraryDocumentIds', 'projectResourceIds'] as const;
+
+/** Ids added to some lists of a line and removed from them (`updateTreasuryEntryLine`'s `lists`). */
+export type LineListChanges = Partial<Record<(typeof LINE_LISTS)[number], { added: string[]; removed: string[] }>>;
+
+/**
+ * A change of a line with its links and supporting documents told as what is added and removed, compared with the
+ * line as shown: applied to the line as stored when it is saved, a change made before the answer of another one never
+ * undoes it (a link, a document added just before kept). Its other fields, and its links as shown, left as they are.
+ * @param {Partial<LineValues>} changes Fields changed.
+ * @param {LineValues} shown The line as shown before the change.
+ * @returns {{ changes: Partial<LineValues>, lists: LineListChanges }} Other fields changed, and the lists changed.
+ */
+export function lineListChanges(changes: Partial<LineValues>, shown: LineValues): { changes: Partial<LineValues>; lists: LineListChanges } {
+  const lists: LineListChanges = {};
+  const others: Partial<LineValues> = { ...changes };
+  for (const field of LINE_LISTS) {
+    const next = changes[field];
+    delete others[field];
+    if (next === undefined) continue;
+    const before = new Set(shown[field]);
+    const after = new Set(next);
+    const added = [...after].filter((id) => !before.has(id));
+    const removed = [...before].filter((id) => !after.has(id));
+    if (added.length || removed.length) lists[field] = { added, removed };
+  }
+  return { changes: others, lists };
 }

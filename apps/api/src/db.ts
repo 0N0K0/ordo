@@ -261,6 +261,15 @@ export async function inTransaction<T>(work: () => Promise<T>, timeout = 60_000)
 }
 
 /**
+ * Whether the work under way runs in a transaction of `inTransaction`: what a lock of rows (`FOR NO KEY UPDATE`)
+ * needs, held until it is committed.
+ * @returns {boolean} In a transaction.
+ */
+export function inOpenTransaction(): boolean {
+  return Boolean(ambient.getStore());
+}
+
+/**
  * Starts a job (a background call to another service, which a rollback could not undo) once the current work is
  * written: at once outside `inTransaction`; inside it, after its commit, and never if it fails.
  * @param {() => void} job Job (it handles its own errors).

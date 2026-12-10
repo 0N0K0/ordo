@@ -23,7 +23,7 @@ import {
 } from '@ordo/shared';
 import { treeListService, type TreeListRows } from '../core/trees';
 import { createLabelService, type LabelRows } from '../core/labels';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
 import { purchaseEffects, syncExpiry } from './stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
@@ -47,6 +47,7 @@ import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { fullyRealizedDays, REALIZATIONS, splitPastOccurrences } from '../treasury/treasury';
+import { lockEntries } from '../treasury/treasury-locks';
 
 /**
  * Checks the category and the store of a product or an item.
@@ -631,9 +632,24 @@ export async function deleteList(id: string): Promise<void> {
  * @returns {Promise<ShoppingList>} List.
  */
 export async function attachListEntry(id: string, entryId: string | null): Promise<ShoppingList> {
+  if (entryId === null) {
+    refuseArchived(await findOrNotFound(prisma.shoppingList, id, 'Liste'));
+    return prisma.shoppingList.update({ where: { id }, data: { entryId: null } });
+  }
+  return inTransaction(() => attachLocked(id, entryId));
+}
+
+/**
+ * Attaches a list to an entry (`attachListEntry`), in its transaction, the entry locked first (`lockEntries`: a save of
+ * its split at the same time waits, its lines read as saved), then the list and its items read and checked.
+ * @param {string} id List id.
+ * @param {string} entryId Entry.
+ * @returns {Promise<ShoppingList>} List.
+ */
+async function attachLocked(id: string, entryId: string): Promise<ShoppingList> {
+  await lockEntries([entryId]);
   const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: withPeople } } }), 'Liste');
   refuseArchived(list);
-  if (entryId === null) return prisma.shoppingList.update({ where: { id }, data: { entryId: null } });
   if (list.entryId === entryId) throw clientError('BAD_USER_INPUT', 'La liste est déjà rattachée à ce mouvement.');
   await assertNotArchived('TREASURY_ENTRY', entryId);
   const entry = await orNotFound(

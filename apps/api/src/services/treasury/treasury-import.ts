@@ -2,6 +2,7 @@ import { parseDay, statementImportSchema, type StatementImportInput } from '@ord
 import { inTransaction, prisma } from '../../db';
 import { IMPORT_TIMEOUT_REFUSAL, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { realizeForecast } from './treasury';
+import { lockEntries } from './treasury-locks';
 import { assertActive } from '../core/archive';
 import { toDecimal } from '../core/decimal';
 import { toJson } from '../core/json';
@@ -31,6 +32,9 @@ export async function importStatement(input: StatementImportInput): Promise<{ cr
 async function importedRows(data: ReturnType<typeof statementImportSchema.parse>): Promise<{ created: number; realized: number }> {
   await assertActive(prisma.treasuryAccount, data.accountId, 'Compte');
   if (data.mapping) await prisma.treasuryAccount.update({ where: { id: data.accountId }, data: { csvMapping: toJson(data.mapping) } });
+  // Every forecast of the statement locked once, in the order of their ids, before any is realized (each realization
+  // locks only its own then: already held).
+  await lockEntries(data.rows.map((row) => row.forecastId));
   let created = 0;
   let realized = 0;
   for (const row of data.rows) {

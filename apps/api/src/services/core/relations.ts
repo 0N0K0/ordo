@@ -29,3 +29,17 @@ export function orderedPair(a: string, b: string): [string, string] {
   // eslint-disable-next-line no-restricted-syntax -- orderedPair itself.
   return a < b ? [a, b] : [b, a];
 }
+
+/**
+ * Whether a list of ids changes, in any order and each id once (the categories of a row, the rows it links to): what a
+ * save of a relation writes again only then.
+ * @param {readonly string[]} before Ids stored.
+ * @param {readonly string[]} after Ids given.
+ * @returns {boolean} Changed.
+ */
+export function idsChanged(before: readonly string[], after: readonly string[]): boolean {
+  const was = new Set(before);
+  const now = new Set(after);
+  // eslint-disable-next-line no-restricted-syntax -- idsChanged itself.
+  return was.size !== now.size || [...now].some((id) => !was.has(id));
+}
