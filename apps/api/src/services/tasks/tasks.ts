@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
-import { Prisma, type Task, type TaskComment } from '../../generated/prisma/client';
+import { Prisma, type Task } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { assertProjectContributors, attachAssignees } from '../people/contributors';
-import { forgetGithubComment, forgetGithubItems, githubItemsLeaving } from '../github/links';
+import { forgetGithubItems, githubItemsLeaving } from '../github/links';
 import { releaseSubjectTime } from './time-entries';
-import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
@@ -16,7 +16,6 @@ import { connectIds, orderedPair } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
-import { commentBody } from '../core/comments';
 import { toJson } from '../core/json';
 import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
@@ -804,49 +803,6 @@ export async function addTaskRelation(taskId: string, otherId: string, restoring
 export async function removeTaskRelation(taskId: string, otherId: string, restoring = false): Promise<void> {
   if (!restoring) await assertNoneArchived('task', [taskId, otherId]);
   await prisma.taskRelation.deleteMany({ where: relationPair(taskId, otherId) });
-}
-
-/**
- * Checks that a comment exists and that its task can still take changes (not archived).
- * @param {string} id Comment id.
- * @returns {Promise<void>}
- */
-async function assertCommentTask(id: string): Promise<void> {
-  const comment = await orNotFound(prisma.taskComment.findUnique({ where: { id }, select: { task: { select: { archivedAt: true } } } }), 'Commentaire');
-  refuseArchived(comment.task);
-}
-
-/**
- * Adds a comment to a task (not an archived one: its comments are read only too).
- * @param {string} taskId Task id.
- * @param {string} body Markdown body.
- * @returns {Promise<TaskComment>} Comment.
- */
-export async function addComment(taskId: string, body: string): Promise<TaskComment> {
-  await findActive(prisma.task, taskId, 'Tâche');
-  return prisma.taskComment.create({ data: { taskId, body: commentBody(body) } });
-}
-
-/**
- * Edits a comment (not one of an archived task).
- * @param {string} id Comment id.
- * @param {string} body New markdown body.
- * @returns {Promise<TaskComment>} Comment.
- */
-export async function updateComment(id: string, body: string): Promise<TaskComment> {
-  await assertCommentTask(id);
-  return prisma.taskComment.update({ where: { id }, data: { body: commentBody(body) } });
-}
-
-/**
- * Deletes a comment (not one of an archived task).
- * @param {string} id Comment id.
- * @returns {Promise<void>}
- */
-export async function deleteComment(id: string): Promise<void> {
-  await assertCommentTask(id);
-  await forgetGithubComment(id);
-  await deleteOrNotFound(prisma.taskComment.deleteMany({ where: { id } }), 'Commentaire');
 }
 
 /**

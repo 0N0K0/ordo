@@ -17,8 +17,6 @@ import { useComments } from '../../comments/api';
 import { Comments } from '../../comments/components/Comments';
 import { useRoutinesData } from '../../routines/api';
 import { routineRepetitionWords } from '../../routines/lib/routine-format';
-import { useTaskComments } from '../../tasks/api';
-import { TaskComments } from '../../tasks/components/TaskComments';
 import { TaskDoneButton } from '../../tasks/components/TaskDoneButton';
 import { taskNumber, useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 import { switchWorkspace } from '../../workspaces/api/switch';
@@ -136,7 +134,7 @@ function RoutinePreview({ target, columns, context, actions }: { target: Extract
 function TaskPreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'task' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
   const task = context?.taskById.get(target.task.id) ?? target.task;
   const resources = usePreviewResources({ documents: task, sheets: { taskId: task.id }, taskId: task.id });
-  const { data: comments } = useTaskComments(task.id);
+  const { data: comments } = useComments('TASK', task.id);
   return (
     <ItemPreview
       status={
@@ -152,7 +150,7 @@ function TaskPreview({ target, columns, context, actions }: { target: Extract<Pr
       description={task.description}
       targets={context?.targetsFor(task.projectId ?? null) ?? NO_TARGETS}
       // No comment: no section.
-      comments={context && commentsShown(comments) ? { title: PANEL_GROUPS.comments, thread: <TaskComments task={task} context={context} readOnly /> } : undefined}
+      comments={commentsShown(comments) ? { title: PANEL_GROUPS.comments, thread: <Comments target="TASK" id={task.id} projectId={task.projectId ?? null} title={null} readOnly /> } : undefined}
       actions={actions}
     />
   );

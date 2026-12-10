@@ -42,11 +42,12 @@ builder.prismaObjectFields('Task', (t) => ({
   }),
 }));
 
-builder.prismaObjectFields('TaskComment', (t) => ({
+builder.prismaObjectFields('Comment', (t) => ({
   githubAuthor: t.string({
     nullable: true,
-    description: 'Author on GitHub, when someone else than the connected account (or the last one, once its token is forgotten).',
-    resolve: async (comment, _args, ctx) => shownGithubAuthor(comment.githubAuthor, await loginOf(ctx)),
+    description: 'Author on GitHub of a task comment, when someone else than the connected account (or the last one, once its token is forgotten).',
+    // The account is read only for a comment that has a GitHub author (those of the other items never have one).
+    resolve: async (comment, _args, ctx) => (comment.githubAuthor ? shownGithubAuthor(comment.githubAuthor, await loginOf(ctx)) : null),
   }),
 }));
 

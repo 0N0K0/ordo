@@ -58,7 +58,6 @@ model Workspace {
   taskStatusChanges         TaskStatusChange[]
   taskBlocks                TaskBlock[]
   taskRelations             TaskRelation[]
-  taskComments              TaskComment[]
   taskViews                 TaskView[]
   milestones                Milestone[]
   sprints                   Sprint[]
@@ -909,7 +908,7 @@ model Task {
   /// Symmetric relations, stored once with taskAId < taskBId.
   relationsA           TaskRelation[]     @relation("RelationA")
   relationsB           TaskRelation[]     @relation("RelationB")
-  comments             TaskComment[]
+  comments             Comment[]
   /// Sheets the task gets a checklist of.
   sheetLinks           SheetLink[]
   checklists           Checklist[]
@@ -986,30 +985,8 @@ model TaskRelation {
   @@index([workspaceId])
 }
 
-model TaskComment {
-  id              String    @id @default(cuid())
-  taskId          String
-  task            Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  /// Markdown.
-  body            String
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  /// Comment of the GitHub issue it is synchronized with.
-  githubCommentId String?   @unique
-  /// Body at the last sync, for the three-way merge.
-  githubBody      String?
-  /// Author on GitHub (the account connected included; a comment published from Ordo: the account it was published with); null: written in Ordo and never sent, or synchronized before authors were recorded.
-  githubAuthor    String?
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId     String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([taskId])
-  @@index([workspaceId])
-}
-
-/// Comment (markdown) of an item other than a task (those have their own): exactly one target set — a row of the app,
-/// or a mail by its Message-ID (mails stay on their server).
+/// Comment (markdown) of an item: exactly one target set — a row of the app (a task included), or a mail by its
+/// Message-ID (mails stay on their server).
 model Comment {
   id                 String              @id @default(cuid())
   /// Markdown.
@@ -1053,11 +1030,21 @@ model Comment {
   libraryDocument    LibraryDocument?    @relation(fields: [libraryDocumentId], references: [id], onDelete: Cascade)
   /// Message-ID header of the mail (without angle brackets); no foreign key: the mail stays on its server.
   mailHeaderId       String?
+  taskId             String?
+  task               Task?               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// Comment of the GitHub issue it is synchronized with (a task's comment only).
+  githubCommentId    String?             @unique
+  /// Body at the last sync, for the three-way merge.
+  githubBody         String?
+  /// Author on GitHub (the account connected included; a comment published from Ordo: the account it was published
+  /// with); null: written in Ordo and never sent, or synchronized before authors were recorded.
+  githubAuthor       String?
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// Exactly one target (the columns above, the mail included): the check "Comment_one_target_check" of the migrations.
+  /// Exactly one target (the columns above, the mail and the task included): the check "Comment_one_target_check" of
+  /// the migrations. The GitHub columns are empty unless the target is a task: the check "Comment_github_task_check".
   @@index([routineId])
   @@index([eventId])
   @@index([scheduleId])
@@ -1075,6 +1062,7 @@ model Comment {
   @@index([relationId])
   @@index([libraryDocumentId])
   @@index([mailHeaderId])
+  @@index([taskId])
   @@index([workspaceId])
 }
 

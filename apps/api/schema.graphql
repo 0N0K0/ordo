@@ -1152,6 +1152,11 @@ input ClientUpdateInput {
 type Comment {
   body: String!
   createdAt: DateTime!
+
+  """
+  Author on GitHub of a task comment, when someone else than the connected account (or the last one, once its token is forgotten).
+  """
+  githubAuthor: String
   id: ID!
   updatedAt: DateTime!
 }
@@ -1176,7 +1181,7 @@ input CommentSnapshotInput {
   updatedAt: DateTime!
 }
 
-"""Kind of item a comment goes on (tasks have their own comments)."""
+"""Kind of item a comment goes on."""
 enum CommentTarget {
   BUDGET
   CATALOG_ITEM
@@ -1193,6 +1198,7 @@ enum CommentTarget {
   SHOPPING_LIST
   SHOPPING_PRODUCT
   STOCK_ITEM
+  TASK
   TIME_ENTRY
   TREASURY_ENTRY
 }
@@ -2557,7 +2563,6 @@ type Mutation {
 
   """blockerId blocks blockedId."""
   addTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
-  addTaskComment(body: String!, taskId: ID!): TaskComment!
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
@@ -2855,6 +2860,10 @@ type Mutation {
   ): Boolean!
   deleteClientContact(id: ID!): Boolean!
   deleteClientService(id: ID!): Boolean!
+
+  """
+  Deletes a comment; the comment of a task synchronized with GitHub is deleted there too.
+  """
   deleteComment(id: ID!): Boolean!
   deleteContributor(
     """
@@ -2941,7 +2950,6 @@ type Mutation {
   deleteStockItem(id: ID!): Boolean!
   deleteStockLocation(id: ID!): Boolean!
   deleteTaskAutomation(id: ID!): Boolean!
-  deleteTaskComment(id: ID!): Boolean!
   deleteTaskPriority(id: ID!): Boolean!
   deleteTaskStatus(id: ID!): Boolean!
   deleteTaskTag(id: ID!): Boolean!
@@ -3940,7 +3948,6 @@ type Mutation {
     restoring: Boolean
   ): Task!
   updateTaskAutomation(id: ID!, input: TaskAutomationPatch!): TaskAutomation!
-  updateTaskComment(body: String!, id: ID!): TaskComment!
   updateTaskPriority(id: ID!, input: TaskLabelUpdateInput!): TaskPriority!
   updateTaskStatus(id: ID!, input: TaskLabelUpdateInput!): TaskStatus!
   updateTaskTag(id: ID!, input: TaskLabelUpdateInput!): TaskTag!
@@ -6731,7 +6738,6 @@ type Task {
   closed: Boolean!
   closedAt: DateTime
   commentCount: Int!
-  comments: [TaskComment!]!
   createdAt: DateTime!
 
   """« Temps morts »: waits a timer is launched for."""
@@ -6946,17 +6952,6 @@ How a task is closed: done (COMPLETED) or cancelled (NOT_PLANNED, « Annulée »
 enum TaskCloseReason {
   COMPLETED
   NOT_PLANNED
-}
-
-type TaskComment {
-  body: String!
-  createdAt: DateTime!
-
-  """
-  Author on GitHub, when someone else than the connected account (or the last one, once its token is forgotten).
-  """
-  githubAuthor: String
-  id: ID!
 }
 
 """An open task and whether it can be done now."""

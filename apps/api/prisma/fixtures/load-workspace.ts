@@ -2,6 +2,7 @@ import { addDays, monthOfDay, occurrenceDates, occurrenceKey, parisInstant, time
 import { prisma } from '../../src/db';
 import type { Place } from '../../src/generated/prisma/client';
 import { postponeCalendarEvent, setEventCalledOff, updateCalendarEvent } from '../../src/services/calendar/calendar-events';
+import { addComment } from '../../src/services/core/comments';
 import { savePlace } from '../../src/services/core/geo';
 import { setClientArchived } from '../../src/services/projects/clients';
 import { createContributor, ensureMeContributor, freeHandle, meContributorId, setProjectContributors, updateContributor } from '../../src/services/people/contributors';
@@ -13,7 +14,7 @@ import { LATEST_CHECKS, loadScheduleContext } from '../../src/services/routines/
 import { createMilestone } from '../../src/services/tasks/milestones';
 import { createSprint } from '../../src/services/tasks/sprints';
 import { taskPriorities, taskStatuses, taskTags, taskTypes } from '../../src/services/tasks/task-labels';
-import { addComment, addTaskBlock, setTaskArchived, setTasksClosed } from '../../src/services/tasks/tasks';
+import { addTaskBlock, setTaskArchived, setTasksClosed } from '../../src/services/tasks/tasks';
 import { createAccount, realizeForecast } from '../../src/services/treasury/treasury';
 import { createCounterparty, createPaymentMethod } from '../../src/services/treasury/treasury-settings';
 import { createBudget } from '../../src/services/treasury/treasury-budgets';
@@ -206,7 +207,7 @@ async function loadTasks(space: DemoWorkspace, refs: Refs): Promise<void> {
     });
     refs.tasks.set(task.key, created.id);
     const comments: string[] = [];
-    for (const comment of task.comments ?? []) comments.push((await addComment(created.id, comment.body)).id);
+    for (const comment of task.comments ?? []) comments.push((await addComment('TASK', created.id, comment.body)).id);
     refs.comments.set(task.key, comments);
     for (const blocker of task.blockedBy ?? []) await addTaskBlock(idOf(refs.tasks, blocker, 'tâche'), created.id);
     if (task.closedOn) await setTasksClosed([created.id], true, false, cancelled.has(task.status) ? 'NOT_PLANNED' : 'COMPLETED');

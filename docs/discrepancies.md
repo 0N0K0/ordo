@@ -29,6 +29,8 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
+- **Commentaire supprimé qui revient de GitHub :** supprimer un commentaire de tâche synchronisé le supprime dans Ordo puis, en tâche de fond, sur l’issue ; si la suppression sur GitHub échoue (jeton absent, réseau), le commentaire resté sur l’issue est recréé dans Ordo à la synchronisation suivante (`forgetGithubComment`, `services/github/links.ts` ; `syncComments`, `services/github/sync.ts`).
+
 - **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
 
 - **Graphique de facturation d’un espace devenu personnel :** un graphique de tableau de bord qui lit la facturation (source `documents`) reste tel quel quand l’espace passe en personnel : sa source « Facturation » reste proposée et choisie (`ChartEditor.tsx`, `DatasetsEditor.tsx`), et il est dessiné vide (l’espace n’a plus aucun document) ; le passage en personnel ne le compte pas (`updateWorkspace`, `services/workspaces/workspaces.ts`). Règles : [Espaces](business-rules/cross-cutting/workspaces.md#modification).
@@ -70,7 +72,6 @@ Aucun pour l’instant.
 
 ### Une notion à deux endroits
 
-- **Commentaires des tâches à part :** les commentaires d’une tâche sont dans `TaskComment`, ceux des autres éléments dans `Comment` (`services/tasks/tasks.ts`, `services/core/comments.ts`).
 - **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde.
 - **Facturation et trésorerie mêlées :** `packages/shared/src/accounting/treasury.ts` tient aussi les statuts de suivi, `documentPaymentSchema`, `reminderMail` et `sendRemindersSchema` (facturation) ; pas de dossier `packages/shared/src/treasury`, alors que l’API a `services/treasury`.
 
@@ -80,8 +81,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 
 - **Utilisateur** (`services/account/account.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`).
 - **Tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`, `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/treasury/treasury-team.ts` (`relationToMember` : ses bénéficiaires).
-- **Commentaire d’une tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
-- **Commentaire** (`services/core/comments.ts`) : `services/routines/conversion.ts`.
+- **Commentaire** (`services/core/comments.ts`) : `services/github/sync.ts` (les commentaires d’une tâche synchronisés avec son issue, et leur lien GitHub), `services/github/links-admin.ts` (lien GitHub vidé), `services/treasury/treasury-moves.ts` (commentaires des mouvements passés au mouvement qui les prend).
 - **Jalon, sprint** (`services/tasks`) : `services/github/sync.ts`, `services/github/iterations.ts`, `services/github/links-admin.ts`.
 - **Alarme** (`services/tasks/alarms.ts`) : `services/routines/conversion.ts`.
 - **Routine** (`services/routines`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition et celles de ses cas), `services/treasury/treasury-team.ts` (`relationToMember` : ses bénéficiaires).

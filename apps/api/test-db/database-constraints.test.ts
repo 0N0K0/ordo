@@ -14,7 +14,7 @@ import { freshWorkspace, withDisposableUser } from './database';
 // always with a relation, one target of a sheet link and of a checklist, one origin at most of a stock movement, a
 // contact never a member, no details of its own on a contributor linked to a contact, one subscription to the
 // schedules without type, no link of an item to itself, the workspace of a ring or a timer, exactly one target of a
-// comment, the pair of a symmetric link stored the smaller id first, the label of a calendar and of a place at the top
+// comment (a task included) and its GitHub link on a task's comment only, the pair of a symmetric link stored the smaller id first, the label of a calendar and of a place at the top
 // unique in the workspace. The services refuse these
 // first; the database is their safety net, tried here by writing past the services. Each refusal has its counterpart
 // accepted: the same row with one of the two values only.
@@ -197,6 +197,25 @@ describe('cible d’un commentaire', () => {
       await expect(prisma.comment.create({ data: { body: 'Routine', routineId: routine.id, occurrenceDate: new Date('2026-10-01') } })).resolves.toBeTruthy();
       await expect(prisma.comment.create({ data: { body: 'Liste', shoppingListId: list.id } })).resolves.toBeTruthy();
       await expect(prisma.comment.create({ data: { body: 'Mail', mailHeaderId: 'message@exemple.fr' } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses a comment on a task and another item, keeps one on the task alone', async () => {
+    await inWorkspace(async () => {
+      const task = await taskFactory.create();
+      const routine = await routineFactory.create();
+      await expect(prisma.comment.create({ data: { body: 'Deux', taskId: task.id, routineId: routine.id, occurrenceDate: new Date('2026-10-01') } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Tâche', taskId: task.id } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses a GitHub link on the comment of another item than a task, keeps it on a task', async () => {
+    await inWorkspace(async () => {
+      const task = await taskFactory.create();
+      const list = await prisma.shoppingList.create({ data: { label: 'Courses' } });
+      await expect(prisma.comment.create({ data: { body: 'Liste', shoppingListId: list.id, githubCommentId: 'IC_1' } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Liste', shoppingListId: list.id, githubAuthor: 'someone' } })).rejects.toThrow();
+      await expect(prisma.comment.create({ data: { body: 'Tâche', taskId: task.id, githubCommentId: 'IC_1', githubBody: 'Tâche', githubAuthor: 'someone' } })).resolves.toBeTruthy();
     });
   });
 });

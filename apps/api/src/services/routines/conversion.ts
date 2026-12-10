@@ -3,6 +3,7 @@ import { inTransaction, prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 import { findActive } from '../core/archive';
+import { moveComments } from '../core/comments';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
 import { LINKED_DOCUMENTS_SELECT } from '../projects/linked-documents';
@@ -75,7 +76,6 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
       blockedBy: { select: { blockerId: true } },
       relationsA: { select: { taskBId: true } },
       relationsB: { select: { taskAId: true } },
-      comments: { select: { body: true, createdAt: true, updatedAt: true } },
       checklists: { select: { id: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } }, orderBy: { createdAt: 'asc' } },
       timeEntries: { select: { id: true } },
       calendarEvents: { select: { id: true, startDate: true, recurrence: true } },
@@ -184,7 +184,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
         },
       });
       if (ticked) await tx.routineCheck.createMany({ data: Array.from({ length: ticked }, (_, slot) => ({ routineId: routine.id, date: firstDate, slot, doneAt: task.closedAt ?? undefined })) });
-      if (task.comments.length) await tx.comment.createMany({ data: task.comments.map((comment) => ({ ...comment, routineId: routine.id, occurrenceDate: firstDate })) });
+      await moveComments({ taskId: id }, 'ROUTINE', routine.id, firstDate, tx);
       await tx.sheetLink.updateMany({ where: { taskId: id }, data: { taskId: null, routineId: routine.id } });
       const [checklist] = task.checklists;
       if (checklist) await tx.checklist.update({ where: { id: checklist.id }, data: { taskId: null, routineId: routine.id, occurrenceDate: firstDate } });
@@ -222,7 +222,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     include: {
       ...ROUTINE_LINKS,
       requiredBy: { select: { routineId: true } },
-      comments: { select: { body: true, createdAt: true, updatedAt: true, occurrenceDate: true } },
+      comments: { select: { id: true, occurrenceDate: true } },
       checklists: { select: { id: true, occurrenceDate: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } } },
       eventLinks: { select: { eventId: true, date: true } },
       timeEntries: { select: { id: true } },
@@ -309,7 +309,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
         projectResources: { connect: routine.projectResources },
       },
     });
-    if (comments.length) await tx.taskComment.createMany({ data: comments.map((comment) => ({ body: comment.body, createdAt: comment.createdAt, updatedAt: comment.updatedAt, taskId: task.id })) });
+    if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null, tx);
     await tx.sheetLink.updateMany({ where: { routineId: id }, data: { routineId: null, taskId: task.id } });
     if (checklist) await tx.checklist.update({ where: { id: checklist.id }, data: { routineId: null, occurrenceDate: null, taskId: task.id } });
     await tx.routine.delete({ where: { id } });

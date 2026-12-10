@@ -6,6 +6,7 @@ import { graphql } from '../../../graphql';
 import type { GithubBoardQuery, GithubLinkPatch, GithubProjectLinkQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 import { tasksQueryKey } from '../../tasks/api';
+import { commentsKey } from '../../comments/api';
 
 export type GithubBoard = GithubBoardQuery['githubBoard'];
 export type GithubLink = NonNullable<GithubProjectLinkQuery['githubProjectLink']>;
@@ -191,12 +192,12 @@ export function useGithubLink(projectId: string) {
 }
 
 /**
- * Mutation refreshing GitHub data and tasks (a sync changes them) once done.
+ * Mutation refreshing GitHub data, the tasks and the comment threads (a sync changes them) once done.
  * @param {(variables: TVariables) => Promise<TResult>} mutationFn Request.
  * @returns {UseMutationResult} Mutation state.
  */
 function useGithubMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
-  return useInvalidatingMutation(mutationFn, { invalidate: [githubKey, tasksQueryKey] });
+  return useInvalidatingMutation(mutationFn, { invalidate: [githubKey, tasksQueryKey, commentsKey] });
 }
 
 /** Settings of the link of a project with a GitHub board (the shared input of the API). */

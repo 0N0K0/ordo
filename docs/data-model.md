@@ -76,10 +76,10 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Commentaire
 
-- **Définition** : texte markdown écrit sur un élément ; les tâches ont leur propre table (synchronisée avec GitHub).
-- **Où** : `Comment` (`services/core/comments.ts`) ; `TaskComment` (`services/tasks/tasks.ts`, `services/github/sync.ts`).
-- **Forme** : `Comment.body` et une cible parmi `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement. `TaskComment.body`, `githubCommentId`.
-- **Invariants** : exactement une cible (contrainte `Comment_one_target_check` : `num_nonnulls` des colonnes de cible, `mailHeaderId` compris, égal à 1) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailHeaderId` est un en-tête Message-ID, sans clé étrangère : le mail reste sur son serveur) ; `githubCommentId` unique.
+- **Définition** : texte markdown écrit sur un élément ; ceux d’une tâche sont synchronisés avec GitHub.
+- **Où** : `Comment` (`services/core/comments.ts` ; son lien GitHub écrit par `services/github/sync.ts`).
+- **Forme** : `Comment.body` et une cible parmi `taskId`, `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement ; pour une tâche, son lien GitHub `githubCommentId`, `githubBody`, `githubAuthor`.
+- **Invariants** : exactement une cible (contrainte `Comment_one_target_check` : `num_nonnulls` des colonnes de cible, `mailHeaderId` compris, égal à 1) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailHeaderId` est un en-tête Message-ID, sans clé étrangère : le mail reste sur son serveur) ; `githubCommentId` unique ; lien GitHub vide sauf sur une tâche (contrainte `Comment_github_task_check`).
 - **Règles** : [Commentaires](business-rules/cross-cutting/comments.md).
 
 ### Pièce jointe

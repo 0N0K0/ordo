@@ -278,7 +278,7 @@ async function forgetLinks(projectId: string): Promise<void> {
       data: { githubItemId: null, githubContentId: null, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull },
     }),
     prisma.task.updateMany({ where: { projectId: { in: tree }, githubContentType: { not: REMOVED_FROM_BOARD } }, data: { githubContentType: null } }),
-    prisma.taskComment.updateMany({ where: { task: { projectId: { in: tree } } }, data: { githubCommentId: null, githubBody: null } }),
+    prisma.comment.updateMany({ where: { task: { is: { projectId: { in: tree } } } }, data: { githubCommentId: null, githubBody: null } }),
   ]);
   await forgetSprintLinks(tree);
 }

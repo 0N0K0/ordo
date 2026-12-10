@@ -20,7 +20,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Relation (PRO) / Proche (PERSO) | `TreasuryRelation` | Personne hors de l’équipe ou du foyer (ami, famille, partenaire). | « contact » (c’est la personne d’un client) |
 | Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise. | « Pour », « membre » |
 | Assignés | `assigneeIds`, `assignees` | Qui fait une tâche, une routine, un évènement. | « participants » |
-| Commentaire | `Comment`, `TaskComment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
+| Commentaire | `Comment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
 | Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |
 | Lieu, zone | `Place` (`parentId`) | Adresse enregistrée et ses zones. | — |
 | Libellé | `label` | Texte qui identifie un élément qui n’est pas une personne. | « Nom », « Titre » |

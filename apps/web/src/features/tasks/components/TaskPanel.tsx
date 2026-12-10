@@ -33,7 +33,7 @@ import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayou
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { DocumentsField } from '../../documents/components/DocumentsField';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
-import { TaskComments } from './TaskComments';
+import { Comments } from '../../comments/components/Comments';
 import { hasTreeLinks, inProjectTree, linkableTasks } from '../lib/task-links';
 import { AssigneesSelect, LabelSelect, ProjectSelect, TagsSelect, TaskRef, TaskSelect } from './task-ui';
 import { useTaskActions } from '../hooks/use-task-actions';
@@ -360,7 +360,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
         }
         comments={
           <PanelGroup title={PANEL_GROUPS.comments}>
-            <TaskComments task={task} context={context} />
+            <Comments target="TASK" id={task.id} projectId={task.projectId} title={null} readOnly={task.archived} />
           </PanelGroup>
         }
         side={

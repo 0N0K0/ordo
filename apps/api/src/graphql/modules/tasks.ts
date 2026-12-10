@@ -234,14 +234,6 @@ builder.prismaObject('TaskView', {
   }),
 });
 
-builder.prismaObject('TaskComment', {
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    body: t.exposeString('body'),
-    createdAt: t.expose('createdAt', { type: 'DateTime' }),
-  }),
-});
-
 /** Inheritance of the tasks of the workspace, loaded once per request. */
 const inheritanceOf = perRequest(loadTaskInheritance);
 
@@ -409,7 +401,6 @@ builder.prismaObject('Task', {
       select: { timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { tasks: true } } } } },
       resolve: (task) => Math.round(sumOf(task.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.tasks))),
     }),
-    comments: t.relation('comments', { query: { orderBy: { createdAt: 'asc' } } }),
   }),
 });
 
@@ -793,20 +784,6 @@ builder.mutationFields((t) => ({
   removeTaskRelation: t.boolean({
     args: { taskId: t.arg.id({ required: true }), otherId: t.arg.id({ required: true }) },
     resolve: (_root, { taskId, otherId }) => done(tasks.removeTaskRelation(taskId, otherId)),
-  }),
-  addTaskComment: t.prismaField({
-    type: 'TaskComment',
-    args: { taskId: t.arg.id({ required: true }), body: t.arg.string({ required: true }) },
-    resolve: async (query, _root, { taskId, body }) => reloaded(prisma.taskComment, query, tasks.addComment(taskId, body)),
-  }),
-  updateTaskComment: t.prismaField({
-    type: 'TaskComment',
-    args: { id: t.arg.id({ required: true }), body: t.arg.string({ required: true }) },
-    resolve: async (query, _root, { id, body }) => reloaded(prisma.taskComment, query, tasks.updateComment(id, body)),
-  }),
-  deleteTaskComment: t.boolean({
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(tasks.deleteComment(id)),
   }),
 
   createContributor: t.prismaField({

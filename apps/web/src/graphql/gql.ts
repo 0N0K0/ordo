@@ -177,7 +177,7 @@ type Documents = {
     "\n  mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {\n    patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...CalendarEventOccurrenceFields\n    }\n  }\n": typeof types.PatchCalendarEventDocument,
     "\n  query Birthdays {\n    birthdays(archived: true) {\n      id\n      contributorId\n      relationId\n      name\n      birthDate\n      archived\n      aliases\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": typeof types.BirthdaysDocument,
     "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n": typeof types.BirthdayPersonNamesDocument,
-    "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n    }\n  }\n": typeof types.CommentsDocument,
+    "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": typeof types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": typeof types.CommentCountsDocument,
     "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": typeof types.AddCommentDocument,
     "\n  mutation UpdateComment($id: ID!, $body: String!) {\n    updateComment(id: $id, body: $body) {\n      id\n    }\n  }\n": typeof types.UpdateCommentDocument,
@@ -455,9 +455,7 @@ type Documents = {
     "\n  fragment TaskLabelFields on TaskStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": typeof types.TaskLabelFieldsFragmentDoc,
     "\n  fragment FieldOriginFields on FieldOrigin {\n    field\n    state\n    source\n    sourceId\n  }\n": typeof types.FieldOriginFieldsFragmentDoc,
     "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    tagIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n": typeof types.TaskFieldsFragmentDoc,
-    "\n  fragment TaskCommentFields on TaskComment {\n    id\n    body\n    createdAt\n    githubAuthor\n  }\n": typeof types.TaskCommentFieldsFragmentDoc,
     "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n": typeof types.TasksDataDocument,
-    "\n  query TaskComments($id: ID!) {\n    task(id: $id) {\n      id\n      comments {\n        ...TaskCommentFields\n      }\n    }\n  }\n": typeof types.TaskCommentsDocument,
     "\n  mutation CreateTask($input: TaskInput!) {\n    createTask(input: $input) {\n      ...TaskFields\n    }\n  }\n": typeof types.CreateTaskDocument,
     "\n  mutation UpdateTask($id: ID!, $input: TaskUpdateInput!, $restoring: Boolean) {\n    updateTask(id: $id, input: $input, restoring: $restoring) {\n      ...TaskFields\n    }\n  }\n": typeof types.UpdateTaskDocument,
     "\n  mutation DuplicateTask($id: ID!, $includeSubtasks: Boolean!) {\n    duplicateTask(id: $id, includeSubtasks: $includeSubtasks) {\n      id\n      number\n    }\n  }\n": typeof types.DuplicateTaskDocument,
@@ -466,9 +464,6 @@ type Documents = {
     "\n  mutation RemoveTaskBlock($blockerId: ID!, $blockedId: ID!) {\n    removeTaskBlock(blockerId: $blockerId, blockedId: $blockedId)\n  }\n": typeof types.RemoveTaskBlockDocument,
     "\n  mutation AddTaskRelation($taskId: ID!, $otherId: ID!) {\n    addTaskRelation(taskId: $taskId, otherId: $otherId)\n  }\n": typeof types.AddTaskRelationDocument,
     "\n  mutation RemoveTaskRelation($taskId: ID!, $otherId: ID!) {\n    removeTaskRelation(taskId: $taskId, otherId: $otherId)\n  }\n": typeof types.RemoveTaskRelationDocument,
-    "\n  mutation AddTaskComment($taskId: ID!, $body: String!) {\n    addTaskComment(taskId: $taskId, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": typeof types.AddTaskCommentDocument,
-    "\n  mutation UpdateTaskComment($id: ID!, $body: String!) {\n    updateTaskComment(id: $id, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": typeof types.UpdateTaskCommentDocument,
-    "\n  mutation DeleteTaskComment($id: ID!) {\n    deleteTaskComment(id: $id)\n  }\n": typeof types.DeleteTaskCommentDocument,
     "\n      mutation CreateTaskStatus($input: TaskLabelInput!) {\n        createTaskStatus(input: $input) {\n          id\n        }\n      }\n    ": typeof types.CreateTaskStatusDocument,
     "\n      mutation UpdateTaskStatus($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskStatus(id: $id, input: $input) {\n          id\n        }\n      }\n    ": typeof types.UpdateTaskStatusDocument,
     "\n      mutation DeleteTaskStatus($id: ID!) {\n        deleteTaskStatus(id: $id)\n      }\n    ": typeof types.DeleteTaskStatusDocument,
@@ -729,7 +724,7 @@ const documents: Documents = {
     "\n  mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {\n    patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...CalendarEventOccurrenceFields\n    }\n  }\n": types.PatchCalendarEventDocument,
     "\n  query Birthdays {\n    birthdays(archived: true) {\n      id\n      contributorId\n      relationId\n      name\n      birthDate\n      archived\n      aliases\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": types.BirthdaysDocument,
     "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n": types.BirthdayPersonNamesDocument,
-    "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n    }\n  }\n": types.CommentsDocument,
+    "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": types.CommentCountsDocument,
     "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": types.AddCommentDocument,
     "\n  mutation UpdateComment($id: ID!, $body: String!) {\n    updateComment(id: $id, body: $body) {\n      id\n    }\n  }\n": types.UpdateCommentDocument,
@@ -1007,9 +1002,7 @@ const documents: Documents = {
     "\n  fragment TaskLabelFields on TaskStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": types.TaskLabelFieldsFragmentDoc,
     "\n  fragment FieldOriginFields on FieldOrigin {\n    field\n    state\n    source\n    sourceId\n  }\n": types.FieldOriginFieldsFragmentDoc,
     "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    tagIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n": types.TaskFieldsFragmentDoc,
-    "\n  fragment TaskCommentFields on TaskComment {\n    id\n    body\n    createdAt\n    githubAuthor\n  }\n": types.TaskCommentFieldsFragmentDoc,
     "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n": types.TasksDataDocument,
-    "\n  query TaskComments($id: ID!) {\n    task(id: $id) {\n      id\n      comments {\n        ...TaskCommentFields\n      }\n    }\n  }\n": types.TaskCommentsDocument,
     "\n  mutation CreateTask($input: TaskInput!) {\n    createTask(input: $input) {\n      ...TaskFields\n    }\n  }\n": types.CreateTaskDocument,
     "\n  mutation UpdateTask($id: ID!, $input: TaskUpdateInput!, $restoring: Boolean) {\n    updateTask(id: $id, input: $input, restoring: $restoring) {\n      ...TaskFields\n    }\n  }\n": types.UpdateTaskDocument,
     "\n  mutation DuplicateTask($id: ID!, $includeSubtasks: Boolean!) {\n    duplicateTask(id: $id, includeSubtasks: $includeSubtasks) {\n      id\n      number\n    }\n  }\n": types.DuplicateTaskDocument,
@@ -1018,9 +1011,6 @@ const documents: Documents = {
     "\n  mutation RemoveTaskBlock($blockerId: ID!, $blockedId: ID!) {\n    removeTaskBlock(blockerId: $blockerId, blockedId: $blockedId)\n  }\n": types.RemoveTaskBlockDocument,
     "\n  mutation AddTaskRelation($taskId: ID!, $otherId: ID!) {\n    addTaskRelation(taskId: $taskId, otherId: $otherId)\n  }\n": types.AddTaskRelationDocument,
     "\n  mutation RemoveTaskRelation($taskId: ID!, $otherId: ID!) {\n    removeTaskRelation(taskId: $taskId, otherId: $otherId)\n  }\n": types.RemoveTaskRelationDocument,
-    "\n  mutation AddTaskComment($taskId: ID!, $body: String!) {\n    addTaskComment(taskId: $taskId, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": types.AddTaskCommentDocument,
-    "\n  mutation UpdateTaskComment($id: ID!, $body: String!) {\n    updateTaskComment(id: $id, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": types.UpdateTaskCommentDocument,
-    "\n  mutation DeleteTaskComment($id: ID!) {\n    deleteTaskComment(id: $id)\n  }\n": types.DeleteTaskCommentDocument,
     "\n      mutation CreateTaskStatus($input: TaskLabelInput!) {\n        createTaskStatus(input: $input) {\n          id\n        }\n      }\n    ": types.CreateTaskStatusDocument,
     "\n      mutation UpdateTaskStatus($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskStatus(id: $id, input: $input) {\n          id\n        }\n      }\n    ": types.UpdateTaskStatusDocument,
     "\n      mutation DeleteTaskStatus($id: ID!) {\n        deleteTaskStatus(id: $id)\n      }\n    ": types.DeleteTaskStatusDocument,
@@ -1770,7 +1760,7 @@ export function graphql(source: "\n  query BirthdayPersonNames {\n    birthdayPe
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n    }\n  }\n"): typeof import('./graphql').CommentsDocument;
+export function graphql(source: "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n"): typeof import('./graphql').CommentsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2882,15 +2872,7 @@ export function graphql(source: "\n  fragment TaskFields on Task {\n    id\n    
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment TaskCommentFields on TaskComment {\n    id\n    body\n    createdAt\n    githubAuthor\n  }\n"): typeof import('./graphql').TaskCommentFieldsFragmentDoc;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n"): typeof import('./graphql').TasksDataDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  query TaskComments($id: ID!) {\n    task(id: $id) {\n      id\n      comments {\n        ...TaskCommentFields\n      }\n    }\n  }\n"): typeof import('./graphql').TaskCommentsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2923,18 +2905,6 @@ export function graphql(source: "\n  mutation AddTaskRelation($taskId: ID!, $oth
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation RemoveTaskRelation($taskId: ID!, $otherId: ID!) {\n    removeTaskRelation(taskId: $taskId, otherId: $otherId)\n  }\n"): typeof import('./graphql').RemoveTaskRelationDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddTaskComment($taskId: ID!, $body: String!) {\n    addTaskComment(taskId: $taskId, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n"): typeof import('./graphql').AddTaskCommentDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateTaskComment($id: ID!, $body: String!) {\n    updateTaskComment(id: $id, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n"): typeof import('./graphql').UpdateTaskCommentDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteTaskComment($id: ID!) {\n    deleteTaskComment(id: $id)\n  }\n"): typeof import('./graphql').DeleteTaskCommentDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

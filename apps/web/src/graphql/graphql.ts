@@ -467,7 +467,7 @@ export type CommentSnapshotInput = {
   updatedAt: string;
 };
 
-/** Kind of item a comment goes on (tasks have their own comments). */
+/** Kind of item a comment goes on. */
 export type CommentTarget =
   | 'BUDGET'
   | 'CATALOG_ITEM'
@@ -484,6 +484,7 @@ export type CommentTarget =
   | 'SHOPPING_LIST'
   | 'SHOPPING_PRODUCT'
   | 'STOCK_ITEM'
+  | 'TASK'
   | 'TIME_ENTRY'
   | 'TREASURY_ENTRY';
 
@@ -3357,7 +3358,7 @@ export type CommentsQueryVariables = Exact<{
 }>;
 
 
-export type CommentsQuery = { comments: Array<{ id: string, body: string, createdAt: string }> };
+export type CommentsQuery = { comments: Array<{ id: string, body: string, createdAt: string, githubAuthor: string | null }> };
 
 export type CommentCountsQueryVariables = Exact<{
   target: CommentTarget;
@@ -5328,19 +5329,10 @@ export type FieldOriginFieldsFragment = { field: string, state: InheritState, so
 
 export type TaskFieldsFragment = { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> };
 
-export type TaskCommentFieldsFragment = { id: string, body: string, createdAt: string, githubAuthor: string | null };
-
 export type TasksDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTags: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
-
-export type TaskCommentsQueryVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type TaskCommentsQuery = { task: { id: string, comments: Array<{ id: string, body: string, createdAt: string, githubAuthor: string | null }> } | null };
 
 export type CreateTaskMutationVariables = Exact<{
   input: TaskInput;
@@ -5406,29 +5398,6 @@ export type RemoveTaskRelationMutationVariables = Exact<{
 
 
 export type RemoveTaskRelationMutation = { removeTaskRelation: boolean };
-
-export type AddTaskCommentMutationVariables = Exact<{
-  taskId: string | number;
-  body: string;
-}>;
-
-
-export type AddTaskCommentMutation = { addTaskComment: { id: string, body: string, createdAt: string, githubAuthor: string | null } };
-
-export type UpdateTaskCommentMutationVariables = Exact<{
-  id: string | number;
-  body: string;
-}>;
-
-
-export type UpdateTaskCommentMutation = { updateTaskComment: { id: string, body: string, createdAt: string, githubAuthor: string | null } };
-
-export type DeleteTaskCommentMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteTaskCommentMutation = { deleteTaskComment: boolean };
 
 export type CreateTaskStatusMutationVariables = Exact<{
   input: TaskLabelInput;
@@ -7316,14 +7285,6 @@ fragment FieldOriginFields on FieldOrigin {
   source
   sourceId
 }`, {"fragmentName":"TaskFields"}) as unknown as TypedDocumentString<TaskFieldsFragment, unknown>;
-export const TaskCommentFieldsFragmentDoc = new TypedDocumentString(`
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}
-    `, {"fragmentName":"TaskCommentFields"}) as unknown as TypedDocumentString<TaskCommentFieldsFragment, unknown>;
 export const TimeEntryFieldsFragmentDoc = new TypedDocumentString(`
     fragment TimeEntryFields on TimeEntry {
   id
@@ -9700,6 +9661,7 @@ export const CommentsDocument = new TypedDocumentString(`
     id
     body
     createdAt
+    githubAuthor
   }
 }
     `) as unknown as TypedDocumentString<CommentsQuery, CommentsQueryVariables>;
@@ -12883,21 +12845,6 @@ fragment TaskFields on Task {
   }
   savedCountdownIds
 }`) as unknown as TypedDocumentString<TasksDataQuery, TasksDataQueryVariables>;
-export const TaskCommentsDocument = new TypedDocumentString(`
-    query TaskComments($id: ID!) {
-  task(id: $id) {
-    id
-    comments {
-      ...TaskCommentFields
-    }
-  }
-}
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}`) as unknown as TypedDocumentString<TaskCommentsQuery, TaskCommentsQueryVariables>;
 export const CreateTaskDocument = new TypedDocumentString(`
     mutation CreateTask($input: TaskInput!) {
   createTask(input: $input) {
@@ -13147,35 +13094,6 @@ export const RemoveTaskRelationDocument = new TypedDocumentString(`
   removeTaskRelation(taskId: $taskId, otherId: $otherId)
 }
     `) as unknown as TypedDocumentString<RemoveTaskRelationMutation, RemoveTaskRelationMutationVariables>;
-export const AddTaskCommentDocument = new TypedDocumentString(`
-    mutation AddTaskComment($taskId: ID!, $body: String!) {
-  addTaskComment(taskId: $taskId, body: $body) {
-    ...TaskCommentFields
-  }
-}
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}`) as unknown as TypedDocumentString<AddTaskCommentMutation, AddTaskCommentMutationVariables>;
-export const UpdateTaskCommentDocument = new TypedDocumentString(`
-    mutation UpdateTaskComment($id: ID!, $body: String!) {
-  updateTaskComment(id: $id, body: $body) {
-    ...TaskCommentFields
-  }
-}
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}`) as unknown as TypedDocumentString<UpdateTaskCommentMutation, UpdateTaskCommentMutationVariables>;
-export const DeleteTaskCommentDocument = new TypedDocumentString(`
-    mutation DeleteTaskComment($id: ID!) {
-  deleteTaskComment(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteTaskCommentMutation, DeleteTaskCommentMutationVariables>;
 export const CreateTaskStatusDocument = new TypedDocumentString(`
     mutation CreateTaskStatus($input: TaskLabelInput!) {
   createTaskStatus(input: $input) {

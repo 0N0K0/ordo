@@ -55,7 +55,7 @@ export async function rebuildHistory(space: DemoWorkspace & Partial<DemoPro>, re
     await prisma.task.update({ where: { id: taskId }, data: { createdAt, ...(closedAt && { closedAt }), ...(archivedAt && { archivedAt }) } });
     for (const [rank, commentId] of (refs.comments.get(task.key) ?? []).entries()) {
       const on = task.comments?.[rank]?.on;
-      if (on) await prisma.taskComment.update({ where: { id: commentId }, data: { createdAt: notAfter(parisAt(on, 10 + rank, 15), now) } });
+      if (on) await prisma.comment.update({ where: { id: commentId }, data: { createdAt: notAfter(parisAt(on, 10 + rank, 15), now) } });
     }
     const category = statuses.get(task.status)?.category ?? 'TODO';
     const end = closedAt ?? now;

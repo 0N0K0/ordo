@@ -7,8 +7,9 @@ import { assertNotArchived, type ArchivableModel } from './archive';
 import { deleteOrNotFound, findOrNotFound } from './lookup';
 import { occurrenceRowMove, occurrenceRowsWhere, ownedRow, OWNED_ROW_SELECT, type OccurrenceRowStore } from './occurrence-rows';
 
-/** Items that take comments (tasks have their own), and their column on a comment. */
+/** Items that take comments, and their column on a comment. */
 export const COMMENT_TARGETS = {
+  TASK: 'taskId',
   ROUTINE: 'routineId',
   EVENT: 'eventId',
   SCHEDULE: 'scheduleId',
@@ -39,6 +40,7 @@ type TargetModel = { model: string; lock?: ArchivableModel; via?: string; parent
 
 /** Model of each item that takes comments (a mail is named by its Message-ID, kept on its server). */
 const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
+  TASK: { model: 'task', lock: 'task' },
   ROUTINE: { model: 'routine', lock: 'routine', occurrences: 'ALWAYS' },
   EVENT: { model: 'calendarEvent', lock: 'calendarEvent', occurrences: 'RECURRING' },
   SCHEDULE: { model: 'workSchedule', lock: 'workSchedule' },
@@ -115,12 +117,33 @@ export function commentsWhere(target: CommentTarget, id: string, occurrenceDate:
 /**
  * Checks that the item of a comment can still take changes (assertTarget).
  * @param {string} id Comment id.
- * @returns {Promise<void>}
+ * @returns {Promise<Comment>} The comment.
  */
-async function assertCommentTarget(id: string): Promise<void> {
+async function assertCommentTarget(id: string): Promise<Comment> {
   const comment = await findOrNotFound(prisma.comment, id, 'Commentaire');
   const target = (Object.keys(COMMENT_TARGETS) as CommentTarget[]).find((kind) => comment[COMMENT_TARGETS[kind]]);
   if (target) await assertTarget(target, comment[COMMENT_TARGETS[target]]!);
+  return comment;
+}
+
+/** Every target of a comment emptied, before another one is set. */
+const NO_TARGET = Object.fromEntries(Object.values(COMMENT_TARGETS).map((column) => [column, null])) as Record<(typeof COMMENT_TARGETS)[CommentTarget], null>;
+
+/** The GitHub link of a task's comment, emptied: only a task's comments are synchronized with GitHub. */
+const NO_GITHUB_LINK = { githubCommentId: null, githubBody: null, githubAuthor: null } as const;
+
+/**
+ * Moves comments to another item (a task made a routine, a routine made a task), with their ids and text: on one of
+ * its occurrences for a routine or a recurring event. Moved off a task, a comment loses its GitHub link.
+ * @param {Prisma.CommentWhereInput} where Comments moved.
+ * @param {CommentTarget} target Kind of the item they go to.
+ * @param {string} id Item they go to.
+ * @param {Date | null} occurrenceDate Occurrence they go to (null: an item without occurrences, or a one-off event).
+ * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<void>}
+ */
+export async function moveComments(where: Prisma.CommentWhereInput, target: CommentTarget, id: string, occurrenceDate: Date | null, client: Prisma.TransactionClient = prisma): Promise<void> {
+  await client.comment.updateMany({ where, data: { ...NO_TARGET, ...(target === 'TASK' ? {} : NO_GITHUB_LINK), [COMMENT_TARGETS[target]]: id, occurrenceDate } });
 }
 
 /** Kinds of items whose comments are on their occurrences. */
@@ -320,9 +343,10 @@ export async function updateComment(id: string, body: string): Promise<Comment> 
 /**
  * Deletes a comment (not one of an archived item).
  * @param {string} id Comment id.
- * @returns {Promise<void>}
+ * @returns {Promise<Comment>} The comment deleted (its GitHub comment, for a task's comment synchronized, deleted there by the caller).
  */
-export async function deleteComment(id: string): Promise<void> {
-  await assertCommentTarget(id);
+export async function deleteComment(id: string): Promise<Comment> {
+  const comment = await assertCommentTarget(id);
   await deleteOrNotFound(prisma.comment.deleteMany({ where: { id } }), 'Commentaire');
+  return comment;
 }

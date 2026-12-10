@@ -18,7 +18,7 @@ Tous les fichiers de `apps/web/src/features/github/` : API GitHub, paramètres d
 | `useGithubMutations()`     | `{ setToken, removeToken, saveLink, updateLink, unlink, sync, setLogin }` ; `updateLink` (`{ projectId, input }` : les réglages changés, `updateGithubLink`) écrit la liaison rendue dans le cache et ne recharge que ce que ses réglages changent (`githubLinkTouchedKeys`). | `GithubSettings`, `ProjectGithubPanel`       |
 | `useSendTasksToGithub()`   | « Envoyer sur GitHub » (`sendTasksToGithub(ids)`) : rend `{ sent, errors }`.                                           | `useTaskRowsActions` (`BulkBar`)             |
 
-Internes : `githubKey = ['github']`, documents GraphQL, `useGithubMutation` (invalide `githubKey` et `tasksQueryKey` : une synchronisation change les tâches).
+Internes : `githubKey = ['github']`, documents GraphQL, `useGithubMutation` (invalide `githubKey`, `tasksQueryKey` et `commentsKey` : une synchronisation change les tâches et leurs fils de commentaires).
 
 ## `components/`
 

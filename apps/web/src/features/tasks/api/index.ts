@@ -8,7 +8,6 @@ import { graphql } from '../../../graphql';
 import type {
   MilestoneFieldsFragment,
   SprintFieldsFragment,
-  TaskCommentFieldsFragment,
   TaskFieldsFragment,
   TaskLabelFieldsFragment,
   DoableTasksQuery,
@@ -20,7 +19,6 @@ import { execute } from '../../../api/graphql-client';
 import { taskRow } from '../lib/task-inheritance';
 
 export type Task = TaskFieldsFragment;
-export type TaskComment = TaskCommentFieldsFragment;
 export type TaskLabel = TaskLabelFieldsFragment;
 export type TaskStatus = TasksDataQuery['taskStatuses'][number];
 export type Milestone = MilestoneFieldsFragment;
@@ -160,15 +158,6 @@ graphql(`
   }
 `);
 
-graphql(`
-  fragment TaskCommentFields on TaskComment {
-    id
-    body
-    createdAt
-    githubAuthor
-  }
-`);
-
 const TasksDataDocument = graphql(`
   query TasksData {
     tasks {
@@ -210,17 +199,6 @@ const TasksDataDocument = graphql(`
     }
     sprints {
       ...SprintFields
-    }
-  }
-`);
-
-const TaskCommentsDocument = graphql(`
-  query TaskComments($id: ID!) {
-    task(id: $id) {
-      id
-      comments {
-        ...TaskCommentFields
-      }
     }
   }
 `);
@@ -277,28 +255,6 @@ const AddTaskRelationDocument = graphql(`
 const RemoveTaskRelationDocument = graphql(`
   mutation RemoveTaskRelation($taskId: ID!, $otherId: ID!) {
     removeTaskRelation(taskId: $taskId, otherId: $otherId)
-  }
-`);
-
-const AddTaskCommentDocument = graphql(`
-  mutation AddTaskComment($taskId: ID!, $body: String!) {
-    addTaskComment(taskId: $taskId, body: $body) {
-      ...TaskCommentFields
-    }
-  }
-`);
-
-const UpdateTaskCommentDocument = graphql(`
-  mutation UpdateTaskComment($id: ID!, $body: String!) {
-    updateTaskComment(id: $id, body: $body) {
-      ...TaskCommentFields
-    }
-  }
-`);
-
-const DeleteTaskCommentDocument = graphql(`
-  mutation DeleteTaskComment($id: ID!) {
-    deleteTaskComment(id: $id)
   }
 `);
 
@@ -405,18 +361,6 @@ const withTaskRows = (data: TasksData): TasksData => ({ ...data, tasks: data.tas
 export function useTasksData() {
   // Each task as it goes: its inherited fields with the values it follows.
   return useQuery({ queryKey: tasksQueryKey, queryFn: async () => withTaskRows(await execute(TasksDataDocument)) });
-}
-
-/**
- * Comments of a task.
- * @param {string} id Task id.
- * @returns {UseQueryResult<TaskComment[]>} Query state.
- */
-export function useTaskComments(id: string) {
-  return useQuery({
-    queryKey: [...tasksQueryKey, id, 'comments'],
-    queryFn: async () => (await execute(TaskCommentsDocument, { id })).task?.comments ?? [],
-  });
 }
 
 /**
@@ -538,18 +482,6 @@ export function useTaskRelation() {
   return useTasksMutation(async ({ add, ...variables }: { add: boolean; taskId: string; otherId: string }) =>
     add ? (await execute(AddTaskRelationDocument, variables)).addTaskRelation : (await execute(RemoveTaskRelationDocument, variables)).removeTaskRelation,
   );
-}
-
-/**
- * Adds, edits or deletes a comment.
- * @returns {object} Comment mutations.
- */
-export function useTaskCommentMutations() {
-  return {
-    add: useTasksMutation(async (variables: { taskId: string; body: string }) => (await execute(AddTaskCommentDocument, variables)).addTaskComment),
-    update: useTasksMutation(async (variables: { id: string; body: string }) => (await execute(UpdateTaskCommentDocument, variables)).updateTaskComment),
-    remove: useTasksMutation(async (variables: { id: string }) => (await execute(DeleteTaskCommentDocument, variables)).deleteTaskComment),
-  };
 }
 
 export type TaskLabelKind = keyof typeof LabelDocuments;

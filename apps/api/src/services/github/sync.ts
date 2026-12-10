@@ -38,7 +38,7 @@ import {
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import { nextPositionIn } from '../core/ordering';
-import { Prisma, type GithubProjectLink, type Task, type TaskComment } from '../../generated/prisma/client';
+import { Prisma, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
 import { clientError, errorMessage, orNotFound } from '../../graphql/errors';
 import { addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
 import {
@@ -656,7 +656,7 @@ async function pushValues(
  * @returns {Promise<number>} Comments created, changed or deleted.
  */
 async function syncComments(token: string, taskId: string, item: RemoteItem, login: string): Promise<number> {
-  const local: TaskComment[] = await prisma.taskComment.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });
+  const local: Comment[] = await prisma.comment.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });
   const remote = mapById(item.comments);
   let changes = 0;
   for (const comment of local) {
@@ -664,33 +664,33 @@ async function syncComments(token: string, taskId: string, item: RemoteItem, log
       // A comment of another account whose issue was forgotten, or whose project was unlinked or linked to another board, stays in Ordo only.
       if (!commentToPublish(comment, login)) continue;
       const id = await addIssueComment(token, item.contentId, comment.body);
-      await prisma.taskComment.update({ where: { id: comment.id }, data: { githubCommentId: id, githubBody: comment.body, githubAuthor: login || null } });
+      await prisma.comment.update({ where: { id: comment.id }, data: { githubCommentId: id, githubBody: comment.body, githubAuthor: login || null } });
       changes += 1;
       continue;
     }
     const theirs = remote.get(comment.githubCommentId);
     remote.delete(comment.githubCommentId);
     if (!theirs) {
-      await prisma.taskComment.delete({ where: { id: comment.id } });
+      await prisma.comment.delete({ where: { id: comment.id } });
       changes += 1;
       continue;
     }
     // A comment synchronized before its author was recorded (the account connected then) takes it from GitHub.
-    if (!comment.githubAuthor && theirs.author) await prisma.taskComment.update({ where: { id: comment.id }, data: { githubAuthor: theirs.author } });
+    if (!comment.githubAuthor && theirs.author) await prisma.comment.update({ where: { id: comment.id }, data: { githubAuthor: theirs.author } });
     if (comment.body === theirs.body) {
-      if (comment.githubBody !== theirs.body) await prisma.taskComment.update({ where: { id: comment.id }, data: { githubBody: theirs.body } });
+      if (comment.githubBody !== theirs.body) await prisma.comment.update({ where: { id: comment.id }, data: { githubBody: theirs.body } });
       continue;
     }
     const pull = comment.body === comment.githubBody || (theirs.body !== comment.githubBody && !changedAfter(comment.updatedAt, theirs.updatedAt));
-    if (pull) await prisma.taskComment.update({ where: { id: comment.id }, data: { body: theirs.body, githubBody: theirs.body } });
+    if (pull) await prisma.comment.update({ where: { id: comment.id }, data: { body: theirs.body, githubBody: theirs.body } });
     else {
       await updateIssueComment(token, theirs.id, comment.body);
-      await prisma.taskComment.update({ where: { id: comment.id }, data: { githubBody: comment.body } });
+      await prisma.comment.update({ where: { id: comment.id }, data: { githubBody: comment.body } });
     }
     changes += 1;
   }
   for (const comment of remote.values()) {
-    await prisma.taskComment.create({
+    await prisma.comment.create({
       data: {
         taskId,
         body: comment.body,
@@ -767,7 +767,7 @@ const running = new Map<string, Promise<void>>();
 async function forgetIssue(taskId: string, mark: Prisma.TaskUpdateInput): Promise<void> {
   await prisma.$transaction([
     prisma.task.update({ where: { id: taskId }, data: { ...mark, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull } }),
-    prisma.taskComment.updateMany({ where: { taskId }, data: { githubCommentId: null, githubBody: null } }),
+    prisma.comment.updateMany({ where: { taskId }, data: { githubCommentId: null, githubBody: null } }),
   ]);
 }
 
@@ -858,7 +858,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         if (holder) {
           console.warn('Synchronisation GitHub : issue déjà liée à une autre tâche.', { taskId: task.id, holderId: holder.id });
           await forgetIssue(task.id, { githubContentId: null, githubContentType: REMOVED_FROM_BOARD });
-          await prisma.taskComment.create({ data: { taskId: task.id, body: alreadyLinkedComment(parisToday()) } });
+          await prisma.comment.create({ data: { taskId: task.id, body: alreadyLinkedComment(parisToday()) } });
           return;
         }
         // Its own last change kept: linking it again is not a change of the task (the merge compares the dates).
@@ -890,8 +890,8 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
           where: { id: { in: goneIds } },
           data: { githubItemId: null, githubContentId: null, githubContentType: REMOVED_FROM_BOARD, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull },
         }),
-        prisma.taskComment.updateMany({ where: { taskId: { in: goneIds } }, data: { githubCommentId: null, githubBody: null } }),
-        prisma.taskComment.createMany({ data: goneIds.map((taskId) => ({ taskId, body })) }),
+        prisma.comment.updateMany({ where: { taskId: { in: goneIds } }, data: { githubCommentId: null, githubBody: null } }),
+        prisma.comment.createMany({ data: goneIds.map((taskId) => ({ taskId, body })) }),
       ]);
       summary.unlinked = gone.length;
     }
