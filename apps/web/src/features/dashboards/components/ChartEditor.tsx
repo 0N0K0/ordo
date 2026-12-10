@@ -9,8 +9,10 @@ import { unarchived } from '../../../lib/archive';
 import { BlockSkeleton } from '../../../components/feedback/Skeletons';
 import { Divider, Fieldset, Grid, Paper, Select, SegmentedControl, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
 import {
+  BUDGET_BUCKETS,
   CHART_BUCKETS,
   chartConfigSchema,
+  chartSources,
   chartFormSchema,
   defaultChartConfig,
   chartReadsPeriod,
@@ -53,6 +55,8 @@ interface ChartEditorProps {
   chart?: DashboardChart;
   /** Source of a new chart. */
   source: ChartSource;
+  /** Chart offered as it is (« Budget et réel »): the title and configuration of a new chart. Optional. */
+  proposed?: ChartValues;
   /** Scope of the dashboard: its section (the sources it takes) and project. */
   scope: DashboardsScope;
   context: TaskContext;
@@ -60,7 +64,7 @@ interface ChartEditorProps {
 }
 
 /**
- * Chart editor: source (tasks, invoicing, treasury), kind, axis (a date by day, week, month, quarter or
+ * Chart editor: source (tasks, invoicing, treasury, budgets), kind, axis (a date by day, week, month, quarter or
  * year over a period, or a field), measure, series, running total, sprint of a burndown, width, filters of the
  * records counted, other data sets and their comparisons (percent or difference); with a live preview. A new chart is
  * added by its button; an existing one is saved as it changes, the field changed only (each choice at once, a text
@@ -69,7 +73,7 @@ interface ChartEditorProps {
  * @param {ChartEditorProps} props Component props.
  * @returns {JSX.Element} Editor.
  */
-export function ChartEditor({ dashboardId, chart, source: newSource, scope, context, onDone }: ChartEditorProps) {
+export function ChartEditor({ dashboardId, chart, source: newSource, proposed, scope, context, onDone }: ChartEditorProps) {
   // No invoicing in a personal workspace.
   const { perso } = useActiveWorkspace();
   const { data: dashboards } = useDashboards(scope);
@@ -79,7 +83,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
   const { createChart, updateChart } = useDashboardMutations();
   // Renamed from its menu, in the side panel: the default title follows the source until it is renamed.
   const base = useAppForm<ChartValues>({
-    initialValues: chart ? chartValues(chart, scope.section) : { label: NEW_CHART_LABELS[newSource], config: defaultChartConfig(newSource), wide: false },
+    initialValues: chart ? chartValues(chart, scope.section) : (proposed ?? { label: NEW_CHART_LABELS[newSource], config: defaultChartConfig(newSource), wide: false }),
     schema: chartFormSchema,
   });
   const { form, saving, commit } = useFieldSave(base, {
@@ -111,6 +115,9 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
   const readsPeriod = chartReadsPeriod(config);
   // The balance of the treasury: its cash at each date, not a sum of movements.
   const treasuryBalance = source === 'treasury' && config.measure === 'balance';
+  // The budgets are of a month: by month, quarter or year only; read from the API, filtered by direction only.
+  const budgets = source === 'budgets';
+  const buckets = chartSources(config).includes('budgets') ? BUDGET_BUCKETS : CHART_BUCKETS;
   const validation = chartConfigSchema.safeParse(config);
   // Archived sprints are no longer offered, but the one of the chart stays.
   const sprints = unarchived(scope.projectId ? context.sprintsFor(scope.projectId, config.sprintId ? [config.sprintId] : []) : context.sprints, config.sprintId);
@@ -143,6 +150,8 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
   const several = config.datasets.length > 0 || config.comparisons.length > 0;
   const typeData = Object.entries(TYPE_LABELS)
     .filter(([value]) => value !== 'burndown' || source === 'tasks')
+    // The budgets compare as bars, lines or areas.
+    .filter(([value]) => !budgets || value !== 'donut')
     // Several data sets: bars, lines or areas.
     .filter(([value]) => !several || (value !== 'donut' && value !== 'burndown'))
     .map(([value, label]) => ({ value, label }));
@@ -164,7 +173,8 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
                 const next = defaultChartConfig(value as ChartSource);
                 // The default title follows the source until it is changed (saved with it).
                 base.setValues({
-                  config: { ...next, type: config.type === 'burndown' ? next.type : config.type },
+                  // A burndown is of tasks only, a donut not of the budgets: the default type of the source then.
+                  config: { ...next, type: config.type === 'burndown' || (value === 'budgets' && config.type === 'donut') ? next.type : config.type },
                   ...(title === NEW_CHART_LABELS[source] && { label: NEW_CHART_LABELS[value as ChartSource] }),
                 });
                 commit(['config', 'label']);
@@ -251,7 +261,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
                       <Select
                         label="Regrouper par"
                         allowDeselect={false}
-                        data={CHART_BUCKETS.map((value) => ({
+                        data={buckets.map((value) => ({
                           value,
                           label: SCALE_LABELS[value],
                         }))}
@@ -299,16 +309,28 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
             )}
             <Switch label="Pleine largeur" checked={wide} onChange={(event) => form.setFieldValue('wide', event.currentTarget.checked)} />
 
-            <Divider
-              label={fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés'}`)}
-              labelPosition="left"
-            />
-            <SourceFilters source={source} config={config} detail={config.dimension === CATEGORY_DETAIL || config.series === CATEGORY_DETAIL} context={context} change={change} />
-            {scope.projectId && source !== 'tasks' && (
+            {budgets ? (
               <Text size="xs" c="dimmed">
-                Tableau de bord d’un projet : seuls les {source === 'documents' ? 'documents' : 'mouvements'} rattachés au projet ou à ses sous-projets comptent
-                {source === 'treasury' && ' (le solde reste celui de tous les comptes)'}.
+                Budgets, mouvements réels et prévus comme dans l’onglet « Budgets » ; un mois passé n’a que son réel. Par budget : chaque budget, « Hors budget » et « Global » (tous les
+                budgets et tous les mouvements). Écart = réel + prévu − budget.{scope.projectId && ' Tableau de bord d’un projet : les budgets restent ceux de tout l’espace.'}
               </Text>
+            ) : null}
+            {budgets ? (
+              <SourceFilters source={source} config={config} context={context} change={change} />
+            ) : (
+              <>
+                <Divider
+                  label={fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés'}`)}
+                  labelPosition="left"
+                />
+                <SourceFilters source={source} config={config} detail={config.dimension === CATEGORY_DETAIL || config.series === CATEGORY_DETAIL} context={context} change={change} />
+                {scope.projectId && source !== 'tasks' && (
+                  <Text size="xs" c="dimmed">
+                    Tableau de bord d’un projet : seuls les {source === 'documents' ? 'documents' : 'mouvements'} rattachés au projet ou à ses sous-projets comptent
+                    {source === 'treasury' && ' (le solde reste celui de tous les comptes)'}.
+                  </Text>
+                )}
+              </>
             )}
             {!burndown && config.type !== 'donut' && !treasuryBalance && (
               <>

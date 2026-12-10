@@ -109,21 +109,7 @@ function TreasuryFilters({ config, detail, change }: { config: Pick<ChartConfig,
           error={filter.detailCategoryId ? undefined : 'Choisissez la catégorie à détailler.'}
         />
       )}
-      <LabeledField label="Mouvements">
-        <SegmentedControl
-          data={[
-            { value: 'all', label: 'Tous' },
-            { value: 'in', label: DIRECTION_PLURALS.IN },
-            { value: 'out', label: DIRECTION_PLURALS.OUT },
-          ]}
-          value={filter.direction}
-          onChange={(direction) =>
-            set({
-              direction: direction as ChartConfig['treasury']['direction'],
-            })
-          }
-        />
-      </LabeledField>
+      <DirectionFilter label="Mouvements" config={config} change={change} />
       <Switch
         label="Inclure le prévisionnel (prévisions, factures à encaisser, factures récurrentes à venir)"
         checked={filter.includeForecast}
@@ -134,9 +120,30 @@ function TreasuryFilters({ config, detail, change }: { config: Pick<ChartConfig,
 }
 
 /**
+ * Direction counted by a treasury or budgets chart: every one, money in or money out only.
+ * @param {{ label: string, config: Pick<ChartConfig, 'treasury'>, change: SourceFilterChange }} props Name of the field, configuration and update.
+ * @returns {JSX.Element} Field.
+ */
+function DirectionFilter({ label, config, change }: { label: string; config: Pick<ChartConfig, 'treasury'>; change: SourceFilterChange }) {
+  return (
+    <LabeledField label={label}>
+      <SegmentedControl
+        data={[
+          { value: 'all', label: 'Tous' },
+          { value: 'in', label: DIRECTION_PLURALS.IN },
+          { value: 'out', label: DIRECTION_PLURALS.OUT },
+        ]}
+        value={config.treasury.direction}
+        onChange={(direction) => change({ treasury: { ...config.treasury, direction: direction as ChartConfig['treasury']['direction'] } })}
+      />
+    </LabeledField>
+  );
+}
+
+/**
  * Filters of the records a chart (or one of its data sets) counts, by its source: search, task filter and archived tasks
  * (tasks), the document filters (billing) or the movement filters (treasury, with the category detailed when the
- * axis or the series is « Détail d’une catégorie »).
+ * axis or the series is « Détail d’une catégorie »), the direction for the budgets.
  * @param {{ source: ChartConfig['source'], config: SourceFilterFields, detail?: boolean, context: TaskContext, change: SourceFilterChange }} props
  *   Source, filters, whether a category is detailed (optional, default false), task context and update.
  * @returns {JSX.Element | null} Filters.
@@ -156,6 +163,8 @@ export function SourceFilters({
 }) {
   if (source === 'documents') return <DocumentFilters config={config} change={change} />;
   if (source === 'treasury') return <TreasuryFilters config={config} detail={detail} change={change} />;
+  // The budgets: those of the report, for the whole workspace, of a direction or both.
+  if (source === 'budgets') return <DirectionFilter label="Budgets" config={config} change={change} />;
   return (
     <>
       {/* Typed, saved on leaving it (an empty change). */}

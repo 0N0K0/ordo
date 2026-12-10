@@ -2583,6 +2583,11 @@ type Mutation {
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
+  Adds a line to the split of an entry, after its other lines, checked as a change of its split; gives the entry back as saved.
+  """
+  addTreasuryEntryLine(entryId: ID!, input: TreasuryEntryLineInput!): TreasuryEntry!
+
+  """
   Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.
   """
   addTreasuryMember(
@@ -3305,6 +3310,11 @@ type Mutation {
   removeTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
+  Removes a line from the split of its entry (its documents and links with it); gives the entry back as saved.
+  """
+  removeTreasuryEntryLine(id: ID!): TreasuryEntry!
+
+  """
   Removes a member from the team or household (they stay a contributor, without details of their own).
   """
   removeTreasuryMember(
@@ -3996,6 +4006,11 @@ type Mutation {
   Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.
   """
   updateTreasuryEntry(id: ID!, input: TreasuryEntryPatch!): TreasuryEntry!
+
+  """
+  Changes some fields of a line of a split (its links and documents also by what is added and removed: lists), checked as the whole line in its split; writes only what changed; gives its entry back as saved.
+  """
+  updateTreasuryEntryLine(id: ID!, input: TreasuryEntryLinePatch!, lists: TreasuryEntryLineLists): TreasuryEntry!
 
   """
   Changes the details of a member of the team or household (omitted: left unchanged); only a member has details of its own.
@@ -4819,6 +4834,11 @@ type Query {
   """Travel time between two points by car, bike or foot."""
   travelTime(from: GeoPointInput!, mode: TravelMode!, to: GeoPointInput!): TravelTime!
   treasuryAccounts: [TreasuryAccount!]!
+
+  """
+  Rows of the budget charts over a range of months (YYYY-MM; no first month: from the first budget or movement): the budgets of the report, what no budget covers and the totals.
+  """
+  treasuryBudgetChart(from: String, to: String!): [TreasuryBudgetChartRow!]!
 
   """
   Budgets of a range of months compared with the actual and forecast movements, and what is out of budget.
@@ -7510,7 +7530,7 @@ type TreasuryBudget {
   archived: Boolean!
 
   """
-  Its categories (at least one): it counts the movements having all of them.
+  Its categories (at least one): it counts the movements having exactly them (the same set).
   """
   categoryIds: [ID!]!
   contextId: ID
@@ -7526,6 +7546,42 @@ type TreasuryBudget {
 
   """Last month, YYYY-MM; none: no end."""
   repeatUntil: String
+}
+
+"""
+A budget, what no budget covers, or the total of a month (every budget and every part counted once).
+"""
+enum TreasuryBudgetChartKind {
+  BUDGET
+  OUTSIDE
+  TOTAL
+}
+
+"""
+A row of the budget charts: a budget of a month, what no budget covers, or the total of a month, by beneficiary, context and direction.
+"""
+type TreasuryBudgetChartRow {
+  """Signed sum of the actual movements."""
+  actual: Float!
+
+  """Signed sum of the budgets."""
+  budget: Float!
+
+  """Categories of the budget (none for the other kinds)."""
+  categoryIds: [ID!]!
+  contextId: ID
+
+  """Sign of the budget; of the parts for the other kinds."""
+  direction: TreasuryDirection!
+
+  """Signed sum of the forecast movements (none before the current month)."""
+  forecast: Float!
+  kind: TreasuryBudgetChartKind!
+
+  """None for a relation."""
+  memberId: ID
+  month: String!
+  relationId: ID
 }
 
 input TreasuryBudgetInput {
@@ -7706,6 +7762,12 @@ Changes of a counterparty (omitted fields unchanged; a null note: none).
 input TreasuryCounterpartyPatch {
   name: String
   note: String
+}
+
+"""Money in or out."""
+enum TreasuryDirection {
+  IN
+  OUT
 }
 
 type TreasuryEntry {
@@ -7924,7 +7986,9 @@ input TreasuryEntryLineInput {
   counterpartyId: ID
   date: Date
 
-  """Line kept (its links from other entries stay); none for a new line."""
+  """
+  Line kept (its links from other entries stay); none for a new line (left out when a line is added).
+  """
   id: ID
   label: String
   libraryDocumentIds: [ID!]
@@ -7932,7 +7996,9 @@ input TreasuryEntryLineInput {
   """Other entries, without lines."""
   linkedEntryIds: [ID!]
 
-  """Other lines: of other entries, or of the same entry."""
+  """
+  Other lines: of other entries, or of the same entry (both ways: a link is stored once).
+  """
   linkedLineIds: [ID!]
   loan: Boolean
   memberId: ID
@@ -7945,7 +8011,55 @@ input TreasuryEntryLineInput {
 
   """Page about it on the internet (an online order…)."""
   url: String
+
+  """Signed: in the direction of the entry, or the other way."""
   value: Float!
+}
+
+"""
+Lists of a line changed by what is added and removed (applied to the line as stored when saved: a change made from a list not yet refreshed never undoes another one).
+"""
+input TreasuryEntryLineLists {
+  libraryDocumentIds: TreasuryLineListChange
+  linkedEntryIds: TreasuryLineListChange
+  linkedLineIds: TreasuryLineListChange
+  projectResourceIds: TreasuryLineListChange
+}
+
+"""
+Changes of a line of a split (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input TreasuryEntryLinePatch {
+  categoryIds: [ID!]
+  contextId: ID
+
+  """Payer or payee of the line: a counterparty."""
+  counterpartyId: ID
+  date: Date
+  label: String
+  libraryDocumentIds: [ID!]
+
+  """Other entries, without lines."""
+  linkedEntryIds: [ID!]
+
+  """
+  Other lines: of other entries, or of the same entry (both ways: a link is stored once).
+  """
+  linkedLineIds: [ID!]
+  loan: Boolean
+  memberId: ID
+  mode: TreasuryLineMode
+  projectId: ID
+  projectResourceIds: [ID!]
+
+  """Relation it is for, instead of a member."""
+  relationId: ID
+
+  """Page about it on the internet (an online order…)."""
+  url: String
+
+  """Signed: in the direction of the entry, or the other way."""
+  value: Float
 }
 
 """
@@ -8005,6 +8119,14 @@ input TreasuryEntryPatch {
 enum TreasuryEntryStatus {
   ACTUAL
   FORECAST
+}
+
+"""
+Ids added to a list of a line and removed from it, the others of the line kept as stored.
+"""
+input TreasuryLineListChange {
+  added: [ID!]!
+  removed: [ID!]!
 }
 
 enum TreasuryLineMode {

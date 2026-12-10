@@ -2,7 +2,7 @@ import { sumOf } from '@ordo/shared';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { AreaChart, BarChart, CompositeChart, DonutChart, LineChart } from '@mantine/charts';
 import { Center, ColorSwatch, Group, Paper, Stack, Text } from '@mantine/core';
-import type { ChartConfig } from '@ordo/shared';
+import { PERCENT_MEASURES, type ChartConfig } from '@ordo/shared';
 import { ChartBarIcon } from '@phosphor-icons/react';
 import { forwardRef } from 'react';
 import { MONEY_MEASURES, type ChartData } from '../lib/aggregate';
@@ -64,8 +64,9 @@ export const ChartView = forwardRef<HTMLDivElement, ChartViewProps>(function Cha
       </Center>
     );
   }
-  // Amounts in euros, other measures as numbers.
-  const format = (value: number) => (MONEY_MEASURES.includes(config.measure) ? fmt.moneyRound(value) : fmt.number(value));
+  // Amounts in euros, shares in percent, other measures as numbers.
+  const format = (value: number) =>
+    MONEY_MEASURES.includes(config.measure) ? fmt.moneyRound(value) : PERCENT_MEASURES.includes(config.measure) ? `${fmt.number(value, 1)} %` : fmt.number(value);
   const common = {
     h: height,
     data: data.rows,
@@ -86,6 +87,8 @@ export const ChartView = forwardRef<HTMLDivElement, ChartViewProps>(function Cha
           series={data.series.map((serie) => ({ ...serie, type: serie.type ?? 'bar' }))}
           withLegend
           withRightYAxis={data.percentAxis}
+          // Negative values (money out of a pile) stack below zero, as in the bar charts.
+          composedChartProps={{ stackOffset: 'sign' }}
           // Percents: up to 100 % at least (higher when a share exceeds it).
           rightYAxisProps={{ tickFormatter: (value: number) => `${fmt.number(value, 1)} %`, domain: [0, (dataMax: number) => Math.max(100, Math.ceil(dataMax / 10) * 10)] }}
           valueFormatter={(value) => format(value)}
@@ -128,7 +131,8 @@ export const ChartView = forwardRef<HTMLDivElement, ChartViewProps>(function Cha
       ) : config.type === 'line' || config.type === 'burndown' ? (
         <LineChart {...common} curveType={config.type === 'burndown' ? 'linear' : 'monotone'} connectNulls={false} withDots={data.rows.length <= 40} />
       ) : config.type === 'area' ? (
-        <AreaChart {...common} type={config.series ? 'stacked' : 'default'} curveType="monotone" withDots={false} />
+        // Areas split by budget are not stacked: « Global » holds the others.
+        <AreaChart {...common} type={config.series && config.series !== 'budget' ? 'stacked' : 'default'} curveType="monotone" withDots={false} />
       ) : (
         // Negative values (credit notes, money out) stack below zero.
         <BarChart {...common} type={config.type === 'stackedBar' ? 'stacked' : 'default'} barChartProps={{ stackOffset: 'sign' }} />

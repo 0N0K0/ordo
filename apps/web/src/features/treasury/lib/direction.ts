@@ -12,3 +12,13 @@ export const DIRECTION_COLORS: Record<TreasuryDirection, string> = { IN: 'green'
 
 /** Choices of the direction of money, in a segmented control. */
 export const DIRECTION_OPTIONS = (['IN', 'OUT'] as const).map((value) => ({ value, label: DIRECTION_LABELS[value] }));
+
+/**
+ * Amount as kept from what is typed relative to a direction (the other amount of an occurrence « modifiée »): signed
+ * by it, as the API reads it.
+ * @param {number | null} typed Amount typed (none: null).
+ * @param {TreasuryDirection} direction Direction.
+ * @returns {number | null} Signed amount; null: none.
+ */
+export const signedAmount = (typed: number | null, direction: TreasuryDirection): number | null =>
+  typed === null ? null : direction === 'OUT' ? -Math.abs(typed) : Math.abs(typed);

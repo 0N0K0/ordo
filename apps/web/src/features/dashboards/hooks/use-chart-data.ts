@@ -2,22 +2,24 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { addDays, type ChartConfig, subtreeOf } from '@ordo/shared';
 import { useMemo } from 'react';
 import { currentWeek } from '../../../api/current-week';
-import { parisToday } from '../../../lib/dates';
+import { monthOfDay, parisToday } from '../../../lib/dates';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import type { Task } from '../../tasks/api';
 import { filterUses, matchTasks } from '../../tasks/lib/task-columns';
 import { useTaskColumns } from '../../tasks/hooks/use-task-columns';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { useTreasuryAccounts, useTreasuryEntries, useTreasuryProjection, useTreasurySettings } from '../../treasury/api';
+import { useTreasuryAccounts, useTreasuryBudgetChart, useTreasuryEntries, useTreasuryProjection, useTreasurySettings } from '../../treasury/api';
 import { periodRange, type ChartData } from '../lib/aggregate';
 import { sprintTaskKey, useSprintTaskStatuses, type DashboardsScope } from '../api';
 import { datasetParts, mergeDatasets } from '../lib/datasets';
+import { budgetChartData } from '../lib/budget-records';
 import { documentChartData, treasuryChartData } from '../lib/finance-records';
 import { taskChartData, type SprintView } from '../lib/task-records';
 
 /**
  * Data of a chart: each of its data sets from its source (tasks: its filter on top of the dashboard scope;
- * accounting documents or treasury movements: of the project tree for a project dashboard), joined on the
+ * accounting documents or treasury movements: of the project tree for a project dashboard; budgets: those of the
+ * workspace, of the months of the period), joined on the
  * axis with their comparisons when there are several.
  * @param {ChartConfig} config Configuration.
  * @param {DashboardsScope} scope Scope of the dashboard: every record, or those of a project tree.
@@ -99,6 +101,10 @@ export function useChartData(config: ChartConfig, scope: DashboardsScope, contex
   );
   const accounts = useTreasuryAccounts(treasury);
   const treasurySettings = useTreasurySettings();
+  // Budgets: the rows of the months of the period (those of the whole workspace, even in a project dashboard); the
+  // whole period from the first budget or movement.
+  const budgets = sources.has('budgets');
+  const budgetRows = useTreasuryBudgetChart(from ? monthOfDay(from) : null, monthOfDay(range.to), budgets);
 
   const projects = projectsInScope;
 
@@ -129,6 +135,18 @@ export function useChartData(config: ChartConfig, scope: DashboardsScope, contex
       } else if (partConfig.source === 'documents') {
         if (!documents.data || (partConfig.documents.includeImported && !imported.data)) return null;
         partData = documentChartData(documents.data, imported.data ?? [], partConfig, context, projects, today, week);
+      } else if (partConfig.source === 'budgets') {
+        if (!budgetRows.data || !treasurySettings.data) return null;
+        partData = budgetChartData({
+          rows: budgetRows.data,
+          categories: treasurySettings.data.treasuryCategories,
+          members: treasurySettings.data.treasuryMembers,
+          relations: treasurySettings.data.treasuryRelations,
+          contexts: treasurySettings.data.treasuryContexts,
+          config: partConfig,
+          today,
+          week,
+        });
       } else {
         if (!entries.data || !accounts.data || !treasurySettings.data || (needsProjection && !projection.data)) return null;
         partData = treasuryChartData({
@@ -163,6 +181,7 @@ export function useChartData(config: ChartConfig, scope: DashboardsScope, contex
     projection.data,
     accounts.data,
     treasurySettings.data,
+    budgetRows.data,
     needsProjection,
     config,
     projects,
@@ -170,7 +189,11 @@ export function useChartData(config: ChartConfig, scope: DashboardsScope, contex
     week,
   ]);
 
-  const pending = (sources.has('tasks') && !context) || (sources.has('documents') && documents.isPending) || (treasury && entries.isPending);
-  const error = (sources.has('documents') ? (documents.error ?? imported.error) : null) ?? (treasury ? (entries.error ?? projection.error ?? accounts.error) : null) ?? null;
+  const pending = (sources.has('tasks') && !context) || (sources.has('documents') && documents.isPending) || (treasury && entries.isPending) || (budgets && budgetRows.isPending);
+  const error =
+    (sources.has('documents') ? (documents.error ?? imported.error) : null) ??
+    (treasury ? (entries.error ?? projection.error ?? accounts.error) : null) ??
+    (budgets ? budgetRows.error : null) ??
+    null;
   return { data, isPending: pending && !data, error };
 }

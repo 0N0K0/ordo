@@ -104,10 +104,10 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
   const reportColumns: DataColumn<BudgetReportRow>[] = [
     ...keyColumns<BudgetReportRow>(),
     amountColumn<BudgetReportRow>('budget', 'Montant du budget', (row) => row.budget, { size: 140 }),
-    // A part counts in every budget covering it: these columns have no total (it would count it several times).
-    amountColumn<BudgetReportRow>('actual', 'Montant réel', (row) => row.actual, { noTotal: true }),
-    amountColumn<BudgetReportRow>('forecast', 'Montant prévu', (row) => row.forecast, { noTotal: true }),
-    amountColumn<BudgetReportRow>('left', 'Montant restant', leftOf, { size: 140, noTotal: true }),
+    // A part counts in one budget at most (its exact set of categories): every amount has its total.
+    amountColumn<BudgetReportRow>('actual', 'Montant réel', (row) => row.actual),
+    amountColumn<BudgetReportRow>('forecast', 'Montant prévu', (row) => row.forecast),
+    amountColumn<BudgetReportRow>('left', 'Montant restant', leftOf, { size: 140 }),
     {
       id: 'progress',
       label: 'Avancement',

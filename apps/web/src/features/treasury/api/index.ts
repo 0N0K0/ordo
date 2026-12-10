@@ -1,11 +1,12 @@
-import { sheetsKey, shoppingKey, stockKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
+import { sheetsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
-import { cachedEntry } from './entry-cache';
-import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
+import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
+import type { LineListChanges } from '../lib/entry-patch';
+import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryEntryLineInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
   ForecastEntriesQuery,
@@ -14,10 +15,11 @@ import type {
   TreasuryProjectionQuery,
   TreasurySettingsQuery,
   TreasuryBudgetsQuery,
+  TreasuryBudgetChartQuery,
   TreasuryLoansQuery,
 } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { budgetTouchedKeys, entryTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
+import { budgetTouchedKeys, entryTouchedKeys, lineSetTouchedKeys, lineTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { accountingQueryKey } from '../../accounting/api';
 import { tasksQueryKey } from '../../tasks/api';
@@ -436,6 +438,27 @@ const UpdateEntry = graphql(`
     }
   }
 `);
+const AddEntryLine = graphql(`
+  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {
+    addTreasuryEntryLine(entryId: $entryId, input: $input) {
+      ...TreasuryEntryFields
+    }
+  }
+`);
+const UpdateEntryLine = graphql(`
+  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {
+    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {
+      ...TreasuryEntryFields
+    }
+  }
+`);
+const RemoveEntryLine = graphql(`
+  mutation RemoveTreasuryEntryLine($id: ID!) {
+    removeTreasuryEntryLine(id: $id) {
+      ...TreasuryEntryFields
+    }
+  }
+`);
 const PointItems = graphql(`
   mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {
     pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {
@@ -696,19 +719,102 @@ interface AccountValues {
 const MOVED_ENTRY_KEYS = [accountingQueryKey, shoppingKey, commentsKey];
 
 /**
- * Accounts and entries edition.
- * @returns {object} Mutations.
+ * Pointing of entries and lines: shown at once, saved alone, touching nothing else; on an error, its items only put
+ * back (their pointing changed: the opposite), another pointing saved meanwhile kept.
+ * @returns {UseMutationResult<TreasuryEntry[], Error, Pointing>} Mutation state.
  */
-export function useTreasuryMutations() {
-  // Pointed at once, saved alone, touching nothing else; on an error, its items only put back (their pointing changed:
-  // the opposite), another pointing saved meanwhile kept.
-  const point = useInvalidatingMutation(pointItems, {
+function usePointMutation() {
+  return useInvalidatingMutation(pointItems, {
     invalidate: [],
     holds: TREASURY_ENTRY_KEYS,
     optimistic: (client, pointing) => showPointing(client, pointing, pointing.pointed),
     rollback: (client, pointing) => showPointing(client, pointing, !pointing.pointed),
     written: (client, entries) => entries.forEach((entry) => writeEntry(client, entry)),
   });
+}
+
+/**
+ * Changes an entry of the cache (each query holding it), when loaded whole.
+ * @param {QueryClient} queryClient Query client.
+ * @param {string} id Entry.
+ * @param {(entry: TreasuryEntry) => TreasuryEntry} change Entry changed.
+ * @returns {void}
+ */
+function changeCachedEntry(queryClient: QueryClient, id: string, change: (entry: TreasuryEntry) => TreasuryEntry): void {
+  const entry = cachedEntry<TreasuryEntry>(queryClient, id);
+  if (entry) writeEntry(queryClient, change(entry));
+}
+
+/** A change of some fields of a line of a split, as sent. */
+export interface LineChange {
+  lineId: string;
+  input: Partial<TreasuryEntryLineInput>;
+  /** Its links and documents changed by what is added and removed (`lineListChanges`). Optional. */
+  lists?: LineListChanges;
+  /** The line or its entry is shown by other movements (linked, realizing a forecast: `lineLinked`): they are reloaded (`lineTouchedKeys`). */
+  linked: boolean;
+}
+
+/**
+ * Request of a change of some fields of an entry (`updateTreasuryEntry`): the entry as saved.
+ * @param {{ id: string, input: Partial<TreasuryEntryInput> }} variables Entry and fields changed.
+ * @returns {Promise<TreasuryEntry>} Entry saved.
+ */
+const updateEntryRequest = async (variables: { id: string; input: Partial<TreasuryEntryInput> }) => (await execute(UpdateEntry, variables as never)).updateTreasuryEntry;
+
+/**
+ * Saves of the lines of a split entry, line by line and field by field, one after the other (a queue per entry: two
+ * quick changes never overwrite each other), each giving back the entry as saved, written in the cache (its other
+ * lines too: a link between two of its lines shows on both); what a line touches besides is reloaded in the background
+ * (`lineTouchedKeys`, `lineSetTouchedKeys`), never the accounts nor the documents. A change or a removal shows at
+ * once, its fields only put back on an error; a line added shows once saved. Its links and documents are sent as
+ * what is added and removed (`lists`): a change made before the answer of another never undoes it. The changes of the
+ * entry itself (`useTreasuryMutations().updateEntry`) go in the same queue (`entryQueue`).
+ * @param {string} entryId Entry.
+ * @returns {object} Mutations: `add`, `update`, `remove`.
+ */
+export function useEntryLineMutations(entryId: string) {
+  const point = usePointMutation();
+  const shared = {
+    holds: TREASURY_ENTRY_KEYS,
+    written: (client: QueryClient, entry: TreasuryEntry) => writeChangedEntry(client, entry, (pointing) => point.mutateAsync(pointing)),
+    background: true,
+    queue: entryQueue(entryId),
+  };
+  return {
+    add: useInvalidatingMutation(
+      async ({ input }: { input: TreasuryEntryLineInput; linked: boolean }) => (await execute(AddEntryLine, { entryId, input } as never)).addTreasuryEntryLine,
+      { ...shared, invalidate: ({ linked }) => lineSetTouchedKeys(linked) },
+    ),
+    update: useInvalidatingMutation(async ({ lineId, input, lists }: LineChange) => (await execute(UpdateEntryLine, { id: lineId, input, lists } as never)).updateTreasuryEntryLine, {
+      ...shared,
+      invalidate: ({ input, lists, linked }) => lineTouchedKeys({ ...input, ...Object.fromEntries(Object.keys(lists ?? {}).map((field) => [field, []])) }, linked),
+      optimistic: (client, { lineId, input }) => changeCachedEntry(client, entryId, (entry) => withLineFields(entry, lineId, input)),
+      // Its fields only put back as they were before the first change still waiting.
+      rollback: (client, { lineId, input }, before) => {
+        const held = heldEntry<TreasuryEntry>(before, entryId)?.lines.find((line) => line.id === lineId);
+        if (held) changeCachedEntry(client, entryId, (entry) => withLineFields(entry, lineId, Object.fromEntries(Object.keys(input).map((field) => [field, held[field as keyof typeof held]]))));
+      },
+    }),
+    remove: useInvalidatingMutation(async ({ lineId }: { lineId: string; linked: boolean }) => (await execute(RemoveEntryLine, { id: lineId })).removeTreasuryEntryLine, {
+      ...shared,
+      invalidate: ({ linked }) => lineSetTouchedKeys(linked),
+      optimistic: (client, { lineId }) => changeCachedEntry(client, entryId, (entry) => ({ ...entry, lines: entry.lines.filter((line) => line.id !== lineId) })),
+      // The line put back in its place.
+      rollback: (client, { lineId }, before) => {
+        const held = heldEntry<TreasuryEntry>(before, entryId);
+        if (held) changeCachedEntry(client, entryId, (entry) => withLineBack(entry, held, lineId));
+      },
+    }),
+  };
+}
+
+/**
+ * Accounts and entries edition.
+ * @returns {object} Mutations.
+ */
+export function useTreasuryMutations() {
+  const point = usePointMutation();
   return {
     setInvoiceCategories: useTreasuryMutation(
       async (variables: { invoiceCategoryIds?: string[]; creditNoteCategoryIds?: string[] }) => (await execute(SetInvoiceCategories, variables)).setInvoiceTreasuryCategories,
@@ -721,7 +827,9 @@ export function useTreasuryMutations() {
     deleteAccount: useTreasuryMutation(async (id: string) => (await execute(DeleteAccount, { id })).deleteTreasuryAccount),
     createEntry: useTreasuryMutation(async (input: TreasuryEntryInput) => (await execute(CreateEntry, { input } as never)).createTreasuryEntry),
     // Some fields: the entry written from the answer; those that change balances, budgets or documents reload them.
-    updateEntry: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryEntryInput> }) => (await execute(UpdateEntry, variables as never)).updateTreasuryEntry, {
+    // In the queue of the entry (`entryQueue`), with the saves of its lines.
+    updateEntry: useInvalidatingMutation(updateEntryRequest, {
+      queue: ({ id }) => entryQueue(id),
       invalidate: ({ input }) => entryTouchedKeys(input),
       holds: TREASURY_ENTRY_KEYS,
       written: (client, entry) => writeChangedEntry(client, entry, (pointing) => point.mutateAsync(pointing)),
@@ -945,6 +1053,55 @@ export function useTreasuryBudgets(from: string, to: string) {
   return useQuery({ queryKey: [...treasuryBudgetsKey, from, to], queryFn: () => execute(BudgetsDocument, { from, to }), placeholderData: (previous) => previous });
 }
 
+const BudgetChartDocument = graphql(`
+  query TreasuryBudgetChart($from: String, $to: String!) {
+    treasuryBudgetChart(from: $from, to: $to) {
+      kind
+      month
+      memberId
+      relationId
+      contextId
+      categoryIds
+      direction
+      budget
+      actual
+      forecast
+    }
+  }
+`);
+
+export type BudgetChartRow = TreasuryBudgetChartQuery['treasuryBudgetChart'][number];
+
+/**
+ * Rows of the budget charts over a range of months (the budgets of the report, what no budget covers, the totals), under
+ * their own key (`treasuryBudgetChartKey`, reloaded by the budgets and the entries changed), the previous ones kept
+ * while another range loads (a period moved from the card of a chart).
+ * @param {string | null} from First month (YYYY-MM); null: from the first month of a budget or a movement.
+ * @param {string} to Last month (YYYY-MM).
+ * @param {boolean} [enabled] Whether to load them. Optional. Default = true.
+ * @returns {UseQueryResult<BudgetChartRow[]>} Query state.
+ */
+export function useTreasuryBudgetChart(from: string | null, to: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: [...treasuryBudgetChartKey, from, to],
+    queryFn: async () => (await execute(BudgetChartDocument, { from, to })).treasuryBudgetChart,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/**
+ * Budgets query of the cache with a budget saved written in it; another query under the key (none), unchanged.
+ * @param {unknown} data Data of a query under the key of the budgets.
+ * @param {TreasuryBudget} budget Budget saved.
+ * @returns {unknown} Data.
+ */
+export function withBudgetWritten<T>(data: T, budget: TreasuryBudget): T {
+  if (!data || typeof data !== 'object' || !('treasuryBudgets' in data)) return data;
+  const budgets = data as unknown as TreasuryBudgetsQuery;
+  return { ...budgets, treasuryBudgets: replacedById(budgets.treasuryBudgets, budget) } as T;
+}
+
 /**
  * Budgets creation, change and deletion.
  * @returns {object} Mutations.
@@ -957,8 +1114,7 @@ export function useTreasuryBudgetMutations() {
     update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryBudgetInput> }) => (await execute(UpdateBudget, variables as never)).updateTreasuryBudget, {
       invalidate: ({ input }) => budgetTouchedKeys(input),
       holds: [treasuryBudgetsKey],
-      written: (queryClient, budget) =>
-        queryClient.setQueriesData<TreasuryBudgetsQuery>({ queryKey: treasuryBudgetsKey }, (data) => data && { ...data, treasuryBudgets: replacedById(data.treasuryBudgets, budget) }),
+      written: (queryClient, budget) => queryClient.setQueriesData<TreasuryBudgetsQuery>({ queryKey: treasuryBudgetsKey }, (data) => withBudgetWritten(data, budget)),
     }),
     remove: useTreasuryMutation(async (id: string) => (await execute(DeleteBudget, { id })).deleteTreasuryBudget),
   };

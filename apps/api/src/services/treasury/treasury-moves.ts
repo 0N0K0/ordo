@@ -9,7 +9,9 @@ import {
   parseDay,
   parseOptionalDay,
   SETTLED_OVER_AMOUNT,
+  SPLIT_OVER_AMOUNT,
   splitAmounts,
+  splitOverrun,
   splitTargetKind,
   storedRepetition,
   sumOf,
@@ -23,6 +25,7 @@ import {
   type TreasuryRealizedPart,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
+import { lockEntries } from './treasury-locks';
 import type { Prisma, TreasuryEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, parseInput } from '../../graphql/errors';
 import { syncPaymentStatus } from '../accounting/document-tracking';
@@ -431,7 +434,7 @@ const TARGET = {
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   linkedByLines: ID_ONLY,
-  lines: { select: { id: true } },
+  lines: { select: { id: true, mode: true, value: true } },
   allocations: { select: { amount: true } },
 } as const;
 
@@ -448,13 +451,15 @@ type TargetKind = SplitTargetKind | 'any';
 const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répétée.';
 
 /**
- * The entry others go into the split of: it exists, is not archived, is of the kind allowed.
+ * The entry others go into the split of, locked for the transaction under way (`lockEntries`; locked already with
+ * the others by the callers, in the order of their ids): it exists, is not archived, is of the kind allowed.
  * @param {string} id Entry.
  * @param {TargetKind} [kind] What it may be. Optional. Default = an actual entry.
  * @param {string} [notActual] Refusal of a forecast when it must be an actual entry. Optional. Default = « Choisissez un mouvement réel. ».
  * @returns {Promise<Target>} Entry.
  */
 async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = ACTUAL_TARGET): Promise<Target> {
+  await lockEntries([id]);
   const target = await prisma.treasuryEntry.findUnique({ where: { id }, include: TARGET });
   if (!target || (kind === 'actual' && target.status !== 'ACTUAL')) throw fieldError('targetId', target ? notActual : ACTUAL_TARGET);
   if (kind === 'notRepeated' && storedRepetition(target.recurrence, target.exceptions)) throw fieldError('targetId', COPY_TARGET);
@@ -514,7 +519,8 @@ function joinedNote(note: string | null, sources: readonly SourceEntry[]): strin
  * target not split yet with categories, a context or a project of its own keeps them on what is left of it, a line of
  * its label first (`ownLine`); its documents and links go to its first line (`withOwnParts`), but the lines linked to
  * it, which stay on it (linked to what its lines leave) when it gets no line of its own. At most
- * `TREASURY_LINES_MAX` lines.
+ * `TREASURY_LINES_MAX` lines; the new lines never take its split past its amount, nor further past it when it was
+ * already (`splitOverrun`).
  * @param {Target} target Entry.
  * @param {readonly SourceEntry[]} sources Entries, in order.
  * @returns {Promise<void>}
@@ -536,6 +542,9 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
     });
   }
   if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
+  // Only what comes in is checked: a split stored past its amount takes lines that do not take it further.
+  const stored = target.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }));
+  if (splitOverrun(fromDecimal(target.amount), [...stored, ...lines]) > splitOverrun(fromDecimal(target.amount), stored)) throw fieldError('targetId', SPLIT_OVER_AMOUNT);
   const ids: string[] = [];
   for (const [index, line] of lines.entries()) {
     const created = await prisma.treasuryEntryLine.create({
@@ -645,6 +654,8 @@ export async function moveEntriesIntoSplit(input: MoveIntoSplitInput): Promise<T
   const { entryIds, targetId, copy } = parseInput(moveIntoSplitSchema, input);
   if (entryIds.includes(targetId)) throw fieldError('targetId', 'Choisissez un mouvement qui n’est pas parmi ceux déplacés.');
   return inTransaction(async () => {
+    // The target and the entries moved locked first, in the order of their ids.
+    await lockEntries([targetId, ...entryIds]);
     const entries = await movedEntries(entryIds, copy);
     const target = await splitTarget(targetId, splitTargetKind(entries, copy), ACTUAL_INTO_ACTUAL);
     await moveInto(target, entries, copy);
@@ -662,6 +673,8 @@ export async function moveEntriesIntoSplit(input: MoveIntoSplitInput): Promise<T
 export async function groupEntries(input: GroupEntriesInput): Promise<TreasuryEntry> {
   const data = parseInput(groupEntriesSchema, input);
   return inTransaction(async () => {
+    // The entries grouped locked first, in the order of their ids (the new entry is the transaction's own).
+    await lockEntries(data.entryIds);
     const entries = await movedEntries(data.entryIds, data.copy);
     const statuses = new Set(entries.map((entry) => entry.status));
     if (statuses.size > 1) throw fieldError('entryIds', 'Groupez des mouvements réels, ou des prévisions simples.');

@@ -1,4 +1,4 @@
-import { chartReadsPeriod, isTimeDimension, parseChartConfig, SECTION_SOURCES, treasuryOnlyPeriod, type ChartFormValues, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
+import { budgetActualChartConfig, chartReadsPeriod, isTimeDimension, parseChartConfig, periodOnlySources, SECTION_SOURCES, type ChartFormValues, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { DIMENSION_LABELS, measureLabel, periodLabel } from './aggregate';
 
@@ -14,10 +14,29 @@ export const SOURCE_LABELS: Record<ChartConfig['source'], string> = {
   tasks: 'Tâches',
   documents: 'Facturation',
   treasury: 'Trésorerie',
+  budgets: 'Budgets',
+};
+
+/** Names of the sources read over the period of a chart on any axis: in a subtitle, and after « de » in a label. */
+const PERIOD_PART_NAMES: Partial<Record<ChartSource, { name: string; of: string }>> = {
+  treasury: { name: 'trésorerie', of: 'de la trésorerie' },
+  budgets: { name: 'budgets', of: 'des budgets' },
 };
 
 /**
- * Sources offered for a chart or one of its data sets: the only one of its section, or every one (no invoicing in a
+ * Names of the part of a chart that alone follows its period (`periodOnlySources`): « trésorerie », « budgets » or
+ * both; null when the whole chart follows it.
+ * @param {ChartConfig} config Configuration.
+ * @returns {{ name: string, of: string } | null} Names: in a subtitle (« budgets »), after a noun (« des budgets »).
+ */
+export function periodPartNames(config: ChartConfig): { name: string; of: string } | null {
+  const names = periodOnlySources(config).flatMap((source) => PERIOD_PART_NAMES[source] ?? []);
+  if (!names.length) return null;
+  return { name: names.map((item) => item.name).join(' et '), of: names.map((item) => item.of).join(' et ') };
+}
+
+/**
+ * Sources offered for a chart or one of its data sets: those of its section, or every one (no invoicing in a
  * personal workspace, unless it is the one already chosen).
  * @param {DashboardSection} section Section of the dashboard.
  * @param {boolean} perso Personal workspace.
@@ -26,7 +45,7 @@ export const SOURCE_LABELS: Record<ChartConfig['source'], string> = {
  */
 export function offeredSources(section: DashboardSection, perso: boolean, current: ChartSource): ChartSource[] {
   const only = SECTION_SOURCES[section];
-  if (only) return [only];
+  if (only) return [...only];
   return (Object.keys(SOURCE_LABELS) as ChartSource[]).filter((source) => !perso || source !== 'documents' || source === current);
 }
 
@@ -44,7 +63,10 @@ export function describeChart(config: ChartConfig, context: TaskContext): string
   const parts = [SOURCE_LABELS[config.source], measureLabel(config.source, config.measure), `par ${DIMENSION_LABELS[config.dimension].toLowerCase()}`];
   if (isTimeDimension(config.dimension)) parts.push(`${BUCKET_LABELS[config.bucket]}, ${periodLabel(config.period).toLowerCase()}`);
   // The treasury on another axis counts the movements of its period too: named for it alone in a chart of another source.
-  else if (chartReadsPeriod(config)) parts.push(`${treasuryOnlyPeriod(config) ? 'trésorerie : ' : ''}${periodLabel(config.period).toLowerCase()}`);
+  else if (chartReadsPeriod(config)) {
+    const part = periodPartNames(config);
+    parts.push(`${part ? `${part.name} : ` : ''}${periodLabel(config.period).toLowerCase()}`);
+  }
   if (config.series) parts.push(`séries : ${DIMENSION_LABELS[config.series].toLowerCase()}`);
   if (config.cumulative && isTimeDimension(config.dimension)) parts.push('cumulé');
   if (config.source === 'documents' && config.documents.creditNotesNegative && config.measure !== 'count') parts.push('avoirs déduits');
@@ -65,4 +87,14 @@ export type ChartValues = Omit<ChartFormValues, 'config'> & { config: ChartConfi
  */
 export function chartValues(chart: { label: string; config: unknown; wide: boolean }, section: DashboardSection): ChartValues {
   return { label: chart.label, config: parseChartConfig(chart.config, SECTION_SOURCES[section]), wide: chart.wide };
+}
+
+/**
+ * Charts offered as they are in « Nouveau graphique » of a section: « Budget et réel » in the treasury dashboards (the
+ * budgets and the actual movements of each month of the current year as bars, their gap as a line).
+ * @param {DashboardSection} section Section of the dashboard.
+ * @returns {ChartValues[]} Charts, added once the editor opened on them is confirmed.
+ */
+export function proposedCharts(section: DashboardSection): ChartValues[] {
+  return section === 'TREASURY' ? [{ label: 'Budget et réel', config: budgetActualChartConfig(), wide: true }] : [];
 }

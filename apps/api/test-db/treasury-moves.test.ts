@@ -641,7 +641,7 @@ describe('liens entre lignes d’un même mouvement', () => {
       // Given on both sides (as the screen sends them back): still once.
       await updateEntry(shopping.id, { lines: [line(first.id, 'Avancé', -60, [second.id]), line(second.id, 'Remboursé', 20, [first.id])] });
       expect(await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { entryId: shopping.id } } } })).toBe(1);
-      // Removed on both sides (as the screen sends it, `symmetricLinks`): gone.
+      // Removed on both sides: gone.
       await updateEntry(shopping.id, { lines: [line(first.id, 'Avancé', -60, []), line(second.id, 'Remboursé', 20, [])] });
       expect(await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { entryId: shopping.id } } } })).toBe(0);
     });

@@ -195,7 +195,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
                 pointed: <StateButton {...POINTED_STATES} value={entry.pointed} label={cellLabelOf('pointed', entry, 'Pointé')} onChange={(pointed) => pointedBulk('pointed')(entry, pointed)} />,
               }
         }
-        details={(entry) => !entry.archived && expanded.has(entry.id) && <EntryLinesTable entry={entry} env={env} save={saveEntry} />}
+        details={(entry) => !entry.archived && expanded.has(entry.id) && <EntryLinesTable entry={entry} env={env} />}
         actions={(entry) => (
           <RowActions
             name={entry.label}

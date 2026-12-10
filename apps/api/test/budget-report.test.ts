@@ -1,3 +1,4 @@
+import { sumOf } from '@ordo/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { budgetReport } from '../src/services/treasury/treasury-budgets';
 import { entryParts } from '../src/services/treasury/treasury';
@@ -54,11 +55,14 @@ const entry = (id: string, categories: string[], amount: number) => ({
 const ROWS: Record<string, Record<string, unknown>[]> = {
   treasuryBudget: [budget('both', ['A', 'B'], -200), budget('first', ['A'], -500)],
   treasuryEntry: [
-    // Has A, B and C: counts in full in the budget A + B and in the budget A.
+    // The exact set of the budget A + B, given in another order: counts in it.
+    entry('exact', ['B', 'A'], -60),
+    // A superset of A + B: another set, out of budget under its own.
     entry('superset', ['C', 'A', 'B'], -100),
-    // A refund lowers what was spent: money in and out together, net.
+    // A, a subset of A + B: counts in the budget A only. A refund lowers what was spent: money in and out together, net.
     entry('refund', ['A'], 30),
-    // B alone: neither budget has all of its categories.
+    entry('subset', ['A'], -25),
+    // B alone: no budget of that set.
     entry('alone', ['B'], -40),
     // A sub-category of A does not stand for A.
     entry('child', ['A1'], -15),
@@ -77,19 +81,21 @@ vi.mock('../src/db', async (importOriginal) => ({
 
 fake.client = countingClient(rowsAnswer(ROWS)).client;
 
-describe('budget report: a budget counts the movements having all its categories', () => {
-  it('a superset counts in every budget it covers, a refund lowers the spending, the rest is out of budget by its set', async () => {
+describe('budget report: a budget counts the movements of its exact set of categories', () => {
+  it('the exact set counts (any order), a superset or a subset is out of budget or in its own budget, a refund lowers the spending', async () => {
     // Today after the range: nothing expected of the invoices.
     const rows = await budgetReport('2026-12', '2026-12', 'me', '2027-01-15');
     const row = (budgeted: boolean, categories: string[]) => rows.find((item) => item.budgeted === budgeted && item.categoryIds.join() === categories.join());
-    expect(row(true, ['A', 'B'])).toMatchObject({ budget: -20000, actual: -10000, forecast: 0 });
-    expect(row(true, ['A'])).toMatchObject({ budget: -50000, actual: -7000 });
+    expect(row(true, ['A', 'B'])).toMatchObject({ budget: -20000, actual: -6000, forecast: 0 });
+    expect(row(true, ['A'])).toMatchObject({ budget: -50000, actual: 500 });
+    expect(row(false, ['A', 'B', 'C'])).toMatchObject({ budget: 0, actual: -10000 });
     expect(row(false, ['B'])).toMatchObject({ budget: 0, actual: -4000 });
     expect(row(false, ['A1'])).toMatchObject({ actual: -1500 });
     expect(row(false, [])).toMatchObject({ actual: -1000 });
-    expect(rows).toHaveLength(5);
-    // Budgets first.
+    expect(rows).toHaveLength(6);
+    // Budgets first; each part in one row only: the rows add up to the movements.
     expect(rows.slice(0, 2).every((item) => item.budgeted)).toBe(true);
+    expect(sumOf(rows, (item) => item.actual)).toBe(-6000 - 10000 + 3000 - 2500 - 4000 - 1500 - 1000);
   });
 
   it('a whole entry counts in its own context; what the lines of a split one leave, everyday spending', async () => {
@@ -117,7 +123,7 @@ describe('budget report: a budget counts the movements having all its categories
     ROWS.treasuryBudget.push(budget('again', ['B', 'A'], -50));
     try {
       const rows = await budgetReport('2026-12', '2026-12', 'me', '2027-01-15');
-      expect(rows.filter((item) => item.budgeted && item.categoryIds.join() === 'A,B')).toEqual([expect.objectContaining({ budget: -25000, actual: -10000 })]);
+      expect(rows.filter((item) => item.budgeted && item.categoryIds.join() === 'A,B')).toEqual([expect.objectContaining({ budget: -25000, actual: -6000 })]);
     } finally {
       ROWS.treasuryBudget.pop();
     }
