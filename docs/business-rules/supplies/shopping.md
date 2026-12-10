@@ -125,6 +125,7 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 
 ### Rattachement à un mouvement de trésorerie
 
+- En une transaction, le mouvement verrouillé d’abord, puis la liste (ses éléments, son archivage) et le mouvement lus (`lockEntries`, comme tout ce qui écrit des lignes de trésorerie : voir [Trésorerie](../finances/treasury.md#enregistrement-ligne-par-ligne)).
 `attachShoppingListEntry(id, entryId)` :
 
 - Refusé si la liste est archivée.
@@ -139,6 +140,7 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
   - en montant si le total de la liste ≤ |montant du mouvement| : valeur = part en euros, du signe du mouvement (négatif pour un mouvement à 0) ;
   - en pourcentage sinon : part / total × 100, arrondi à 4 décimales.
 - Plus de 500 lignes au total (`TREASURY_LINES_MAX`) : « Le mouvement aurait plus de 500 lignes de répartition. ».
+- Les nouvelles lignes ne font pas dépasser la répartition du montant du mouvement (ni de l’autre montant d’une occurrence « modifiée » encore à venir d’une prévision répétée), ni ne la font dépasser davantage si elle le dépassait déjà : « La répartition dépasse le montant du mouvement. » (`splitOverrun`, `splitPastOccurrences`, voir [Lignes de répartition](../finances/treasury.md#lignes-de-répartition)).
 - Voir aussi [Trésorerie](../finances/treasury.md).
 
 ## Éléments d'une liste

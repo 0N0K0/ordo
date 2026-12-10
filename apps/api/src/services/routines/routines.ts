@@ -135,7 +135,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
-import { connectIds, orderedPair } from '../core/relations';
+import { connectIds, idsChanged, orderedPair } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -1403,18 +1403,6 @@ function changedTiming({ current, data, exceptions }: CheckedRoutine): Routine |
   const next = timingOf(current, data, exceptions);
   return sameRoutineTiming(current, next) ? null : next;
 }
-
-/**
- * Whether a list of ids changes (in any order).
- * @param {readonly string[]} before Ids stored.
- * @param {readonly string[]} after Ids given.
- * @returns {boolean} Changed.
- */
-const idsChanged = (before: readonly string[], after: readonly string[]): boolean => {
-  const was = new Set(before);
-  const now = new Set(after);
-  return was.size !== now.size || [...now].some((id) => !was.has(id));
-};
 
 /**
  * Writes a checked routine: its fields, its own exceptions, and only the links that change (each list rewritten is a

@@ -19,6 +19,8 @@ import {
   shoppingShares,
   type ShoppingUnitInput,
   shoppingUnitSchema,
+  SPLIT_OVER_AMOUNT,
+  splitOverrun,
   sumOf,
   TREASURY_LINES_MAX,
 } from '@ordo/shared';
@@ -49,6 +51,8 @@ import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
+import { fullyRealizedDays, REALIZATIONS, splitPastOccurrences } from '../treasury/treasury';
+import { lockEntries } from '../treasury/treasury-locks';
 
 /**
  * Checks the category and the store of a product or an item.
@@ -585,18 +589,49 @@ export async function deleteList(id: string): Promise<void> {
 /**
  * Attaches a list to the treasury entry paying it, or detaches it. Attaching adds to the entry one line of split
  * by person the items are for (an item for several people split evenly): in amounts, or in percentages of the
- * entry when the list costs more than it. Detaching leaves the lines.
+ * entry when the list costs more than it; refused when the new lines would take its split past the amount of the entry
+ * (or the other amount of an occurrence « modifiée » of a repeated forecast still to come), or further past it when it
+ * was already. Detaching leaves the lines.
  * @param {string} id List id.
  * @param {string | null} entryId Entry, or null to detach.
  * @returns {Promise<ShoppingList>} List.
  */
 export async function attachListEntry(id: string, entryId: string | null): Promise<ShoppingList> {
+  if (entryId === null) {
+    refuseArchived(await findOrNotFound(prisma.shoppingList, id, 'Liste'));
+    return prisma.shoppingList.update({ where: { id }, data: { entryId: null } });
+  }
+  return inTransaction(() => attachLocked(id, entryId));
+}
+
+/**
+ * Attaches a list to an entry (`attachListEntry`), in its transaction, the entry locked first (`lockEntries`: a save of
+ * its split at the same time waits, its lines read as saved), then the list and its items read and checked.
+ * @param {string} id List id.
+ * @param {string} entryId Entry.
+ * @returns {Promise<ShoppingList>} List.
+ */
+async function attachLocked(id: string, entryId: string): Promise<ShoppingList> {
+  await lockEntries([entryId]);
   const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: withPeople } } }), 'Liste');
   refuseArchived(list);
-  if (entryId === null) return prisma.shoppingList.update({ where: { id }, data: { entryId: null } });
   if (list.entryId === entryId) throw clientError('BAD_USER_INPUT', 'La liste est déjà rattachée à ce mouvement.');
   await assertNotArchived('TREASURY_ENTRY', entryId);
-  const entry = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id: entryId }, select: { amount: true, lines: { select: { position: true } } } }), 'Mouvement');
+  const entry = await orNotFound(
+    prisma.treasuryEntry.findUnique({
+      where: { id: entryId },
+      select: {
+        date: true,
+        amount: true,
+        status: true,
+        recurrence: true,
+        exceptions: true,
+        lines: { select: { id: true, position: true, mode: true, value: true } },
+        ...REALIZATIONS,
+      },
+    }),
+    'Mouvement',
+  );
   // Not bought yet: what it is to buy now.
   const toBuy = await itemsToBuy([id]);
   const { members, relations, total } = shoppingShares(
@@ -611,6 +646,16 @@ export async function attachListEntry(id: string, entryId: string | null): Promi
   const amount = decimalCents(entry.amount);
   const percent = total > Math.abs(amount);
   const start = Math.max(-1, ...entry.lines.map((line) => line.position)) + 1;
+  const lines = shares.map((share) => ({
+    mode: percent ? ('PERCENT' as const) : ('AMOUNT' as const),
+    value: percent ? Math.round((share.cents / total) * 1_000_000) / 10_000 : (Math.sign(amount) || -1) * fromCents(share.cents),
+  }));
+  // Only what comes in is checked: a split stored past its amount takes lines that do not take it further.
+  const stored = entry.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }));
+  const realized = fullyRealizedDays(entry);
+  if (splitOverrun(fromDecimal(entry.amount), [...stored, ...lines]) > splitOverrun(fromDecimal(entry.amount), stored) || splitPastOccurrences([...stored, ...lines], entry, { realized, before: stored })) {
+    throw clientError('BAD_USER_INPUT', SPLIT_OVER_AMOUNT);
+  }
   await prisma.$transaction([
     ...shares.map((share, index) =>
       prisma.treasuryEntryLine.create({
@@ -618,8 +663,8 @@ export async function attachListEntry(id: string, entryId: string | null): Promi
           entryId,
           position: start + index,
           label: list.label,
-          mode: percent ? 'PERCENT' : 'AMOUNT',
-          value: toDecimal(percent ? Math.round((share.cents / total) * 1_000_000) / 10_000 : (Math.sign(amount) || -1) * fromCents(share.cents)),
+          mode: lines[index].mode,
+          value: toDecimal(lines[index].value),
           memberId: share.memberId,
           relationId: share.relationId,
         },

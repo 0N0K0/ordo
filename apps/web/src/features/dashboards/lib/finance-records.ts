@@ -12,6 +12,8 @@ import {
   linkedEntryParts,
   round2,
   DRAFT_NAME,
+  type TreasuryDirection,
+  directionOf,
   type WeekSpan,
 } from '@ordo/shared';
 import { parisDay } from '../../../lib/dates';
@@ -481,7 +483,7 @@ export function treasuryChartData({
           return account ? [{ key: account.id, label: account.label, order: account.label }] : none('Sans compte');
         }
         case 'direction':
-          return movement.amount >= 0 ? [{ key: 'in', label: DIRECTION_PLURALS.IN, order: 0, color: 'green.6' }] : [{ key: 'out', label: DIRECTION_PLURALS.OUT, order: 1, color: 'red.6' }];
+          return directionKeys(movementDirection(movement.amount));
         case 'project':
           return movement.projectId
             ? [
@@ -492,18 +494,10 @@ export function treasuryChartData({
                 },
               ]
             : none('Sans projet');
-        case 'member': {
-          const relation = movement.relationId ? relationById.get(movement.relationId) : undefined;
-          if (relation) return [{ key: taggedKey('relation', relation.id), label: relation.name, order: `~${relation.name}` }];
-          const member = movement.memberId ? memberById.get(movement.memberId) : undefined;
-          return member ? [{ key: member.id, label: member.name, order: member.isMe ? '' : member.name }] : none('Non réparti');
-        }
-        case 'context': {
-          const item = movement.contextId ? contextById.get(movement.contextId) : undefined;
-          return item
-            ? [{ key: item.id, label: item.label, order: String(item.position).padStart(6, '0'), color: item.color }]
-            : [{ key: 'everyday', label: EVERYDAY_CONTEXT, order: '', color: 'gray.5' }];
-        }
+        case 'member':
+          return personKeys(movement, memberById, relationById, 'Non réparti');
+        case 'context':
+          return contextKeys(movement.contextId, contextById);
         case 'entryStatus':
           return movement.forecast ? [{ key: 'forecast', label: FORECAST_LOOK.label, order: 1, color: FORECAST_LOOK.color }] : [{ key: 'actual', label: REAL_LOOK.label, order: 0, color: REAL_LOOK.color }];
         default:
@@ -513,6 +507,52 @@ export function treasuryChartData({
     value: (measure: ChartMeasure) => (measure === 'count' ? 1 : measure === 'income' ? Math.max(0, movement.amount) : measure === 'expense' ? Math.max(0, -movement.amount) : movement.amount),
   }));
   return aggregate(records, config, today, week);
+}
+
+/**
+ * Direction of a movement in the treasury charts: a 0 € one counts in « Entrées », as these charts always did
+ * (`directionOf` puts 0 in « Sorties », as the API does for an amount).
+ * @param {number} amount Signed amount.
+ * @returns {TreasuryDirection} Direction.
+ */
+export function movementDirection(amount: number): TreasuryDirection {
+  return amount === 0 ? 'IN' : directionOf(amount);
+}
+
+/**
+ * Value of the field « Entrée / sortie » of a treasury chart: « Entrées » first, then « Sorties ».
+ * @param {TreasuryDirection} direction Money in or out.
+ * @returns {Key[]} Value.
+ */
+export function directionKeys(direction: TreasuryDirection): Key[] {
+  return direction === 'IN' ? [{ key: 'in', label: DIRECTION_PLURALS.IN, order: 0, color: 'green.6' }] : [{ key: 'out', label: DIRECTION_PLURALS.OUT, order: 1, color: 'red.6' }];
+}
+
+/**
+ * Value of the field « Membre ou relation » of a treasury chart: the relation (after the members), else the member
+ * (the app user first).
+ * @param {{ memberId: string | null, relationId?: string | null }} row Movement or budget.
+ * @param {Map<string, TreasuryMember>} memberById Members by id.
+ * @param {Map<string, TreasuryRelation>} relationById Relations by id.
+ * @param {string} missing Name of the value when neither is known (« Non réparti »).
+ * @returns {Key[]} Value.
+ */
+export function personKeys(row: { memberId: string | null; relationId?: string | null }, memberById: Map<string, TreasuryMember>, relationById: Map<string, TreasuryRelation>, missing: string): Key[] {
+  const relation = row.relationId ? relationById.get(row.relationId) : undefined;
+  if (relation) return [{ key: taggedKey('relation', relation.id), label: relation.name, order: `~${relation.name}` }];
+  const member = row.memberId ? memberById.get(row.memberId) : undefined;
+  return member ? [{ key: member.id, label: member.name, order: member.isMe ? '' : member.name }] : none(missing);
+}
+
+/**
+ * Value of the field « Contexte » of a treasury chart: the context, in its order, or « Quotidien » first.
+ * @param {string | null} contextId Context (null: everyday).
+ * @param {Map<string, TreasuryContext>} contextById Contexts by id.
+ * @returns {Key[]} Value.
+ */
+export function contextKeys(contextId: string | null, contextById: Map<string, TreasuryContext>): Key[] {
+  const item = contextId ? contextById.get(contextId) : undefined;
+  return item ? [{ key: item.id, label: item.label, order: String(item.position).padStart(6, '0'), color: item.color }] : [{ key: 'everyday', label: EVERYDAY_CONTEXT, order: '', color: 'gray.5' }];
 }
 
 /**

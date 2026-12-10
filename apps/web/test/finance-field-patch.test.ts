@@ -11,6 +11,7 @@ import {
   tasksQueryKey,
   timeQueryKey,
   TREASURY_ENTRY_KEYS,
+  treasuryBudgetChartKey,
   treasuryBudgetsKey,
   treasuryLoansKey,
   treasuryProjectionKey,
@@ -105,12 +106,12 @@ describe('patch of an entry from its panel or a cell: the fields changed only', 
     expect(entryPatch({ direction: 'OUT' }, { ...VALUES, direction: 'IN', lines: [line] }).lines?.[0]?.value).toBe(-10);
   });
 
-  it('its direction changed: a line the other way (a refund in a purchase) keeps its own direction', () => {
-    const purchase = newSplitLine({ id: 'purchase', value: 50 });
-    const refund = newSplitLine({ id: 'refund', value: -10 });
-    // Money out: the purchase −50, the refund +10; money in now: the purchase +50, the refund still +10.
-    const patch = entryPatch({ direction: 'IN' }, { ...VALUES, lines: [purchase, refund] });
-    expect(patch.lines?.map((item) => item.value)).toEqual([50, 10]);
+  it('its direction changed: all its lines turn round with it, a line the other way too (−100 = −120 + 20 → +100 = +120 − 20)', () => {
+    const purchase = newSplitLine({ id: 'purchase', value: 120 });
+    const refund = newSplitLine({ id: 'refund', value: -20 });
+    const patch = entryPatch({ direction: 'IN' }, { ...VALUES, amount: 100, lines: [purchase, refund] });
+    expect(patch.amount).toBe(100);
+    expect(patch.lines?.map((item) => item.value)).toEqual([120, -20]);
   });
 
   it('made a forecast: its status, without documents settled nor repetition yet', () => {
@@ -138,10 +139,12 @@ describe('what a patch of a finance item reloads besides the item written from i
     expect(entryTouchedKeys({ counterpartyId: 'bank', clientId: null })).toEqual([treasuryProjectionKey, treasurySettingsKey]);
   });
 
-  it('a budget: the budgets; its member or relation, the settings too (the budgets of a relation counted)', () => {
-    expect(budgetTouchedKeys({ amount: 300 })).toEqual([treasuryBudgetsKey]);
-    expect(budgetTouchedKeys({ relationId: 'granny', memberId: null })).toEqual([treasuryBudgetsKey, treasurySettingsKey]);
-    expect(budgetTouchedKeys({ categoryIds: ['a'] })).toEqual([treasuryBudgetsKey, treasurySettingsKey]);
+  it('a budget: the budgets and the budget charts; its member or relation, the settings too (the budgets of a relation counted)', () => {
+    expect(budgetTouchedKeys({ amount: 300 })).toEqual([treasuryBudgetsKey, treasuryBudgetChartKey]);
+    expect(budgetTouchedKeys({ relationId: 'granny', memberId: null })).toEqual([treasuryBudgetsKey, treasuryBudgetChartKey, treasurySettingsKey]);
+    expect(budgetTouchedKeys({ categoryIds: ['a'] })).toEqual([treasuryBudgetsKey, treasuryBudgetChartKey, treasurySettingsKey]);
+    // The rows of the budget charts are not under the key of the budgets (written from a budget saved).
+    expect(treasuryBudgetChartKey.slice(0, treasuryBudgetsKey.length)).not.toEqual(treasuryBudgetsKey);
   });
 
   it('a relation: its note nothing; its name the birthdays and the loans; its birth date what follows the people', () => {

@@ -1,6 +1,6 @@
 import { movedTo } from '@ordo/shared';
-import { hashKey, partialMatchKey, useMutation, useQueryClient, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { hashKey, MutationObserver, partialMatchKey, useIsMutating, useMutation, useQueryClient, type MutateOptions, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { useId, useSyncExternalStore } from 'react';
 import { patchedById, replacedById } from '../lib/sets';
 
 /** Data of the queries holding an item, each by its key, as they were before a change shown at once. */
@@ -38,12 +38,18 @@ interface InvalidatingOptions<V, R = unknown> {
   background?: boolean;
   /**
    * Saves of one thing in a row (the settings of a page changed one after the other): the mutations of the same `id`
-   * run one after the other, and the queries are refreshed after the last only (a reload between two saves would show
-   * the first one back for a moment); a save that fails while a newer one waits leaves the data shown as the newer one
-   * changed it; the last one failing puts back the data held before the first of them still waiting (`rollback`:
-   * given that data). Optional. Default = each mutation on its own.
+   * run one after the other, and the queries are refreshed after the last only, those each of them touches (a reload
+   * between two saves would show the first one back for a moment); the answer of a save is written (`written`) only when no newer one waits (it
+   * would show the item without the newer change for a moment; the answer of the newer one holds both); a save that
+   * fails while a newer one waits leaves the data shown as the newer one changed it; the last one failing puts back
+   * the data held before the first of them still waiting (`rollback`: given that data), then writes over it the last
+   * answer not written yet (the item as last saved), and reloads the queries holding the item (`holds`). The answer of
+   * every save is kept for that (`QUEUE_SAVED`, written or not): the mutations of one queue (several hooks may share
+   * an `id`: the lines of an entry and the entry itself) share the same `written` (they give back the same item, one
+   * of them writes the answer of another). Its id may follow the variables (a function: the queue of the entry
+   * changed, `useInvalidatingMutation` then running each save with it). Optional. Default = each mutation on its own.
    */
-  queue?: { id: string };
+  queue?: { id: string } | ((variables: V) => { id: string });
 }
 
 /**
@@ -51,6 +57,15 @@ interface InvalidatingOptions<V, R = unknown> {
  * Kept apart from the options, made again at each render while the saves run.
  */
 const QUEUE_BEFORE = new Map<string, HeldData>();
+
+/** Queries the saves of each queue done while a newer one waited refresh (by its id): refreshed after the last one. */
+const QUEUE_KEYS = new Map<string, QueryKey[]>();
+
+/**
+ * Last answer of each queue running (by its id), written or not, with its variables: written when the last save of the
+ * queue fails, the data shown then as last saved.
+ */
+const QUEUE_SAVED = new Map<string, { result: unknown; variables: unknown }>();
 
 /**
  * Options of a mutation of the app (`useInvalidatingMutation`), for a query client: its request, its optimistic
@@ -79,13 +94,24 @@ export function invalidatingMutationOptions<V, R>(
    */
   const loading = (): QueryKey[] => held.flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' }).map((query) => query.queryKey));
   /**
-   * Whether another mutation of the queue is pending (waiting behind the one running), the one running counted.
+   * Id of the queue of a save, none when each mutation is on its own.
+   * @param {V} variables Variables.
+   * @returns {string | undefined} Id.
+   */
+  const queueOf = (variables: V): string | undefined => (typeof queue === 'function' ? queue(variables) : queue)?.id;
+  /**
+   * Whether another mutation of the queue of a save is pending (waiting behind the one running), the one running counted.
+   * @param {V} variables Variables.
    * @returns {boolean} Another one pending.
    */
-  const othersQueued = () => Boolean(queue) && queryClient.isMutating({ predicate: (mutation) => mutation.options.scope?.id === queue?.id }) > 1;
+  const othersQueued = (variables: V) => {
+    const id = queueOf(variables);
+    return id !== undefined && queryClient.isMutating({ predicate: (mutation) => mutation.options.scope?.id === id }) > 1;
+  };
   return {
     mutationFn,
-    scope: queue ? { id: queue.id } : undefined,
+    // A queue following the variables: its scope given to each save (`queuedMutate`).
+    scope: queue && typeof queue !== 'function' ? { id: queue.id } : undefined,
     onMutate: async (variables) => {
       if (!optimistic) return { previous: [], stale: [] };
       // Loads cancelled for the change shown at once: loaded again once the save is done.
@@ -93,13 +119,18 @@ export function invalidatingMutationOptions<V, R>(
       await Promise.all(held.map((queryKey) => queryClient.cancelQueries({ queryKey })));
       const current = held.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
       // In a queue: the data before the first change still waiting (those after it show changes not saved yet).
-      const previous = (queue && QUEUE_BEFORE.get(queue.id)) || current;
-      if (queue) QUEUE_BEFORE.set(queue.id, previous);
+      const id = queueOf(variables);
+      const previous = (id !== undefined && QUEUE_BEFORE.get(id)) || current;
+      if (id !== undefined) QUEUE_BEFORE.set(id, previous);
       optimistic(queryClient, variables);
       return { previous, stale };
     },
     onSuccess: async (result, variables, context) => {
-      if (!written) return;
+      // Every answer of a queue kept: written over what the last one failing puts back.
+      const id = queueOf(variables);
+      if (id !== undefined) QUEUE_SAVED.set(id, { result, variables });
+      // A newer save of the queue waiting: its answer, written once it is done, holds this one too.
+      if (!written || othersQueued(variables)) return;
       // Loads started before the save, cancelled (they would show the item as it was): loaded again once it is done.
       const loads = loading();
       await Promise.all(loads.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true })));
@@ -108,16 +139,31 @@ export function invalidatingMutationOptions<V, R>(
     },
     // A newer save of the queue waiting holds the data shown: kept, the refresh after it shows what was saved.
     // An item-by-item rollback undoes this change only (a change saved meanwhile stays).
+    // The last one failing after a save of the queue whose answer waited: that answer written over what is put back
+    // (the data shown as last saved, not as before the first save).
     onError: (_error, variables, context) => {
-      if (othersQueued()) return;
+      if (othersQueued(variables)) return;
       if (rollback) rollback(queryClient, variables, context?.previous ?? []);
       else context?.previous.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
+      const id = queueOf(variables);
+      const saved = id !== undefined && QUEUE_SAVED.get(id);
+      if (written && saved) written(queryClient, saved.result as R, saved.variables as V);
     },
-    onSettled: async (_result, _error, variables, context) => {
-      // A save of the queue still waiting: the refresh comes after it.
-      if (othersQueued()) return;
-      if (queue) QUEUE_BEFORE.delete(queue.id);
-      const keys = keysOf(variables);
+    onSettled: async (_result, error, variables, context) => {
+      // A save of the queue still waiting: the refresh comes after it, with what this one touches.
+      const id = queueOf(variables);
+      if (othersQueued(variables)) {
+        if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...keysOf(variables)]);
+        return;
+      }
+      // The last one of a queue failing: the queries holding the item read again too (what is shown is put together).
+      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...keysOf(variables), ...(id !== undefined && error ? held : [])];
+      if (id !== undefined) {
+        QUEUE_BEFORE.delete(id);
+        QUEUE_KEYS.delete(id);
+        QUEUE_SAVED.delete(id);
+      }
+      const keys = [...new Map(touched.map((queryKey) => [hashKey(queryKey), queryKey])).values()];
       // Loads to redo, once each, unless the queries refreshed hold them already.
       const stale = [...new Map((context?.stale ?? []).map((queryKey) => [hashKey(queryKey), queryKey])).values()].filter((queryKey) => !keys.some((key) => partialMatchKey(queryKey, key)));
       const refreshed = Promise.all([
@@ -145,7 +191,37 @@ interface MutationContext {
  * @returns {UseMutationResult<R, Error, V>} Mutation state.
  */
 export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Promise<R>, options: InvalidatingOptions<V, R>) {
-  return useMutation(invalidatingMutationOptions(useQueryClient(), mutationFn, options));
+  const queryClient = useQueryClient();
+  // Key of the saves of this hook (a queue following the variables: run apart, counted by it).
+  const mutationKey = ['queued-save', useId()];
+  const built = { ...invalidatingMutationOptions(queryClient, mutationFn, options), mutationKey };
+  const mutation = useMutation(built);
+  const running = useIsMutating({ mutationKey });
+  const { queue } = options;
+  if (typeof queue !== 'function') return mutation;
+  // A queue following the variables: each save run in its own queue; `isPending` while one of them runs or waits
+  // (the other fields of the state, `data`, `error`…, do not follow them: their callbacks and promises tell them).
+  return {
+    ...mutation,
+    isPending: running > 0,
+    isIdle: running === 0,
+    mutate: (variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>) => void queuedMutate(queryClient, built, queue(variables).id, variables, callbacks).catch(() => undefined),
+    mutateAsync: (variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>) => queuedMutate(queryClient, built, queue(variables).id, variables, callbacks),
+  };
+}
+
+/**
+ * Runs a save of a mutation of the app in a queue (`queue` following the variables): the mutations of the same `id`
+ * one after the other (`scope` of TanStack Query).
+ * @param {QueryClient} queryClient Query client.
+ * @param {MutationOptions<R, Error, V, MutationContext>} options Options of the mutation (`invalidatingMutationOptions`).
+ * @param {string} id Queue.
+ * @param {V} variables Variables.
+ * @param {MutateOptions<R, Error, V, MutationContext>} [callbacks] Callbacks of this save. Optional.
+ * @returns {Promise<R>} Answer.
+ */
+export function queuedMutate<V, R>(queryClient: QueryClient, options: MutationOptions<R, Error, V, MutationContext>, id: string, variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>): Promise<R> {
+  return new MutationObserver(queryClient, { ...options, scope: { id } }).mutate(variables, callbacks);
 }
 
 /**

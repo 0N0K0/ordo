@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categorySetKey, coversCategories, TOO_MANY_LINES, TREASURY_LINES_MAX, treasuryBudgetSchema, treasuryEntrySchema } from '../../src/accounting/treasury';
+import { categorySetKey, TOO_MANY_LINES, TREASURY_LINES_MAX, treasuryBudgetSchema, treasuryEntrySchema } from '../../src/accounting/treasury';
 
 describe('categorySetKey: the same set, the same key', () => {
   it('whatever the order, each category once', () => {
@@ -9,22 +9,6 @@ describe('categorySetKey: the same set, the same key', () => {
   it('another set, another key; none: empty', () => {
     expect(categorySetKey(['a'])).not.toBe(categorySetKey(['a', 'b']));
     expect(categorySetKey([])).toBe('');
-  });
-});
-
-describe('coversCategories: a movement counts in a budget having all its categories', () => {
-  it('a superset counts, the exact set too', () => {
-    expect(coversCategories(['a', 'b', 'c'], ['a', 'b'])).toBe(true);
-    expect(coversCategories(['b', 'a'], ['a', 'b'])).toBe(true);
-  });
-
-  it('a movement missing one of them does not count, nor one without categories', () => {
-    expect(coversCategories(['a'], ['a', 'b'])).toBe(false);
-    expect(coversCategories([], ['a'])).toBe(false);
-  });
-
-  it('a budget without categories covers nothing', () => {
-    expect(coversCategories(['a'], [])).toBe(false);
   });
 });
 

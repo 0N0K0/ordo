@@ -7,8 +7,15 @@ import {
   formatOptionalDay,
   isInvoiceLate,
   payableOn,
+  exceptionEnd,
+  exceptionKey,
   exceptionOn,
   exceptionTakenRefusal,
+  ruleExceptions,
+  SPLIT_OVER_AMOUNT,
+  splitExceeds,
+  splitOverrun,
+  AMOUNT_NOT_ZERO,
   expectedOccurrences,
   forecastOccurrences,
   type OccurringForecast,
@@ -18,6 +25,7 @@ import {
   changedAmountOn,
   lineCents,
   splitParts,
+  pendingParts,
   type PendingParts,
   type RealizedPart,
   type TreasuryRealizedPart,
@@ -27,11 +35,14 @@ import {
   type TreasuryAccountInput,
   treasuryAccountSchema,
   type TreasuryEntryInput,
+  type TreasuryEntryLineInput,
   treasuryEntrySchema,
   type Recurrence,
   storedRepetition,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
+import { parisToday } from '../../today';
+import { lockEntries, lockEntryOfLine } from './treasury-locks';
 import type { SettingsListRows } from '../core/settings-lists';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { Prisma, type TreasuryAccount, type TreasuryEntry } from '../../generated/prisma/client';
@@ -39,10 +50,10 @@ import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUniqu
 import { documentBalances, dueDays, importedBalances, syncPaymentStatus } from '../accounting/document-tracking';
 import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
-import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
-import { activeIds, assertNoneArchived, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
+import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
+import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
+import { connectIds, ID_ONLY, idsChanged, idsOf, orderedPair } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
@@ -133,36 +144,6 @@ export async function deleteAccount(id: string): Promise<void> {
 /** Refusal of a line linked to its own entry as a whole. */
 export const OWN_ENTRY_LINK = 'Une ligne ne se lie pas à son propre mouvement : liez l’une de ses lignes.';
 
-/**
- * Checks the lines of a split entry: their members, contexts, relations, projects, counterparties, categories, documents and links
- * exist, the lines kept are of the entry, a line links other lines (of its entry too) and other entries (a split one: what
- * its lines leave).
- * @param {ReturnType<typeof treasuryEntrySchema.parse>['lines']} lines Lines.
- * @param {string | null} entryId Entry changed (none: a new one).
- * @returns {Promise<void>}
- */
-async function assertLines(lines: ReturnType<typeof treasuryEntrySchema.parse>['lines'], entryId: string | null): Promise<void> {
-  const ids = (key: 'memberId' | 'relationId' | 'contextId' | 'projectId' | 'counterpartyId') => [...new Set(lines.map((line) => line[key]).filter((id): id is string => typeof id === 'string'))];
-  const all = (key: 'libraryDocumentIds' | 'projectResourceIds' | 'linkedLineIds' | 'linkedEntryIds' | 'categoryIds') => [...new Set(lines.flatMap((line) => line[key]))];
-  await assertAllExist(prisma.contributor, ids('memberId'), 'Membre');
-  await assertAllExist(prisma.treasuryContext, ids('contextId'), 'Contexte');
-  await assertAllExist(prisma.treasuryRelation, ids('relationId'), 'Relation');
-  await assertAllExist(prisma.project, ids('projectId'), 'Projet');
-  await assertAllExist(prisma.treasuryCounterparty, ids('counterpartyId'), 'Tiers');
-  await assertAllExist(prisma.treasuryCategory, all('categoryIds'), 'Catégorie');
-  await assertAllExist(prisma.libraryDocument, all('libraryDocumentIds'), 'Document');
-  await assertAllExist(prisma.projectResource, all('projectResourceIds'), 'Document du projet');
-  // Lines kept are lines of this entry.
-  const kept = lines.map((line) => line.id).filter((id): id is string => Boolean(id));
-  if (kept.length && (!entryId || (await prisma.treasuryEntryLine.count({ where: { id: { in: kept }, entryId } })) !== new Set(kept).size)) throw notFound('Ligne');
-  // Linked lines exist (of this entry too, but the line itself); linked entries are others (a split one: what its lines leave).
-  const linkedLines = await prisma.treasuryEntryLine.findMany({ where: { id: { in: all('linkedLineIds') } }, select: { entryId: true } });
-  if (linkedLines.length !== all('linkedLineIds').length) throw notFound('Ligne liée');
-  if (lines.some((line) => line.id && line.linkedLineIds.includes(line.id))) throw clientError('BAD_USER_INPUT', 'Une ligne ne se lie pas à elle-même.');
-  if (entryId && all('linkedEntryIds').includes(entryId)) throw clientError('BAD_USER_INPUT', OWN_ENTRY_LINK);
-  await assertAllExist(prisma.treasuryEntry, all('linkedEntryIds'), 'Mouvement lié');
-}
-
 type ParsedLine = ReturnType<typeof treasuryEntrySchema.parse>['lines'][number];
 
 /** Whether a change gives one of some fields of an entry: what a save checks and writes again only then. */
@@ -170,6 +151,21 @@ type EntryTouches = (...fields: (keyof TreasuryEntryInput)[]) => boolean;
 
 /** A whole entry given (a new one): every field checked. */
 const EVERY_FIELD: EntryTouches = () => true;
+
+/** What a line of an entry points to, as it was before a change: its documents and links when read. */
+interface StoredLineRefs {
+  memberId: string | null;
+  categories: readonly { id: string }[];
+  contextId: string | null;
+  relationId: string | null;
+  projectId: string | null;
+  counterpartyId: string | null;
+  libraryDocuments?: readonly { id: string }[];
+  projectResources?: readonly { id: string }[];
+  links?: readonly { id: string }[];
+  linkedBy?: readonly { id: string }[];
+  linkedEntries?: readonly { id: string }[];
+}
 
 /** Settings items, relations and documents an entry points to, as they were before a change. */
 interface EntryRefs {
@@ -180,8 +176,14 @@ interface EntryRefs {
   counterpartyId: string | null;
   projectId: string | null;
   clientId: string | null;
-  lines: { categories: readonly { id: string }[]; contextId: string | null; relationId: string | null; projectId: string | null; counterpartyId: string | null }[];
+  lines: (StoredLineRefs & { id: string })[];
   allocations: { documentId: string | null; importedDocumentId: string | null }[];
+  /** Its supporting documents and links, when read (what its lines may hold already). Optional. */
+  libraryDocuments?: readonly { id: string }[];
+  projectResources?: readonly { id: string }[];
+  links?: readonly { id: string }[];
+  linkedBy?: readonly { id: string }[];
+  linkedByLines?: readonly { id: string }[];
 }
 
 /**
@@ -199,17 +201,112 @@ const keptCategories = (previous: EntryRefs | null): string[] => [...idsOf(previ
 const keptContexts = (previous: EntryRefs | null): (string | null)[] => [previous?.contextId ?? null, ...(previous?.lines ?? []).map((line) => line.contextId)];
 
 /**
- * Refuses an archived account, category, payment method, counterparty, project, client, context, relation or settled document newly given
- * to an entry; those it had already stay valid.
- * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Validated entry.
+ * Values the lines of an entry may hold that it (or the forecast it realizes) already holds, by field of a line: they
+ * exist (rows point to them) and stay valid, archived or not, anywhere in the entry; a save never reads them again.
  * @param {EntryRefs | null} previous What it pointed to before the change, null for a new entry.
- * @param {EntryTouches} [touches] Fields the change gives (its lines checked only then). Optional. Default = every field.
+ * @returns {Record<HeldLineField, ReadonlySet<string | null | undefined>>} Values held, by field.
+ */
+function heldLineValues(previous: EntryRefs | null): Record<HeldLineField, ReadonlySet<string | null | undefined>> {
+  const lines = previous?.lines ?? [];
+  /**
+   * Ids of rows read with `ID_ONLY`, none when not read.
+   * @param {readonly { id: string }[] | undefined} rows Rows.
+   * @returns {string[]} Ids.
+   */
+  const ids = (rows: readonly { id: string }[] | undefined) => idsOf(rows ?? []);
+  return {
+    memberId: new Set(lines.map((line) => line.memberId)),
+    contextId: new Set(keptContexts(previous)),
+    relationId: new Set(lines.map((line) => line.relationId)),
+    projectId: new Set([previous?.projectId, ...lines.map((line) => line.projectId)]),
+    counterpartyId: new Set([previous?.counterpartyId, ...lines.map((line) => line.counterpartyId)]),
+    categoryIds: new Set(keptCategories(previous)),
+    libraryDocumentIds: new Set([...ids(previous?.libraryDocuments), ...lines.flatMap((line) => ids(line.libraryDocuments))]),
+    projectResourceIds: new Set([...ids(previous?.projectResources), ...lines.flatMap((line) => ids(line.projectResources))]),
+    // Its own lines only (locked with it): a line of another entry may be deleted meanwhile, read again.
+    linkedLineIds: new Set(lines.map((line) => line.id)),
+    // A line links other entries only: each may be deleted meanwhile, read again.
+    linkedEntryIds: new Set(),
+  };
+}
+
+/** Fields of a line pointing to other rows: what a save checks, its new values only. */
+type HeldLineField = 'memberId' | 'contextId' | 'relationId' | 'projectId' | 'counterpartyId' | 'categoryIds' | 'libraryDocumentIds' | 'projectResourceIds' | 'linkedLineIds' | 'linkedEntryIds';
+
+/**
+ * Checks the lines of a split entry: the lines kept are of the entry, a line links other lines (of its entry too) and
+ * other entries (a split one: what its lines leave); their new values only (those the entry, or the forecast it
+ * realizes, does not hold yet: `heldLineValues`) are read, each once, all at once (`allChecked`): members, contexts,
+ * relations, projects, counterparties, categories, documents and links exist, the contexts, relations, projects,
+ * counterparties and categories newly given are not archived (the error under the field of the first line giving it).
+ * @param {readonly ParsedLine[]} lines Lines.
+ * @param {string | null} entryId Entry changed (none: a new one).
+ * @param {EntryRefs | null} previous What the entry (or the forecast it realizes) pointed to: for a change, the entry itself. Null for a new entry.
  * @returns {Promise<void>}
  */
-async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.parse>, previous: EntryRefs | null, touches: EntryTouches = EVERY_FIELD): Promise<void> {
+async function assertLines(lines: readonly ParsedLine[], entryId: string | null, previous: EntryRefs | null): Promise<void> {
+  // Lines kept are lines of this entry.
+  const own = new Set(entryId ? (previous?.lines ?? []).map((line) => line.id) : []);
+  if (lines.some((line) => line.id && !own.has(line.id))) throw notFound('Ligne');
+  if (lines.some((line) => line.id && line.linkedLineIds.includes(line.id))) throw clientError('BAD_USER_INPUT', 'Une ligne ne se lie pas à elle-même.');
+  if (entryId && lines.some((line) => line.linkedEntryIds.includes(entryId))) throw clientError('BAD_USER_INPUT', OWN_ENTRY_LINK);
+  const held = heldLineValues(previous);
+  const seen = new Map<HeldLineField, Set<string>>();
+  /**
+   * New values of a field of a line: neither held by the entry nor given by a line before it.
+   * @param {HeldLineField} field Field.
+   * @param {readonly (string | null | undefined)[]} values Values of the line.
+   * @returns {string[]} Values to read.
+   */
+  const fresh = (field: HeldLineField, values: readonly (string | null | undefined)[]): string[] => {
+    const read = seen.get(field) ?? new Set<string>();
+    seen.set(field, read);
+    const ids = [...new Set(values)].filter((id): id is string => Boolean(id) && !held[field].has(id) && !read.has(id as string));
+    ids.forEach((id) => read.add(id));
+    return ids;
+  };
+  // The values of each line whose refusal goes under its field, then those of all lines.
+  const byLine = lines.flatMap((line, index) => {
+    const field = (name: string) => `lines.${index}.${name}`;
+    return [
+      assertContextsActive(fresh('contextId', [line.contextId]), { field: field('contextId') }),
+      activeIds(prisma.treasuryRelation, fresh('relationId', [line.relationId]), 'Relation', { field: field('relationId') }),
+      activeIds(prisma.project, fresh('projectId', [line.projectId]), 'Projet', { field: field('projectId') }),
+      activeIds(prisma.treasuryCounterparty, fresh('counterpartyId', [line.counterpartyId]), 'Tiers', { field: field('counterpartyId') }),
+      activeIds(prisma.treasuryCategory, fresh('categoryIds', line.categoryIds), 'Catégorie', { field: field('categoryIds') }),
+    ];
+  });
+  /**
+   * New values of a field over all the lines.
+   * @param {HeldLineField} field Field.
+   * @returns {string[]} Values to read.
+   */
+  const allFresh = (field: 'memberId' | 'libraryDocumentIds' | 'projectResourceIds' | 'linkedLineIds' | 'linkedEntryIds') =>
+    fresh(
+      field,
+      lines.flatMap((line) => (field === 'memberId' ? [line.memberId] : line[field])),
+    );
+  await allChecked<unknown>([
+    assertAllExist(prisma.contributor, allFresh('memberId'), 'Membre'),
+    ...byLine,
+    assertAllExist(prisma.libraryDocument, allFresh('libraryDocumentIds'), 'Document'),
+    assertAllExist(prisma.projectResource, allFresh('projectResourceIds'), 'Document du projet'),
+    // Linked lines exist (of this entry too, but the line itself); linked entries are others (a split one: what its lines leave).
+    assertAllExist(prisma.treasuryEntryLine, allFresh('linkedLineIds'), 'Ligne liée'),
+    assertAllExist(prisma.treasuryEntry, allFresh('linkedEntryIds'), 'Mouvement lié'),
+  ]);
+}
+
+/**
+ * Refuses an archived account, payment method, counterparty, project, client or settled document newly given to an
+ * entry; those it had already stay valid. Its categories and context: `parseEntry`; its lines: `assertLines`.
+ * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Validated entry.
+ * @param {EntryRefs | null} previous What it pointed to before the change, null for a new entry.
+ * @returns {Promise<void>}
+ */
+async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.parse>, previous: EntryRefs | null): Promise<void> {
   const lines = previous?.lines ?? [];
   const allocations = previous?.allocations ?? [];
-  const categories = keptCategories(previous);
   await assertNotArchived('TREASURY_ACCOUNT', entry.accountId, { keep: previous?.accountId, field: 'accountId' });
   // The categories of the entry: checked with their existence (`parseEntry`).
   await assertNotArchived('TREASURY_PAYMENT_METHOD', entry.methodId, { keep: previous?.methodId, field: 'methodId' });
@@ -218,13 +315,6 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
   const projects = [previous?.projectId, ...lines.map((item) => item.projectId)];
   await assertNotArchived('project', entry.projectId, { keep: projects, field: 'projectId' });
   await assertNotArchived('client', entry.clientId, { keep: previous?.clientId, field: 'clientId' });
-  for (const [index, line] of touches('lines') ? entry.lines.entries() : []) {
-    await assertNotArchived('project', line.projectId, { keep: projects, field: `lines.${index}.projectId` });
-    await assertNoneArchived('TREASURY_CATEGORY', line.categoryIds, { keep: categories, field: `lines.${index}.categoryIds` });
-    await assertContextsActive([line.contextId], { keep: keptContexts(previous), field: `lines.${index}.contextId` });
-    await assertNotArchived('TREASURY_RELATION', line.relationId, { keep: lines.map((item) => item.relationId), field: `lines.${index}.relationId` });
-    await assertNotArchived('TREASURY_COUNTERPARTY', line.counterpartyId, { keep: counterparties, field: `lines.${index}.counterpartyId` });
-  }
   // Settling an archived document changes it: refused (an allocation it had stays).
   for (const [index, allocation] of entry.allocations.entries()) {
     await assertNotArchived('ACCOUNTING_DOCUMENT', allocation.documentId, { keep: allocations.map((item) => item.documentId), field: `allocations.${index}` });
@@ -283,13 +373,16 @@ const realizedDays = (forecast: RealizedForecast): string[] => realizedParts(for
  */
 const forecastLine = (line: { id: string; mode: TreasuryLineMode; value: Prisma.Decimal }) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value) });
 
+/** Columns of a line, as given (validated) or as stored (`storedLineFields`). */
+type LineColumns = Pick<ParsedLine, 'label' | 'mode' | 'value' | 'memberId' | 'relationId' | 'loan' | 'date' | 'contextId' | 'projectId' | 'counterpartyId' | 'url'>;
+
 /**
  * Fields of a line row (relations apart; the occurrence of a forecast it realizes is never given: kept as it is).
- * @param {ParsedLine} line Validated line.
+ * @param {LineColumns} line Validated line.
  * @param {number} position Position in the entry.
  * @returns {object} Fields.
  */
-function lineFields(line: ParsedLine, position: number) {
+function lineFields(line: LineColumns, position: number) {
   return {
     position,
     label: line.label,
@@ -333,51 +426,230 @@ function linesData(lines: readonly ParsedLine[]): Prisma.TreasuryEntryLineUnchec
   return lines.map((line, position) => ({ ...lineFields(line, position), ...lineRelations(line, 'connect') }));
 }
 
+/** A line of an entry as `STORED_ENTRY` reads it. */
+type StoredEntryLine = StoredEntry['lines'][number];
+
+/** How the links of a line between lines of its entry are written. */
+interface OwnLinks {
+  /** Lines of the entry whose links to each other are written apart, once all its lines are saved (`saveLines`). */
+  own: ReadonlySet<string>;
+  /** Lines of the entry removed by the save: their links go with them. */
+  removed: ReadonlySet<string>;
+}
+
+/** A save of one line alone: all its links written from it. */
+const ONE_LINE: OwnLinks = { own: new Set(), removed: new Set() };
+
 /**
- * Saves the lines of an entry in place: lines kept are updated (their links from other entries stay), the others
- * are deleted, new ones created. Links between its own lines (either side may give them) are written once all its lines
- * are saved, each pair once: the links of a line are replaced as a whole, which would remove those another line of
- * the entry just gave it.
+ * Whether two values of a column of a line are the same (a day, a decimal, or another value).
+ * @param {unknown} a One value.
+ * @param {unknown} b The other one.
+ * @returns {boolean} Same.
+ */
+function sameColumn(a: unknown, b: unknown): boolean {
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  if (a instanceof Prisma.Decimal || b instanceof Prisma.Decimal) return a instanceof Prisma.Decimal && b instanceof Prisma.Decimal && a.equals(b);
+  return a === b;
+}
+
+/**
+ * What a save of a line kept writes: its columns and relations that differ from those stored, nothing else (its
+ * pointing and the occurrence of a forecast it realizes kept). Its links to other lines: only what changes, a link
+ * added connected from it unless stored already either way (a link is one row, never both A → B and B → A), a link
+ * removed disconnected each way it is stored (both, for old data stored both ways); those to lines of its entry written apart (`own`, `saveLines`).
+ * @param {ParsedLine} line Line, validated.
+ * @param {number} position Its rank.
+ * @param {StoredEntryLine} stored The line as stored.
+ * @param {OwnLinks} links How its links between lines of its entry are written.
+ * @returns {Prisma.TreasuryEntryLineUpdateInput} What is written (empty: nothing).
+ */
+function lineChanges(line: ParsedLine, position: number, stored: StoredEntryLine, { own, removed }: OwnLinks): Prisma.TreasuryEntryLineUpdateInput {
+  const next = lineFields(line, position);
+  const before = lineFields(storedLineFields(stored), stored.position);
+  // A column left undefined is left as stored.
+  const columns = Object.fromEntries(Object.entries(next).filter(([field, value]) => value !== undefined && !sameColumn(value, before[field as keyof typeof before])));
+  const set = (ids: readonly string[]) => ({ set: connectIds(ids) });
+  // Links to other lines, those written apart left out: what is added, and what is removed each way it is stored.
+  const apart = (id: string) => removed.has(id) || own.has(id);
+  const wanted = new Set(line.linkedLineIds.filter((id) => !apart(id)));
+  const out = idsOf(stored.links).filter((id) => !apart(id));
+  const into = idsOf(stored.linkedBy).filter((id) => !apart(id));
+  const added = [...wanted].filter((id) => !out.includes(id) && !into.includes(id));
+  const unlinkedOut = out.filter((id) => !wanted.has(id));
+  const unlinkedInto = into.filter((id) => !wanted.has(id));
+  return {
+    ...columns,
+    ...(idsChanged(idsOf(stored.categories), line.categoryIds) && { categories: set(line.categoryIds) }),
+    ...(idsChanged(idsOf(stored.libraryDocuments), line.libraryDocumentIds) && { libraryDocuments: set(line.libraryDocumentIds) }),
+    ...(idsChanged(idsOf(stored.projectResources), line.projectResourceIds) && { projectResources: set(line.projectResourceIds) }),
+    ...(idsChanged(idsOf(stored.linkedEntries), line.linkedEntryIds) && { linkedEntries: set(line.linkedEntryIds) }),
+    ...((added.length || unlinkedOut.length) && { links: { ...(added.length && { connect: connectIds(added) }), ...(unlinkedOut.length && { disconnect: connectIds(unlinkedOut) }) } }),
+    ...(unlinkedInto.length && { linkedBy: { disconnect: connectIds(unlinkedInto) } }),
+  };
+}
+
+/**
+ * Saves the lines of an entry in place: of the lines kept, only what differs from the stored line is written
+ * (`lineChanges`; a line unchanged, nothing), the others are deleted, new ones created. Links between its own lines
+ * (either side may give them) are written once all its lines are saved, by what changes: a pair given by neither side
+ * any more disconnected each way it is stored (both, for old data stored both ways), a pair given and not stored either way connected once (`orderedPair`).
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {string} entryId Entry.
  * @param {ParsedLine[]} lines Validated lines.
+ * @param {readonly StoredEntryLine[]} stored Its lines as stored.
  * @returns {Promise<void>}
  */
-async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: readonly ParsedLine[]): Promise<void> {
-  const kept = lines.map((line) => line.id).filter((id): id is string => Boolean(id));
-  const own = new Set(kept);
+async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: readonly ParsedLine[], stored: readonly StoredEntryLine[]): Promise<void> {
+  const own = new Set(lines.map((line) => line.id).filter((id): id is string => Boolean(id)));
   // Its lines removed: the links its other lines had to them go with them.
-  const removed = new Set(idsOf(await tx.treasuryEntryLine.findMany({ where: { entryId, id: { notIn: kept } }, select: { id: true } })));
-  await tx.treasuryEntryLine.deleteMany({ where: { entryId, id: { notIn: kept } } });
-  const pairs = new Map<string, [string, string]>();
-  for (const [position, saved] of lines.entries()) {
-    // Links to lines of other entries now; those to its own lines below.
-    const line = { ...saved, linkedLineIds: saved.linkedLineIds.filter((id) => !removed.has(id) && !own.has(id)) };
-    const id = line.id
-      ? (await tx.treasuryEntryLine.update({ where: { id: line.id }, data: { ...lineFields(line, position), ...lineRelations(line, 'set') }, select: { id: true } })).id
-      : (await tx.treasuryEntryLine.create({ data: { entryId, ...lineFields(line, position), ...lineRelations(line, 'connect') }, select: { id: true } })).id;
-    for (const other of saved.linkedLineIds.filter((linked) => own.has(linked) && linked !== id)) {
+  const removed = new Set(stored.filter((line) => !own.has(line.id)).map((line) => line.id));
+  if (removed.size) await tx.treasuryEntryLine.deleteMany({ where: { entryId, id: { in: [...removed] } } });
+  const storedById = new Map(stored.map((line) => [line.id, line]));
+  const wanted = new Map<string, [string, string]>();
+  for (const [position, line] of lines.entries()) {
+    const before = line.id ? storedById.get(line.id) : undefined;
+    let id: string;
+    if (before) {
+      const data = lineChanges(line, position, before, { own, removed });
+      if (Object.keys(data).length) await tx.treasuryEntryLine.update({ where: { id: before.id }, data, select: { id: true } });
+      id = before.id;
+    } else {
+      // Links to lines of other entries now; those to its own lines below.
+      const created = { ...line, linkedLineIds: line.linkedLineIds.filter((other) => !removed.has(other) && !own.has(other)) };
+      id = (await tx.treasuryEntryLine.create({ data: { entryId, ...lineFields(created, position), ...lineRelations(created, 'connect') }, select: { id: true } })).id;
+    }
+    for (const other of line.linkedLineIds.filter((linked) => own.has(linked) && linked !== id)) {
       const pair = orderedPair(id, other);
-      pairs.set(pair.join(' '), pair);
+      wanted.set(pair.join(' '), pair);
     }
   }
-  for (const [from, to] of pairs.values()) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
+  // Links between its kept lines as stored, each in the way it is stored (both ways for old data: A → B and B → A).
+  const standing = stored.flatMap((line) => (removed.has(line.id) ? [] : idsOf(line.links).filter((to) => own.has(to)).map((to) => ({ key: orderedPair(line.id, to).join(' '), from: line.id, to }))));
+  // A pair no longer given: every way it is stored disconnected.
+  for (const { key, from, to } of standing) if (!wanted.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { disconnect: { id: to } } } });
+  const stands = new Set(standing.map((link) => link.key));
+  for (const [key, [from, to]] of wanted) if (!stands.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
+}
+
+/** Split of an entry as stored, before a change: what a change of its money is compared with. */
+export interface StoredSplit {
+  /** Signed amount. */
+  amount: number;
+  lines: readonly { mode: TreasuryLineMode; value: number }[];
+  /** Repetition of a forecast as stored, and its exceptions (none: not a repeated forecast). */
+  recurrence: unknown;
+  exceptions: unknown;
+  /** Days of its rule whose occurrence is realized in full (`fullyRealizedDays`). */
+  realized: readonly string[];
+}
+
+/** Lines of a split, by their money only (mode and value). */
+type SplitLines = readonly { mode: TreasuryLineMode; value: number }[];
+
+/** Refusal of the other amount of an occurrence « modifiée » of the other sign than its forecast. */
+export const EXCEPTION_AMOUNT_WAY = 'L’autre montant suit le sens de la prévision.';
+
+/**
+ * Key of an exception of a forecast with its other amount: the same exception with another amount is another key.
+ * @param {{ date: string, to?: string | null, amount?: number | null }} exception Exception.
+ * @returns {string} Key.
+ */
+const exceptionAmountKey = (exception: { date: string; to?: string | null; amount?: number | null }): string => `${exceptionKey(exception)} ${exception.amount ?? ''}`;
+
+/**
+ * Exceptions « modifiées » of a repeated forecast with another amount (none: not a repeated forecast).
+ * @param {{ status: string, recurrence: unknown, exceptions: unknown }} forecast Entry, its repetition and exceptions (as given, or as stored).
+ * @returns {RuleException[]} Exceptions with an amount.
+ */
+const amountExceptions = (forecast: { status: string; recurrence: unknown; exceptions: unknown }) =>
+  forecast.status === 'FORECAST' && forecast.recurrence
+    ? ruleExceptions(storedRepetition(forecast.recurrence, forecast.exceptions)).filter((exception) => exception.kind === 'MOVED' && typeof exception.amount === 'number')
+    : [];
+
+/** What a check of the occurrences « modifiées » of a forecast compares and leaves out. */
+export interface OccurrencesCheck {
+  /** Exceptions new or of another amount (`exceptionAmountKey`): past their amount, refused; the others only when further past it than `before`. Optional. Default = none. */
+  changed?: ReadonlySet<string>;
+  /** Days of the rule realized in full (`fullyRealizedDays`): left out. Optional. Default = none. */
+  realized?: readonly string[];
+  /** Today: the exceptions over before it are left out. Optional. Default = today in Paris. */
+  today?: string;
+  /** Lines before the change. Optional. Default = none (any overrun refused). */
+  before?: SplitLines;
+}
+
+/**
+ * Whether a split goes past the other amount of an occurrence « modifiée » of a repeated forecast still to come
+ * (`splitOverrun`), neither over before today nor realized in full: an exception new or of another amount
+ * (`changed`), as soon as it goes past it; another one, only when further past it than the lines before (`before`).
+ * @param {SplitLines} lines Lines of the split.
+ * @param {{ status: string, recurrence: unknown, exceptions: unknown }} forecast Entry, its repetition and exceptions (as given, or as stored).
+ * @param {OccurrencesCheck} [check] What is compared and left out. Optional. Default = every occurrence still to come, strictly.
+ * @returns {boolean} The split goes past one of them.
+ */
+export function splitPastOccurrences(lines: SplitLines, forecast: { status: string; recurrence: unknown; exceptions: unknown }, check: OccurrencesCheck = {}): boolean {
+  if (!lines.length) return false;
+  const { changed = new Set<string>(), realized = [], today = parisToday(), before = [] } = check;
+  const done = new Set(realized);
+  return amountExceptions(forecast).some((exception) => {
+    if (exceptionEnd(exception) < today || (exceptionEnd(exception) === exception.date && done.has(exception.date))) return false;
+    const amount = exception.amount as number;
+    return splitOverrun(amount, lines) > splitOverrun(amount, changed.has(exceptionAmountKey(exception)) ? [] : before);
+  });
+}
+
+/**
+ * Checks the other amounts of the occurrences « modifiées » of a repeated forecast, those new or of another amount
+ * (all of them when its direction changes): never 0 (`AMOUNT_NOT_ZERO`), of the sign of the forecast
+ * (`EXCEPTION_AMOUNT_WAY`).
+ * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Entry, validated by its schema.
+ * @param {StoredSplit | null} before The entry as stored. None: a new entry.
+ * @returns {ReadonlySet<string>} Exceptions new or of another amount (`exceptionAmountKey`).
+ */
+function assertExceptionAmounts(entry: ReturnType<typeof treasuryEntrySchema.parse>, before: StoredSplit | null): ReadonlySet<string> {
+  const stored = new Set(before ? amountExceptions({ status: 'FORECAST', recurrence: before.recurrence, exceptions: before.exceptions }).map(exceptionAmountKey) : []);
+  const turned = before !== null && Math.sign(before.amount) !== Math.sign(entry.amount);
+  const changed = amountExceptions({ ...entry, exceptions: entry.exceptions ?? before?.exceptions }).filter((exception) => !stored.has(exceptionAmountKey(exception)));
+  if (changed.some((exception) => exception.amount === 0)) throw fieldError('exceptions', AMOUNT_NOT_ZERO);
+  const checked = turned ? amountExceptions({ ...entry, exceptions: entry.exceptions ?? before?.exceptions }) : changed;
+  if (checked.some((exception) => Math.sign(exception.amount as number) !== Math.sign(entry.amount))) throw fieldError('exceptions', EXCEPTION_AMOUNT_WAY);
+  return new Set(changed.map(exceptionAmountKey));
+}
+
+/**
+ * Checks the split of an entry does not go past its amount (`splitOverrun`), nor past the other amount of an
+ * occurrence « modifiée » of a repeated forecast still to come (`splitPastOccurrences`). A new entry, or an amount
+ * changed: any overrun refused. The same amount: only an overrun new or bigger than the stored one (a change of a
+ * label, a category, a beneficiary, a day, a link of a line, or one lowering the overrun, is not refused).
+ * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Entry, validated by its schema.
+ * @param {StoredSplit | null} before The split as stored. None: a new entry.
+ * @param {ReadonlySet<string>} changed Exceptions new or of another amount (`assertExceptionAmounts`).
+ * @returns {void}
+ */
+function assertSplitWithin(entry: ReturnType<typeof treasuryEntrySchema.parse>, before: StoredSplit | null, changed: ReadonlySet<string>): void {
+  const amountChanged = !before || Math.round(before.amount * 10_000) !== Math.round(entry.amount * 10_000);
+  const was = amountChanged ? 0 : splitOverrun(entry.amount, before.lines);
+  if (splitOverrun(entry.amount, entry.lines) > was) throw fieldError('lines', SPLIT_OVER_AMOUNT);
+  const forecast = { ...entry, exceptions: entry.exceptions ?? before?.exceptions };
+  if (splitPastOccurrences(entry.lines, forecast, { changed, realized: before?.realized, before: before?.lines })) throw fieldError('lines', SPLIT_OVER_AMOUNT);
 }
 
 /**
  * Validates an entry and the account, project and documents it points to. Money in settles invoices,
  * money out refunds credit notes. Archived items newly given are refused (see `assertNoNewArchived`). The entry is
  * always checked as a whole by its schema; what is read of the database to check a field is read only when the change
- * gives that field (or the amount, whose sign the payment method and the documents settled follow).
+ * gives that field (or the amount, whose sign the payment method and the documents settled follow). Its split never
+ * goes past its amount (`assertSplitWithin`: what changes its money only, compared with `before`).
  * @param {TreasuryEntryInput} input Entry.
  * @param {string | null} [id] Entry changed. Optional. Default = a new entry.
  * @param {EntryRefs | null} [previous] What the entry (or the forecast it realizes) pointed to. Optional. Default = nothing.
  * @param {EntryTouches} [touches] Fields the change gives. Optional. Default = every field (a new entry).
+ * @param {StoredSplit | null} [before] Its split as stored (a change). Optional. Default = none (a new entry).
  * @returns {Promise<ReturnType<typeof treasuryEntrySchema.parse>>} Entry.
  */
-async function parseEntry(input: TreasuryEntryInput, id: string | null = null, previous: EntryRefs | null = null, touches: EntryTouches = EVERY_FIELD) {
+async function parseEntry(input: TreasuryEntryInput, id: string | null = null, previous: EntryRefs | null = null, touches: EntryTouches = EVERY_FIELD, before: StoredSplit | null = null) {
   const entry = parseInput(treasuryEntrySchema, input);
-  await assertNoNewArchived(entry, previous, touches);
+  await assertNoNewArchived(entry, previous);
   if (touches('accountId')) await assertExists(prisma.treasuryAccount, entry.accountId, 'Compte');
   if (touches('projectId')) await assertExists(prisma.project, entry.projectId, 'Projet');
   if (touches('clientId')) await assertExists(prisma.client, entry.clientId, 'Client');
@@ -407,7 +679,8 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
     // A line of the entry itself is never linked to it (as its line side refuses it).
     if (id && lineIds.length && (await prisma.treasuryEntryLine.count({ where: { id: { in: lineIds }, entryId: id } }))) throw fieldError('linkedLineIds', OWN_ENTRY_LINK);
   }
-  if (touches('lines')) await assertLines(entry.lines, id);
+  if (touches('lines')) await assertLines(entry.lines, id, previous);
+  assertSplitWithin(entry, before, assertExceptionAmounts(entry, before));
   for (const allocation of touches('allocations', 'amount') ? entry.allocations : []) {
     const document = allocation.documentId
       ? await prisma.accountingDocument.findUnique({ where: { id: allocation.documentId }, select: { type: true, status: true } })
@@ -554,6 +827,31 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
   };
 }
 
+/**
+ * Split of an entry as stored: what a change of its money or of its lines is compared with (`assertSplitWithin`).
+ * @param {StoredEntry} stored Entry as stored.
+ * @returns {StoredSplit} Split.
+ */
+const storedSplitOf = (stored: StoredEntry): StoredSplit => ({
+  amount: fromDecimal(stored.amount),
+  lines: stored.lines.map(forecastLine),
+  recurrence: stored.recurrence,
+  exceptions: stored.exceptions,
+  realized: fullyRealizedDays(stored),
+});
+
+/**
+ * An entry as stored with its pointing and that of its lines: what a change unpoints is compared with (`unpointedBy`).
+ * @param {StoredEntry} stored Entry as stored.
+ * @param {TreasuryEntryInput} previous The same, as its input (`storedEntryInput`).
+ * @returns {Parameters<typeof unpointedBy>[0]} Entry and its lines, with their pointing.
+ */
+const storedPointing = (stored: StoredEntry, previous: TreasuryEntryInput): Parameters<typeof unpointedBy>[0] => ({
+  ...previous,
+  pointed: stored.pointed,
+  lines: stored.lines.map((line) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value), date: formatOptionalDay(line.date), pointed: line.pointed })),
+});
+
 /** No occurrence of a forecast realized: what an entry or a line keeps once it realizes nothing. */
 const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedPart: 'WHOLE', realizedLineId: null, realizedExpected: null, realizedWithRest: false } as const;
 
@@ -569,12 +867,24 @@ const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedP
  * @returns {Promise<TreasuryEntry>} Entry.
  */
 export async function updateEntry(id: string, changes: Partial<TreasuryEntryInput>): Promise<TreasuryEntry> {
-  const stored = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, include: STORED_ENTRY }), 'Mouvement');
-  refuseArchived(stored);
+  const { updated, settled } = await inTransaction(() => changeEntry(id, changes));
+  if (settled) await syncPaymentStatus(settled);
+  return updated;
+}
+
+/**
+ * Changes some fields of an entry (`updateEntry`), in the transaction under way, the entry locked first
+ * (`lockedEntry`).
+ * @param {string} id Entry id.
+ * @param {Partial<TreasuryEntryInput>} changes Fields given.
+ * @returns {Promise<{ updated: TreasuryEntry, settled: (string | null)[] | null }>} Entry, and the documents whose payment status follows (none: its allocations not given).
+ */
+async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Promise<{ updated: TreasuryEntry; settled: (string | null)[] | null }> {
+  const stored = await lockedEntry({ entryId: id }, 'Mouvement');
   const previous = storedEntryInput(stored);
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<TreasuryEntryInput>;
   const touches: EntryTouches = (...fields) => patchGives(given, fields);
-  const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches);
+  const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches, storedSplitOf(stored));
   if (touches('linkedEntryIds') && entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
   const repeats = touches('status', 'recurrence', 'exceptions', 'date');
   // Still a repeated forecast: a day an actual entry realizes takes no new exception (the one it had stays).
@@ -584,10 +894,7 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
   if (taken) throw fieldError('exceptions', exceptionTakenRefusal(taken));
   const { recurrence, exceptions, ...columns } = entryData(entry, stored.exceptions);
   // No longer what was ticked off on a statement: its account, day or amount changed (a line, its amount or day), or a forecast now.
-  const unpointed = unpointedBy(
-    { ...previous, pointed: stored.pointed, lines: stored.lines.map((line) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value), date: formatOptionalDay(line.date), pointed: line.pointed })) },
-    entry,
-  );
+  const unpointed = unpointedBy(storedPointing(stored, previous), entry);
   const updated = await prisma.$transaction(async (tx) => {
     const saved = await tx.treasuryEntry.update({
       where: { id },
@@ -608,7 +915,7 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
         ...(touches('linkedLineIds') && { linkedByLines: { set: connectIds(entry.linkedLineIds ?? []) } }),
       },
     });
-    if (touches('lines')) await saveLines(tx, id, entry.lines);
+    if (touches('lines')) await saveLines(tx, id, entry.lines, stored.lines);
     // Now a forecast: all its lines, whatever was read before; else those whose amount or day changed.
     if (touches('status') && entry.status !== 'ACTUAL') await tx.treasuryEntryLine.updateMany({ where: { entryId: id }, data: { pointed: false } });
     else if (unpointed.lineIds.length) await tx.treasuryEntryLine.updateMany({ where: { id: { in: unpointed.lineIds } }, data: { pointed: false } });
@@ -621,8 +928,128 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
     }
     return saved;
   });
-  if (touches('allocations')) await syncPaymentStatus([...previous.allocations.map((allocation) => allocation.documentId), ...entry.allocations.map((allocation) => allocation.documentId)]);
-  return updated;
+  return { updated, settled: touches('allocations') ? [...previous.allocations.map((allocation) => allocation.documentId), ...entry.allocations.map((allocation) => allocation.documentId)] : null };
+}
+
+/**
+ * An entry locked for the transaction under way (`lockEntries`, `lockEntryOfLine`: `FOR NO KEY UPDATE`, in its
+ * workspace), then read as a change of its fields reads it (`STORED_ENTRY`); refused when archived. Two saves of the
+ * same entry at once (two of its lines, or a line and the entry) wait for each other: the second one checks the split
+ * as the first one saved it.
+ * @param {{ entryId: string } | { lineId: string }} target The entry, or a line of it.
+ * @param {string} what What is not found (« Mouvement », « Ligne »).
+ * @returns {Promise<StoredEntry>} Entry.
+ */
+async function lockedEntry(target: { entryId: string } | { lineId: string }, what: string): Promise<StoredEntry> {
+  let id: string | undefined;
+  if ('entryId' in target) {
+    id = target.entryId;
+    await lockEntries([id]);
+  } else id = await lockEntryOfLine(target.lineId);
+  if (!id) throw notFound(what);
+  const stored = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, include: STORED_ENTRY }), what);
+  refuseArchived(stored);
+  return stored;
+}
+
+/**
+ * Checks the split of an entry once one of its lines is added, changed or removed, as a change of its split
+ * (`parseEntry` with its lines given: the whole entry by its schema, the split never past its amount nor further past
+ * it than before, `assertSplitWithin`; the new values of its lines only read, `assertLines`).
+ * @param {StoredEntry} stored Entry as stored.
+ * @param {(lines: TreasuryEntryLineInput[]) => TreasuryEntryLineInput[]} change Its lines once changed, from those stored.
+ * @returns {Promise<{ entry: Awaited<ReturnType<typeof parseEntry>>, previous: TreasuryEntryInput }>} Entry checked, and as it was.
+ */
+async function checkedSplit(stored: StoredEntry, change: (lines: TreasuryEntryLineInput[]) => TreasuryEntryLineInput[]) {
+  const previous = storedEntryInput(stored);
+  const entry = await parseEntry({ ...previous, lines: change(previous.lines ?? []) }, stored.id, { ...stored, allocations: previous.allocations }, (...fields) => fields.includes('lines'), storedSplitOf(stored));
+  return { entry, previous };
+}
+
+/**
+ * Adds a line to the split of an entry, after its other lines, checked as a change of its split (`checkedSplit`); its
+ * links all written from it. In one transaction, the entry locked first (`lockedEntry`): its position read under the
+ * lock.
+ * @param {string} entryId Entry.
+ * @param {TreasuryEntryLineInput} input Line (its id, if any, left out: a new line).
+ * @returns {Promise<TreasuryEntry>} Entry.
+ */
+export async function addLine(entryId: string, input: TreasuryEntryLineInput): Promise<TreasuryEntry> {
+  return inTransaction(async () => {
+    const stored = await lockedEntry({ entryId }, 'Mouvement');
+    const { entry } = await checkedSplit(stored, (lines) => [...lines, { ...input, id: null }]);
+    const line = entry.lines[entry.lines.length - 1];
+    // After its other lines, as read under the lock.
+    const position = Math.max(-1, ...stored.lines.map((item) => item.position)) + 1;
+    await prisma.treasuryEntryLine.create({ data: { entryId, ...lineFields(line, position), ...lineRelations(line, 'connect') }, select: { id: true } });
+    return stored;
+  });
+}
+
+/** Lists of a line changed by what is added and removed (`LineListChanges`): the others of the line kept. */
+type LineListField = 'linkedLineIds' | 'linkedEntryIds' | 'libraryDocumentIds' | 'projectResourceIds';
+
+/** Ids added to some lists of a line and removed from them, applied to the line as stored when it is saved. */
+export type LineListChanges = Partial<Record<LineListField, { added: readonly string[]; removed: readonly string[] }>>;
+
+/**
+ * A list of a line with ids added and removed (each id once), the others kept as they are.
+ * @param {readonly string[]} ids List as stored (or given).
+ * @param {{ added: readonly string[], removed: readonly string[] }} change Ids added and removed.
+ * @returns {string[]} List.
+ */
+const changedList = (ids: readonly string[], { added, removed }: { added: readonly string[]; removed: readonly string[] }): string[] => {
+  const gone = new Set(removed);
+  return [...new Set([...ids.filter((id) => !gone.has(id)), ...added])];
+};
+
+/**
+ * Changes some fields of a line (`undefined`: unchanged), checked as the whole line in its split (`checkedSplit`);
+ * writes only what differs from the stored line (`lineChanges`: its columns, its categories, documents and links,
+ * those written from it; a link to another line of its entry is one row, seen from both lines). Its links and
+ * supporting documents may be changed by what is added and removed (`lists`), applied to the line as stored under the
+ * lock: a change made from a list not yet refreshed never undoes another one. Its amount or day changed, it is no
+ * longer pointed (`unpointedBy`). In one transaction, its entry locked first (`lockedEntry`).
+ * @param {string} lineId Line.
+ * @param {Partial<TreasuryEntryLineInput>} changes Fields given.
+ * @param {LineListChanges} [lists] Ids added to its lists and removed from them. Optional. Default = none.
+ * @returns {Promise<TreasuryEntry>} Its entry.
+ */
+export async function updateLine(lineId: string, changes: Partial<TreasuryEntryLineInput>, lists: LineListChanges = {}): Promise<TreasuryEntry> {
+  return inTransaction(async () => {
+    const stored = await lockedEntry({ lineId }, 'Ligne');
+    const index = stored.lines.findIndex((line) => line.id === lineId);
+    if (index < 0) throw notFound('Ligne');
+    const given: Partial<TreasuryEntryLineInput> = Object.fromEntries(Object.entries(changes).filter(([field, value]) => value !== undefined && field !== 'id'));
+    const { entry, previous } = await checkedSplit(stored, (lines) =>
+      lines.map((line, position) => {
+        if (position !== index) return line;
+        const changed = { ...line, ...given };
+        for (const [field, change] of Object.entries(lists) as [LineListField, { added: string[]; removed: string[] }][]) changed[field] = changedList(changed[field] ?? [], change);
+        return changed;
+      }),
+    );
+    const data = lineChanges(entry.lines[index], stored.lines[index].position, stored.lines[index], ONE_LINE);
+    const unpointed = unpointedBy(storedPointing(stored, previous), entry).lineIds.includes(lineId);
+    if (Object.keys(data).length || unpointed) await prisma.treasuryEntryLine.update({ where: { id: lineId }, data: { ...data, ...(unpointed && { pointed: false }) }, select: { id: true } });
+    return stored;
+  });
+}
+
+/**
+ * Removes a line from the split of its entry, checked as a change of its split (`checkedSplit`: the lines left never
+ * further past its amount); its documents and links go with it, the occurrence of a forecast it realized is expected
+ * again. In one transaction, its entry locked first (`lockedEntry`).
+ * @param {string} lineId Line.
+ * @returns {Promise<TreasuryEntry>} Its entry.
+ */
+export async function removeLine(lineId: string): Promise<TreasuryEntry> {
+  return inTransaction(async () => {
+    const stored = await lockedEntry({ lineId }, 'Ligne');
+    await checkedSplit(stored, (lines) => lines.filter((line) => line.id !== lineId));
+    await prisma.treasuryEntryLine.delete({ where: { id: lineId }, select: { id: true } });
+    return stored;
+  });
 }
 
 /**
@@ -688,6 +1115,19 @@ export const occurringForecast = (
   realized: realizedParts(forecast),
   lines: forecast.lines.map(forecastLine),
 });
+
+/**
+ * Days of the rule of a forecast whose occurrence is realized in full (all its parts: nothing of it still expected,
+ * `pendingParts`); an occurrence realized in part is not among them.
+ * @param {Parameters<typeof occurringForecast>[0]} forecast Forecast, with its realizations (`REALIZATIONS`).
+ * @returns {string[]} Days.
+ */
+export function fullyRealizedDays(forecast: Parameters<typeof occurringForecast>[0]): string[] {
+  const read = occurringForecast(forecast);
+  return [...new Set(read.realized.map((part) => part.date))].filter(
+    (day) => pendingParts(changedAmountOn(read.rule, day) ?? read.amount, read.lines, read.realized.filter((part) => part.date === day)) === null,
+  );
+}
 
 /**
  * Fields of the actual entry realizing a forecast (its categories, context, project, links and lines apart): its
@@ -789,6 +1229,23 @@ export async function realizeForecast(
   intoEntryId: string | null = null,
   parts: ChosenParts | null = null,
 ): Promise<TreasuryEntry> {
+  // The forecast and the entry taking it locked first (in the order of their ids), then read.
+  return inTransaction(async () => {
+    await lockEntries([id, intoEntryId]);
+    return realizeLocked(id, occurrence, actual, intoEntryId, parts);
+  });
+}
+
+/**
+ * Realizes a forecast (`realizeForecast`), in its transaction, the forecast and the entry taking it locked.
+ * @param {string} id Forecast entry id.
+ * @param {string} occurrence Day of the rule realized (repeated forecasts).
+ * @param {{ date: string, amount: number }} actual Actual date and signed amount.
+ * @param {string | null} intoEntryId Actual entry whose split takes it; none: a new actual entry.
+ * @param {ChosenParts | null} parts Parts realized; none: every part still expected.
+ * @returns {Promise<TreasuryEntry>} Actual entry.
+ */
+async function realizeLocked(id: string, occurrence: string, actual: { date: string; amount: number }, intoEntryId: string | null, parts: ChosenParts | null): Promise<TreasuryEntry> {
   const forecast = await prisma.treasuryEntry.findUnique({ where: { id }, include: FORECAST_TO_REALIZE });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
@@ -850,7 +1307,9 @@ export async function realizeForecast(
  * between the amount given and what these parts expected: all of them, the amount given); what they leave of it goes to
  * what the forecast's lines leave when realized too (nothing left for it: settled all the same, carried by the last
  * line realized, `realizedWithRest`), else stays not split (a
- * new entry: its own; into an entry: a line of the forecast's label, without categories nor link). Each part realized carries its link (`LINE` or `REST`):
+ * new entry: its own; into an entry: a line of the forecast's label, without categories nor link); paid for less than
+ * these parts, the gap is a line of the forecast's label, without categories nor link, in both (the split never goes
+ * past the amount paid). Each part realized carries its link (`LINE` or `REST`):
  * into an actual entry (`intoEntryId`), a line each; else a new actual entry: one part without beneficiary, an entry of
  * its fields; otherwise an entry split by them. A repeated forecast stays (the parts not realized still expected); a
  * simple one keeps its parts not realized: its lines realized are removed (their links go with them), its amount
@@ -894,13 +1353,19 @@ async function realizeParts(
   // The lines linked to what the lines of a simple forecast leave go with it, realized: to the line standing for it
   // (none: to the line settling it).
   const restLinks = parts.rest && !rule ? idsOf(forecast.linkedByLines) : [];
+  const realizedLines: SourceLine[] = parted.map((line, index) => ({
+    ...line,
+    ...(amounts[index] ? { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { value: relativePercent(line.value, base, actual.amount) }),
+    ...(restSettled && index === parted.length - 1 && { linkedLineIds: [...line.linkedLineIds, ...restLinks], ...(line.realized && { realized: { ...line.realized, withRest: true } }) }),
+  }));
+  // Paid for less than these parts, what the forecast's lines leave not realized with them: the gap is one more line
+  // of its label, without categories nor link (as what lines leave in a split, `movedLines`), so that the split is the
+  // amount paid and never goes past it (a new entry, or into an entry alike).
+  const short = !parts.rest && gap !== 0 && splitExceeds(actual.amount, realizedLines);
   const lines: SourceLine[] = [
-    ...parted.map((line, index) => ({
-      ...line,
-      ...(amounts[index] ? { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { value: relativePercent(line.value, base, actual.amount) }),
-      ...(restSettled && index === parted.length - 1 && { linkedLineIds: [...line.linkedLineIds, ...restLinks], ...(line.realized && { realized: { ...line.realized, withRest: true } }) }),
-    })),
+    ...realizedLines,
     ...(parts.rest && gap ? [restSource(forecast, gap, linked('REST', null, null), restLinks)] : []),
+    ...(short ? [restSource(forecast, gap, null, [])] : []),
   ];
   const restRealized = parts.rest;
   const restLeft = parts.expected.rest !== 0 && !restRealized;
@@ -964,6 +1429,8 @@ async function realizeParts(
  * @returns {Promise<void>}
  */
 async function shrinkForecast(forecast: ForecastToRealize, parts: { expected: PendingParts; lineChosen: boolean[]; rest: boolean }, allDone: boolean): Promise<void> {
+  // Locked already by `realizeForecast` (the same transaction): taken again, as every path writing lines does.
+  await lockEntries([forecast.id]);
   const realized = sumOf(forecast.lines, (_, index) => (parts.lineChosen[index] ? (parts.expected.lines[index] ?? 0) : 0)) + (parts.rest ? parts.expected.rest : 0);
   // Nothing left (or what is left sums to nothing: an amount cannot be nil): realized.
   if (allDone || decimalCents(forecast.amount) === realized) {

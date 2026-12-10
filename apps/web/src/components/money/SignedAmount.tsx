@@ -1,7 +1,7 @@
 import { Text, type TextProps } from '@mantine/core';
 import { EditableNumber } from '../data-table/cells/EditableCells';
 import * as fmt from '../../lib/format';
-import { directionOf } from '@ordo/shared';
+import { AMOUNT_NOT_ZERO, directionOf } from '@ordo/shared';
 import { signedColor, signedText } from './signed-text';
 
 interface SignedAmountProps extends TextProps {
@@ -45,7 +45,7 @@ export function SignedAmountCell({ value, label, onSave }: SignedAmountCellProps
         value={value}
         label={label}
         signed
-        validate={(amount) => (amount === 0 ? 'Le montant ne peut pas être nul.' : null)}
+        validate={(amount) => (amount === 0 ? AMOUNT_NOT_ZERO : null)}
         onSave={(amount) => amount !== null && onSave({ direction: directionOf(amount), amount: Math.abs(amount) })}
       />
     </Text>

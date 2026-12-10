@@ -29,11 +29,12 @@ Source : `packages/shared/src/dashboards/dashboards.ts` (`DASHBOARD_SECTIONS`, `
 | Section      | Où                                                                 | Sources des graphiques (jeux de données compris) | Projet           |
 | ------------ | ------------------------------------------------------------------ | ------------------------------------------------ | ---------------- |
 | `GENERAL`    | Page « Tableaux de bord » et onglet « Vue d’ensemble » des projets | toutes                                           | aucun ou un seul |
-| `TREASURY`   | Onglet « Tableau de bord » de la page Trésorerie                   | `treasury` seulement                             | jamais           |
+| `TREASURY`   | Onglet « Tableau de bord » de la page Trésorerie                   | `treasury` et `budgets` (`treasury` par défaut)  | jamais           |
 | `ACCOUNTING` | Onglet « Tableau de bord » de la page Facturation                  | `documents` seulement                            | jamais           |
 
-- Un graphique dont la source, ou celle d’un de ses jeux de données, n’est pas celle de la section est refusé (sous le champ `config`) à la création, à la modification de sa configuration, à la duplication et au transfert : « Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie. », « Un tableau de bord de la facturation ne montre que des graphiques de facturation. »
+- Un graphique dont la source, ou celle d’un de ses jeux de données, n’est pas celle de la section est refusé (sous le champ `config`) à la création, à la modification de sa configuration, à la duplication et au transfert : « Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie ou de budgets. », « Un tableau de bord de la facturation ne montre que des graphiques de facturation. »
 - La section `ACCOUNTING` n’existe pas dans un espace PERSO : la création d’un tableau de cette section, et tout changement d’un tableau ou d’un graphique de cette section (création, modification, duplication, déplacement, suppression d’un graphique, transfert vers elle), sont refusés (`requirePro`, « Indisponible dans un espace personnel (facturation). »), comme la source `documents` n’y est pas proposée.
+- La source `budgets` est permise dans un espace PERSO (la trésorerie y existe), comme `treasury`.
 - Un tableau de la trésorerie ou de la facturation avec un projet est refusé : « Un tableau de bord de la trésorerie ou de la facturation n’a pas de projet. »
 
 ## Tableaux
@@ -56,7 +57,7 @@ Source : `apps/api/src/services/dashboards/dashboards.ts`.
   - un tableau donné (non archivé, d’un projet non archivé), dont la section prend toutes les sources du graphique (voir [Sections](#sections)) ; ou bien le premier tableau général non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** (section `GENERAL`) s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
   - si la cible est le tableau actuel, rien ne change ;
   - le graphique va à la fin du tableau cible ; ses données suivent ensuite la portée du nouveau tableau.
-- Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut de la source de sa section : tâches pour un tableau général, trésorerie ou facturation pour ceux de ces sections (`parseChartConfig`, côté web et pour le contrôle de section d’un transfert).
+- Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut de la première source de sa section : tâches pour un tableau général, trésorerie ou facturation pour ceux de ces sections (`parseChartConfig`, côté web et pour le contrôle de section d’un transfert).
 
 ## Configuration d’un graphique (`chartConfigSchema`)
 
@@ -66,12 +67,12 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 
 | Champ             | Valeurs                                                                                                                             | Défaut      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `source`          | `tasks`, `documents`, `treasury`                                                                                                    | `tasks`     |
+| `source`          | `tasks`, `documents`, `treasury`, `budgets`                                                                                         | `tasks`     |
 | `type`            | `bar`, `stackedBar`, `line`, `area`, `donut`, `burndown`                                                                            | requis      |
 | `dimension` (axe) | une date ou un champ de la source                                                                                                   | requis      |
 | `bucket`          | `day`, `week`, `month`, `quarter`, `year`                                                                                           | `week`      |
 | `period`          | glissante (`past:28`, `past:91`, `past:182`, `past:365`, `past:730`, `next:91`, `next:182`, `next:365`, `all`) ou calendaire `month | quarter     | year:0                                 | -1  | AAAA-MM-JJ` | `past:91` |
-| `measure`         | `count`, `effort`, `trackedTime`, `totalNet`, `totalGross`, `paid`, `balance`, `amount`, `income`, `expense`                        | `count`     |
+| `measure`         | `count`, `effort`, `trackedTime`, `totalNet`, `totalGross`, `paid`, `balance`, `amount`, `income`, `expense`, `budget`, `actual`, `forecast`, `gap`, `used` | `count`     |
 | `series`          | un champ de la source, ou null                                                                                                      | null        |
 | `cumulative`      | booléen                                                                                                                             | faux        |
 | `sprintId`        | sprint du burndown                                                                                                                  | null        |
@@ -91,6 +92,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 | `tasks`     | `createdAt`, `closedAt`, `startDate`, `endDate` | `sprint`, `milestone`, `project`, `status`, `statusCategory`, `priority`, `type`, `assignees`, `tags`, `state` | `count`, `effort`, `trackedTime`                     |
 | `documents` | `issueDate`, `dueDate`, `sentAt`, `acceptedAt`  | `documentType`, `trackingStatus`, `client`, `project`, `payment`, `documentState`, `origin`                    | `totalNet`, `totalGross`, `paid`, `balance`, `count` |
 | `treasury`  | `date`                                          | `category`, `categoryDetail`, `member`, `context`, `account`, `direction`, `project`, `entryStatus`            | `amount`, `income`, `expense`, `balance`, `count`    |
+| `budgets`   | `date` (le mois d’un budget)                    | `budget`, `member`, `context`, `direction`                                                                     | `budget`, `actual`, `forecast`, `gap`, `used`        |
 
 ### Contrôles croisés (messages)
 
@@ -99,6 +101,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 - Séries hors de la source : « Séries indisponibles pour cette source. » ; séries égales à l’axe : « Choisissez un autre champ que l’axe. »
 - Burndown hors tâches : « Le burndown suit un sprint de tâches. » ; burndown sans sprint : « Choisissez le sprint. »
 - Solde de trésorerie sur un axe qui n’est pas une date : « Le solde se suit dans le temps : choisissez la date comme axe. »
+- Budgets sur un axe de dates par jour ou par semaine : « Les budgets se regroupent par mois, trimestre ou année. » (`BUDGET_BUCKETS`) ; budgets en anneau : « Les budgets se comparent en barres, courbes ou aires. » ; barres empilées avec des séries `budget` (jeu principal ou autre) : « Les séries par budget ne s’empilent pas : « Global » compte déjà tous les budgets. » (des aires par budget sont dessinées sans empilement).
 - Axe ou séries « Détail d’une catégorie » (`categoryDetail`) sans catégorie détaillée : « Choisissez la catégorie à détailler. » (sous `treasury`).
 - Jeux ou comparaisons avec un anneau ou un burndown : « Plusieurs jeux de données se comparent en barres, courbes ou aires. »
 - Pour chaque jeu supplémentaire :
@@ -107,6 +110,8 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
   - solde de trésorerie : « « X » : le solde ne se compare pas. » ;
   - jeu de trésorerie dont l’axe ou les séries détaillent une catégorie sans la dire : « « X » : choisissez la catégorie à détailler. » ;
   - séries hors de sa source ou égales à l’axe : « « X » : séries indisponibles. » ;
+  - empilement (`stack`, `stackIssue`) : sur un jeu inconnu ou lui-même, « « X » : jeu à empiler introuvable. » ; sur un jeu déjà empilé (une pile a une seule racine : ni chaîne ni boucle), « « X » : empilez sur un jeu qui n’est pas lui-même empilé. » ; l’un des deux en séries `budget`, « « X » : les séries par budget ne s’empilent pas : « Global » compte déjà tous les budgets. » ; l’un des deux en courbe, « « X » : seules des barres ou des aires s’empilent. » ; une mesure en pourcentage et l’autre non, « « X » : empilez sur un jeu du même axe (montants ou pourcentages). » ;
+  - jeu de budgets sur un axe de dates par jour ou par semaine : « « X » : les budgets se regroupent par mois, trimestre ou année. » ;
   - axe de dates : sa date (`dateField`, ou l’axe) doit exister dans sa source : « « X » : choisissez sa date. » ;
   - axe de champ : l’axe doit exister dans sa source : « « X » : l’axe n’existe pas pour sa source. »
 - Pour chaque comparaison : A et B doivent être `main` ou un jeu existant (« « X » : jeu de données introuvable. ») et différents (« « X » : comparez deux jeux différents. »). Type de dessin par défaut : `line`.
@@ -116,6 +121,8 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 - `tasks` : barres, `createdAt`, par semaine, `past:91`, `count`.
 - `documents` : barres, `issueDate`, par mois, `year:0`, `totalNet`, types `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`.
 - `treasury` : barres, `date`, par mois, `year:0`, `amount`, séries `direction`.
+- `budgets` : barres, `date`, par mois, `year:0`, `gap`.
+- Graphique proposé « Budget et réel » (`budgetActualChartConfig`, tableaux de la trésorerie) : la configuration `budgets` avec la mesure `budget` et les séries `direction` (jeu principal « Budget »), les jeux « Réel · Entrées » et « Réel · Sorties » (`actual`, sens `in` / `out`), « Prévu · Entrées » et « Prévu · Sorties » (`forecast`, empilés sur le réel de leur sens), « Écart » (`gap`, séries `direction`, en courbe) : l’écart de chaque sens est celui que montrent ses barres.
 
 ### Filtre de tâches (`filter`)
 
@@ -129,7 +136,7 @@ Le filtre de tâches d’un graphique (jeu principal et autres jeux) est celui d
 
 Source : `packages/shared/src/dashboards/dashboards.ts` (`movableChartPeriod`, `shiftChartPeriod`, `chartPeriodAt`, `chartPeriodPick`, `sameChartPeriod`, `shownRange`). Écran : voir [Période d’un graphique](../../features/resources/dashboards.md#période-dun-graphique).
 
-- Se déplacent les graphiques qui lisent une période (`chartReadsPeriod`) : sur un axe de dates, ou de trésorerie sur tout axe (sa source ou celle d’un jeu de données : ses mouvements sont lus sur la période) ; pas le burndown (il suit son sprint) ni « Toute la période » (`all`) (`movableChartPeriod`).
+- Se déplacent les graphiques qui lisent une période (`chartReadsPeriod`) : sur un axe de dates, ou de trésorerie ou de budgets sur tout axe (sa source ou celle d’un jeu de données : ses mouvements et ses budgets sont lus sur la période) ; pas le burndown (il suit son sprint) ni « Toute la période » (`all`) (`movableChartPeriod`).
 - Période calendaire : elle avance ou recule d’un mois, d’un trimestre ou d’une année (`month:0` reculé d’un cran = `month:` premier jour du mois précédent). Période glissante (`past:N`, `next:N`) : elle se déplace de sa propre longueur (« 3 derniers mois », 91 jours, reculé d’un cran = les 91 jours d’avant) et devient une plage de jours `range:AAAA-MM-JJ:AAAA-MM-JJ` (`[premier jour, lendemain du dernier jour[`) ; une plage se déplace de sa longueur aussi.
 - Choisie : une période calendaire par l’un de ses jours (son mois, son trimestre ou son année) ; une période glissante par son dernier jour, sa longueur gardée.
 - Affichage seulement : la configuration enregistrée ne change pas (`chartConfigSchema` refuse une plage `range:`) ; la période déplacée est oubliée au rechargement de la page, quand la période enregistrée change dans l’éditeur et quand le graphique ne se déplace plus (axe ou type changé). Revenue sur les mêmes jours que la période enregistrée (`sameChartPeriod`), c’est de nouveau la période enregistrée.
@@ -141,7 +148,7 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 ### Communes (`aggregate`)
 
-- Période (`chartReadsPeriod`) : sur un axe de dates, quelle que soit la source ; sur un autre axe, seule la trésorerie compte les mouvements de sa période (lus sur la période par `useChartData`), les tâches et la facturation comptent tout ; dans un graphique d’une autre source avec un jeu de trésorerie, seul ce jeu suit la période (`treasuryOnlyPeriod`). La description du graphique nomme la période dès qu’il la lit, pour la trésorerie seule dans ce cas (« Tâches · Nombre · par statut · trésorerie : 3 derniers mois ») ; sa navigation le dit aussi (« Période précédente de la trésorerie », « Revenir à la période enregistrée de la trésorerie »).
+- Période (`chartReadsPeriod`) : sur un axe de dates, quelle que soit la source ; sur un autre axe, seules la trésorerie et les budgets comptent leur période (lue par `useChartData`), les tâches et la facturation comptent tout ; dans un graphique d’une autre source avec un jeu de trésorerie ou de budgets, seul ce jeu suit la période (`treasuryOnlyPeriod`), et la description et la navigation le nomment (`periodOnlySources` : « trésorerie », « budgets »). La description du graphique nomme la période dès qu’il la lit, pour la trésorerie seule dans ce cas (« Tâches · Nombre · par statut · trésorerie : 3 derniers mois ») ; sa navigation le dit aussi (« Période précédente de la trésorerie », « Revenir à la période enregistrée de la trésorerie »).
 - Axe de dates : seuls les éléments dont la date tombe dans la période (`[début, fin[`) comptent ; regroupés par jour, semaine (7 jours depuis le premier jour de semaine de l’espace), mois, trimestre ou année. Toutes les tranches de la période apparaissent, même vides.
 - Un élément qui a plusieurs valeurs d’un champ (assignés, étiquettes, sprints) compte pour chacune.
 - Valeur absente : une valeur « Sans … » (« Sans sprint », « Non assignées », « Sans catégorie »…) placée en dernier.
@@ -164,6 +171,7 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 ### Trésorerie (`finance-records.ts`)
 
 - Mouvements réels de la période, sur tout axe (un anneau par catégorie aussi) ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), une part par contexte comme les compte le rapport des budgets (`parts` de la projection : une prévision non décomposée dans son contexte, une décomposée ligne par ligne et le reste sans contexte ; un document sans contexte, « Quotidien »).
+- Sens d’un mouvement (`movementDirection`) : « Entrées » à partir de 0 € (un mouvement de 0 € reste en « Entrées »), « Sorties » en dessous.
 - Écriture ventilée : une part par ligne (sa date propre si elle en a une, ses catégories, son projet, son membre ou sa relation, son contexte) et une part pour le reste non ventilé (sans catégorie, sans contexte : « Quotidien ») ; un mouvement non ventilé, une part avec ses catégories et son contexte (aucun : « Quotidien »).
 - Par catégorie (`category`) : une part compte, en entier et signée, dans **chacune** de ses catégories (par chemin complet ; deux sous-catégories de même nom restent à part) : le total d’une catégorie est la somme signée de tout ce qui l’a, et les parts d’un anneau par catégorie peuvent donc dépasser le total des mouvements. Une part sans catégorie va dans « Sans catégorie » ; un mouvement attendu, dans le groupe de son origine (« Prévision », « Factures à encaisser »…).
 - Détail d’une catégorie (`categoryDetail`, la catégorie dans `treasury.detailCategoryId`) : seules les parts qui ont cette catégorie comptent (les mouvements attendus, sans catégorie, n’y sont pas) ; une valeur par **combinaison de leurs autres catégories** (chemins triés, joints par « + » : « Informatique + Maison »), « [catégorie] seul » pour celles qui n’en ont pas d’autre (`categoryDetailKeys`) ; les valeurs s’additionnent au total de la catégorie. Une sous-catégorie ne vaut pas sa parente.
@@ -172,10 +180,23 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 - `income` = part positive, `expense` = part négative en positif, `amount` = montant signé.
 - Solde : solde des comptes (projection) à la fin de chaque tranche, « Réel » jusqu’à aujourd’hui, « Prévu » ensuite ; il reste celui de **tous les comptes** même dans un tableau de projet.
 
+### Budgets (`budget-records.ts`)
+
+- Lignes de l’API `treasuryBudgetChart` (voir [Graphiques des budgets](../finances/treasury.md#graphiques-des-budgets-budgetchartfrom-to-requête-treasurybudgetchart)) : le web ne refait aucune règle des budgets. Les budgets sont ceux de tout l’espace, même dans un tableau de projet (ils n’ont pas de projet). Seul filtre : le sens (voir plus bas).
+- Période : un mois compte quand son premier jour est dans la période, sur tout axe (une période glissante commencée en cours de mois laisse ce mois de côté) ; « Toute la période » (`all`) commence au premier mois d’un budget ou d’un mouvement (`budgetChart` sans premier mois).
+- Par budget (axe ou séries `budget`) : chaque budget (clé : ensemble de catégories, bénéficiaire et contexte ; nom : le chemin de ses catégories, joint par « + », suivi de son bénéficiaire puis de son contexte quand des budgets du même ensemble en diffèrent : « Courses · Léa »), « Hors budget » (ce qu’aucun budget ne couvre, toujours une valeur à part) puis « Global » (tous les budgets et tous les mouvements, chacun une fois). Sinon, seuls les totaux comptent : sur l’axe des mois, par bénéficiaire, contexte ou sens, chaque budget et chaque part de mouvement une fois.
+- Sens (`direction`) : un budget et les parts qu’il compte, le sens du budget (un remboursement d’un achat diminue les sorties) ; une part hors budget, son signe ; un total, ses budgets et son hors budget de ce sens.
+- Filtre : le sens des filtres de trésorerie (`treasury.direction` : `all`, `in`, `out`) choisit les budgets d’un sens ; un seul sens se lit en positif.
+- Montants lisibles : séparés par sens (axe ou séries `direction`), une sortie est positive comme une entrée ; un budget seul (par budget) aussi, il n’a qu’un sens ; ce qui mêle les deux (« Hors budget », « Global », les totaux sans le sens) reste net, une sortie en négatif.
+- Mesures : `budget` (Budget), `actual` (Réel), `forecast` (Prévu : rien pour un mois passé, comme dans le rapport), `gap` (Écart = réel + prévu − budget : positif, une dépense au-delà du budget ou une entrée au-delà de l’attendu ; net, plus d’argent que prévu), `used` (Consommé (%) = (réel + prévu) / budget × 100, calculé sur les sommes de chaque valeur de l’axe et des séries, cumulées s’il le faut, vide sans budget ; sans total, sur l’axe de droite dans un graphique à plusieurs jeux).
+- Nombre compté : les budgets de chaque mois de la période (« 12 budgets »).
+
 ### Plusieurs jeux (`datasets.ts`)
 
 - Chaque jeu est une configuration complète sur l’axe du graphique ; les lignes sont jointes par valeur d’axe, un manque vaut 0.
 - Comparaisons calculées sur les totaux de chaque jeu par valeur d’axe : ratio = A / B × 100 (vide si B = 0), différence = A − B.
+- Un jeu en pourcentage (`PERCENT_MEASURES` : « Consommé ») va sur l’axe de droite ; une valeur d’axe qui lui manque est vide, pas 0.
+- Un jeu peut s’empiler sur un autre (`stack` : `main` ou l’id d’un jeu ; barres ou aires, même axe, voir les contrôles plus haut) : ses barres ou aires vont sur la pile de ce jeu, toujours sa racine (une chaîne enregistrée avant ces contrôles se dessine sur sa racine) ; les valeurs négatives s’empilent sous zéro ; retirer un jeu défait les empilements sur lui.
 
 ## Export PDF des graphiques
 

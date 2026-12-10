@@ -132,7 +132,11 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Catégorie | `TreasuryCategory` | Catégorie des mouvements, des lignes et des budgets, en un seul arbre pour les entrées comme les sorties ; chacun en a plusieurs, qui se combinent (« Équipement + Informatique »). Détail d’une catégorie (graphiques) : une part par combinaison de ses autres catégories. | — |
 | Moyen de paiement | `TreasuryPaymentMethod` | Virement, carte, chèque… | « mode de paiement » |
 | Tiers | `TreasuryCounterparty` | Payeur ou bénéficiaire qui n’est pas un client. | « contrepartie » dans l’interface |
-| Budget | `TreasuryBudget` | Montant prévu d’un mois (signé : sorties permises ou entrées attendues) pour un bénéficiaire, un contexte et un ensemble de catégories ; il compte les mouvements qui les ont toutes. | — |
+| Budget | `TreasuryBudget` | Montant prévu d’un mois (signé : sorties permises ou entrées attendues) pour un bénéficiaire, un contexte et un ensemble de catégories ; il compte les mouvements qui ont exactement ces catégories. | — |
+| Hors budget | `budgeted: false`, `OUTSIDE` | Ce qu’aucun budget ne couvre (aucun budget de son mois, bénéficiaire, contexte et ensemble de catégories). | — |
+| Global | `TOTAL` | Dans les graphiques des budgets : tous les budgets et tous les mouvements, chacun une fois (hors budget compris). | « total » |
+| Écart | `gap` | Réel + prévu − budget, dans un graphique des budgets. | « différence » |
+| Consommé | `used` | Part du budget atteinte : (réel + prévu) / budget, en % (l’« Avancement » de l’onglet « Budgets »). | — |
 | Contexte | `TreasuryContext` | Type d’éphémérides qui sert de contexte au budget (« Vacances »). | — |
 
 ## Ressources

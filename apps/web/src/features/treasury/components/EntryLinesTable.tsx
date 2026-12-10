@@ -1,26 +1,29 @@
 import { signedText } from '../../../components/money/signed-text';
 import { useActiveWorkspace } from '../../workspaces/api';
-import { memberOrRelation, memberOrRelationKey, memberRelationOptions, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
-import { unarchived } from '../../../lib/archive';
+import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
+import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import { TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { splitAmounts, type TreasuryLineMode, fromCents } from '@ordo/shared';
+import { SPLIT_OVER_AMOUNT, splitAmounts, splitExceeds, type TreasuryLineMode, fromCents } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
-import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
-import { categoryOptions, categorySetItems } from '../lib/categories';
+import { categorySetItems } from '../lib/categories';
 import { ContextCell, CounterpartyCell, DocumentsCell, LinksCell, ProjectCell, RealizedForecastLink } from './entry-cells';
 import { LinkBadge } from './entry-links';
 import { EntryUrl } from './EntryUrl';
 import { compensationEntry } from './open-compensation';
-import { entryLinks, remainderLinks, type AnyEntry, type EntryUpdate } from '../lib/entry-env';
+import { entryLinks, lineLinked, remainderLinks, type AnyEntry } from '../lib/entry-env';
 import { type EntryEnv } from '../hooks/use-entry-env';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
-import { entryValues, linesChange } from '../lib/entry-values';
-import { equalShares, linkKey, newSplitLine, shortLink, symmetricLinks, valueInMode, type LineValues } from '../lib/lines';
+import { entryValues, linesChange, type EntryValues } from '../lib/entry-values';
+import { equalShares, linkKey, newSplitLine, shortLink, valueInMode, type LineValues } from '../lib/lines';
+import { entryPatch, lineListChanges, linePatch, linePayload } from '../lib/entry-patch';
+import { lineChoices } from '../lib/line-choices';
+import { useEntryLineMutations, useTreasuryMutations } from '../api';
+import { onMutationError } from '../../../components/feedback/notify';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -45,13 +48,17 @@ const ME = ME_KEY;
 
 /**
  * Split of an entry unfolded under it, as a table like every other (views, search, filters, sorts, groups, columns,
- * footer): its lines are added, changed in place and removed here, each change saving the entry; what the lines leave
- * (« Non réparti ») is told in its toolbar, with the lines of other entries linked to it (« Non réparti lié à : »,
+ * footer): its lines are added, changed in place and removed here, each change saving that line alone, its fields
+ * changed only, one after the other (`useEntryLineMutations`); its first lines (they split it: its categories, context,
+ * project, documents and links go to its first line), equal shares (they replace its lines) and the unlinking of what
+ * its lines leave save the entry, in the same queue; what the lines leave
+ * (« Non réparti ») is told in its toolbar (in the error colour, with the refusal, when the split goes past the amount:
+ * `splitExceeds`), with the lines of other entries linked to it (« Non réparti lié à : »,
  * each unlinked from its cross). An entry that is not split yet shows how to start.
- * @param {{ entry: AnyEntry, env: EntryEnv, save: EntryUpdate }} props Component props.
+ * @param {{ entry: AnyEntry, env: EntryEnv }} props Component props.
  * @returns {JSX.Element} Table.
  */
-export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: EntryEnv; save: EntryUpdate }) {
+export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv }) {
   const values = entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId });
   const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
   const sign = entry.amount < 0 ? -1 : 1;
@@ -65,29 +72,55 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
     // Only a line of an actual entry, once saved, is pointed.
     pointed: entry.status === 'ACTUAL' ? (entry.lines[index]?.pointed ?? null) : null,
   }));
-  const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns: lineColumns(env), rows, title: `Répartition de ${entry.label}` });
+  // Built once for the table, not at each render nor for each line.
+  const columns = useMemo(() => lineColumns(env), [env]);
+  const choices = useMemo(() => lineChoices(env.settings, perso), [env.settings, perso]);
+  const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns, rows, title: `Répartition de ${entry.label}` });
+  const lineSaves = useEntryLineMutations(entry.id);
+  const { updateEntry } = useTreasuryMutations();
   const members = env.settings?.treasuryMembers ?? [];
   const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
   // What is left to split, in the direction of the entry (cents): what a new line takes.
   const left = remainder * sign;
+  // A split stored past its amount (refused at its next change of amount or lines): told with its « Non réparti ».
+  const over = splitExceeds(entry.amount, entry.lines);
   // Lines of other entries linked to what its lines leave (split), unlinked here.
   const linkedToRemainder = remainderLinks(entry);
 
   /**
-   * Replaces the lines of the entry (its first lines split it: see `linesChange`).
-   * @param {LineValues[]} lines New lines.
+   * Saves fields of the entry itself, in the queue of its lines (its fields changed only: `entryPatch`).
+   * @param {Partial<EntryValues>} change Fields changed.
    * @returns {void}
    */
-  const setLines = (lines: LineValues[]) => {
-    save(entry, linesChange(values, lines, entryLinks(entry)));
+  const saveEntry = (change: Partial<EntryValues>) => {
+    updateEntry.mutateAsync({ id: entry.id, input: entryPatch(change, values) }).catch(onMutationError);
   };
 
   /**
-   * Adds a line: what is not split yet, for me, without context (the user chooses it).
+   * Replaces the lines of the entry, one save of the entry (its first lines split it: see `linesChange`).
+   * @param {LineValues[]} lines New lines.
    * @returns {void}
    */
-  const addLine = () =>
-    setLines([...values.lines, newSplitLine({ value: fromCents(left), memberId: members.find((member) => member.isMe)?.id ?? null, contextId: null })]);
+  const setLines = (lines: LineValues[]) => saveEntry(linesChange(values, lines, entryLinks(entry)));
+
+  /**
+   * Whether a line is shown by other movements (`lineLinked`): they are reloaded when it changes.
+   * @param {LineValues | null} line Line (none: a line added).
+   * @param {boolean} [splitChanged] A line added or removed. Optional. Default = false.
+   * @returns {boolean} Shown elsewhere.
+   */
+  const linkedOf = (line: LineValues | null, splitChanged = false) => lineLinked(entry, line, splitChanged);
+
+  /**
+   * Adds a line: what is not split yet, for me, without context (the user chooses it); the first one splits the
+   * entry (saved with it), the others are saved alone.
+   * @returns {void}
+   */
+  const addLine = () => {
+    const line = newSplitLine({ value: fromCents(left), memberId: members.find((member) => member.isMe)?.id ?? null, contextId: null });
+    if (!values.lines.length) return setLines([line]);
+    lineSaves.add.mutateAsync({ input: linePayload(line, values.direction), linked: linkedOf(null, true) }).catch(onMutationError);
+  };
 
   /**
    * Removes a line, once confirmed: its amount is not split any more, its documents and links go with it.
@@ -99,7 +132,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
       title: 'Retirer la ligne',
       risks: `${row.line.label ? `La ligne « ${row.line.label} »` : `La ligne ${row.index + 1}`} est retirée de la répartition de « ${entry.label} » : son montant redevient non réparti, ses pièces justificatives et ses liens sont détachés.`,
       confirmLabel: 'Retirer',
-      onConfirm: () => setLines(values.lines.filter((_, position) => position !== row.index)),
+      onConfirm: () => row.line.id && lineSaves.remove.mutateAsync({ lineId: row.line.id, linked: linkedOf(row.line, true) }).catch(onMutationError),
     });
 
   /**
@@ -125,18 +158,21 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
       Parts égales entre les membres
     </ActionButton>
   );
-  const categories = env.settings?.treasuryCategories ?? [];
 
   /**
-   * Saves fields of lines, the other lines kept: one save of the entry.
+   * Saves fields of lines: one save of each line, its fields changed only, its links and documents as what is added
+   * and removed (`lineListChanges`: a change made before the answer of another never undoes it; a link between two
+   * lines of the entry is one link, written from the line changed: both show it once saved).
    * @param {LineRow[]} changed Lines changed.
    * @param {(row: LineRow) => Partial<LineValues>} changeFor Change of each.
    * @returns {void}
    */
   const saveLines = (changed: LineRow[], changeFor: (row: LineRow) => Partial<LineValues>) => {
-    const byIndex = new Map(changed.map((row) => [row.index, changeFor(row)]));
-    // Links between its own lines, the same on both sides.
-    save(entry, { lines: symmetricLinks(values.lines, values.lines.map((line, position) => (byIndex.has(position) ? { ...line, ...byIndex.get(position) } : line))) });
+    for (const row of changed) {
+      const { changes, lists } = lineListChanges(changeFor(row), row.line);
+      const input = linePatch(changes, row.line, values.direction);
+      if (row.line.id && (Object.keys(input).length || Object.keys(lists).length)) lineSaves.update.mutateAsync({ lineId: row.line.id, input, lists, linked: linkedOf(row.line) }).catch(onMutationError);
+    }
   };
   const cellLabelOf = bulkCellLabels(view, (row) => row.line.label ?? `Ligne ${row.index + 1}`);
   const bulk = bulkSaver<LineRow, Partial<LineValues>>(view, (row, change) => saveLines([row], () => change), saveLines);
@@ -176,11 +212,12 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
           <>
             {equalSharesButton}
             {remainder !== 0 && (
-              <Text size="sm" c="dimmed">
+              <Text size="sm" c={over ? 'var(--mantine-color-error)' : 'dimmed'}>
                 Non réparti :{' '}
-                <Text span inherit fw={600} ff="monospace" c="var(--mantine-color-text)">
+                <Text span inherit fw={600} ff="monospace" c={over ? 'var(--mantine-color-error)' : 'var(--mantine-color-text)'}>
                   {signedText(remainder, fmt.moneyCents)}
                 </Text>
+                {over && ` — ${SPLIT_OVER_AMOUNT}`}
               </Text>
             )}
             {linkedToRemainder.length > 0 && (
@@ -195,7 +232,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
                     size="sm"
                     variant="outline"
                     withTooltip
-                    onUnlink={() => save(entry, { linkedLineIds: linkedToRemainder.filter((other) => other !== link).map((other) => other.id) })}
+                    onUnlink={() => saveEntry({ linkedLineIds: linkedToRemainder.filter((other) => other !== link).map((other) => other.id) })}
                   >
                     {shortLink(link)}
                   </LinkBadge>
@@ -255,7 +292,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
               value={whomKey(line) === ME ? null : whomKey(line)}
               label={cellLabelOf('whom', row, 'Bénéficiaire')}
               nullable
-              data={memberRelationOptions(env.settings?.treasuryMembers ?? [], unarchived(env.settings?.treasuryRelations ?? [], line.relationId), { perso, withMe: false })}
+              data={choices.whom(line.relationId)}
               onCreate={async (relationName) => {
                 const id = await createInPanel(relationWords(perso).new, (done) => <RelationForm name={relationName} onDone={done} />);
                 return id && memberOrRelationKey({ relationId: id });
@@ -274,7 +311,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
               value={line.categoryIds}
               label={cellLabelOf('category', row, 'Catégories')}
               items={categorySetItems(env.paths, line.categoryIds)}
-              {...treeSelectProps(categoryOptions(categories, undefined, line.categoryIds))}
+              {...choices.categories(line.categoryIds)}
               onCreate={createCategory}
               nothingFoundMessage="Aucune catégorie : tapez un libellé pour la créer"
               // On a selection: the categories added are added to each line, those removed removed.

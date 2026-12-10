@@ -11,8 +11,8 @@ interface ChartPeriodNavProps {
   saved: ChartConfig['period'];
   /** Period shown (the saved one, or the one it was moved to). */
   shown: ChartConfig['period'];
-  /** Only the treasury part of the chart follows its period (`treasuryOnlyPeriod`): the buttons say so. Optional. Default = false. */
-  treasuryOnly?: boolean;
+  /** Part of the chart that alone follows its period, after « de » (« de la trésorerie », « des budgets », `periodPartNames`): the buttons say so. Optional. Default = the whole chart. */
+  part?: string;
   /** Shows a period, or the saved one again (null). */
   onChange: (period: ChartConfig['period'] | null) => void;
 }
@@ -21,11 +21,11 @@ interface ChartPeriodNavProps {
  * Period shown by a chart of a dashboard, moved from its card, compact: « Aujourd’hui » back to the saved period, the
  * previous and next periods (a calendar month, quarter or year by one; a rolling period by its length), and the
  * period chosen by a month, a year, or the last day of a rolling period. The saved period does not change. When only
- * its treasury part follows the period, the buttons name it.
+ * its treasury or budgets part follows the period, the buttons name it.
  * @param {ChartPeriodNavProps} props Component props.
  * @returns {JSX.Element} Navigation.
  */
-export function ChartPeriodNav({ chart, saved, shown, treasuryOnly = false, onChange }: ChartPeriodNavProps) {
+export function ChartPeriodNav({ chart, saved, shown, part, onChange }: ChartPeriodNavProps) {
   const today = parisToday();
   const pick = chartPeriodPick(shown, today);
   /**
@@ -33,7 +33,7 @@ export function ChartPeriodNav({ chart, saved, shown, treasuryOnly = false, onCh
    * @param {ChartConfig['period']} period Period.
    * @returns {void}
    */
-  const of = treasuryOnly ? ' de la trésorerie' : '';
+  const of = part ? ` ${part}` : '';
   const show = (period: ChartConfig['period']) => onChange(sameChartPeriod(period, saved, today) ? null : period);
   return (
     <PeriodNav

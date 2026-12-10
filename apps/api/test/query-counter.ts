@@ -3,6 +3,8 @@ export interface CountedQuery {
   model: string;
   operation: string;
   args: unknown;
+  /** Values of a raw SQL query (`$queryRaw` as a tagged template: those after its strings). */
+  values?: unknown[];
 }
 
 /** Answer of the fake database to a query: the rows of the test, by model. */
@@ -51,8 +53,8 @@ export function countingClient(answer: FakeAnswer): { client: object; queries: C
    */
   const operationOf =
     (model: string, operation: string) =>
-    (args?: unknown): Promise<unknown> => {
-      queries.push({ model, operation, args });
+    (args?: unknown, ...values: unknown[]): Promise<unknown> => {
+      queries.push({ model, operation, args, ...(model === '$raw' && { values }) });
       return Promise.resolve(answer(model, operation, args));
     };
   const client: object = new Proxy(

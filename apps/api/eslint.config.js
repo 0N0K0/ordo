@@ -49,6 +49,11 @@ const API_SYNTAX_RULES = [
     message: 'Utiliser loadProjectRootOf() (services/projects/project-tree) : le projet racine, pour lier dans une même arborescence.',
   },
   {
+    // new Set(a).size !== new Set(b).size || …: two lists of ids compared by hand.
+    selector: "BinaryExpression[operator=/^[!=]==$/][left.property.name='size'][right.property.name='size']",
+    message: 'Utiliser idsChanged(avant, après) (services/core/relations) : deux listes d’ids comparées, dans n’importe quel ordre.',
+  },
+  {
     selector: "CallExpression[callee.name='movedTo']",
     message: 'Utiliser moveBefore (ordre global), moveInList ou saveSiblingOrder (services/core/ordering).',
   },
