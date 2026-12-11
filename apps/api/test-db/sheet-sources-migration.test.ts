@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that lets a sheet contain sheets and moves the sources of the items of the lists (JSON lists of sheet
 // ids) to rows with a foreign key: run over items written as they were before it (their JSON sources), in one
@@ -15,7 +15,7 @@ const MIGRATION = '20261210170000_nested_sheets_and_sources';
  * The names of the lists of before their rename given back first.
  */
 const BEFORE = [
-  ...renamesUndone(LIST_RENAME_MIGRATION),
+  ...renamesUndone(LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION),
   'DROP TABLE "ShoppingItemSource"',
   'DROP TABLE "ChecklistItemSource"',
   `ALTER TABLE "ShoppingItem" ADD COLUMN "sheetSources" JSONB NOT NULL DEFAULT '[]'`,

@@ -28,7 +28,7 @@ import { OrderForm } from './OrderForm';
 
 interface OrdersTableProps {
   /** List whose orders are shown (a new one is of it); none: every order (a new one without list). Optional. */
-  listId?: string;
+  shoppingListId?: string;
   /** Nothing changed (its list archived). Optional. Default = false. */
   readOnly?: boolean;
 }
@@ -41,20 +41,20 @@ interface OrdersTableProps {
  * @param {OrdersTableProps} props Component props.
  * @returns {JSX.Element} Table.
  */
-export function OrdersTable({ listId, readOnly = false }: OrdersTableProps) {
+export function OrdersTable({ shoppingListId, readOnly = false }: OrdersTableProps) {
   const { data: orders, isPending } = useShoppingOrders();
   const { data } = useShoppingData();
   const { data: lists } = useShoppingLists();
   // The states of the deliveries follow the time (late once their period has passed).
   const now = useNow(true, 60_000);
-  const columns = useOrderColumns({ withList: !listId, now });
-  const scoped = useMemo(() => (orders ?? []).filter((order) => !listId || order.listId === listId), [orders, listId]);
+  const columns = useOrderColumns({ withList: !shoppingListId, now });
+  const scoped = useMemo(() => (orders ?? []).filter((order) => !shoppingListId || order.shoppingListId === shoppingListId), [orders, shoppingListId]);
   // The archived orders (without list) hidden until asked.
   const { shown: rows, toggle: archivedToggle } = useArchivedToggle(scoped);
-  const view = useDataView({ tableKey: listId ? 'shopping-list-orders' : 'shopping-orders', columns, rows, title: 'Commandes', getKey: (order) => order.id });
+  const view = useDataView({ tableKey: shoppingListId ? 'shopping-list-orders' : 'shopping-orders', columns, rows, title: 'Commandes', getKey: (order) => order.id });
   const stores = data?.shoppingStores ?? [];
   // Archived, or of an archived list: read only.
-  const listArchived = (listOf: string | null) => orderArchived({ archived: false, listId: listOf }, lists);
+  const listArchived = (listOf: string | null) => orderArchived({ archived: false, shoppingListId: listOf }, lists);
   return (
     <DataTable
       view={view}
@@ -68,18 +68,18 @@ export function OrdersTable({ listId, readOnly = false }: OrdersTableProps) {
         manualText: 'Sans tri : les commandes les plus récentes d’abord.',
         actions: (
           <Group gap="md">
-            {!listId && <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />}
+            {!shoppingListId && <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />}
             {!readOnly && (
-              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouvelle commande', (close) => <OrderForm listId={listId ?? null} onDone={close} />)}>
+              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouvelle commande', (close) => <OrderForm shoppingListId={shoppingListId ?? null} onDone={close} />)}>
                 Nouvelle commande
               </ActionButton>
             )}
           </Group>
         ),
       }}
-      empty={<EmptyState icon={<TruckIcon aria-hidden />} message={listId ? 'Aucune commande : commandez des éléments de la liste à un magasin.' : 'Aucune commande pour le moment.'} />}
+      empty={<EmptyState icon={<TruckIcon aria-hidden />} message={shoppingListId ? 'Aucune commande : commandez des éléments de la liste à un magasin.' : 'Aucune commande pour le moment.'} />}
       cells={(order) => {
-        const list = lists?.find((item) => item.id === order.listId);
+        const list = lists?.find((item) => item.id === order.shoppingListId);
         return {
           ...readOnlyCells(columns, order),
           label: (
@@ -125,7 +125,7 @@ export function OrdersTable({ listId, readOnly = false }: OrdersTableProps) {
         };
       }}
       actions={(order) =>
-        !listArchived(order.listId) && (
+        !listArchived(order.shoppingListId) && (
           <Group justify="flex-end">
             <OrderActionsMenu order={order} />
           </Group>

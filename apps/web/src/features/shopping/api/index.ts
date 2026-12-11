@@ -57,7 +57,7 @@ graphql(`
 graphql(`
   fragment ShoppingItemFields on ShoppingItem {
     id
-    listId
+    shoppingListId
     orderId
     productId
     label
@@ -311,13 +311,13 @@ const DeleteShoppingList = graphql(`
   }
 `);
 const AddItem = graphql(`
-  mutation AddShoppingItem($listId: ID, $orderId: ID, $input: ShoppingItemInput!) {
-    addShoppingItem(listId: $listId, orderId: $orderId, input: $input)
+  mutation AddShoppingItem($shoppingListId: ID, $orderId: ID, $input: ShoppingItemInput!) {
+    addShoppingItem(shoppingListId: $shoppingListId, orderId: $orderId, input: $input)
   }
 `);
 const AddProducts = graphql(`
-  mutation AddShoppingProducts($listId: ID, $orderId: ID, $productIds: [ID!]!) {
-    addShoppingProducts(listId: $listId, orderId: $orderId, productIds: $productIds)
+  mutation AddShoppingProducts($shoppingListId: ID, $orderId: ID, $productIds: [ID!]!) {
+    addShoppingProducts(shoppingListId: $shoppingListId, orderId: $orderId, productIds: $productIds)
   }
 `);
 const UpdateItem = graphql(`
@@ -510,11 +510,14 @@ export function patchOrders(queryClient: QueryClient, change: (order: ShoppingOr
 const productVariables = (input: ShoppingProductInput) => ({ ...itemVariables(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null });
 
 /**
- * Variables of a request on a list or an order (`listId` and `orderId`, the other one null).
- * @param {ItemTarget} target List or order.
- * @returns {{ listId: string | null, orderId: string | null }} Variables.
+ * Variables of a request on a shopping list or an order (`shoppingListId` and `orderId`, the other one null).
+ * @param {ItemTarget} target Shopping list or order.
+ * @returns {{ shoppingListId: string | null, orderId: string | null }} Variables.
  */
-export const targetVariables = (target: ItemTarget): { listId: string | null; orderId: string | null } => ({ listId: target.listId ?? null, orderId: target.orderId ?? null });
+export const targetVariables = (target: ItemTarget): { shoppingListId: string | null; orderId: string | null } => ({
+  shoppingListId: target.shoppingListId ?? null,
+  orderId: target.orderId ?? null,
+});
 
 /**
  * Mutations of the shopping lists, their items, the products and their categories, stores, storage modes and units.

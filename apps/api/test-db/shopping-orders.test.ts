@@ -54,15 +54,15 @@ describe('commande d’une liste', () => {
   it('takes items of its list; one taken by another order leaves its delivery; deleted, they stay on the list', async () => {
     const { first, second, milk, bread, parcel } = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 2 });
-      const bread = await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
+      const milk = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', wanted: 2 });
+      const bread = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
       const first = await createOrder(list.id, { ...ORDER, itemIds: [milk.id, bread.id] });
       const parcel = await createDelivery(first.id, { ...DELIVERY, itemIds: [milk.id] });
       const second = await createOrder(list.id, ORDER);
       await updateOrder(second.id, { itemIds: [milk.id] });
       return { first, second, milk: milk.id, bread: bread.id, parcel: parcel.id };
     });
-    const item = (id: string) => inWorkspace(() => prisma.shoppingItem.findUniqueOrThrow({ where: { id }, select: { listId: true, orderId: true, deliveryId: true } }));
+    const item = (id: string) => inWorkspace(() => prisma.shoppingItem.findUniqueOrThrow({ where: { id }, select: { shoppingListId: true, orderId: true, deliveryId: true } }));
     expect(await item(milk)).toMatchObject({ orderId: second.id, deliveryId: null });
     expect(await item(bread)).toMatchObject({ orderId: first.id });
     await inWorkspace(() => deleteOrder(first.id));
@@ -74,11 +74,11 @@ describe('commande d’une liste', () => {
     const { order, other } = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const elsewhere = await createShoppingList({ label: 'Autre', taskIds: [], missing: false });
-      const other = await addItem({ listId: elsewhere.id }, { ...ITEM, label: 'Riz', wanted: 1 });
+      const other = await addItem({ shoppingListId: elsewhere.id }, { ...ITEM, label: 'Riz', wanted: 1 });
       return { order: await createOrder(list.id, ORDER), other: other.id };
     });
     expect(await refusal(() => updateOrder(order.id, { itemIds: [other] }))).toBe('Élément introuvable.');
-    await inWorkspace(() => setArchived('SHOPPING_LIST', [order.listId!], true));
+    await inWorkspace(() => setArchived('SHOPPING_LIST', [order.shoppingListId!], true));
     expect(await refusal(() => updateOrder(order.id, { number: '12' }))).toBe(ARCHIVED_MESSAGE);
   });
 });
@@ -95,7 +95,7 @@ describe('commande sans liste', () => {
       const delivery = await createDelivery(order.id, { ...DELIVERY, itemIds: items.map((item) => item.id) });
       return { order, ticked: await setDeliveryReceived(delivery.id, true), rice: items[0]!, salt: items[1]! };
     });
-    expect([rice.listId, salt.listId]).toEqual([null, null]);
+    expect([rice.shoppingListId, salt.shoppingListId]).toEqual([null, null]);
     // The rice, covered by its stock, is not ticked; the salt is bought.
     expect(ticked).toEqual([salt.id]);
     expect(await refusal(() => updateOrder(order.id, { itemIds: [salt.id] }))).toBe(ORDER_WITHOUT_LIST_ITEMS);
@@ -129,7 +129,7 @@ describe('intégrité des commandes dans la base', () => {
     const { list, other, otherOrder, parcel, item } = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const other = await createShoppingList({ label: 'Autre', taskIds: [], missing: false });
-      const item = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
+      const item = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
       const order = await createOrder(list.id, { ...ORDER, itemIds: [item.id] });
       const second = await createOrder(list.id, ORDER);
       const parcel = await createDelivery(second.id, { ...DELIVERY, itemIds: [] });
@@ -141,14 +141,14 @@ describe('intégrité des commandes dans la base', () => {
     // An item in a delivery of another order of its list (checked at the end of the transaction).
     await expect(inWorkspace(() => prisma.shoppingItem.update({ where: { id: item }, data: { deliveryId: parcel } }))).rejects.toThrow();
     // A delivery without order.
-    await expect(inWorkspace(() => prisma.shoppingItem.create({ data: { listId: list, holderId: list, label: 'Pain', deliveryId: parcel } }))).rejects.toThrow();
+    await expect(inWorkspace(() => prisma.shoppingItem.create({ data: { shoppingListId: list, holderId: list, label: 'Pain', deliveryId: parcel } }))).rejects.toThrow();
     expect(other).toBeTruthy();
   });
 
   it('deletes what goes with a delivery, an order with or without list, a list', async () => {
     const ids = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
+      const milk = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
       const ofList = await createOrder(list.id, { ...ORDER, itemIds: [milk.id] });
       const parcel = await createDelivery(ofList.id, { ...DELIVERY, itemIds: [milk.id] });
       const own = await createOrder(null, ORDER);
@@ -176,7 +176,7 @@ describe('intégrité des commandes dans la base', () => {
   it('keeps an item in a delivery of its own order when it is moved to another order at the same time', async () => {
     const { item, parcel } = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
+      const milk = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
       const first = await createOrder(list.id, { ...ORDER, itemIds: [milk.id] });
       const second = await createOrder(list.id, ORDER);
       const parcel = await createDelivery(first.id, { ...DELIVERY, itemIds: [] });
@@ -223,15 +223,15 @@ describe('ajout de produits à une commande d’une liste', () => {
       const milkProduct = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
       const breadProduct = await prisma.shoppingProduct.create({ data: { label: 'Pain', quantity: 1 } });
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      await addProducts({ listId: list.id }, [milkProduct.id, breadProduct.id]);
-      const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: milkProduct.id } });
-      const bread = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: breadProduct.id } });
+      await addProducts({ shoppingListId: list.id }, [milkProduct.id, breadProduct.id]);
+      const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list.id, productId: milkProduct.id } });
+      const bread = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list.id, productId: breadProduct.id } });
       const other = await createOrder(list.id, { ...ORDER, itemIds: [bread.id] });
       const order = await createOrder(list.id, ORDER);
       return { added: await addProducts({ orderId: order.id }, [milkProduct.id, breadProduct.id]), list: list.id, milk: milk.id, bread: bread.id, order: order.id, other: other.id };
     });
     expect(added).toBe(2);
-    const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { listId: list }, select: { id: true, label: true, orderId: true, productId: true }, orderBy: BY_POSITION_ONLY }));
+    const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { shoppingListId: list }, select: { id: true, label: true, orderId: true, productId: true }, orderBy: BY_POSITION_ONLY }));
     expect(items.map((item) => [item.id === milk || item.id === bread ? item.id : 'new', item.label, item.orderId])).toEqual([
       [milk, 'Lait', order],
       [bread, 'Pain', other],
@@ -247,12 +247,12 @@ describe('ajout d’un produit déjà acheté', () => {
     const counts = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      await addProducts({ listId: list.id }, [product.id]);
-      const again = await addProducts({ listId: list.id }, [product.id]);
-      const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: product.id } });
+      await addProducts({ shoppingListId: list.id }, [product.id]);
+      const again = await addProducts({ shoppingListId: list.id }, [product.id]);
+      const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list.id, productId: product.id } });
       await setItemPurchased(milk.id, true);
-      const bought = await addProducts({ listId: list.id }, [product.id]);
-      return { again, bought, items: await prisma.shoppingItem.count({ where: { listId: list.id, productId: product.id } }) };
+      const bought = await addProducts({ shoppingListId: list.id }, [product.id]);
+      return { again, bought, items: await prisma.shoppingItem.count({ where: { shoppingListId: list.id, productId: product.id } }) };
     });
     expect(counts).toEqual({ again: 0, bought: 1, items: 2 });
   });

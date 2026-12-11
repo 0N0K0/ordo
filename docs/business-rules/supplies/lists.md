@@ -94,7 +94,7 @@ Source : `listCategories = createLabelService('listCategory', …)` ; mutations 
 
 Source : `addListToShoppingList`, `addPartsToList`, `removeListFromShoppingList`, `fitForShopping`, `withSource` (`lists.ts`), `editablePlace` (`shopping.ts`), `itemsToBuy` (`list-stock.ts`), `linesAfterStock` et `coveredByStock` (paquet partagé).
 
-Une liste s'ajoute à une liste d’achats ou à une commande (`listId` ou `orderId`, l'un des deux : « Une liste d’achats ou une commande attendue. »), par le même calcul (besoins, stock, verrou) ; une commande sans liste d’achats compte comme une liste d’achats (ses éléments), une commande d'une liste d’achats avec les éléments de sa liste d’achats.
+Une liste s'ajoute à une liste d’achats ou à une commande (`shoppingListId` ou `orderId`, l'un des deux : « Une liste d’achats ou une commande attendue. »), par le même calcul (besoins, stock, verrou) ; une commande sans liste d’achats compte comme une liste d’achats (ses éléments), une commande d'une liste d’achats avec les éléments de sa liste d’achats.
 
 - La liste d’achats (celle de la commande) ne doit être ni archivée (« Élément archivé : restaurez-le pour le modifier. ») ni close (« Liste d’achats clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », voir [Clôture](shopping.md#clôture)), la liste non archivée.
 - La liste est dépliée (listes contenues comprises, voir plus haut), chaque élément multiplié (`timesList`, arrondi au millième) puis adapté aux limites des achats : libellé coupé à 250 caractères, note à 65 536 (textes enregistrés avant ces limites), quantité plafonnée à 999 999.

@@ -470,27 +470,27 @@ export async function findEditableShoppingList(id: string): Promise<ShoppingList
 /**
  * Refuses a change of an item whose list is archived or closed; an item of an order without list, when its order is
  * archived.
- * @param {{ listId: string | null, orderId: string | null }} item Item.
+ * @param {{ shoppingListId: string | null, orderId: string | null }} item Item.
  * @returns {Promise<void>}
  */
-const assertItemEditable = async (item: { listId: string | null; orderId: string | null }): Promise<void> => {
-  if (item.listId) await findEditableShoppingList(item.listId);
+const assertItemEditable = async (item: { shoppingListId: string | null; orderId: string | null }): Promise<void> => {
+  if (item.shoppingListId) await findEditableShoppingList(item.shoppingListId);
   else await assertNotArchived('SHOPPING_ORDER', item.orderId);
 };
 
-/** List, order and holder of items (`holderId`: the list, else the order). */
+/** Shopping list, order and holder of items (`holderId`: the shopping list, else the order). */
 export interface ItemPlace {
-  listId: string | null;
+  shoppingListId: string | null;
   orderId: string | null;
   holderId: string;
 }
 
 /**
  * Place of the items of a list in no order: the list holds them.
- * @param {string} listId List.
+ * @param {string} shoppingListId Shopping list.
  * @returns {ItemPlace} List, no order, the list as holder.
  */
-export const shoppingListPlace = (listId: string): ItemPlace => ({ listId, orderId: null, holderId: listId });
+export const shoppingListPlace = (shoppingListId: string): ItemPlace => ({ shoppingListId, orderId: null, holderId: shoppingListId });
 
 /**
  * List, order and holder of the items added to a target, checked: a list whose items can be changed
@@ -500,14 +500,14 @@ export const shoppingListPlace = (listId: string): ItemPlace => ({ listId, order
  * @returns {Promise<ItemPlace>} List, order and holder of the items.
  */
 export async function editablePlace(target: ItemTarget): Promise<ItemPlace> {
-  if (target.listId !== undefined) {
-    await findEditableShoppingList(target.listId);
-    return shoppingListPlace(target.listId);
+  if (target.shoppingListId !== undefined) {
+    await findEditableShoppingList(target.shoppingListId);
+    return shoppingListPlace(target.shoppingListId);
   }
   const order = await findOrNotFound(prisma.shoppingOrder, target.orderId, 'Commande');
-  if (order.listId) await findEditableShoppingList(order.listId);
+  if (order.shoppingListId) await findEditableShoppingList(order.shoppingListId);
   else refuseArchived(order);
-  return { listId: order.listId, orderId: order.id, holderId: order.holderId };
+  return { shoppingListId: order.shoppingListId, orderId: order.id, holderId: order.holderId };
 }
 
 /**
@@ -672,9 +672,9 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
     // Not bought yet: an item bought is never reused (one paid with its list among them).
     const there = await prisma.shoppingItem.findMany({ where: { ...holderItems(place.holderId), productId: { in: ids }, purchasedAt: null }, select: { id: true, productId: true, orderId: true } });
     // Already there: in the order (an order of a list), else anywhere among the items of the list (or of the order).
-    const present = new Set(there.filter((item) => !place.listId || !place.orderId || item.orderId === place.orderId).map((item) => item.productId));
+    const present = new Set(there.filter((item) => !place.shoppingListId || !place.orderId || item.orderId === place.orderId).map((item) => item.productId));
     // On the list in no order: put in the order.
-    const free = place.orderId && place.listId ? there.filter((item) => item.orderId === null && !present.has(item.productId)) : [];
+    const free = place.orderId && place.shoppingListId ? there.filter((item) => item.orderId === null && !present.has(item.productId)) : [];
     const moved = [...new Map(free.map((item) => [item.productId, item])).values()];
     if (moved.length) await prisma.shoppingItem.updateMany({ where: { id: { in: moved.map((item) => item.id) } }, data: { orderId: place.orderId } });
     const movedProducts = new Set(moved.map((item) => item.productId));
@@ -760,7 +760,7 @@ export async function duplicateItem(id: string): Promise<ShoppingItem> {
   await assertItemEditable(item);
   // It wants what the item wants in all (by hand and by its lists), without its lists.
   return prisma.shoppingItem.create({
-    data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(wantedInAll(item))), listId: item.listId, orderId: item.orderId, holderId: item.holderId },
+    data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(wantedInAll(item))), shoppingListId: item.shoppingListId, orderId: item.orderId, holderId: item.holderId },
   });
 }
 

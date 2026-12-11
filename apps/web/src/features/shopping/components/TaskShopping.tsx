@@ -40,7 +40,7 @@ export function TaskShopping({ task }: { task: Task }) {
       {own.length === 0 ? (
         <EmptyState compact message="Aucune liste d’achats." />
       ) : (
-        <ShoppingListLinks lists={own} />
+        <ShoppingListLinks shoppingLists={own} />
       )}
       {!task.archived && free.length > 0 && (
         <Select

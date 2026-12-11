@@ -117,7 +117,7 @@ describe('livraisons d’une période', () => {
 
   it('not those of an archived order, nor of an order of an archived list, unless asked', async () => {
     const own = await deliveries([['seule', '2026-12-11T10:00:00.000Z', '2026-12-11T11:00:00.000Z']]);
-    const listId = await inWorkspace(async () => {
+    const shoppingListId = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const order = await createOrder(list.id, ORDER);
       await createDelivery(order.id, { ...DELIVERY, label: 'de liste', windowFrom: '2026-12-11T10:00:00.000Z', windowTo: '2026-12-11T11:00:00.000Z' });
@@ -126,7 +126,7 @@ describe('livraisons d’une période', () => {
     expect(await found()).toEqual(['de liste', 'seule']);
     await inWorkspace(() => setArchived('SHOPPING_ORDER', [own], true));
     expect(await found()).toEqual(['de liste']);
-    await inWorkspace(() => setArchived('SHOPPING_LIST', [listId], true));
+    await inWorkspace(() => setArchived('SHOPPING_LIST', [shoppingListId], true));
     expect(await found()).toEqual([]);
     expect(await found({ includeArchived: true })).toEqual(['de liste', 'seule']);
   });

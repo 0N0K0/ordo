@@ -54,19 +54,27 @@ const RENAMES: readonly [RegExp, string][] = [
 export const LIST_RENAME_MIGRATION = '20261211120000_sheet_renamed_list';
 
 /**
- * The renames of a later migration undone, its last one first: its tables, columns, constraints and indexes take
- * their names of before it again (its other statements left out), for the test of an older migration whose SQL uses
- * those names.
- * @param {string} folder Folder of the later migration.
+ * Folder of the migration that left `listId` to the lists only: `checklistId` of the items of a checklist,
+ * `shoppingListId` of the items and orders of a shopping list (columns, keys, indexes).
+ */
+export const LIST_ID_RENAME_MIGRATION = '20261211130000_checklist_and_shopping_list_ids';
+
+/**
+ * The renames of later migrations undone, the latest migration first and the last rename of each first: their tables,
+ * columns, constraints and indexes take their names of before them again (their other statements left out), for the
+ * test of an older migration whose SQL uses those names.
+ * @param {...string} folders Folders of the later migrations, the latest first.
  * @returns {string[]} Statements, to run first among those of before the migration tested.
  */
-export function renamesUndone(folder: string): string[] {
-  return statementsOf(migrationSql(folder))
-    .flatMap((statement) => {
-      const rename = RENAMES.find(([pattern]) => pattern.test(statement));
-      return rename ? [statement.replace(rename[0], rename[1])] : [];
-    })
-    .reverse();
+export function renamesUndone(...folders: string[]): string[] {
+  return folders.flatMap((folder) =>
+    statementsOf(migrationSql(folder))
+      .flatMap((statement) => {
+        const rename = RENAMES.find(([pattern]) => pattern.test(statement));
+        return rename ? [statement.replace(rename[0], rename[1])] : [];
+      })
+      .reverse(),
+  );
 }
 
 /** Thrown to roll the transaction back once the rows are read. */

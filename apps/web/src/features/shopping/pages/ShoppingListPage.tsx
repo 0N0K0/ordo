@@ -54,7 +54,7 @@ export function ShoppingListPage() {
   const tasks = shoppingListTasks(list, context);
   // Closed (by hand or with its tasks) or archived: read only.
   const closed = shoppingListClosed(list, context) || list.archived;
-  const orders = (allOrders ?? []).filter((order) => order.listId === list.id);
+  const orders = (allOrders ?? []).filter((order) => order.shoppingListId === list.id);
   const deliveries = orders.flatMap((order) => order.deliveries);
   const total = shoppingTotal(list.items);
   const spent = shoppingTotal(list.items.filter((item) => item.purchasedAt));
@@ -110,7 +110,7 @@ export function ShoppingListPage() {
 
       <ShoppingItemsTable
         items={list.items}
-        target={{ listId: list.id }}
+        target={{ shoppingListId: list.id }}
         tableKey="shopping-list"
         title={list.label}
         readOnly={closed}
@@ -136,7 +136,7 @@ export function ShoppingListPage() {
         </Group>
       )}
       <SubSection title="Commandes" gap="sm">
-        <OrdersTable listId={list.id} readOnly={list.archived} />
+        <OrdersTable shoppingListId={list.id} readOnly={list.archived} />
       </SubSection>
       <Comments target="SHOPPING_LIST" id={list.id} readOnly={list.archived} />
       {storeMode && <StoreMode list={list} deliveries={deliveries} onClose={() => setStoreMode(false)} />}

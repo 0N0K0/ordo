@@ -161,13 +161,13 @@ export function deliveryDay(delivery: DeliveryTimes, day: string, now: Date): De
  * Name of an order, the same everywhere (its page, its rows, the lines of split it adds to a treasury entry):
  * « Commande », its store and its number (« Commande Drive Leclerc n° 4521 »); without either, the list it orders from
  * (« Commande « Courses » »), else the day it was placed (« Commande du 12 déc. 2026 »). Cut to 250 characters.
- * @param {{ store?: string | null, number?: string | null, list?: string | null, date?: string | Date | null }} order Labels of its store and list, its number, its day.
+ * @param {{ store?: string | null, number?: string | null, shoppingList?: string | null, date?: string | Date | null }} order Labels of its store and shopping list, its number, its day.
  * @returns {string} Name.
  */
-export function shoppingOrderLabel({ store, number, list, date }: { store?: string | null; number?: string | null; list?: string | null; date?: string | Date | null }): string {
+export function shoppingOrderLabel({ store, number, shoppingList, date }: { store?: string | null; number?: string | null; shoppingList?: string | null; date?: string | Date | null }): string {
   const named = [store, number ? `n° ${number}` : null].filter(Boolean).join(' ');
   const day = date ? dayText(typeof date === 'string' ? date : formatDay(date)) : null;
-  const label = named ? `Commande ${named}` : list ? `Commande « ${list} »` : day ? `Commande du ${day}` : 'Commande';
+  const label = named ? `Commande ${named}` : shoppingList ? `Commande « ${shoppingList} »` : day ? `Commande du ${day}` : 'Commande';
   return clipText(label);
 }
 
@@ -200,7 +200,7 @@ export const RETURNED_MESSAGE = 'Élément renvoyé : annulez son retour pour ch
 export const RETURN_OVER_MESSAGE = 'Pas plus que la quantité achetée.';
 
 /** Where items are added: a shopping list, or an order (an order of a list: they go on its list too). */
-export type ItemTarget = { listId: string; orderId?: undefined } | { orderId: string; listId?: undefined };
+export type ItemTarget = { shoppingListId: string; orderId?: undefined } | { orderId: string; shoppingListId?: undefined };
 
 /** How much of a shopping list is paid (`shoppingListPayment`): all of it, part of it. */
 export const SHOPPING_LIST_PAYMENTS = ['PAID', 'PARTIAL'] as const;

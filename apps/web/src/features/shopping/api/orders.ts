@@ -43,7 +43,7 @@ graphql(`
   fragment ShoppingOrderFields on ShoppingOrder {
     id
     label
-    listId
+    shoppingListId
     storeId
     date
     number
@@ -122,8 +122,8 @@ export function useExpectedDeliveries(range: { from: string; to: string } | null
 }
 
 const CreateOrder = graphql(`
-  mutation CreateShoppingOrder($listId: ID, $input: ShoppingOrderInput!) {
-    createShoppingOrder(listId: $listId, input: $input)
+  mutation CreateShoppingOrder($shoppingListId: ID, $input: ShoppingOrderInput!) {
+    createShoppingOrder(shoppingListId: $shoppingListId, input: $input)
   }
 `);
 const UpdateOrder = graphql(`
@@ -212,7 +212,7 @@ function useOrderMutation<V, R>(fn: (variables: V) => Promise<R>, also: readonly
 export function useOrderMutations() {
   return {
     // Its items leave their lists' rows ordered.
-    createOrder: useOrderMutation(async ({ listId, input }: { listId: string | null; input: ShoppingOrderInput }) => (await execute(CreateOrder, { listId, input })).createShoppingOrder),
+    createOrder: useOrderMutation(async ({ shoppingListId, input }: { shoppingListId: string | null; input: ShoppingOrderInput }) => (await execute(CreateOrder, { shoppingListId, input })).createShoppingOrder),
     // Some fields of an order: written from the answer; its items, the lists and orders reloaded.
     updateOrder: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingOrderInput> }) => (await execute(UpdateOrder, variables)).updateShoppingOrder, {
       invalidate: ({ input }) => orderTouchedKeys(input),

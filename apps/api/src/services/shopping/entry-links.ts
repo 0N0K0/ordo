@@ -17,7 +17,7 @@ import { peopleIds, withPeople } from './people';
 // no order of a list paid never goes into an order: `assertNotPaidWithShoppingList`).
 
 /** What a treasury entry pays: a shopping list (its items bought in no order) or an order (its items). */
-export type Payer = { listId: string } | { orderId: string };
+export type Payer = { shoppingListId: string } | { orderId: string };
 
 /** A payer read and checked, with what its link is written with. */
 interface PayerRow {
@@ -41,7 +41,7 @@ interface PayerRow {
  * @returns {Promise<string>} Holder.
  */
 async function holderOf(payer: Payer): Promise<string> {
-  if ('listId' in payer) return payer.listId;
+  if ('shoppingListId' in payer) return payer.shoppingListId;
   return (await orNotFound(prisma.shoppingOrder.findUnique({ where: { id: payer.orderId }, select: { holderId: true } }), 'Commande')).holderId;
 }
 
@@ -52,21 +52,21 @@ async function holderOf(payer: Payer): Promise<string> {
  * @returns {Promise<PayerRow>} Payer.
  */
 async function payerOf(payer: Payer): Promise<PayerRow> {
-  if ('listId' in payer) {
-    const list = await findActive(prisma.shoppingList, payer.listId, 'Liste d’achats');
+  if ('shoppingListId' in payer) {
+    const list = await findActive(prisma.shoppingList, payer.shoppingListId, 'Liste d’achats');
     return {
       holderId: list.id,
       entryId: list.entryId,
       label: list.label,
       // Bought in the store: those bought, in no order.
-      items: { listId: list.id, orderId: null, purchasedAt: { not: null } },
+      items: { shoppingListId: list.id, orderId: null, purchasedAt: { not: null } },
       attached: 'La liste d’achats est déjà rattachée à ce mouvement.',
       link: (entryId) => prisma.shoppingList.update({ where: { id: list.id }, data: { entryId } }),
     };
   }
-  const order = await orNotFound(prisma.shoppingOrder.findUnique({ where: { id: payer.orderId }, select: { ...ORDER_NAME, id: true, listId: true, holderId: true, entryId: true, archivedAt: true } }), 'Commande');
+  const order = await orNotFound(prisma.shoppingOrder.findUnique({ where: { id: payer.orderId }, select: { ...ORDER_NAME, id: true, shoppingListId: true, holderId: true, entryId: true, archivedAt: true } }), 'Commande');
   refuseArchived(order);
-  await assertNotArchived('SHOPPING_LIST', order.listId);
+  await assertNotArchived('SHOPPING_LIST', order.shoppingListId);
   return {
     holderId: order.holderId,
     entryId: order.entryId,
@@ -134,11 +134,11 @@ export const entryShared = (payer: { entry: { shoppingLists: { id: string }[]; s
 /**
  * How much of some shopping lists is paid (`shoppingListPayment` of `@ordo/shared`, the one rule): their items read with
  * what they are to buy now (0: nothing to pay), the lists and orders attached to an entry.
- * @param {readonly string[]} listIds Lists.
+ * @param {readonly string[]} shoppingListIds Shopping lists.
  * @returns {Promise<Map<string, ShoppingListPayment | null>>} Payment of each list.
  */
-export async function shoppingListPayments(listIds: readonly string[]): Promise<Map<string, ShoppingListPayment | null>> {
-  const ids = [...new Set(listIds)];
+export async function shoppingListPayments(shoppingListIds: readonly string[]): Promise<Map<string, ShoppingListPayment | null>> {
+  const ids = [...new Set(shoppingListIds)];
   const lists = await prisma.shoppingList.findMany({
     where: { id: { in: ids } },
     select: {

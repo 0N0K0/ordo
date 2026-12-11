@@ -13,7 +13,7 @@ builder.prismaObject('ShoppingOrder', {
   description: 'Order placed with a store: of some items of a shopping list, or of items of its own; paid by a treasury entry, brought by its deliveries.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    listId: t.exposeID('listId', { nullable: true, description: 'Shopping list whose items it orders (none: its items are its own).' }),
+    shoppingListId: t.exposeID('shoppingListId', { nullable: true, description: 'Shopping list whose items it orders (none: its items are its own).' }),
     storeId: t.exposeID('storeId', { nullable: true }),
     date: t.expose('date', { type: 'Date', description: 'Day it was placed.' }),
     number: t.exposeString('number', { nullable: true, description: 'Number given by the store.' }),
@@ -55,8 +55,8 @@ builder.prismaObject('ShoppingDelivery', {
     items: t.relation('items', { description: 'Items of its order it brings.', query: { orderBy: BY_POSITION } }),
     archived: t.boolean({
       description: 'Its order is archived, by itself (an order without list) or by its list: read only.',
-      select: { order: { select: { archivedAt: true, list: { select: { archivedAt: true } } } } },
-      resolve: ({ order }) => order.archivedAt !== null || Boolean(order.list?.archivedAt),
+      select: { order: { select: { archivedAt: true, shoppingList: { select: { archivedAt: true } } } } },
+      resolve: ({ order }) => order.archivedAt !== null || Boolean(order.shoppingList?.archivedAt),
     }),
   }),
 });
@@ -158,17 +158,17 @@ builder.queryFields((t) => ({
   shoppingOrders: t.prismaField({
     type: ['ShoppingOrder'],
     description: 'Orders, latest first: all (the archived ones too: an order without list is archived on its own), or those of a list.',
-    args: { listId: t.arg.id() },
-    resolve: (query, _root, { listId }) => prisma.shoppingOrder.findMany({ ...query, where: listId ? { listId } : {}, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] }),
+    args: { shoppingListId: t.arg.id() },
+    resolve: (query, _root, { shoppingListId }) => prisma.shoppingOrder.findMany({ ...query, where: shoppingListId ? { shoppingListId } : {}, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] }),
   }),
 }));
 
 builder.mutationFields((t) => ({
   createShoppingOrder: t.id({
-    description: 'Places an order: of some items of a list (listId), or of items of its own (none: added afterwards).',
-    args: { listId: t.arg.id(), input: t.arg({ type: OrderInput, required: true }) },
-    resolve: async (_root, { listId, input }) =>
-      (await orders.createOrder(listId || null, { storeId: input.storeId || null, date: input.date, number: input.number ?? null, url: input.url ?? null, itemIds: input.itemIds })).id,
+    description: 'Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards).',
+    args: { shoppingListId: t.arg.id(), input: t.arg({ type: OrderInput, required: true }) },
+    resolve: async (_root, { shoppingListId, input }) =>
+      (await orders.createOrder(shoppingListId || null, { storeId: input.storeId || null, date: input.date, number: input.number ?? null, url: input.url ?? null, itemIds: input.itemIds })).id,
   }),
   updateShoppingOrder: t.prismaField({
     type: 'ShoppingOrder',

@@ -113,7 +113,7 @@ builder.prismaObject('ChecklistItem', {
   description: 'Item of a checklist, ticked when done.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    listId: t.exposeID('listId'),
+    checklistId: t.exposeID('checklistId'),
     ...itemFields(t as unknown as Parameters<typeof itemFields>[0]),
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
@@ -296,8 +296,8 @@ builder.queryFields((t) => ({
     description: 'Checklist of a routine or an event occurrence, or of a task: made of its lists the first time it is asked (none without lists).',
     args: { routineId: t.arg.id(), eventId: t.arg.id(), taskId: t.arg.id(), occurrenceDate: t.arg({ type: 'Date' }) },
     resolve: async (query, _root, args) => {
-      const list = await lists.checklist(ownerOf({ ...args, occurrenceDate: args.occurrenceDate ?? null }));
-      return list ? reloaded(prisma.checklist, query, list) : null;
+      const checklist = await lists.checklist(ownerOf({ ...args, occurrenceDate: args.occurrenceDate ?? null }));
+      return checklist ? reloaded(prisma.checklist, query, checklist) : null;
     },
   }),
 }));
@@ -396,8 +396,8 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, listId, multiplier }) => done(lists.addListToChecklist(id, listId, multiplier)),
   }),
   addChecklistItem: t.id({
-    args: { listId: t.arg.id({ required: true }), input: t.arg({ type: ListItemInputRef, required: true }) },
-    resolve: async (_root, { listId, input }) => (await lists.addChecklistItem(listId, itemInput(input))).id,
+    args: { checklistId: t.arg.id({ required: true }), input: t.arg({ type: ListItemInputRef, required: true }) },
+    resolve: async (_root, { checklistId, input }) => (await lists.addChecklistItem(checklistId, itemInput(input))).id,
   }),
   updateChecklistItem: t.boolean({
     description: 'Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.',

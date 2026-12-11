@@ -41,7 +41,7 @@ const orderValues = (listItems: readonly { id: string; orderId: string | null }[
 
 interface OrderFormProps {
   /** List whose items it orders (none: an order of its own items, added on its page). */
-  listId: string | null;
+  shoppingListId: string | null;
   /** Order edited (none: a new one, its page opened once placed). Optional. */
   order?: ShoppingOrder;
   /** Closes the form. */
@@ -56,14 +56,14 @@ interface OrderFormProps {
  * @param {OrderFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function OrderForm({ listId, order, onDone }: OrderFormProps) {
+export function OrderForm({ shoppingListId, order, onDone }: OrderFormProps) {
   const navigate = useNavigate();
   const { data } = useShoppingData();
   const { data: lists } = useShoppingLists();
   const { data: orders } = useShoppingOrders();
   const { createOrder, updateOrder } = useOrderMutations();
   const stores = useStoreItems();
-  const listItems = lists?.find((list) => list.id === listId)?.items ?? [];
+  const listItems = lists?.find((list) => list.id === shoppingListId)?.items ?? [];
   const current = order && (orders?.find((item) => item.id === order.id) ?? order);
   const base = useAppForm<OrderValues>({ initialValues: orderValues(listItems, order), schema: shoppingOrderSchema });
   const { form, saving } = useFieldSave(base, {
@@ -76,7 +76,7 @@ export function OrderForm({ listId, order, onDone }: OrderFormProps) {
   // A new order only: an existing one is saved field by field (Enter saves the text typed).
   const handleSubmit = form.onSubmit((input) =>
     createOrder.mutate(
-      { listId, input },
+      { shoppingListId, input },
       formCallbacks(form, 'Commande ajoutée.', (id) => {
         onDone();
         void navigate(shoppingOrderPath(id));
@@ -87,7 +87,7 @@ export function OrderForm({ listId, order, onDone }: OrderFormProps) {
   const name = shoppingOrderLabel({
     store: data?.shoppingStores.find((store) => store.id === values.storeId)?.label,
     number: values.number,
-    list: lists?.find((list) => list.id === listId)?.label,
+    shoppingList: lists?.find((list) => list.id === shoppingListId)?.label,
     date: values.date,
   });
   return (
@@ -109,7 +109,7 @@ export function OrderForm({ listId, order, onDone }: OrderFormProps) {
             />
             <TextInput label="Numéro de commande" placeholder="Donné par le magasin" {...form.getInputProps('number')} value={values.number ?? ''} />
             <TextInput label="Lien de la commande" placeholder="https://…" type="url" {...form.getInputProps('url')} value={values.url ?? ''} />
-            {listId && (
+            {shoppingListId && (
               <PanelGroup title={PANEL_GROUPS.contents}>
                 <BatchMultiSelect
                   label="Éléments commandés"

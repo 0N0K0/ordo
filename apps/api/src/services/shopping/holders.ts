@@ -28,11 +28,11 @@ export const holderItems = (holderId: string): Prisma.ShoppingItemWhereInput => 
 
 /**
  * Refuses the purchase of an item whose list (or order without list) is archived: ticking stays allowed on a closed list.
- * @param {{ listId: string | null, orderId: string | null }} item Item.
+ * @param {{ shoppingListId: string | null, orderId: string | null }} item Item.
  * @returns {Promise<void>}
  */
-export const assertItemBuyable = async (item: { listId: string | null; orderId: string | null }): Promise<void> => {
-  if (item.listId) await assertNotArchived('SHOPPING_LIST', item.listId);
+export const assertItemBuyable = async (item: { shoppingListId: string | null; orderId: string | null }): Promise<void> => {
+  if (item.shoppingListId) await assertNotArchived('SHOPPING_LIST', item.shoppingListId);
   else await assertNotArchived('SHOPPING_ORDER', item.orderId);
 };
 
@@ -44,7 +44,7 @@ export const OUT_OF_DELIVERY = { deliveryId: null, missingFromDelivery: false } 
 export const PAID_WITH_LIST = 'Élément déjà payé avec la liste d’achats.';
 
 /** Items paid with their list: bought in no order of a list attached to a treasury entry (`attachEntry` of `entry-links.ts`). */
-export const PAID_WITH_LIST_ITEMS = { orderId: null, purchasedAt: { not: null }, list: { entryId: { not: null } } } satisfies Prisma.ShoppingItemWhereInput;
+export const PAID_WITH_LIST_ITEMS = { orderId: null, purchasedAt: { not: null }, shoppingList: { entryId: { not: null } } } satisfies Prisma.ShoppingItemWhereInput;
 
 /**
  * Refuses to put items in an order when one of them is paid with its list (`PAID_WITH_LIST_ITEMS`); an item counts
@@ -68,7 +68,7 @@ export const BOUGHT_IN_ORDER = 'Élément acheté avec la commande : il ne peut 
  * @returns {Promise<void>}
  */
 export async function assertNotBackToPaidShoppingList(leaving: Prisma.ShoppingItemWhereInput): Promise<void> {
-  if (await prisma.shoppingItem.count({ where: { AND: [leaving, { purchasedAt: { not: null }, list: { entryId: { not: null } } }] } })) throw clientError('BAD_USER_INPUT', BOUGHT_IN_ORDER);
+  if (await prisma.shoppingItem.count({ where: { AND: [leaving, { purchasedAt: { not: null }, shoppingList: { entryId: { not: null } } }] } })) throw clientError('BAD_USER_INPUT', BOUGHT_IN_ORDER);
 }
 
 /** Message refusing to take a bought item out of an order paid by a treasury entry. */
