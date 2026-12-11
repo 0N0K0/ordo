@@ -49,7 +49,6 @@ import { meName, relationNoun } from '../../../components/people/people-options'
 import { dateRangeProps, followBounds, formRange } from '../../../components/inputs/date-range';
 import { DIRECTION_PLURALS } from '../lib/direction';
 import { CountInput } from '../../../components/inputs/CountInput';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /** Repetitions of a budget: that month only, every X months, or every year (12 months). */
 const REPEAT_MODES = [
@@ -455,7 +454,6 @@ export function BudgetsPanel() {
           <DataTable
             view={reportView}
             verticalSpacing={6}
-            groupSummary={moneyGroupSummary(reportView, ['budget'])}
             getKey={budgetKeyOf}
             cells={(row) => {
               const left = leftOf(row);
@@ -507,7 +505,6 @@ export function BudgetsPanel() {
           <DataTable
             view={outsideView}
             verticalSpacing={6}
-            groupSummary={moneyGroupSummary(outsideView, ['actual', 'forecast'])}
             getKey={budgetKeyOf}
             cells={(row) => ({
               ...keyContent(row),
@@ -551,7 +548,6 @@ export function BudgetsPanel() {
       <SettingsSection title="Budgets définis">
         <DataTable
           view={definedView}
-          groupSummary={moneyGroupSummary(definedView, ['amount'])}
           // Its skeleton while the budgets load, not « Aucun budget. ».
           loading={isPending && !data}
           bar={{

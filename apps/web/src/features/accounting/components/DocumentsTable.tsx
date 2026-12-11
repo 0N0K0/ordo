@@ -38,7 +38,6 @@ import { accountingQueryKey } from '../api';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { documentPath } from '../../../app/pages';
 import { taggedKey } from '../../../lib/tagged-key';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 type Row = DocumentRow;
 
@@ -336,7 +335,6 @@ export function DocumentsTable({ tableKey, projectId = null, title, documents, i
     <DataTable
       view={view}
       framed
-      groupSummary={moneyGroupSummary(view, ['net', 'gross', 'balance'])}
       bar={{ searchLabel: 'Rechercher (numéro, client, objet)', actions }}
       selectionLabel={(count) => selectedLabel(count, ['document', 'documents'], false)}
       selectionActions={(rows, clear) => {

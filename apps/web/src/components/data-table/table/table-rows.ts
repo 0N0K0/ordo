@@ -1,0 +1,195 @@
+import type { TreeGroup } from './data-table';
+import type { RowGroup } from './table-engine';
+
+/** A heading of a group of the table, with its rows and its sub-groups. */
+export type GroupItem<R> = { kind: 'group'; id: string; level: number; color: string | null; group: RowGroup<R>; children: Item<R>[] };
+/** A row of data of the table, with its sub-rows. */
+export type RowItem<R> = { kind: 'row'; id: string; key: string; level: number; row: R; children: Item<R>[] };
+/** A row of the table: a heading of a group, or a row of data (with its sub-rows). */
+export type Item<R> = GroupItem<R> | RowItem<R>;
+
+/** Tree of groups the rows are put in when the view groups them by a column with a `groupTree`. */
+export interface GroupTree<R> {
+  groups: readonly TreeGroup[];
+  /** Groups of a row (several: shown in each; none: the group without, last). */
+  groupOf: (row: R) => readonly string[];
+  /** Name of the group without. */
+  noneLabel: string;
+}
+
+/** Key of the group without. */
+export const NO_GROUP = '';
+/** Between the group and the key of a row in the id of its row (a row may be in several groups). */
+const ROW_SEPARATOR = '\u0000';
+/** Prefix of the ids of the group rows. */
+export const GROUP_PREFIX = 'g:';
+
+/**
+ * Whether a row of data, in its groups, has sub-rows (a group heading alone does not count).
+ * @param {Item<R>[]} items Items.
+ * @returns {boolean} A row has sub-rows.
+ */
+export const hasSubRows = <R>(items: Item<R>[]): boolean => items.some((item) => (item.kind === 'row' && item.children.length > 0) || (item.kind === 'group' && hasSubRows(item.children)));
+
+/**
+ * Rows as a tree: each under its parent when its parent is shown, at the top otherwise; their order kept.
+ * @param {R[]} rows Rows, in order.
+ * @param {(row: R) => string} getKey Key of a row.
+ * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
+ * @param {number} [level] Groups it is in. Optional. Default = 0.
+ * @param {string} [prefix] Start of the ids of its rows (a row in several groups has an id in each). Optional. Default = ''.
+ * @returns {Item<R>[]} Items.
+ */
+export function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, level = 0, prefix = ''): Item<R>[] {
+  const items = rows.map((row): RowItem<R> => ({ kind: 'row', id: `${prefix}${getKey(row)}`, key: getKey(row), level, row, children: [] }));
+  if (!parentKey) return items;
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const roots: Item<R>[] = [];
+  for (const item of items) {
+    const parent = parentKey(item.row);
+    const holder = parent !== null && parent !== item.key ? byKey.get(parent) : undefined;
+    if (holder) holder.children.push(item);
+    else roots.push(item);
+  }
+  return roots;
+}
+
+/**
+ * Rows in a tree of groups: each group with its own rows (as a tree) then its sub-groups, the group without last; the
+ * groups without rows always left out (also while a row is dragged: a row is dropped on a group that has some). The
+ * rows of a group (its count, its footer) are its own and those of its sub-groups, each once (a row in two of its
+ * sub-groups counts once in it).
+ * @param {R[]} rows Rows, in order.
+ * @param {GroupTree<R>} tree Groups.
+ * @param {(row: R) => string} getKey Key of a row.
+ * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
+ * @returns {Item<R>[]} Items.
+ */
+export function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined): Item<R>[] {
+  const known = new Set(tree.groups.map((group) => group.key));
+  const byGroup = new Map<string, R[]>();
+  for (const row of rows) {
+    const keys = tree.groupOf(row).filter((key) => known.has(key));
+    for (const at of keys.length ? keys : [NO_GROUP]) byGroup.set(at, [...(byGroup.get(at) ?? []), row]);
+  }
+  const children = new Map<string | null, TreeGroup[]>();
+  for (const group of tree.groups) {
+    const parent = group.parentKey !== null && known.has(group.parentKey) ? group.parentKey : null;
+    children.set(parent, [...(children.get(parent) ?? []), group]);
+  }
+  /**
+   * Item of a group, with its rows and sub-groups; null when empty (and not shown).
+   * @param {TreeGroup} group Group.
+   * @param {number} level Its depth.
+   * @returns {Item<R> | null} Item.
+   */
+  const make = (group: TreeGroup, level: number): Item<R> | null => {
+    const own = byGroup.get(group.key) ?? [];
+    const subs = (children.get(group.key) ?? []).flatMap((child) => make(child, level + 1) ?? []);
+    const all = [...new Map([...own, ...subs.flatMap((sub) => (sub.kind === 'group' ? sub.group.rows : []))].map((row) => [getKey(row), row])).values()];
+    if (!all.length) return null;
+    return {
+      kind: 'group',
+      id: `${GROUP_PREFIX}${group.key}`,
+      level,
+      color: group.color ?? null,
+      group: { key: group.key, label: group.label, rows: all },
+      children: [...treeOf(own, getKey, parentKey, level + 1, `${group.key}${ROW_SEPARATOR}`), ...subs],
+    };
+  };
+  const roots = (children.get(null) ?? []).flatMap((group) => make(group, 0) ?? []);
+  const none = byGroup.get(NO_GROUP) ?? [];
+  if (none.length) {
+    roots.push({
+      kind: 'group',
+      id: `${GROUP_PREFIX}${NO_GROUP}`,
+      level: 0,
+      color: null,
+      group: { key: NO_GROUP, label: tree.noneLabel, rows: none },
+      children: treeOf(none, getKey, parentKey, 1, `${NO_GROUP}${ROW_SEPARATOR}`),
+    });
+  }
+  return roots;
+}
+
+/** A row shown by the table (a row of its row model): its id, its depth, its item, whether it is unfolded. */
+export interface ShownRow<R> {
+  id: string;
+  depth: number;
+  original: Item<R>;
+  getIsExpanded: () => boolean;
+}
+
+/** A row of the body, in its order: a heading, a row of data, its details, an add row, the footer of a group. */
+export type BodySlot<R, T extends ShownRow<R>, C> =
+  | { kind: 'group'; row: T; item: GroupItem<R> }
+  | { kind: 'row'; row: T; item: RowItem<R> }
+  | { kind: 'details'; row: T; content: C }
+  | { kind: 'add'; group: RowGroup<R> | null; content: C }
+  | { kind: 'footer'; item: GroupItem<R> };
+
+/** What the body of a table holds besides its rows. */
+export interface BodyOptions<R, C> {
+  /** Rows left out (the sub-rows moving with a dragged row): neither drawn nor their details. */
+  skip: (id: string) => boolean;
+  /** Content unfolded under a row of data (none: nothing). */
+  details: (row: R) => C | null | undefined | false;
+  /** Content of the add row of a group (null: the table); none: no add row. */
+  add: (group: RowGroup<R> | null) => C | null | undefined | false;
+  /** Each group unfolded ends with its footer (a total is chosen in the footer of the table). */
+  footer: boolean;
+  /** The end of the table has an add row without group. */
+  endAdd: boolean;
+}
+
+/**
+ * Rows of the body of a table, in their order: each group heading, then (unfolded) its rows, each followed by its
+ * details, then its add row and its footer once its last row is passed — the deepest group first, as the subtotals of
+ * a report (a group of a tree of groups ends after its sub-groups); a folded group has neither. The add row of the table
+ * last.
+ * @param {readonly T[]} rows Rows shown (the row model), in order.
+ * @param {BodyOptions<R, C>} options What goes with them.
+ * @returns {BodySlot<R, T, C>[]} Rows of the body.
+ */
+export function bodyLayout<R, T extends ShownRow<R>, C>(rows: readonly T[], options: BodyOptions<R, C>): BodySlot<R, T, C>[] {
+  const slots: BodySlot<R, T, C>[] = [];
+  /**
+   * Puts the add row of a group (null: the table), when it has one.
+   * @param {RowGroup<R> | null} group Group.
+   * @returns {void}
+   */
+  const addOf = (group: RowGroup<R> | null) => {
+    const content = options.add(group);
+    if (content) slots.push({ kind: 'add', group, content });
+  };
+  // Groups unfolded, the innermost last.
+  const open: { item: GroupItem<R>; depth: number }[] = [];
+  /**
+   * Closes the groups open at a depth or deeper, the deepest first: their add row, their footer.
+   * @param {number} depth Depth of the next row (0: the end of the table).
+   * @returns {void}
+   */
+  const closeTo = (depth: number) => {
+    while (open.length && open[open.length - 1].depth >= depth) {
+      const { item } = open.pop()!;
+      addOf(item.group);
+      if (options.footer) slots.push({ kind: 'footer', item });
+    }
+  };
+  for (const row of rows) {
+    const item = row.original;
+    closeTo(row.depth);
+    if (item.kind === 'group') {
+      slots.push({ kind: 'group', row, item });
+      if (row.getIsExpanded()) open.push({ item, depth: row.depth });
+      continue;
+    }
+    if (options.skip(row.id)) continue;
+    slots.push({ kind: 'row', row, item });
+    const content = options.details(item.row);
+    if (content) slots.push({ kind: 'details', row, content });
+  }
+  closeTo(0);
+  if (options.endAdd) addOf(null);
+  return slots;
+}

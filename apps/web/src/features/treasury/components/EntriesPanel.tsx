@@ -1,4 +1,3 @@
-import { inOutSummary } from '../../../components/money/money-totals';
 import { toggledIn } from '../../../lib/sets';
 import { openFormPanel } from '../../../components/panels/panels';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -155,8 +154,6 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
             </>
           ),
         }}
-        // Money in and out of each group, linked ones offset.
-        groupSummary={(rows) => inOutSummary(linkedEntryTotals(rows))}
         isArchived={(entry) => entry.archived}
         cells={(entry) =>
           entry.archived

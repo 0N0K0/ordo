@@ -26,7 +26,6 @@ import { unarchived } from '../../../lib/archive';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { accountLabel } from '../../mail/lib/mail-format';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /** Invoices not reminded for that many days are offered for a new reminder. */
 const REMIND_AFTER_DAYS = 7;
@@ -134,7 +133,6 @@ export function OverdueInvoicesPanel() {
       <DataTable
         framed
         view={view}
-        groupSummary={moneyGroupSummary(view, ['balance'])}
         bar={{
           searchLabel: 'Rechercher une facture',
           tools: (

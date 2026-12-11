@@ -17,20 +17,14 @@ Affichage et saisie d'un montant signé (mouvement d'argent ou de stock) : entr�
 
 - `AmountTile({ label, value, hint?, color?, details?, loading?, failed? })` : chiffre clé qui est un montant (`StatTile`, `fmt.money`) : orange sous zéro (`signedColor`), sinon la couleur donnée ; `details` sous l’indice ; `loading` : squelette ; `failed` : celui de `StatTile`. Utilisé par `TreasuryDashboard` (trésorerie) et `AccountingDashboard` (facturation).
 
-## `MoneyTotals.tsx`
-
-- `MoneyTotalPart` (interface) — un total : `label?` (son nom, « Total HT »… ; aucun pour les entrées et sorties), `text` (le montant écrit).
-- `MoneyTotals({ parts })` — totaux d’argent sur une ligne, séparés par « · » : chaque montant en monospace (ses chiffres alignés), après son nom. Le total d’argent d’un groupe d’un tableau, au bout à droite de son en-tête (`groupSummary` de `DataTable`). Utilisé par `money-totals.ts`.
-
 ## `money-totals.ts`
 
-Le total d’argent des groupes des tableaux, le même partout (voir [Tableau de données](data-table.md#regroupement)). Règle eslint associée (pas de `signedText` ni de `fmt.money…` écrits dans un `groupSummary`) ; sa limite : elle ne voit que l’attribut `groupSummary` lui-même, pas une fonction de résumé écrite ailleurs puis passée.
+La « Somme » d’une colonne de montants signés dans les pieds d’un tableau et de ses groupes, entrées et sorties à part (`sumParts` de la colonne, voir [Tableau de données](data-table.md#pied-et-totaux)) ; les totaux d’un groupe ne vont jamais dans son en-tête (règle eslint : pas d’attribut `groupSummary` ; sa limite : elle ne voit que cet attribut de `DataTable`, pas un total écrit autrement dans un en-tête, voir [Regroupement](data-table.md#regroupement)).
 
 - `InOutTotals` (interface) — `incoming`, `outgoing` (entrées et sorties, toutes deux positives).
-- `inOutTotals(amounts)` — entrées et sorties de montants signés, à part, arrondies au centime. Utilisé par `inOutGroupSummary`, `forecastTotals` (`treasury`).
-- `inOutSummary(totals)` — « +X · −Y » (`signedText`, `MoneyTotals`). Utilisé par `treasury` (mouvements et prévisionnel : mouvements liés compensés).
-- `inOutGroupSummary(amount)` — résumé des groupes d’un tableau à un montant signé : leurs entrées et sorties. Utilisé par `treasury` (répartition d’un mouvement, opérations d’un relevé importé).
-- `moneyGroupSummary(view, ids)` — résumé des groupes d’un tableau à plusieurs colonnes de montants : la somme de chaque colonne affichée (`view.shown` : une colonne masquée, par défaut ou par l’utilisateur, n’y est pas), nommée par son libellé et écrite comme le pied l’écrit (`columnTotal` : ses valeurs de total, un total par devise) ; une colonne `noTotal` ou inconnue est laissée de côté, de même une colonne sans montant à additionner dans le groupe (« — », `NO_TOTAL`) ; aucune : pas de résumé (`null`). Utilisé par `treasury` (budgets, prêts), `accounting` (documents, factures à relancer, factures récurrentes), `stock` (inventaire), `shopping` (listes).
+- `inOutTotals(amounts)` — entrées et sorties de montants signés, à part, arrondies au centime. Utilisé par `inOutSum`, `forecastTotals` (`treasury`).
+- `inOutParts(totals)` — « +X » puis « −Y » (`signedText`), les deux parties d’un total, l’une sous l’autre au pied. Utilisé par `inOutSum` et `treasury` (mouvements et prévisionnel : mouvements liés compensés).
+- `inOutSum(amount)` — `sumParts` d’une colonne à un montant signé par ligne : ses entrées et ses sorties. Utilisé par `treasury` (répartition d’un mouvement).
 
 Tests : `apps/web/test/money-totals.test.ts`.
 

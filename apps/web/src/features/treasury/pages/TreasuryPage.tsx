@@ -39,8 +39,6 @@ import { EntriesPanel } from '../components/EntriesPanel';
 import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../components/entry-columns';
 import { forecastColumns, type ForecastRow } from '../lib/treasury-columns';
-import { forecastTotals } from '../lib/forecast-totals';
-import { inOutSummary } from '../../../components/money/money-totals';
 import { useEntryEnv } from '../hooks/use-entry-env';
 import { type EntrySave } from '../lib/entry-env';
 import { bulkCellLabels, bulkSaver, changeOf } from '../../../components/data-table/selection/bulk-edit';
@@ -299,8 +297,6 @@ export function TreasuryPage() {
             verticalSpacing="xs"
             highlightOnHover
             getKey={forecastKey}
-            // Money in and out of each group, linked ones offset as in the entries.
-            groupSummary={(rows) => inOutSummary(forecastTotals(rows, forecastOf))}
             isArchived={(row) => row.item.archived || (forecastOf(row)?.archived ?? false)}
             details={(row) => {
               const entry = forecastOf(row);

@@ -43,7 +43,6 @@ import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwit
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { CategoryCell, UnitCell } from '../../shopping/components/shopping-cells';
 import { FoldHeading } from '../../../components/actions/FoldHeading';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /** Change of a row: fields of its product, or its place (its stock moved there). */
 type Change = Partial<ShoppingProductInput> & { locationId?: string | null };
@@ -113,7 +112,6 @@ export function StockTable() {
     <DataTable
       framed
       view={view}
-      groupSummary={moneyGroupSummary(view, ['value'])}
       selectionLabel={(count) => selectedLabel(count)}
       isArchived={(row) => row.archived}
       readOnly={(row) => row.archived}

@@ -18,7 +18,6 @@ import type { DataColumn } from '../../../components/data-table/table/data-table
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { SignedAmount } from '../../../components/money/SignedAmount';
-import { inOutGroupSummary } from '../../../components/money/money-totals';
 
 /** Days between a bank operation and an entry or forecast of the same amount for them to match. */
 const DUPLICATE_DAYS = 3;
@@ -378,7 +377,6 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
       <DataTable
         view={previewView}
         getKey={(row) => String(row.key)}
-        groupSummary={inOutGroupSummary((row) => row.amount)}
         toolbar={false}
         maxHeight="55vh"
         verticalSpacing={4}

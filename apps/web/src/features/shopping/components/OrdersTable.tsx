@@ -12,7 +12,6 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ItemBadge } from '../../../components/items/ItemBadge';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
 import { openFormPanel } from '../../../components/panels/panels';
 import { useNow } from '../../../hooks/use-now';
 import { useShoppingData, useShoppingLists } from '../api';
@@ -59,7 +58,6 @@ export function OrdersTable({ shoppingListId, readOnly = false }: OrdersTablePro
     <DataTable
       view={view}
       getKey={(order) => order.id}
-      groupSummary={moneyGroupSummary(view, ['amount', 'estimate'])}
       loading={isPending}
       framed
       verticalSpacing="xs"

@@ -38,7 +38,6 @@ import { RelationForm } from './TeamPanel';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
 import { usePointing, type PointableItem } from '../hooks/use-pointing';
 import { POINTED_STATES } from '../lib/pointing';
-import { inOutGroupSummary } from '../../../components/money/money-totals';
 
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
@@ -205,7 +204,6 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
     <DataTable
       view={view}
       verticalSpacing={4}
-      groupSummary={inOutGroupSummary((row) => row.amount)}
       bar={{
         searchLabel: 'Rechercher (libellé, bénéficiaire, catégorie)',
         tools: (

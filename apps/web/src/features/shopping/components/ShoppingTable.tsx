@@ -296,6 +296,7 @@ export function ShoppingTable<T extends ShoppingFields>({
       verticalSpacing={2}
       aria-label={label}
       className={classes.table}
+      // eslint-disable-next-line no-restricted-syntax -- the progress of the purchases of a group (« 3 / 5 »), not a total.
       groupSummary={summary}
       onMoveRow={tableReadOnly ? undefined : handleMove}
       orderInView

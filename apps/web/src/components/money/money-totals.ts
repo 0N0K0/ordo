@@ -1,8 +1,4 @@
 import { round2, sumOf } from '@ordo/shared';
-import { createElement, type ReactNode } from 'react';
-import { columnTotal, NO_TOTAL } from '../data-table/table/column-total';
-import type { DataColumn } from '../data-table/table/data-table';
-import { MoneyTotals } from './MoneyTotals';
 import { signedText } from './signed-text';
 
 /** Money in and money out of some amounts (both positive, in euros). */
@@ -24,41 +20,19 @@ export function inOutTotals(amounts: readonly number[]): InOutTotals {
 }
 
 /**
- * Money in and out written « +X · −Y » (`MoneyTotals`): the summary of a group of a table of signed amounts, linked
- * money offset or not.
+ * Money in and out written as the two parts of a total, « +X » then « −Y » (`signedText`): the « Somme » of a column of
+ * signed amounts in the footers of a table and of its groups (`sumParts`), linked money offset or not.
  * @param {InOutTotals} totals Money in and out (both positive).
- * @returns {ReactNode} Totals.
+ * @returns {string[]} Money in, money out.
  */
-export const inOutSummary = ({ incoming, outgoing }: InOutTotals): ReactNode => createElement(MoneyTotals, { parts: [{ text: signedText(incoming) }, { text: signedText(-outgoing) }] });
+export const inOutParts = ({ incoming, outgoing }: InOutTotals): string[] => [signedText(incoming), signedText(-outgoing)];
 
 /**
- * Summary of the groups of a table with one signed amount (lines of a split, operations of a statement, budgets):
- * their money in and money out, « +X · −Y » (`groupSummary` of `DataTable`).
+ * « Somme » of a column with one signed amount per row (lines of a split, operations of a statement): its money in and
+ * its money out apart, « +X » over « −Y » (`sumParts` of the column).
  * @param {(row: R) => number} amount Signed amount of a row (€).
- * @returns {(rows: R[]) => ReactNode} Summary of a group.
+ * @returns {(rows: readonly R[]) => string[]} Parts of the sum of rows.
  */
-export function inOutGroupSummary<R>(amount: (row: R) => number): (rows: R[]) => ReactNode {
-  return (rows) => inOutSummary(inOutTotals(rows.map(amount)));
-}
-
-/**
- * Summary of the groups of a table with amounts in several columns (totals excluding and including tax, actual and
- * forecast…): the sum of each column shown, named by it and written as its footer writes it (`columnTotal`: its total
- * values, one total per currency), « Total HT 1 000,00 € · Total TTC 1 200,00 € » (`groupSummary` of `DataTable`). A
- * column hidden (by default or by the user), whose values do not add up (`noTotal`), or unknown, is left out, and so is
- * a column without amount to sum in the group (« — »); a group with none has no summary.
- * @param {{ shown: readonly DataColumn<R>[] }} view View of the table (`useDataView`): its columns shown.
- * @param {readonly string[]} ids Columns summed, in their order.
- * @returns {(rows: R[]) => ReactNode} Summary of a group.
- */
-export function moneyGroupSummary<R>(view: { shown: readonly DataColumn<R>[] }, ids: readonly string[]): (rows: R[]) => ReactNode {
-  const summed = ids.flatMap((id) => view.shown.filter((column) => column.id === id && !column.noTotal));
-  return (rows) => {
-    // A column without amount to sum in the group (quotes left out): not written; none: no summary.
-    const parts = summed.flatMap((column) => {
-      const { text } = columnTotal(column, rows, 'sum');
-      return text === NO_TOTAL ? [] : [{ label: column.label, text }];
-    });
-    return parts.length ? createElement(MoneyTotals, { parts }) : null;
-  };
+export function inOutSum<R>(amount: (row: R) => number): (rows: readonly R[]) => string[] {
+  return (rows) => inOutParts(inOutTotals(rows.map(amount)));
 }

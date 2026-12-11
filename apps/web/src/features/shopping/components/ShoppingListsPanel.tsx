@@ -29,7 +29,6 @@ import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShoppingProgressBadge } from './ShoppingProgressBadge';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /** A shopping list, one and many, in the counts of the selection (« 3 listes d’achats archivées »). */
 const LIST_WORDS: [string, string] = ['liste d’achats', 'listes d’achats'];
@@ -86,7 +85,6 @@ export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: stri
     <DataTable
       view={view}
       getKey={(list) => list.id}
-      groupSummary={moneyGroupSummary(view, ['total', 'amount'])}
       loading={isPending || Boolean(projectIds && !context)}
       framed
       verticalSpacing="xs"

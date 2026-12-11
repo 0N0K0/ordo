@@ -81,6 +81,8 @@ function timeColumns(context: TaskContext | null, comments: Map<string, number>,
       size: 100,
       ...DURATION_COLUMN,
       sortValue: (entry) => entrySeconds(entry),
+      // A running timer counts once stopped.
+      totalValue: (entry) => (entry.endedAt ? entrySeconds(entry) : null),
       formatTotal: (seconds) => formatDuration(Math.round(seconds)),
       text: (entry) => (entry.endedAt ? formatDuration(entrySeconds(entry)) : TIMER_RUNNING),
       filter: { kind: 'number', value: (entry) => round2(entrySeconds(entry) / 3600) },

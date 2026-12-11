@@ -224,6 +224,12 @@ export interface DataColumn<R> {
    */
   currency?: (row: R) => string;
   /**
+   * Its « Somme » over rows, written in parts shown one under the other, in place of the sum of its values: money in and
+   * money out apart (« +1 200,00 € » over « −300,00 € », `inOutSum`), linked money offset. Empty: « — ». Optional.
+   * Default = the sum of its total values.
+   */
+  sumParts?: (rows: readonly R[]) => readonly string[];
+  /**
    * Its values do not add up (a value counted in several rows): no total under it, in the footer nor in the groups.
    * Optional. Default = a total can be chosen.
    */

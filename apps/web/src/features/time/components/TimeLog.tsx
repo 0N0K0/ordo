@@ -134,7 +134,6 @@ export function TimeLog({ entries, context, projectId, emptyMessage, onEdit, onD
       highlightOnHover
       stickyHeader
       getKey={(entry) => entry.id}
-      groupSummary={(rows) => formatDuration(finishedSeconds(rows))}
       cells={(entry) => {
         const tasks = context ? entry.taskIds.map((id) => context.taskById.get(id)).filter((task) => task !== undefined) : [];
         return {
