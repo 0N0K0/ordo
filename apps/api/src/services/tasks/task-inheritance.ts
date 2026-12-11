@@ -96,6 +96,24 @@ export function effectiveTaskOf(context: TaskInheritanceContext, id: string): Ef
 }
 
 /**
+ * « Échéance » of a task as GitHub receives it: the one it goes by when it was typed on a task, its own or one of its
+ * parents' up the chain while it inherits it; none when it comes from a milestone, a project or a sprint, even by a
+ * parent (GitHub knows the date of the milestone).
+ * @param {TaskInheritanceContext} context Loaded context.
+ * @param {EffectiveTask} effective Task as it goes.
+ * @param {Set<string>} [seen] Tasks already on the way (cycles stop). Optional.
+ * @returns {string | null} Day YYYY-MM-DD, or none.
+ */
+export function githubDeadline(context: TaskInheritanceContext, effective: EffectiveTask, seen = new Set<string>()): string | null {
+  const { source, sourceId } = taskFieldOrigin(effective, 'DEADLINE');
+  if (source === 'OWN') return effective.deadline;
+  if (source !== 'PARENT' || !sourceId || seen.has(sourceId)) return null;
+  seen.add(sourceId);
+  const parent = effectiveTaskOf(context, sourceId);
+  return parent && githubDeadline(context, parent, seen) !== null ? effective.deadline : null;
+}
+
+/**
  * Effective tasks of the current workspace, by id (one load for all).
  * @param {readonly string[]} ids Tasks.
  * @returns {Promise<Map<string, EffectiveTask>>} Tasks as they go.
@@ -252,41 +270,67 @@ const COMPARED_TASK_COLUMNS: Partial<Record<TaskInheritableField, readonly (keyo
 };
 
 /**
- * Makes inherited the fields of sub-tasks whose own value is the one they would inherit (`fieldsEqualToInherited`:
- * empty equal to empty, lists without their order): the tasks saved and their direct sub-tasks (a parent changed may
- * make theirs equal). Only their inherited list is written (their own values, then unused, stay).
+ * Makes inherited the fields of sub-tasks whose own value is the one they would inherit (`settleEqualTaskValues`, on
+ * the inheritance of the workspace loaded now).
  * @param {readonly string[]} ids Tasks saved.
  * @returns {Promise<Set<string>>} Tasks whose inherited list changed.
  */
 export async function inheritEqualTaskValues(ids: readonly string[]): Promise<Set<string>> {
-  const changed = new Set<string>();
-  if (!ids.length) return changed;
+  if (!ids.length) return new Set();
+  return (await settleEqualTaskValues(ids, await loadTaskInheritance())).changed;
+}
+
+/**
+ * Makes inherited the fields of sub-tasks whose own value is the one they would inherit (`fieldsEqualToInherited`:
+ * empty equal to empty, lists without their order): the tasks saved and their direct sub-tasks (a parent changed may
+ * make theirs equal). Only their inherited list is written (their own values, then unused, stay), with their own
+ * « Horaires » settled.
+ * @param {readonly string[]} ids Tasks saved.
+ * @param {TaskInheritanceContext} context Inheritance of the workspace as stored now (`loadTaskInheritance`).
+ * @param {object} [options] Options. Optional.
+ * @param {boolean} [options.sameGithubValues] Values received from GitHub: a field is inherited only when GitHub keeps
+ * receiving the same value (an « Échéance » equal to its milestone's, project's or sprint's, not sent, stays its own).
+ * Optional. Default = false.
+ * @returns {Promise<{ changed: Set<string>, context: TaskInheritanceContext }>} Tasks whose inherited list changed, and
+ * the inheritance as it now is: the same context when nothing is written, a new one otherwise.
+ */
+export async function settleEqualTaskValues(
+  ids: readonly string[],
+  context: TaskInheritanceContext,
+  { sameGithubValues = false }: { sameGithubValues?: boolean } = {},
+): Promise<{ changed: Set<string>; context: TaskInheritanceContext }> {
+  const settled = new Map<string, InheritingTask>();
   const writes: Prisma.PrismaPromise<unknown>[] = [];
-  const children = await prisma.task.findMany({ where: { parentId: { in: [...ids] } }, select: { id: true } });
-  const context = await loadTaskInheritance();
-  for (const id of new Set([...ids, ...children.map((child) => child.id)])) {
+  const children = [...context.tasks.values()].filter((task) => task.parentId && ids.includes(task.parentId)).map((task) => task.id);
+  for (const id of new Set([...ids, ...children])) {
     const task = context.tasks.get(id);
     if (!task?.parentId) continue;
-    const fields = fieldsEqualToInherited(task, COMPARED_TASK_COLUMNS, (field) => effectiveTask({ ...task, inheritedFields: [...task.inheritedFields, field] }, context));
+    const inheriting = (field: TaskInheritableField) => effectiveTask({ ...task, inheritedFields: [...task.inheritedFields, field] }, context);
+    const fields = fieldsEqualToInherited(task, COMPARED_TASK_COLUMNS, inheriting).filter(
+      (field) => !sameGithubValues || field !== 'DEADLINE' || githubDeadline(context, inheriting(field)) === githubDeadline(context, effectiveTaskOf(context, id)!),
+    );
     // Its « Horaires », day by day: their own exceptions identical to its parent's left out; all the same, inherited.
     const parent = context.tasks.get(task.parentId);
     const hours = parent ? settledTaskHours(task, effectiveTask(parent, context).hours) : { inherit: false, own: null };
     if (hours.inherit) fields.push('HOURS');
     if (!fields.length && !hours.own) continue;
+    const inheritedFields = fields.length ? TASK_INHERITABLE_FIELDS.filter((field) => marksInherited(task, field) || fields.includes(field)) : task.inheritedFields;
     writes.push(
       prisma.task.update({
         where: { id },
         data: {
-          ...(fields.length && { inheritedFields: TASK_INHERITABLE_FIELDS.filter((field) => marksInherited(task, field) || fields.includes(field)) }),
+          ...(fields.length && { inheritedFields: [...inheritedFields] }),
           ...(hours.own && { hours: toJson(hours.own) }),
         },
       }),
     );
-    changed.add(id);
+    settled.set(id, { ...task, inheritedFields, ...(hours.own && { hours: hours.own }) });
   }
+  if (!writes.length) return { changed: new Set(), context };
   // All marked, or none.
-  if (writes.length) await prisma.$transaction(writes);
-  return changed;
+  await prisma.$transaction(writes);
+  // A new context: the effective tasks of the former one are kept with it (`effectiveMemo`).
+  return { changed: new Set(settled.keys()), context: { ...context, tasks: new Map([...context.tasks, ...settled]) } };
 }
 
 /**

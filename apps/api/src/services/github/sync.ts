@@ -25,7 +25,6 @@ import {
   round2,
   sameName,
   sumOf,
-  taskFieldOrigin,
   taskParentValue,
   type EffectiveTask,
   type SyncFields,
@@ -75,7 +74,7 @@ import { subtreeIds, topmostIds } from '../core/trees';
 import { connectIds } from '../core/relations';
 import { toJson } from '../core/json';
 import { parisToday } from '../../today';
-import { adoptedTaskFields, effectiveTaskOf, freezeTaskInheritance, loadTaskInheritance } from '../tasks/task-inheritance';
+import { adoptedTaskFields, effectiveTaskOf, freezeTaskInheritance, githubDeadline, loadTaskInheritance, settleEqualTaskValues } from '../tasks/task-inheritance';
 import { automated } from '../tasks/task-automation-engine';
 import { setTaskNumber, writePulledTaskValues, writeTaskGithubLink, writeTasksGithubLinks, type TaskGithubLink } from '../tasks/task-github';
 import { TASK_TAG_ROWS } from '../tasks/task-labels';
@@ -226,7 +225,7 @@ type InheritedValues = Pick<EffectiveTask, 'priorityId' | 'milestoneId' | 'deadl
 
 /**
  * Values a task goes by for the synchronized fields it may inherit: its own, or its parent's while it inherits them
- * (`effectiveTask`). Its « Échéance » only when it was typed on a task, its own or one of its parents' (`typedDeadline`):
+ * (`effectiveTask`). Its « Échéance » only when it was typed on a task, its own or one of its parents' (`githubDeadline`):
  * the one taken from a milestone, a project or a sprint, even by a parent, is not sent (GitHub knows the date of the
  * milestone).
  * @param {SyncedTask} task Task.
@@ -236,24 +235,7 @@ type InheritedValues = Pick<EffectiveTask, 'priorityId' | 'milestoneId' | 'deadl
 function inheritedValues(task: SyncedTask, maps: Maps): InheritedValues {
   const effective = effectiveTaskOf(maps.inheritance, task.id);
   if (!effective) return { priorityId: task.priorityId, milestoneId: task.milestoneId, deadline: formatOptionalDay(task.deadline), assigneeIds: task.assignees.map((assignee) => assignee.id) };
-  return { ...effective, deadline: typedDeadline(effective, maps) ? effective.deadline : null };
-}
-
-/**
- * Whether the « Échéance » a task goes by was typed on a task: its own, or its parent's up the chain while it inherits
- * it; not one taken from a milestone, a project or a sprint, even by its parent.
- * @param {EffectiveTask} effective Effective task.
- * @param {Maps} maps Correspondences (inheritance).
- * @param {Set<string>} [seen] Tasks already on the way (cycles stop). Optional.
- * @returns {boolean} Typed on a task.
- */
-function typedDeadline(effective: EffectiveTask, maps: Maps, seen = new Set<string>()): boolean {
-  const { source, sourceId } = taskFieldOrigin(effective, 'DEADLINE');
-  if (source === 'OWN') return true;
-  if (source !== 'PARENT' || !sourceId || seen.has(sourceId)) return false;
-  seen.add(sourceId);
-  const parent = effectiveTaskOf(maps.inheritance, sourceId);
-  return Boolean(parent && typedDeadline(parent, maps, seen));
+  return { ...effective, deadline: githubDeadline(maps.inheritance, effective) };
 }
 
 /**
@@ -1017,8 +999,17 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         await writeTaskGithubLink(task.id, { githubSnapshot: toJson(result.snapshot) });
         // Placed under a parent of another project of the tree: one inheriting its project follows it.
         if (parentPulled) await followParentProjects([task.id]);
-        // A value its sub-tasks may inherit changed: they go by the new one when their turn comes.
-        if (parentPulled || Object.keys(PULLED_INHERITED).some((key) => key in result.pull)) maps.inheritance = await loadTaskInheritance();
+        // A value it or its sub-tasks may inherit changed: a value now equal to its parent's (or, for its sub-tasks,
+        // theirs) inherited, GitHub receiving the same; they go by the new one when their turn comes.
+        if (parentPulled || Object.keys(PULLED_INHERITED).some((key) => key in result.pull)) {
+          const settled = await settleEqualTaskValues([task.id], await loadTaskInheritance(), { sameGithubValues: true });
+          maps.inheritance = settled.context;
+          // Their inherited list as it now is, for those merged later in this pass.
+          for (const id of settled.changed) {
+            const synced = linked.find((other) => other.id === id);
+            if (synced) synced.inheritedFields = [...(maps.inheritance.tasks.get(id)?.inheritedFields ?? synced.inheritedFields)];
+          }
+        }
         if (Object.keys(result.pull).some((key) => key !== 'parent' || parentPulled) && !created.has(item.itemId)) summary.pulled += 1;
         // The number of the task follows its issue.
         if (item.type === 'ISSUE' && item.number !== null && (await matchIssueNumber(task.id, item.number))) summary.renumbered += 1;

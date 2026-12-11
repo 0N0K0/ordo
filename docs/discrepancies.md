@@ -6,10 +6,6 @@
 
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
-## Valeur égale à celle du parent
-
-- **Chemins sans la règle « valeur égale à celle du parent = héritée »** : la copie d’une tâche (`duplicateTask`, `apps/api/src/services/tasks/tasks.ts` : les copies gardent la liste des champs hérités de leur source), la synchronisation GitHub (`apps/api/src/services/github/sync.ts`, écritures directes), l’import de tâches (`services/tasks/task-import.ts`, par `createTask` : appliquée) et les transformations tâche ↔ routine (`services/routines/conversion.ts`) n’appellent pas `inheritEqualTaskValues` / `inheritEqualRoutineValues` ; une sous-tâche dont seules les sous-tâches changent d’héritage n’est pas renvoyée à jour dans la réponse de sa modification (le cache web des sous-tâches attend une relecture). Voir [Tâches](business-rules/activities/tasks.md#héritage).
-
 ## Routines changées ensemble
 
 - **Sous-routines à projet propre comptées comme déplacées :** quand le projet d’une routine change, ses sous-routines qui en héritent le suivent en gardant leurs liens avec toutes les routines de son arborescence de parentes (`followInheritedProject`, `subtreeIds`), y compris les sous-routines qui ont leur propre projet et ne bougent pas : un lien d’une sous-routine qui suit vers l’une d’elles, d’une autre arborescence de projets, n’est pas coupé (`apps/api/src/services/routines/routines.ts`). Voir [Routines](business-rules/activities/routines.md#héritage).

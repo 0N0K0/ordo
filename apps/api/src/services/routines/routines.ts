@@ -1197,7 +1197,8 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
 /**
  * Copies the sub-routines of a routine under another one (its copy), their own sub-routines too, in their order; a
  * dependency on a routine copied with them points to its copy, and a former link out of the project tree of a
- * sub-routine is not copied (the copy is made without it rather than refused).
+ * sub-routine is not copied (the copy is made without it rather than refused). The copies inherit what their sources
+ * inherit, and a value equal to the one they would inherit (`inheritEqualRoutineValues`).
  * @param {string} fromId Routine copied.
  * @param {string} toId Its copy.
  * @returns {Promise<number>} Sub-routines copied.
@@ -1226,6 +1227,8 @@ export async function copySubRoutines(fromId: string, toId: string): Promise<num
       await patchRoutine(copyId, { requiredIds: requiredIds.map((id) => copies.get(id) ?? id), relatedIds: relatedIds.map((id) => copies.get(id) ?? id) });
     }
   }
+  // A value of a copy equal to its parent's: that field inherited.
+  await inheritEqualRoutineValues([...copies.values()].filter((id) => id !== toId));
   return copies.size - 1;
 }
 
