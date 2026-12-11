@@ -221,6 +221,7 @@ type Documents = {
     "\n  mutation DeletePlace($id: ID!) {\n    deletePlace(id: $id)\n  }\n": typeof types.DeletePlaceDocument,
     "\n  query GithubLogin {\n    githubLogin\n  }\n": typeof types.GithubLoginDocument,
     "\n  query GithubContributors {\n    githubContributors {\n      id\n      name\n      githubLogin\n    }\n  }\n": typeof types.GithubContributorsDocument,
+    "\n  query GithubPendingCommentDeletions {\n    githubPendingCommentDeletions {\n      count\n      oldestAt\n      lastError\n      attempts\n    }\n  }\n": typeof types.GithubPendingCommentDeletionsDocument,
     "\n  query GithubBoard($url: String!) {\n    githubBoard(url: $url) {\n      id\n      title\n      url\n      fields {\n        id\n        name\n        dataType\n        iterationCount\n        issueField\n        options {\n          id\n          name\n        }\n      }\n      issueTypes {\n        id\n        name\n      }\n    }\n  }\n": typeof types.GithubBoardDocument,
     "\n  fragment GithubLinkFields on GithubProjectLink {\n    id\n    projectId\n    url\n    label\n    statusFieldId\n    priorityFieldId\n    iterationFieldId\n    startFieldId\n    endFieldId\n    effortFieldId\n    deadlineFieldId\n    timeSpentFieldId\n    typeSource\n    typeFieldId\n    statusOptions\n    priorityOptions\n    typeOptions\n    syncAssignees\n    syncLabels\n    repositoryName\n    pushExisting\n    writeIterations\n    iterationWriteRefusal\n    enabled\n    lastSyncAt\n    lastSyncError\n    lastSyncSummary\n    iterationWriteError\n    linkedTaskCount\n  }\n": typeof types.GithubLinkFieldsFragmentDoc,
     "\n  query GithubProjectLink($projectId: ID!) {\n    githubProjectLink(projectId: $projectId) {\n      ...GithubLinkFields\n    }\n  }\n": typeof types.GithubProjectLinkDocument,
@@ -782,6 +783,7 @@ const documents: Documents = {
     "\n  mutation DeletePlace($id: ID!) {\n    deletePlace(id: $id)\n  }\n": types.DeletePlaceDocument,
     "\n  query GithubLogin {\n    githubLogin\n  }\n": types.GithubLoginDocument,
     "\n  query GithubContributors {\n    githubContributors {\n      id\n      name\n      githubLogin\n    }\n  }\n": types.GithubContributorsDocument,
+    "\n  query GithubPendingCommentDeletions {\n    githubPendingCommentDeletions {\n      count\n      oldestAt\n      lastError\n      attempts\n    }\n  }\n": types.GithubPendingCommentDeletionsDocument,
     "\n  query GithubBoard($url: String!) {\n    githubBoard(url: $url) {\n      id\n      title\n      url\n      fields {\n        id\n        name\n        dataType\n        iterationCount\n        issueField\n        options {\n          id\n          name\n        }\n      }\n      issueTypes {\n        id\n        name\n      }\n    }\n  }\n": types.GithubBoardDocument,
     "\n  fragment GithubLinkFields on GithubProjectLink {\n    id\n    projectId\n    url\n    label\n    statusFieldId\n    priorityFieldId\n    iterationFieldId\n    startFieldId\n    endFieldId\n    effortFieldId\n    deadlineFieldId\n    timeSpentFieldId\n    typeSource\n    typeFieldId\n    statusOptions\n    priorityOptions\n    typeOptions\n    syncAssignees\n    syncLabels\n    repositoryName\n    pushExisting\n    writeIterations\n    iterationWriteRefusal\n    enabled\n    lastSyncAt\n    lastSyncError\n    lastSyncSummary\n    iterationWriteError\n    linkedTaskCount\n  }\n": types.GithubLinkFieldsFragmentDoc,
     "\n  query GithubProjectLink($projectId: ID!) {\n    githubProjectLink(projectId: $projectId) {\n      ...GithubLinkFields\n    }\n  }\n": types.GithubProjectLinkDocument,
@@ -1961,6 +1963,10 @@ export function graphql(source: "\n  query GithubLogin {\n    githubLogin\n  }\n
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query GithubContributors {\n    githubContributors {\n      id\n      name\n      githubLogin\n    }\n  }\n"): typeof import('./graphql').GithubContributorsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query GithubPendingCommentDeletions {\n    githubPendingCommentDeletions {\n      count\n      oldestAt\n      lastError\n      attempts\n    }\n  }\n"): typeof import('./graphql').GithubPendingCommentDeletionsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

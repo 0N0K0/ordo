@@ -1900,6 +1900,21 @@ input GithubLinkPatch {
   writeIterations: Boolean
 }
 
+"""
+GitHub comments deleted in Ordo and still to delete on GitHub (tried again at every sync).
+"""
+type GithubPendingCommentDeletions {
+  """Failed tries of that one."""
+  attempts: Int!
+  count: Int!
+
+  """Last error of the oldest one that failed; null when none failed yet."""
+  lastError: String
+
+  """When the oldest one was deleted in Ordo."""
+  oldestAt: DateTime!
+}
+
 type GithubProjectLink {
   deadlineFieldId: String
   effortFieldId: String
@@ -4807,6 +4822,9 @@ type Query {
 
   """Login of the connected GitHub account, or null."""
   githubLogin: String
+
+  """Pending GitHub comment deletions of the workspace; null when none."""
+  githubPendingCommentDeletions: GithubPendingCommentDeletions
   githubProjectLink(projectId: ID!): GithubProjectLink
   health: String!
   importedDocument(id: ID!): ImportedDocument

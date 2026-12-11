@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteCommentWithGithub, deletePendingGithubComments } from '../src/services/github/comment-deletions';
+import { deleteCommentWithGithub, deletePendingGithubComments, pendingGithubCommentDeletionsSummary } from '../src/services/github/comment-deletions';
 import { syncComments, syncGithubProject } from '../src/services/github/sync';
 import type { RemoteItem } from '../src/services/github/board';
 
@@ -32,7 +32,11 @@ function pendingDelegate() {
   const matches = (row: { githubCommentId: string }, where: { githubCommentId?: string | { in: string[] } } = {}) =>
     where.githubCommentId === undefined || (typeof where.githubCommentId === 'string' ? row.githubCommentId === where.githubCommentId : where.githubCommentId.in.includes(row.githubCommentId));
   return {
-    findMany: async ({ where }: { where?: { githubCommentId?: { in: string[] } } }) => fake.pending.filter((row) => matches(row, where)).map((row) => ({ ...row })),
+    findMany: async ({ where, orderBy }: { where?: { githubCommentId?: { in: string[] } }; orderBy?: { createdAt: 'asc' } }) =>
+      fake.pending
+        .filter((row) => matches(row, where))
+        .sort((a, b) => (orderBy ? a.createdAt.getTime() - b.createdAt.getTime() : 0))
+        .map((row) => ({ ...row })),
     create: async ({ data }: { data: { githubCommentId: string } }) => {
       if (fake.pending.some((row) => row.githubCommentId === data.githubCommentId)) throw new Error('unique');
       fake.pending.push({ githubCommentId: data.githubCommentId, attempts: 0, lastError: null, createdAt: new Date() });
@@ -239,5 +243,14 @@ describe('deletion on GitHub of the comments deleted in Ordo', () => {
     fake.answer = () => refused();
     await expect(syncGithubProject('project', true)).rejects.toThrow('GitHub a répondu 500.');
     expect(fake.calls.some((call) => call.startsWith('OrdoDeleteComment'))).toBe(false);
+  });
+
+  it('the pending deletions are summed up for the settings: none gives null, the error is the oldest failed one', async () => {
+    expect(await pendingGithubCommentDeletionsSummary()).toBeNull();
+    fake.pending = [pendingRow('gh-new', 10), { ...pendingRow('gh-failed', 60), attempts: 3, lastError: 'GitHub a répondu 500.' }, pendingRow('gh-old', 120)];
+    const oldest = fake.pending[2].createdAt;
+    expect(await pendingGithubCommentDeletionsSummary()).toEqual({ count: 3, oldestAt: oldest, lastError: 'GitHub a répondu 500.', attempts: 3 });
+    fake.pending = [pendingRow('gh-new')];
+    expect(await pendingGithubCommentDeletionsSummary()).toEqual({ count: 1, oldestAt: fake.pending[0].createdAt, lastError: null, attempts: 0 });
   });
 });

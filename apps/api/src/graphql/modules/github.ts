@@ -3,6 +3,7 @@ import { done } from '../errors';
 import { prisma } from '../../db';
 import { sendTasksToGithub, syncGithubProject } from '../../services/github/sync';
 import { linksByProject } from '../../services/github/links';
+import { pendingGithubCommentDeletionsSummary, type PendingGithubCommentDeletionsSummary } from '../../services/github/comment-deletions';
 import { perRequest } from '../batch';
 import { GITHUB_TASK_STATES, githubSendRefusal, githubTaskState, shownGithubAuthor, type GithubLinkInput } from '@ordo/shared';
 import * as admin from '../../services/github/links-admin';
@@ -218,11 +219,27 @@ function linkPatch(input: typeof LinkPatch.$inferInput): Partial<Omit<GithubLink
   };
 }
 
+const PendingCommentDeletionsRef = builder.objectRef<PendingGithubCommentDeletionsSummary>('GithubPendingCommentDeletions').implement({
+  description: 'GitHub comments deleted in Ordo and still to delete on GitHub (tried again at every sync).',
+  fields: (t) => ({
+    count: t.exposeInt('count'),
+    oldestAt: t.expose('oldestAt', { type: 'DateTime', description: 'When the oldest one was deleted in Ordo.' }),
+    lastError: t.exposeString('lastError', { nullable: true, description: 'Last error of the oldest one that failed; null when none failed yet.' }),
+    attempts: t.exposeInt('attempts', { description: 'Failed tries of that one.' }),
+  }),
+});
+
 builder.queryFields((t) => ({
   githubLogin: t.string({
     nullable: true,
     description: 'Login of the connected GitHub account, or null.',
     resolve: async () => (await currentGithubConnection())?.login ?? null,
+  }),
+  githubPendingCommentDeletions: t.field({
+    type: PendingCommentDeletionsRef,
+    nullable: true,
+    description: 'Pending GitHub comment deletions of the workspace; null when none.',
+    resolve: () => pendingGithubCommentDeletionsSummary(),
   }),
   githubBoard: t.field({
     type: BoardRef,

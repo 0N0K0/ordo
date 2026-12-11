@@ -47,6 +47,30 @@ export async function pendingGithubCommentDeletions(githubCommentIds: string[]):
   return new Set(rows.map((row) => row.githubCommentId));
 }
 
+/** Pending GitHub comment deletions of the current workspace, as Paramètres › GitHub shows them. */
+export type PendingGithubCommentDeletionsSummary = {
+  /** Comments still to delete on GitHub. */
+  count: number;
+  /** When the oldest one was deleted in Ordo. */
+  oldestAt: Date;
+  /** Last error of the oldest one that failed (the first tried at each try), or null when none failed yet. */
+  lastError: string | null;
+  /** Failed tries of that one (0 when none failed). */
+  attempts: number;
+};
+
+/**
+ * Pending GitHub comment deletions of the current workspace, read in one query: how many, since when, and the last
+ * error with its number of failed tries of the oldest one that failed.
+ * @returns {Promise<PendingGithubCommentDeletionsSummary | null>} Summary, or null when none is pending.
+ */
+export async function pendingGithubCommentDeletionsSummary(): Promise<PendingGithubCommentDeletionsSummary | null> {
+  const rows = await prisma.githubPendingCommentDeletion.findMany({ select: { createdAt: true, attempts: true, lastError: true }, orderBy: { createdAt: 'asc' } });
+  if (rows.length === 0) return null;
+  const failed = rows.find((row) => row.lastError !== null);
+  return { count: rows.length, oldestAt: rows[0].createdAt, lastError: failed?.lastError ?? null, attempts: failed?.attempts ?? 0 };
+}
+
 /**
  * Deletes on GitHub the comment an Ordo comment deleted was synchronized with (a task's comment): its deletion is
  * written as pending in the current transaction, then tried in the background once it is committed (`afterCommit`).
