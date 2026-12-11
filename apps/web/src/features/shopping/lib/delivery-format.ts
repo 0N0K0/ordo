@@ -1,14 +1,16 @@
 import { DELIVERY_STATE_LABELS, deliveryState, type DeliveryStateKind } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { parisDay } from '../../../lib/dates';
+import type { ShoppingItem } from '../api';
 import type { ShoppingDelivery } from '../api/orders';
+import { countOf } from '../../../lib/text';
 import type { YesNoStates } from '../../../components/data-table/table/data-table';
 import { FEEDBACK_COLORS, LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
 /** States of « Réceptionnée » of a delivery on its state button: a green check once received (its items bought), an empty gray round before. */
 export const DELIVERY_RECEIVED_STATES: YesNoStates = {
   labels: { yes: 'Réceptionnée', no: 'À réceptionner' },
-  toggleLabels: { yes: 'Marquer comme réceptionnée (ses éléments achetés)', no: 'Marquer comme pas encore réceptionnée' },
+  toggleLabels: { yes: 'Marquer comme réceptionnée (ses éléments reçus comme prévu, sauf les manquants)', no: 'Marquer comme pas encore réceptionnée' },
 };
 
 /** Colour of the badge of each state of a delivery: to come and to pick up blue, late orange, received green. */
@@ -62,4 +64,24 @@ export const deliveryName = (delivery: ShoppingDelivery): string => delivery.lab
 export function deliveryLabel(deliveries: readonly ShoppingDelivery[], id: string | null | undefined): string {
   const delivery = deliveries.find((item) => item.id === id);
   return delivery ? deliveryName(delivery) : '';
+}
+
+/**
+ * How the items of a delivery were received: « 2 reçus, 1 manquant, 1 remplacé, 1 renvoyé » (those that are), nothing
+ * while none is.
+ * @param {readonly Pick<ShoppingItem, 'purchasedAt' | 'missingFromDelivery' | 'replacementId' | 'returnedAt'>[]} items Items of the delivery.
+ * @returns {string} Text.
+ */
+export function receptionSummary(items: readonly Pick<ShoppingItem, 'purchasedAt' | 'missingFromDelivery' | 'replacementId' | 'returnedAt'>[]): string {
+  const bought = items.filter((item) => item.purchasedAt);
+  const parts: [number, string][] = [
+    [bought.length, 'reçu'],
+    [items.filter((item) => item.missingFromDelivery).length, 'manquant'],
+    [bought.filter((item) => item.replacementId).length, 'remplacé'],
+    [bought.filter((item) => item.returnedAt).length, 'renvoyé'],
+  ];
+  return parts
+    .filter(([count]) => count > 0)
+    .map(([count, word]) => countOf(count, word))
+    .join(', ');
 }

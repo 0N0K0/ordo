@@ -435,7 +435,7 @@ const CORE_WRITES_OWN_TABLES = {
 
 // A notion is written by the services of its domain, the other domains call them: the people (a contributor by
 // services/people, a client by services/projects, a contact of a client by services/accounting, a relation by
-// services/treasury), a workspace by services/workspaces, the units of the shopping by services/shopping, the
+// services/treasury), a workspace by services/workspaces, the units, orders and items of the shopping by services/shopping, the
 // accounting documents and the imported documents by services/accounting, the settlements by services/treasury.
 const DOMAIN_WRITERS = {
   contributor: 'people',
@@ -444,6 +444,8 @@ const DOMAIN_WRITERS = {
   treasuryRelation: 'treasury',
   workspace: 'workspaces',
   shoppingUnit: 'shopping',
+  shoppingOrder: 'shopping',
+  shoppingItem: 'shopping',
   accountingDocument: 'accounting',
   importedDocument: 'accounting',
   treasuryAllocation: 'treasury',

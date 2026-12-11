@@ -1,10 +1,12 @@
 import { Badge, Group, Stack, Text } from '@mantine/core';
-import { byPosition, type ItemTarget } from '@ordo/shared';
-import { ArchiveIcon, CalendarPlusIcon, EyeIcon, ListPlusIcon, PencilSimpleIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
+import { byPosition, type ItemTarget, shoppingPurchaseSchema } from '@ordo/shared';
+import { ArchiveIcon, ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, CalendarPlusIcon, EyeIcon, ListPlusIcon, PencilSimpleIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
-import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
+import { EditableNumber, EditableSelect } from '../../../components/data-table/cells/EditableCells';
+import { StateButton } from '../../../components/data-table/cells/StateButton';
+import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
@@ -21,13 +23,14 @@ import { StockPurchaseForm } from '../../stock/components/StockPurchaseForm';
 import { useProductStock } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingOrder } from '../api';
-import { useOrderMutations, type ShoppingDelivery } from '../api/orders';
-import { BOUGHT_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
+import { useOrderMutations, useReceptionMutations, type ShoppingDelivery } from '../api/orders';
+import { BOUGHT_STATES, MISSING_FROM_DELIVERY_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
 import { deliveryName } from '../lib/delivery-format';
 import { regrouped } from '../lib/order-format';
 import { blankInput, groupingOfColumn, shoppingProgress, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
 import { openShoppingForm } from './open-shopping-form';
 import { ProductPicker } from './ProductPicker';
+import { ReturnForm } from './ReturnForm';
 import { ShoppingTable } from './ShoppingTable';
 
 /** Views made the first time a table of items is shown, grouped by category: every item (opened first), what is left to buy. */
@@ -68,7 +71,10 @@ interface ShoppingItemsTableProps {
 /**
  * Table of the items of a list or of an order, the same on both pages, with its bar: each field changed in place, ticked
  * as bought (their products follow; a product followed in stock is proposed for the stock), products or other items
- * added, the order and the delivery of each chosen in place (in bulk too), put in the stock, removed.
+ * added, the order and the delivery of each chosen in place (in bulk too), put in the stock, removed. Received item by
+ * item: bought, its quantity received and the product received instead of its own (« Remplacé par ») changed in place;
+ * in a delivery and not bought, « Manquant » (not brought: to buy again) a state button; sent back (« Renvoyer… », its
+ * return changed, or its purchase restored: « Rétablir l’achat ») from its menu.
  * @param {ShoppingItemsTableProps} props Component props.
  * @returns {JSX.Element} Bar and table.
  */
@@ -76,6 +82,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
   const { data } = useShoppingData();
   const mutations = useShoppingMutations();
   const { updateOrder, updateDelivery } = useOrderMutations();
+  const reception = useReceptionMutations();
   const inStock = useProductStock();
   const propose = useStockProposal();
   const sorted = [...items].sort(byPosition);
@@ -142,8 +149,17 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
           view={view}
           selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
           selectionActions={(rows, clear) => [
-            // Archived: nothing of it goes to the stock any more.
-            ...(archived ? [] : [{ label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) }]),
+            // Archived: nothing of it goes to the stock any more; an item sent back neither.
+            ...(archived
+              ? []
+              : [
+                  {
+                    label: 'Ajouter au stock…',
+                    icon: <ArchiveIcon aria-hidden />,
+                    disabled: rows.every((row) => row.returnedAt),
+                    onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows.filter((row) => !row.returnedAt)} onDone={close} />),
+                  },
+                ]),
             { ...removeAction(rows, clear), disabled: readOnly },
           ]}
           items={sorted}
@@ -154,7 +170,49 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
           extraCells={(item) => {
             // The deliveries of its order only.
             const own = deliveries.filter((delivery) => delivery.orderId === item.orderId);
+            // Its purchase (the quantity received, the product received instead) changes once bought, until sent back.
+            const purchaseLocked = archived || Boolean(item.returnedAt);
             return {
+              // Bought: what was bought (received), changed in place.
+              ...(item.purchasedAt && {
+                quantity: (
+                  <EditableNumber
+                    value={item.quantity ?? null}
+                    label={cellLabelOf('quantity', item, 'Quantité achetée')}
+                    decimals={3}
+                    min={0.001}
+                    schema={shoppingPurchaseSchema.shape.quantity}
+                    readOnly={purchaseLocked}
+                    onSave={(quantity) => reception.updatePurchase.mutate({ id: item.id, input: { quantity } }, ON_ERROR)}
+                  />
+                ),
+              }),
+              replacement: item.purchasedAt && (
+                <EditableSelect
+                  value={item.replacementId ?? null}
+                  label={cellLabelOf('replacement', item, 'Remplacé par')}
+                  nullable
+                  placeholder="—"
+                  // Another product of its unit (the stock and what it claims are counted in it).
+                  data={unarchived(data?.shoppingProducts ?? [], item.replacementId)
+                    .filter((product) => product.id !== item.productId && (product.unitId ?? null) === (item.unitId ?? null))
+                    .map((product) => ({ value: product.id, label: product.label }))}
+                  readOnly={purchaseLocked}
+                  onSave={(replacementId) => reception.updatePurchase.mutate({ id: item.id, input: { replacementId } }, ON_ERROR)}
+                />
+              ),
+              missingFromDelivery: item.deliveryId && (
+                <StateButton
+                  {...MISSING_FROM_DELIVERY_STATES}
+                  value={item.missingFromDelivery}
+                  label={cellLabelOf('missingFromDelivery', item, 'Manquant')}
+                  // Bought (received): unticked first.
+                  readOnly={purchaseLocked || Boolean(item.purchasedAt)}
+                  hint={item.purchasedAt ? 'Décochez l’élément d’abord : il est acheté.' : undefined}
+                  loading={reception.setMissing.isPending && reception.setMissing.variables?.id === item.id}
+                  onChange={(missing) => reception.setMissing.mutate({ id: item.id, missing }, ON_ERROR)}
+                />
+              ),
               inStock: item.productId && inStock.has(item.productId) && (
                 <Text span size="sm" c="dimmed" ff="monospace">
                   {fmt.quantity({ quantity: inStock.get(item.productId) })}
@@ -199,7 +257,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
           muted={stockCovered}
           badge={(item) => {
             // A label of its own is never covered by a stock.
-            const note = !item.productId ? 'hors liste' : stockCovered(item) ? 'déjà en stock' : null;
+            const note = item.returnedAt ? 'renvoyé' : item.deliveryId && item.missingFromDelivery ? 'manquant' : !item.productId ? 'hors liste' : stockCovered(item) ? 'déjà en stock' : null;
             return (
               note && (
                 <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
@@ -234,7 +292,28 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                   disabled: readOnly,
                   onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
                 },
-                !archived && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
+                !archived && !item.returnedAt && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
+                // Bought: sent back to the store (it leaves the stock), its return changed or cancelled.
+                item.purchasedAt &&
+                  !archived && {
+                    label: item.returnedAt ? 'Modifier le retour' : 'Renvoyer…',
+                    icon: <ArrowUUpLeftIcon aria-hidden />,
+                    onClick: () => openFormPanel(item.returnedAt ? `Retour de « ${item.label} »` : `Renvoyer « ${item.label} »`, (close) => <ReturnForm item={item} onDone={close} />),
+                  },
+                item.returnedAt &&
+                  !archived && {
+                    label: 'Rétablir l’achat',
+                    icon: <ArrowCounterClockwiseIcon aria-hidden />,
+                    onClick: () =>
+                      confirmDestructive({
+                        title: 'Rétablir l’achat',
+                        risks: `Le retour de « ${item.label} » sera effacé : ce qu’il avait sorti du stock y revient, sa quantité renvoyée et le lien à son remboursement sont oubliés (le mouvement de trésorerie reste).`,
+                        confirmLabel: 'Rétablir l’achat',
+                        confirmIcon: <ArrowCounterClockwiseIcon aria-hidden />,
+                        run: () => reception.cancelReturn.mutateAsync({ id: item.id }),
+                        done: 'Achat rétabli : le retour est effacé.',
+                      }),
+                  },
                 rowMenuEntry({ ...removeAction([item]), disabled: readOnly }),
               ]}
             />

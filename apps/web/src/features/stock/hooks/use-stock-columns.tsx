@@ -26,7 +26,7 @@ export const PERISHABLE_STATES: YesNoStates = {
 };
 
 /** Colour of the badge of each kind of movement. */
-const MOVEMENT_KIND_COLORS: Record<StockMovementKind, string> = { PURCHASE: 'green', CONSUMPTION: 'blue', COUNT: 'grape', LOSS: 'red', CORRECTION: 'gray' };
+const MOVEMENT_KIND_COLORS: Record<StockMovementKind, string> = { PURCHASE: 'green', CONSUMPTION: 'blue', COUNT: 'grape', LOSS: 'red', CORRECTION: 'gray', RETURN: 'orange' };
 
 /** Kinds of movements of the stock, in their declared order, with their name and badge colour. */
 const MOVEMENT_KIND_STATES: ColumnState<StockMovementKind>[] = STOCK_MOVEMENT_KINDS.map((id) => ({ id, label: STOCK_MOVEMENT_LABELS[id], color: MOVEMENT_KIND_COLORS[id] }));

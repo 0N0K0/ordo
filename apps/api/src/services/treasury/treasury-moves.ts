@@ -33,6 +33,7 @@ import { assertActive, refuseArchived } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
 import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
+import { moveEntryLinks } from '../shopping/entry-links';
 
 /** Refusal of documents settled the wrong way: money in settles invoices, money out refunds credit notes. */
 export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
@@ -617,7 +618,7 @@ async function movedEntries(ids: readonly string[], copy: boolean): Promise<Move
 /**
  * Moves entries into the split of a target (`appendToSplit`) and deletes them; what is theirs goes to the target: the
  * documents they settle (the way and the amount of the target checked; their payment status recomputed), their
- * comments, their shopping orders. Their payment method and client are lost. Copied (`copy`), their copies only are
+ * comments, their shopping orders, the returns they refund. Their payment method and client are lost. Copied (`copy`), their copies only are
  * lines of it (`copiedSource`) and they stay as they are.
  * @param {Target} target Entry.
  * @param {readonly MovedEntry[]} entries Entries.
@@ -635,7 +636,7 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
   await appendToSplit(target, entries.map(sourceOf));
   const moved = { where: { entryId: { in: ids } }, data: { entryId: target.id } };
   await prisma.treasuryAllocation.updateMany(moved);
-  await prisma.shoppingOrder.updateMany(moved);
+  await moveEntryLinks(ids, target.id);
   await prisma.comment.updateMany({ where: { treasuryEntryId: { in: ids } }, data: { treasuryEntryId: target.id } });
   await prisma.treasuryEntry.deleteMany({ where: { id: { in: ids } } });
   await syncPaymentStatus(allocations.map((allocation) => allocation.documentId));

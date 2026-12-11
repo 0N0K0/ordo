@@ -2692,6 +2692,11 @@ type Mutation {
   """Cancels a scheduled mail: it goes back to the drafts."""
   cancelScheduledMail(id: ID!): Boolean!
 
+  """
+  Cancels the return of an item: what it took out of the stock goes back.
+  """
+  cancelShoppingItemReturn(id: ID!): Boolean!
+
   """Closes every other session."""
   changePassword(currentPassword: String!, password: String!): Boolean!
 
@@ -3609,10 +3614,20 @@ type Mutation {
   setSheetLinks(eventId: ID, links: [SheetLinkInput!]!, routineId: ID, taskId: ID): Boolean!
 
   """
-  Marks a delivery received (its items ticked as bought) or not; returns the items ticked now.
+  Marks a delivery received (its items ticked as bought, received as planned; those missing left out) or not; returns the items ticked now.
   """
   setShoppingDeliveryReceived(id: ID!, received: Boolean!): [ID!]!
+
+  """
+  Marks an item of a delivery « Manquant » (not brought: not bought, to buy again) or not; refused once bought (unticked first) or sent back.
+  """
+  setShoppingItemMissing(id: ID!, missing: Boolean!): Boolean!
   setShoppingItemPurchased(id: ID!, purchased: Boolean!): Boolean!
+
+  """
+  Sends an item bought back to the store (its quantity leaves the stock), or changes its return: the quantity sent back, the treasury entry of its refund.
+  """
+  setShoppingItemReturn(id: ID!, input: ShoppingReturnPatch!): Boolean!
   setShoppingListClosed(closed: Boolean!, id: ID!): Boolean!
 
   """
@@ -3984,6 +3999,11 @@ type Mutation {
   Changes some fields of a product, checked as the whole product; gives it back as saved.
   """
   updateShoppingProduct(id: ID!, input: ShoppingProductPatch!): ShoppingProduct!
+
+  """
+  Changes the purchase of an item bought: the quantity received, the product received instead of its own; its stock follows.
+  """
+  updateShoppingPurchase(id: ID!, input: ShoppingPurchasePatch!): Boolean!
   updateShoppingStorage(id: ID!, input: LabelColorPatch!): ShoppingStorage!
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
@@ -6386,6 +6406,9 @@ type ShoppingItem {
   """Shopping list it is on (none: an item of an order only)."""
   listId: ID
   memberIds: [ID!]!
+
+  """« Manquant »: its delivery did not bring it; not bought, to buy again."""
+  missingFromDelivery: Boolean!
   note: String
 
   """Not needed: bought if possible (the list is done without it)."""
@@ -6402,7 +6425,24 @@ type ShoppingItem {
   To buy: what it wants in all (`wanted`, and what its sheets ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.
   """
   quantity: Float
+
+  """Treasury entry of its refund."""
+  refundEntry: TreasuryEntry
+
+  """Treasury entry of its refund."""
+  refundEntryId: ID
   relationIds: [ID!]!
+
+  """
+  « Remplacé par… »: the product received instead of its own (its stock received the purchase).
+  """
+  replacementId: ID
+
+  """Sent back to the store on that day (none: not sent back)."""
+  returnedAt: DateTime
+
+  """Quantity sent back (none: all of it, when sent back)."""
+  returnedQuantity: Float
 
   """
   Sheets it comes from, each with what it asks for (`needed`); none: added by hand.
@@ -6662,11 +6702,33 @@ input ShoppingProductPatch {
 }
 
 """
+Changes of the purchase of an item bought (omitted fields unchanged; null: none, its own product).
+"""
+input ShoppingPurchasePatch {
+  """Quantity bought (received)."""
+  quantity: Float
+
+  """Product received instead of its own."""
+  replacementId: ID
+}
+
+"""
 How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it; never missing by itself).
 """
 enum ShoppingRenewal {
   OCCASIONAL
   REGULAR
+}
+
+"""
+Return of an item bought, or changes of it (omitted fields unchanged; null: none).
+"""
+input ShoppingReturnPatch {
+  """Quantity sent back (none: all of it)."""
+  quantity: Float
+
+  """Treasury entry of its refund."""
+  refundEntryId: ID
 }
 
 """Storage mode of perishable products (fresh, frozen…)."""
@@ -6877,6 +6939,7 @@ enum StockMovementKind {
   COUNT
   LOSS
   PURCHASE
+  RETURN
 }
 
 input StockPurchaseInput {

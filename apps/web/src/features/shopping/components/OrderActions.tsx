@@ -1,68 +1,17 @@
-import { Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
 import { BankIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
 import { ActionsMenu, type RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
-import { FormActions } from '../../../components/dialogs/FormActions';
-import { EmptyState } from '../../../components/feedback/EmptyState';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { toastCallbacks } from '../../../components/feedback/notify';
-import { ListSkeleton } from '../../../components/feedback/Skeletons';
-import { SignedAmount } from '../../../components/money/SignedAmount';
 import { openFormPanel } from '../../../components/panels/panels';
-import * as fmt from '../../../lib/format';
 import { countWith } from '../../../lib/text';
-import { useTreasuryEntrySearch } from '../../treasury/api';
 import type { ShoppingOrder } from '../api';
 import { useOrderMutations } from '../api/orders';
 import { shoppingKey } from '../api';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
+import { EntryPicker } from '../../treasury/components/EntryPicker';
 import { OrderForm } from './OrderForm';
-import classes from './Shopping.module.css';
-
-/**
- * Treasury entry paying an order: searched by its label; attaching adds its split by person.
- * @param {{ order: ShoppingOrder, onDone: () => void }} props Component props.
- * @returns {JSX.Element} Picker.
- */
-function EntryPicker({ order, onDone }: { order: ShoppingOrder; onDone: () => void }) {
-  const [text, setText] = useState('');
-  const [debounced] = useDebouncedValue(text, 250);
-  const { data: entries, isFetching } = useTreasuryEntrySearch(debounced);
-  const { attachEntry } = useOrderMutations();
-  return (
-    <Stack gap="md">
-      <Text size="sm">
-        Chaque personne concernée par des éléments de la commande reçoit une ligne de répartition sur le mouvement : la somme de ses éléments (partagés à parts égales entre leurs personnes). Ce
-        qui ne concerne personne reste non réparti.
-      </Text>
-      <TextInput label="Mouvement ou prévision" placeholder="Rechercher par libellé (2 caractères au moins)" data-autofocus value={text} onChange={(event) => setText(event.currentTarget.value)} />
-      <Stack gap={4}>
-        {isFetching && <ListSkeleton items={2} lines={2} />}
-        {!isFetching && debounced.trim().length >= 2 && !entries?.length && <EmptyState compact message="Aucun mouvement trouvé." />}
-        {entries?.map((entry) => (
-          <UnstyledButton
-            key={entry.id}
-            className={classes.storeRow}
-            onClick={() => attachEntry.mutate({ id: order.id, entryId: entry.id }, formCallbacks(null, 'Commande rattachée : la répartition a été ajoutée au mouvement.', onDone))}
-          >
-            <Stack gap={0} style={{ flex: 1 }}>
-              <Text size="sm">{entry.label}</Text>
-              <Text size="xs" c="dimmed">
-                {fmt.day(entry.date)} · {entry.accountLabel}
-                {entry.status === 'FORECAST' ? ' · prévision' : ''}
-              </Text>
-            </Stack>
-            <SignedAmount value={entry.amount} />
-          </UnstyledButton>
-        ))}
-      </Stack>
-      <FormActions onCancel={onDone} submitLabel={null} />
-    </Stack>
-  );
-}
 
 /**
  * Actions of an order, from its page or from the table of the orders: change it, attach it to the treasury entry paying
@@ -101,7 +50,14 @@ function useOrderActions(order: ShoppingOrder, onDeleted?: () => void): RowMenuE
       : {
           label: 'Rattacher à un mouvement',
           icon: <BankIcon aria-hidden />,
-          onClick: () => openFormPanel('Rattacher à un mouvement de trésorerie', (close) => <EntryPicker order={order} onDone={close} />),
+          onClick: () =>
+            openFormPanel('Rattacher à un mouvement de trésorerie', (close) => (
+              <EntryPicker
+                intro="Chaque personne concernée par des éléments de la commande reçoit une ligne de répartition sur le mouvement : la somme de ses éléments (partagés à parts égales entre leurs personnes). Ce qui ne concerne personne reste non réparti."
+                onPick={(entry) => attachEntry.mutate({ id: order.id, entryId: entry.id }, formCallbacks(null, 'Commande rattachée : la répartition a été ajoutée au mouvement.', close))}
+                onCancel={close}
+              />
+            )),
         },
     'divider',
     ...archive,

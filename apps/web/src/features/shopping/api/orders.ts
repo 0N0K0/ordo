@@ -1,4 +1,4 @@
-import type { ShoppingDeliveryInput, ShoppingOrderInput } from '@ordo/shared';
+import type { ShoppingDeliveryInput, ShoppingOrderInput, ShoppingPurchaseInput, ShoppingReturnInput } from '@ordo/shared';
 import { type QueryKey, useQuery } from '@tanstack/react-query';
 import { shoppingKey, shoppingOrdersKey, stockKey } from '../../../api/query-keys';
 import { useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -110,6 +110,27 @@ const SetDeliveryReceived = graphql(`
   }
 `);
 
+const SetItemMissing = graphql(`
+  mutation SetShoppingItemMissing($id: ID!, $missing: Boolean!) {
+    setShoppingItemMissing(id: $id, missing: $missing)
+  }
+`);
+const UpdatePurchase = graphql(`
+  mutation UpdateShoppingPurchase($id: ID!, $input: ShoppingPurchasePatch!) {
+    updateShoppingPurchase(id: $id, input: $input)
+  }
+`);
+const SetItemReturn = graphql(`
+  mutation SetShoppingItemReturn($id: ID!, $input: ShoppingReturnPatch!) {
+    setShoppingItemReturn(id: $id, input: $input)
+  }
+`);
+const CancelItemReturn = graphql(`
+  mutation CancelShoppingItemReturn($id: ID!) {
+    cancelShoppingItemReturn(id: $id)
+  }
+`);
+
 /**
  * Orders, latest first (by their day), with their items and deliveries: all of them; those of a list are read from them.
  * @returns {UseQueryResult} Query state.
@@ -155,5 +176,20 @@ export function useOrderMutations() {
     deleteDelivery: useOrderMutation(async ({ id }: { id: string }) => (await execute(DeleteDelivery, { id })).deleteShoppingDelivery),
     // Its items bought: the stock too.
     setDeliveryReceived: useOrderMutation(async (variables: { id: string; received: boolean }) => (await execute(SetDeliveryReceived, variables)).setShoppingDeliveryReceived, [stockKey]),
+  };
+}
+
+/**
+ * Mutations of the reception and the return of an item, one field at a time: « Manquant », the quantity received, the
+ * product received instead of its own, the return (its quantity, its refund) and its cancellation; the stock follows.
+ * @returns {object} Mutations.
+ */
+export function useReceptionMutations() {
+  return {
+    // Bought, it is unticked: the stock too.
+    setMissing: useOrderMutation(async (variables: { id: string; missing: boolean }) => (await execute(SetItemMissing, variables)).setShoppingItemMissing, [stockKey]),
+    updatePurchase: useOrderMutation(async (variables: { id: string; input: Partial<ShoppingPurchaseInput> }) => (await execute(UpdatePurchase, variables)).updateShoppingPurchase, [stockKey]),
+    setReturn: useOrderMutation(async (variables: { id: string; input: Partial<ShoppingReturnInput> }) => (await execute(SetItemReturn, variables)).setShoppingItemReturn, [stockKey]),
+    cancelReturn: useOrderMutation(async ({ id }: { id: string }) => (await execute(CancelItemReturn, { id })).cancelShoppingItemReturn, [stockKey]),
   };
 }

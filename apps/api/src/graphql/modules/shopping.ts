@@ -132,6 +132,12 @@ builder.prismaObject('ShoppingItem', {
     memberIds: t.idList(relationIds('members')),
     relationIds: t.idList(relationIds('relations')),
     deliveryId: t.exposeID('deliveryId', { nullable: true, description: 'Delivery of its order it comes with.' }),
+    missingFromDelivery: t.exposeBoolean('missingFromDelivery', { description: '« Manquant »: its delivery did not bring it; not bought, to buy again.' }),
+    replacementId: t.exposeID('replacementId', { nullable: true, description: '« Remplacé par… »: the product received instead of its own (its stock received the purchase).' }),
+    returnedAt: t.expose('returnedAt', { type: 'DateTime', nullable: true, description: 'Sent back to the store on that day (none: not sent back).' }),
+    returnedQuantity: t.float({ nullable: true, description: 'Quantity sent back (none: all of it, when sent back).', resolve: (item) => fromDecimal(item.returnedQuantity) }),
+    refundEntryId: t.exposeID('refundEntryId', { nullable: true, description: 'Treasury entry of its refund.' }),
+    refundEntry: t.relation('refundEntry', { nullable: true, description: 'Treasury entry of its refund.' }),
     sheetSources: t.field({
       type: [SheetSourceRef],
       description: 'Sheets it comes from, each with what it asks for (`needed`); none: added by hand.',

@@ -23,7 +23,7 @@ export type StockAddInput = z.infer<typeof stockAddSchema>;
 export const stockRelocateSchema = z.object({ productId: z.string().min(1), fromLocationId: z.string().nullable(), toLocationId: z.string().nullable() });
 export type StockRelocateInput = z.infer<typeof stockRelocateSchema>;
 
-export const STOCK_MOVEMENT_KINDS = ['PURCHASE', 'CONSUMPTION', 'COUNT', 'LOSS', 'CORRECTION'] as const;
+export const STOCK_MOVEMENT_KINDS = ['PURCHASE', 'CONSUMPTION', 'COUNT', 'LOSS', 'CORRECTION', 'RETURN'] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
 
 /** Names of the kinds of movements. */
@@ -33,6 +33,7 @@ export const STOCK_MOVEMENT_LABELS: Record<StockMovementKind, string> = {
   COUNT: 'Comptage',
   LOSS: 'Perte',
   CORRECTION: 'Correction',
+  RETURN: 'Retour',
 };
 
 /**

@@ -146,6 +146,13 @@ const TREASURY_PATHS = [
 ];
 
 // The same, Menu allowed: the genuinely special menus.
+// A treasury entry is chosen outside the treasury through one picker (searched by its label, chosen in a click).
+const NO_ENTRY_SEARCH = {
+  group: ['**/treasury/api'],
+  importNames: ['useTreasuryEntrySearch'],
+  message: 'Utiliser EntryPicker (features/treasury/components/EntryPicker) : un mouvement de trésorerie cherché par son libellé et choisi en un clic, le même partout.',
+};
+
 const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
 
 // ActionsMenu itself: wraps Menu and draws the « … » button.
@@ -1718,7 +1725,7 @@ export default defineConfig([
     },
     rules: {
       // Multi-selects check several options in one go: BatchMultiSelect, not Mantine's directly.
-      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }],
+      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, NO_ENTRY_SEARCH] }],
       // Dates, numbers and amounts: one format per role, in lib/format.
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
       // Every request carries the version of the page (the API refuses the writes of an older one).
@@ -1896,6 +1903,11 @@ export default defineConfig([
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: SHARED_PATTERNS }] },
+  },
+  {
+    // The one picker of a treasury entry, in the treasury, used by the other features.
+    files: ['src/features/treasury/components/EntryPicker.tsx'],
+    rules: { 'no-restricted-imports': ['error', { paths: TREASURY_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // The one reading of the state of a delivery, with its words and its colour.

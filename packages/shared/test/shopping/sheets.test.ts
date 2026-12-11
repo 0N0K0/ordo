@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { coveredByStock, linesAfterStock, portionsMultiplier, portionsOf, sheetPortionsSchema, sheetSchema, sheetWouldLoop, unfoldSheet } from '../../src/shopping/sheets';
+import { coveredByStock, linesAfterStock, portionsMultiplier, portionsOf, purchaseClaim, sheetPortionsSchema, sheetSchema, sheetWouldLoop, unfoldSheet } from '../../src/shopping/sheets';
+import { stockedProductId } from '../../src/shopping/orders';
 
 /** Lines of the sheets of the test: a weekend contains a suitcase × 1,5, which contains a kit × 2. */
 const LINES: Record<string, { id: string; childSheetId?: string; multiplier?: number }[]> = {
@@ -102,5 +103,36 @@ describe('coveredByStock', () => {
     expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 0, sources: [{ needed: 0 }] })).toBe(false);
     expect(coveredByStock({ purchasedAt: null, quantity: null, wanted: null, sources: [{ needed: null }] })).toBe(false);
     expect(coveredByStock({ purchasedAt: new Date(), quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(false);
+  });
+});
+
+describe('part du stock gardée par un achat (purchaseClaim)', () => {
+  it('claims what it wants less what was bought without entering the stock, never more than it wants', () => {
+    expect(purchaseClaim({ wanted: 5, bought: 5, returned: null, inStock: 5 })).toBe(5);
+    expect(purchaseClaim({ wanted: 5, bought: 5, returned: null, inStock: 0 })).toBe(0);
+    // Put in the stock by hand beyond its purchase: the rest is free for the others.
+    expect(purchaseClaim({ wanted: 2, bought: 2, returned: null, inStock: 5 })).toBe(2);
+  });
+
+  it('a return is not to buy again: what was sent back leaves its claim and the stock together', () => {
+    expect(purchaseClaim({ wanted: 5, bought: 5, returned: 2, inStock: 3 })).toBe(3);
+    // Never put in the stock: nothing claimed, before or after the return.
+    expect(purchaseClaim({ wanted: 6, bought: 6, returned: 2, inStock: 0 })).toBe(0);
+    // All of it sent back: nothing claimed.
+    expect(purchaseClaim({ wanted: 4, bought: 4, returned: 'all', inStock: 0 })).toBe(0);
+  });
+
+  it('a purchase without quantity counts as 1, as its stock entry', () => {
+    expect(purchaseClaim({ wanted: null, bought: null, returned: null, inStock: 1 })).toBe(0);
+    expect(purchaseClaim({ wanted: 3, bought: null, returned: null, inStock: 1 })).toBe(3);
+    expect(purchaseClaim({ wanted: 3, bought: null, returned: null, inStock: 0 })).toBe(2);
+  });
+});
+
+describe('produit qui reçoit un achat (stockedProductId)', () => {
+  it('is the product received instead of its own, else its own', () => {
+    expect(stockedProductId({ productId: 'lait', replacementId: 'lait-bio' })).toBe('lait-bio');
+    expect(stockedProductId({ productId: 'lait', replacementId: null })).toBe('lait');
+    expect(stockedProductId({ productId: null })).toBeNull();
   });
 });

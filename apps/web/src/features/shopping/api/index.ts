@@ -75,6 +75,17 @@ graphql(`
     purchasedAt
     optional
     deliveryId
+    missingFromDelivery
+    replacementId
+    returnedAt
+    returnedQuantity
+    refundEntryId
+    refundEntry {
+      id
+      date
+      label
+      amount
+    }
     sheetSources {
       id
       sheetId

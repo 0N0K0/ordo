@@ -29,7 +29,7 @@ import { peopleIds, withPeople } from './people';
 import { assertActiveRefs } from './refs';
 import { lockListItems } from './sheet-parts';
 import { findOpenList } from './shopping';
-import { purchaseEffects } from './stock';
+import { writePurchased } from './purchases';
 
 // Orders: placed with a store, of some items of a shopping list or of items of their own (no list), paid by a treasury
 // entry, brought by their deliveries. An order of a list follows it: read only while the list is archived; an order
@@ -60,6 +60,9 @@ export const ENTRY_SHARED = { id: true, entry: { select: { shoppingOrders: { sel
  */
 export const entryShared = (order: { id: string; entry: { shoppingOrders: { id: string }[] } | null }): boolean =>
   order.entry !== null && order.entry.shoppingOrders.some((other) => other.id !== order.id);
+
+/** What an item that leaves its delivery is written with: no delivery, and so no longer missing from it. */
+const OUT_OF_DELIVERY = { deliveryId: null, missingFromDelivery: false } as const;
 
 /** Message refusing to archive an order of a list on its own. */
 export const ORDER_OF_LIST_ARCHIVED = 'Une commande d’une liste suit sa liste : archivez la liste.';
@@ -149,8 +152,8 @@ async function assignOrderItems(order: { id: string; listId: string | null }, it
     return;
   }
   if (ids.length && (await prisma.shoppingItem.count({ where: { id: { in: ids }, listId: order.listId } })) !== ids.length) throw notFound('Élément');
-  await prisma.shoppingItem.updateMany({ where: { orderId: order.id, id: { notIn: ids } }, data: { orderId: null, deliveryId: null } });
-  await prisma.shoppingItem.updateMany({ where: { id: { in: ids }, OR: [{ orderId: null }, { orderId: { not: order.id } }] }, data: { orderId: order.id, deliveryId: null } });
+  await prisma.shoppingItem.updateMany({ where: { orderId: order.id, id: { notIn: ids } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
+  await prisma.shoppingItem.updateMany({ where: { id: { in: ids }, OR: [{ orderId: null }, { orderId: { not: order.id } }] }, data: { orderId: order.id, ...OUT_OF_DELIVERY } });
 }
 
 /**
@@ -204,7 +207,7 @@ export async function updateOrder(id: string, changes: Partial<ShoppingOrderInpu
 export async function deleteOrder(id: string): Promise<void> {
   await underOrderLock(id, async () => {
     // The items of its list leave it first: its key would take them with it (`ShoppingItem_orderId_holderId_fkey`).
-    await prisma.shoppingItem.updateMany({ where: { orderId: id, listId: { not: null } }, data: { orderId: null, deliveryId: null } });
+    await prisma.shoppingItem.updateMany({ where: { orderId: id, listId: { not: null } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
     await prisma.shoppingOrder.deleteMany({ where: { id } });
   }, deletableOrder);
 }
@@ -326,8 +329,9 @@ const deliveryColumns = (data: ReturnType<typeof shoppingDeliverySchema.parse>) 
 async function assignDeliveryItems(orderId: string, deliveryId: string, itemIds: string[]): Promise<void> {
   const ids = [...new Set(itemIds)];
   if (ids.length && (await prisma.shoppingItem.count({ where: { id: { in: ids }, orderId } })) !== ids.length) throw notFound('Élément');
-  await prisma.shoppingItem.updateMany({ where: { deliveryId, id: { notIn: ids } }, data: { deliveryId: null } });
-  await prisma.shoppingItem.updateMany({ where: { id: { in: ids } }, data: { deliveryId } });
+  await prisma.shoppingItem.updateMany({ where: { deliveryId, id: { notIn: ids } }, data: OUT_OF_DELIVERY });
+  // Those coming from another delivery are no longer missing from it.
+  await prisma.shoppingItem.updateMany({ where: { id: { in: ids }, OR: [{ deliveryId: null }, { deliveryId: { not: deliveryId } }] }, data: { deliveryId, missingFromDelivery: false } });
 }
 
 /**
@@ -375,19 +379,24 @@ export async function updateDelivery(id: string, changes: Partial<ShoppingDelive
 }
 
 /**
- * Deletes a delivery (its items stay in the order, without delivery), under the lock of the holder of its order.
+ * Deletes a delivery (its items stay in the order, without delivery, none missing from it any more), under the lock
+ * of the holder of its order.
  * @param {string} id Delivery.
  * @returns {Promise<void>}
  */
 export async function deleteDelivery(id: string): Promise<void> {
   const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
-  await underOrderLock(delivery.orderId, () => deleteOrNotFound(prisma.shoppingDelivery.deleteMany({ where: { id } }), 'Livraison'));
+  await underOrderLock(delivery.orderId, async () => {
+    // Its items leave it first: « Manquant » goes with the delivery (`ShoppingItem_missing_check`).
+    await prisma.shoppingItem.updateMany({ where: { deliveryId: id }, data: OUT_OF_DELIVERY });
+    await deleteOrNotFound(prisma.shoppingDelivery.deleteMany({ where: { id } }), 'Livraison');
+  });
 }
 
 /**
- * Marks a delivery received (or not): received, its items are ticked as bought, but those covered by the stock
- * (nothing to buy), as the items ticked at once on the list. Under the lock of the items of its list (or of its order
- * without list).
+ * Marks a delivery received (or not): received, its items are ticked as bought (received as planned), but those
+ * covered by the stock (nothing to buy), as the items ticked at once on the list, and those marked « Manquant ». Under
+ * the lock of the items of its list (or of its order without list).
  * @param {string} id Delivery.
  * @param {boolean} received Received or not.
  * @returns {Promise<string[]>} Items ticked now (to propose adding them to the stock).
@@ -402,12 +411,13 @@ export async function setDeliveryReceived(id: string, received: boolean): Promis
     const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
     await prisma.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });
     if (!received) return [];
-    // Read again under the lock: those bought since left out, those covered by the stock too; each keeps what it is to buy.
-    const items = await prisma.shoppingItem.findMany({ where: { deliveryId: id, purchasedAt: null }, select: { id: true } });
+    // Read again under the lock: those bought since left out, those covered by the stock and those missing too; each
+    // keeps what it is to buy.
+    const items = await prisma.shoppingItem.findMany({ where: { deliveryId: id, purchasedAt: null, missingFromDelivery: false } });
     const toBuy = await itemsToBuy([holder]);
-    const ids = items.filter((item) => !toBuy.get(item.id)?.covered).map((item) => item.id);
+    const brought = items.filter((item) => !toBuy.get(item.id)?.covered);
     // Each item bought, as when it is ticked.
-    for (const itemId of ids) await purchaseEffects(prisma, await prisma.shoppingItem.update({ where: { id: itemId }, data: { purchasedAt: now, quantity: toDecimal(toBuy.get(itemId)?.quantity ?? null) } }), true, now);
-    return ids;
+    for (const item of brought) await writePurchased(item, { quantity: toBuy.get(item.id)?.quantity ?? null }, now);
+    return brought.map((item) => item.id);
   });
 }

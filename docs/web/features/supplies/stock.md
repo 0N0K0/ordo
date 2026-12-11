@@ -68,7 +68,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `components/StockMoveForm.tsx`
 
-- `StockMoveForm({ line, kind = 'CONSUMPTION', onDone })` : entrée ou sortie à la main du stock d'un produit à un emplacement : type (`SegmentedControl` « Consommation », « Achat », « Perte »), quantité, lot (sortie : ceux qui périment le plus tôt par défaut ; ajout : nouveau lot ou le lot de cet emplacement), date d'un nouveau lot périssable, note (`MarkdownEditor`) ; `move`. Utilisé par `StockTable`.
+- `StockMoveForm({ line, kind = 'CONSUMPTION', onDone })` : entrée ou sortie à la main du stock d'un produit à un emplacement : type (`SegmentedControl` « Consommation », « Achat », « Perte » ; interne `Kind` : ni comptage ni retour), quantité, lot (sortie : ceux qui périment le plus tôt par défaut ; ajout : nouveau lot ou le lot de cet emplacement), date d'un nouveau lot périssable, note (`MarkdownEditor`) ; `move`. Utilisé par `StockTable`.
 - Internes : `Kind` (types sans `COUNT`), `KINDS` (options du sélecteur ; la correction se fait depuis un lot).
 
 ### `components/StockCountForm.tsx`
@@ -78,7 +78,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `components/StockPurchaseForm.tsx`
 
-- `StockPurchaseForm({ items, onDone })` : panneau « Ajouter au stock » pour des éléments de listes d'achats : une carte par élément (quantité, emplacement, date) ; « Plus tard » ou « Ajouter au stock » (`addPurchase` pour chaque ligne > 0, `useAsyncAction`). Utilisé par `useStockProposal` et `features/shopping/pages/ShoppingListPage.tsx`.
+- `StockPurchaseForm({ items, onDone })` : panneau « Ajouter au stock » pour des éléments de listes d'achats : une carte par élément (quantité, emplacement : par défaut celui du produit qui reçoit l'achat, `stockedProductId`, date) ; « Plus tard » ou « Ajouter au stock » (`addPurchase` pour chaque ligne > 0, `useAsyncAction`). Utilisé par `useStockProposal` et `features/shopping/pages/ShoppingListPage.tsx`.
 - Internes : `Line` (élément, quantité, emplacement choisi ou indéfini, date), `locationOf(line)` (emplacement choisi, sinon celui du produit, sinon — s'il est archivé — le premier non archivé), `change(index, patch)`.
 
 ### `components/StockLocations.tsx`
@@ -100,7 +100,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `hooks/use-stock-proposal.ts`
 
-- `useStockProposal()` : renvoie `(items) => void` qui ouvre « Ajouter au stock » (`StockPurchaseForm`) pour les éléments achetés dont le produit est suivi en stock **sans** ajout automatique (les autres sont ajoutés par le serveur, ou non suivis) ; rien si aucun n'est concerné. Utilisé par `ShoppingListPage`, `StoreMode`, `OrderPanel`.
+- `useStockProposal()` : renvoie `(items) => void` qui ouvre « Ajouter au stock » (`StockPurchaseForm`) pour les éléments achetés dont le produit (celui reçu à la place, s'il est remplacé : `stockedProductId`) est suivi en stock **sans** ajout automatique (les autres sont ajoutés par le serveur, ou non suivis) ; rien si aucun n'est concerné. Utilisé par `ShoppingListPage`, `StoreMode`, `OrderPanel`.
 
 ### `hooks/use-stock-columns.tsx`
 
@@ -108,7 +108,7 @@ Colonnes des tableaux de l’inventaire, chacune lue par son tableau et par `Sto
 
 | Export | Rôle |
 | --- | --- |
-| `useMovementColumns()` | « Date », « Mois », « Produit » (id `item`), « Emplacement » (chemin, filtre en arbre), « Mouvement » (`stateColumn`, dans l'ordre de `STOCK_MOVEMENT_KINDS` ; internes `MOVEMENT_KIND_COLORS` : achat vert, consommation bleu, comptage violet, perte rouge, correction gris, et `MOVEMENT_KIND_STATES`), « Quantité », « Origine », « Description ». `MovementsTable`, `StockSettings`. |
+| `useMovementColumns()` | « Date », « Mois », « Produit » (id `item`), « Emplacement » (chemin, filtre en arbre), « Mouvement » (`stateColumn`, dans l'ordre de `STOCK_MOVEMENT_KINDS` ; internes `MOVEMENT_KIND_COLORS` : achat vert, consommation bleu, comptage violet, perte rouge, correction gris, retour orange, et `MOVEMENT_KIND_STATES`), « Quantité », « Origine », « Description ». `MovementsTable`, `StockSettings`. |
 | `LOT_COLUMNS` | « Quantité », « Date de péremption », « Entré le ». `LotsTable`. |
 | `useStockColumns()` | Colonnes des lignes du stock (avec les commentaires de leur produit, `SHOPPING_PRODUCT`). `StockTable`, `StockSettings`. |
 | `PERISHABLE_STATES` | États de « Périssable » (colonne et bouton d'état) : « Périssable » / « Durable », triangle orange / coche bleue, « Marquer comme périssable » / « Marquer comme durable » (`YesNoStates`). Utilisé par `StockTable`. |

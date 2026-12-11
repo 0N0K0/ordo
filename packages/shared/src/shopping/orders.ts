@@ -4,7 +4,7 @@ import { clipText } from '../core/text';
 import { dayText } from '../dates/format';
 import { formatDay } from '../dates/days';
 import { daySchema } from '../dates/times';
-import { shoppingLinkSchema } from './shopping';
+import { quantitySchema, shoppingLinkSchema } from './shopping';
 
 /** Largest number of items given at once to an order or a delivery. */
 export const ORDER_ITEMS_MAX = 500;
@@ -115,6 +115,34 @@ export function shoppingOrderLabel({ store, number, list, date }: { store?: stri
   const label = named ? `Commande ${named}` : list ? `Commande « ${list} »` : day ? `Commande du ${day}` : 'Commande';
   return clipText(label);
 }
+
+/** A quantity received or sent back: positive (« Quantité positive attendue. »), or none (no quantity). */
+const positiveQuantity = quantitySchema.refine((value) => value > 0, 'Quantité positive attendue.').nullable();
+
+/**
+ * Purchase of an item once bought (received): the quantity bought (received), and the product received instead of its
+ * own (« Remplacé par… »; none: its own).
+ */
+export const shoppingPurchaseSchema = z.object({ quantity: positiveQuantity, replacementId: z.string().nullable() });
+export type ShoppingPurchaseInput = z.infer<typeof shoppingPurchaseSchema>;
+
+/** Return of an item bought: how much is sent back (none: all of it), and the treasury entry of its refund (none yet). */
+export const shoppingReturnSchema = z.object({ quantity: positiveQuantity, refundEntryId: z.string().nullable() });
+export type ShoppingReturnInput = z.infer<typeof shoppingReturnSchema>;
+
+/**
+ * Product whose stock receives the purchase of an item: the one received instead of its own (« Remplacé par… »), else
+ * its own (none: an item without product).
+ * @param {{ productId?: string | null, replacementId?: string | null }} item Item of a shopping list.
+ * @returns {string | null} Product.
+ */
+export const stockedProductId = (item: { productId?: string | null; replacementId?: string | null }): string | null => item.replacementId ?? item.productId ?? null;
+
+/** Message refusing to change the purchase of an item sent back (its quantity, its replacement, unticked, missing). */
+export const RETURNED_MESSAGE = 'Élément renvoyé : annulez son retour pour changer son achat.';
+
+/** Message refusing more sent back than bought. */
+export const RETURN_OVER_MESSAGE = 'Pas plus que la quantité achetée.';
 
 /** Where items are added: a shopping list, or an order (an order of a list: they go on its list too). */
 export type ItemTarget = { listId: string; orderId?: undefined } | { orderId: string; listId?: undefined };

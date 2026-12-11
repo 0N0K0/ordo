@@ -5,11 +5,12 @@ import { ShoppingCartIcon } from '@phosphor-icons/react';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
-import { BADGE_COLUMN, multiValues, withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
+import { BADGE_COLUMN, multiValues, WARNING_YES_NEUTRAL_NO_ICONS, withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { categoryOptions, categoryPaths } from '../../../components/tree/category-tree';
 import { itemChoices } from '../../../components/items/item-look';
 import { parisDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
+import { plural } from '../../../lib/text';
 import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
@@ -50,6 +51,16 @@ const LIST_STATES: ColumnState<'OPEN' | 'CLOSED'>[] = [
 export const BOUGHT_STATES: YesNoStates = {
   labels: { yes: 'Acheté', no: 'À acheter' },
   toggleLabels: { yes: 'Marquer comme acheté', no: 'Marquer comme à acheter' },
+};
+
+/**
+ * States of « Manquant » of an item of a delivery, in its column and on its state buttons: an orange triangle (its
+ * delivery did not bring it: to buy again), a blue check (neutral: brought, or still expected).
+ */
+export const MISSING_FROM_DELIVERY_STATES: YesNoStates = {
+  labels: { yes: 'Manquant', no: 'Pas manquant' },
+  icons: WARNING_YES_NEUTRAL_NO_ICONS,
+  toggleLabels: { yes: 'Marquer comme manquant (pas livré : à racheter)', no: 'Marquer comme pas manquant' },
 };
 
 /** States of « Suivi en stock » of a product, on its state buttons. */
@@ -260,6 +271,18 @@ const WANTED_COLUMN: DataColumn<ShoppingItem> = {
   filter: { kind: 'number', value: (item) => item.wanted ?? null },
 };
 
+/**
+ * What was sent back of an item: « 2 kg renvoyés le 12 déc. 2026 » (« Tout renvoyé » without quantity), and its refund;
+ * nothing when it was not.
+ * @param {ShoppingItem} item Item.
+ * @returns {string} Text.
+ */
+export function returnText(item: ShoppingItem): string {
+  if (!item.returnedAt) return '';
+  const what = item.returnedQuantity === null ? 'Tout renvoyé' : `${fmt.quantity({ quantity: item.returnedQuantity, unit: item.unit })} ${plural(item.returnedQuantity, 'renvoyé')}`;
+  return `${what} le ${fmt.day(item.returnedAt)}${item.refundEntry ? ` · remboursé : ${item.refundEntry.label}` : ''}`;
+}
+
 /** Items shown by a table of items, with the deliveries and the orders they may be in. */
 interface ItemsSource {
   items: readonly ShoppingItem[];
@@ -283,6 +306,8 @@ export function useShoppingItemColumns(source: ItemsSource | undefined): DataCol
   const orders = source?.orders ?? [];
   const deliveryName = (id: string | null | undefined) => deliveryLabel(deliveries, id);
   const orderName = (id: string | null | undefined) => orders.find((order) => order.id === id)?.label ?? '';
+  const productName = (id: string | null | undefined) => (id ? (data?.shoppingProducts.find((product) => product.id === id)?.label ?? '') : '');
+  const returned = (source?.items ?? []).some((item) => item.returnedAt);
   const itemComments = useCommentCounts(
     'SHOPPING_ITEM',
     (source?.items ?? []).map((item) => item.id),
@@ -330,6 +355,34 @@ export function useShoppingItemColumns(source: ItemsSource | undefined): DataCol
         text: (item) => deliveryName(item.deliveryId),
         filter: { kind: 'choice', value: (item) => item.deliveryId ?? null, options: deliveries.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery.id) })) },
         groupable: true,
+      },
+      booleanColumn<ShoppingItem>({
+        id: 'missingFromDelivery',
+        label: 'Manquant',
+        size: 100,
+        hiddenByDefault: deliveries.length === 0,
+        states: MISSING_FROM_DELIVERY_STATES,
+        groupLabels: { yes: 'Manquants', no: 'Pas manquants' },
+        // Only for an item of a delivery.
+        value: (item) => (item.deliveryId ? item.missingFromDelivery : null),
+      }),
+      {
+        id: 'replacement',
+        label: 'Remplacé par',
+        size: 180,
+        hiddenByDefault: deliveries.length === 0,
+        sortValue: (item) => productName(item.replacementId) || null,
+        text: (item) => productName(item.replacementId),
+        filter: { kind: 'choice', value: (item) => item.replacementId ?? null, options: (data?.shoppingProducts ?? []).map((product) => ({ value: product.id, label: product.label })) },
+      },
+      {
+        id: 'returned',
+        label: 'Retour',
+        size: 200,
+        hiddenByDefault: !returned,
+        sortValue: (item) => item.returnedAt ?? null,
+        text: returnText,
+        filter: { kind: 'date', value: (item) => (item.returnedAt ? parisDay(item.returnedAt) : null) },
       },
       {
         id: 'sheets',

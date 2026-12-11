@@ -21,6 +21,8 @@ import {
   type StockRelocateInput,
   stockRelocateSchema,
   subtreeOf,
+  RETURNED_MESSAGE,
+  stockedProductId,
   sumOf,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
@@ -437,21 +439,23 @@ export async function setProductStock(id: string, changes: Partial<ProductStockI
 /**
  * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date; an item
  * without product is first added to the products (followed in stock). Refused for an item of an archived list (or order
- * without list: read only).
+ * without list: read only), or sent back (`RETURNED_MESSAGE`).
  * @param {StockPurchaseInput} input Purchase.
  * @returns {Promise<void>}
  */
 export async function addPurchase(input: StockPurchaseInput): Promise<void> {
   const data = parseInput(stockPurchaseSchema, input);
-  // Refused for an item of an archived list, or of an archived order without list.
-  await assertItemBuyable(await findOrNotFound(prisma.shoppingItem, data.shoppingItemId, 'Élément'));
+  // Refused for an item of an archived list, or of an archived order without list, and for an item sent back.
+  const item = await findOrNotFound(prisma.shoppingItem, data.shoppingItemId, 'Élément');
+  await assertItemBuyable(item);
+  if (item.returnedAt) throw fieldError('shoppingItemId', RETURNED_MESSAGE);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
   await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
 }
 
 /**
- * Puts an item of a shopping list in the stock of its product at a place (an item without product: a product made of
- * it, followed in stock; an archived product: refused).
+ * Puts an item of a shopping list in the stock of its product at a place (replaced by another product: that product;
+ * an item without product: a product made of it, followed in stock; an archived product: refused).
  * @param {Tx} tx Transaction.
  * @param {string} shoppingItemId Item of the list.
  * @param {number} quantity Quantity.
@@ -462,8 +466,9 @@ export async function addPurchase(input: StockPurchaseInput): Promise<void> {
  */
 async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, locationId: string | null, expiresAt: string | null, manual: boolean): Promise<void> {
   const bought = await orNotFound(tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: withPeople }), 'Élément');
-  const product = bought.productId
-    ? await orNotFound(tx.shoppingProduct.findUnique({ where: { id: bought.productId }, select: { id: true, perishable: true, archivedAt: true } }), 'Produit')
+  const productId = stockedProductId(bought);
+  const product = productId
+    ? await orNotFound(tx.shoppingProduct.findUnique({ where: { id: productId }, select: { id: true, perishable: true, archivedAt: true } }), 'Produit')
     : await productOfItem(tx, bought, { stockTracked: true });
   refuseArchived(product, 'shoppingItemId');
   await trackProduct(tx, product.id, locationId);
@@ -472,7 +477,8 @@ async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, l
 
 /**
  * Once an item of a shopping list is ticked as bought: a product followed in stock that goes there by itself is
- * added (its quantity, at its place, until its date); unticked, what it put in the stock is taken back.
+ * added (its quantity, at its place, until its date; the product received instead of its own when it was replaced);
+ * unticked, what it put in the stock is taken back.
  * @param {Tx} tx Transaction.
  * @param {string} shoppingItemId Item of the list.
  * @param {boolean} purchased Ticked or not.
@@ -483,44 +489,101 @@ export async function syncPurchaseStock(tx: Tx, shoppingItemId: string, purchase
     await takeBack(tx, { shoppingItemId, manual: false });
     return;
   }
-  const bought = await tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: { product: true } });
-  if (!bought?.product?.stockTracked || !bought.product.autoStock || bought.product.archivedAt) return;
-  if (await tx.stockMovement.count({ where: { shoppingItemId } })) return;
-  await storePurchase(tx, shoppingItemId, (fromDecimal(bought.quantity) ?? 0) || 1, bought.product.stockLocationId, null, false);
+  const bought = await tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: { product: true, replacement: true } });
+  const product = bought && (bought.replacement ?? bought.product);
+  if (!bought || !product?.stockTracked || !product.autoStock || product.archivedAt) return;
+  if (await tx.stockMovement.count({ where: { shoppingItemId, kind: 'PURCHASE' } })) return;
+  await storePurchase(tx, shoppingItemId, (fromDecimal(bought.quantity) ?? 0) || 1, product.stockLocationId, null, false);
+}
+
+/**
+ * Once the purchase of an item changes (its quantity received, the product received instead of its own): what it put
+ * in the stock by itself is taken back, then put again as the purchase now is (`syncPurchaseStock`); what was added by
+ * hand (« Ajouter au stock ») stays.
+ * @param {Tx} tx Transaction.
+ * @param {string} shoppingItemId Item of the list, bought.
+ * @returns {Promise<void>}
+ */
+export async function restockPurchase(tx: Tx, shoppingItemId: string): Promise<void> {
+  await takeBack(tx, { shoppingItemId, kind: 'PURCHASE', manual: false });
+  await syncPurchaseStock(tx, shoppingItemId, true);
+}
+
+/**
+ * Takes what an item sent back returns out of the stock (« Retour » movements), after giving back what an earlier
+ * return of it took: of each product its purchase entered the stock of (its own, or the one received instead), at
+ * most what entered (what never entered the stock does not leave it), from the lots that expire first; nothing of an
+ * archived product. Without quantity, all that entered.
+ * @param {Tx} tx Transaction.
+ * @param {string} shoppingItemId Item of the list, bought.
+ * @param {number | null} quantity Quantity sent back (none: all of it); null with `cancel`.
+ * @param {boolean} [cancel] Only give back what its return took (the return cancelled). Optional. Default = false.
+ * @returns {Promise<void>}
+ */
+export async function returnStock(tx: Tx, shoppingItemId: string, quantity: number | null, cancel = false): Promise<void> {
+  await takeBack(tx, { shoppingItemId, kind: 'RETURN' });
+  if (cancel) return;
+  const entered = await tx.stockMovement.groupBy({ by: ['productId'], where: { shoppingItemId, kind: 'PURCHASE' }, _sum: { quantity: true } });
+  let left = quantity ?? Infinity;
+  for (const row of entered) {
+    const there = Math.min(left, roundQuantity(fromDecimal(row._sum.quantity) ?? 0));
+    if (there <= 0) continue;
+    left = roundQuantity(left - (await consumeProduct(tx, row.productId, there, { kind: 'RETURN', shoppingItemId })));
+  }
 }
 
 /**
  * Sets the date of a product to the one of its last purchase: the latest date among its items bought on the list of
  * its last purchase (or in its order without list; the same product may be there several times, with other dates).
+ * The items bought of a product are those whose purchase it received (`stockedProductId`): its own items not
+ * replaced, and the items replaced by it.
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {string} productId Product.
  * @returns {Promise<void>}
  */
 export async function syncExpiry(tx: Prisma.TransactionClient, productId: string): Promise<void> {
-  const last = await tx.shoppingItem.findFirst({ where: { productId, purchasedAt: { not: null } }, orderBy: { purchasedAt: 'desc' }, select: { holderId: true } });
+  const bought: Prisma.ShoppingItemWhereInput = { OR: [{ productId, replacementId: null }, { replacementId: productId }], purchasedAt: { not: null } };
+  const last = await tx.shoppingItem.findFirst({ where: bought, orderBy: { purchasedAt: 'desc' }, select: { holderId: true } });
   // Its list, or its order without list.
-  const { _max } = last ? await tx.shoppingItem.aggregate({ where: { productId, ...holderItems(last.holderId), purchasedAt: { not: null } }, _max: { expiresAt: true } }) : { _max: { expiresAt: null } };
+  const { _max } = last ? await tx.shoppingItem.aggregate({ where: { ...bought, ...holderItems(last.holderId) }, _max: { expiresAt: true } }) : { _max: { expiresAt: null } };
   await tx.shoppingProduct.update({ where: { id: productId }, data: { expiresAt: _max.expiresAt } });
 }
 
 /**
- * What buying an item does (ticked on its list, or its delivery received), the same everywhere: a product followed
- * in stock that goes there by itself is added (taken back when unticked); its product keeps the date and the price,
- * and is no longer marked missing by hand (marked again when unticked, renewed regularly and not followed in stock
- * only: one followed in stock is missing by its stock), its date that of its last purchase.
+ * What buying an item does to the product that receives it (its own, or the one received instead), the same
+ * everywhere: bought, it keeps the date and the price and is no longer marked missing by hand; no longer bought (the
+ * item unticked, or another product received instead), its own product is marked missing again (renewed regularly and
+ * not followed in stock only: one followed in stock is missing by its stock), never a product received instead (it
+ * was not the need of the item); its date and price of last purchase kept; its date that of its last purchase
+ * (`syncExpiry`, read once the item is written).
  * @param {Tx} tx Transaction.
- * @param {{ id: string, productId: string | null, unitPrice: Prisma.Decimal | null }} item Item of a shopping list.
+ * @param {string} productId Product receiving the purchase.
+ * @param {{ unitPrice: Prisma.Decimal | null, own: boolean }} item Price of the item (none: its last price kept), and whether the product is its own (not one received instead).
+ * @param {boolean} bought Bought by it, or no longer.
+ * @param {Date} at Moment of the purchase.
+ * @returns {Promise<void>}
+ */
+export async function productPurchaseEffects(tx: Tx, productId: string, { unitPrice, own }: { unitPrice: Prisma.Decimal | null; own: boolean }, bought: boolean, at: Date): Promise<void> {
+  if (bought) await tx.shoppingProduct.update({ where: { id: productId }, data: { missing: false, lastPurchasedAt: at, ...(unitPrice !== null ? { lastPrice: unitPrice } : {}) } });
+  // No longer bought: its own product marked missing again, when it is marked by hand (renewed regularly, not followed in stock).
+  else if (own) await tx.shoppingProduct.updateMany({ where: { id: productId, ...MANUAL_MISSING }, data: { missing: true } });
+  await syncExpiry(tx, productId);
+}
+
+/**
+ * What buying an item does (ticked on its list, or its delivery received), the same everywhere: a product followed
+ * in stock that goes there by itself is added (taken back when unticked); the product that received it follows
+ * (`productPurchaseEffects`: its own, or the one received instead).
+ * @param {Tx} tx Transaction.
+ * @param {{ id: string, productId: string | null, replacementId: string | null, unitPrice: Prisma.Decimal | null }} item Item of a shopping list (unticked: as it was, its replacement with it).
  * @param {boolean} purchased Bought or not.
  * @param {Date} now Moment of the purchase.
  * @returns {Promise<void>}
  */
-export async function purchaseEffects(tx: Tx, item: { id: string; productId: string | null; unitPrice: Prisma.Decimal | null }, purchased: boolean, now: Date): Promise<void> {
+export async function purchaseEffects(tx: Tx, item: { id: string; productId: string | null; replacementId: string | null; unitPrice: Prisma.Decimal | null }, purchased: boolean, now: Date): Promise<void> {
   await syncPurchaseStock(tx, item.id, purchased);
-  if (!item.productId) return;
-  if (purchased) await tx.shoppingProduct.update({ where: { id: item.productId }, data: { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } });
-  // Unticked: marked missing again, when it is marked by hand (renewed regularly, not followed in stock).
-  else await tx.shoppingProduct.updateMany({ where: { id: item.productId, ...MANUAL_MISSING }, data: { missing: true } });
-  await syncExpiry(tx, item.productId);
+  const productId = stockedProductId(item);
+  if (productId) await productPurchaseEffects(tx, productId, { unitPrice: item.unitPrice, own: !item.replacementId }, purchased, now);
 }
 
 /**
@@ -528,12 +591,12 @@ export async function purchaseEffects(tx: Tx, item: { id: string; productId: str
  * own lots, or to a lot of the same date at their place once theirs is gone (taken back: from the lots of their place
  * first, then elsewhere), the movements removed, no correction
  * written (what was never done leaves no trace; a correction typed by hand stays). Those added by hand from a purchase
- * are left out by the caller (`manual: false`).
+ * are left out by the caller (`manual: false`); some kind only when given (`kind`).
  * @param {Tx} tx Transaction.
- * @param {{ shoppingItemId?: string, checklistItemId?: string, manual?: boolean }} where Source.
+ * @param {{ shoppingItemId?: string, checklistItemId?: string, manual?: boolean, kind?: StockMovementKind }} where Source.
  * @returns {Promise<void>}
  */
-async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string; manual?: boolean }): Promise<void> {
+async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string; manual?: boolean; kind?: StockMovementKind }): Promise<void> {
   const movements = await tx.stockMovement.findMany({ where, include: { product: { select: { id: true, perishable: true } }, lot: { select: { id: true, locationId: true } } } });
   for (const movement of movements) {
     const quantity = fromDecimal(movement.quantity);

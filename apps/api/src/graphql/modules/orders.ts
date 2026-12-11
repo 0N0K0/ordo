@@ -1,6 +1,7 @@
 import { prisma } from '../../db';
 import { BY_POSITION } from '../../services/core/ordering';
 import * as orders from '../../services/shopping/orders';
+import * as purchases from '../../services/shopping/purchases';
 import { builder, type InputFields } from '../builder';
 import { done } from '../errors';
 import { patchOf } from '../patch-input';
@@ -116,6 +117,16 @@ const windowOf = (input: { windowFrom?: Date | null; windowTo?: Date | null }) =
   ...(input.windowTo !== undefined && { windowTo: instant(input.windowTo) }),
 });
 
+const PurchasePatch = builder.inputType('ShoppingPurchasePatch', {
+  description: 'Changes of the purchase of an item bought (omitted fields unchanged; null: none, its own product).',
+  fields: (t) => ({ quantity: t.float({ description: 'Quantity bought (received).' }), replacementId: t.id({ description: 'Product received instead of its own.' }) }),
+});
+
+const ReturnPatch = builder.inputType('ShoppingReturnPatch', {
+  description: 'Return of an item bought, or changes of it (omitted fields unchanged; null: none).',
+  fields: (t) => ({ quantity: t.float({ description: 'Quantity sent back (none: all of it).' }), refundEntryId: t.id({ description: 'Treasury entry of its refund.' }) }),
+});
+
 builder.queryFields((t) => ({
   shoppingOrders: t.prismaField({
     type: ['ShoppingOrder'],
@@ -178,8 +189,28 @@ builder.mutationFields((t) => ({
     },
   }),
   deleteShoppingDelivery: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(orders.deleteDelivery(id)) }),
+  setShoppingItemMissing: t.boolean({
+    description: 'Marks an item of a delivery « Manquant » (not brought: not bought, to buy again) or not; refused once bought (unticked first) or sent back.',
+    args: { id: t.arg.id({ required: true }), missing: t.arg.boolean({ required: true }) },
+    resolve: (_root, { id, missing }) => done(purchases.setItemMissing(id, missing)),
+  }),
+  updateShoppingPurchase: t.boolean({
+    description: 'Changes the purchase of an item bought: the quantity received, the product received instead of its own; its stock follows.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: PurchasePatch, required: true }) },
+    resolve: (_root, { id, input }) => done(purchases.updatePurchase(id, patchOf(input, ['quantity', 'replacementId']))),
+  }),
+  setShoppingItemReturn: t.boolean({
+    description: 'Sends an item bought back to the store (its quantity leaves the stock), or changes its return: the quantity sent back, the treasury entry of its refund.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ReturnPatch, required: true }) },
+    resolve: (_root, { id, input }) => done(purchases.setItemReturn(id, patchOf(input, ['quantity', 'refundEntryId']))),
+  }),
+  cancelShoppingItemReturn: t.boolean({
+    description: 'Cancels the return of an item: what it took out of the stock goes back.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, { id }) => done(purchases.cancelItemReturn(id)),
+  }),
   setShoppingDeliveryReceived: t.idList({
-    description: 'Marks a delivery received (its items ticked as bought) or not; returns the items ticked now.',
+    description: 'Marks a delivery received (its items ticked as bought, received as planned; those missing left out) or not; returns the items ticked now.',
     args: { id: t.arg.id({ required: true }), received: t.arg.boolean({ required: true }) },
     resolve: (_root, { id, received }) => orders.setDeliveryReceived(id, received),
   }),

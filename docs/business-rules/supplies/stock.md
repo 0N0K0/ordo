@@ -42,6 +42,7 @@ Types (`STOCK_MOVEMENT_KINDS`, noms `STOCK_MOVEMENT_LABELS`) :
 | `COUNT`       | « Comptage »     | Comptage, quantité de départ d'un produit mis en stock.                                   |
 | `LOSS`        | « Perte »        | Sortie à la main.                                                                       |
 | `CORRECTION`  | « Correction »   | Quantité d'un lot changée à la main.                                                    |
+| `RETURN`      | « Retour »       | Sortie d'un élément d'une liste d'achats renvoyé au magasin (voir [Retours](shopping.md#retours)). |
 
 Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, d'un produit et de l'emplacement où il a été fait (celui de son lot alors), avec son lot (vidé si le lot a disparu) et la date de ce lot à ce moment (`lotExpiresAt`, gardée quand le lot disparaît), sa note et sa source : élément de liste d'achats, fiche, élément de liste à cocher, ou comptage. Source affichée (`source`) : « Liste « X » », « Fiche « X » », « Liste à cocher », « Comptage ». La requête `stockMovements` renvoie les 2000 plus récents (d'un produit, à tous ses emplacements, ou de tous).
 
@@ -60,7 +61,7 @@ Une quantité sort du stock d'un produit à un emplacement (ou à tous ses empla
 
 ### Mouvement à la main (`moveStock`)
 
-- `stockMoveSchema` : type parmi « Achat », « Consommation », « Perte », « Correction » (pas « Comptage ») ; quantité non nulle (« Quantité non nulle attendue. »), entre −999 999 et 999 999, positive sauf pour une correction (« Quantité positive attendue. ») ; note markdown de 65 536 caractères (`markdownSchema`, « Texte trop long. »), blanche → null, enregistrée telle qu'écrite.
+- `stockMoveSchema` : type parmi « Achat », « Consommation », « Perte », « Correction » (pas « Comptage » ni « Retour ») ; quantité non nulle (« Quantité non nulle attendue. »), entre −999 999 et 999 999, positive sauf pour une correction (« Quantité positive attendue. ») ; note markdown de 65 536 caractères (`markdownSchema`, « Texte trop long. »), blanche → null, enregistrée telle qu'écrite.
 - Produit (`productId`, « Produit introuvable. ») et emplacement (`locationId`, aucun : sans emplacement) de la ligne ; produit archivé refusé.
 - Achat ou correction positive : entrée (lot donné, ou date `expiresAt`). Consommation, perte ou correction négative : sortie.
 - Rien n'a pu sortir : « Il n'y en a plus en stock. ».
@@ -100,22 +101,27 @@ Produit absent : « Produit introuvable. » ; archivé : refusée (« Élément 
 
 Un produit à renouveler régulièrement et suivi en stock manque quand sa quantité en stock, tous emplacements confondus, est sous son seuil (`stockThreshold`) ; sans seuil, ou à 0 : quand il n'en reste plus (0 ou moins). La valeur est calculée à la lecture, en un seul endroit (`productMissing` du paquet partagé, lu par `isMissing` avec `MISSING_SELECT` et le stock de `quantitiesInStock`, pour plusieurs produits à la fois par `productsMissing` : par lot dans l'API, `batchedBy`) : le champ `missing` d'un produit dans l'API, les produits en manque d'une nouvelle liste (`createShoppingList` avec `missing`). Elle n'est pas enregistrée : la marque « Manque » à la main (`ShoppingProduct.missing`) n'est que celle d'un produit à renouveler régulièrement et non suivi en stock (contrainte `ShoppingProduct_manual_missing_check` ; garde eslint : pas de `where: { missing: true }` dans l'API).
 
-Le même stock, tous emplacements confondus (`quantitiesInStock`), sert à lire la quantité à acheter des éléments d'une liste d'achats (lue, jamais enregistrée) : les éléments d'un produit suivi en stock, régulier ou occasionnel, sont à acheter pour max(0, ce qu'ils veulent en tout − stock), ce qu'ils veulent étant leurs quantités voulues et ce que demandent leurs fiches, un élément acheté gardant ce qu'il veut moins ce qui a été acheté sans entrer au stock ; un élément couvert reste à 0. Un mouvement du stock change aussitôt ce que les listes ont à acheter. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas, chacune le compte en entier (voir [Quantité voulue et quantité à acheter](shopping.md#quantité-voulue-et-quantité-à-acheter)). Les listes à cocher, elles, listent ce qui sert : le stock n'y change rien.
+Le même stock, tous emplacements confondus (`quantitiesInStock`), sert à lire la quantité à acheter des éléments d'une liste d'achats (lue, jamais enregistrée) : les éléments d'un produit suivi en stock, régulier ou occasionnel, sont à acheter pour max(0, ce qu'ils veulent en tout − stock), ce qu'ils veulent étant leurs quantités voulues et ce que demandent leurs fiches, un élément acheté gardant ce qu'il veut moins ce qui a été renvoyé et ce qui a été acheté sans entrer au stock (remplacé par un autre produit : sur le stock de celui-ci) ; un élément couvert reste à 0. Un mouvement du stock change aussitôt ce que les listes ont à acheter. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas, chacune le compte en entier (voir [Quantité voulue et quantité à acheter](shopping.md#quantité-voulue-et-quantité-à-acheter)). Les listes à cocher, elles, listent ce qui sert : le stock n'y change rien.
 
 ## Achats et stock
 
 ### Stock qui reçoit un achat
 
-Un achat entre dans le stock de son produit à l'emplacement donné (aucun : sans emplacement), comme une entrée. Un élément sans produit devient d'abord un produit (`productOfItem`, comme « Ajouter aux produits », suivi en stock, non marqué « Manque ») ; un produit archivé est refusé (« Élément archivé : restaurez-le pour le modifier. »). Le produit est suivi en stock dès lors, son emplacement par défaut celui donné s'il n'en avait pas.
+Un achat entre dans le stock de son produit à l'emplacement donné (aucun : sans emplacement), comme une entrée ; remplacé par un autre produit (« Remplacé par… »), dans le stock de celui-ci (`stockedProductId`). Un élément sans produit devient d'abord un produit (`productOfItem`, comme « Ajouter aux produits », suivi en stock, non marqué « Manque ») ; un produit archivé est refusé (« Élément archivé : restaurez-le pour le modifier. »). Le produit est suivi en stock dès lors, son emplacement par défaut celui donné s'il n'en avait pas.
 
 ### Ajout d'un achat (`addStockPurchase`)
 
-`stockPurchaseSchema` : élément de liste (« Élément introuvable. ») d’une liste non archivée (« Élément archivé : restaurez-le pour le modifier. » : une liste archivée est en lecture seule), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
+`stockPurchaseSchema` : élément de liste (« Élément introuvable. ») d’une liste non archivée (« Élément archivé : restaurez-le pour le modifier. » : une liste archivée est en lecture seule), pas renvoyé (« Élément renvoyé : annulez son retour pour changer son achat. », sous `shoppingItemId`), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
 
 ### Ajout automatique et reprise (`syncPurchaseStock`)
 
-- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si son produit (non archivé) est suivi en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement du produit, à la date de l'élément.
+- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si son produit (non archivé ; celui reçu à la place, s'il est remplacé) est suivi en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement « Achat » (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement du produit, à la date de l'élément.
 - Élément décoché : les mouvements ajoutés automatiquement pour cet élément sont repris : les entrées ressortent de leur lot (ce qu'il n'a plus, des lots du produit qui périment le plus tôt à l'emplacement du mouvement, puis ailleurs), les sorties rentrent dans leur lot (où qu'il ait été déplacé), ou, s'il a disparu, dans un lot de sa date (`lotExpiresAt`) à l'emplacement du mouvement ; ces mouvements sont supprimés, sans correction écrite : rien ne reste dans l'historique (une correction saisie à la main reste). Ceux ajoutés à la main par « Ajouter au stock » (`manual`) restent : l'achat a bien eu lieu. Les mouvements d'avant cette distinction ne se distinguent pas : ils sont tous repris.
+- Achat changé (sa quantité achetée, le produit reçu à la place : `restockPurchase`) : ses entrées « Achat » ajoutées automatiquement sont reprises comme au décochage, puis il entre de nouveau comme il est maintenant ; celles ajoutées à la main restent.
+
+### Retour d'un élément (`returnStock`)
+
+Un élément renvoyé (voir [Retours](shopping.md#retours)) sort du stock la quantité renvoyée (vide : tout) par des mouvements « Retour » liés à lui, des lots qui périment le plus tôt, de chaque produit où ses mouvements « Achat » sont entrés, jamais plus que ce qui y est entré ; rien d'un produit archivé. Changé ou annulé, ses mouvements « Retour » sont d'abord repris (comme au décochage, sans trace), puis la nouvelle quantité sort (rien, annulé).
 
 ### Quantité en stock d'un produit
 

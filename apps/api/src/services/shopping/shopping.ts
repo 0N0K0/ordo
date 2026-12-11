@@ -18,12 +18,14 @@ import {
   shoppingProductSchema,
   type ShoppingUnitInput,
   shoppingUnitSchema,
+  stockedProductId,
   sumOf,
 } from '@ordo/shared';
 import { CATEGORY_TREE_MESSAGES, colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
-import { MANUAL_MISSING, productsMissing, productStockColumns, purchaseEffects, syncExpiry, withoutEmptyCounts } from './stock';
+import { MANUAL_MISSING, productsMissing, productStockColumns, syncExpiry, withoutEmptyCounts } from './stock';
+import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
 import { COVERED_MESSAGE, lockListItems, SOURCES_ORDER } from './sheet-parts';
 import { assertItemBuyable, holderItems } from './holders';
@@ -40,7 +42,7 @@ import {
   type ShoppingStore,
   type ShoppingUnit,
 } from '../../generated/prisma/client';
-import { clientError, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
@@ -685,8 +687,9 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
  * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
  * whole item; what the fields given refer to checked, and only their columns written. Its product
  * stays as it is, but its date, which follows the items bought (when the item is, and its date or whether it perishes
- * changes). Its quantity wanted changed, a bought item keeps what was bought (a purchase is a fact). Read and written
- * under the lock of its list.
+ * changes). Its quantity wanted changed, a bought item keeps what was bought (a purchase is a fact). The unit of an
+ * item replaced by another product does not change (`REPLACEMENT_UNIT_MESSAGE`). Read and written under the lock of
+ * its list.
  * @param {string} id Item id.
  * @param {Partial<ShoppingItemInput>} changes Fields given.
  * @returns {Promise<ShoppingItem>} Item.
@@ -700,12 +703,16 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
     await assertItemEditable(current);
     const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), wanted: fromDecimal(current.wanted), optional: current.optional }, changes);
     await assertGivenRefs(values, changes, current);
+    // Replaced by another product: its unit stays that of the product received (the stock is counted in it).
+    if (current.replacementId && patchGives(changes, ['unitId']) && values.unitId !== current.unitId) throw fieldError('unitId', REPLACEMENT_UNIT_MESSAGE);
     // Its quantity wanted only: what was bought stays (a purchase is a fact).
     const item = await prisma.shoppingItem.update({
       where: { id },
       data: { ...givenShoppingColumns(values, changes), ...givenColumns({ wanted: toDecimal(values.wanted) }, changes), ...givenColumns({ optional: values.optional }, changes) },
     });
-    if (item.productId && item.purchasedAt && patchGives(changes, ['perishable', 'expiresAt'])) await syncExpiry(prisma, item.productId);
+    // The product that received its purchase (its own, or the one received instead).
+    const stocked = stockedProductId(item);
+    if (stocked && item.purchasedAt && patchGives(changes, ['perishable', 'expiresAt'])) await syncExpiry(prisma, stocked);
     return item;
   });
 }
@@ -714,7 +721,8 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
  * Ticks an item as bought, or unticks it. Its product follows: bought, it is no longer missing
  * and keeps the date and the price; unticked, it is missing again (renewed regularly only). An item covered by the
  * stock (`itemsToBuy`: nothing to buy) is refused (« Déjà en stock : rien à acheter. », CONFLICT). Bought, it keeps
- * what it is to buy at that moment (its quantity); unticked, none. Under the lock of the items of its list.
+ * what it is to buy at that moment (its quantity) and is no longer missing from its delivery; unticked, it has no
+ * quantity nor replacement (`writePurchased`; refused once sent back). Under the lock of the items of its list.
  * @param {string} id Item id.
  * @param {boolean} purchased Bought.
  * @returns {Promise<ShoppingItem>} Item.
@@ -732,9 +740,7 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
     if (!purchased && !current.purchasedAt) return current;
     const toBuy = purchased ? await itemToBuy(current) : undefined;
     if (toBuy?.covered) throw clientError('CONFLICT', COVERED_MESSAGE);
-    const updated = await prisma.shoppingItem.update({ where: { id }, data: purchased ? { purchasedAt: now, quantity: toDecimal(toBuy?.quantity ?? null) } : { purchasedAt: null, quantity: null } });
-    await purchaseEffects(prisma, updated, purchased, now);
-    return updated;
+    return writePurchased(current, purchased ? { quantity: toBuy?.quantity ?? null } : null, now);
   });
 }
 

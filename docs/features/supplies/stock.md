@@ -87,7 +87,7 @@ Panneau large « Compter » (`StockCountForm`) :
 
 ## Onglet « Mouvements »
 
-Table des mouvements, les plus récents d'abord (2000 au plus) (`MovementsTable`) : « Date » (date et heure), « Mois » (filtre par mois : en cours, précédent, suivant, passés, à venir, ou parmi les mois des mouvements), « Produit », « Emplacement » (où il a été fait), « Mouvement » (pastille colorée, centrée : « Achat » vert, « Consommation » bleu, « Comptage » violet, « Perte » rouge, « Correction » gris ; triée dans cet ordre), « Quantité » (signée : « + » en vert pour une entrée, « − » en orange pour une sortie), « Origine » (« Liste « X » » avec lien vers la liste, « Fiche « X » » avec lien vers la fiche, « Liste à cocher », « Comptage »), « Description » (note). Vide : « Aucun mouvement. ». La même table, filtrée sur un produit (tous ses emplacements), sert à « Historique ».
+Table des mouvements, les plus récents d'abord (2000 au plus) (`MovementsTable`) : « Date » (date et heure), « Mois » (filtre par mois : en cours, précédent, suivant, passés, à venir, ou parmi les mois des mouvements), « Produit », « Emplacement » (où il a été fait), « Mouvement » (pastille colorée, centrée : « Achat » vert, « Consommation » bleu, « Comptage » violet, « Perte » rouge, « Correction » gris, « Retour » orange ; triée dans cet ordre), « Quantité » (signée : « + » en vert pour une entrée, « − » en orange pour une sortie), « Origine » (« Liste « X » » avec lien vers la liste, « Fiche « X » » avec lien vers la fiche, « Liste à cocher », « Comptage »), « Description » (note). Vide : « Aucun mouvement. ». La même table, filtrée sur un produit (tous ses emplacements), sert à « Historique ».
 
 ## Onglet « Comptages »
 
@@ -104,7 +104,9 @@ Table des comptages, les plus récents d'abord : « Date », « Emplacement » (
 - Élément coché acheté sur une liste (tableau, mode collecte, livraison réceptionnée) :
   - produit suivi avec ajout automatique : l'achat entre dans le stock tout seul (quantité de l'élément, ou 1 ; emplacement du produit ; date de l'élément) ;
   - produit suivi sans ajout automatique : le panneau « Ajouter au stock » s'ouvre ;
-  - décoché : ce que l'ajout automatique avait mis dans le stock en est retiré, sans trace dans l'historique ; ce qui a été ajouté par « Ajouter au stock » y reste.
+  - décoché (ou marqué « Manquant ») : ce que l'ajout automatique avait mis dans le stock en est retiré, sans trace dans l'historique ; ce qui a été ajouté par « Ajouter au stock » y reste ;
+  - sa quantité achetée changée, ou « Remplacé par » un autre produit : ce que l'ajout automatique avait mis est repris, puis l'achat entre de nouveau (dans le stock du produit reçu, s'il est remplacé : la proposition « Ajouter au stock » le suit aussi).
+- Élément renvoyé (« Renvoyer… », voir [Achats](shopping.md)) : la quantité renvoyée sort du stock (mouvement « Retour », jamais plus que ce que son achat y a mis) ; le retour annulé, elle y revient.
 - Panneau « Ajouter au stock » (`StockPurchaseForm`, aussi par « Ajouter au stock… » sur un élément ou une sélection ; un élément sans produit devient un produit, suivi en stock) : « Ce qui est acheté entre dans le stock ; les dates de péremption créent des lots. » Pour chaque élément : « Quantité » (celle de l'élément, ou 1), « Emplacement » (celui du produit ; s'il est archivé, le premier emplacement non archivé), « Date de péremption » (celle de l'élément). Boutons « Plus tard » et « Ajouter au stock » (toast « Ajouté au stock. »). Les lignes à 0 sont ignorées.
 - Colonne « En stock » d'une liste d'achats : quantité en stock du produit (tous ses emplacements).
 

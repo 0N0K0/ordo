@@ -11,7 +11,8 @@ import { QuantityInput } from '../../../components/inputs/QuantityInput';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 
-type Kind = Exclude<StockMovementKind, 'COUNT'>;
+/** Kinds of movements made by hand (a count is an inventory; a return is made from an item sent back). */
+type Kind = Exclude<StockMovementKind, 'COUNT' | 'RETURN'>;
 
 /** Kinds offered by hand, with the names of the movements (a correction is made from a lot). */
 const KINDS = (['CONSUMPTION', 'PURCHASE', 'LOSS'] as const).map((value) => ({ value, label: STOCK_MOVEMENT_LABELS[value] }));

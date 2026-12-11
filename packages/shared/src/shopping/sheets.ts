@@ -180,6 +180,34 @@ export function linesAfterStock(lines: readonly NeedLine[], inStock: number | nu
   });
 }
 
+/** An item bought of a product followed in stock, as its claim on the stock of today is counted (`purchaseClaim`). */
+export interface BoughtLine {
+  /** What it wants in all: by hand and by its sheets (none: no quantity). */
+  wanted: number | null;
+  /** What was bought (none: no quantity, counted as 1, as its stock entry and its return). */
+  bought: number | null;
+  /** What was sent back (none: nothing; `all`: all of it, a return without quantity). */
+  returned: number | 'all' | null;
+  /** What its purchase put in the stock of its product, less what its return took out of it. */
+  inStock: number;
+}
+
+/**
+ * What an item bought still claims of the stock of its product today: what it wants in all, less what was sent back
+ * (a return is not to buy again), less what was kept without entering the stock: max(0, (wanted − returned) −
+ * max(0, (bought − returned) − in stock)), never more than it wants. What entered beyond its purchase (put in the stock
+ * by hand) is free for the other items (2 wanted and bought, 5 put in the stock: it claims 2); a purchase never covers
+ * its own need and another one (5 wanted, bought, 2 sent back, all entered then 2 taken out: it claims 3).
+ * @param {BoughtLine} line Item bought.
+ * @returns {number} Quantity claimed.
+ */
+export function purchaseClaim({ wanted, bought, returned, inStock }: BoughtLine): number {
+  const quantity = bought ?? 1;
+  const sentBack = returned === 'all' ? quantity : (returned ?? 0);
+  const kept = Math.max(0, quantity - sentBack);
+  return roundQuantity(Math.max(0, Math.max(0, (wanted ?? 0) - sentBack) - Math.max(0, kept - inStock)));
+}
+
 /**
  * Quantity of a sheet item times a multiplier.
  * @param {number | null} value Quantity.

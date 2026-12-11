@@ -16,13 +16,15 @@ import { countOf } from '../../../lib/text';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import type { ShoppingOrder } from '../api';
 import { useOrderMutations } from '../api/orders';
-import { DELIVERY_RECEIVED_STATES, deliveryName, deliveryStateBadge, deliveryWindow } from '../lib/delivery-format';
+import { DELIVERY_RECEIVED_STATES, deliveryName, deliveryStateBadge, deliveryWindow, receptionSummary } from '../lib/delivery-format';
 import { DeliveryForm } from './DeliveryForm';
 
 /**
  * Deliveries of an order, parcels or pickups: each with its state (« À venir », « En retard », « Livrée le … », « À
- * retirer avant le … », « Retirée le … », read now), when and where it is expected, its items and its tracking; received
- * in a click (its items bought, those followed in stock proposed for the stock), changed or removed; a new one added.
+ * retirer avant le … », « Retirée le … », read now), when and where it is expected, its items (how many received,
+ * missing, replaced, sent back) and its tracking; received in a click (its items received as planned: bought, but those
+ * marked missing; those followed in stock proposed for the stock), changed or removed; a new one added. Each item is
+ * received in the table of the items (« Manquant », the quantity received, « Remplacé par »).
  * @param {{ order: ShoppingOrder, readOnly: boolean }} props Order, and whether it is read only (its list archived).
  * @returns {JSX.Element} Section.
  */
@@ -58,7 +60,7 @@ export function OrderDeliveries({ order, readOnly }: { order: ShoppingOrder; rea
                   <ItemBadge size="sm" variant="light" item={deliveryStateBadge(delivery, now)} />
                 </Group>
                 <Text size="xs" c="dimmed">
-                  {[deliveryWindow(delivery), delivery.address, countOf(items.length, 'élément')].filter(Boolean).join(' · ')}
+                  {[deliveryWindow(delivery), delivery.address, countOf(items.length, 'élément'), receptionSummary(items)].filter(Boolean).join(' · ')}
                 </Text>
                 {delivery.trackingUrl && (
                   <Anchor href={delivery.trackingUrl} {...EXTERNAL_LINK} size="xs">

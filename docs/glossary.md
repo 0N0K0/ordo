@@ -88,6 +88,12 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Unité | `ShoppingUnit` | Unité de quantité (« kg », « boîte »). | — |
 | Commande | `ShoppingOrder` | Commande passée à un magasin (sur son site, par téléphone, à son comptoir) : d’éléments d’une liste d’achats, ou de ses propres produits ; payée par un mouvement de trésorerie, apportée par ses livraisons. | « commande à distance » |
 | Livraison | `ShoppingDelivery` | Colis ou retrait d’une commande, avec ses éléments, son lieu et sa période attendue ; son état est lu : « À venir », « En retard », « Livrée le … » ; un retrait : « À retirer avant le … », « Retirée le … ». | — |
+| Réceptionnée | `ShoppingDelivery.receivedAt` | Livraison reçue (« Livrée le … », « Retirée le … ») : ses éléments reçus comme prévu, sauf les manquants. | — |
+| Manquant | `ShoppingItem.missingFromDelivery` | Élément qu’une livraison n’a pas apporté : pas acheté, à racheter, ce qu’il veut intact. | « Manque » (c’est un produit à racheter) |
+| Remplacé par | `ShoppingItem.replacementId` | Produit reçu à la place de celui d’un élément acheté : son stock reçoit l’achat. | « substitut » |
+| Retour, Renvoyer | `ShoppingItem.returnedAt`, `returnedQuantity` | Élément acheté renvoyé au magasin (« Renvoyer… » : l’action) : la quantité renvoyée ressort du stock, il n’est pas remis à acheter. | « remboursement » pour lui (c’est le mouvement de trésorerie) |
+| Rétablir l’achat | `cancelShoppingItemReturn` | Effacer le retour d’un élément : ce qu’il avait sorti du stock y revient. | « Annuler le retour » |
+| Remboursement | `ShoppingItem.refundEntryId` | Mouvement de trésorerie qui rembourse un retour, lié à lui. | — |
 | Inventaire | page `stock` | La page du stock. | — |
 | Emplacement | `StockLocation` | Où les choses sont rangées, en arbre. | « lieu » (c’est un lieu enregistré) |
 | Lot | `StockLot` | Quantité d’un produit à un emplacement, avec sa date limite. | — |
