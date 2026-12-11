@@ -242,7 +242,7 @@ describe('routinePreviewGroups: the repetition of the routine in words', () => {
 describe('withLines: what reading components draw, in their group', () => {
   it('adds lines at the end of the group, the group when missing, nothing without line', () => {
     const groups = [{ title: 'Ressources', lines: [previewLine('Liens', ['a'])] }];
-    const content = { label: 'Fiches', values: [], content: 'fiches' };
+    const content = { label: 'Listes', values: [], content: 'listes' };
     expect(withLines(groups, 'Ressources', [content])[0].lines).toHaveLength(2);
     expect(withLines([], 'Ressources', [content])).toEqual([{ title: 'Ressources', lines: [content] }]);
     expect(withLines(groups, 'Ressources', [])).toEqual(groups);

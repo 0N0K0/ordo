@@ -6,7 +6,7 @@ import { unarchived, unarchivedOffered } from '../../../lib/archive';
 import { useShoppingData } from '../api';
 import { useShoppingCategoryItems, useUnitItems } from '../hooks/use-settings-items';
 import { createSettingsItem, itemCreator } from '../../../components/settings/create-settings-item';
-import { categoriesForBaseList, unitOptions } from '../lib/shopping-format';
+import { unitOptions } from '../lib/shopping-format';
 
 interface UnitFieldProps extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {
   /** Unit chosen (its id); none: null or ''. */
@@ -46,8 +46,6 @@ interface ShoppingCategoryFieldProps extends Omit<SelectProps, 'data' | 'value' 
   onChange: (categoryId: string | null) => void;
   /** Category saved, offered even when archived. Optional. */
   current?: string | null;
-  /** Base list of a product: only its categories are offered. Optional. */
-  baseListId?: string | null;
 }
 
 /**
@@ -56,7 +54,7 @@ interface ShoppingCategoryFieldProps extends Omit<SelectProps, 'data' | 'value' 
  * @param {ShoppingCategoryFieldProps} props Component props (and Select props).
  * @returns {JSX.Element} Field.
  */
-export function ShoppingCategoryField({ value, onChange, current, baseListId, ...props }: ShoppingCategoryFieldProps) {
+export function ShoppingCategoryField({ value, onChange, current, ...props }: ShoppingCategoryFieldProps) {
   const { data } = useShoppingData();
   const categoryItems = useShoppingCategoryItems();
   const categories = data?.shoppingCategories ?? [];
@@ -66,8 +64,8 @@ export function ShoppingCategoryField({ value, onChange, current, baseListId, ..
       placeholder="Aucune"
       clearable
       searchable
-      onCreate={itemCreator('Nouvelle catégorie', categoryItems, { tree: unarchived(categories), initial: baseListId ? { baseListIds: [baseListId] } : undefined })}
-      {...treeSelectProps(categoryOptions(baseListId ? categoriesForBaseList(categories, baseListId) : categories, undefined, unarchivedOffered(categories, current)))}
+      onCreate={itemCreator('Nouvelle catégorie', categoryItems, { tree: unarchived(categories) })}
+      {...treeSelectProps(categoryOptions(categories, undefined, unarchivedOffered(categories, current)))}
       {...props}
       value={value}
       onChange={(categoryId) => onChange(categoryId)}

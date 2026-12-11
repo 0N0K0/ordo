@@ -21,7 +21,7 @@ export function SavedCountdownsSettings({ plain = false }: { plain?: boolean }) 
   return (
     <SettingsList
       title="Minuteurs enregistrés"
-      description="Lancés en un clic (« Œufs durs », « Lessive »…) : d’ici, de la liste des minuteurs, « Ajouter › Minuteur », et des tâches, routines, évènements et fiches qui les citent. Ceux de cet espace."
+      description="Lancés en un clic (« Œufs durs », « Lessive »…) : d’ici, de la liste des minuteurs, « Ajouter › Minuteur », et des tâches, routines, évènements et listes qui les citent. Ceux de cet espace."
       emptyMessage="Aucun minuteur enregistré : lancés en un clic (« Œufs durs », « Lessive »…) d’ici, de la liste des minuteurs, de « Ajouter › Minuteur » et des éléments qui les citent."
       noun="le minuteur"
       plain={plain}
@@ -39,7 +39,7 @@ export function SavedCountdownsSettings({ plain = false }: { plain?: boolean }) 
           </IconAction>
         )
       }
-      deleteMessage={(_saved, path) => `« ${path} » sera supprimé définitivement et retiré des tâches, routines, évènements et fiches qui le lancent ; les minuteurs en cours continuent.`}
+      deleteMessage={(_saved, path) => `« ${path} » sera supprimé définitivement et retiré des tâches, routines, évènements et listes qui le lancent ; les minuteurs en cours continuent.`}
       remove={(id) => remove.mutateAsync({ id })}
       {...useSavedCountdownItems()}
     />

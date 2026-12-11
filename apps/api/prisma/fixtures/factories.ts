@@ -1,4 +1,4 @@
-import { chartConfigSchema, emptyTableFilter, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
+import { chartConfigSchema, emptyTableFilter, formatOptionalDay, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
 import type { z } from 'zod';
 import { Factory } from 'fishery';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,8 @@ import { createCalendarCategory } from '../../src/services/calendar/calendar-cat
 import { createWorkSchedule } from '../../src/services/calendar/work-schedules';
 import { createProject } from '../../src/services/projects/projects';
 import { createUnit } from '../../src/services/shopping/shopping';
+import { createOrder } from '../../src/services/shopping/orders';
+import { attachEntry } from '../../src/services/shopping/entry-links';
 import { createRoutine } from '../../src/services/routines/routines';
 import { createAlarm } from '../../src/services/tasks/alarms';
 import { createTask, type TaskInput } from '../../src/services/tasks/tasks';
@@ -62,6 +64,31 @@ export const EMPTY_ENTRY = {
 /** Fields of a product or a shopping item the fixtures leave empty unless given. */
 // eslint-disable-next-line no-restricted-syntax -- the helpers themselves.
 export const EMPTY_ARTICLE = { url: null, note: null, quantity: null, unit: null, unitPrice: null };
+
+/**
+ * Order of every item of a shopping list, placed on the day of the treasury entry paying it, at a store, attached to
+ * the entry (its split by person added).
+ * @param {string} listId List.
+ * @param {string} entryId Entry.
+ * @param {string | null} [storeId] Store. Optional. Default = none.
+ * @returns {Promise<void>}
+ */
+export async function paidOrder(listId: string, entryId: string, storeId: string | null = null): Promise<void> {
+  const entry = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryId }, select: { date: true } });
+  const items = await prisma.shoppingItem.findMany({ where: { listId }, select: { id: true } });
+  const order = await createOrder(listId, { storeId, date: formatOptionalDay(entry.date) ?? '', number: null, url: null, itemIds: items.map((item) => item.id) });
+  await attachEntry({ orderId: order.id }, entryId);
+}
+
+/**
+ * An article of the fixtures given to a list as an item: its quantity is the quantity wanted (`wanted`).
+ * @param {T} input Article (its quantity: that of a product).
+ * @returns {Omit<T, 'quantity'> & { wanted: number | null }} Item.
+ */
+export function asItem<T extends { quantity?: number | null }>(input: T): Omit<T, 'quantity'> & { wanted: number | null } {
+  const { quantity, ...rest } = input;
+  return { ...rest, wanted: quantity ?? null };
+}
 
 /**
  * Unit of quantity of the fixtures, by its label: that of the workspace of the same name (case aside), else created

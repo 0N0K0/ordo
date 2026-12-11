@@ -7,7 +7,7 @@ import {
   type TreasuryPaymentMethodInput,
 } from '@ordo/shared';
 import { nextPositionIn } from '../core/ordering';
-import { treeListService, type TreeListRows } from '../core/trees';
+import { CATEGORY_TREE_MESSAGES, colorTreeMoveInput, treeListService, type TreeListRows } from '../core/trees';
 import { inTransaction, prisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
 import type { Prisma, TreasuryCategory, TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
@@ -36,7 +36,7 @@ export const TREASURY_CATEGORY_ROWS: TreeListRows<TreasuryCategory> = {
 const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCategoryInput>(
   'treasuryCategory',
   TREASURY_CATEGORY_ROWS,
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
+  CATEGORY_TREE_MESSAGES,
   {
     async parse(input, current) {
       const data = parseInput(treasuryCategorySchema, input);
@@ -46,7 +46,7 @@ const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCat
       if (parent.id !== current?.parentId) refuseArchived(parent, 'parentId');
       return data;
     },
-    moveInput: (category, parentId) => ({ label: category.label, color: category.color, parentId }),
+    moveInput: colorTreeMoveInput,
   },
 );
 

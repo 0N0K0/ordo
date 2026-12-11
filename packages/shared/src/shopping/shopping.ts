@@ -5,17 +5,21 @@ import { nameKey } from '../core/text';
 import { joinedKey } from '../core/collections';
 import { dateSchema, labelFormSchema, optionalColorSchema, type LabelFormValues } from '../core/workspace';
 
-const linkSchema = z
+/** Link of a product, an item or an order: http(s), or none (empty: none). */
+export const shoppingLinkSchema = z
   .union([z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' }), z.literal('')])
   .transform((value) => value || null)
   .nullable();
 
-/** Quantity of a product (sheet, stock or shopping item): 0 or more. */
-export const quantitySchema = z.number({ error: 'Nombre attendu.' }).min(0, 'Quantité positive attendue.').max(999_999, 'Quantité trop grande.');
-/** Unit of a product (sheet, stock or shopping item): may be left empty (null). */
-/** Unit of quantity of a line (a product, an item of a list, of a sheet, of a checklist, of the stock): its id; none: no unit. */
+/** Quantity of a product (list, stock or shopping item): 0 or more. */
+/** Largest quantity of a product, an item, a list item or a stock line. */
+export const QUANTITY_MAX = 999_999;
+
+export const quantitySchema = z.number({ error: 'Nombre attendu.' }).min(0, 'Quantité positive attendue.').max(QUANTITY_MAX, 'Quantité trop grande.');
+/** Unit of a product (list, stock or shopping item): may be left empty (null). */
+/** Unit of quantity of a line (a product, an item of a list, of a list, of a checklist, of the stock): its id; none: no unit. */
 export const unitIdSchema = z.string().nullable().default(null);
-/** Note of a product (sheet, stock or shopping item, markdown): may be left empty (null). */
+/** Note of a product (list, stock or shopping item, markdown): may be left empty (null). */
 export const itemNoteSchema = markdownSchema;
 const priceSchema = z.number({ error: 'Montant attendu.' }).min(0, 'Le prix ne peut pas être négatif.').max(9_999_999, 'Prix trop grand.').nullable();
 
@@ -27,7 +31,7 @@ export const shoppingUnitSchema = labelFormSchema.pick({ label: true });
 export type ShoppingUnitInput = z.input<typeof shoppingUnitSchema>;
 
 /** Category of products, in a tree. */
-/** Most members, and most relations, an article is for (a product, an item of a list, of a sheet, of the stock). */
+/** Most members, and most relations, an article is for (a product, an item of a list, of a list, of the stock). */
 export const BENEFICIARIES_MAX = 50;
 
 /** Members or relations an article is for: `BENEFICIARIES_MAX` at most. */
@@ -37,19 +41,16 @@ export const shoppingCategorySchema = z.object({
   label: requiredText(),
   color: optionalColorSchema,
   parentId: z.string().nullable(),
-  /** Base lists it is offered in (none: all; a sub-category without any takes those of its parent). */
-  baseListIds: z.array(z.string()).max(100).default([]),
 });
 export type ShoppingCategoryInput = z.input<typeof shoppingCategorySchema>;
 
-/** Fields shared by a product of the base list and an item of a list. */
+/** Fields shared by a product and an item of a list (the quantity apart: a product's, the quantity wanted of an item). */
 const shoppingFields = {
   label: requiredText(),
   categoryId: z.string().nullable(),
   storeId: z.string().nullable(),
-  url: linkSchema,
+  url: shoppingLinkSchema,
   note: itemNoteSchema,
-  quantity: quantitySchema.nullable(),
   unitId: unitIdSchema,
   unitPrice: priceSchema,
   /** Members of the team or household it is for. */
@@ -63,16 +64,61 @@ const shoppingFields = {
   expiresAt: dateSchema.default(null),
 };
 
-/** Product of a base list: its fields, the base list holding it and whether it is missing. */
-export const shoppingProductSchema = z.object({ ...shoppingFields, baseListId: z.string().min(1, 'La référence est requise.'), missing: z.boolean() });
+/** How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it). */
+export const SHOPPING_RENEWALS = ['REGULAR', 'OCCASIONAL'] as const;
+export type ShoppingRenewal = (typeof SHOPPING_RENEWALS)[number];
+
+/** Names of the ways a product is renewed. */
+export const SHOPPING_RENEWAL_LABELS: Record<ShoppingRenewal, string> = {
+  REGULAR: 'À renouveler régulièrement',
+  OCCASIONAL: 'Occasionnel',
+};
+
+/**
+ * Product: its fields, how often it is renewed, whether it is missing (a product renewed regularly
+ * only: an occasional one is saved not missing) and the quantity in stock under which it is missing (all places
+ * together; none: 0).
+ */
+export const shoppingProductSchema = z.object({
+  ...shoppingFields,
+  /** Its usual quantity (what an item made from it wants). */
+  quantity: quantitySchema.nullable(),
+  renewal: z.enum(SHOPPING_RENEWALS).default('REGULAR'),
+  missing: z.boolean(),
+  stockThreshold: quantitySchema.nullable().default(null),
+});
 export type ShoppingProductInput = z.input<typeof shoppingProductSchema>;
 
-/** Item of a list: its fields, and whether it is optional (bought if possible, the list done without it). */
-export const shoppingItemSchema = z.object({ ...shoppingFields, optional: z.boolean().default(false) });
-export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
+/**
+ * Whether a product may be marked missing by hand: renewed regularly and not followed in stock (an occasional one is
+ * never missing; one followed in stock is missing by its stock, `productMissing`).
+ * @param {{ renewal: ShoppingRenewal, stockTracked?: boolean }} product Product.
+ * @returns {boolean} Whether « Manque » is set by hand.
+ */
+export const canBeMissing = (product: { renewal: ShoppingRenewal; stockTracked?: boolean }): boolean => product.renewal === 'REGULAR' && !product.stockTracked;
 
-/** Base list (« référence »): its label. */
-export const shoppingBaseListLabelSchema = requiredText();
+/**
+ * Whether a product is missing (put on the next list made of the missing products): an occasional one never; one
+ * renewed regularly and followed in stock when its quantity in stock, all places together, is under its threshold
+ * (no threshold, or 0: when there is none left, 0 or less); one renewed regularly not followed in stock when it is
+ * marked missing by hand.
+ * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, missing: boolean, stockThreshold: number | null }} product Product (`missing`: its mark by hand).
+ * @param {number} inStock Its quantity in stock, all places together.
+ * @returns {boolean} Missing.
+ */
+export function productMissing(product: { renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: number | null }, inStock: number): boolean {
+  if (product.renewal !== 'REGULAR') return false;
+  if (!product.stockTracked) return product.missing;
+  return product.stockThreshold ? inStock < product.stockThreshold : inStock <= 0;
+}
+
+/**
+ * Item of a list: its fields, its quantity wanted (typed by hand, wanted in all the stock included; its lists add their
+ * needs to it; what it is to buy is read, never given), and whether it is optional (bought if possible, the list done
+ * without it).
+ */
+export const shoppingItemSchema = z.object({ ...shoppingFields, wanted: quantitySchema.nullable().default(null), optional: z.boolean().default(false) });
+export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
 
 export const shoppingListLabelSchema = requiredText();
 
@@ -121,7 +167,7 @@ export function shoppingShares(items: readonly { quantity: number | null; unitPr
 export const DEFAULT_SHOPPING_UNITS = ['pièce', 'kg', 'g', 'L', 'cl', 'boîte', 'paquet', 'bouteille', 'sachet', 'lot', 'rouleau', 'carton', 'paire'] as const;
 
 /**
- * Key of what a product line holds, the same in the sheets, the shopping lists and the stock: its product, or else its
+ * Key of what a product line holds, the same in the lists, the shopping lists and the stock: its product, or else its
  * label (case, accents and spaces aside, as `sameName`) and unit. Two lines of the same key are the same product (summed, stored together).
  * @param {{ productId?: string | null, label: string, unitId?: string | null }} item Item.
  * @returns {string} Key.

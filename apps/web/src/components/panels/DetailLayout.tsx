@@ -11,8 +11,11 @@ import classes from './DetailLayout.module.css';
 interface DetailLayoutProps {
   /** Before the title: the state of the item (open or closed, done or to do), its number. Optional. */
   status?: ReactNode;
-  /** Props of the title field (« Libellé », required), edited as in every other form. */
-  title: TextInputProps;
+  /**
+   * Props of the title field (« Libellé », required), edited as in every other form; or the title itself, fixed (an
+   * item named from its fields, such as an order).
+   */
+  title: TextInputProps | string;
   /** The title takes the focus when the panel opens (a creation form). Optional. Default = false. */
   focusTitle?: boolean;
   /** « … » menu of the item (`ActionsMenu`): kept usable when the item is read only. Optional. */
@@ -51,8 +54,8 @@ function Locked({ readOnly, children }: { readOnly: boolean; children: ReactNode
 }
 
 /**
- * Layout of the panel of a task, a routine or an event, the same for the three: a header (its state, the editable
- * title and its « … » menu; then the project, its mentions and « Enregistré »), a main column (description,
+ * Layout of the panel of a task, a routine, an event, a product or an item of the shopping, an order and a delivery, the same for all: a header (its state, the editable
+ * title (or a fixed one) and its « … » menu; then the project, its mentions and « Enregistré »), a main column (description,
  * relations, comments) and a column of titled groups on the right, which goes under the main one when the panel is
  * narrow (a phone, a panel made narrow).
  * @param {DetailLayoutProps} props Component props.
@@ -65,7 +68,13 @@ export function DetailLayout({ status, title, focusTitle = false, menu, project,
       <StickyTop className={classes.line}>
         <Locked readOnly={readOnly}>
           {status}
-          <LabelField sticky={false} className={classes.grow} data-autofocus={focusTitle || undefined} {...title} />
+          {typeof title === 'string' ? (
+            <Title order={2} size="h4" className={classes.grow}>
+              {title}
+            </Title>
+          ) : (
+            <LabelField sticky={false} className={classes.grow} data-autofocus={focusTitle || undefined} {...title} />
+          )}
         </Locked>
         {menu && <div className={classes.end}>{menu}</div>}
       </StickyTop>

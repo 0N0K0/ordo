@@ -1,6 +1,6 @@
 import type { ShoppingItemInput } from '@ordo/shared';
 
-/** Conservation of a product, item or sheet item: whether it is perishable, and its way of keeping. */
+/** Conservation of a product, item or list item: whether it is perishable, and its way of keeping. */
 export interface Conservation {
   perishable: boolean;
   storageId: string | null;

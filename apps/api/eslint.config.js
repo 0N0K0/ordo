@@ -6,6 +6,20 @@ import { planReferencesConfig, SHARED_SYNTAX_RULES } from '../../packages/shared
 
 // Patterns of the bricks of the API (services/core, graphql, routes/http).
 const API_SYNTAX_RULES = [
+  // The stock of a product, all places together: one reading.
+  {
+    selector: "CallExpression[callee.property.name=/^(groupBy|aggregate)$/][callee.object.property.name='stockLot']",
+    message: 'Utiliser quantitiesInStock(productIds) (services/shopping/stock-quantities) : le stock d’un produit, tous emplacements confondus, lu à un seul endroit.',
+  },
+  {
+    selector: "Property[key.name='stockLots'] > ObjectExpression > Property[key.name='select'] > ObjectExpression > Property[key.name='quantity']",
+    message: 'Utiliser quantitiesInStock(productIds) (services/shopping/stock-quantities) : le stock d’un produit, tous emplacements confondus, lu à un seul endroit.',
+  },
+  // Database locks: one list of keys.
+  {
+    selector: ':matches(TemplateElement[value.raw=/pg_advisory/], Literal[value=/pg_advisory/])',
+    message: 'Utiliser lockUntilCommit(client, LOCKS.x, scope?) (services/core/locks) : les clés des verrous à un seul endroit.',
+  },
   // A module loaded on the fly hides an import cycle: the shared part goes to a module both sides import.
   {
     selector: 'ImportExpression',
@@ -20,6 +34,11 @@ const API_SYNTAX_RULES = [
   {
     selector: "CallExpression[callee.name='cascadeArchive'][arguments.0.value=/^(task|routine)$/]",
     message: 'Utiliser archiveTree(model, id, archived, « X ») (services/core/archive) : sous-éléments et parents archivés trouvés au même endroit.',
+  },
+  // Trees of a label and a color.
+  {
+    selector: "Property[key.name='moveInput'] > ArrowFunctionExpression > ObjectExpression:has(Property[key.name='color']):has(Property[key.name='parentId'])",
+    message: 'Utiliser colorTreeMoveInput, ou colorTreeHooks(schema) (services/core/trees) : un élément d’arbre à libellé et couleur déplacé.',
   },
   {
     selector: "CallExpression[callee.property.name='some'][callee.object.callee.name='ancestorsOf']",
@@ -71,6 +90,11 @@ const API_SYNTAX_RULES = [
     selector:
       "CallExpression[callee.name='orNotFound'][arguments.length=2] > CallExpression.arguments:first-child[callee.property.name='findUnique'] > ObjectExpression.arguments[properties.length=1] > Property[key.name='where'] > ObjectExpression.value[properties.length=1] > Property[key.name='id']",
     message: 'Utiliser findOrNotFound(prisma.x, id, « X ») (services/core/lookup).',
+  },
+  {
+    // prisma.shoppingProduct.findMany({ where: { missing: true } }): the mark by hand alone, without the stock.
+    selector: "Property[key.name='where'] > ObjectExpression > Property[key.name='missing'][value.value=true]",
+    message: 'Utiliser isMissing(product) avec MISSING_SELECT (services/shopping/stock) : un produit suivi en stock manque selon son stock, pas selon sa marque à la main.',
   },
   {
     // const x = await orNotFound(…); return x;
@@ -411,8 +435,10 @@ const CORE_WRITES_OWN_TABLES = {
 
 // A notion is written by the services of its domain, the other domains call them: the people (a contributor by
 // services/people, a client by services/projects, a contact of a client by services/accounting, a relation by
-// services/treasury), a workspace by services/workspaces, the units of the shopping by services/shopping, the
-// accounting documents and the imported documents by services/accounting, the settlements by services/treasury.
+// services/treasury), a workspace by services/workspaces, the units, lists, orders and items of the shopping by services/shopping (the
+// links of the lists and orders to the treasury entries moved by `moveEntryLinks`), the
+// accounting documents and the imported documents by services/accounting, the settlements and the lines of split by services/treasury
+// (those of a shopping list or order by `appendShareLines`).
 const DOMAIN_WRITERS = {
   contributor: 'people',
   client: 'projects',
@@ -420,9 +446,13 @@ const DOMAIN_WRITERS = {
   treasuryRelation: 'treasury',
   workspace: 'workspaces',
   shoppingUnit: 'shopping',
+  shoppingList: 'shopping',
+  shoppingOrder: 'shopping',
+  shoppingItem: 'shopping',
   accountingDocument: 'accounting',
   importedDocument: 'accounting',
   treasuryAllocation: 'treasury',
+  treasuryEntryLine: 'treasury',
 };
 
 // services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through

@@ -9,11 +9,12 @@ import { useDataView } from '../../../components/data-table/views/use-data-view'
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import { PageSettings } from '../../../components/page/PageSettings';
-import { useStockCounts, useStockItems } from '../api';
+import { useStockCounts } from '../api';
+import { useStockRows } from '../hooks/use-stock-rows';
 import { MovementsTable } from '../components/MovementsTable';
 import { StockLocations } from '../components/StockLocations';
 import { StockTable } from '../components/StockTable';
-import { LOT_COLUMNS, MOVEMENT_COLUMNS, useCountColumns, useCountFormColumns, useStockItemColumns } from '../hooks/use-stock-columns';
+import { LOT_COLUMNS, useCountColumns, useCountFormColumns, useMovementColumns, useStockColumns } from '../hooks/use-stock-columns';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { ShoppingCategories } from '../../shopping/components/ShoppingCategories';
 import { ShoppingUnits } from '../../shopping/components/ShoppingUnits';
@@ -42,14 +43,15 @@ function CountsTable() {
 const NO_COUNTS: ReadonlyMap<string, number> = new Map();
 
 /**
- * Settings of the inventory: the places (a tree), then the categories and the units of the articles (those of the
+ * Settings of the inventory: the places (a tree), then the categories and the units of the products (those of the
  * shopping, also in the shopping settings), then the columns of new views of its tables.
  * @returns {JSX.Element} Settings, in the sidebar.
  */
 function StockSettings() {
-  const { data: items } = useStockItems();
-  const usage = countBy(items ?? [], (item) => item.locationId);
-  const stockColumns = useStockItemColumns();
+  const { rows } = useStockRows();
+  const usage = countBy(rows, (row) => row.locationId);
+  const stockColumns = useStockColumns();
+  const movementColumns = useMovementColumns();
   const countColumns = useCountColumns();
   const countFormColumns = useCountFormColumns(NO_COUNTS);
   return (
@@ -60,9 +62,9 @@ function StockSettings() {
         <ShoppingUnits />
         {/* Last: the columns of new views (long lists). */}
         <ColumnDefaults tableKey="stock" columns={stockColumns} label="Stock" />
-        <ColumnDefaults tableKey="stock-lots" columns={LOT_COLUMNS} label="Lots d’un article" />
-        <ColumnDefaults tableKey="stock-movements" columns={MOVEMENT_COLUMNS} label="Mouvements" />
-        <ColumnDefaults tableKey="stock-item-movements" columns={MOVEMENT_COLUMNS} label="Historique d’un article" />
+        <ColumnDefaults tableKey="stock-lots" columns={LOT_COLUMNS} label="Lots d’un produit" />
+        <ColumnDefaults tableKey="stock-movements" columns={movementColumns} label="Mouvements" />
+        <ColumnDefaults tableKey="stock-item-movements" columns={movementColumns} label="Historique d’un produit" />
         <ColumnDefaults tableKey="stock-counts" columns={countColumns} label="Comptages" />
         <ColumnDefaults tableKey="stock-count" columns={countFormColumns} label="Comptage" />
       </Stack>
@@ -74,8 +76,8 @@ function StockSettings() {
 const STOCK_TABS = ['stock', 'movements', 'counts'] as const;
 
 /**
- * Inventory page: the stock (its items and their lots), the history of its movements, the inventories made, and its
- * settings (the places, the categories and the units).
+ * Inventory page: the stock (each product at each place, and its lots), the history of its movements, the inventories
+ * made, and its settings (the places, the categories and the units).
  * @returns {JSX.Element} Page.
  */
 export function StockPage() {

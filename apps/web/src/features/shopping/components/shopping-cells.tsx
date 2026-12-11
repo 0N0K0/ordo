@@ -175,7 +175,7 @@ export function ExpiryCell({ value, label, disabled = false, readOnly = false, o
 
 interface CategoryCellProps {
   value: string | null;
-  /** Categories offered (those of the base list in a base list). */
+  /** Categories offered (all of them, in their tree). */
   categories: ShoppingCategory[];
   label: string;
   readOnly?: boolean;

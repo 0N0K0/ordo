@@ -1,17 +1,18 @@
 import { Group, Text } from '@mantine/core';
-import { readOnlyCells, type YesNoStates } from '../../../components/data-table/table/data-table';
+import { readOnlyCells, stateIcons, type YesNoStates } from '../../../components/data-table/table/data-table';
+import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
-import { shoppingItemSchema, type ShoppingItemInput } from '@ordo/shared';
+import { shoppingItemSchema, shoppingProductSchema } from '@ordo/shared';
 import { useMemo, type ReactNode } from 'react';
 import { AddShoppingRow, type ShoppingAdd } from './AddShoppingRow';
-import { useShoppingData, type ShoppingCategory } from '../api';
+import { useShoppingData } from '../api';
 import { CategoryCell, ConservationCell, ExpiryCell, PeopleCell, StoreCell, UnitCell } from './shopping-cells';
 import { OPTIONAL_STATES } from '../lib/shopping-columns';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EditableNumber, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { DataTable, type RowMove } from '../../../components/data-table/table/DataTable';
-import { groupingOfColumn, moveToGroup, placeInGroup, sheetSourceText, type ShoppingFields } from '../lib/shopping-format';
+import { groupingOfColumn, moveToGroup, placeInGroup, listSourceText, type ShoppingFields, type ShoppingRowPatch } from '../lib/shopping-format';
 import classes from './Shopping.module.css';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import type { DataView } from '../../../components/data-table/views/use-data-view';
@@ -30,6 +31,15 @@ export interface ShoppingToggle<T> {
   states: YesNoStates;
   /** Toggles some rows (one, or those of the bulk selection). */
   onChange: (rows: T[], on: boolean) => void;
+  /** Whether the state applies to a row (« Manque » of an occasional product does not): its cell empty otherwise. Optional. Default = every row. */
+  applies?: (row: T) => boolean;
+  /**
+   * Whether the state of a row is only shown, not changed (« Manque » of a product followed in stock, told by its
+   * stock): its icon (a square, as a data), not a button. Optional. Default = changed on every row.
+   */
+  shownOnly?: (row: T) => boolean;
+  /** Why the state of a row cannot be changed (« Déjà en stock »): its button disabled, this as its tooltip. Optional. Default = none. */
+  locked?: (row: T) => string | null;
 }
 
 interface ShoppingTableProps<T extends ShoppingFields> {
@@ -42,7 +52,7 @@ interface ShoppingTableProps<T extends ShoppingFields> {
   /** A row that cannot be changed (an archived product), shown dimmed. Optional. */
   rowReadOnly?: (row: T) => boolean;
   /** Saves the fields of a row changed in place or moved to another category (or store): those changed only. */
-  onSave: (row: T, changes: Partial<ShoppingItemInput>) => void;
+  onSave: (row: T, changes: ShoppingRowPatch) => void;
   /** State a click switches on a row (missing, or bought), before its fields; changed in bulk too. */
   toggle: ShoppingToggle<T>;
   /** Badge after the name. */
@@ -57,8 +67,8 @@ interface ShoppingTableProps<T extends ShoppingFields> {
   summary?: (items: T[]) => ReactNode;
   /** Row shown struck through (bought). */
   done?: (row: T) => boolean;
-  /** Categories of the tree (all by default; those of a base list). Optional. */
-  categories?: ShoppingCategory[];
+  /** Row shown greyed, not struck through (covered by the stock). Optional. */
+  muted?: (row: T) => boolean;
   /** Row added at the end of each group and of the table. Optional. */
   add?: ShoppingAdd;
   /** Saved views of the table: the rows it keeps, sorted, its columns, its grouping (as on every table). */
@@ -82,7 +92,6 @@ export function ShoppingTable<T extends ShoppingFields>({
   items,
   label,
   summary,
-  categories,
   add,
   view,
   selectionActions,
@@ -96,14 +105,15 @@ export function ShoppingTable<T extends ShoppingFields>({
   extraCells,
   actions,
   done,
+  muted,
 }: ShoppingTableProps<T>) {
   const { data } = useShoppingData();
-  const allCategories = useMemo(() => categories ?? data?.shoppingCategories ?? [], [categories, data]);
+  const allCategories = useMemo(() => data?.shoppingCategories ?? [], [data]);
   // Category, store, way of keeping or people the view groups by (a drop or an add in a group sets it); null: another.
   const grouping = groupingOfColumn(view.groupColumn?.id);
   // A change in a cell saves its row, or every row of the bulk selection of its column.
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
-  const saveCell = bulkSaver<T, Partial<ShoppingItemInput>>(view, (row, patch) => Object.keys(patch).length > 0 && onSave(row, patch));
+  const saveCell = bulkSaver<T, ShoppingRowPatch>(view, (row, patch) => Object.keys(patch).length > 0 && onSave(row, patch));
   // The toggle of a row, or of every row of its bulk selection (all at once).
   const saveToggle = (row: T, on: boolean) =>
     bulkSaver<T, boolean>(
@@ -136,10 +146,10 @@ export function ShoppingTable<T extends ShoppingFields>({
     /**
      * Saves some fields of the row (or of its bulk selection).
      * @param {string} column Column.
-     * @param {BulkChange<T, Partial<ShoppingItemInput>>} patch Changed fields.
+     * @param {BulkChange<T, ShoppingRowPatch>} patch Changed fields.
      * @returns {void}
      */
-    const save = (column: string, patch: BulkChange<T, Partial<ShoppingItemInput>>) => saveCell(column)(item, patch);
+    const save = (column: string, patch: BulkChange<T, ShoppingRowPatch>) => saveCell(column)(item, patch);
     const name = item.label;
     return {
       // Columns without an editor of their own: their text.
@@ -182,15 +192,27 @@ export function ShoppingTable<T extends ShoppingFields>({
           onSave={(storeId) => save('store', { storeId })}
         />
       ),
+      // An item of a list: its quantity to buy is read (read only), its quantity wanted typed in its own cell.
       quantity: (
         <EditableNumber
           value={item.quantity ?? null}
-          label={cellLabelOf('quantity', item, 'Quantité')}
+          label={cellLabelOf('quantity', item, 'wanted' in item ? 'À acheter' : 'Quantité')}
           decimals={3}
           min={0}
-          schema={shoppingItemSchema.shape.quantity}
-          readOnly={readOnly}
+          schema={shoppingProductSchema.shape.quantity}
+          readOnly={readOnly || 'wanted' in item}
           onSave={(quantity) => save('quantity', { quantity })}
+        />
+      ),
+      wanted: 'wanted' in item && (
+        <EditableNumber
+          value={(item.wanted as number | null | undefined) ?? null}
+          label={cellLabelOf('wanted', item, 'Quantité voulue')}
+          decimals={3}
+          min={0}
+          schema={shoppingItemSchema.shape.wanted}
+          readOnly={readOnly}
+          onSave={(wanted) => save('wanted', { wanted })}
         />
       ),
       unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unitId) => save('unit', { unitId })} />,
@@ -250,12 +272,12 @@ export function ShoppingTable<T extends ShoppingFields>({
       optional: 'optional' in item && (
         <StateButton {...OPTIONAL_STATES} value={Boolean(item.optional)} label={cellLabelOf('optional', item, 'Facultatif')} readOnly={readOnly} onChange={(optional) => save('optional', { optional })} />
       ),
-      // Sheets an item of a list comes from, with their share (products of the references have none).
-      sheets: 'sheetSources' in item && Array.isArray(item.sheetSources) && (
+      // Lists an item of a list comes from, with what each asks for (products have none).
+      lists: 'listSources' in item && Array.isArray(item.listSources) && (
         <StackedValues>
-          {(item.sheetSources as { sheetId: string; label: string; quantity: number | null }[]).map((source) => (
-            <Text key={source.sheetId} size="sm" truncate>
-              {sheetSourceText(source)}
+          {(item.listSources as { id: string; label: string; quantity: number | null; needed?: number | null }[]).map((source) => (
+            <Text key={source.id} size="sm" truncate>
+              {listSourceText(source, item.unit ?? null)}
             </Text>
           ))}
         </StackedValues>
@@ -279,20 +301,24 @@ export function ShoppingTable<T extends ShoppingFields>({
       orderInView
       readOnly={tableReadOnly ? () => true : rowReadOnly}
       isArchived={rowReadOnly}
-      rowProps={(item) => ({ className: classes.itemRow, 'data-done': done?.(item) || undefined })}
+      rowProps={(item) => ({ className: classes.itemRow, 'data-done': done?.(item) || undefined, 'data-muted': muted?.(item) || undefined })}
       leading={{
         id: toggle.id,
         width: 52,
         header: null,
-        cell: (item) => (
-          <StateButton
-            {...toggle.states}
-            value={toggle.value(item)}
-            label={cellLabelOf(toggle.id, item, toggle.name)}
-            readOnly={tableReadOnly || Boolean(rowReadOnly?.(item))}
-            onChange={(on) => saveToggle(item, on)}
-          />
-        ),
+        cell: (item) =>
+          toggle.applies?.(item) === false ? null : toggle.shownOnly?.(item) ? (
+            <YesNoIcon value={toggle.value(item)} labels={toggle.states.labels} icons={stateIcons(toggle.states)} />
+          ) : (
+            <StateButton
+              {...toggle.states}
+              value={toggle.value(item)}
+              label={cellLabelOf(toggle.id, item, toggle.name)}
+              hint={toggle.locked?.(item) ?? undefined}
+              readOnly={tableReadOnly || Boolean(rowReadOnly?.(item)) || Boolean(toggle.locked?.(item))}
+              onChange={(on) => saveToggle(item, on)}
+            />
+          ),
       }}
       cells={cells}
       actions={(item) => (

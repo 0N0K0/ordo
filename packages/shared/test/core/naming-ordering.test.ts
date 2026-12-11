@@ -46,7 +46,7 @@ describe('words of a count', () => {
 
   it('elides before a vowel or a mute h only: « son alarme », « l’heure », « la hache »', () => {
     expect(['alarme', 'Évènement', 'octobre', 'heure', 'horaire'].map(elides)).toEqual([true, true, true, true, true]);
-    expect(['fiche', 'hache', 'mai'].map(elides)).toEqual([false, false, false]);
+    expect(['liste', 'hache', 'mai'].map(elides)).toEqual([false, false, false]);
   });
 });
 

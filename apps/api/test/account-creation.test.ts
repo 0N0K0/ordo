@@ -17,6 +17,7 @@ vi.mock('../src/db', async (importOriginal) => ({
   },
   prisma: {
     $executeRaw: (sql: TemplateStringsArray) => {
+      // eslint-disable-next-line no-restricted-syntax -- the SQL of the lock, as sent, checked.
       db.steps.push(sql.join('?').includes('pg_advisory_xact_lock') ? 'lock' : 'sql');
       return Promise.resolve(1);
     },

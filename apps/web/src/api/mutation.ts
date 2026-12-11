@@ -252,7 +252,7 @@ export function touchedKeys<C extends object>(changes: C, byField: { readonly [K
 /**
  * Writes an item as saved (the answer of its save) in every list of the queries of a key (the key and those it
  * prefixes) that holds it: the lists of a period, of a project, of a filter… (a query whose data is no list is left
- * as it is). An answer with some fields of the item only (`merged`: its lists hold more, the items of a sheet) is
+ * as it is). An answer with some fields of the item only (`merged`: its lists hold more, the items of a list) is
  * merged into the item held.
  * @param {QueryClient} queryClient Query client.
  * @param {QueryKey} queryKey Queries (a prefix).
@@ -295,16 +295,34 @@ export function moveToIndex<T extends { id: string }>(list: readonly T[], id: st
   );
 }
 
+/** Which queries a reading of the cache looks in. */
+export interface CachedFindOptions {
+  /**
+   * Only the queries in use (`type: 'active'`: a page or a component shows them), the most recently updated first: an
+   * item left in an older query no longer shown (another period) is not read. Optional. Default = every query, in the
+   * order of the cache.
+   */
+  active?: boolean;
+}
+
 /**
  * First item matching in the queries of a key (the key and those it prefixes), as the cache holds them now.
  * @param {QueryClient} queryClient Query client.
  * @param {QueryKey} queryKey Queries (a prefix).
  * @param {(data: D) => readonly T[] | undefined} items Items of the data of a query.
  * @param {(item: T) => boolean} match Item looked for.
+ * @param {CachedFindOptions} [options] Queries looked in. Optional. Default = all.
  * @returns {T | undefined} Item, none when not (yet) loaded.
  */
-function cachedFind<D, T>(queryClient: QueryClient, queryKey: QueryKey, items: (data: D) => readonly T[] | undefined, match: (item: T) => boolean): T | undefined {
-  for (const [, data] of queryClient.getQueriesData<D>({ queryKey })) {
+export function cachedFind<D, T>(queryClient: QueryClient, queryKey: QueryKey, items: (data: D) => readonly T[] | undefined, match: (item: T) => boolean, { active = false }: CachedFindOptions = {}): T | undefined {
+  const datas = active
+    ? queryClient
+        .getQueryCache()
+        .findAll({ queryKey, type: 'active' })
+        .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+        .map((query) => query.state.data as D | undefined)
+    : queryClient.getQueriesData<D>({ queryKey }).map(([, data]) => data);
+  for (const data of datas) {
     const found = data === undefined ? undefined : items(data)?.find(match);
     if (found) return found;
   }
@@ -330,13 +348,14 @@ export function cachedItem<D, T extends { id: string }>(queryClient: QueryClient
  * @param {QueryKey} queryKey Queries (a prefix).
  * @param {(data: D) => readonly T[] | undefined} items Items of the data of a query.
  * @param {(item: T) => boolean} match Item looked for.
+ * @param {CachedFindOptions} [options] Queries looked in (`active`: those in use only). Optional. Default = all.
  * @returns {T | undefined} Item as the cache holds it now, none when not (or no longer) there.
  */
-export function useCachedItem<D, T>(queryKey: QueryKey, items: (data: D) => readonly T[] | undefined, match: (item: T) => boolean): T | undefined {
+export function useCachedItem<D, T>(queryKey: QueryKey, items: (data: D) => readonly T[] | undefined, match: (item: T) => boolean, options?: CachedFindOptions): T | undefined {
   const queryClient = useQueryClient();
   return useSyncExternalStore(
     (onChange) => queryClient.getQueryCache().subscribe(onChange),
-    () => cachedFind(queryClient, queryKey, items, match),
+    () => cachedFind(queryClient, queryKey, items, match, options),
   );
 }
 

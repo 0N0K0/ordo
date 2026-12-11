@@ -17,8 +17,7 @@ export const COMMENT_TARGETS = {
   SHOPPING_LIST: 'shoppingListId',
   SHOPPING_PRODUCT: 'shoppingProductId',
   SHOPPING_ITEM: 'shoppingItemId',
-  SHEET_ITEM: 'sheetItemId',
-  STOCK_ITEM: 'stockItemId',
+  LIST_ITEM: 'listItemId',
   DOCUMENT: 'documentId',
   IMPORTED_DOCUMENT: 'importedDocumentId',
   CATALOG_ITEM: 'catalogItemId',
@@ -31,12 +30,11 @@ export const COMMENT_TARGETS = {
 export type CommentTarget = keyof typeof COMMENT_TARGETS;
 
 /**
- * Model of an item commented, and the archivable element that locks it: itself, or the element it is in (its field);
- * `parent`: the element it is in, which locks it too (a product in its base list).
+ * Model of an item commented, and the archivable elements that lock it: itself, or the element it is in (its field; `also`: a second one, the order of an item without list).
  * `occurrences`: its comments are on one occurrence, of every routine (ALWAYS) or of a recurring event
  * only (RECURRING: a one-off event has a single occurrence, without date).
  */
-type TargetModel = { model: string; lock?: ArchivableModel; via?: string; parent?: { lock: ArchivableModel; via: string }; occurrences?: 'ALWAYS' | 'RECURRING' };
+type TargetModel = { model: string; lock?: ArchivableModel; via?: string; also?: { lock: ArchivableModel; via: string }; occurrences?: 'ALWAYS' | 'RECURRING' };
 
 /** Model of each item that takes comments (a mail is named by its Message-ID, kept on its server). */
 const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
@@ -46,10 +44,10 @@ const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
   SCHEDULE: { model: 'workSchedule', lock: 'workSchedule' },
   TIME_ENTRY: { model: 'timeEntry' },
   SHOPPING_LIST: { model: 'shoppingList', lock: 'shoppingList' },
-  SHOPPING_PRODUCT: { model: 'shoppingProduct', lock: 'shoppingProduct', parent: { lock: 'shoppingBaseList', via: 'baseListId' } },
-  SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'listId' },
-  SHEET_ITEM: { model: 'sheetItem', lock: 'sheet', via: 'sheetId' },
-  STOCK_ITEM: { model: 'stockItem', lock: 'stockItem' },
+  SHOPPING_PRODUCT: { model: 'shoppingProduct', lock: 'shoppingProduct' },
+  // Its list, or its order without list (an order of a list is never archived on its own).
+  SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'listId', also: { lock: 'shoppingOrder', via: 'orderId' } },
+  LIST_ITEM: { model: 'listItem', lock: 'list', via: 'listId' },
   DOCUMENT: { model: 'accountingDocument', lock: 'accountingDocument' },
   IMPORTED_DOCUMENT: { model: 'importedDocument', lock: 'importedDocument' },
   CATALOG_ITEM: { model: 'catalogItem', lock: 'catalogItem' },
@@ -72,8 +70,8 @@ interface FindDelegate {
 export const onOccurrences = (target: CommentTarget): boolean => target !== 'MAIL' && TARGET_MODELS[target].occurrences !== undefined;
 
 /**
- * Checks that the item a comment goes on exists and is not archived, nor in an archived element (an item of a sheet or
- * of a shopping list, a product of a base list): an archived element is read only, its comments too. For a routine or a recurring event, the
+ * Checks that the item a comment goes on exists and is not archived, nor in an archived element (an item of a list or
+ * of a shopping list): an archived element is read only, its comments too. For a routine or a recurring event, the
  * occurrence is required (its day); a one-off event and the other items take none.
  * @param {CommentTarget} target Kind of item.
  * @param {string} id Item id (Message-ID for a mail).
@@ -87,11 +85,11 @@ async function assertTarget(target: CommentTarget, id: string, occurrenceDate?: 
     if (occurrenceDate) throw clientError('BAD_USER_INPUT', 'Cet élément n’a pas d’occurrences.');
     return null;
   }
-  const { model, lock, via, parent, occurrences } = TARGET_MODELS[target];
-  const select = { [via ?? 'id']: true, ...(parent ? { [parent.via]: true } : {}), ...(occurrences === 'RECURRING' ? { recurrence: true } : {}) } as Record<string, true>;
+  const { model, lock, via, also, occurrences } = TARGET_MODELS[target];
+  const select = { [via ?? 'id']: true, ...(also ? { [also.via]: true } : {}), ...(occurrences === 'RECURRING' ? { recurrence: true } : {}) } as Record<string, true>;
   const item = await orNotFound(modelDelegate<FindDelegate>(model).findUnique({ where: { id }, select }), 'Élément');
   if (lock) await assertNotArchived(lock, item[via ?? 'id'] as string);
-  if (parent) await assertNotArchived(parent.lock, item[parent.via] as string);
+  if (also) await assertNotArchived(also.lock, item[also.via] as string);
   if (occurrenceDate === undefined) return null;
   const dated = occurrences === 'ALWAYS' || (occurrences === 'RECURRING' && item.recurrence !== null);
   if (!dated) {

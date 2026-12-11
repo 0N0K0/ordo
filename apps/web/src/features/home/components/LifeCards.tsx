@@ -14,10 +14,10 @@ import { RoutineDoneToggles } from '../../routines/components/DoneToggle';
 import { scheduleOf, currentRoutineState, movableOccurrence, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
 import { usePostponeRoutine } from '../../routines/hooks/use-routine-move';
 import { useShoppingData, useShoppingLists } from '../../shopping/api';
-import classes from './Home.module.css';
+import classes from '../../../components/cards/CardList.module.css';
 import tile from '../../../components/page/StatTile.module.css';
-import { CardFigure, HomeCard } from './HomeCard';
-import { HomeList, HomeRow } from './HomeList';
+import { CardFigure, SummaryCard } from '../../../components/cards/SummaryCard';
+import { CardList, CardRow } from '../../../components/cards/CardList';
 import { leftToBuy } from '../../shopping/lib/shopping-format';
 import { LateBadge } from '../../../components/feedback/LateBadge';
 import { shoppingListPath, PAGES } from '../../../app/pages';
@@ -66,7 +66,7 @@ export function RoutinesCard({ today }: { today: string }) {
   const loading = !data || isPending || (view !== null && columns.length === 0);
 
   return (
-    <HomeCard
+    <SummaryCard
       title={view ? 'Routines' : 'Routines du jour'}
       icon={<ArrowsClockwiseIcon aria-hidden />}
       to={view ? viewPath(PAGES.routines.path, 'routines', view.id) : PAGES.routines.path}
@@ -75,7 +75,7 @@ export function RoutinesCard({ today }: { today: string }) {
     >
       {list.items.length === 0 && <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message={view ? 'Aucune routine dans cette vue.' : 'Toutes les routines du jour sont faites.'} />}
       {list.items.length > 0 && (
-        <HomeList
+        <CardList
           items={list.items}
           group={list.group}
           render={({ key, row: routine }) => {
@@ -111,12 +111,12 @@ export function RoutinesCard({ today }: { today: string }) {
           }}
         />
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }
 
 /**
- * Shopping: products missing from the base lists, and the open lists with what is left to buy in each.
+ * Shopping: products missing, and the open lists with what is left to buy in each.
  * @returns {JSX.Element} Card.
  */
 export function ShoppingCard() {
@@ -130,18 +130,18 @@ export function ShoppingCard() {
     .sort((a, b) => b.list.createdAt.localeCompare(a.list.createdAt));
 
   return (
-    <HomeCard title="Achats" icon={<BasketIcon aria-hidden />} to={PAGES.shopping.path} loading={!data || !lists}>
+    <SummaryCard title="Achats" icon={<BasketIcon aria-hidden />} to={PAGES.shopping.path} loading={!data || !lists}>
       <Group gap="xl">
         <CardFigure label="Produits manquants" value={missing} color={missing ? 'orange' : undefined} />
-        <CardFigure label="Listes en cours" value={open.length} />
+        <CardFigure label="Listes d’achats en cours" value={open.length} />
       </Group>
       {open.length === 0 ? (
         <EmptyState compact icon={<BasketIcon aria-hidden />} message="Aucune liste en cours." />
       ) : (
-        <HomeList
+        <CardList
           items={open}
           render={({ list, left }) => (
-            <HomeRow
+            <CardRow
               key={list.id}
               to={shoppingListPath(list.id)}
               label={list.label}
@@ -154,6 +154,6 @@ export function ShoppingCard() {
           )}
         />
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }

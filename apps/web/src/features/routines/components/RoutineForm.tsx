@@ -49,8 +49,8 @@ import { RoutinePlace, RoutineReminders, RoutineRepetition } from './RoutineSche
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { BeneficiariesSelect } from '../../beneficiaries/components/BeneficiariesSelect';
 import { Comments } from '../../comments/components/Comments';
-import { SheetsSection } from '../../sheets/components/SheetsSection';
-import { useSheetLinks } from '../../sheets/api';
+import { ListsSection } from '../../lists/components/ListsSection';
+import { useListLinks } from '../../lists/api';
 import { useRoutineCategoryItems } from '../hooks/use-category-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -233,7 +233,7 @@ export interface RoutineFormProps {
  * its project; on the left its description, « Relations » (parent routine, sub-routines, the routines it depends on,
  * those that depend on it — written in theirs — and those it is related to, of its project tree as the tasks), its repetition and the comments of the occurrence open;
  * on the right « Classement » (categories, priority and type, the lists of the tasks), « Parties prenantes », « Planification » (first time, dead
- * times, time tracked), « Lieu », « Alarmes » (reminders, saved timers) and « Ressources » (links, documents, sheets). A new
+ * times, time tracked), « Lieu », « Alarmes » (reminders, saved timers) and « Ressources » (links, documents, lists). A new
  * routine is a form with « Créer »; an existing one saves each field as soon as it changes (texts and numbers on
  * leaving them, its repetition right in the panel once a value is chosen or a number left, `useFieldSave`), « Enregistrement… » / « Enregistré » in its header.
  * @param {RoutineFormProps} props Component props.
@@ -415,8 +415,8 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
   const blocked = current ? blockedRoutineIds(routines, current.id) : [];
   const subRoutines = routine ? routines.filter((item) => item.parentId === routine.id) : [];
   const commentsDate = routine ? (occurrenceDate ?? panelOccurrence(routine)) : null;
-  // « Ressources » counted from the query its sheets section runs (the same one: loaded once).
-  const { data: sheetLinks } = useSheetLinks(routine ? { routineId: routine.id } : null);
+  // « Ressources » counted from the query its lists section runs (the same one: loaded once).
+  const { data: listLinks } = useListLinks(routine ? { routineId: routine.id } : null);
   // What each folded group shows after its title; a group with a field in error stays unfolded.
   const { values } = form;
   /**
@@ -435,7 +435,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
       current && current.trackedSeconds > 0 && formatDuration(current.trackedSeconds),
     ],
     place: [values.location],
-    resources: values.links.length + values.libraryDocumentIds.length + values.projectResourceIds.length + (routine ? (sheetLinks?.length ?? 0) : 0),
+    resources: values.links.length + values.libraryDocumentIds.length + values.projectResourceIds.length + (routine ? (listLinks?.length ?? 0) : 0),
     alarms: alarmSummary(values.reminders, 'routine', current?.savedCountdownIds.length ?? 0),
   };
   // The fields of its « quand » and its place, with the inheritance of a sub-routine.
@@ -646,7 +646,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
                 error={form.errors.libraryDocumentIds ?? form.errors.projectResourceIds}
                 onChange={(documents) => form.setValues({ ...documents })}
               />
-              {routine && <SheetsSection owner={{ routineId: routine.id }} occurrenceDate={routine.currentDate || null} label={routine.label} />}
+              {routine && <ListsSection owner={{ routineId: routine.id }} occurrenceDate={routine.currentDate || null} label={routine.label} />}
             </PanelGroup>
           </>
         }

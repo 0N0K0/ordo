@@ -119,7 +119,7 @@ import {
   TREE_LOOP_MESSAGE,
   LINK_LOOP_MESSAGE,
 } from '@ordo/shared';
-import { deleteTreeItems, subtreeIds, topmostIds, treeListService, type TreeItemRows, type TreeListRows } from '../core/trees';
+import { CATEGORY_TREE_MESSAGES, colorTreeHooks, deleteTreeItems, subtreeIds, topmostIds, treeListService, type TreeItemRows, type TreeListRows } from '../core/trees';
 import { releaseSubjectTime } from '../tasks/time-entries';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
@@ -641,11 +641,8 @@ export const ROUTINE_CATEGORY_ROWS: TreeListRows<RoutineCategory> = {
 const categories = treeListService<RoutineCategory, RoutineCategoryInput, RoutineCategoryInput>(
   'routineCategory',
   ROUTINE_CATEGORY_ROWS,
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
-  {
-    parse: (input) => parseInput(routineCategorySchema, input),
-    moveInput: (category, parentId) => ({ label: category.label, color: category.color, parentId }),
-  },
+  CATEGORY_TREE_MESSAGES,
+  colorTreeHooks(routineCategorySchema),
 );
 
 /**
@@ -2108,7 +2105,7 @@ const ROUTINE_TREE_ROWS: TreeItemRows = {
 
 /**
  * Deletes routines: each with its sub-routines, or alone (its sub-routines then go one level up). Their ticks,
- * dependencies, relations, sheets and checklists go with them; their tracked time stays (without them), but the times
+ * dependencies, relations, lists and checklists go with them; their tracked time stays (without them), but the times
  * they leave with nothing attached (no project, task, other routine or event; not billed) are deleted with them.
  * Ids missing are skipped.
  * @param {string[]} ids Routine ids.

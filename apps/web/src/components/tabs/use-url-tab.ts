@@ -5,9 +5,13 @@ import { useSetParams } from '../../hooks/use-search-params';
 /** Change of a tab kept in the address: the tab (null: the fallback), with other parameters changed at once (null removes one), `only` dropping the others. */
 export type UrlTabChange = (tab: string | null, changes?: Record<string, string | null | undefined>, options?: { only?: boolean }) => void;
 
-/** Former tab moved elsewhere: the parameters set instead of it (the tab removed), `only` dropping the others. */
+/**
+ * Former tab moved: to another tab of the same place (`tab`, shown at once, the address following), and / or elsewhere
+ * (`changes`: the parameters set instead of it), `only` dropping the others.
+ */
 export interface MovedTab {
-  changes: Record<string, string | null>;
+  tab?: string;
+  changes?: Record<string, string | null>;
   only?: boolean;
 }
 
@@ -23,8 +27,33 @@ function knownTab<T extends string>(asked: string | null, tabs: readonly T[], fa
 }
 
 /**
+ * Tab shown for the one asked, a former tab moved to another tab read as that one at once (no other tab shown first).
+ * @param {string | null} asked Tab asked (in the address).
+ * @param {readonly T[]} tabs Tabs.
+ * @param {T} fallback Tab shown when none (or an unknown one) is asked.
+ * @param {MovedTab} [redirect] Where the tab asked moved, if it is a former one. Optional.
+ * @returns {T} Tab shown.
+ */
+export function shownTab<T extends string>(asked: string | null, tabs: readonly T[], fallback: T, redirect?: MovedTab): T {
+  return knownTab(redirect?.tab ?? asked, tabs, fallback);
+}
+
+/**
+ * Parameters of the address set in place of a former tab: those it moved to, and the tab it became (none: the
+ * parameter removed, as for the fallback).
+ * @param {string} param Parameter of the tab.
+ * @param {MovedTab} redirect Where the former tab moved.
+ * @param {string} fallback Tab shown when none is asked (left out of the address).
+ * @returns {Record<string, string | null>} Parameters.
+ */
+export function movedTabParams(param: string, redirect: MovedTab, fallback: string): Record<string, string | null> {
+  return { ...redirect.changes, [param]: redirect.tab && redirect.tab !== fallback ? redirect.tab : null };
+}
+
+/**
  * Tab kept in the address (?param=…), so that a link or a reload opens it: the one asked when known, else the
- * fallback; the fallback is chosen by leaving the parameter out. Former tabs moved elsewhere are redirected.
+ * fallback; the fallback is chosen by leaving the parameter out. Former tabs are redirected: to the tab they became
+ * (shown at once), and / or elsewhere.
  * @param {string} param Parameter of the address.
  * @param {readonly T[]} tabs Tabs.
  * @param {T} [fallback] Tab shown when none (or an unknown one) is asked. Optional. Default = the first one.
@@ -35,9 +64,9 @@ export function useUrlTab<T extends string>(param: string, tabs: readonly T[], f
   const [params] = useSearchParams();
   const setParams = useSetParams();
   const asked = params.get(param);
-  const redirect = asked !== null ? moved?.[asked] : undefined;
+  const redirect = asked !== null && moved && Object.hasOwn(moved, asked) ? moved[asked] : undefined;
   useEffect(() => {
-    if (redirect) setParams({ ...redirect.changes, [param]: null }, { only: redirect.only });
-  }, [redirect, param, setParams]);
-  return [knownTab(asked, tabs, fallback), (tab, changes, options) => setParams({ ...changes, [param]: tab && tab !== fallback ? tab : null }, options), asked];
+    if (redirect) setParams(movedTabParams(param, redirect, fallback), { only: redirect.only });
+  }, [redirect, param, fallback, setParams]);
+  return [shownTab(asked, tabs, fallback, redirect), (tab, changes, options) => setParams({ ...changes, [param]: tab && tab !== fallback ? tab : null }, options), asked];
 }

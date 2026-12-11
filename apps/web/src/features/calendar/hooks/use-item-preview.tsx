@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router';
 import { openModal } from '../../../components/panels/open-modal';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useTaskLink } from '../../tasks/hooks/use-task-link';
+import { deliveryOrderTitle } from '../../shopping/lib/delivery-format';
+import { openDeliveryForm } from '../../shopping/components/open-delivery-form';
 import type { EventOccurrence } from '../api';
 import { CalendarItemPreview } from '../components/CalendarItemPreview';
 import type { BlockFieldColumns } from '../lib/block-fields';
@@ -28,7 +30,9 @@ function previewTitle(target: PreviewTarget, context: TaskContext | null) {
       ? [context ? context.taskLabel(target.task) : target.task.label, target.task.cancelled]
       : target.kind === 'routine'
         ? [target.occurrence.routine.label, Boolean(target.occurrence.cancelled)]
-        : [target.occurrence.label, target.occurrence.calledOff];
+        : target.kind === 'delivery'
+          ? [deliveryOrderTitle(target.delivery), false]
+          : [target.occurrence.label, target.occurrence.calledOff];
   return (
     <Text inherit td={cancelled ? 'line-through' : undefined}>
       {label}
@@ -39,7 +43,7 @@ function previewTitle(target: PreviewTarget, context: TaskContext | null) {
 /**
  * Opener of the read preview of an item clicked in the calendar (`CalendarItemPreview`, in a modal): « Modifier » closes
  * it and opens the panel of the item as a click did before (an event: `useEventForm`; an occurrence of a routine:
- * `openRoutine`, the scope asked then; a task: its panel by its address).
+ * `openRoutine`, the scope asked then; a task: its panel by its address; a delivery: its form, `openDeliveryForm`).
  * @param {TaskContext | null} context Task context.
  * @param {BlockFieldColumns} columns Columns of the events, routines and tasks (the values shown).
  * @param {ItemPreviewOpeners} openers Panels of the events and routines.
@@ -57,6 +61,7 @@ export function useItemPreview(context: TaskContext | null, columns: BlockFieldC
     if (target.kind === 'event') openEvent({ occurrence: target.occurrence });
     else if (target.kind === 'routine') void openRoutine(target.occurrence, target.movedFrom);
     else if (target.kind === 'task') void navigate(taskLink.to(target.task.id));
+    else if (target.kind === 'delivery') openDeliveryForm(target.delivery.order.id, target.delivery.id);
   };
   return (target) => {
     openModal(

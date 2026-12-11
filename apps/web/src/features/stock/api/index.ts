@@ -1,19 +1,21 @@
-import type { NewStockItemInput, ProductStockInput, ShoppingDeliveryInput, StockItemInput, ShoppingOrderInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput } from '@ordo/shared';
+import type { ProductStockInput, StockAddInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput, StockRelocateInput } from '@ordo/shared';
 import { touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
-import { deliveryTouchedKeys } from '../../shopping/lib/touched-keys';
-import { replacedById } from '../../../lib/sets';
-import { patchLists, shoppingKey, shoppingListsKey } from '../../shopping/api';
-import { stockKey } from '../../../api/query-keys';
+import { shoppingKey } from '../../shopping/api';
+import { expiringLotsKey, stockKey } from '../../../api/query-keys';
+import { EXPIRY_SOON_DAYS } from '../lib/stock-format';
 import { useQuery } from '@tanstack/react-query';
+import { useToday } from '../../../hooks/use-now';
 import { graphql } from '../../../graphql';
-import type { StockCountsQuery, StockItemsQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
+import type { ExpiringLotsQuery, StockCountsQuery, StockLinesQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 
 export type StockLocation = StockLocationsQuery['stockLocations'][number];
-export type StockItem = StockItemsQuery['stockItems'][number];
-export type StockLot = StockItem['lots'][number];
+export type StockLine = StockLinesQuery['stockLines'][number];
+export type StockLot = StockLine['lots'][number];
 export type StockMovement = StockMovementsQuery['stockMovements'][number];
 export type StockCount = StockCountsQuery['stockCounts'][number];
+/** A lot expired or soon expired, with its product (`useExpiringLots`). */
+export type ExpiringStockLot = ExpiringLotsQuery['expiringLots'][number];
 
 export { stockKey };
 /** Key of the places of the stock. */
@@ -33,26 +35,13 @@ const StockLocationsDocument = graphql(`
   }
 `);
 
-const StockItemsDocument = graphql(`
-  query StockItems {
-    stockItems {
+const StockLinesDocument = graphql(`
+  query StockLines {
+    stockLines {
       id
-      archived
       productId
-      label
-      categoryId
-      unitId
-      unit
       locationId
-      note
-      perishable
-      position
-      createdAt
-      updatedAt
       quantity
-      consumable
-      memberIds
-      relationIds
       lots {
         id
         quantity
@@ -63,12 +52,29 @@ const StockItemsDocument = graphql(`
   }
 `);
 
-const StockMovementsDocument = graphql(`
-  query StockMovements($itemId: ID) {
-    stockMovements(itemId: $itemId) {
+const ExpiringLotsDocument = graphql(`
+  query ExpiringLots($days: Int!) {
+    expiringLots(days: $days) {
       id
-      itemId
-      itemLabel
+      locationId
+      quantity
+      expiresAt
+      product {
+        id
+        label
+        unit
+      }
+    }
+  }
+`);
+
+const StockMovementsDocument = graphql(`
+  query StockMovements($productId: ID) {
+    stockMovements(productId: $productId) {
+      id
+      productId
+      productLabel
+      locationId
       lotId
       kind
       quantity
@@ -76,7 +82,7 @@ const StockMovementsDocument = graphql(`
       note
       source
       shoppingListId
-      sheetId
+      listId
       countId
     }
   }
@@ -99,6 +105,7 @@ const ProductStockDocument = graphql(`
     productStock {
       productId
       quantity
+      history
     }
   }
 `);
@@ -123,19 +130,19 @@ const DeleteLocation = graphql(`
     deleteStockLocation(id: $id)
   }
 `);
-const CreateItem = graphql(`
-  mutation CreateStockItem($input: StockItemInput!) {
-    createStockItem(input: $input)
+const AddToStock = graphql(`
+  mutation AddToStock($input: StockAddInput!) {
+    addToStock(input: $input)
   }
 `);
-const UpdateItem = graphql(`
-  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {
-    updateStockItem(id: $id, input: $input)
+const RelocateStock = graphql(`
+  mutation RelocateStock($productId: ID!, $fromLocationId: ID, $toLocationId: ID) {
+    relocateStock(productId: $productId, fromLocationId: $fromLocationId, toLocationId: $toLocationId)
   }
 `);
-const DeleteItem = graphql(`
-  mutation DeleteStockItem($id: ID!) {
-    deleteStockItem(id: $id)
+const DeleteStockLine = graphql(`
+  mutation DeleteStockLine($productId: ID!, $locationId: ID) {
+    deleteStockLine(productId: $productId, locationId: $locationId)
   }
 `);
 const MoveStock = graphql(`
@@ -163,34 +170,6 @@ const AddPurchase = graphql(`
     addStockPurchase(input: $input)
   }
 `);
-const SetOrder = graphql(`
-  mutation SetShoppingOrder($listId: ID!, $input: ShoppingOrderInput!) {
-    setShoppingOrder(listId: $listId, input: $input)
-  }
-`);
-const CreateDelivery = graphql(`
-  mutation CreateShoppingDelivery($listId: ID!, $input: ShoppingDeliveryInput!) {
-    createShoppingDelivery(listId: $listId, input: $input)
-  }
-`);
-const UpdateDelivery = graphql(`
-  mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {
-    updateShoppingDelivery(id: $id, input: $input) {
-      ...ShoppingDeliveryFields
-    }
-  }
-`);
-const DeleteDelivery = graphql(`
-  mutation DeleteShoppingDelivery($id: ID!) {
-    deleteShoppingDelivery(id: $id)
-  }
-`);
-const SetDeliveryReceived = graphql(`
-  mutation SetShoppingDeliveryReceived($id: ID!, $received: Boolean!) {
-    setShoppingDeliveryReceived(id: $id, received: $received)
-  }
-`);
-
 /**
  * Places of the stock, in their order.
  * @returns {object} Query.
@@ -200,20 +179,33 @@ export function useStockLocations() {
 }
 
 /**
- * Items of the stock, with their lots.
+ * Lines of the stock: each product at each place it has lots at (with them), each product followed in stock without
+ * lots at its default place.
  * @returns {object} Query.
  */
-export function useStockItems() {
-  return useQuery({ queryKey: [...stockKey, 'items'], queryFn: async () => (await execute(StockItemsDocument)).stockItems });
+export function useStockLines() {
+  return useQuery({ queryKey: [...stockKey, 'lines'], queryFn: async () => (await execute(StockLinesDocument)).stockLines });
 }
 
 /**
- * Movements of the stock, latest first: all, or those of an item.
- * @param {string | null} [itemId] Item. Optional.
+ * Lots expired or expiring within `EXPIRY_SOON_DAYS` days, read by the server (`expiringLots`: with a date and a
+ * quantity, of a product not archived, by date), with their product: what « Bientôt périmés » reads, without the lines
+ * of the stock; read again when the day changes (today in its key).
+ * @returns {UseQueryResult} Query state.
+ */
+export function useExpiringLots() {
+  // Read again on the next day (the server counts from its today in Paris).
+  const today = useToday();
+  return useQuery({ queryKey: [...expiringLotsKey, today], queryFn: async () => (await execute(ExpiringLotsDocument, { days: EXPIRY_SOON_DAYS })).expiringLots });
+}
+
+/**
+ * Movements of the stock, latest first: all, or those of a product (at every place).
+ * @param {string | null} [productId] Product. Optional.
  * @returns {object} Query.
  */
-export function useStockMovements(itemId: string | null = null) {
-  return useQuery({ queryKey: [...stockKey, 'movements', itemId], queryFn: async () => (await execute(StockMovementsDocument, { itemId })).stockMovements });
+export function useStockMovements(productId: string | null = null) {
+  return useQuery({ queryKey: [...stockKey, 'movements', productId], queryFn: async () => (await execute(StockMovementsDocument, { productId })).stockMovements });
 }
 
 /**
@@ -225,12 +217,25 @@ export function useStockCounts() {
 }
 
 /**
- * Quantities in stock of the references, by reference.
+ * Stock of the products that have some: the quantity in stock of each one (all places together), those with a stock
+ * history, and whether it is still loading.
+ * @returns {{ quantities: Map<string, number>, history: Set<string>, isPending: boolean }} Stock.
+ */
+export function useProductStockState(): { quantities: Map<string, number>; history: Set<string>; isPending: boolean } {
+  const { data, isPending } = useQuery({ queryKey: [...stockKey, 'products'], queryFn: async () => (await execute(ProductStockDocument)).productStock });
+  return {
+    quantities: new Map((data ?? []).map((row) => [row.productId, row.quantity])),
+    history: new Set((data ?? []).filter((row) => row.history).map((row) => row.productId)),
+    isPending,
+  };
+}
+
+/**
+ * Quantities in stock of the products, by product.
  * @returns {Map<string, number>} Quantities.
  */
 export function useProductStock(): Map<string, number> {
-  const { data } = useQuery({ queryKey: [...stockKey, 'products'], queryFn: async () => (await execute(ProductStockDocument)).productStock });
-  return new Map((data ?? []).map((row) => [row.productId, row.quantity]));
+  return useProductStockState().quantities;
 }
 
 /**
@@ -243,38 +248,27 @@ function useStockMutation<V, R>(fn: (variables: V) => Promise<R>) {
 }
 
 /**
- * Changes of the stock, of the stock settings of the references and of the remote orders.
+ * Changes of the stock and of the stock settings of the products.
  * @returns {object} Mutations.
  */
 export function useStockMutations() {
   return {
     createLocation: useStockMutation(async (input: StockLocationInput) => (await execute(CreateLocation, { input })).createStockLocation),
-    // Some fields of a place: the places only (the items and references show it from them).
+    // Some fields of a place: the places only (the items and products show it from them).
     updateLocation: useInvalidatingMutation(async (variables: { id: string; input: Partial<StockLocationInput> }) => (await execute(UpdateLocation, variables)).updateStockLocation, {
       invalidate: ({ input }) => touchedKeys(input, {}, [stockLocationsKey]),
     }),
     moveLocation: useStockMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveLocation, variables)).moveStockLocation),
     deleteLocation: useStockMutation(async (id: string) => (await execute(DeleteLocation, { id })).deleteStockLocation),
-    createItem: useStockMutation(async (input: NewStockItemInput) => (await execute(CreateItem, { input })).createStockItem),
-    // Some fields of an item (its quantities stay as they are).
-    updateItem: useStockMutation(async (variables: { id: string; input: Partial<StockItemInput> }) => (await execute(UpdateItem, variables)).updateStockItem),
-    deleteItem: useStockMutation(async (id: string) => (await execute(DeleteItem, { id })).deleteStockItem),
+    add: useStockMutation(async (input: StockAddInput) => (await execute(AddToStock, { input })).addToStock),
+    // The stock of a product moved to another place (all its lots there).
+    relocate: useStockMutation(async (variables: StockRelocateInput) => (await execute(RelocateStock, variables)).relocateStock),
+    deleteLine: useStockMutation(async (variables: { productId: string; locationId: string | null }) => (await execute(DeleteStockLine, variables)).deleteStockLine),
     move: useStockMutation(async (input: StockMoveInput) => (await execute(MoveStock, { input })).moveStock),
     setLotExpiry: useStockMutation(async (variables: { id: string; expiresAt: string | null }) => (await execute(SetLotExpiry, variables)).setStockLotExpiry),
     recordCount: useStockMutation(async (input: StockCountInput) => (await execute(RecordCount, { input })).recordStockCount),
-    // Some stock settings of a reference.
+    // Some stock settings of a product.
     setProductStock: useStockMutation(async (variables: { id: string; input: Partial<ProductStockInput> }) => (await execute(SetProductStock, variables)).setProductStock),
     addPurchase: useStockMutation(async (input: StockPurchaseInput) => (await execute(AddPurchase, { input })).addStockPurchase),
-    setOrder: useStockMutation(async (variables: { listId: string; input: ShoppingOrderInput }) => (await execute(SetOrder, variables)).setShoppingOrder),
-    createDelivery: useStockMutation(async (variables: { listId: string; input: ShoppingDeliveryInput }) => (await execute(CreateDelivery, variables)).createShoppingDelivery),
-    // Some fields of a delivery: written from the answer in its list; the items it brings, the lists reloaded (their
-    // items show their delivery).
-    updateDelivery: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingDeliveryInput> }) => (await execute(UpdateDelivery, variables)).updateShoppingDelivery, {
-      invalidate: ({ input }) => deliveryTouchedKeys(input),
-      holds: [shoppingListsKey],
-      written: (queryClient, delivery) => patchLists(queryClient, (list) => ({ ...list, deliveries: replacedById(list.deliveries, delivery) })),
-    }),
-    deleteDelivery: useStockMutation(async (id: string) => (await execute(DeleteDelivery, { id })).deleteShoppingDelivery),
-    setDeliveryReceived: useStockMutation(async (variables: { id: string; received: boolean }) => (await execute(SetDeliveryReceived, variables)).setShoppingDeliveryReceived),
   };
 }

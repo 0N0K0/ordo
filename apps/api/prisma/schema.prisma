@@ -116,7 +116,6 @@ model Workspace {
   shoppingUnits             ShoppingUnit[]
   calendarEventRoutines     CalendarEventRoutine[]
   comments                  Comment[]
-  shoppingBaseLists         ShoppingBaseList[]
   shoppingProducts          ShoppingProduct[]
   shoppingLists             ShoppingList[]
   shoppingItems             ShoppingItem[]
@@ -125,23 +124,25 @@ model Workspace {
   routineDependencies       RoutineDependency[]
   routineRelations          RoutineRelation[]
   routineChecks             RoutineCheck[]
-  sheets                    Sheet[]
-  sheetItems                SheetItem[]
-  sheetLinks                SheetLink[]
+  lists                    List[]
+  listItems                ListItem[]
+  listLinks                ListLink[]
   checklists                Checklist[]
   checklistItems            ChecklistItem[]
+  shoppingItemSources       ShoppingItemSource[]
+  checklistItemSources      ChecklistItemSource[]
   stockLocations            StockLocation[]
-  sheetCategories           SheetCategory[]
+  listCategories           ListCategory[]
   savedCountdowns           SavedCountdown[]
   taskAutomations           TaskAutomation[]
   /// Rings and countdowns of the users opening an item of the workspace.
   alarmRings                AlarmRing[]
   countdowns                Countdown[]
-  stockItems                StockItem[]
   stockLots                 StockLot[]
   stockMovements            StockMovement[]
   stockCounts               StockCount[]
   shoppingDeliveries        ShoppingDelivery[]
+  shoppingOrders            ShoppingOrder[]
 }
 
 /// Kind of notification a workspace can give while another one is open (its alarms and reminders always ring).
@@ -260,7 +261,7 @@ model PushSubscription {
 /// and rings at its end. Running: `endsAt` (the moment the server can push its end); paused: `remainingSeconds`.
 /// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the countdown no longer shows; removed 6 hours
 /// after. A countdown launched for an item (a dead time or a saved countdown of a task, a routine and its occurrence, an event and
-/// its occurrence, a sheet) keeps it (ids only: no relation).
+/// its occurrence, a list) keeps it (ids only: no relation).
 model Countdown {
   id               String     @id @default(cuid())
   userId           String
@@ -278,11 +279,11 @@ model Countdown {
   /// Workspace of its item (its link opens it there); deleting the workspace deletes the countdown.
   workspaceId      String?
   workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  /// Item it was launched for: a task, a routine and its occurrence, an event (and its occurrence), a sheet (ids only).
+  /// Item it was launched for: a task, a routine and its occurrence, an event (and its occurrence), a list (ids only).
   taskId           String?
   routineId        String?
   eventId          String?
-  sheetId          String?
+  listId          String?
   occurrenceDate   DateTime?  @db.Date
   /// Name of the item, shown with the countdown and its ring.
   subject          String?
@@ -300,7 +301,7 @@ model Countdown {
 }
 
 /// Saved countdown (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
-/// again in one click, alone or from the tasks, routines, events and sheets it is linked to.
+/// again in one click, alone or from the tasks, routines, events and lists it is linked to.
 model SavedCountdown {
   id          String          @id @default(cuid())
   label       String
@@ -319,7 +320,7 @@ model SavedCountdown {
   tasks       Task[]          @relation("TaskSavedCountdowns")
   routines    Routine[]       @relation("RoutineSavedCountdowns")
   events      CalendarEvent[] @relation("EventSavedCountdowns")
-  sheets      Sheet[]         @relation("SheetSavedCountdowns")
+  lists      List[]         @relation("ListSavedCountdowns")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -419,7 +420,8 @@ model Icon {
   taskTypes              TaskType[]
   taskTags               TaskTag[]
   documentStatuses       DocumentStatus[]
-  sheetCategories        SheetCategory[]
+  listCategories        ListCategory[]
+  lists                 List[]
   savedCountdowns        SavedCountdown[]
   taskAutomations        TaskAutomation[]
   shoppingStores         ShoppingStore[]
@@ -431,7 +433,6 @@ model Icon {
   treasuryAccounts       TreasuryAccount[]
   treasuryPaymentMethods TreasuryPaymentMethod[]
   treasuryCounterparties TreasuryCounterparty[]
-  shoppingBaseLists      ShoppingBaseList[]
   treasuryCategories     TreasuryCategory[]
   shoppingCategories     ShoppingCategory[]
   routineCategories      RoutineCategory[]
@@ -584,7 +585,7 @@ model Project {
   mails          MailMessage[]
   scheduledMails ScheduledMail[]
   events         CalendarEvent[]
-  sheets         Sheet[]
+  lists         List[]
   documents      AccountingDocument[]
   resources      ProjectResource[]
   imported       ImportedDocument[]
@@ -695,8 +696,7 @@ model Contributor {
   /// Shopping products and items it is for (member of the team or household).
   shoppingProducts      ShoppingProduct[]   @relation("ShoppingProductMembers")
   shoppingItems         ShoppingItem[]      @relation("ShoppingItemMembers")
-  sheetItems            SheetItem[]         @relation("SheetItemMembers")
-  stockItems            StockItem[]         @relation("StockItemMembers")
+  listItems            ListItem[]         @relation("ListItemMembers")
   /// Routines it is assigned to.
   routines              Routine[]           @relation("RoutineAssignees")
   /// Tasks, routines and events it is a beneficiary of.
@@ -909,8 +909,8 @@ model Task {
   relationsA           TaskRelation[]     @relation("RelationA")
   relationsB           TaskRelation[]     @relation("RelationB")
   comments             Comment[]
-  /// Sheets the task gets a checklist of.
-  sheetLinks           SheetLink[]
+  /// Lists the task gets a checklist of.
+  listLinks           ListLink[]
   checklists           Checklist[]
   timeEntries          TimeEntry[]
   /// Calendar events about the task.
@@ -1010,10 +1010,8 @@ model Comment {
   shoppingProduct    ShoppingProduct?    @relation(fields: [shoppingProductId], references: [id], onDelete: Cascade)
   shoppingItemId     String?
   shoppingItem       ShoppingItem?       @relation(fields: [shoppingItemId], references: [id], onDelete: Cascade)
-  sheetItemId        String?
-  sheetItem          SheetItem?          @relation(fields: [sheetItemId], references: [id], onDelete: Cascade)
-  stockItemId        String?
-  stockItem          StockItem?          @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+  listItemId        String?
+  listItem          ListItem?          @relation(fields: [listItemId], references: [id], onDelete: Cascade)
   documentId         String?
   document           AccountingDocument? @relation(fields: [documentId], references: [id], onDelete: Cascade)
   importedDocumentId String?
@@ -1052,8 +1050,7 @@ model Comment {
   @@index([shoppingListId])
   @@index([shoppingProductId])
   @@index([shoppingItemId])
-  @@index([sheetItemId])
-  @@index([stockItemId])
+  @@index([listItemId])
   @@index([documentId])
   @@index([importedDocumentId])
   @@index([catalogItemId])
@@ -1793,8 +1790,8 @@ model CalendarEvent {
   updatedAt            DateTime                 @updatedAt
   /// Comments (markdown).
   comments             Comment[]
-  /// Sheets each occurrence gets a checklist of.
-  sheetLinks           SheetLink[]
+  /// Lists each occurrence gets a checklist of.
+  listLinks           ListLink[]
   checklists           Checklist[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId          String                   @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -2233,7 +2230,7 @@ model RecurringInvoice {
   @@index([workspaceId])
 }
 
-/// Item or service of the catalogue: default label, description, unit, price and VAT of a line.
+/// Item or service : default label, description, unit, price and VAT of a line.
 model CatalogItem {
   id          String             @id @default(cuid())
   /// Item or disbursement.
@@ -2587,8 +2584,7 @@ model TreasuryRelation {
   /// Shopping products and items it is for.
   shoppingProducts      ShoppingProduct[]   @relation("ShoppingProductRelations")
   shoppingItems         ShoppingItem[]      @relation("ShoppingItemRelations")
-  sheetItems            SheetItem[]         @relation("SheetItemRelations")
-  stockItems            StockItem[]         @relation("StockItemRelations")
+  listItems            ListItem[]         @relation("ListItemRelations")
   /// Comments (markdown).
   comments              Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -2794,8 +2790,11 @@ model TreasuryEntry {
   /// Supporting documents: of the library, or of a project.
   libraryDocuments   LibraryDocument[]      @relation("TreasuryEntryLibraryDocuments")
   projectResources   ProjectResource[]      @relation("TreasuryEntryProjectResources")
-  /// Shopping lists it pays (attaching one added its split).
+  /// Shopping lists (their items in no order) and orders it pays (attaching one added its split).
   shoppingLists      ShoppingList[]
+  shoppingOrders     ShoppingOrder[]
+  /// Items sent back whose refund it is.
+  refundedItems      ShoppingItem[]
   /// Comments (markdown).
   comments           Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -2880,16 +2879,13 @@ model ShoppingCategory {
   children       ShoppingCategory[] @relation("ShoppingCategoryTree")
   /// Manual order among siblings.
   position       Int                @default(0)
-  /// Base lists it is offered in (none: all; a sub-category without any takes those of its parent).
-  baseLists      ShoppingBaseList[] @relation("ShoppingCategoryBaseLists")
   /// Archived: hidden by default and read only until restored.
   archivedAt     DateTime?
   createdAt      DateTime           @default(now())
   products       ShoppingProduct[]
   items          ShoppingItem[]
-  sheetItems     SheetItem[]
+  listItems     ListItem[]
   checklistItems ChecklistItem[]
-  stockItems     StockItem[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId    String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -2912,7 +2908,8 @@ model ShoppingStore {
   createdAt   DateTime          @default(now())
   products    ShoppingProduct[]
   items       ShoppingItem[]
-  sheetItems  SheetItem[]
+  listItems  ListItem[]
+  orders      ShoppingOrder[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -2935,7 +2932,7 @@ model ShoppingStorage {
   createdAt   DateTime          @default(now())
   products    ShoppingProduct[]
   items       ShoppingItem[]
-  sheetItems  SheetItem[]
+  listItems  ListItem[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -2944,8 +2941,7 @@ model ShoppingStorage {
   @@index([workspaceId])
 }
 
-/// Base list (« référence »): products usually bought together (food, school supplies, children's clothes…).
-/// Unit of quantity (« kg », « boîte »…), set per workspace; products, items of shopping lists, of the stock, of sheets
+/// Unit of quantity (« kg », « boîte »…), set per workspace; products, items of shopping lists, of the stock, of lists
 /// and of checklists point to it (`unitId`).
 model ShoppingUnit {
   id          String    @id @default(cuid())
@@ -2963,40 +2959,23 @@ model ShoppingUnit {
 
   products       ShoppingProduct[]
   shoppingItems  ShoppingItem[]
-  stockItems     StockItem[]
-  sheetItems     SheetItem[]
+  listItems     ListItem[]
   checklistItems ChecklistItem[]
 
   @@unique([workspaceId, label])
   @@index([workspaceId])
 }
 
-model ShoppingBaseList {
-  id          String             @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?              @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  /// Color of the item (none: gray).
-  color       String?
-  position    Int                @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  products    ShoppingProduct[]
-  categories  ShoppingCategory[] @relation("ShoppingCategoryBaseLists")
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([workspaceId])
+/// How often a product is bought: renewed regularly (milk, used up every day), or occasional (puff pastry, bought when a
+/// list asks for it).
+enum ShoppingRenewal {
+  REGULAR
+  OCCASIONAL
 }
 
-/// Product of a base list: what is usually bought, marked when missing.
+/// Product of the workspace (filed by the shopping categories): what is bought, marked when missing.
 model ShoppingProduct {
   id              String             @id @default(cuid())
-  baseListId      String
-  baseList        ShoppingBaseList   @relation(fields: [baseListId], references: [id], onDelete: Cascade)
   label           String
   categoryId      String?
   category        ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -3018,8 +2997,15 @@ model ShoppingProduct {
   storage         ShoppingStorage?   @relation(fields: [storageId], references: [id], onDelete: SetNull)
   /// Expiry of the last purchase (the latest of its items), for information (the stock keeps the dates of its lots).
   expiresAt       DateTime?          @db.Date
-  /// Missing: put on the next generated list.
+  /// Renewed regularly or occasional; an occasional product is never missing.
+  renewal         ShoppingRenewal    @default(REGULAR)
+  /// Marked missing by hand: a product renewed regularly and not followed in stock only (the check
+  /// "ShoppingProduct_manual_missing_check" of the migrations); one followed in stock is missing by its stock
+  /// (`productMissing` of the shared package).
   missing         Boolean            @default(false)
+  /// Quantity in stock under which it is missing, all places together, in its unit (none: 0); at least 0 (the check
+  /// "ShoppingProduct_stockThreshold_check" of the migrations).
+  stockThreshold  Decimal?           @db.Decimal(12, 3)
   /// Last time it was ticked as bought on a list, and its price then.
   lastPurchasedAt DateTime?
   lastPrice       Decimal?           @db.Decimal(14, 4)
@@ -3031,25 +3017,28 @@ model ShoppingProduct {
   archivedAt      DateTime?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
-  items           ShoppingItem[]
-  sheetItems      SheetItem[]
+  items           ShoppingItem[]     @relation("ShoppingItemProduct")
+  /// Items bought whose delivery brought this product instead of theirs (« Remplacé par… »).
+  replacedItems   ShoppingItem[]     @relation("ShoppingItemReplacement")
+  listItems      ListItem[]
   checklistItems  ChecklistItem[]
   /// Followed in the stock (inventory).
   stockTracked    Boolean            @default(false)
-  /// Used up (food…), unlike what lasts (a casserole): taken from the stock when a sheet or a checklist uses it.
+  /// Used up (food…), unlike what lasts (a casserole): taken from the stock when a list or a checklist uses it.
   consumable      Boolean            @default(true)
   /// Added to the stock by itself once ticked as bought (else proposed), at its default place.
   autoStock       Boolean            @default(false)
   stockLocationId String?
   stockLocation   StockLocation?     @relation(fields: [stockLocationId], references: [id], onDelete: SetNull)
-  stockItems      StockItem[]
+  /// Its lots in the stock, at their places, and their history.
+  stockLots       StockLot[]
+  stockMovements  StockMovement[]
   /// Comments (markdown).
   comments        Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId     String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([baseListId])
   @@index([categoryId])
   @@index([storeId])
   @@index([storageId])
@@ -3059,84 +3048,151 @@ model ShoppingProduct {
 
 /// Shopping list, possibly attached to a task (closed when the task is).
 model ShoppingList {
-  id              String             @id @default(cuid())
-  label           String
-  /// Ordered remotely (delivered, or to pick up): followed by its deliveries.
-  remote          Boolean            @default(false)
-  /// Where it is delivered (text, and its point when chosen from the address search).
-  deliveryAddress String?
-  deliveryLat     Float?
-  deliveryLon     Float?
-  deliveries      ShoppingDelivery[]
+  id          String          @id @default(cuid())
+  label       String
+  /// Orders of some of its items (each delivered, picked up or paid on its own).
+  orders      ShoppingOrder[]
   /// Tasks the list is for (a list whose tasks are all closed is closed too).
-  tasks           Task[]             @relation("ShoppingListTasks")
+  tasks       Task[]          @relation("ShoppingListTasks")
   /// Closed by hand.
-  closedAt        DateTime?
-  /// Treasury entry paying the list.
-  entryId         String?
-  entry           TreasuryEntry?     @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  closedAt    DateTime?
+  /// Treasury entry paying its items in no order (bought in a store; attaching it added their split by person).
+  entryId     String?
+  entry       TreasuryEntry?  @relation(fields: [entryId], references: [id], onDelete: SetNull)
   /// Archived: hidden by default and read only until restored.
-  archivedAt      DateTime?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  items           ShoppingItem[]
+  archivedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  items       ShoppingItem[]
   /// Comments (markdown).
-  comments        Comment[]
+  comments    Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId     String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
   @@index([workspaceId])
 }
 
-/// Item of a shopping list: a copy of a product of the base list, or an item of this list only.
-model ShoppingItem {
-  id             String             @id @default(cuid())
-  listId         String
-  list           ShoppingList       @relation(fields: [listId], references: [id], onDelete: Cascade)
-  /// Product of the base list it comes from: ticking the item as bought clears its "missing".
-  productId      String?
-  product        ShoppingProduct?   @relation(fields: [productId], references: [id], onDelete: SetNull)
-  label          String
-  categoryId     String?
-  category       ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  storeId        String?
-  store          ShoppingStore?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
-  url            String?
-  note           String?
-  quantity       Decimal?           @db.Decimal(12, 3)
-  /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
-  unitId         String?
-  unit           ShoppingUnit?      @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  unitPrice      Decimal?           @db.Decimal(14, 4)
-  perishable     Boolean            @default(false)
-  storageId      String?
-  storage        ShoppingStorage?   @relation(fields: [storageId], references: [id], onDelete: SetNull)
-  /// "Best before" date of what was bought (the same product may be on a list several times, with other dates).
-  expiresAt      DateTime?          @db.Date
-  /// Ticked as bought.
-  purchasedAt    DateTime?
-  /// Not needed: bought if possible (the list is done without it).
-  optional       Boolean            @default(false)
-  /// Sheets it comes from, with their share of its quantity: [{ sheetId, label, quantity }] (none: added by hand).
-  sheetSources   Json               @default("[]")
-  /// Delivery of a remote order it comes with (none: not ordered, or not assigned yet).
-  deliveryId     String?
-  delivery       ShoppingDelivery?  @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
-  stockMovements StockMovement[]
-  /// Members of the team or household and relations it is for: the split of a treasury entry paying the list.
-  members        Contributor[]      @relation("ShoppingItemMembers")
-  relations      TreasuryRelation[] @relation("ShoppingItemRelations")
-  comments       Comment[]
-  position       Int                @default(0)
-  createdAt      DateTime           @default(now())
+/// Order placed with a store (on its site, by phone, at its counter…): of some items of a shopping list, or of items of
+/// its own (no list); paid by a treasury entry, brought by its deliveries.
+model ShoppingOrder {
+  id          String             @id @default(cuid())
+  /// Shopping list whose items it orders (none: its items are its own).
+  listId      String?
+  list        ShoppingList?      @relation(fields: [listId], references: [id], onDelete: Cascade)
+  /// What holds its items: its list, else itself (`ShoppingOrder_holder_check`: COALESCE(listId, id)); its items point
+  /// to it with the same holder, so that an item of a list is only in an order of its list.
+  holderId    String
+  storeId     String?
+  store       ShoppingStore?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  /// Day it was placed.
+  date        DateTime           @db.Date
+  /// Number given by the store.
+  number      String?
+  /// Page of the order on the site of the store.
+  url         String?
+  /// Treasury entry paying it (attaching it added its split by person).
+  entryId     String?
+  entry       TreasuryEntry?     @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  /// Items it orders: some of its list, or its own (gone with it).
+  items       ShoppingItem[]
+  deliveries  ShoppingDelivery[]
+  /// Archived (an order without list only, `ShoppingOrder_archived_without_list_check`; one of a list follows its list):
+  /// hidden by default and read only until restored.
+  archivedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId    String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([id, holderId])
+  @@index([listId])
+  @@index([storeId])
+  @@index([entryId])
+  @@index([workspaceId])
+}
+
+/// Item of a shopping list and / or of an order: a copy of a product, or an item of its own. It is on a list, in an order,
+/// or both: its holder is its list, else its order (`ShoppingItem_holder_check`: never empty, COALESCE(listId, orderId)).
+model ShoppingItem {
+  id                  String               @id @default(cuid())
+  /// Shopping list it is on (none: an item of an order only).
+  listId              String?
+  list                ShoppingList?        @relation(fields: [listId], references: [id], onDelete: Cascade)
+  /// Order it is ordered in (an order of its list, or the order it is an item of): the order of the same holder.
+  orderId             String?
+  /// Its list, else its order: the items counted together (stock, lock) (`ShoppingItem_holder_check`).
+  holderId            String
+  order               ShoppingOrder?       @relation(fields: [orderId, holderId], references: [id, holderId], onDelete: Cascade, onUpdate: Cascade)
+  /// Product it comes from: ticking the item as bought clears its "missing".
+  productId           String?
+  product             ShoppingProduct?     @relation("ShoppingItemProduct", fields: [productId], references: [id], onDelete: SetNull)
+  label               String
+  categoryId          String?
+  category            ShoppingCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  storeId             String?
+  store               ShoppingStore?       @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  url                 String?
+  note                String?
+  /// Quantity bought (once bought: what it was to buy then); none while not bought: what it is to buy is read
+  /// (`itemsToBuy`), never stored.
+  quantity            Decimal?             @db.Decimal(12, 3)
+  /// Quantity typed by hand, wanted in all, the stock included; its lists add their needs to it. None: no quantity.
+  wanted              Decimal?             @db.Decimal(12, 3)
+  /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
+  unitId              String?
+  unit                ShoppingUnit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  unitPrice           Decimal?             @db.Decimal(14, 4)
+  perishable          Boolean              @default(false)
+  storageId           String?
+  storage             ShoppingStorage?     @relation(fields: [storageId], references: [id], onDelete: SetNull)
+  /// "Best before" date of what was bought (the same product may be on a list several times, with other dates).
+  expiresAt           DateTime?            @db.Date
+  /// Ticked as bought.
+  purchasedAt         DateTime?
+  /// Not needed: bought if possible (the list is done without it).
+  optional            Boolean              @default(false)
+  /// Lists it comes from, with their share of its quantity (none: added by hand).
+  sources             ShoppingItemSource[]
+  /// Delivery of its order it comes with (none: not ordered, or not assigned yet; only with an order,
+  /// `ShoppingItem_delivery_order_check`).
+  deliveryId          String?
+  delivery            ShoppingDelivery?    @relation("ShoppingItemDelivery", fields: [deliveryId], references: [id], onDelete: SetNull)
+  /// The same delivery, of its own order (a foreign key checked at the end of the transaction, `DEFERRABLE` in the
+  /// migration): an item comes only with a delivery of its order.
+  orderDelivery       ShoppingDelivery?    @relation("ShoppingItemOrderDelivery", fields: [deliveryId, orderId], references: [id, orderId], onDelete: NoAction, onUpdate: NoAction)
+  /// Not brought by its delivery (« Manquant »): not bought, to buy again (never bought: `ShoppingItem_missing_check`);
+  /// read only with a delivery, cleared by the services when it leaves it.
+  missingFromDelivery Boolean              @default(false)
+  /// Product received instead of its own (« Remplacé par… »): its purchase goes into the stock of that product (only
+  /// once bought, never its own product: `ShoppingItem_replacement_check`).
+  replacementId       String?
+  replacement         ShoppingProduct?     @relation("ShoppingItemReplacement", fields: [replacementId], references: [id], onDelete: SetNull)
+  /// Sent back (once bought, `ShoppingItem_return_check`): when, how much (none: all of it), and the treasury entry of
+  /// its refund.
+  returnedAt          DateTime?
+  returnedQuantity    Decimal?             @db.Decimal(12, 3)
+  refundEntryId       String?
+  refundEntry         TreasuryEntry?       @relation(fields: [refundEntryId], references: [id], onDelete: SetNull)
+  stockMovements      StockMovement[]
+  /// Members of the team or household and relations it is for: the split of a treasury entry paying the list.
+  members             Contributor[]        @relation("ShoppingItemMembers")
+  relations           TreasuryRelation[]   @relation("ShoppingItemRelations")
+  comments            Comment[]
+  position            Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId         String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace           Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([listId])
+  @@index([orderId])
+  @@index([holderId])
   @@index([productId])
+  @@index([replacementId])
+  @@index([refundEntryId])
   @@index([storageId])
   @@index([unitId])
   @@index([workspaceId])
@@ -3159,7 +3215,8 @@ model StockLocation {
   archivedAt  DateTime?
   createdAt   DateTime          @default(now())
   products    ShoppingProduct[]
-  items       StockItem[]
+  lots        StockLot[]
+  movements   StockMovement[]
   counts      StockCount[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -3169,52 +3226,15 @@ model StockLocation {
   @@index([workspaceId])
 }
 
-/// Item of the stock: a reference followed in stock, or an item of its own; its quantity is that of its lots.
-model StockItem {
-  id          String             @id @default(cuid())
-  productId   String?
-  product     ShoppingProduct?   @relation(fields: [productId], references: [id], onDelete: SetNull)
-  /// Its own label, or the name of its reference (kept when the reference is deleted).
-  label       String
-  categoryId  String?
-  category    ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
-  unitId      String?
-  unit        ShoppingUnit?      @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  locationId  String?
-  location    StockLocation?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  /// Description (markdown).
-  note        String?
-  /// Kept until a date: lots of their own dates.
-  perishable  Boolean            @default(false)
-  /// Members of the team or household and relations it is for.
-  members     Contributor[]      @relation("StockItemMembers")
-  relations   TreasuryRelation[] @relation("StockItemRelations")
-  position    Int                @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-  lots        StockLot[]
-  movements   StockMovement[]
-  /// Comments (markdown).
-  comments    Comment[]
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([productId])
-  @@index([categoryId])
-  @@index([locationId])
-  @@index([unitId])
-  @@index([workspaceId])
-}
-
-/// Lot of an item of the stock: a quantity, and its "best before" date (perishable items).
+/// Lot of a product in the stock, at a place: a quantity, and its "best before" date (a perishable product). The
+/// quantity of a product at a place is the sum of its lots there.
 model StockLot {
   id          String          @id @default(cuid())
-  itemId      String
-  item        StockItem       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  productId   String
+  product     ShoppingProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Place it is kept at (none: no place; a deleted place leaves its lots without one).
+  locationId  String?
+  location    StockLocation?  @relation(fields: [locationId], references: [id], onDelete: SetNull)
   quantity    Decimal         @db.Decimal(12, 3)
   expiresAt   DateTime?       @db.Date
   createdAt   DateTime        @default(now())
@@ -3223,7 +3243,8 @@ model StockLot {
   workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([itemId])
+  @@index([productId])
+  @@index([locationId])
   @@index([workspaceId])
 }
 
@@ -3231,7 +3252,7 @@ model StockLot {
 enum StockMovementKind {
   /// Bought (from a shopping list, or by hand).
   PURCHASE
-  /// Used up (by hand, a sheet used, a checklist ticked).
+  /// Used up (by hand, a list used, a checklist ticked).
   CONSUMPTION
   /// Counted at an inventory.
   COUNT
@@ -3239,16 +3260,21 @@ enum StockMovementKind {
   LOSS
   /// Corrected by hand.
   CORRECTION
+  /// Sent back to the store (an item of a shopping list returned).
+  RETURN
 }
 
 /// Change of a quantity of the stock, signed, with where it comes from.
 model StockMovement {
   id              String            @id @default(cuid())
-  itemId          String
-  item            StockItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  productId       String
+  product         ShoppingProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Place it was made at (that of its lot then); a deleted place leaves it without one.
+  locationId      String?
+  location        StockLocation?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
   lotId           String?
   lot             StockLot?         @relation(fields: [lotId], references: [id], onDelete: SetNull)
-  /// Date of its lot when it was made (a perishable item): what it took is given back to a lot of that date once the
+  /// Date of its lot when it was made (a perishable product): what it took is given back to a lot of that date once the
   /// lot is gone (emptied, removed).
   lotExpiresAt    DateTime?         @db.Date
   kind            StockMovementKind
@@ -3256,14 +3282,14 @@ model StockMovement {
   quantity        Decimal           @db.Decimal(12, 3)
   date            DateTime          @default(now())
   note            String?
-  /// Its origin: one at most of an item of a shopping list, a sheet, an item of a checklist and an inventory (the check
+  /// Its origin: one at most of an item of a shopping list, a list, an item of a checklist and an inventory (the check
   /// "StockMovement_one_origin_check" of the migrations); none: made by hand.
   shoppingItemId  String?
   shoppingItem    ShoppingItem?     @relation(fields: [shoppingItemId], references: [id], onDelete: SetNull)
   /// Added by hand (« Ajouter au stock ») from an item of a shopping list: kept when the item is unticked.
   manual          Boolean           @default(false)
-  sheetId         String?
-  sheet           Sheet?            @relation(fields: [sheetId], references: [id], onDelete: SetNull)
+  listId         String?
+  list           List?            @relation(fields: [listId], references: [id], onDelete: SetNull)
   checklistItemId String?
   checklistItem   ChecklistItem?    @relation(fields: [checklistItemId], references: [id], onDelete: SetNull)
   countId         String?
@@ -3272,10 +3298,11 @@ model StockMovement {
   workspaceId     String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([itemId])
+  @@index([productId])
+  @@index([locationId])
   @@index([lotId])
   @@index([shoppingItemId])
-  @@index([sheetId])
+  @@index([listId])
   @@index([checklistItemId])
   @@index([countId])
   @@index([workspaceId])
@@ -3298,37 +3325,42 @@ model StockCount {
 }
 
 /// Delivery of a remote order: its tracking, where it arrives (to pick up, or delivered), when, received or not.
+/// Parcel or pickup of an order: the items it brings, where, when it is expected (between two instants); its state is
+/// read from them and from its reception (never stored).
 model ShoppingDelivery {
   id          String         @id @default(cuid())
-  listId      String
-  list        ShoppingList   @relation(fields: [listId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       ShoppingOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   label       String?
   /// Page of the tracking of the parcel.
   trackingUrl String?
   /// To pick up (relay point, click and collect) rather than delivered.
   pickup      Boolean        @default(false)
-  /// Expected between these days (to pick up: from and until when).
-  windowFrom  DateTime?      @db.Date
-  windowTo    DateTime?      @db.Date
-  /// Where, when other than the delivery place of the order (the relay point…).
+  /// Expected between these instants (to pick up: from and until when).
+  windowFrom  DateTime?
+  windowTo    DateTime?
+  /// Where it is delivered, or picked up (the relay point…).
   address     String?
   lat         Float?
   lon         Float?
   receivedAt  DateTime?
   position    Int            @default(0)
-  items       ShoppingItem[]
+  items       ShoppingItem[] @relation("ShoppingItemDelivery")
+  /// The same items, through the key of their order.
+  orderItems  ShoppingItem[] @relation("ShoppingItemOrderDelivery")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([listId])
+  @@unique([id, orderId])
+  @@index([orderId])
   @@index([workspaceId])
 }
 
-/// Sheet: products (of the base lists) and other items used together, a recipe, the content of a suitcase…, added to
-/// shopping lists (summed with the other sheets) or made a checklist of for a routine, an event or a task.
-/// Category of the sheets (flat, set in the settings): « Recettes », « Valises »…
-model SheetCategory {
+/// List: products and other items used together, a recipe, the content of a suitcase…, added to
+/// shopping lists (summed with the other lists) or made a checklist of for a routine, an event or a task.
+/// Category of the lists (flat, set in the settings): « Recettes », « Valises »…
+model ListCategory {
   id          String    @id @default(cuid())
   label       String
   /// Image shown as its avatar (none: its initials on its color).
@@ -3339,7 +3371,7 @@ model SheetCategory {
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
   createdAt   DateTime  @default(now())
-  sheets      Sheet[]   @relation("SheetCategories")
+  lists      List[]   @relation("ListCategories")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -3348,86 +3380,151 @@ model SheetCategory {
   @@index([workspaceId])
 }
 
-model Sheet {
-  id              String           @id @default(cuid())
-  label           String
-  note            String?
+model List {
+  id               String                @id @default(cuid())
+  label            String
+  /// Image shown as its avatar (none: its initials on its color).
+  iconId           String?
+  icon             Icon?                 @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  /// Color of its avatar (none: gray).
+  color            String?
+  note             String?
+  /// Portions it is made for (a recipe for 4); asked for 6, it is multiplied by 1,5. None: no portions.
+  portions         Int?
   /// Project it belongs to (shown in its tab); none: of the workspace.
-  projectId       String?
-  project         Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  position        Int              @default(0)
+  projectId        String?
+  project          Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  position         Int                   @default(0)
   /// Archived: hidden by default and read only until restored.
-  archivedAt      DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  items           SheetItem[]
-  links           SheetLink[]
+  archivedAt       DateTime?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  items            ListItem[]           @relation("ListItems")
+  /// Lines of other lists that contain it (a live link: they follow its items).
+  containedIn      ListItem[]           @relation("ListItemChild")
+  links            ListLink[]
+  /// Shares it brought to items of shopping lists and of checklists (kept with its label when it is deleted).
+  shoppingSources  ShoppingItemSource[]
+  checklistSources ChecklistItemSource[]
   /// Categories it is filed in (flat, set in the settings).
-  categories      SheetCategory[]  @relation("SheetCategories")
+  categories       ListCategory[]       @relation("ListCategories")
   /// Saved countdowns launched from it.
-  savedCountdowns SavedCountdown[] @relation("SheetSavedCountdowns")
-  stockMovements  StockMovement[]
+  savedCountdowns  SavedCountdown[]      @relation("ListSavedCountdowns")
+  stockMovements   StockMovement[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId     String           @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId      String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace        Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
   @@index([workspaceId])
 }
 
-/// Item of a sheet: a product of a base list (summed by product), or a label of its own (summed by label and unit).
-model SheetItem {
-  id          String             @id @default(cuid())
-  sheetId     String
-  sheet       Sheet              @relation(fields: [sheetId], references: [id], onDelete: Cascade)
-  productId   String?
-  product     ShoppingProduct?   @relation(fields: [productId], references: [id], onDelete: SetNull)
-  /// Its own label, or the name of its product when it was chosen (kept when the product is deleted).
-  label       String
+/// Item of a list: a product (summed by product), a label of its own (summed by label and unit), or another list
+/// times a multiplier (its items unfolded wherever the list is used); one of them (`ListItem_one_target_check`).
+model ListItem {
+  id           String             @id @default(cuid())
+  listId      String
+  list        List              @relation("ListItems", fields: [listId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      ShoppingProduct?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Its own label, or the name of its product when it was chosen (kept when the product is deleted); none for a list
+  /// it contains (its name is that list's).
+  label        String?
+  /// List it contains (never itself, even through others); deleted, the line goes with it.
+  childListId String?
+  childList   List?             @relation("ListItemChild", fields: [childListId], references: [id], onDelete: Cascade)
+  /// How many times the list it contains is taken (only for such a line).
+  multiplier   Decimal?           @db.Decimal(8, 2)
   /// Category of the shopping products (the item of a shopping list made of it takes it).
-  categoryId  String?
-  category    ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  quantity    Decimal?           @db.Decimal(12, 3)
+  categoryId   String?
+  category     ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  quantity     Decimal?           @db.Decimal(12, 3)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
-  unitId      String?
-  unit        ShoppingUnit?      @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  unitId       String?
+  unit         ShoppingUnit?      @relation(fields: [unitId], references: [id], onDelete: SetNull)
   /// As the items of the shopping lists: store, link, conservation, whom it is for (the item of a shopping list made of
   /// it takes them).
-  storeId     String?
-  store       ShoppingStore?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
-  url         String?
-  perishable  Boolean            @default(false)
-  storageId   String?
-  storage     ShoppingStorage?   @relation(fields: [storageId], references: [id], onDelete: SetNull)
-  members     Contributor[]      @relation("SheetItemMembers")
-  relations   TreasuryRelation[] @relation("SheetItemRelations")
+  storeId      String?
+  store        ShoppingStore?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  url          String?
+  perishable   Boolean            @default(false)
+  storageId    String?
+  storage      ShoppingStorage?   @relation(fields: [storageId], references: [id], onDelete: SetNull)
+  members      Contributor[]      @relation("ListItemMembers")
+  relations    TreasuryRelation[] @relation("ListItemRelations")
   /// Not needed (bought if possible): the item of a shopping list made of it is optional too.
-  optional    Boolean            @default(false)
+  optional     Boolean            @default(false)
   /// Description (markdown).
-  note        String?
-  /// Used up when the sheet is used (a recipe), unlike what comes back (a suitcase): taken from the stock.
-  consumable  Boolean            @default(true)
-  position    Int                @default(0)
+  note         String?
+  /// Used up when the list is used (a recipe), unlike what comes back (a suitcase): taken from the stock.
+  consumable   Boolean            @default(true)
+  position     Int                @default(0)
   /// Comments (markdown).
-  comments    Comment[]
+  comments     Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId  String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace    Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([sheetId])
+  @@index([listId])
+  @@index([childListId])
   @@index([productId])
   @@index([categoryId])
   @@index([unitId])
   @@index([workspaceId])
 }
 
-/// Sheet of a routine, an event or a task (one of them), times a multiplier: their checklists are made of it.
-model SheetLink {
+/// Share of a list in an item of a shopping list: the list added (the one chosen, whatever it contains), its label
+/// then, and the quantity it brought.
+model ShoppingItemSource {
+  id          String       @id @default(cuid())
+  itemId      String
+  item        ShoppingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// List it comes from; deleted, the share stays with its label.
+  listId     String?
+  list       List?       @relation(fields: [listId], references: [id], onDelete: SetNull)
+  /// Label of the list when it was added.
+  label       String
+  /// Quantity the list asks for, before the stock is counted (none: no quantity).
+  needed      Decimal?     @db.Decimal(12, 3)
+  position    Int          @default(0)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, listId])
+  @@index([listId])
+  @@index([workspaceId])
+}
+
+/// Share of a list in an item of a checklist, as `ShoppingItemSource`, with the quantity it brings (no need).
+model ChecklistItemSource {
+  id          String        @id @default(cuid())
+  itemId      String
+  item        ChecklistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// List it comes from; deleted, the share stays with its label.
+  listId     String?
+  list       List?        @relation(fields: [listId], references: [id], onDelete: SetNull)
+  /// Label of the list when it was added.
+  label       String
+  /// Quantity it brings (none: no quantity).
+  quantity    Decimal?      @db.Decimal(12, 3)
+  position    Int           @default(0)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, listId])
+  @@index([listId])
+  @@index([workspaceId])
+}
+
+/// List of a routine, an event or a task (one of them), times a multiplier: their checklists are made of it.
+model ListLink {
   id          String         @id @default(cuid())
-  sheetId     String
-  sheet       Sheet          @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  listId     String
+  list       List          @relation(fields: [listId], references: [id], onDelete: Cascade)
   multiplier  Decimal        @default(1) @db.Decimal(8, 2)
-  /// Its target: exactly one of a routine, an event and a task (the check "SheetLink_one_target_check" of the
+  /// Its target: exactly one of a routine, an event and a task (the check "ListLink_one_target_check" of the
   /// migrations).
   routineId   String?
   routine     Routine?       @relation(fields: [routineId], references: [id], onDelete: Cascade)
@@ -3440,14 +3537,14 @@ model SheetLink {
   workspaceId String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([sheetId])
+  @@index([listId])
   @@index([routineId])
   @@index([eventId])
   @@index([taskId])
   @@index([workspaceId])
 }
 
-/// Checklist made of the sheets of a routine or an event (one per occurrence) or of a task, changed and ticked freely.
+/// Checklist made of the lists of a routine or an event (one per occurrence) or of a task, changed and ticked freely.
 model Checklist {
   id             String          @id @default(cuid())
   /// Its target: exactly one of a routine, an event and a task (the check "Checklist_one_target_check" of the
@@ -3475,32 +3572,32 @@ model Checklist {
   @@index([workspaceId])
 }
 
-/// Item of a checklist: summed from its sheets (or added by hand), ticked when done.
+/// Item of a checklist: summed from its lists (or added by hand), ticked when done.
 model ChecklistItem {
-  id             String            @id @default(cuid())
+  id             String                @id @default(cuid())
   listId         String
-  list           Checklist         @relation(fields: [listId], references: [id], onDelete: Cascade)
+  list           Checklist             @relation(fields: [listId], references: [id], onDelete: Cascade)
   productId      String?
-  product        ShoppingProduct?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  product        ShoppingProduct?      @relation(fields: [productId], references: [id], onDelete: SetNull)
   label          String
   categoryId     String?
-  category       ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  quantity       Decimal?          @db.Decimal(12, 3)
+  category       ShoppingCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  quantity       Decimal?              @db.Decimal(12, 3)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
   unitId         String?
-  unit           ShoppingUnit?     @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  unit           ShoppingUnit?         @relation(fields: [unitId], references: [id], onDelete: SetNull)
   /// Description (markdown).
   note           String?
-  /// Sheets it comes from, with their share of its quantity: [{ sheetId, label, quantity }].
-  sources        Json              @default("[]")
+  /// Lists it comes from, with their share of its quantity.
+  sources        ChecklistItemSource[]
   /// Taken from the stock when ticked (given back when unticked).
-  consumable     Boolean           @default(true)
+  consumable     Boolean               @default(true)
   checkedAt      DateTime?
   stockMovements StockMovement[]
-  position       Int               @default(0)
+  position       Int                   @default(0)
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId    String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace      Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId    String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace      Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([listId])
   @@index([productId])
@@ -3636,8 +3733,8 @@ model Routine {
   timeEntries          TimeEntry[]
   /// Comments (markdown).
   comments             Comment[]
-  /// Sheets each occurrence gets a checklist of.
-  sheetLinks           SheetLink[]
+  /// Lists each occurrence gets a checklist of.
+  listLinks           ListLink[]
   checklists           Checklist[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId          String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))

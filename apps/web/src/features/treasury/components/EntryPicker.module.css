@@ -1,0 +1,28 @@
+@layer app {
+  /* An entry found, chosen in a click: its label and day, then its amount. */
+  .row {
+    /* Agencement */
+    display: flex;
+    align-items: center;
+
+    /* Dimension */
+    min-height: calc(2 * var(--onoko-vertical-step));
+    border-radius: var(--mantine-radius-sm);
+
+    /* Espacement */
+    gap: var(--mantine-spacing-md);
+    padding: 0 var(--mantine-spacing-sm);
+
+    /* Arrière-Plan */
+    &:hover,
+    &:focus-visible {
+      background-color: var(--mantine-color-default-hover);
+    }
+
+    /* Animation */
+    transition: background-color var(--onoko-transition);
+
+    /* Interaction */
+    cursor: pointer;
+  }
+}

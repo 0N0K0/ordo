@@ -1,6 +1,6 @@
 # Commentaires
 
-Ce que l’utilisateur peut faire avec les commentaires : le fil de commentaires d’une tâche et des autres éléments (routines, évènements, horaires, temps, achats, fiches, stock, documents, catalogue, trésorerie, documents de la bibliothèque, mails), et la colonne « Commentaires » des tableaux. Sources : `apps/web/src/features/comments/**`, le fil partagé `apps/web/src/components/comments/**`.
+Ce que l’utilisateur peut faire avec les commentaires : le fil de commentaires d’une tâche et des autres éléments (routines, évènements, horaires, temps, achats, listes, stock, documents, catalogue, trésorerie, documents de la bibliothèque, mails), et la colonne « Commentaires » des tableaux. Sources : `apps/web/src/features/comments/**`, le fil partagé `apps/web/src/components/comments/**`.
 
 Règles appliquées par l’API : [Règles métier — Commentaires](../../business-rules/cross-cutting/comments.md). Code : [Code web — Commentaires](../../web/features/cross-cutting/comments.md) et [Composants — Commentaires](../../web/components/comments.md).
 
@@ -14,8 +14,8 @@ Règles appliquées par l’API : [Règles métier — Commentaires](../../busin
 | Créneaux de travail (horaire)                                     | Gestion des créneaux ([Agenda](../activities/calendar.md)).                                                                                                                |
 | Temps passé                                                     | Panneau « Temps » ([Temps passé](../activities/time.md)).                                                                                                 |
 | Liste d’achats, produit, article d’une liste                    | Pages et formulaires des achats ([Achats](../supplies/shopping.md)).                                                                                                     |
-| Élément d’une fiche                                             | Page d’une fiche ([Fiches](../supplies/sheets.md)).                                                                                                                      |
-| Article du stock                                                | Tableau du stock ([Inventaire](../supplies/stock.md)).                                                                                                                   |
+| Élément d’une liste                                             | Page d’une liste ([Listes](../supplies/lists.md)).                                                                                                                      |
+| Produit en stock (ses commentaires de produit)                  | Tableau du stock ([Inventaire](../supplies/stock.md)).                                                                                                                   |
 | Document de facturation, document importé, article du catalogue | Éditeur de document, page d’un document importé, catalogue ([Facturation](../finances/accounting.md)).                                                                   |
 | Écriture, budget, relation                                      | Trésorerie ([Trésorerie](../finances/treasury.md)) ; les commentaires d’une relation s’ouvrent aussi depuis les emprunts (`LoansPanel`, panneau « Commentaires · Nom »). |
 | Document de la bibliothèque                                     | Formulaires de la bibliothèque ([Bibliothèque](../resources/library.md)).                                                                                                |
@@ -39,7 +39,7 @@ Un commentaire vide est refusé : « Le commentaire est vide. ».
 
 ## Colonne « Commentaires »
 
-Dans les tableaux (tâches, temps, routines, achats, stock, documents, trésorerie, bibliothèque, fiches, créneaux de travail, catalogue) :
+Dans les tableaux (tâches, temps, routines, achats, stock, documents, trésorerie, bibliothèque, listes, créneaux de travail, catalogue) :
 
 - nombre de commentaires de la ligne, **la description remplie comptant pour un**, avec une icône de bulle ; rien quand il n’y en a aucun ; pour une routine, ceux de l’occurrence que son panneau ouvre ; pour un évènement du tableau des tâches, ceux de son occurrence ;
 - triable et filtrable comme un nombre ; masquée par défaut dans les tableaux qui utilisent `commentColumn` (la colonne des tâches suit les colonnes par défaut des tâches) ;

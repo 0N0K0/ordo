@@ -73,7 +73,7 @@ Documents d’Ordo, récurrentes, documents importés et ressources de projet. F
 | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `CatalogItem` (type)    | Article du catalogue.                                                                                           |
 | `useCatalogItems()`     | Catalogue (clé `[...accountingQueryKey, 'catalog']`). `CatalogPanel`, `DocumentLinesEditor`, `TimeBillingForm`. |
-| `useCatalogMutations()` | `create`, `update`, `remove` ; invalident seulement le catalogue (`useCatalogMutation`, interne), sauf `update` : les champs changés (`CatalogItemPatch`), l’article rendu (fragment `CatalogItemFields`) écrit dans le catalogue, rien rechargé. |
+| `useCatalogMutations()` | `create`, `update`, `remove` ; invalident seulement le catalogue (`useCatalogMutation`, interne), sauf `update` : les champs changés (`CatalogItemPatch`), l’article rendu (fragment `CatalogItemFields`) écrit parmi les produits, rien rechargé. |
 
 ### `api/tracking.ts`
 

@@ -12,7 +12,7 @@ function assertInTransaction(): void {
 
 /**
  * Locks treasury entries of the workspace for the transaction under way, before they are read and their lines written:
- * a second save of one of them (a line, the entry, a move, a realization, a shopping list attached) waits for it, then
+ * a second save of one of them (a line, the entry, a move, a realization, a shopping list or order attached) waits for it, then
  * reads them as saved. `FOR NO KEY UPDATE`: the foreign keys of the rows written meanwhile (a line of another entry
  * linked to them) take a `KEY SHARE` lock that it does not block, so two entries linked to each other never wait for
  * each other; several entries locked in the order of their ids (`ORDER BY "id"`), as every save locking several does.

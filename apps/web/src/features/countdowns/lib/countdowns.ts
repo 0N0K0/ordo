@@ -11,13 +11,13 @@ export { COUNTDOWN_DEFAULT_NAME, countdownName };
 
 /**
  * Item a timer is launched for (a dead time, a saved timer), as the timer keeps it (the timer is the user's: ids and
- * names only): a task, a routine and its occurrence, an event (and its occurrence when recurring), a sheet.
+ * names only): a task, a routine and its occurrence, an event (and its occurrence when recurring), a list.
  */
 export interface CountdownItem {
   taskId?: string;
   routineId?: string;
   eventId?: string;
-  sheetId?: string;
+  listId?: string;
   /** Occurrence of the routine, or of the recurring event. */
   occurrenceDate?: string | null;
   /** Name of the item (« Lessive »). */
@@ -53,7 +53,7 @@ export const countdownItemInput = (item: CountdownItem, workspaceId: string | nu
   taskId: item.taskId,
   routineId: item.routineId,
   eventId: item.eventId,
-  sheetId: item.sheetId,
+  listId: item.listId,
   occurrenceDate: item.occurrenceDate,
   subject: item.subject,
   path: item.path,
@@ -62,14 +62,14 @@ export const countdownItemInput = (item: CountdownItem, workspaceId: string | nu
 });
 
 /**
- * Whether a timer was launched for an item (a task, a sheet; a routine or an event and its occurrence when given).
+ * Whether a timer was launched for an item (a task, a list; a routine or an event and its occurrence when given).
  * @param {Countdown} countdown Timer.
- * @param {Pick<CountdownItem, 'taskId' | 'routineId' | 'eventId' | 'sheetId' | 'occurrenceDate'>} item Item.
+ * @param {Pick<CountdownItem, 'taskId' | 'routineId' | 'eventId' | 'listId' | 'occurrenceDate'>} item Item.
  * @returns {boolean} Launched for it.
  */
-export function countdownOf(countdown: Countdown, item: Pick<CountdownItem, 'taskId' | 'routineId' | 'eventId' | 'sheetId' | 'occurrenceDate'>): boolean {
+export function countdownOf(countdown: Countdown, item: Pick<CountdownItem, 'taskId' | 'routineId' | 'eventId' | 'listId' | 'occurrenceDate'>): boolean {
   if (item.taskId) return countdown.taskId === item.taskId;
-  if (item.sheetId) return countdown.sheetId === item.sheetId;
+  if (item.listId) return countdown.listId === item.listId;
   const sameItem = item.routineId ? countdown.routineId === item.routineId : Boolean(item.eventId) && countdown.eventId === item.eventId;
   return sameItem && (!item.occurrenceDate || countdown.occurrenceDate === item.occurrenceDate);
 }

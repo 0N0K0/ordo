@@ -78,29 +78,38 @@ export const documentOptionsKey = [...accountingQueryKey, 'document-options'] as
 /** Key of every query of the shopping (lists, products, settings), refreshed by what changes them. */
 export const shoppingKey = ['shopping'] as const;
 
-/** Key of the products, base lists and settings of the shopping. */
+/** Key of the products and the settings of the shopping. */
 export const shoppingDataKey = [...shoppingKey, 'data'];
 
-/** Key of the rows in each unit of quantity (shopping, stock, sheets, checklists), refreshed with the shopping. */
+/** Key of the rows in each unit of quantity (shopping, stock, lists, checklists), refreshed with the shopping. */
 export const shoppingUnitUsageKey = [...shoppingKey, 'unit-usage'];
 
 /** Rows in each category of the products, everywhere (`useCategoryUsage`). */
 export const shoppingCategoryUsageKey = [...shoppingKey, 'category-usage'];
 
-/** Key of the shopping lists (all, or those of a task), with their items and deliveries (a delivery saves them too). */
+/** Key of the shopping lists (all, or those of a task), with their items. */
 export const shoppingListsKey = [...shoppingKey, 'lists'];
+
+/** Key of the orders, with their items and deliveries (a delivery saves them too). */
+export const shoppingOrdersKey = [...shoppingKey, 'orders'];
+
+/** Key of the deliveries of a period (the agenda, « Ma journée »), with their order and items: refreshed with the shopping. */
+export const expectedDeliveriesKey = [...shoppingKey, 'expected-deliveries'];
 
 /** Root key of the stock queries (items, places, movements, counts). */
 export const stockKey = ['stock'] as const;
 
-/** Root key of the sheets queries (sheets, their categories, links and checklists). */
-export const sheetsKey = ['sheets'] as const;
+/** Key of the lots expired or soon expired (« Bientôt périmés »): refreshed with the stock. */
+export const expiringLotsKey = [...stockKey, 'expiring'];
 
-/** Key of the lists of sheets (all, or those of a project). */
-export const sheetListsKey = [...sheetsKey, 'all'];
+/** Root key of the lists queries (lists, their categories, links and checklists). */
+export const listsKey = ['lists'] as const;
 
-/** Key of the sheets open, one by one (their page). */
-export const sheetKey = [...sheetsKey, 'one'];
+/** Key of the lists of lists (all, or those of a project). */
+export const allListsKey = [...listsKey, 'all'];
+
+/** Key of the lists open, one by one (their page). */
+export const listKey = [...listsKey, 'one'];
 
 /** Root key of the mail queries (accounts, folders, mails, searches, flags). */
 export const mailQueryKey = ['mail'] as const;

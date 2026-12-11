@@ -24,7 +24,8 @@
       text-decoration: line-through;
     }
 
-    &[data-done] {
+    &[data-done],
+    &[data-muted] {
       /* Effets */
       opacity: var(--onoko-muted-opacity);
     }

@@ -1,9 +1,7 @@
 import { labelFormSchema, shoppingCategorySchema, shoppingUnitSchema } from '@ordo/shared';
-import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { listMutations, itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
-import { unarchived } from '../../../lib/archive';
-import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingCategory, type ShoppingStorage, type ShoppingStore, type ShoppingUnit } from '../api';
+import { shoppingKey, useShoppingMutations, type ShoppingCategory, type ShoppingStorage, type ShoppingStore, type ShoppingUnit } from '../api';
 
 /** Deletion of an item of a list, besides its form (the settings list deletes it). */
 type WithRemove = { remove: (id: string) => Promise<unknown> };
@@ -43,36 +41,21 @@ export function useUnitItems(): SettingsItemKind<ShoppingUnit> & WithRemove {
 
 /**
  * Categories of the products, for their settings list and their form (a creation from a select too): label, color (the
- * one of its parent by default), image, parent and the base lists it is offered in.
- * @returns {SettingsItemKind<ShoppingCategory, { baseListIds: string[] }>} List and form.
+ * one of its parent by default), image and parent.
+ * @returns {SettingsItemKind<ShoppingCategory>} List and form.
  */
-export function useShoppingCategoryItems(): SettingsItemKind<ShoppingCategory, { baseListIds: string[] }> {
+export function useShoppingCategoryItems(): SettingsItemKind<ShoppingCategory> {
   const { createCategory, updateCategory } = useShoppingMutations();
-  const { data } = useShoppingData();
-  const baseLists = data?.shoppingBaseLists ?? [];
   /**
    * Input of a category from the form values.
-   * @param {{ label: string, color: string, parentId: string | null, baseListIds: string[] }} values Values.
+   * @param {{ label: string, color: string, parentId: string | null }} values Values.
    * @returns {object} Input.
    */
-  const input = (values: { label: string; color: string; parentId: string | null; baseListIds: string[] }) => ({ ...values, color: values.color || null });
+  const input = (values: { label: string; color: string; parentId: string | null }) => ({ ...values, color: values.color || null });
   return {
     kind: 'SHOPPING_CATEGORY',
     shownIn: [shoppingKey],
     schema: shoppingCategorySchema,
-    extra: {
-      initial: (category) => ({ baseListIds: category?.baseListIds ?? [] }),
-      render: (form) => (
-        <BatchMultiSelect
-          label="Références"
-          description="Celles où elle est proposée. Aucune : toutes (une sous-catégorie sans liste prend celles de sa catégorie parente)."
-          placeholder={form.getValues().baseListIds.length ? undefined : 'Toutes'}
-          data={unarchived(baseLists, form.getValues().baseListIds).map((baseList) => ({ value: baseList.id, label: baseList.label }))}
-          clearable
-          {...form.getInputProps('baseListIds')}
-        />
-      ),
-    },
     ...itemMutations({ create: createCategory, update: updateCategory }, input),
   };
 }

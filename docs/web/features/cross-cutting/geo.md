@@ -36,11 +36,11 @@ Internes : `placesKey`, documents GraphQL `Places`, `SearchAddresses`, `ReverseA
 | `placeText` (interne)                                                                                                 | « Libellé, adresse » d’un lieu.                                                                                                                                                                                                                                                                                                                                                           |
 | fonctions internes                                                                                                    | `setZones`, `choosePlace` (lieu choisi, ou zone cochée / décochée), `ticked`, `choose` (clé `place:<id>` ou `address:<index>`, `taggedKey` / `parseTaggedKey`).                                                                                                                                                                                                                           |
 
-Utilisé par `EventLocation`, `LocationCell`, `PlacesManager`, `TravelCalculator`, `shopping/components/OrderPanel.tsx`. `onBlur` : sortie du champ (après la fermeture de la liste).
+Utilisé par `EventLocation`, `LocationCell`, `PlacesManager`, `TravelCalculator`. `onBlur` : sortie du champ (après la fermeture de la liste).
 
 ### `components/EventLocation.tsx`
 
-`EventLocation({ value, onChange, error?, onBlur? })` : champ « Lieu » d'un évènement, d'une routine ou d'une tâche (`AddressInput`) et, avec un point, une `PlaceMap` de 180 px où un clic déplace le point (adresse recherchée par `pickedAddress`). `onBlur` : sortie du champ (le panneau d'une tâche y enregistre un texte libre). Utilisé par `calendar/components/EventForm.tsx`, `routines/components/RoutineSchedule.tsx`, `tasks/components/TaskCreateForm.tsx` et `tasks/components/TaskLocation.tsx`.
+`EventLocation({ value, onChange, error?, onBlur?, label?, placeholder? })` : champ « Lieu » (ou `label` : « Lieu de livraison », « Lieu de retrait ») d'un évènement, d'une routine, d'une tâche ou d'une livraison d'une commande (`shopping/components/DeliveryForm.tsx`) (`AddressInput`) et, avec un point, une `PlaceMap` de 180 px où un clic déplace le point (adresse recherchée par `pickedAddress`). `onBlur` : sortie du champ (le panneau d'une tâche y enregistre un texte libre). Utilisé par `calendar/components/EventForm.tsx`, `routines/components/RoutineSchedule.tsx`, `tasks/components/TaskCreateForm.tsx` et `tasks/components/TaskLocation.tsx`.
 
 ### `components/LocationCell.tsx`
 

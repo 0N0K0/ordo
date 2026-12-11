@@ -1,7 +1,7 @@
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { connectIds } from '../core/relations';
 
-/** Include of the people (members, relations) of a product, an item or a sheet item. */
+/** Include of the people (members, relations) of a product, an item or a list item. */
 export const withPeople = { members: { select: { id: true } }, relations: { select: { id: true } } } as const;
 
 /** A record read with its people (`withPeople`). */
@@ -20,7 +20,7 @@ export const peopleData = (input: { memberIds?: readonly string[] | null; relati
 
 /**
  * Ids of the people of a record read with `withPeople`.
- * @param {WithPeople} record Product, item or sheet item, with its people.
+ * @param {WithPeople} record Product, item or list item, with its people.
  * @returns {{ memberIds: string[], relationIds: string[] }} Members and relations.
  */
 export const peopleIds = (record: WithPeople): { memberIds: string[]; relationIds: string[] } => ({
@@ -29,7 +29,7 @@ export const peopleIds = (record: WithPeople): { memberIds: string[]; relationId
 });
 
 /**
- * Checks the people a product, an item or a sheet item is for: beneficiaries, so any contributor and any relation.
+ * Checks the people a product, an item or a list item is for: beneficiaries, so any contributor and any relation.
  * @param {{ memberIds?: readonly string[] | null, relationIds?: readonly string[] | null }} input Contributors and relations chosen.
  * @returns {Promise<void>}
  */

@@ -24,8 +24,8 @@ import { ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { useTaskBlock, useTaskRelation, useUpdateTask, type Task, type TaskInputValues } from '../api';
 import { TaskShopping } from '../../shopping/components/TaskShopping';
-import { SheetsSection } from '../../sheets/components/SheetsSection';
-import { useSheetLinks } from '../../sheets/api';
+import { ListsSection } from '../../lists/components/ListsSection';
+import { useListLinks } from '../../lists/api';
 import { useShoppingLists } from '../../shopping/api';
 import { taskShoppingLists } from '../../shopping/lib/shopping-format';
 import { TrackedTime } from '../../time/components/TrackedTime';
@@ -131,7 +131,7 @@ interface TaskDetailProps {
  * number, label and « … » menu, then its project and mentions; on the left its description, « Relations »
  * (parent, sub-tasks, « Dépend de », « Bloque », « Relative à ») and its comments; on the right « Classement »,
  * « Parties prenantes », « Charge », « Périodes », « Alarmes » (reminders, saved timers), its place and « Ressources »
- * (links, documents, shopping lists, sheets). Each field saved as soon as it changes (its label and effort on leaving them). An
+ * (links, documents, shopping lists, lists). Each field saved as soon as it changes (its label and effort on leaving them). An
  * archived task is read only (its fields disabled; « Restaurer » in its menu).
  * @param {TaskDetailProps} props Component props.
  * @returns {JSX.Element} Detail.
@@ -199,7 +199,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const candidates = linkableTasks(context, task.projectId, task.id);
   const resolve = (ids: string[]) => ids.map((id) => context.taskById.get(id)).filter((item): item is Task => !!item);
   // « Ressources » counted from the queries its sections run (the same ones: loaded once).
-  const { data: sheetLinks } = useSheetLinks({ taskId: task.id });
+  const { data: listLinks } = useListLinks({ taskId: task.id });
   const { data: shoppingLists } = useShoppingLists();
   // What each folded group shows after its title.
   const milestone = context.milestonesFor(task.projectId, task.milestoneId).find((item) => item.id === task.milestoneId);
@@ -227,7 +227,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
       task.libraryDocumentIds.length +
       task.projectResourceIds.length +
       taskShoppingLists(shoppingLists ?? [], task.id).length +
-      (sheetLinks?.length ?? 0),
+      (listLinks?.length ?? 0),
     alarms: alarmSummary(task.reminders, 'item', task.savedCountdownIds.length),
   };
 
@@ -466,7 +466,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                 onChange={(documents) => save(documents)}
               />
               <TaskShopping task={task} />
-              <SheetsSection owner={{ taskId: task.id }} label={task.label} />
+              <ListsSection owner={{ taskId: task.id }} label={task.label} />
             </PanelGroup>
           </>
         }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AMOUNT_NOT_ZERO, DEFAULT_RECURRENCE, SPLIT_OVER_AMOUNT } from '@ordo/shared';
-import { attachListEntry } from '../src/services/shopping/shopping';
+import { attachEntry } from '../src/services/shopping/entry-links';
 import { createEntry, EXCEPTION_AMOUNT_WAY, realizeForecast, updateEntry } from '../src/services/treasury/treasury';
 import { moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { importStatement } from '../src/services/treasury/treasury-import';
@@ -239,9 +239,13 @@ describe('a split never goes past the amount of its entry', () => {
     expect(await refusal(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }))).toContain(SPLIT_OVER_AMOUNT);
   });
 
-  it('a shopping list attached: refused when its lines and those of the entry would go past its amount', async () => {
+  it('a shopping list or order attached: refused when its lines and those of the entry would go past its amount', async () => {
     ROWS.treasuryEntry = storedEntry({ amount: decimal(-100), lines: [storedLine('line-1', -80, 0)] });
-    ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null, items: [{ quantity: decimal(1), unitPrice: decimal(30), members: [{ id: 'member' }], relations: [] }] };
-    expect(await refusal(() => attachListEntry('list', 'entry'))).toContain(SPLIT_OVER_AMOUNT);
+    ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null };
+    ROWS.shoppingOrder = { id: 'order', listId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, store: null, list: { label: 'Courses' } };
+    // Its items as read under the lock of their holder: 30 € bought for one person.
+    ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ id: 'member' }], relations: [] };
+    expect(await refusal(() => attachEntry({ orderId: 'order' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
+    expect(await refusal(() => attachEntry({ listId: 'list' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
   });
 });

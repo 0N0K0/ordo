@@ -5,11 +5,11 @@ import { PageMessage } from './PageMessage';
 import { agreed } from '@ordo/shared';
 
 interface DetailNotFoundProps {
-  /** What is missing, as the subject of the sentence (« Cette fiche », « Ce projet »). */
+  /** What is missing, as the subject of the sentence (« Cette liste », « Ce projet »). */
   what: string;
   /** Agreement with a feminine noun (« supprimée »). Optional. */
   feminine?: boolean;
-  /** Address of its list, linked above the message (« ← Fiches »). Optional: without it, only the way home. */
+  /** Address of its list, linked above the message (« ← Listes »). Optional: without it, only the way home. */
   backTo?: string;
   /** Name of its list. Optional (with `backTo`). */
   backLabel?: string;

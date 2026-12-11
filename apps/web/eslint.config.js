@@ -8,7 +8,7 @@ import { INHERITANCE_RULES, ISSUE_RULES, GLOSSARY_RULES, PARIS_TIME_RULES, planR
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const DETAIL_PANELS =
-  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
+  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|OrderForm|ShoppingListForm|ListFields|ListLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -84,6 +84,11 @@ const RESTRICTED_PATHS = [
     message: 'Utiliser RingtoneSelect (components/inputs/RingtoneSelect) : la sonnerie d’un rappel, d’un temps mort, d’un minuteur ou des réglages, avec « Écouter ».',
   },
   {
+    name: '@ordo/shared',
+    importNames: ['deliveryState'],
+    message: 'Utiliser deliveryStateBadge (features/shopping/lib/delivery-format) : l’état d’une livraison, ses mots (« Livrée le … », « À retirer avant le … ») et sa couleur, les mêmes partout.',
+  },
+  {
     name: '../../../lib/alarm-sound',
     importNames: ['previewRingtone'],
     message: 'Utiliser RingtoneSelect (components/inputs/RingtoneSelect) : « Écouter » est le bouton de chaque choix de sonnerie.',
@@ -141,6 +146,13 @@ const TREASURY_PATHS = [
 ];
 
 // The same, Menu allowed: the genuinely special menus.
+// A treasury entry is chosen outside the treasury through one picker (searched by its label, chosen in a click).
+const NO_ENTRY_SEARCH = {
+  group: ['**/treasury/api'],
+  importNames: ['useTreasuryEntrySearch'],
+  message: 'Utiliser EntryPicker (features/treasury/components/EntryPicker) : un mouvement de trésorerie cherché par son libellé et choisi en un clic, le même partout.',
+};
+
 const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
 
 // ActionsMenu itself: wraps Menu and draws the « … » button.
@@ -925,12 +937,12 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector:
-      'TemplateElement[value.raw=/^\\/(accounting|sheets|shopping)\\//], Literal[value=/^\\/(accounting|sheets|shopping)\\/./], TemplateElement[value.raw=/^\\/(time|shopping)\\?/], Literal[value=/^\\/(time|shopping)\\?/]',
-    message: 'Utiliser documentPath, sheetPath, shoppingListPath, SHOPPING_LISTS_PATH, timePath (app/pages).',
+      'TemplateElement[value.raw=/^\\/(accounting|lists|shopping)\\//], Literal[value=/^\\/(accounting|lists|shopping)\\/./], TemplateElement[value.raw=/^\\/(time|shopping)\\?/], Literal[value=/^\\/(time|shopping)\\?/]',
+    message: 'Utiliser documentPath, listPath, shoppingListPath, SHOPPING_LISTS_PATH, timePath (app/pages).',
   },
   {
     selector:
-      "Literal[value=/^\\/(tasks|routines|calendar|time|alarms|shopping|sheets|stock|accounting|treasury|mail|documents|dashboards|settings|account)$/]:not(Property[key.name='path'] > Literal)",
+      "Literal[value=/^\\/(tasks|routines|calendar|time|alarms|shopping|lists|stock|accounting|treasury|mail|documents|dashboards|settings|account)$/]:not(Property[key.name='path'] > Literal)",
     message: 'Utiliser PAGES.x.path (app/pages) : une adresse par page.',
   },
   {
@@ -1677,9 +1689,9 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser PriorityTypeSettings (features/tasks/components) : les priorités et les types, communs aux tâches et aux routines, une seule fois.',
   },
   {
-    // The units are those of the shopping, shown in the settings of the shopping, the sheets and the stock: one brick.
+    // The units are those of the shopping, shown in the settings of the shopping, the lists and the stock: one brick.
     selector: "FunctionDeclaration:not([id.name='ShoppingUnits']) JSXOpeningElement[name.name='SettingsList'] > JSXAttribute[name.name='title'] > Literal[value='Unités']",
-    message: 'Utiliser ShoppingUnits (features/shopping/components) : les unités, communes aux achats, aux fiches et au stock, une seule fois.',
+    message: 'Utiliser ShoppingUnits (features/shopping/components) : les unités, communes aux achats, aux listes et au stock, une seule fois.',
   },
   {
     // A workspace setting shown in a narrower place says so in one line, the same everywhere.
@@ -1701,6 +1713,21 @@ const RESTRICTED_SYNTAX = [
     selector: "CallExpression[callee.property.name=/^mutate(Async)?$/]:matches([callee.object.name='setDone'], [callee.object.property.name='setDone'])",
     message: 'Utiliser useRoutineTick (features/routines/hooks/use-routine-tick) : tick / untick, avec le toast et « Annuler ».',
   },
+  {
+    // A delivery is received through one state button (its toast, its items proposed for the stock), on its order, in the agenda and in « Ma journée ».
+    selector: "JSXOpeningElement[name.name='StateButton']:has(JSXSpreadAttribute > Identifier[name='DELIVERY_RECEIVED_STATES'])",
+    message: 'Utiliser DeliveryReceivedButton (features/shopping/components) : la réception d’une livraison, son toast et la proposition d’ajout au stock, partout la même.',
+  },
+  {
+    // The form of a delivery opens in the side panel by one opener, wherever it is opened from.
+    selector: ":matches(FunctionDeclaration, ArrowFunctionExpression, FunctionExpression) JSXOpeningElement[name.name='DeliveryForm']",
+    message: 'Utiliser openDeliveryForm (features/shopping/components/open-delivery-form) : le panneau d’une livraison, son titre, partout le même.',
+  },
+  {
+    // An order is archived by itself or by its list: one reading, whatever the names.
+    selector: ":matches(FunctionDeclaration, ArrowFunctionExpression, FunctionExpression) LogicalExpression[operator='||'][left.property.name='archived']:not([left.object.name=/list/i]):has(:matches(MemberExpression[property.name='archived'][object.name=/list/i], MemberExpression[property.name='archived'][object.property.name=/^list$/], MemberExpression[property.name='archived'][object.type='CallExpression'][object.callee.property.name='find'], CallExpression[callee.name=/listArchived/i]))",
+    message: 'Utiliser orderArchived (features/shopping/lib/order-format) : une commande est archivée seule (sans liste) ou par sa liste.',
+  },
 ];
 
 export default defineConfig([
@@ -1713,7 +1740,7 @@ export default defineConfig([
     },
     rules: {
       // Multi-selects check several options in one go: BatchMultiSelect, not Mantine's directly.
-      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }],
+      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, NO_ENTRY_SEARCH] }],
       // Dates, numbers and amounts: one format per role, in lib/format.
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
       // Every request carries the version of the page (the API refuses the writes of an older one).
@@ -1757,9 +1784,17 @@ export default defineConfig([
     },
   },
   {
-    // The panels of a task, a routine and an event share one layout (DetailLayout, PanelGroup) and one description
-    // section: no columns, header, save state or markdown view laid out by hand in them.
-    files: ['src/features/tasks/components/TaskPanel.tsx', 'src/features/routines/components/RoutineForm.tsx', 'src/features/calendar/components/EventForm.tsx'],
+    // The panels of a task, a routine, an event, a product or an item of the shopping, an order and a delivery share one layout
+    // (DetailLayout, PanelGroup) and one description section: no columns, header, save state or markdown view laid
+    // out by hand in them.
+    files: [
+      'src/features/tasks/components/TaskPanel.tsx',
+      'src/features/routines/components/RoutineForm.tsx',
+      'src/features/calendar/components/EventForm.tsx',
+      'src/features/shopping/components/ShoppingForm.tsx',
+      'src/features/shopping/components/OrderForm.tsx',
+      'src/features/shopping/components/DeliveryForm.tsx',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -1891,6 +1926,16 @@ export default defineConfig([
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: SHARED_PATTERNS }] },
+  },
+  {
+    // The one picker of a treasury entry, in the treasury, used by the other features.
+    files: ['src/features/treasury/components/EntryPicker.tsx'],
+    rules: { 'no-restricted-imports': ['error', { paths: TREASURY_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+  },
+  {
+    // The one reading of the state of a delivery, with its words and its colour.
+    files: ['src/features/shopping/lib/delivery-format.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('deliveryState')), patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
   },
   {
     // The one editor of the slot conditions of tasks and routines.

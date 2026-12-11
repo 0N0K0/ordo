@@ -73,7 +73,7 @@ export function shoppingPdfTable(list: ShoppingList, tableRows: ShoppingRow<Shop
   return {
     title: list.label,
     subtitle: total ? `Total estimé : ${fmt.money(total)}` : '',
-    columns: ['Acheté', 'Produit', 'Quantité', 'Bénéficiaires', 'Note', 'Prix estimé'],
+    columns: ['Acheté', 'Produit', 'À acheter', 'Bénéficiaires', 'Note', 'Prix estimé'],
     rows,
     align: ['left', 'left', 'right', 'left', 'left', 'right'],
   };

@@ -5,7 +5,7 @@ import { useTreasurySettings } from '../../treasury/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 
 /**
- * People a product, an item or a sheet item can be for, by id, and their names: beneficiaries, so any contributor and
+ * People a product, an item or a list item can be for, by id, and their names: beneficiaries, so any contributor and
  * any relation, whatever the project. A relation linked to a contributor is offered once, as the contributor (as
  * `useBeneficiaries`), unless already chosen.
  * @returns {{ members: Map<string, string>, relations: Map<string, string>, byKey: Map<string, string>, options: object[], optionsFor: Function, archived: Set<string> }} Names (also by
