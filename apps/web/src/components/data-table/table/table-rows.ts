@@ -206,7 +206,7 @@ export interface BodyOptions<R, C> {
   add: (group: RowGroup<R> | null) => C | null | undefined | false;
   /** Each group unfolded ends with its footer (a total is chosen in the footer of the table). */
   footer: boolean;
-  /** The end of the table has an add row without group. */
+  /** The end of the table has an add row without group (always when no row is shown: an empty table). */
   endAdd: boolean;
 }
 
@@ -214,7 +214,7 @@ export interface BodyOptions<R, C> {
  * Rows of the body of a table, in their order: each group heading, then (unfolded) its rows, each followed by its
  * details, then its add row and its footer once its last row is passed — the deepest group first, as the subtotals of
  * a report (a group of a tree of groups ends after its sub-groups); a folded group has neither. The add row of the table
- * last.
+ * last (with no row shown, it is the only one, even grouped: the empty table still offers it).
  * @param {readonly T[]} rows Rows shown (the row model), in order.
  * @param {BodyOptions<R, C>} options What goes with them.
  * @returns {BodySlot<R, T, C>[]} Rows of the body.
@@ -258,6 +258,6 @@ export function bodyLayout<R, T extends ShownRow<R>, C>(rows: readonly T[], opti
     if (content) slots.push({ kind: 'details', row, content });
   }
   closeTo(0);
-  if (options.endAdd) addOf(null);
+  if (options.endAdd || rows.length === 0) addOf(null);
   return slots;
 }

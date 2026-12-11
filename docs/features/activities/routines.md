@@ -147,7 +147,7 @@ Suppression : dialogue de confirmation « Supprimer la routine » (« Supprimer 
 
 ### État vide
 
-« Aucune routine pour le moment. Une routine est une tâche qui revient : laver le linge, arroser les plantes… », et le bouton « Nouvelle routine ».
+« Aucune routine pour le moment. Une routine est une tâche qui revient : laver le linge, arroser les plantes… », et le bouton « Nouvelle routine » ; la ligne d’ajout du tableau reste en dessous (sans regroupement ou groupé par catégorie).
 
 ## Formulaire d'une routine
 

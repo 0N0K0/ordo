@@ -165,184 +165,181 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
         }
       />
 
-      {items.length === 0 ? (
-        <EmptyState icon={<ListPlusIcon aria-hidden />} message={empty} />
-      ) : (
-        <ShoppingTable
-          view={view}
-          selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
-          selectionActions={(rows, clear) => [
-            // Archived: nothing of it goes to the stock any more; an item sent back neither.
-            ...(archived
-              ? []
-              : [
-                  {
-                    label: 'Ajouter au stock…',
-                    icon: <ArchiveIcon aria-hidden />,
-                    disabled: rows.every((row) => row.returnedAt),
-                    onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows.filter((row) => !row.returnedAt)} onDone={close} />),
-                  },
-                ]),
-            { ...removeAction(rows, clear), disabled: readOnly },
-          ]}
-          items={sorted}
-          label={`Éléments de ${title}`}
-          readOnly={readOnly}
-          add={readOnly ? undefined : { label: 'Ajouter un autre élément', onCreate: (label, place) => mutations.addItem.mutateAsync({ target, input: blankInput(label, place) }), onPick: offered.length ? pickProducts : undefined }}
-          onSave={(item, input) => mutations.updateItem.mutate({ id: item.id, input }, ON_ERROR)}
-          extraCells={(item) => {
-            // The deliveries of its order only.
-            const own = deliveries.filter((delivery) => delivery.orderId === item.orderId);
-            // Its purchase (the quantity received, the product received instead) changes once bought, until sent back.
-            const purchaseLocked = archived || Boolean(item.returnedAt);
-            return {
-              // Bought: what was bought (received), changed in place.
-              ...(item.purchasedAt && {
-                quantity: (
-                  <EditableNumber
-                    value={item.quantity ?? null}
-                    label={cellLabelOf('quantity', item, 'Quantité achetée')}
-                    decimals={3}
-                    min={0.001}
-                    schema={shoppingPurchaseSchema.shape.quantity}
-                    readOnly={purchaseLocked}
-                    onSave={(quantity) => reception.updatePurchase.mutate({ id: item.id, input: { quantity } }, ON_ERROR)}
-                  />
-                ),
-              }),
-              replacement: item.purchasedAt && (
-                <EditableSelect
-                  value={item.replacementId ?? null}
-                  label={cellLabelOf('replacement', item, 'Remplacé par')}
-                  nullable
-                  placeholder="—"
-                  // Another product of its unit (the stock and what it claims are counted in it).
-                  data={unarchived(data?.shoppingProducts ?? [], item.replacementId)
-                    .filter((product) => product.id !== item.productId && (product.unitId ?? null) === (item.unitId ?? null))
-                    .map((product) => ({ value: product.id, label: product.label }))}
-                  readOnly={purchaseLocked}
-                  onSave={(replacementId) => reception.updatePurchase.mutate({ id: item.id, input: { replacementId } }, ON_ERROR)}
-                />
-              ),
-              missingFromDelivery: item.deliveryId && (
-                <StateButton
-                  {...MISSING_FROM_DELIVERY_STATES}
-                  value={item.missingFromDelivery}
-                  label={cellLabelOf('missingFromDelivery', item, 'Manquant')}
-                  // Bought (received): unticked first.
-                  readOnly={purchaseLocked || Boolean(item.purchasedAt)}
-                  hint={item.purchasedAt ? 'Décochez l’élément d’abord : il est acheté.' : undefined}
-                  loading={reception.setMissing.isPending && reception.setMissing.variables?.id === item.id}
-                  onChange={(missing) => reception.setMissing.mutate({ id: item.id, missing }, ON_ERROR)}
-                />
-              ),
-              inStock: item.productId && inStock.has(item.productId) && (
-                <Text span size="sm" c="dimmed" ff="monospace">
-                  {fmt.quantity({ quantity: inStock.get(item.productId) })}
-                </Text>
-              ),
-              order: orders && orders.length > 0 && (
-                <EditableSelect
-                  value={item.orderId ?? null}
-                  label={cellLabelOf('order', item, 'Commande')}
-                  nullable
-                  data={orders.map((order) => ({ value: order.id, label: order.label }))}
-                  onSave={(orderId) => bulkOrder(item, orderId)}
-                />
-              ),
-              delivery: own.length > 0 && (
-                <EditableSelect
-                  value={item.deliveryId ?? null}
-                  label={cellLabelOf('delivery', item, 'Livraison')}
-                  nullable
-                  data={own.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery) }))}
-                  onSave={(deliveryId) => bulkDelivery(item, deliveryId)}
-                />
-              ),
-            };
-          }}
-          done={(item) => Boolean(item.purchasedAt)}
-          toggle={{
-            id: 'bought',
-            name: 'Acheté',
-            value: (item) => Boolean(item.purchasedAt),
-            states: BOUGHT_STATES,
-            // Nothing to buy: the stock has it all.
-            locked: (item) => (stockCovered(item) ? 'Déjà en stock' : null),
-            // Bought: the products followed in stock are proposed for the stock (unless they go there by themselves).
-            onChange: (rows, purchased) => {
-              const changed = rows.filter((item) => Boolean(item.purchasedAt) !== purchased && !stockCovered(item));
-              Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
-                .then(() => purchased && changed.length > 0 && propose(changed))
-                .catch(onMutationError);
-            },
-          }}
-          muted={stockCovered}
-          badge={(item) => {
-            // A label of its own is never covered by a stock.
-            const note = item.returnedAt ? 'renvoyé' : item.deliveryId && item.missingFromDelivery ? 'manquant' : !item.productId ? 'hors liste' : stockCovered(item) ? 'déjà en stock' : null;
-            return (
-              note && (
-                <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
-                  {note}
-                </Badge>
-              )
-            );
-          }}
-          summary={(rows) => {
-            const { bought, total } = shoppingProgress(rows);
-            return `${bought} / ${total}`;
-          }}
-          actions={(item) => (
-            <RowActions
-              name={item.label}
-              primary={
-                readOnly
-                  ? { label: 'Voir', icon: <EyeIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target, item }, true) }
-                  : { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target, item }) }
-              }
-              items={[
-                !item.productId &&
-                  !readOnly && {
-                    label: 'Ajouter aux produits',
-                    icon: <ListPlusIcon aria-hidden />,
-                    onClick: () => mutations.saveAsProduct.mutate({ id: item.id }, toastCallbacks('Ajouté aux produits.')),
-                  },
-                item.perishable && {
-                  label: 'Ajouter avec une autre date',
-                  icon: <CalendarPlusIcon aria-hidden />,
-                  hint: 'Le même produit, acheté avec une autre date de péremption',
-                  disabled: readOnly,
-                  onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
+      <ShoppingTable
+        view={view}
+        empty={<EmptyState icon={<ListPlusIcon aria-hidden />} message={empty} />}
+        selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
+        selectionActions={(rows, clear) => [
+          // Archived: nothing of it goes to the stock any more; an item sent back neither.
+          ...(archived
+            ? []
+            : [
+                {
+                  label: 'Ajouter au stock…',
+                  icon: <ArchiveIcon aria-hidden />,
+                  disabled: rows.every((row) => row.returnedAt),
+                  onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows.filter((row) => !row.returnedAt)} onDone={close} />),
                 },
-                !archived && !item.returnedAt && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
-                // Bought: sent back to the store (it leaves the stock), its return changed or cancelled.
-                item.purchasedAt &&
-                  !archived && {
-                    label: item.returnedAt ? 'Modifier le retour' : 'Renvoyer…',
-                    icon: <ArrowUUpLeftIcon aria-hidden />,
-                    onClick: () => openFormPanel(item.returnedAt ? `Retour de « ${item.label} »` : `Renvoyer « ${item.label} »`, (close) => <ReturnForm item={item} onDone={close} />),
-                  },
-                item.returnedAt &&
-                  !archived && {
-                    label: 'Rétablir l’achat',
-                    icon: <ArrowCounterClockwiseIcon aria-hidden />,
-                    onClick: () =>
-                      confirmDestructive({
-                        title: 'Rétablir l’achat',
-                        risks: `Le retour de « ${item.label} » sera effacé : ce qu’il avait sorti du stock y revient, sa quantité renvoyée et le lien à son remboursement sont oubliés (le mouvement de trésorerie reste).`,
-                        confirmLabel: 'Rétablir l’achat',
-                        confirmIcon: <ArrowCounterClockwiseIcon aria-hidden />,
-                        run: () => reception.cancelReturn.mutateAsync({ id: item.id }),
-                        done: 'Achat rétabli : le retour est effacé.',
-                      }),
-                  },
-                rowMenuEntry({ ...removeAction([item]), disabled: readOnly }),
-              ]}
-            />
-          )}
-        />
-      )}
+              ]),
+          { ...removeAction(rows, clear), disabled: readOnly },
+        ]}
+        items={sorted}
+        label={`Éléments de ${title}`}
+        readOnly={readOnly}
+        add={readOnly ? undefined : { label: 'Ajouter un autre élément', onCreate: (label, place) => mutations.addItem.mutateAsync({ target, input: blankInput(label, place) }), onPick: offered.length ? pickProducts : undefined }}
+        onSave={(item, input) => mutations.updateItem.mutate({ id: item.id, input }, ON_ERROR)}
+        extraCells={(item) => {
+          // The deliveries of its order only.
+          const own = deliveries.filter((delivery) => delivery.orderId === item.orderId);
+          // Its purchase (the quantity received, the product received instead) changes once bought, until sent back.
+          const purchaseLocked = archived || Boolean(item.returnedAt);
+          return {
+            // Bought: what was bought (received), changed in place.
+            ...(item.purchasedAt && {
+              quantity: (
+                <EditableNumber
+                  value={item.quantity ?? null}
+                  label={cellLabelOf('quantity', item, 'Quantité achetée')}
+                  decimals={3}
+                  min={0.001}
+                  schema={shoppingPurchaseSchema.shape.quantity}
+                  readOnly={purchaseLocked}
+                  onSave={(quantity) => reception.updatePurchase.mutate({ id: item.id, input: { quantity } }, ON_ERROR)}
+                />
+              ),
+            }),
+            replacement: item.purchasedAt && (
+              <EditableSelect
+                value={item.replacementId ?? null}
+                label={cellLabelOf('replacement', item, 'Remplacé par')}
+                nullable
+                placeholder="—"
+                // Another product of its unit (the stock and what it claims are counted in it).
+                data={unarchived(data?.shoppingProducts ?? [], item.replacementId)
+                  .filter((product) => product.id !== item.productId && (product.unitId ?? null) === (item.unitId ?? null))
+                  .map((product) => ({ value: product.id, label: product.label }))}
+                readOnly={purchaseLocked}
+                onSave={(replacementId) => reception.updatePurchase.mutate({ id: item.id, input: { replacementId } }, ON_ERROR)}
+              />
+            ),
+            missingFromDelivery: item.deliveryId && (
+              <StateButton
+                {...MISSING_FROM_DELIVERY_STATES}
+                value={item.missingFromDelivery}
+                label={cellLabelOf('missingFromDelivery', item, 'Manquant')}
+                // Bought (received): unticked first.
+                readOnly={purchaseLocked || Boolean(item.purchasedAt)}
+                hint={item.purchasedAt ? 'Décochez l’élément d’abord : il est acheté.' : undefined}
+                loading={reception.setMissing.isPending && reception.setMissing.variables?.id === item.id}
+                onChange={(missing) => reception.setMissing.mutate({ id: item.id, missing }, ON_ERROR)}
+              />
+            ),
+            inStock: item.productId && inStock.has(item.productId) && (
+              <Text span size="sm" c="dimmed" ff="monospace">
+                {fmt.quantity({ quantity: inStock.get(item.productId) })}
+              </Text>
+            ),
+            order: orders && orders.length > 0 && (
+              <EditableSelect
+                value={item.orderId ?? null}
+                label={cellLabelOf('order', item, 'Commande')}
+                nullable
+                data={orders.map((order) => ({ value: order.id, label: order.label }))}
+                onSave={(orderId) => bulkOrder(item, orderId)}
+              />
+            ),
+            delivery: own.length > 0 && (
+              <EditableSelect
+                value={item.deliveryId ?? null}
+                label={cellLabelOf('delivery', item, 'Livraison')}
+                nullable
+                data={own.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery) }))}
+                onSave={(deliveryId) => bulkDelivery(item, deliveryId)}
+              />
+            ),
+          };
+        }}
+        done={(item) => Boolean(item.purchasedAt)}
+        toggle={{
+          id: 'bought',
+          name: 'Acheté',
+          value: (item) => Boolean(item.purchasedAt),
+          states: BOUGHT_STATES,
+          // Nothing to buy: the stock has it all.
+          locked: (item) => (stockCovered(item) ? 'Déjà en stock' : null),
+          // Bought: the products followed in stock are proposed for the stock (unless they go there by themselves).
+          onChange: (rows, purchased) => {
+            const changed = rows.filter((item) => Boolean(item.purchasedAt) !== purchased && !stockCovered(item));
+            Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
+              .then(() => purchased && changed.length > 0 && propose(changed))
+              .catch(onMutationError);
+          },
+        }}
+        muted={stockCovered}
+        badge={(item) => {
+          // A label of its own is never covered by a stock.
+          const note = item.returnedAt ? 'renvoyé' : item.deliveryId && item.missingFromDelivery ? 'manquant' : !item.productId ? 'hors liste' : stockCovered(item) ? 'déjà en stock' : null;
+          return (
+            note && (
+              <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
+                {note}
+              </Badge>
+            )
+          );
+        }}
+        summary={(rows) => {
+          const { bought, total } = shoppingProgress(rows);
+          return `${bought} / ${total}`;
+        }}
+        actions={(item) => (
+          <RowActions
+            name={item.label}
+            primary={
+              readOnly
+                ? { label: 'Voir', icon: <EyeIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target, item }, true) }
+                : { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target, item }) }
+            }
+            items={[
+              !item.productId &&
+                !readOnly && {
+                  label: 'Ajouter aux produits',
+                  icon: <ListPlusIcon aria-hidden />,
+                  onClick: () => mutations.saveAsProduct.mutate({ id: item.id }, toastCallbacks('Ajouté aux produits.')),
+                },
+              item.perishable && {
+                label: 'Ajouter avec une autre date',
+                icon: <CalendarPlusIcon aria-hidden />,
+                hint: 'Le même produit, acheté avec une autre date de péremption',
+                disabled: readOnly,
+                onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
+              },
+              !archived && !item.returnedAt && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
+              // Bought: sent back to the store (it leaves the stock), its return changed or cancelled.
+              item.purchasedAt &&
+                !archived && {
+                  label: item.returnedAt ? 'Modifier le retour' : 'Renvoyer…',
+                  icon: <ArrowUUpLeftIcon aria-hidden />,
+                  onClick: () => openFormPanel(item.returnedAt ? `Retour de « ${item.label} »` : `Renvoyer « ${item.label} »`, (close) => <ReturnForm item={item} onDone={close} />),
+                },
+              item.returnedAt &&
+                !archived && {
+                  label: 'Rétablir l’achat',
+                  icon: <ArrowCounterClockwiseIcon aria-hidden />,
+                  onClick: () =>
+                    confirmDestructive({
+                      title: 'Rétablir l’achat',
+                      risks: `Le retour de « ${item.label} » sera effacé : ce qu’il avait sorti du stock y revient, sa quantité renvoyée et le lien à son remboursement sont oubliés (le mouvement de trésorerie reste).`,
+                      confirmLabel: 'Rétablir l’achat',
+                      confirmIcon: <ArrowCounterClockwiseIcon aria-hidden />,
+                      run: () => reception.cancelReturn.mutateAsync({ id: item.id }),
+                      done: 'Achat rétabli : le retour est effacé.',
+                    }),
+                },
+              rowMenuEntry({ ...removeAction([item]), disabled: readOnly }),
+            ]}
+          />
+        )}
+      />
     </Stack>
   );
 }

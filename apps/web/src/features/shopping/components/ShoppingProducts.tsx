@@ -122,14 +122,15 @@ export function ShoppingProducts() {
 
         {isPending ? (
           <TableSkeleton rows={4} />
-        ) : products.length === 0 ? (
-          <EmptyState
-            icon={<BasketIcon aria-hidden />}
-            message={all.length ? 'Aucun produit affiché : les produits archivés sont masqués.' : 'Aucun produit : ajoutez ce que vous achetez, rangé par catégorie.'}
-          />
         ) : (
           <ShoppingTable
             view={view}
+            empty={
+              <EmptyState
+                icon={<BasketIcon aria-hidden />}
+                message={all.length ? 'Aucun produit affiché : les produits archivés sont masqués.' : 'Aucun produit : ajoutez ce que vous achetez, rangé par catégorie.'}
+              />
+            }
             items={products}
             selectionLabel={(count) => selectedLabel(count, ['produit', 'produits'], false)}
             rowReadOnly={(product) => product.archived}

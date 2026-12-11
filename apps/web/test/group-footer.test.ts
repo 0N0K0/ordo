@@ -132,6 +132,14 @@ describe('bodyLayout: a footer under each group, the deepest first', () => {
     expect(layout(shownRows(items), { add: () => null, endAdd: true })).toEqual(['group A1 (3)', 'row 1', 'details 1', 'row 1.1', 'row 2', 'footer A1 (3)', 'group Sans groupe (2)', 'row 3', 'row 4', 'footer Sans groupe (2)']);
     expect(layout(shownRows(items), { endAdd: true, skip: (id) => id.endsWith('1'), footer: false })).toEqual(['group A1 (3)', 'row 2', 'add A1', 'group Sans groupe (2)', 'row 3', 'row 4', 'add Sans groupe', 'add table']);
   });
+
+  it('an empty table keeps the add row of the table, even grouped; none when it has no add row', () => {
+    expect(layout([])).toEqual(['add table']);
+    expect(layout([], { endAdd: true })).toEqual(['add table']);
+    expect(layout([], { add: () => null })).toEqual([]);
+    // Rows shown, grouped: only the add rows of the groups, as before.
+    expect(layout(shownRows(flatGroups(LINES.slice(3, 4))), { footer: false })).toEqual(['group B (1)', 'row 4', 'add B']);
+  });
 });
 
 /** A row: an amount (null: none), a quantity, a rate, a currency. */

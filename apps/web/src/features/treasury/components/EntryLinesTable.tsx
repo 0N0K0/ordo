@@ -28,7 +28,6 @@ import { onMutationError } from '../../../components/feedback/notify';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { AddRowButton } from '../../../components/data-table/cells/AddRowField';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
@@ -246,14 +245,7 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
         <EmptyState
           compact
           message="Ce mouvement n’est pas réparti. Répartissez-le par bénéficiaire, catégorie et contexte, en euros ou en pourcentage : une valeur positive va dans son sens, une négative en sens inverse (remboursement inclus dans un achat…). Ce qui reste est « non réparti »."
-          action={
-            <Group gap="xs">
-              <AddItemButton onClick={addLine}>
-                Ajouter une ligne
-              </AddItemButton>
-              {equalSharesButton}
-            </Group>
-          }
+          action={equalSharesButton}
         />
       }
       addRow={(group) => (group === null ? <AddRowButton label="Ajouter une ligne" onClick={addLine} /> : null)}

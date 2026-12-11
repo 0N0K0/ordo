@@ -110,7 +110,7 @@ Les produits de l'espace (ceux des achats : `ShoppingProduct`, composant `Shoppi
 - Actions de la sélection : « Supprimer » (confirmation « Supprimer les produits »), « Archiver ».
 - Sous le tableau, quand des produits manquent : « Cocher un produit comme acheté sur une liste le retire des manquants. » et « Tout décocher » (plus aucun manquant).
 - Produit archivé : ligne grisée en lecture seule, badge « Archivé », absent des listes d’achats faites des produits en manque et des choix (listes d’achats, listes, stock) ; il reste supprimable.
-- Aucun produit : « Aucun produit : ajoutez ce que vous achetez, rangé par catégorie. » ; tous les produits archivés et masqués : « Aucun produit affiché : les produits archivés sont masqués. ».
+- Aucun produit : « Aucun produit : ajoutez ce que vous achetez, rangé par catégorie. », avec sous lui la ligne d’ajout « Ajouter un produit » ; tous les produits archivés et masqués : « Aucun produit affiché : les produits archivés sont masqués. ».
 
 ## Onglet « Mouvements »
 

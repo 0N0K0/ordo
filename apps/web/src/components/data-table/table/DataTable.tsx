@@ -88,7 +88,7 @@ interface DataTableProps<R> extends Omit<TableProps, 'children'> {
   bar?: Omit<DataViewBarProps<R>, 'view'>;
   /** Table in a bordered paper (under its toolbar). Optional. Default = false. */
   framed?: boolean;
-  /** Shown under the toolbar instead of the table when the table has no row at all. Optional. */
+  /** Shown under the toolbar when the table has no row at all: instead of the table, or above its add row when it has one. Optional. */
   empty?: ReactNode;
   /** Content unfolded under a row, across the table (its details); nothing for none. Optional. */
   details?: (row: R) => ReactNode;
@@ -754,20 +754,32 @@ export function DataTable<R>({
   );
 
   /**
-   * Content under the toolbar: loading, empty, nothing kept, or the table.
+   * Content under the toolbar: loading, empty (with the add row of the table, when it has one), nothing kept, or the table.
    * @returns {ReactNode} Content.
    */
   const content = () => {
     if (!view.config || loading) return <TableSkeleton />;
-    if (empty !== undefined && view.total === 0) return empty;
-    if (view.rows.length === 0) return <NoMatch view={view} />;
-    return framed ? (
+    const table = framed ? (
       <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
         {tableElement}
       </Paper>
     ) : (
       tableElement
     );
+    if (view.total === 0) {
+      const none = empty ?? <NoMatch view={view} />;
+      // No row at all: its add row stays offered, under the empty state, as when it has rows.
+      return slots.some((slot) => slot.kind === 'add') ? (
+        <Stack gap="sm">
+          {none}
+          {table}
+        </Stack>
+      ) : (
+        none
+      );
+    }
+    if (view.rows.length === 0) return <NoMatch view={view} />;
+    return table;
   };
 
   // Rows checked, for the actions of the bar.
