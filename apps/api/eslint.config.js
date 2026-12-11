@@ -438,7 +438,7 @@ const CORE_WRITES_OWN_TABLES = {
 // services/treasury), a workspace by services/workspaces, the units, lists, orders and items of the shopping by services/shopping (the
 // links of the lists and orders to the treasury entries moved by `moveEntryLinks`), the
 // accounting documents and the imported documents by services/accounting, the settlements and the lines of split by services/treasury
-// (those of a shopping list or order by `appendShareLines`).
+// (those of a shopping list or order by `appendShareLines`), the GitHub comment deletions pending by services/github.
 const DOMAIN_WRITERS = {
   contributor: 'people',
   client: 'projects',
@@ -453,6 +453,7 @@ const DOMAIN_WRITERS = {
   importedDocument: 'accounting',
   treasuryAllocation: 'treasury',
   treasuryEntryLine: 'treasury',
+  githubPendingCommentDeletion: 'github',
 };
 
 // services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through
@@ -563,7 +564,7 @@ export default defineConfig([
   {
     // services/github writes the tasks, their tags, milestones, sprints and comments through their domain.
     files: ['src/services/github/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), ...writesRefused(GITHUB_WRITES_THROUGH)] },
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf('github'), ...writesRefused(GITHUB_WRITES_THROUGH)] },
   },
   {
     // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,

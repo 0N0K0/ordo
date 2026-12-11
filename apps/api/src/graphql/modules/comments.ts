@@ -7,7 +7,7 @@ import { readOccurrenceKey } from '@ordo/shared';
 import { placeLegacyEventComments } from '../../services/calendar/calendar-events';
 import { placeLegacyRoutineComments } from '../../services/routines/routines';
 import { assertMailAt } from '../../services/mail/reader';
-import { forgetGithubComment } from '../../services/github/links';
+import { deleteCommentWithGithub } from '../../services/github/comment-deletions';
 import { MailLocationInput } from './mail';
 
 /** Placing of the comments written before they were on occurrences, by kind of item. */
@@ -94,6 +94,6 @@ builder.mutationFields((t) => ({
   deleteComment: t.boolean({
     args: { id: t.arg.id({ required: true }) },
     description: 'Deletes a comment; the comment of a task synchronized with GitHub is deleted there too.',
-    resolve: (_root, { id }) => done(comments.deleteComment(id).then(forgetGithubComment)),
+    resolve: (_root, { id }) => done(deleteCommentWithGithub(id)),
   }),
 }));

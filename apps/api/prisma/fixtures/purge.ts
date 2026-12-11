@@ -35,6 +35,8 @@ export async function purgeWorkspace(): Promise<void> {
     'shoppingUnit',
     // The comments of the mails: no row of the workspace holds them.
     'comment',
+    // A comment deleted in the workspace and not yet on GitHub: never deleted there afterwards.
+    'githubPendingCommentDeletion',
     'scheduledMail',
     'mailMark',
     'mailSearch',

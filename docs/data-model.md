@@ -101,9 +101,9 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Liaison GitHub
 
 - **Définition** : accès de l’espace à GitHub, et projet synchronisé avec un tableau GitHub Projects, dans les deux sens.
-- **Où** : `GithubConnection`, `GithubProjectLink` (`services/github/links-admin.ts`, synchronisation : `services/github/sync.ts`, `iterations.ts`).
-- **Forme** : `GithubConnection` : jeton chiffré. `GithubProjectLink` : `projectId`, JSON `statusOptions` / `priorityOptions` / `typeOptions` `{ [id Ordo]: id d’option GitHub }`, `iterationIds` (itérations GitHub déjà vues), `iterationWritePending`, `lastSyncSummary` ; les tâches et les sprints gardent leurs identifiants GitHub et un `githubSnapshot` JSON (dernier état reçu), les commentaires de tâches leur `githubCommentId`.
-- **Invariants** : une connexion par espace ; un projet au plus une liaison ; `githubItemId`, `githubIterationId`, `githubCommentId` uniques.
+- **Où** : `GithubConnection`, `GithubProjectLink` (`services/github/links-admin.ts`, synchronisation : `services/github/sync.ts`, `iterations.ts`) ; `GithubPendingCommentDeletion`, commentaires GitHub à supprimer, leur commentaire de tâche supprimé dans Ordo (`services/github/comment-deletions.ts`, seul à l’écrire).
+- **Forme** : `GithubConnection` : jeton chiffré. `GithubProjectLink` : `projectId`, JSON `statusOptions` / `priorityOptions` / `typeOptions` `{ [id Ordo]: id d’option GitHub }`, `iterationIds` (itérations GitHub déjà vues), `iterationWritePending`, `lastSyncSummary` ; les tâches et les sprints gardent leurs identifiants GitHub et un `githubSnapshot` JSON (dernier état reçu), les commentaires de tâches leur `githubCommentId`. `GithubPendingCommentDeletion` : `githubCommentId` (identifiant GitHub du commentaire, sans clé étrangère : la tâche et le commentaire d’Ordo peuvent ne plus exister, GitHub supprime un commentaire par cet identifiant seul), `attempts`, `lastError`, `createdAt`.
+- **Invariants** : une connexion par espace ; un projet au plus une liaison ; `githubItemId`, `githubIterationId`, `githubCommentId` uniques (celui d’une suppression à faire, unique dans son espace : `workspaceId` + `githubCommentId`) ; `attempts` jamais négatif (`GithubPendingCommentDeletion_attempts_check`) ; une suppression à faire est écrite dans la transaction de la suppression du commentaire.
 - **Règles** : [GitHub](business-rules/cross-cutting/github.md).
 
 ## Activités

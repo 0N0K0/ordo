@@ -69,6 +69,7 @@ import {
 import { currentGithubConnection, githubToken, isGoneOnGithub, stopsSync } from './client';
 import { syncIterations } from './iterations';
 import { linksByProject } from './links';
+import { deletePendingGithubComments, pendingGithubCommentDeletions } from './comment-deletions';
 import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
 import { connectIds } from '../core/relations';
@@ -648,7 +649,8 @@ async function pushValues(
 /**
  * Synchronizes the comments of a task and its issue, both ways: new ones on each side are copied, edited ones
  * merged against their last synchronized body (the latest edit wins a conflict), and a comment deleted on
- * GitHub is deleted in Ordo (one deleted in Ordo was deleted on GitHub at once). Every comment on GitHub records its
+ * GitHub is deleted in Ordo (one deleted in Ordo is deleted on GitHub at once, or kept pending until it is: never
+ * copied back, `pendingGithubCommentDeletions`). Every comment on GitHub records its
  * author, the account connected included (a comment published from Ordo records the account it was published with):
  * after the token is replaced by one of another account, a comment whose issue is forgotten is never published again
  * under that other account.
@@ -658,11 +660,16 @@ async function pushValues(
  * @param {string} login Login of the account connected.
  * @returns {Promise<number>} Comments created, changed or deleted.
  */
-async function syncComments(token: string, taskId: string, item: RemoteItem, login: string): Promise<number> {
+export async function syncComments(token: string, taskId: string, item: RemoteItem, login: string): Promise<number> {
   const local: Comment[] = await prisma.comment.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });
-  const remote = mapById(item.comments);
+  // Read after the comments of the task: a comment deleted in Ordo between both reads is pending already, so it is
+  // neither copied back nor written (read first, it would be in neither list, and copied back as new).
+  const pending = await pendingGithubCommentDeletions(item.comments.map((comment) => comment.id));
+  const remote = mapById(item.comments.filter((comment) => !pending.has(comment.id)));
   let changes = 0;
   for (const comment of local) {
+    // Deleted in Ordo since it was read: its deletion on GitHub is pending.
+    if (comment.githubCommentId && pending.has(comment.githubCommentId)) continue;
     if (!comment.githubCommentId) {
       // A comment of another account whose issue was forgotten, or whose project was unlinked or linked to another board, stays in Ordo only.
       if (!commentToPublish(comment, login)) continue;
@@ -796,10 +803,12 @@ async function isolated(summary: SyncSummary, work: () => Promise<void>, failed?
  * while another one runs (`sendWhenFree` waits for it).
  * @param {string} projectId Linked project.
  * @param {ReadonlySet<string>} [send] Tasks to send on request. Optional. Default = none.
+ * @param {boolean} [deletionsTried] The comments deleted in Ordo still on GitHub were just tried by the caller (the
+ * periodic pass, once for all its links); otherwise the sync tries them first. Optional. Default = false.
  * @returns {Promise<{ summary: SyncSummary, failures: Map<string, string> }>} What changed, and why each task that
  * failed did (by task).
  */
-async function runGithubSync(projectId: string, send: ReadonlySet<string> = new Set()): Promise<{ summary: SyncSummary; failures: Map<string, string> }> {
+async function runGithubSync(projectId: string, send: ReadonlySet<string> = new Set(), deletionsTried = false): Promise<{ summary: SyncSummary; failures: Map<string, string> }> {
   const link = await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId } }), 'Lien GitHub');
   // Nothing waits between this check and the start: two syncs of a link never run together.
   if (running.has(link.id)) throw clientError('BAD_USER_INPUT', SYNC_RUNNING);
@@ -816,6 +825,8 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
   try {
     const token = await githubToken();
     const login = (await currentGithubConnection())?.login ?? '';
+    // Comments deleted in Ordo and still on GitHub go first: the comments of the issues are read after.
+    if (!deletionsTried) await deletePendingGithubComments(token);
     const board = await boardById(token, link.githubProjectId);
     const tree = await projectTree(projectId);
     const iterations = await syncIterations(token, board, link, tree);
@@ -1109,10 +1120,12 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
 /**
  * Synchronizes a project with its GitHub board (`runGithubSync`), then applies the rules of the tasks once.
  * @param {string} projectId Linked project.
+ * @param {boolean} [deletionsTried] The comments deleted in Ordo still on GitHub were just tried (the periodic pass).
+ * Optional. Default = false.
  * @returns {Promise<SyncSummary>} What changed.
  */
-export const syncGithubProject = automated(async function syncGithubProject(projectId: string): Promise<SyncSummary> {
-  return (await runGithubSync(projectId)).summary;
+export const syncGithubProject = automated(async function syncGithubProject(projectId: string, deletionsTried?: boolean): Promise<SyncSummary> {
+  return (await runGithubSync(projectId, new Set(), deletionsTried)).summary;
 });
 
 /** What « Envoyer sur GitHub » did: the tasks now on GitHub, and why each other one is not. */
@@ -1197,7 +1210,8 @@ export async function sendTasksToGithub(ids: string[]): Promise<GithubSendResult
 }
 
 /**
- * Synchronizes every enabled link now, then every ten minutes; failures are kept on the links.
+ * Synchronizes every enabled link now, then every ten minutes, after the comments deleted in Ordo still on GitHub
+ * (`deletePendingGithubComments`); failures are kept on the links, and on the pending deletions.
  * @returns {void}
  */
 export function scheduleGithubSync(): void {
@@ -1205,8 +1219,12 @@ export function scheduleGithubSync(): void {
     'Synchronisation GitHub',
     async () => {
       if (!(await currentGithubConnection())) return;
+      // Also without any link enabled: a comment deleted in Ordo is deleted on GitHub whatever the links.
+      await githubToken()
+        .then(deletePendingGithubComments)
+        .catch((error: unknown) => console.warn('Commentaires GitHub supprimés dans Ordo : nouvel essai à la prochaine synchronisation.', error));
       for (const link of await prisma.githubProjectLink.findMany({ where: { enabled: true }, select: { projectId: true } })) {
-        await syncGithubProject(link.projectId).catch((error: unknown) => console.warn('Synchronisation GitHub en échec.', error));
+        await syncGithubProject(link.projectId, true).catch((error: unknown) => console.warn('Synchronisation GitHub en échec.', error));
       }
     },
     { delay: 30_000, interval: 10 * 60_000 },
