@@ -6,10 +6,6 @@
 
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
-## Routines changées ensemble
-
-- **Sous-routines à projet propre comptées comme déplacées :** quand le projet d’une routine change, ses sous-routines qui en héritent le suivent en gardant leurs liens avec toutes les routines de son arborescence de parentes (`followInheritedProject`, `subtreeIds`), y compris les sous-routines qui ont leur propre projet et ne bougent pas : un lien d’une sous-routine qui suit vers l’une d’elles, d’une autre arborescence de projets, n’est pas coupé (`apps/api/src/services/routines/routines.ts`). Voir [Routines](business-rules/activities/routines.md#héritage).
-
 ## Formulaires de données hors de la disposition commune
 
 Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui la suivent les panneaux d'une tâche, d'une routine, d'un évènement, d'un produit ou d'un élément des achats (`ShoppingForm`), d'une commande (`OrderForm`) et d'une livraison (`DeliveryForm`) ; les formulaires qui n'ont pas à la suivre sont dits dans [Panneaux](web/components/panels.md#detaillayouttsx). Ne la suivent pas encore, par domaine (à reprendre avec chaque chantier) :

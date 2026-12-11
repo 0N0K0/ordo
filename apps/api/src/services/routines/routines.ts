@@ -1507,14 +1507,15 @@ async function projectFollowers(id: string): Promise<string[]> {
 /**
  * After a routine changed project: its sub-routines inheriting the project get the same treatment as a routine moved
  * to it: their own assignees attached to it, their links out of its project tree cut (those moved
- * along keep theirs), theirs in turn; archived ones (read only) just follow (`syncInheritedRoutineProjects`).
+ * along, `projectFollowers`, keep theirs; a sub-routine with a project of its own does not move), theirs in turn; archived ones (read only) just follow (`syncInheritedRoutineProjects`).
  * @param {string} id Routine whose project changed.
  * @param {readonly string[]} movedWith Routines moved along with it.
  * @returns {Promise<number>} Links removed because they left the project tree.
  */
 async function followInheritedProject(id: string, movedWith: readonly string[]): Promise<number> {
   const children = await prisma.routine.findMany({ where: { parentId: id, archivedAt: null, inheritedFields: { has: 'PROJECT' } }, orderBy: BY_POSITION, select: { id: true } });
-  const moved = [...new Set([...movedWith, ...(await subtreeIds('routine', id))])];
+  // Moved together: it and its sub-routines following it; those with a project of their own stay behind.
+  const moved = [...new Set([...movedWith, id, ...(await projectFollowers(id))])];
   let dropped = 0;
   for (const child of children) dropped += await updateRoutine(child.id, await inputOf(child.id), { movedWith: moved });
   await syncInheritedRoutineProjects();

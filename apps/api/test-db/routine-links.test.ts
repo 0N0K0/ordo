@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { bulkUpdateRoutines, patchRoutine } from '../src/services/routines/routines';
+import { addTaskRelation, bulkTransferTasks } from '../src/services/tasks/tasks';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { parisAt, projectFactory, routineFactory, rule } from '../prisma/fixtures/factories';
+import { parisAt, projectFactory, routineFactory, rule, taskFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
 // Links between routines (`docs/business-rules/activities/routines.md`): « Relative à » both ways, kept as they are
-// when several routines are changed at once.
+// when several routines are changed at once; on a change of project, kept between the routines moved together, cut with
+// those left behind in another project tree (a task transferred moves with all its sub-tasks, whatever their project).
 
 let workspace: WorkspaceScope;
 
@@ -66,5 +68,40 @@ describe('projet changé', () => {
     expect(await pairs()).toEqual(['Ranger–Ranger le garage']);
     await runInWorkspace(workspace, () => bulkUpdateRoutines([top], { parentId: inside }));
     expect(await pairs()).toEqual(['Ranger–Ranger le garage']);
+  });
+
+  it('cuts the links of the sub-routines following it with a sub-routine of a project of its own, which stays behind', async () => {
+    const [house, garden] = await runInWorkspace(workspace, async () => [(await projectFactory.create({ label: 'Maison' })).id, (await projectFactory.create({ label: 'Jardin' })).id]);
+    const top = await routine('Ranger', { projectId: house });
+    const garage = await routine('Ranger le garage', { parentId: top, inheritedFields: ['PROJECT'] });
+    const cellar = await routine('Ranger la cave', { parentId: top, inheritedFields: ['PROJECT'] });
+    // Its own project, of the same tree (one equal to its parent's would be inherited).
+    const atticProject = (await runInWorkspace(workspace, () => projectFactory.create({ label: 'Grenier', parentId: house }))).id;
+    const attic = await routine('Ranger le grenier', { parentId: top, projectId: atticProject });
+    await runInWorkspace(workspace, () => patchRoutine(garage, { relatedIds: [cellar, attic] }));
+    await runInWorkspace(workspace, () => patchRoutine(cellar, { requiredIds: [garage, attic] }));
+    const removed = await runInWorkspace(workspace, () => patchRoutine(top, { projectId: garden }));
+    // The relation garage–attic and the dependency cellar → attic leave the tree; those between followers stay.
+    expect(removed).toBe(2);
+    expect(await pairs()).toEqual(['Ranger la cave–Ranger le garage']);
+    const required = await runInWorkspace(workspace, () => prisma.routineDependency.findMany({ where: { routineId: cellar }, select: { requiredId: true } }));
+    expect(required.map((dependency) => dependency.requiredId)).toEqual([garage]);
+    const projects = await runInWorkspace(workspace, () => prisma.routine.findMany({ where: { id: { in: [garage, cellar, attic] } }, select: { id: true, projectId: true } }));
+    expect(new Map(projects.map((item) => [item.id, item.projectId]))).toEqual(new Map([[garage, garden], [cellar, garden], [attic, atticProject]]));
+  });
+});
+
+describe('tâches transférées', () => {
+  it('a sub-task of a project of its own moves with its parent: its links with the other sub-tasks stay', async () => {
+    const [house, garden] = await runInWorkspace(workspace, async () => [(await projectFactory.create({ label: 'Maison' })).id, (await projectFactory.create({ label: 'Jardin' })).id]);
+    const cellarProject = (await runInWorkspace(workspace, () => projectFactory.create({ label: 'Cave', parentId: house }))).id;
+    const [top, garage, cellar] = await runInWorkspace(workspace, async () => {
+      const parent = await taskFactory.create({ label: 'Ranger', projectId: house });
+      return [parent.id, (await taskFactory.create({ label: 'Ranger le garage', parentId: parent.id, inheritedFields: ['PROJECT'] })).id, (await taskFactory.create({ label: 'Ranger la cave', parentId: parent.id, projectId: cellarProject })).id];
+    });
+    await runInWorkspace(workspace, () => addTaskRelation(garage, cellar));
+    await runInWorkspace(workspace, () => bulkTransferTasks([top], garden));
+    const relations = await runInWorkspace(workspace, () => prisma.taskRelation.findMany({ select: { taskAId: true, taskBId: true } }));
+    expect(relations.map(({ taskAId, taskBId }) => [taskAId, taskBId].sort())).toEqual([[garage, cellar].sort()]);
   });
 });
