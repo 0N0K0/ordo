@@ -5,9 +5,9 @@ import type { PlannedSlot } from './work-schedules';
 
 /**
  * What « Ma journée » lists, in the order the head of the day tells them: éphémérides, events, birthdays, groups of
- * routines (a parent routine, its sub-routines under it), routines, tasks.
+ * routines (a parent routine, its sub-routines under it), routines, tasks, deliveries and pickups of the orders.
  */
-export const MY_DAY_KINDS = ['ephemeris', 'event', 'birthday', 'routineGroup', 'routine', 'task'] as const;
+export const MY_DAY_KINDS = ['ephemeris', 'event', 'birthday', 'routineGroup', 'routine', 'task', 'delivery'] as const;
 export type MyDayKind = (typeof MY_DAY_KINDS)[number];
 
 /** Times of an item on a day, HH:MM (null: none): its start and its end (on the last day of an event over several days). */
@@ -33,9 +33,12 @@ export interface MyDayItem {
    * rather than by its times; null: no limit; none: it cannot be done that day and is not in it. Optional. Default = null.
    */
   windows?: readonly TimeWindow[] | null;
-  /** Late (a routine whose occurrence is past due, a task past its « Échéance »): at the head of the day, today only. Optional. Default = false. */
+  /**
+   * Late (a routine whose occurrence is past due, a task past its « Échéance », a delivery not received after its
+   * period): at the head of the day, today only. Optional. Default = false.
+   */
   late?: boolean;
-  /** Done (a task, a moment of a routine): at the bottom. Optional. Default = false. */
+  /** Done (a task, a moment of a routine, a delivery received): at the bottom. Optional. Default = false. */
   done?: boolean;
   /** Time it was done, HH:MM in Paris (the order of those done). Optional. */
   doneAt?: string | null;
@@ -89,7 +92,7 @@ export interface MyDayHour<T extends MyDayItem, S extends MyDaySlot> {
 
 /** « Ma journée » in blocks: its head, the items without hours, the hours, those done or cancelled. */
 export interface MyDayLayout<T extends MyDayItem, S extends MyDaySlot> {
-  /** Éphémérides, events of the whole day (and middle days of those over several days), birthdays, late routines and tasks (today only). */
+  /** Éphémérides, events of the whole day (and middle days of those over several days), birthdays, late routines, tasks and deliveries (today only). */
   header: MyDayRow<T>[];
   /** Items without hours and without limit. */
   unscheduled: MyDayRow<T>[];
@@ -174,7 +177,7 @@ function placementOf(item: MyDayItem, day: string, today: string, nowTime: strin
   const windows = item.windows ?? null;
   // No window that day: it cannot be done, it is not in the day.
   if (windows && !windows.length) return null;
-  if ((item.kind === 'routine' || item.kind === 'task') && item.late && day === today) return { block: 'header', ...none };
+  if ((item.kind === 'routine' || item.kind === 'task' || item.kind === 'delivery') && item.late && day === today) return { block: 'header', ...none };
   // A single window of the whole day: nothing limits it that day.
   if (windows && !(windows.length === 1 && windows[0].fromTime === null && windows[0].dueTime === null)) {
     // The next window still to come today (the last one once all are past), the first one another day; one under
@@ -223,7 +226,7 @@ function finished(item: MyDayItem): boolean {
 /**
  * « Ma journée » of a day in blocks (pure: the items, already chosen and filtered, are only placed):
  * - head: éphémérides, events of the whole day and the middle days of an event over several days (its first day at
- *   its start, its last day at its end), birthdays, routines then tasks late (today only);
+ *   its start, its last day at its end), birthdays, routines, tasks then deliveries late (today only);
  * - without hours: items with neither times nor windows (no limit); those with no window that day are left out (done
  *   or cancelled that day, they stay at the bottom);
  * - hours: an item at its time (a time « jusqu’à » alone: at it), or in one of its windows: the next one still to

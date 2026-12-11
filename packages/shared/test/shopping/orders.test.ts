@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliveryState, listPayment, type PaymentItem, returnedInFull, shoppingDeliverySchema, shoppingOrderLabel, shoppingOrderSchema } from '../../src/shopping/orders';
+import { deliveryDay, deliveryDays, deliveryState, listPayment, type PaymentItem, returnedInFull, shoppingDeliverySchema, shoppingOrderLabel, shoppingOrderSchema } from '../../src/shopping/orders';
 
 /** A delivery with its required fields only. */
 const DELIVERY = { label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, itemIds: [] };
@@ -82,5 +82,50 @@ describe('paiement d’une liste', () => {
     expect(returnedInFull({ returnedAt: '2026-12-12', returnedQuantity: 2, quantity: 3 })).toBe(false);
     expect(returnedInFull({ returnedAt: '2026-12-12', returnedQuantity: 1, quantity: null })).toBe(true);
     expect(returnedInFull({ returnedAt: null, returnedQuantity: null, quantity: 3 })).toBe(false);
+  });
+});
+
+describe('jours d’une livraison (agenda, « Ma journée »)', () => {
+  /** Now: 12 December 2026, 12:00 in Paris. */
+  const now = new Date(NOW);
+
+  it('its period read in Paris: « 17:00 – 19:00 » on its day, whatever the zone it was written in', () => {
+    const delivery = { windowFrom: '2026-12-12T16:00:00.000Z', windowTo: '2026-12-12T18:00:00.000Z', receivedAt: null };
+    expect(deliveryDays(delivery)).toEqual({ startDate: '2026-12-12', endDate: '2026-12-12', time: { start: '17:00', end: '19:00' } });
+    expect(deliveryDay(delivery, '2026-12-12', now)).toEqual({ startDate: '2026-12-12', endDate: '2026-12-12', time: { start: '17:00', end: '19:00' } });
+    expect(deliveryDay(delivery, '2026-12-13', now)).toBeNull();
+  });
+
+  it('late at night in UTC is the next day in Paris; a change of time (summer, winter) keeps the hours of Paris', () => {
+    // 23:30 UTC on 11 December is 00:30 on the 12th in Paris (winter, UTC+1).
+    expect(deliveryDays({ windowFrom: '2026-12-11T23:30:00.000Z', windowTo: null, receivedAt: null })).toEqual({ startDate: '2026-12-12', endDate: '2026-12-12', time: { start: '00:30', end: null } });
+    // From Saturday 24 to Monday 26 October 2026 (back to winter time on the 25th): 17:00 and 09:00 in Paris.
+    expect(deliveryDays({ windowFrom: '2026-10-24T15:00:00.000Z', windowTo: '2026-10-26T08:00:00.000Z', receivedAt: null })).toEqual({ startDate: '2026-10-24', endDate: '2026-10-26', time: { start: '17:00', end: '09:00' } });
+    // Summer time on 29 March 2026: 01:30 UTC is 03:30 in Paris.
+    expect(deliveryDays({ windowFrom: null, windowTo: '2026-03-29T01:30:00.000Z', receivedAt: null })).toEqual({ startDate: '2026-03-29', endDate: '2026-03-29', time: { start: null, end: '03:30' } });
+  });
+
+  it('a period over several days is on each of its days; none without period', () => {
+    const delivery = { windowFrom: '2026-12-13T07:00:00.000Z', windowTo: '2026-12-15T22:59:00.000Z', receivedAt: null };
+    for (const day of ['2026-12-13', '2026-12-14', '2026-12-15']) expect(deliveryDay(delivery, day, now)?.startDate).toBe('2026-12-13');
+    expect(deliveryDay(delivery, '2026-12-16', now)).toBeNull();
+    expect(deliveryDay({ windowFrom: null, windowTo: null, receivedAt: null }, '2026-12-12', now)).toBeNull();
+  });
+
+  it('received: on the day it was received only, done at that time, whatever its period', () => {
+    const delivery = { windowFrom: '2026-12-10T08:00:00.000Z', windowTo: '2026-12-14T18:00:00.000Z', receivedAt: '2026-12-11T23:15:00.000Z' };
+    expect(deliveryDay(delivery, '2026-12-12', now)).toEqual({ done: true, doneAt: '00:15' });
+    expect(deliveryDay(delivery, '2026-12-11', now)).toBeNull();
+    expect(deliveryDay(delivery, '2026-12-14', now)).toBeNull();
+  });
+
+  it('not received after its period: late today only, at the head of the day; on the days of its period before', () => {
+    const delivery = { windowFrom: '2026-12-10T08:00:00.000Z', windowTo: '2026-12-11T18:00:00.000Z', receivedAt: null };
+    expect(deliveryDay(delivery, '2026-12-12', now)).toEqual({ late: true });
+    expect(deliveryDay(delivery, '2026-12-11', now)?.time).toEqual({ start: '09:00', end: '19:00' });
+    expect(deliveryDay(delivery, '2026-12-13', now)).toBeNull();
+    // Its period ends today, before now: late, at the head; ending later today: at its time.
+    expect(deliveryDay({ windowFrom: null, windowTo: '2026-12-12T10:59:00.000Z', receivedAt: null }, '2026-12-12', now)).toEqual({ late: true });
+    expect(deliveryDay({ windowFrom: null, windowTo: '2026-12-12T11:00:00.000Z', receivedAt: null }, '2026-12-12', now)?.late).toBeUndefined();
   });
 });

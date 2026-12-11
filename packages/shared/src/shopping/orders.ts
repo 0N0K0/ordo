@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { endAfter, optionalText } from '../core/rules';
 import { clipText } from '../core/text';
 import { dayText } from '../dates/format';
-import { formatDay } from '../dates/days';
+import { formatDay, parisParts } from '../dates/days';
 import { daySchema } from '../dates/times';
 import { quantitySchema, shoppingLinkSchema } from './shopping';
 
@@ -100,6 +100,61 @@ export function deliveryState(
   if (delivery.receivedAt) return { kind: delivery.pickup ? 'PICKED_UP' : 'DELIVERED', at: iso(delivery.receivedAt) };
   if (delivery.windowTo && new Date(delivery.windowTo).getTime() < now) return { kind: 'LATE', at: iso(delivery.windowTo) };
   return delivery.pickup ? { kind: 'TO_PICK_UP', at: iso(delivery.windowTo) } : { kind: 'UPCOMING', at: iso(delivery.windowFrom) };
+}
+
+/** Length of a period with one bound alone (minutes), as the agenda draws it and the API reads it: from its start, or up to its end. */
+export const DELIVERY_ONE_BOUND_MINUTES = 30;
+
+/** A delivery as its days read it: when it is expected, when it was received. */
+type DeliveryTimes = { windowFrom: string | Date | null; windowTo: string | Date | null; receivedAt: string | Date | null };
+
+/** A delivery on a day of « Ma journée » (the fields of its `MyDayItem`): where its period puts it, late, or received. */
+export interface DeliveryDay {
+  /** First and last days of its period in Paris (YYYY-MM-DD); none: the day alone (late today, received that day). */
+  startDate?: string;
+  endDate?: string;
+  /** Its times in Paris (HH:MM): the start of its period on its first day, the end on its last day. */
+  time?: { start: string | null; end: string | null };
+  /** Not received after its period (today only). */
+  late?: boolean;
+  /** Received that day, and when (HH:MM in Paris). */
+  done?: boolean;
+  doneAt?: string;
+}
+
+/**
+ * Days of the period of a delivery in Paris: from the day of its start to the day of its end, with their times; one
+ * bound alone, its day (the start alone: from then, the end alone: until then); none without period.
+ * @param {DeliveryTimes} delivery Delivery.
+ * @returns {Required<Pick<DeliveryDay, 'startDate' | 'endDate' | 'time'>> | null} Days and times.
+ */
+export function deliveryDays(delivery: DeliveryTimes): Required<Pick<DeliveryDay, 'startDate' | 'endDate' | 'time'>> | null {
+  const from = delivery.windowFrom ? parisParts(new Date(delivery.windowFrom)) : null;
+  const to = delivery.windowTo ? parisParts(new Date(delivery.windowTo)) : null;
+  const first = from ?? to;
+  const last = to ?? from;
+  if (!first || !last) return null;
+  return { startDate: first.date, endDate: last.date, time: { start: from?.time ?? null, end: to?.time ?? null } };
+}
+
+/**
+ * A delivery on a day of « Ma journée »: received, on the day it was received only, done at that time (whatever its
+ * period); not received and late now (`deliveryState`), today at the head of the day; otherwise on the days of its
+ * period (its first day at its start, its last day at its end); none without period, nor on another day.
+ * @param {DeliveryTimes} delivery Delivery.
+ * @param {string} day Day shown (YYYY-MM-DD).
+ * @param {Date} now Now (today is read in Paris).
+ * @returns {DeliveryDay | null} Its fields that day; null: not that day.
+ */
+export function deliveryDay(delivery: DeliveryTimes, day: string, now: Date): DeliveryDay | null {
+  if (delivery.receivedAt) {
+    const received = parisParts(new Date(delivery.receivedAt));
+    return received.date === day ? { done: true, doneAt: received.time } : null;
+  }
+  const today = parisParts(now).date;
+  if (day === today && deliveryState({ pickup: false, windowFrom: delivery.windowFrom, windowTo: delivery.windowTo, receivedAt: null }, now.getTime()).kind === 'LATE') return { late: true };
+  const days = deliveryDays(delivery);
+  return days && days.startDate <= day && day <= days.endDate ? days : null;
 }
 
 /**

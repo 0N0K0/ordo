@@ -17,7 +17,7 @@ import { OrderActionsMenu } from '../components/OrderActions';
 import { OrderDeliveries } from '../components/OrderDeliveries';
 import { ShoppingItemsTable } from '../components/ShoppingItemsTable';
 import { ShoppingDetail } from '../components/ShoppingDetail';
-import { orderEstimate } from '../lib/order-format';
+import { orderArchived, orderEstimate } from '../lib/order-format';
 import { PaidEntry } from '../components/PaidEntry';
 import { listClosed, shoppingProgress } from '../lib/shopping-format';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
@@ -46,7 +46,7 @@ export function ShoppingOrderPage() {
 
   const list = lists?.find((item) => item.id === order.listId);
   // Archived (an order without list), or its list: read only.
-  const archived = order.archived || Boolean(list?.archived);
+  const archived = orderArchived(order, lists);
   // Its list closed (by hand or with its tasks) or archived: its items read only.
   const readOnly = archived || Boolean(list && listClosed(list, context));
   const store = data?.shoppingStores.find((item) => item.id === order.storeId);

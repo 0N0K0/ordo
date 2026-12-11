@@ -4,20 +4,17 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { IconAction } from '../../../components/actions/IconAction';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
-import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { EmptyState } from '../../../components/feedback/EmptyState';
-import { notifySuccess, ON_ERROR } from '../../../components/feedback/notify';
 import { ItemBadge } from '../../../components/items/ItemBadge';
 import { SubSection } from '../../../components/page/SubSection';
-import { openFormPanel } from '../../../components/panels/panels';
 import { useNow } from '../../../hooks/use-now';
 import { countOf } from '../../../lib/text';
-import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import type { ShoppingOrder } from '../api';
 import { useOrderMutations } from '../api/orders';
-import { DELIVERY_RECEIVED_STATES, deliveryName, deliveryStateBadge, deliveryWindow, receptionSummary } from '../lib/delivery-format';
-import { DeliveryForm } from './DeliveryForm';
+import { DeliveryReceivedButton } from './DeliveryReceivedButton';
+import { openDeliveryForm } from './open-delivery-form';
+import { deliveryName, deliveryStateBadge, deliveryWindow, receptionSummary } from '../lib/delivery-format';
 
 /**
  * Deliveries of an order, parcels or pickups: each with its state (« À venir », « En retard », « Livrée le … », « À
@@ -29,8 +26,7 @@ import { DeliveryForm } from './DeliveryForm';
  * @returns {JSX.Element} Section.
  */
 export function OrderDeliveries({ order, readOnly }: { order: ShoppingOrder; readOnly: boolean }) {
-  const { setDeliveryReceived, deleteDelivery } = useOrderMutations();
-  const propose = useStockProposal();
+  const { deleteDelivery } = useOrderMutations();
   // The states follow the time (late once the period has passed), read each minute.
   const now = useNow(true, 60_000);
   return (
@@ -39,7 +35,7 @@ export function OrderDeliveries({ order, readOnly }: { order: ShoppingOrder; rea
       gap="xs"
       action={
         !readOnly && (
-          <ActionButton priority="secondary" size="xs" icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouvelle livraison', (close) => <DeliveryForm order={order} onDone={close} />)}>
+          <ActionButton priority="secondary" size="xs" icon={<PlusIcon aria-hidden />} onClick={() => openDeliveryForm(order.id)}>
             Ajouter une livraison
           </ActionButton>
         )
@@ -70,28 +66,11 @@ export function OrderDeliveries({ order, readOnly }: { order: ShoppingOrder; rea
               </Stack>
               {!readOnly && (
                 <Group gap={2} wrap="nowrap">
-                  <StateButton
-                    {...DELIVERY_RECEIVED_STATES}
-                    value={Boolean(delivery.receivedAt)}
-                    label={deliveryName(delivery)}
-                    loading={setDeliveryReceived.isPending && setDeliveryReceived.variables?.id === delivery.id}
-                    onChange={(received) =>
-                      setDeliveryReceived.mutate(
-                        { id: delivery.id, received },
-                        {
-                          onSuccess: (ids) => {
-                            if (received) notifySuccess(delivery.pickup ? 'Retrait réceptionné.' : 'Livraison réceptionnée.');
-                            propose(order.items.filter((item) => ids.includes(item.id)));
-                          },
-                          ...ON_ERROR,
-                        },
-                      )
-                    }
-                  />
+                  <DeliveryReceivedButton delivery={delivery} items={items} />
                   <IconAction
                     label="Modifier"
                     aria-label="Modifier la livraison"
-                    onClick={() => openFormPanel('Modifier la livraison', (close) => <DeliveryForm order={order} delivery={delivery} onDone={close} />)}
+                    onClick={() => openDeliveryForm(order.id, delivery.id)}
                   >
                     <PencilSimpleIcon aria-hidden />
                   </IconAction>

@@ -1,3 +1,4 @@
+import { parisToday } from '../../today';
 import { done } from '../errors';
 import { shoppingOrderLabel, STOCK_MOVEMENT_KINDS } from '@ordo/shared';
 import { prisma } from '../../db';
@@ -21,6 +22,7 @@ const StockLotRef = builder.prismaObject('StockLot', {
     quantity: t.float({ resolve: (lot) => fromDecimal(lot.quantity) }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
+    product: t.relation('product', { description: 'Its product.' }),
   }),
 });
 
@@ -140,6 +142,12 @@ builder.queryFields((t) => ({
   stockLocations: t.prismaField({
     type: ['StockLocation'],
     resolve: (query) => prisma.stockLocation.findMany({ ...query, orderBy: BY_POSITION }),
+  }),
+  expiringLots: t.prismaField({
+    type: [StockLotRef],
+    description: `Lots expired or expiring within some days (today in Paris included, up to ${stock.EXPIRING_DAYS_MAX}): with a date and a quantity, of a product not archived; by date, then the oldest.`,
+    args: { days: t.arg.int({ required: true }) },
+    resolve: (query, _root, { days }) => prisma.stockLot.findMany({ ...query, where: stock.expiringLotsWhere(days, parisToday()), orderBy: stock.LOTS_ORDER }),
   }),
   stockLines: t.field({
     type: [StockLineRef],

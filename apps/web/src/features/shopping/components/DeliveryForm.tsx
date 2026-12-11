@@ -1,4 +1,4 @@
-import { Checkbox, SimpleGrid, Stack, TextInput } from '@mantine/core';
+import { Checkbox, Fieldset, SimpleGrid, Stack, TextInput } from '@mantine/core';
 import { shoppingDeliverySchema, type ShoppingDeliveryInput } from '@ordo/shared';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
@@ -43,10 +43,11 @@ const deliveryValues = (order: ShoppingOrder, delivery?: ShoppingDelivery): Deli
  * where (on the map), and the items of the order it brings. A new one is a form with « Ajouter »; an existing one saves
  * each field as soon as it changes, that field only (its texts and its period on leaving them, its place once chosen,
  * cleared or left: `useFieldSave`), the delivery of the cache followed (written from the answer of its save).
- * @param {{ order: ShoppingOrder, delivery?: ShoppingDelivery, onDone: () => void }} props Order, delivery edited (none: a new one), and what follows.
+ * Read only (its order archived, by itself or by its list): its fields shown disabled, nothing saved.
+ * @param {{ order: ShoppingOrder, delivery?: ShoppingDelivery, readOnly?: boolean, onDone: () => void }} props Order, delivery edited (none: a new one), read only (optional, default false), and what follows.
  * @returns {JSX.Element} Form.
  */
-export function DeliveryForm({ order, delivery, onDone }: { order: ShoppingOrder; delivery?: ShoppingDelivery; onDone: () => void }) {
+export function DeliveryForm({ order, delivery, readOnly = false, onDone }: { order: ShoppingOrder; delivery?: ShoppingDelivery; readOnly?: boolean; onDone: () => void }) {
   const { createDelivery, updateDelivery } = useOrderMutations();
   const { data: orders } = useShoppingOrders();
   const currentOrder = orders?.find((item) => item.id === order.id) ?? order;
@@ -57,20 +58,25 @@ export function DeliveryForm({ order, delivery, onDone }: { order: ShoppingOrder
     schema: shoppingDeliverySchema,
     saved: current && deliveryValues(currentOrder, current),
     onBlur: ON_BLUR,
+    readOnly,
   });
   const values = form.getValues();
   // Put in the form once chosen, cleared or left (as every place), then saved at once for an existing delivery.
   // A delivery names its place `address`, `lat`, `lon`.
   const place = useLocationDraft({ location: values.address, locationLat: values.lat, locationLon: values.lon }, ({ location, locationLat, locationLon }) => {
+    if (readOnly) return;
     form.setValues({ address: location, lat: locationLat, lon: locationLon });
     commit(['address', 'lat', 'lon']);
   });
   // A new delivery only: an existing one is saved field by field (Enter saves the text typed).
-  const handleSubmit = form.onSubmit((input) => createDelivery.mutate({ orderId: order.id, input }, formCallbacks(form, 'Livraison ajoutée.', onDone)));
+  const handleSubmit = form.onSubmit((input) => {
+    if (!readOnly) createDelivery.mutate({ orderId: order.id, input }, formCallbacks(form, 'Livraison ajoutée.', onDone));
+  });
   return (
     <form onSubmit={handleSubmit} noValidate>
+      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
       <Stack gap="md">
-        {delivery && <SaveStatus saving={saving} />}
+        {delivery && !readOnly && <SaveStatus saving={saving} />}
         <LabelField
           required={false}
           placeholder="Colis 1, Drive, Pharmacie…"
@@ -101,8 +107,9 @@ export function DeliveryForm({ order, delivery, onDone }: { order: ShoppingOrder
           onBlur={place.leave}
         />
         <BatchMultiSelect label="Éléments de la livraison" data={currentOrder.items.map((item) => ({ value: item.id, label: item.label }))} searchable clearable {...form.getInputProps('itemIds')} />
-        {!delivery && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={createDelivery.isPending} />}
+        {!delivery && !readOnly && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={createDelivery.isPending} />}
       </Stack>
+      </Fieldset>
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { sheetsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingOrdersKey, shoppingUnitUsageKey, stockKey, treasuryKey } from '../../../api/query-keys';
+import { expiringLotsKey, sheetsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingOrdersKey, shoppingUnitUsageKey, stockKey, treasuryKey } from '../../../api/query-keys';
 import { itemTouchedKeys, listTouchedKeys } from '../lib/touched-keys';
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -552,8 +552,9 @@ export function useShoppingMutations() {
     // Some fields of a product, shown at once: the product written from the answer; its unit, the usage of the units
     // reloaded (the lists keep their copy).
     updateProduct: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingProductInput> }) => (await execute(UpdateProduct, variables)).updateShoppingProduct, {
-      // Its unit: the lists too (what their items of it are to buy is read in its unit).
-      invalidate: ({ input }) => touchedKeys(input, { unitId: [shoppingUnitUsageKey, shoppingListsKey], categoryId: [shoppingCategoryUsageKey] }, []),
+      // Its unit: the lists too (what their items of it are to buy is read in its unit); its label or unit, the lots soon
+      // expired (« Bientôt périmés » names them).
+      invalidate: ({ input }) => touchedKeys(input, { unitId: [shoppingUnitUsageKey, shoppingListsKey, expiringLotsKey], categoryId: [shoppingCategoryUsageKey], label: [expiringLotsKey] }, []),
       holds: [shoppingDataKey],
       optimistic: (client, { id, input }) => patchProducts(client, (product) => (product.id === id ? { ...product, ...cached(input, client) } : null)),
       written: (client, saved) => patchProducts(client, (product) => (product.id === saved.id ? saved : null)),
@@ -562,7 +563,8 @@ export function useShoppingMutations() {
       async (variables: { ids: string[]; missing: boolean }) => (await execute(SetProductsMissing, variables)).setShoppingProductsMissing,
       (client, { ids, missing }) => patchProducts(client, (product) => (ids.includes(product.id) ? { ...product, missing } : null)),
     ),
-    deleteProduct: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteProduct, { id })).deleteShoppingProduct),
+    // Its lots go with it: the stock too.
+    deleteProduct: useInvalidatingMutation(async ({ id }: { id: string }) => (await execute(DeleteProduct, { id })).deleteShoppingProduct, { invalidate: [shoppingKey, stockKey] }),
     createList: useShoppingMutation(async (variables: { label: string; taskIds: string[]; missing: boolean; sheetIds: string[] }) => (await execute(CreateList, variables)).createShoppingList),
     // Its label and / or its tasks: the list written from the answer; its tasks, the lists of each task reloaded.
     updateList: useInvalidatingMutation(async (variables: { id: string; label?: string; taskIds?: string[] }) => (await execute(UpdateList, variables)).updateShoppingList, {

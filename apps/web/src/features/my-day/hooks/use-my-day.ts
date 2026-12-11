@@ -2,6 +2,7 @@ import {
   addDays,
   birthdayLabel,
   birthdaysBetween,
+  deliveryDay,
   itemWindowsOn,
   joinedKey,
   mapById,
@@ -25,6 +26,7 @@ import {
   type TimeWindow,
 } from '@ordo/shared';
 import { useMemo } from 'react';
+import { useExpectedDeliveries, type ExpectedDelivery } from '../../shopping/api/orders';
 import { unarchived } from '../../../lib/archive';
 import { parisMidnight, parisParts, parisToday } from '../../../lib/dates';
 import { useNow } from '../../../hooks/use-now';
@@ -98,8 +100,14 @@ export interface MyDayBirthday extends MyDayItem {
   label: string;
 }
 
+/** A delivery or a pickup of an order of the day (`deliveryDay`), with its order and its items. */
+export interface MyDayDelivery extends MyDayItem {
+  kind: 'delivery';
+  delivery: ExpectedDelivery;
+}
+
 /** What « Ma journée » lists. */
-export type MyDayEntry = MyDayEvent | MyDayTask | MyDayRoutineGroup | MyDayRoutine | MyDayEphemeris | MyDayBirthday;
+export type MyDayEntry = MyDayEvent | MyDayTask | MyDayRoutineGroup | MyDayRoutine | MyDayEphemeris | MyDayBirthday | MyDayDelivery;
 
 /** A slot of the day on the hours: its schedule, its name and colour. */
 export interface MyDayHourSlot extends MyDaySlot {
@@ -128,6 +136,8 @@ export interface MyDay {
   loading: boolean;
   /** One of the data of the day could not be loaded. */
   error: boolean;
+  /** The deliveries of the day could not be loaded (the rest of the day is shown without them). */
+  deliveriesFailed: boolean;
 }
 
 /** Nothing loaded yet. */
@@ -201,6 +211,10 @@ export function useMyDay(day: string): MyDay {
   const taskAlerts = dayBlocks?.alerts;
   // Times of that day, for the tasks « en cours » a past day (today, their status is enough).
   const entries = useTimeEntriesSince(parisMidnight(day), past, parisMidnight(addDays(day, 1)));
+  // Deliveries and pickups of the orders not archived, with « Livraisons »: those of the day, received that day, and
+  // today the late ones. A secondary source: never holding the page back nor failing it.
+  const expected = useExpectedDeliveries({ from: day, to: day }, { late: day === today, receivedInPeriod: true, enabled: settings.deliveries });
+  const dayDeliveries = settings.deliveries && !expected.isPlaceholderData ? (expected.data ?? NONE) : NONE;
 
   // The filter of each kind of items of the workspace, as in the agenda; no chronos in the day.
   const { sections: filterSections, kept } = useCalendarFilters(
@@ -220,7 +234,17 @@ export function useMyDay(day: string): MyDay {
 
   const error = storedSettings.isError || events.isError || routinesData.isError || occurrences.isError || entries.isError;
   const loading =
-    !context || storedSettings.isPending || events.isPending || events.isPlaceholderData || routinesData.isPending || occurrences.isPending || !schedules || !foreign || !types || !defaultKind || (past && entries.isPending);
+    !context ||
+    storedSettings.isPending ||
+    events.isPending ||
+    events.isPlaceholderData ||
+    routinesData.isPending ||
+    occurrences.isPending ||
+    !schedules ||
+    !foreign ||
+    !types ||
+    !defaultKind ||
+    (past && entries.isPending);
 
   const layout = useMemo(() => {
     if (loading || !context || !schedules || !foreign || !types || !defaultKind) return null;
@@ -356,8 +380,34 @@ export function useMyDay(day: string): MyDay {
         eventKeys: linkedKeys(dayOccurrences, (event) => event.taskIds.includes(task.id)),
       });
     }
+    // Deliveries: received, the day they were received; late, today at the head; else on the days of their period.
+    for (const delivery of dayDeliveries) {
+      const onDay = deliveryDay({ windowFrom: delivery.windowFrom, windowTo: delivery.windowTo, receivedAt: delivery.receivedAt }, day, new Date(now));
+      if (onDay) items.push({ kind: 'delivery', key: joinedKey('delivery', delivery.id), delivery, ...onDay });
+    }
     return myDayRows<MyDayEntry, MyDayHourSlot>(items, { day, now: new Date(now), slots });
-  }, [loading, context, schedules, foreign, types, defaultKind, events.data, settings, kept, birthdays, routinesData.data, occurrences.data, entries.data, slotsOn, day, today, past, now, taskAlerts]);
+  }, [
+    loading,
+    context,
+    schedules,
+    foreign,
+    types,
+    defaultKind,
+    events.data,
+    settings,
+    kept,
+    birthdays,
+    routinesData.data,
+    occurrences.data,
+    entries.data,
+    slotsOn,
+    day,
+    today,
+    past,
+    now,
+    taskAlerts,
+    dayDeliveries,
+  ]);
 
-  return { layout, settings, settingsReady, changeSettings, filterSections, context: context ?? null, load: dayBlocks?.loads.get(day) ?? null, today, loading: loading && !error, error };
+  return { layout, settings, settingsReady, changeSettings, filterSections, context: context ?? null, load: dayBlocks?.loads.get(day) ?? null, today, loading: loading && !error, error, deliveriesFailed: settings.deliveries && expected.isError };
 }

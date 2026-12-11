@@ -14,6 +14,7 @@ import { ActionButton } from "../../../components/actions/ActionButton";
 import { ErrorAlert } from "../../../components/feedback/ErrorAlert";
 import { EmptyState } from "../../../components/feedback/EmptyState";
 import { ListSkeleton } from "../../../components/feedback/Skeletons";
+import { ExpiringLotsCard } from "../../stock/components/ExpiringLotsCard";
 import { Caption } from "../../../components/page/Caption";
 import { DayNav } from "../../../components/page/DayNav";
 import { PageHeader } from "../../../components/page/PageHeader";
@@ -253,6 +254,7 @@ export function MyDayPage() {
     today,
     loading,
     error,
+    deliveriesFailed,
   } = useMyDay(day);
   const { data: calendarsData } = useCalendars();
   // The day the items are added onto, here and in the header, once the calendars shown are known.
@@ -301,6 +303,12 @@ export function MyDayPage() {
           <ListSkeleton items={3} />
         )}
       </PageSettings>
+      {/* The deliveries are a secondary source: their failure is told here, the day shown without them. */}
+      {deliveriesFailed && !error && (
+        <ErrorAlert p="xs">
+          Les livraisons de ce jour n’ont pas pu être chargées.
+        </ErrorAlert>
+      )}
       {error ? (
         <ErrorAlert title="Journée indisponible">
           Les éléments de ce jour n’ont pas pu être chargés. Rechargez la page
@@ -345,6 +353,8 @@ export function MyDayPage() {
           />
         </Paper>
       )}
+      {/* Today, the lots of the stock expired or soon expired, when there are some. */}
+      {day === today && <ExpiringLotsCard hideEmpty />}
     </Stack>
   );
 }

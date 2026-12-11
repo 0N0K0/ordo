@@ -11,6 +11,7 @@ graphql(`
     tasks
     routines
     schedules
+    deliveries
     hiddenCalendarIds
     hiddenScheduleIds
     filters

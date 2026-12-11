@@ -7,6 +7,7 @@ import { describeRecurrence } from '../../../components/recurrence/describe-recu
 import * as fmt from '../../../lib/format';
 import type { Routine } from '../../routines/api';
 import type { Task } from '../../tasks/api';
+import type { ExpectedDelivery } from '../../shopping/api/orders';
 import type { TaskTableRow } from '../../tasks/lib/task-columns';
 import type { CalendarSubscription, EventOccurrence } from '../api';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
@@ -14,17 +15,21 @@ import { columnValues, yesNoValue, type BlockFieldColumns } from './block-fields
 import { occurrenceMomentText } from './event-moment';
 import { inWorkspace } from './layer-label';
 
-/** What a click in the calendar opens in its read preview: an event, an occurrence of a routine, a task, an event of another workspace. */
+/**
+ * What a click in the calendar opens in its read preview: an event, an occurrence of a routine, a task, a delivery of
+ * an order (as read with its period: followed in the cache by its id), an event of another workspace.
+ */
 export type PreviewTarget =
   | { kind: 'event'; occurrence: EventOccurrence }
+  | { kind: 'delivery'; delivery: ExpectedDelivery }
   | { kind: 'routine'; occurrence: RoutineOccurrenceRef; movedFrom: string | null }
   | { kind: 'task'; task: Task }
   | { kind: 'subscribed'; occurrence: EventOccurrence; subscription: CalendarSubscription };
 
 /**
  * Item an element of the calendar shows in its read preview (its `extendedProps`): an event, or its travel there and
- * back (the event); an occurrence of a routine, or its travel; a task (its block, its period, its « Échéance »); an
- * event of a calendar of another workspace. Null for the others (chronos, birthdays, slots), which open as before.
+ * back (the event); an occurrence of a routine, or its travel; a task (its block, its period, its « Échéance »); a
+ * delivery of an order; an event of a calendar of another workspace. Null for the others (chronos, birthdays, slots), which open as before.
  * @param {Record<string, unknown>} props `extendedProps` of the element clicked.
  * @returns {PreviewTarget | null} Item previewed.
  */
@@ -38,6 +43,8 @@ export function previewTarget(props: Record<string, unknown>): PreviewTarget | n
       return { kind: 'routine', occurrence: props.occurrence as RoutineOccurrenceRef, movedFrom: (props.movedFrom as string | null | undefined) ?? null };
     case 'task':
       return { kind: 'task', task: props.task as Task };
+    case 'delivery':
+      return { kind: 'delivery', delivery: props.delivery as ExpectedDelivery };
     case 'subscribed':
       return { kind: 'subscribed', occurrence: props.occurrence as EventOccurrence, subscription: props.subscription as CalendarSubscription };
     default:

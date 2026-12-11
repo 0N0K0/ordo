@@ -18,6 +18,7 @@ import { useDataView, type FirstTableView, conditionFilter } from '../../../comp
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingProduct } from '../api';
+import { stockKey } from '../../../api/query-keys';
 import { openNewList } from './open-new-list';
 import { openShoppingForm } from './open-shopping-form';
 import { blankInput } from '../lib/shopping-format';
@@ -75,7 +76,8 @@ export function ShoppingProducts() {
   const mutations = useShoppingMutations();
   const { data: locations } = useStockLocations();
   const stockMutations = useStockMutations();
-  const setArchived = useSetArchived('SHOPPING_PRODUCT', [shoppingKey]);
+  // Its lots too (« Bientôt périmés » leaves out those of an archived product).
+  const setArchived = useSetArchived('SHOPPING_PRODUCT', [shoppingKey, stockKey]);
   const all = [...(data?.shoppingProducts ?? [])].sort((a, b) => collator.compare(a.label, b.label));
   const { shown: products, toggle: archivedToggle } = useArchivedToggle(all);
   // The archived products are not on the lists made.

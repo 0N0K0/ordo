@@ -15,10 +15,10 @@ import { DOABLE_GROUP_LABELS } from '../../tasks/lib/task-columns';
 import { viewPath } from '../../../components/data-table/views/use-saved-views';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useTaskLink } from '../../tasks/hooks/use-task-link';
-import classes from './Home.module.css';
+import classes from '../../../components/cards/CardList.module.css';
 import tile from '../../../components/page/StatTile.module.css';
-import { CardFigure, HomeCard } from './HomeCard';
-import { HomeList, HomeRow } from './HomeList';
+import { CardFigure, SummaryCard } from '../../../components/cards/SummaryCard';
+import { CardList, CardRow } from '../../../components/cards/CardList';
 import { dayLabel, viewNote } from '../lib/home-data';
 import { useHeldEvents, useHomeTasks, type HomeTaskSection, type WeekTime } from '../hooks/use-home-data';
 import { SubSection } from '../../../components/page/SubSection';
@@ -48,7 +48,7 @@ export function TasksCard({ context, todayTasks, today }: TasksCardProps) {
   const { view, viewPending: isPending, items, waitReasons, loading } = useHomeTasks(context, todayTasks, today);
   const nothingNow = items.length > 0 && items[0].section === 'later';
   return (
-    <HomeCard
+    <SummaryCard
       title={view ? 'Tâches' : 'Mes tâches du jour'}
       icon={<CheckSquareOffsetIcon aria-hidden />}
       to={view ? viewPath(PAGES.tasks.path, 'tasks', view.id) : PAGES.tasks.path}
@@ -63,7 +63,7 @@ export function TasksCard({ context, todayTasks, today }: TasksCardProps) {
               <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message="Rien à faire maintenant." />
             </SubSection>
           )}
-          <HomeList
+          <CardList
             items={items}
             group={{ key: (item) => item.section, title: (section) => SECTION_TITLES[section as HomeTaskSection] }}
             render={({ key, task }) => {
@@ -71,7 +71,7 @@ export function TasksCard({ context, todayTasks, today }: TasksCardProps) {
               const late = isTaskOverdue(task, today);
               const reason = waitReasons?.get(task.id);
               return (
-                <HomeRow
+                <CardRow
                   key={key}
                   to={link.to(task.id)}
                   label={task.label}
@@ -83,7 +83,7 @@ export function TasksCard({ context, todayTasks, today }: TasksCardProps) {
           />
         </Stack>
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }
 
@@ -126,14 +126,14 @@ export function AgendaCard({ today }: { today: string }) {
   }, [events, alarms.data, today]);
 
   return (
-    <HomeCard title="Agenda" icon={<CalendarBlankIcon aria-hidden />} to={PAGES.calendar.path} linkLabel="Ouvrir l’agenda" loading={!items}>
+    <SummaryCard title="Agenda" icon={<CalendarBlankIcon aria-hidden />} to={PAGES.calendar.path} linkLabel="Ouvrir l’agenda" loading={!items}>
       {items && items.length === 0 && <EmptyState compact icon={<CalendarBlankIcon aria-hidden />} message="Rien de prévu cette semaine." />}
       {items && items.length > 0 && (
-        <HomeList
+        <CardList
           items={items}
           group={{ key: (item) => item.day, title: (day) => dayLabel(day, today) }}
           render={(item) => (
-            <HomeRow
+            <CardRow
               key={item.key}
               to={item.alarm ? PAGES.alarms.path : calendarPath(item.day)}
               label={
@@ -151,7 +151,7 @@ export function AgendaCard({ today }: { today: string }) {
           )}
         />
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }
 
@@ -168,7 +168,7 @@ interface TimeCardProps {
 export function TimeCard({ context, time }: TimeCardProps) {
   const max = time?.byProject[0]?.seconds ?? 0;
   return (
-    <HomeCard title="Temps passé" icon={<ClockIcon aria-hidden />} to={PAGES.time.path} loading={!time || !context}>
+    <SummaryCard title="Temps passé" icon={<ClockIcon aria-hidden />} to={PAGES.time.path} loading={!time || !context}>
       {time && context && (
         <Stack gap="sm">
           <SimpleGrid cols={2}>
@@ -192,7 +192,7 @@ export function TimeCard({ context, time }: TimeCardProps) {
           )}
         </Stack>
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }
 

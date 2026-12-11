@@ -190,3 +190,30 @@ describe('myDayRows: groups of routines', () => {
     expect(layout.hours[1].rows[0].children[0].children.map((row) => row.item.key)).toEqual(['a']);
   });
 });
+
+describe('myDayRows: the deliveries of the orders', () => {
+  it('at its time, after the tasks; late today at the head after the tasks; received at the bottom', () => {
+    const layout = myDayRows(
+      [
+        item('d-late', 'delivery', { late: true }),
+        item('t-late', 'task', { late: true }),
+        item('d-17', 'delivery', { time: { start: '17:00', end: '19:00' } }),
+        item('t-17', 'task', { time: { start: '17:00', end: null } }),
+        item('d-done', 'delivery', { done: true, doneAt: '09:12' }),
+      ],
+      { day: TODAY, now: NOW },
+    );
+    expect(keys(layout)).toEqual({ header: ['t-late', 'd-late'], unscheduled: [], hours: ['10:', '17: t-17 d-17'], finished: ['d-done'] });
+  });
+
+  it('a period over several days: its start the first day, the head the middle days, its end the last day', () => {
+    const delivery = item('d', 'delivery', { startDate: '2026-11-24', endDate: '2026-11-26', time: { start: '08:00', end: '18:00' } });
+    expect(keys(myDayRows([delivery], { day: '2026-11-24', now: NOW })).hours).toEqual(['8: d']);
+    expect(keys(myDayRows([delivery], { day: TODAY, now: NOW })).header).toEqual(['d']);
+    expect(keys(myDayRows([delivery], { day: '2026-11-26', now: NOW })).hours).toEqual(['18: d']);
+  });
+
+  it('late another day than today: not at the head', () => {
+    expect(keys(myDayRows([item('d', 'delivery', { late: true })], { day: '2026-11-26', now: NOW })).unscheduled).toEqual(['d']);
+  });
+});

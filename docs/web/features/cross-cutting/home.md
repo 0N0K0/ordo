@@ -8,27 +8,15 @@ Tous les fichiers de `apps/web/src/features/home/` : la page d’accueil, ses ca
 
 `HomePage()` : route `/` (index de `AppLayout`) ; son « aujourd’hui » (`useToday`) change tout seul à minuit. En-tête « Bonjour … » avec « Nouveau client » (PRO) et « Nouveau projet » (`useEntityActions`), tuiles `StatTile`, puis la grille triable des cartes (`SortableGrid` de `components/dnd`, 1 / 2 / 3 colonnes, nouvel ordre par `arrayMove`). Ordre gardé par `useLocalStorage` `ordo.home.cards` ; bouton « Disposition par défaut ».
 
-Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `shopping`, `billing`, `quotes`, `treasury`, `mail`, `time`), `PRO_CARDS` (`billing`, `quotes`). Données : `useMyTodayTasks`, `useWeekTime`, `useBillingSummary` (facturation, [code web](../finances/accounting.md#hooksuse-billing-summaryts)), `useReceivables` (trésorerie ; tuile « À encaisser » : `receivable` et `lateTotal`, `failed` sur `isError`), tous deux non lus en PERSO (`enabled` = `!perso`), `useTreasuryProjection` sur 90 jours + `balanceIn30Days`, `useMailAccounts`, `useUnreadMailCount`.
+Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `shopping`, `expiring` (`ExpiringLotsCard` de `features/stock`), `billing`, `quotes`, `treasury`, `mail`, `time`), `PRO_CARDS` (`billing`, `quotes`). Données : `useMyTodayTasks`, `useWeekTime`, `useBillingSummary` (facturation, [code web](../finances/accounting.md#hooksuse-billing-summaryts)), `useReceivables` (trésorerie ; tuile « À encaisser » : `receivable` et `lateTotal`, `failed` sur `isError`), tous deux non lus en PERSO (`enabled` = `!perso`), `useTreasuryProjection` sur 90 jours + `balanceIn30Days`, `useMailAccounts`, `useUnreadMailCount`.
 
 ## `components/`
 
-### `components/HomeCard.tsx`
-
-- `HomeCard({ title, icon, to?, linkLabel = 'Tout voir', loading?, failed?, note?, children })` : carte (titre, icône, lien, note sous le titre, squelette `ListSkeleton` ; `failed` : `ErrorAlert` « Chargement impossible. » à la place du contenu) ; dans la grille, affiche la poignée lue par `useGridHandle` (`components/dnd/grid-handle`). Utilisé par toutes les cartes.
-- `CardFigure({ label, value, color? })` : petit chiffre d’une carte. Utilisé par `TasksCard`… (`WorkCards`, `LifeCards`, `FinanceCards`).
-- Tout retard de l’accueil est en orange, la couleur de retard commune (`LATE_COLOR`, `LateBadge` de `components/feedback`) : indices des tuiles, tâches, routines, factures et prochaines échéances de trésorerie.
-
-### `components/HomeList.tsx` (+ `Home.module.css`)
-
-- `HOME_ROWS = 10` : lignes au plus dans une liste. Utilisé aussi par `TreasuryCard`.
-- `HomeList({ items, render, group? })` : premières lignes, éventuellement groupées (`groupBy`, titres `SubSection`), puis « + N autres ».
-- `HomeRow({ to, label, subtitle?, value?, emphasis? })` : ligne-lien d’une carte (style de `StatTile.module.css`).
-
-Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module.css` porte le style des lignes (`row`).
+Les cartes et leurs listes sont les briques communes de [Cartes de synthèse](../../components/cards.md) (`SummaryCard`, `CardFigure`, `CardList`, `CardRow`, `CARD_ROWS`). Tout retard de l’accueil est en orange, la couleur de retard commune (`LATE_COLOR`, `LateBadge` de `components/feedback`) : indices des tuiles, tâches, routines, factures et prochaines échéances de trésorerie.
 
 ### `components/WorkCards.tsx`
 
-- `TasksCard({ context, todayTasks, today })` : « Tâches » : ses tâches de `useHomeTasks` (vue par défaut de la page des tâches, sans vue « Mes tâches du jour » `todayTasks`), lien `viewPath` sur la vue ; note `viewNote`. Sections « Maintenant » / « Plus tard » (`HomeList` groupé par section, interne `SECTION_TITLES`, titres tirés de `DOABLE_GROUP_LABELS`), raison d’une tâche « Plus tard » par `TASK_WAIT_REASON_LABELS` ; « Maintenant » vide : `SubSection` et `EmptyState` « Rien à faire maintenant. » ; lien de tâche `useTaskLink` (panneau), sous-titre projet, `taskNumber` et raison, `LateBadge` ou statut.
+- `TasksCard({ context, todayTasks, today })` : « Tâches » : ses tâches de `useHomeTasks` (vue par défaut de la page des tâches, sans vue « Mes tâches du jour » `todayTasks`), lien `viewPath` sur la vue ; note `viewNote`. Sections « Maintenant » / « Plus tard » (`CardList` groupé par section, interne `SECTION_TITLES`, titres tirés de `DOABLE_GROUP_LABELS`), raison d’une tâche « Plus tard » par `TASK_WAIT_REASON_LABELS` ; « Maintenant » vide : `SubSection` et `EmptyState` « Rien à faire maintenant. » ; lien de tâche `useTaskLink` (panneau), sous-titre projet, `taskNumber` et raison, `LateBadge` ou statut.
 - `AgendaCard({ today })` : « Agenda » des 7 jours d’aujourd’hui à J+6 : `useHeldEvents(today, today + 6)` + `nextRings(useAlarms)` avant J+7, triés par jour puis heure, groupés par jour (`dayLabel`) ; un évènement commencé avant aujourd’hui va sous aujourd’hui, sans heure. Interne : `AgendaItem`.
 - `TimeCard({ context, time })` : « Temps passé » ; 4 premiers projets avec `Progress`. Interne : `ProjectName({ context, projectId })` (libellé et parent en gris).
 
@@ -70,7 +58,7 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `dayLabel(date, today)`                       | « Aujourd’hui », « Demain », « Hier » ou `fmt.weekday`.                                                                                                                                                                                 | `WorkCards`, `FinanceCards`, `MailCard` |
 | `viewNote(view, page, fallback)`              | Note d’une carte qui montre la vue par défaut d’une page : « Vue « … » de la page « … ». », ou « Aucune vue enregistrée sur la page « … » : … ». | `TasksCard`, `RoutinesCard` |
-| `ViewItem<T>`, `viewList(view, keyOf)`        | Lignes d’une vue (`ViewRows`) en éléments de `HomeList` (`key`, `group`, `row` ; une ligne de plusieurs groupes dans chacun), avec les titres de groupes quand la vue regroupe. | `RoutinesCard` |
+| `ViewItem<T>`, `viewList(view, keyOf)`        | Lignes d’une vue (`ViewRows`) en éléments de `CardList` (`key`, `group`, `row` ; une ligne de plusieurs groupes dans chacun), avec les titres de groupes quand la vue regroupe. | `RoutinesCard` |
 | `IN_30_DAYS`                                  | Libellé « Dans 30 jours ».                                                                                                                                                                                                              | `HomePage`, `TreasuryCard`              |
 | `balanceIn30Days(series, today)`              | Dernier point de la projection à J+30 au plus tard.                                                                                                                                                                                     | `HomePage`, `TreasuryCard`              |
 | `WeekTime`                                    | Secondes du jour, de la semaine, et par projet (décroissant).                                                                                                                                                                           | `HomePage`, `TimeCard`                  |

@@ -37,7 +37,7 @@ Hooks :
   - unités : `createUnit`, `updateUnit`, `deleteUnit` ;
   - modes : `createStorage`, `updateStorage`, `deleteStorage` ;
   - magasins : `createStore`, `updateStore`, `deleteStore` ;
-  - produits : `createProduct` (renouvelé régulièrement et sans seuil par défaut, interne `productVariables` ; `stock` facultatif : ses réglages de stock, sinon non suivi, consommable, sans ajout auto ni emplacement), `updateProduct` (les champs changés, optimiste ; le produit rendu écrit dans les données ; son unité changée, l’usage des unités et les listes rechargés : leurs éléments de ce produit sont à acheter dans son unité ; le reste, rien : les listes gardent leur copie), `setMissing` (optimiste), `deleteProduct` ;
+  - produits : `createProduct` (renouvelé régulièrement et sans seuil par défaut, interne `productVariables` ; `stock` facultatif : ses réglages de stock, sinon non suivi, consommable, sans ajout auto ni emplacement), `updateProduct` (les champs changés, optimiste ; le produit rendu écrit dans les données ; son unité changée, l’usage des unités et les listes rechargés : leurs éléments de ce produit sont à acheter dans son unité ; son libellé ou son unité, les lots bientôt périmés, `expiringLotsKey` ; le reste, rien : les listes gardent leur copie), `setMissing` (optimiste), `deleteProduct` (invalide aussi `stockKey` : ses lots partent avec lui) ;
   - listes : `createList` (`{ label, taskIds, missing, sheetIds }` : les produits en manque et / ou des fiches), `updateList` (`{ id, label?, taskIds? }` : ceux donnés seulement ; la liste rendue fusionnée dans les listes, `writeInLists` avec `merged`, `listTouchedKeys`), `setClosed`, `duplicateList`, `deleteList`, `attachEntry({ id, entryId })` (le mouvement qui paie ses éléments sans commande ; invalide aussi `treasuryKey`) ;
   - éléments : `addItem({ target, input })`, `addProducts({ target, productIds })` (à une liste ou à une commande, `ItemTarget` de `@ordo/shared` ; rend `{ added, paid }`), `updateItem` (les champs changés, optimiste, la quantité à acheter venue de la réponse ; l'élément rendu écrit dans les listes et les commandes, `itemTouchedKeys`), `duplicateItem`, `setPurchased` (optimiste), `saveAsProduct` (élément qui n’est pas un produit ajouté aux produits), `deleteItem`.
     Utilisé aussi par `features/tasks/components/extra-cells.tsx`.
@@ -54,7 +54,8 @@ Requête et mutations des commandes et de leurs livraisons.
 
 - `ShoppingDelivery` (type) : une livraison d'une commande, telle que le cache la tient.
 - Fragments : `ShoppingPaidEntryFields` (le mouvement qui paie une liste ou une commande : id, jour, libellé, montant ; lu par les listes et les commandes), `ShoppingOrderFields` (une commande : son nom `label`, sa liste, son magasin, son jour, son numéro, son lien, son mouvement, `entryShared`, `archived`), `ShoppingDeliveryFields` (une livraison, avec sa commande `orderId` et sa période en instants).
-- `useShoppingOrders()` : requête `shoppingOrdersKey`, toutes les commandes (les plus récentes d'abord) avec leurs livraisons et leurs éléments ; celles d'une liste en sont lues. Utilisé par `OrdersTable`, `ShoppingOrderPage`, `ShoppingListPage`, `OrderForm`, `DeliveryForm`, `ListsPanel`.
+- `useShoppingOrders()` : requête `shoppingOrdersKey`, toutes les commandes (les plus récentes d'abord) avec leurs livraisons et leurs éléments ; celles d'une liste en sont lues. Utilisé par `OrdersTable`, `ShoppingOrderPage`, `ShoppingListPage`, `OrderForm`, `DeliveryForm`, `DeliveryPanel`, `ListsPanel`.
+- `useExpectedDeliveries(range, { includeArchived?, late?, receivedInPeriod?, enabled? })` : requête `expectedDeliveries` (clé `[...expectedDeliveriesKey, from, to, includeArchived, late, receivedInPeriod]`, sous `shoppingKey` : relue par les écritures des achats qui invalident `shoppingKey`, et par celles enregistrées champ par champ qui changent ce qu'elle montre : `orderTouchedKeys`, `listTouchedKeys`, `itemTouchedKeys`), les livraisons dont la période touche les jours, lues par le serveur comme les évènements et les routines (règles : [Livraisons d'une période](../../../business-rules/supplies/shopping.md#livraisons-dune-période)), la période d'avant gardée pendant le chargement de la suivante (`keepPreviousData`) ; `range` nul : pas lue. `ExpectedDelivery` (type) : une livraison (`ShoppingDeliveryFields`) avec `archived` (sa commande archivée, seule ou par sa liste), sa commande (`order` : `id`, `label`, `url`) et ses éléments (`items`, `ShoppingItemFields`). `ExpectedDeliveriesOptions` (type). Utilisé par `CalendarPage` et `useMyDay`.
 - `useOrderMutations()` : `createOrder({ listId, input })`, `updateOrder({ id, input })` (les champs changés ; la commande rendue fusionnée dans les commandes, `writeInLists` avec `merged`, `orderTouchedKeys`), `deleteOrder`, `attachEntry({ id, entryId })` (invalide aussi `treasuryKey`), `createDelivery({ orderId, input })`, `updateDelivery({ id, input })` (les champs changés, la livraison rendue écrite dans sa commande, `patchOrders`, `orderTouchedKeys`), `deleteDelivery`, `setDeliveryReceived` (invalide aussi `stockKey`). Les autres invalident `shoppingKey`. Utilisé par `OrderForm`, `OrderActions`, `OrderDeliveries`, `DeliveryForm`, `ShoppingItemsTable`, `ShoppingOrderPage`, `StoreMode`.
 - `useReceptionMutations()` : réception et retour d'un élément, un champ à la fois : `setMissing({ id, missing })` (« Manquant »), `updatePurchase({ id, input })` (la quantité achetée ou le produit reçu à la place, `ShoppingPurchasePatch`), `setReturn({ id, input })` (le retour, ou les champs changés de lui : quantité, remboursement, `ShoppingReturnPatch`), `cancelReturn({ id })` ; chacune invalide `shoppingKey` et `stockKey`. Utilisé par `ShoppingItemsTable` et `ReturnForm`.
 - Interne : `useOrderMutation(fn, also?)`.
@@ -207,11 +208,23 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/OrderDeliveries.tsx`
 
-- `OrderDeliveries({ order, readOnly })` : section « Livraisons » d'une commande (`SubSection`) : chaque livraison avec le badge de son état lu chaque minute (`deliveryStateBadge`, `ItemBadge`), sa période (`deliveryWindow`), son lieu, ses éléments et ce qu'ils ont reçu (`receptionSummary`), son suivi ; réception par le bouton d'état commun `StateButton` (`DELIVERY_RECEIVED_STATES`, proposition du stock), modification (`DeliveryForm`), suppression confirmée ; « Ajouter une livraison ». Utilisé par `ShoppingOrderPage`.
+- `OrderDeliveries({ order, readOnly })` : section « Livraisons » d'une commande (`SubSection`) : chaque livraison avec le badge de son état lu chaque minute (`deliveryStateBadge`, `ItemBadge`), sa période (`deliveryWindow`), son lieu, ses éléments et ce qu'ils ont reçu (`receptionSummary`), son suivi ; réception par `DeliveryReceivedButton`, modification (`openDeliveryForm`), suppression confirmée ; « Ajouter une livraison ». Utilisé par `ShoppingOrderPage`.
+
+### `components/DeliveryReceivedButton.tsx`
+
+- `DeliveryReceivedButton({ delivery, items, readOnly? })` : bouton d'état « Réceptionnée » / « À réceptionner » d'une livraison (`StateButton` à `DELIVERY_RECEIVED_STATES`, `setDeliveryReceived`) : toast « Livraison réceptionnée. » / « Retrait réceptionné. », ceux de ses éléments (`items`) cochés maintenant proposés pour le stock (`useStockProposal`), échec en toast ; `readOnly` : désactivé (commande archivée). Garde eslint : pas de `StateButton` à `DELIVERY_RECEIVED_STATES` ailleurs. Utilisé par `OrderDeliveries`, `CalendarItemPreview` (aperçu d'une livraison dans l'agenda), `MyDayRows`.
+
+### `components/open-delivery-form.tsx`
+
+- `openDeliveryForm(orderId, deliveryId?)` : ouvre `DeliveryPanel` dans le panneau latéral, « Modifier la livraison » (une livraison donnée) ou « Nouvelle livraison ». Utilisé par `OrderDeliveries`, `useItemPreview` (« Modifier » de l'aperçu de l'agenda), `MyDayRows`.
+
+### `components/DeliveryPanel.tsx`
+
+- `DeliveryPanel({ orderId, deliveryId?, onDone })` : le contenu de ce panneau : la commande et la livraison lues des commandes (`useShoppingOrders` et `useShoppingLists`, chargées à l'ouverture depuis l'agenda ou « Ma journée ») ; en lecture seule quand la commande est archivée (`orderArchived` → `readOnly` de `DeliveryForm`) ; `ListSkeleton` pendant le chargement, « Livraison introuvable. » (`DELIVERY_NOT_FOUND`) quand elle ou sa commande a été supprimée ; sinon `DeliveryForm`. Garde eslint : pas de `<DeliveryForm>` ailleurs (dans toute fonction, déclarée ou fléchée). Utilisé par `openDeliveryForm`.
 
 ### `components/DeliveryForm.tsx`
 
-- `DeliveryForm({ order, delivery?, onDone })` : formulaire d'une nouvelle livraison (« Ajouter », `createDelivery`) ou panneau d'une livraison existante enregistré champ par champ (`useFieldSave` : libellé, suivi et période en les quittant, le lieu par `useLocationDraft` — choisi, vidé ou quitté —, le reste dès qu'il change ; `SaveStatus` ; `updateDelivery` avec les champs changés seulement), la livraison et la commande du cache suivies (`useShoppingOrders`) ; schéma `shoppingDeliverySchema` ; sa période en deux `DateTimeField` liés à `windowFrom` / `windowTo` par `formInstant` (la fin à 23:59 par défaut, `defaultTimeValue`) ; son lieu par `EventLocation` (adresse et carte). Internes : `DeliveryValues`, `ON_BLUR`, `deliveryValues(order, delivery?)`. Utilisé par `OrderDeliveries`.
+- `DeliveryForm({ order, delivery?, readOnly?, onDone })` : formulaire d'une nouvelle livraison (« Ajouter », `createDelivery`) ou panneau d'une livraison existante enregistré champ par champ (`useFieldSave` : libellé, suivi et période en les quittant, le lieu par `useLocationDraft` — choisi, vidé ou quitté —, le reste dès qu'il change ; `SaveStatus` ; `updateDelivery` avec les champs changés seulement), la livraison et la commande du cache suivies (`useShoppingOrders`) ; schéma `shoppingDeliverySchema` ; sa période en deux `DateTimeField` liés à `windowFrom` / `windowTo` par `formInstant` (la fin à 23:59 par défaut, `defaultTimeValue`) ; son lieu par `EventLocation` (adresse et carte). Internes : `DeliveryValues`, `ON_BLUR`, `deliveryValues(order, delivery?)`. Utilisé par `OrderDeliveries`. `readOnly` (commande archivée) : ses champs désactivés (`Fieldset` `disabled`), rien d'enregistré (`useFieldSave` `readOnly`), sans « Ajouter » ni état d'enregistrement.
 
 ### `components/ShoppingSettings.tsx`
 
@@ -256,6 +269,10 @@ Définitions des listes de paramètres (liste + formulaire + création depuis un
 | `useShoppingCategoryItems()` | Catégories (`SHOPPING_CATEGORY`, `shoppingCategorySchema` : libellé, couleur, image, parent). | `ShoppingCategories`, `ShoppingCategoryField` |
 
 Interne : `WithRemove`.
+
+### `hooks/use-delivery-now.ts`
+
+- `nextDeliveryChange(deliveries, now)` : l'instant où l'une des livraisons change d'état d'elle-même : la fin de la période de la première non réceptionnée encore à venir (« En retard » ensuite) ; `null` sans. `useDeliveryNow(deliveries)` : maintenant tel que leurs états le lisent, changé seulement à cet instant (minuterie, interne `LONGEST_WAIT` : au plus 24 jours d'attente, réarmée ensuite), jamais chaque minute : la page n'est redessinée qu'alors. Utilisé par `CalendarPage`. Tests : `apps/web/test/delivery-events.test.ts`.
 
 ### `hooks/use-order-columns.tsx`
 
@@ -364,16 +381,20 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 ### `lib/delivery-format.ts`
 
-- `DELIVERY_RECEIVED_STATES` : états du bouton d'état « Réceptionnée » d'une livraison : « Réceptionnée » (rond vert coché) / « À réceptionner » (rond gris vide), infobulles « Marquer comme réceptionnée (ses éléments reçus comme prévu, sauf les manquants) » / « Marquer comme pas encore réceptionnée ». Utilisé par `OrderDeliveries`.
-- `receptionSummary(items)` : ce que les éléments d'une livraison ont reçu : « 2 reçus, 1 manquant, 1 remplacé, 1 renvoyé » (ceux qui le sont), rien tant qu'aucun ne l'est. Utilisé par `OrderDeliveries`.
-- `deliveryWindow(delivery)` : période d'une livraison : « ven. 12 déc. 17:00 – 19:00 » dans un jour, « du … au … », « dès le … », « jusqu’au … », ou rien. Utilisé par `OrderDeliveries`, `StoreMode`, `deliveryName`.
-- `deliveryStateBadge(delivery, now?)` : état d'une livraison (`deliveryState` de `@ordo/shared`, seul fichier qui le lit : garde eslint) en badge : `{ id, label, color }` : « À venir » et « À retirer avant le … » bleus, « En retard » orange, « Livrée le … » et « Retirée le … » verts (interne `STATE_COLORS`). Utilisé par `OrderDeliveries`, `OrdersTable`, `useOrderColumns`.
+- `DELIVERY_RECEIVED_STATES` : états du bouton d'état « Réceptionnée » d'une livraison : « Réceptionnée » (rond vert coché) / « À réceptionner » (rond gris vide), infobulles « Marquer comme réceptionnée (ses éléments reçus comme prévu, sauf les manquants) » / « Marquer comme pas encore réceptionnée ». Utilisé par `DeliveryReceivedButton`.
+- `receptionSummary(items)` : ce que les éléments d'une livraison ont reçu : « 2 reçus, 1 manquant, 1 remplacé, 1 renvoyé » (ceux qui le sont), rien tant qu'aucun ne l'est. Utilisé par `OrderDeliveries`, `CalendarItemPreview`.
+- `deliveryWindow(delivery)` : période d'une livraison : « ven. 12 déc. 17:00 – 19:00 » dans un jour, « du … au … », « dès le … », « jusqu’au … », ou rien. Utilisé par `OrderDeliveries`, `StoreMode`, `deliveryName`, `CalendarItemPreview`, `MyDayRows`.
+- `deliveryStateBadge(delivery, now?)` : état d'une livraison (`deliveryState` de `@ordo/shared`, seul fichier qui le lit : garde eslint) en badge : `{ id, label, color }` : « À venir » et « À retirer avant le … » bleus, « En retard » orange, « Livrée le … » et « Retirée le … » verts (interne `STATE_COLORS`). Utilisé par `OrderDeliveries`, `OrdersTable`, `useOrderColumns`, `deliveryEvents` (agenda), `CalendarItemPreview`, `MyDayRows`.
+- `DELIVERY_NOT_FOUND` : « Livraison introuvable. » (une livraison, ou sa commande, supprimée depuis). Utilisé par `DeliveryPanel` et `CalendarItemPreview`.
+- `deliveryOrderTitle(delivery)` : son nom court et celui de sa commande, « Drive · Commande Drive Leclerc n° 4521 » (l'agenda, le titre de son aperçu). Utilisé par `deliveryEvents` et `useItemPreview`.
+- `deliveryTitle(delivery)` : nom court, là où sa période se lit à part (agenda, « Ma journée ») : son libellé, sinon « Retrait » / « Livraison ». Utilisé par `deliveryName`, `deliveryEvents`, `MyDayRows`.
 - `deliveryName(delivery)` : son libellé, sinon « Retrait » / « Livraison » et sa période. `deliveryLabel(deliveries, id)` : celui d'une livraison parmi d'autres (rien sans livraison). Utilisés par `ShoppingItemsTable`, `OrderDeliveries` et `useShoppingItemColumns`.
 
 ### `lib/order-format.ts`
 
 - `regrouped(groups, members, moved, groupId, save)` : met des éléments dans un groupe (une livraison, une commande) ou hors de tout : chaque groupe dont les éléments changent (celui rejoint, ceux quittés) est enregistré avec ses éléments. Utilisé par `ShoppingItemsTable`.
 - `paidAmount(payer)` : montant d'une liste ou d'une commande, celui du mouvement qui la paie seule (dépense positive), aucun sans mouvement ni quand le mouvement paie aussi une autre liste ou commande (`entryShared` : jamais compté deux fois) ; `SHARED_AMOUNT` (« partagé ») le dit alors, `SHARED_REASON` dit pourquoi. `paidAmountColumn(options?)` : la colonne « Montant » des listes et des commandes (`paidAmount`, « partagé » hors des totaux). `paidEntryText(entry)` : le mouvement en mots (libellé · montant · jour). Utilisés par `useOrderColumns`, `useShoppingListColumns`, `OrdersTable` et `PaidEntry`. Interne : `Paid`.
+- `orderArchived(order, lists)` : une commande archivée, seule (sans liste) ou par sa liste (sa liste non chargée : seule). Garde eslint : pas de `….archived || ….archived` d'une liste (ni de `listArchived(…)`) écrit à la main, quels que soient les noms, dans toute fonction. Le serveur le lit pareil (`archived` d'une livraison, `UNARCHIVED_ORDER`). Utilisé par `OrdersTable`, `ShoppingOrderPage`. Tests : `apps/web/test/expiring-lots.test.ts`.
 - `orderEstimate(order)` : total estimé de ses éléments (`shoppingTotal`). Utilisé par `useOrderColumns` et `ShoppingOrderPage`.
 
 ### `lib/remove-items.ts`
@@ -384,9 +405,9 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 Requêtes que recharge une modification, en plus de l'élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `api/query-keys`).
 
-- `itemTouchedKeys(input)` : un élément d'une liste : sa date ou « périssable », les produits (la date de son produit, celle de son dernier achat) ; son unité ou sa quantité voulue, les listes et les commandes (les quantités à acheter de son produit, lues, changent) ; les autres champs, rien. Utilisé par `useShoppingMutations` (`updateItem`).
-- `listTouchedKeys({ label?, taskIds? })` : une liste : ses tâches, les listes (celles de chaque tâche) ; son libellé, rien. Utilisé par `useShoppingMutations` (`updateList`).
-- `orderTouchedKeys(input)` : une commande ou une livraison : les éléments qu'elle prend, les listes et les commandes (leurs éléments montrent leur commande et leur livraison) ; son magasin, les commandes (leur nom) ; les autres champs, rien. Utilisé par `useOrderMutations` (`updateOrder`, `updateDelivery`).
+- `itemTouchedKeys(input)` : un élément d'une liste : sa date ou « périssable », les produits (la date de son produit, celle de son dernier achat) ; son libellé, les livraisons de l'agenda et de « Ma journée » (`expectedDeliveriesKey` : leur aperçu nomme leurs éléments) ; son unité ou sa quantité voulue, les listes et les commandes (les quantités à acheter de son produit, lues, changent) ; les autres champs, rien. Utilisé par `useShoppingMutations` (`updateItem`).
+- `listTouchedKeys({ label?, taskIds? })` : une liste : ses tâches, les listes (celles de chaque tâche) ; son libellé, les livraisons de l'agenda et de « Ma journée » (une commande sans magasin ni numéro porte le nom de sa liste). Utilisé par `useShoppingMutations` (`updateList`).
+- `orderTouchedKeys(input)` : une commande ou une livraison : les éléments qu'elle prend, les listes et les commandes (leurs éléments montrent leur commande et leur livraison) ; son magasin, les commandes (leur nom) ; chaque champ, aussi les livraisons de l'agenda et de « Ma journée » (`expectedDeliveriesKey` : le nom et le lien de leur commande, leur période, leur lieu, leur libellé, leurs éléments). Utilisé par `useOrderMutations` (`updateOrder`, `updateDelivery`).
 
 ## `components/`
 

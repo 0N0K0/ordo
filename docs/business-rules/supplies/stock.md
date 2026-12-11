@@ -69,6 +69,8 @@ Une quantité sort du stock d'un produit à un emplacement (ou à tous ses empla
 
 ### Date d'un lot
 
+Lue un jour (le web, `expiryStatus` de `features/stock/lib/stock-format.ts`) : une date passée est « Périmé » ; une date d'aujourd'hui à 3 jours après (`EXPIRY_SOON_DAYS`, bornes comprises : le 11, du 11 au 14) est « Bientôt périmé » ; plus tard, rien. La carte « Bientôt périmés » montre ces lots, lus par la requête `expiringLots(days)` (`expiringLotsWhere` de `services/shopping/stock.ts` : une date jusqu'à `days` jours après aujourd'hui à Paris, ceux passés compris, de 0 à 365 jours, `EXPIRING_DAYS_MAX` ; une quantité ; un produit non archivé ; par date puis du plus ancien, `LOTS_ORDER`, l'ordre des lots partout : ceux qui périment le plus tôt d'abord, ceux sans date en dernier, puis du plus ancien), rangés par le web (`expiringLots`) ; écran : voir [Inventaire › Bientôt périmés](../../features/supplies/stock.md#bientôt-périmés).
+
 `setStockLotExpiry(id, expiresAt)` : « Lot introuvable. » ; refusé si son produit est archivé ; les mouvements du lot prennent sa nouvelle date (`lotExpiresAt`).
 
 ## Comptages

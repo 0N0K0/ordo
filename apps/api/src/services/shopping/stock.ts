@@ -1,4 +1,5 @@
 import {
+  addDays,
   formatOptionalDay,
   mapById,
   parseOptionalDay,
@@ -149,7 +150,22 @@ export interface StockLine {
 export const stockLineKey = (line: { productId: string; locationId: string | null }): string => `${line.productId}:${line.locationId ?? ''}`;
 
 /** Order of the lots: those that expire first first (those without date last), then the oldest. */
-const LOTS_ORDER: Prisma.StockLotOrderByWithRelationInput[] = [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }];
+export const LOTS_ORDER: Prisma.StockLotOrderByWithRelationInput[] = [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }];
+
+/** Most days ahead a reading of the lots soon expired takes (internal bound). */
+export const EXPIRING_DAYS_MAX = 365;
+
+/**
+ * Filter of the lots expired or expiring within some days, in the database: with a date up to that many days after
+ * today in Paris (today included; the past ones: expired), with a quantity, of a product not archived.
+ * @param {number} days Days after today (0 to `EXPIRING_DAYS_MAX`, cut to them).
+ * @param {string} today Today (YYYY-MM-DD).
+ * @returns {Prisma.StockLotWhereInput} Filter.
+ */
+export function expiringLotsWhere(days: number, today: string): Prisma.StockLotWhereInput {
+  const ahead = Math.min(Math.max(Math.trunc(days), 0), EXPIRING_DAYS_MAX);
+  return { quantity: { gt: 0 }, expiresAt: { not: null, lte: parseOptionalDay(addDays(today, ahead)) }, product: { archivedAt: null } };
+}
 
 /**
  * Lines of the stock: each product at each place it has lots at, and each product followed in stock without lots, at

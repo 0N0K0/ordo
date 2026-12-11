@@ -30,7 +30,8 @@ Table du stock (`StockTable`), une ligne par produit à chaque emplacement où i
   - « Catégorie » (celle du produit, modifiable ; groupée, en arbre des catégories avec « Sans catégorie ») ;
   - « Quantité » (somme des lots de la ligne, grisée à 0) ;
   - « Unité » (celle du produit, modifiable) ;
-  - « Date de péremption » : la première date des lots, en badge rouge si dépassée, orange avec un signe d'alerte à 3 jours ou moins, gris sinon ;
+  - « Date de péremption » : la première date des lots, en badge rouge si dépassée, orange avec un signe d'alerte à 3 jours ou moins, gris sinon (« Périmé », « Bientôt périmé », « À consommer avant » dans son infobulle ; voir [Bientôt périmés](#bientôt-périmés)) ;
+  - « Péremption » : l'état de cette première date, en badge : « Périmé » (rouge), « Bientôt périmé » (orange, dans les 3 jours), « Plus tard » (gris), vide sans date ; se filtre (« Bientôt périmés » : un filtre sur « Périmé » et « Bientôt périmé », enregistrable dans une vue), se groupe et se trie dans cet ordre ;
   - « Bénéficiaires » (ceux du produit, modifiables) ;
   - masquées par défaut : « Lots » (quantité · date de chaque lot), « Périssable » (bouton d’état modifiable « Périssable » / « Durable » : triangle orange, coche bleue), « Consommable » (« Consommable » / « Permanent »), « Manque » (celui du produit, voir [Achats](shopping.md)), « Valeur » (dernier prix du produit × quantité, total en pied et, quand la colonne est affichée, dans l’en-tête de chaque groupe : « Valeur X »), « Description » (markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Modifié le » (le produit) ;
   - commentaires (ceux du produit).
@@ -45,6 +46,14 @@ Table du stock (`StockTable`), une ligne par produit à chaque emplacement où i
 - Vide : « Rien en stock : ajoutez-y des produits (le contenu du garage, du congélateur…), ou cochez « Suivi en stock » sur des produits : leurs achats y arrivent. ».
 
 Le reste du produit (magasin, prix, seuil de stock, réglages de stock…) se change dans son panneau (« Modifier le produit »).
+
+### Bientôt périmés
+
+Carte « Bientôt périmés » (icône sablier, lien « Inventaire ») : les lots du stock dont la date est passée (« Périmés », en premier) ou tombe dans les 3 jours (aujourd'hui compris : « Bientôt périmés »), de produits non archivés, avec une quantité, lus par le serveur seul (règle : [Date d'un lot](../../business-rules/supplies/stock.md#date-dun-lot)) ; chacun par date : le produit, son emplacement (« Sans emplacement ») et la quantité du lot (« 2 L »), sa date en badge (rouge, orange avec un signe d'alerte) ; une ligne ouvre l'inventaire ; 10 lignes au plus, puis « + N autres ». Chargement : squelette ; stock illisible : « Chargement impossible. » ; aucun lot : « Rien de périmé, ni rien qui périme dans les 3 jours. ».
+
+- Accueil : une carte de la grille (voir [Accueil](../cross-cutting/home.md#cartes)), toujours là.
+- « Ma journée » (aujourd'hui, sous le jour) : seulement quand un lot est périmé ou bientôt périmé (rien pendant le chargement, ni en échec).
+- Pas de carte sur l'inventaire : le tableau a la colonne « Péremption » (« Périmé », « Bientôt périmé », « Plus tard »), à filtrer ou grouper, et une vue enregistrée « Bientôt périmés » garde ce filtre.
 
 ### Lots d'une ligne
 

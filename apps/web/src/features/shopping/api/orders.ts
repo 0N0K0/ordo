@@ -1,6 +1,6 @@
 import type { ShoppingDeliveryInput, ShoppingOrderInput, ShoppingPurchaseInput, ShoppingReturnInput } from '@ordo/shared';
-import { type QueryKey, useQuery } from '@tanstack/react-query';
-import { shoppingKey, shoppingOrdersKey, stockKey } from '../../../api/query-keys';
+import { keepPreviousData, type QueryKey, useQuery } from '@tanstack/react-query';
+import { expectedDeliveriesKey, shoppingKey, shoppingOrdersKey, stockKey } from '../../../api/query-keys';
 import { useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { execute } from '../../../api/graphql-client';
 import { graphql } from '../../../graphql';
@@ -8,6 +8,7 @@ import { replacedById } from '../../../lib/sets';
 import { treasuryKey } from '../../treasury/api';
 import { orderTouchedKeys } from '../lib/touched-keys';
 import { patchOrders, type ShoppingOrder } from './index';
+import type { ExpectedDeliveriesQuery } from '../../../graphql/graphql';
 
 /** A delivery of an order, as the cache holds it. */
 export type ShoppingDelivery = ShoppingOrder['deliveries'][number];
@@ -70,6 +71,55 @@ const ShoppingOrdersDocument = graphql(`
     }
   }
 `);
+
+const ExpectedDeliveriesDocument = graphql(`
+  query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $late: Boolean, $receivedInPeriod: Boolean) {
+    expectedDeliveries(from: $from, to: $to, includeArchived: $includeArchived, late: $late, receivedInPeriod: $receivedInPeriod) {
+      ...ShoppingDeliveryFields
+      archived
+      order {
+        id
+        label
+        url
+      }
+      items {
+        ...ShoppingItemFields
+      }
+    }
+  }
+`);
+
+/** A delivery of a period (`useExpectedDeliveries`): with its order (id, name, page on the site of the store), its items, archived or not. */
+export type ExpectedDelivery = ExpectedDeliveriesQuery['expectedDeliveries'][number];
+
+/** What a reading of the deliveries of a period takes besides its days. */
+export interface ExpectedDeliveriesOptions {
+  /** Those of archived orders (by themselves or by their list) too. Optional. Default = false. */
+  includeArchived?: boolean;
+  /** Those not received whose period ended before now too (today in « Ma journée »). Optional. Default = false. */
+  late?: boolean;
+  /** Those received during the days too (« Ma journée »). Optional. Default = false. */
+  receivedInPeriod?: boolean;
+  /** Read now (the kind shown). Optional. Default = true. */
+  enabled?: boolean;
+}
+
+/**
+ * Deliveries and pickups of the orders in a period, read by the server as the events and the routines are
+ * (`expectedDeliveries`): those whose period meets the days, of the orders not archived unless asked, the late ones and
+ * those received during the days when asked; the previous period kept while the next one loads.
+ * @param {{ from: string, to: string } | null} range Days (none: not read).
+ * @param {ExpectedDeliveriesOptions} [options] What else is read. Optional. Default = none.
+ * @returns {UseQueryResult} Query state.
+ */
+export function useExpectedDeliveries(range: { from: string; to: string } | null, { includeArchived = false, late = false, receivedInPeriod = false, enabled = true }: ExpectedDeliveriesOptions = {}) {
+  return useQuery({
+    queryKey: [...expectedDeliveriesKey, range?.from, range?.to, includeArchived, late, receivedInPeriod],
+    queryFn: async () => (await execute(ExpectedDeliveriesDocument, { from: range!.from, to: range!.to, includeArchived, late, receivedInPeriod })).expectedDeliveries,
+    enabled: enabled && range !== null,
+    placeholderData: keepPreviousData,
+  });
+}
 
 const CreateOrder = graphql(`
   mutation CreateShoppingOrder($listId: ID, $input: ShoppingOrderInput!) {

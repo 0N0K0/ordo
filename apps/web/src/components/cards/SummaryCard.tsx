@@ -1,13 +1,13 @@
-import { ListSkeleton } from '../../../components/feedback/Skeletons';
-import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
+import { ListSkeleton } from '../feedback/Skeletons';
+import { ErrorAlert } from '../feedback/ErrorAlert';
 import { Anchor, Group, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import { ArrowRightIcon } from '@phosphor-icons/react';
-import { DragHandle } from '../../../components/dnd/DragHandle';
+import { DragHandle } from '../dnd/DragHandle';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useGridHandle } from '../../../components/dnd/grid-handle';
+import { useGridHandle } from '../dnd/grid-handle';
 
-interface HomeCardProps {
+interface SummaryCardProps {
   title: string;
   icon: ReactNode;
   /** Page with everything, and its link label. */
@@ -23,12 +23,12 @@ interface HomeCardProps {
 }
 
 /**
- * Card of the home page: a title with its icon, a link to the full page, a note on what it shows, and a condensed content; in a
+ * Summary card (the home page, « Ma journée »…): a title with its icon, a link to the full page, a note on what it shows, and a condensed content; in a
  * sortable grid, a handle moves it.
- * @param {HomeCardProps} props Component props.
+ * @param {SummaryCardProps} props Component props.
  * @returns {JSX.Element} Card.
  */
-export function HomeCard({ title, icon, to, linkLabel = 'Tout voir', loading, failed, note, children }: HomeCardProps) {
+export function SummaryCard({ title, icon, to, linkLabel = 'Tout voir', loading, failed, note, children }: SummaryCardProps) {
   const handle = useGridHandle();
   return (
     <Paper withBorder radius="md" p="md" h="100%">

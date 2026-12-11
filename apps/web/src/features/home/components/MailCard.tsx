@@ -7,8 +7,8 @@ import { Text } from '@mantine/core';
 import { CheckCircleIcon, EnvelopeSimpleIcon } from '@phosphor-icons/react';
 
 import { useMailAccounts, useUnreadMails } from '../../mail/api';
-import { HomeCard } from './HomeCard';
-import { HomeList, HomeRow } from './HomeList';
+import { SummaryCard } from '../../../components/cards/SummaryCard';
+import { CardList, CardRow } from '../../../components/cards/CardList';
 import { dayLabel } from '../lib/home-data';
 import * as fmt from '../../../lib/format';
 
@@ -26,18 +26,18 @@ export function MailCard({ today }: { today: string }) {
   const several = accountIds.length > 1;
 
   return (
-    <HomeCard title="Mails non lus" icon={<EnvelopeSimpleIcon aria-hidden />} to={PAGES.mail.path} linkLabel="Boîte de réception" loading={loading}>
+    <SummaryCard title="Mails non lus" icon={<EnvelopeSimpleIcon aria-hidden />} to={PAGES.mail.path} linkLabel="Boîte de réception" loading={loading}>
       {!loading && accountIds.length === 0 && <EmptyState compact icon={<EnvelopeSimpleIcon aria-hidden />} message="Aucune boîte mail configurée." />}
       {!loading && unread.error && unread.data?.length === 0 && <EmptyState compact icon={<EnvelopeSimpleIcon aria-hidden />} message="Boîte mail injoignable." />}
       {!loading && accountIds.length > 0 && !unread.error && unread.data?.length === 0 && <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message="Aucun mail non lu." />}
       {!loading && unread.data && unread.data.length > 0 && (
-        <HomeList
+        <CardList
           items={unread.data}
           render={({ accountId, message }) => {
             const day = message.date ? parisDay(message.date) : null;
             const account = several ? accounts.data?.find((item) => item.id === accountId) : undefined;
             return (
-              <HomeRow
+              <CardRow
                 key={`${accountId}-${message.uid}`}
                 to={mailPath(accountId, 'INBOX', message.uid)}
                 emphasis
@@ -63,6 +63,6 @@ export function MailCard({ today }: { today: string }) {
           }}
         />
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }

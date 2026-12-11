@@ -11,8 +11,8 @@ import { useMemo } from 'react';
 
 import { useOverdueInvoices } from '../../accounting/api/tracking';
 import type { TreasuryProjection } from '../../treasury/api';
-import { CardFigure, HomeCard } from './HomeCard';
-import { HOME_ROWS, HomeList, HomeRow } from './HomeList';
+import { CardFigure, SummaryCard } from '../../../components/cards/SummaryCard';
+import { CARD_ROWS, CardList, CardRow } from '../../../components/cards/CardList';
 import { balanceIn30Days, IN_30_DAYS, dayLabel } from '../lib/home-data';
 import type { BillingSummary } from '../../accounting/lib/billing-summary';
 import * as fmt from '../../../lib/format';
@@ -30,7 +30,7 @@ import { SignedAmount } from '../../../components/money/SignedAmount';
 export function BillingCard({ summary, failed, today }: { summary: BillingSummary | null; failed: boolean; today: string }) {
   const overdue = useOverdueInvoices(today);
   return (
-    <HomeCard
+    <SummaryCard
       title="Facturation"
       icon={<ReceiptIcon aria-hidden />}
       to={OVERDUE_INVOICES_PATH}
@@ -49,10 +49,10 @@ export function BillingCard({ summary, failed, today }: { summary: BillingSummar
             <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message="Aucune facture en retard." />
           ) : (
             <SubSection title="En retard" gap={0}>
-              <HomeList
+              <CardList
                 items={overdue.data}
                 render={(invoice) => (
-                  <HomeRow
+                  <CardRow
                     key={invoice.id}
                     to={documentPath(invoice.id)}
                     label={invoice.clientName ?? 'Client inconnu'}
@@ -72,7 +72,7 @@ export function BillingCard({ summary, failed, today }: { summary: BillingSummar
           )}
         </Stack>
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }
 
@@ -83,15 +83,15 @@ export function BillingCard({ summary, failed, today }: { summary: BillingSummar
  */
 export function QuotesCard({ summary, failed, today }: { summary: BillingSummary | null; failed: boolean; today: string }) {
   return (
-    <HomeCard title="Devis en attente" icon={<FileTextIcon aria-hidden />} to={PENDING_QUOTES_PATH} loading={!summary} failed={failed}>
+    <SummaryCard title="Devis en attente" icon={<FileTextIcon aria-hidden />} to={PENDING_QUOTES_PATH} loading={!summary} failed={failed}>
       {summary && summary.pendingQuotes.length === 0 && <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message="Aucun devis en attente de réponse." />}
       {summary && summary.pendingQuotes.length > 0 && (
-        <HomeList
+        <CardList
           items={summary.pendingQuotes}
           render={(quote) => {
             const sent = quote.sentAt ? parisDay(quote.sentAt) : quote.issueDate;
             return (
-              <HomeRow
+              <CardRow
                 key={quote.id}
                 to={documentPath(quote.id)}
                 label={`${quote.clientName ?? 'Client inconnu'}${quote.label ? ` · ${quote.label}` : ''}`}
@@ -106,7 +106,7 @@ export function QuotesCard({ summary, failed, today }: { summary: BillingSummary
           }}
         />
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }
 
@@ -126,12 +126,12 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
       // Archived ones still count in the balances, their rows are hidden.
       .filter((item) => item.kind !== 'ACTUAL' && item.date <= in30)
       .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, HOME_ROWS);
+      .slice(0, CARD_ROWS);
     return { forecast, at30, lowest, coming };
   }, [projection, today]);
 
   return (
-    <HomeCard title="Trésorerie" icon={<BankIcon aria-hidden />} to={PAGES.treasury.path} loading={!data || !projection}>
+    <SummaryCard title="Trésorerie" icon={<BankIcon aria-hidden />} to={PAGES.treasury.path} loading={!data || !projection}>
       {data && projection && (
         <Stack gap="sm">
           <SimpleGrid cols={3}>
@@ -171,6 +171,6 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
           )}
         </Stack>
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }

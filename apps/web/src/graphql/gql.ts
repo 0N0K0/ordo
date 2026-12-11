@@ -298,7 +298,7 @@ type Documents = {
     "\n  mutation DeleteMailSearch($id: ID!) {\n    deleteMailSearch(id: $id)\n  }\n": typeof types.DeleteMailSearchDocument,
     "\n  query WatchedMailAccounts {\n    mailAccounts {\n      id\n      archived\n    }\n  }\n": typeof types.WatchedMailAccountsDocument,
     "\n  query WatchedUnreadMails($accountId: ID!) {\n    mailMessages(accountId: $accountId, folder: \"INBOX\", page: 0, unread: true) {\n      messages {\n        uid\n        subject\n        from {\n          name\n          address\n        }\n      }\n    }\n  }\n": typeof types.WatchedUnreadMailsDocument,
-    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": typeof types.MyDaySettingsFieldsFragmentDoc,
+    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": typeof types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.MyDaySettingsDocument,
     "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.UpdateMyDaySettingsDocument,
     "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": typeof types.ContributorFieldsFragmentDoc,
@@ -424,6 +424,7 @@ type Documents = {
     "\n  fragment ShoppingPaidEntryFields on TreasuryEntry {\n    id\n    date\n    label\n    amount\n  }\n": typeof types.ShoppingPaidEntryFieldsFragmentDoc,
     "\n  fragment ShoppingOrderFields on ShoppingOrder {\n    id\n    label\n    listId\n    storeId\n    date\n    number\n    url\n    entryId\n    entry {\n      ...ShoppingPaidEntryFields\n    }\n    entryShared\n    archived\n    createdAt\n  }\n": typeof types.ShoppingOrderFieldsFragmentDoc,
     "\n  query ShoppingOrders {\n    shoppingOrders {\n      ...ShoppingOrderFields\n      deliveries {\n        ...ShoppingDeliveryFields\n      }\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": typeof types.ShoppingOrdersDocument,
+    "\n  query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $late: Boolean, $receivedInPeriod: Boolean) {\n    expectedDeliveries(from: $from, to: $to, includeArchived: $includeArchived, late: $late, receivedInPeriod: $receivedInPeriod) {\n      ...ShoppingDeliveryFields\n      archived\n      order {\n        id\n        label\n        url\n      }\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": typeof types.ExpectedDeliveriesDocument,
     "\n  mutation CreateShoppingOrder($listId: ID, $input: ShoppingOrderInput!) {\n    createShoppingOrder(listId: $listId, input: $input)\n  }\n": typeof types.CreateShoppingOrderDocument,
     "\n  mutation UpdateShoppingOrder($id: ID!, $input: ShoppingOrderPatch!) {\n    updateShoppingOrder(id: $id, input: $input) {\n      ...ShoppingOrderFields\n    }\n  }\n": typeof types.UpdateShoppingOrderDocument,
     "\n  mutation DeleteShoppingOrder($id: ID!) {\n    deleteShoppingOrder(id: $id)\n  }\n": typeof types.DeleteShoppingOrderDocument,
@@ -438,6 +439,7 @@ type Documents = {
     "\n  mutation CancelShoppingItemReturn($id: ID!) {\n    cancelShoppingItemReturn(id: $id)\n  }\n": typeof types.CancelShoppingItemReturnDocument,
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": typeof types.StockLocationsDocument,
     "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": typeof types.StockLinesDocument,
+    "\n  query ExpiringLots($days: Int!) {\n    expiringLots(days: $days) {\n      id\n      locationId\n      quantity\n      expiresAt\n      product {\n        id\n        label\n        unit\n      }\n    }\n  }\n": typeof types.ExpiringLotsDocument,
     "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": typeof types.StockMovementsDocument,
     "\n  query StockCounts {\n    stockCounts {\n      id\n      date\n      locationId\n      note\n      lines\n    }\n  }\n": typeof types.StockCountsDocument,
     "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n": typeof types.ProductStockDocument,
@@ -857,7 +859,7 @@ const documents: Documents = {
     "\n  mutation DeleteMailSearch($id: ID!) {\n    deleteMailSearch(id: $id)\n  }\n": types.DeleteMailSearchDocument,
     "\n  query WatchedMailAccounts {\n    mailAccounts {\n      id\n      archived\n    }\n  }\n": types.WatchedMailAccountsDocument,
     "\n  query WatchedUnreadMails($accountId: ID!) {\n    mailMessages(accountId: $accountId, folder: \"INBOX\", page: 0, unread: true) {\n      messages {\n        uid\n        subject\n        from {\n          name\n          address\n        }\n      }\n    }\n  }\n": types.WatchedUnreadMailsDocument,
-    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": types.MyDaySettingsFieldsFragmentDoc,
+    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": types.MyDaySettingsDocument,
     "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": types.UpdateMyDaySettingsDocument,
     "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": types.ContributorFieldsFragmentDoc,
@@ -983,6 +985,7 @@ const documents: Documents = {
     "\n  fragment ShoppingPaidEntryFields on TreasuryEntry {\n    id\n    date\n    label\n    amount\n  }\n": types.ShoppingPaidEntryFieldsFragmentDoc,
     "\n  fragment ShoppingOrderFields on ShoppingOrder {\n    id\n    label\n    listId\n    storeId\n    date\n    number\n    url\n    entryId\n    entry {\n      ...ShoppingPaidEntryFields\n    }\n    entryShared\n    archived\n    createdAt\n  }\n": types.ShoppingOrderFieldsFragmentDoc,
     "\n  query ShoppingOrders {\n    shoppingOrders {\n      ...ShoppingOrderFields\n      deliveries {\n        ...ShoppingDeliveryFields\n      }\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": types.ShoppingOrdersDocument,
+    "\n  query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $late: Boolean, $receivedInPeriod: Boolean) {\n    expectedDeliveries(from: $from, to: $to, includeArchived: $includeArchived, late: $late, receivedInPeriod: $receivedInPeriod) {\n      ...ShoppingDeliveryFields\n      archived\n      order {\n        id\n        label\n        url\n      }\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": types.ExpectedDeliveriesDocument,
     "\n  mutation CreateShoppingOrder($listId: ID, $input: ShoppingOrderInput!) {\n    createShoppingOrder(listId: $listId, input: $input)\n  }\n": types.CreateShoppingOrderDocument,
     "\n  mutation UpdateShoppingOrder($id: ID!, $input: ShoppingOrderPatch!) {\n    updateShoppingOrder(id: $id, input: $input) {\n      ...ShoppingOrderFields\n    }\n  }\n": types.UpdateShoppingOrderDocument,
     "\n  mutation DeleteShoppingOrder($id: ID!) {\n    deleteShoppingOrder(id: $id)\n  }\n": types.DeleteShoppingOrderDocument,
@@ -997,6 +1000,7 @@ const documents: Documents = {
     "\n  mutation CancelShoppingItemReturn($id: ID!) {\n    cancelShoppingItemReturn(id: $id)\n  }\n": types.CancelShoppingItemReturnDocument,
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": types.StockLocationsDocument,
     "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": types.StockLinesDocument,
+    "\n  query ExpiringLots($days: Int!) {\n    expiringLots(days: $days) {\n      id\n      locationId\n      quantity\n      expiresAt\n      product {\n        id\n        label\n        unit\n      }\n    }\n  }\n": types.ExpiringLotsDocument,
     "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": types.StockMovementsDocument,
     "\n  query StockCounts {\n    stockCounts {\n      id\n      date\n      locationId\n      note\n      lines\n    }\n  }\n": types.StockCountsDocument,
     "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n": types.ProductStockDocument,
@@ -2268,7 +2272,7 @@ export function graphql(source: "\n  query WatchedUnreadMails($accountId: ID!) {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n"): typeof import('./graphql').MyDaySettingsFieldsFragmentDoc;
+export function graphql(source: "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n"): typeof import('./graphql').MyDaySettingsFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2772,6 +2776,10 @@ export function graphql(source: "\n  query ShoppingOrders {\n    shoppingOrders 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $late: Boolean, $receivedInPeriod: Boolean) {\n    expectedDeliveries(from: $from, to: $to, includeArchived: $includeArchived, late: $late, receivedInPeriod: $receivedInPeriod) {\n      ...ShoppingDeliveryFields\n      archived\n      order {\n        id\n        label\n        url\n      }\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n"): typeof import('./graphql').ExpectedDeliveriesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  mutation CreateShoppingOrder($listId: ID, $input: ShoppingOrderInput!) {\n    createShoppingOrder(listId: $listId, input: $input)\n  }\n"): typeof import('./graphql').CreateShoppingOrderDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -2825,6 +2833,10 @@ export function graphql(source: "\n  query StockLocations {\n    stockLocations 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n"): typeof import('./graphql').StockLinesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ExpiringLots($days: Int!) {\n    expiringLots(days: $days) {\n      id\n      locationId\n      quantity\n      expiresAt\n      product {\n        id\n        label\n        unit\n      }\n    }\n  }\n"): typeof import('./graphql').ExpiringLotsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

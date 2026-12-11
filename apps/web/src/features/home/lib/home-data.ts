@@ -54,7 +54,7 @@ export interface ViewItem<T> {
  * Rows of a view of a table as the items of a home list, under the titles of their groups when the view groups them.
  * @param {ViewRows<T>} view Rows of the view (`useViewRows`).
  * @param {(row: T) => string} keyOf Key of a row.
- * @returns {{ items: ViewItem<T>[], group?: { key: Function, title: Function } }} Props of `HomeList` (its items and groups).
+ * @returns {{ items: ViewItem<T>[], group?: { key: Function, title: Function } }} Props of `CardList` (its items and groups).
  */
 export function viewList<T>({ groups, groupColumn }: ViewRows<T>, keyOf: (row: T) => string): { items: ViewItem<T>[]; group?: { key: (item: ViewItem<T>) => string; title: (key: string) => string } } {
   const labels = new Map(groups.map((group) => [group.key, group.label]));

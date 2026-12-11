@@ -7,6 +7,9 @@ import { countOf } from '../../../lib/text';
 import type { YesNoStates } from '../../../components/data-table/table/data-table';
 import { FEEDBACK_COLORS, LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
+/** Message of a delivery (or its order) deleted since: its panel, its preview in the agenda. */
+export const DELIVERY_NOT_FOUND = 'Livraison introuvable.';
+
 /** States of « Réceptionnée » of a delivery on its state button: a green check once received (its items bought), an empty gray round before. */
 export const DELIVERY_RECEIVED_STATES: YesNoStates = {
   labels: { yes: 'Réceptionnée', no: 'À réceptionner' },
@@ -49,11 +52,27 @@ export function deliveryStateBadge(delivery: Pick<ShoppingDelivery, 'pickup' | '
 }
 
 /**
- * Name of a delivery: its label, else « Retrait » / « Livraison » and when it is expected.
- * @param {ShoppingDelivery} delivery Delivery.
+ * Short name of a delivery, where its period is told apart (the agenda, « Ma journée »): its label, else « Retrait » /
+ * « Livraison ».
+ * @param {Pick<ShoppingDelivery, 'label' | 'pickup'>} delivery Delivery.
  * @returns {string} Name.
  */
-export const deliveryName = (delivery: ShoppingDelivery): string => delivery.label || `${delivery.pickup ? 'Retrait' : 'Livraison'} ${deliveryWindow(delivery)}`.trim();
+export const deliveryTitle = (delivery: Pick<ShoppingDelivery, 'label' | 'pickup'>): string => delivery.label || (delivery.pickup ? 'Retrait' : 'Livraison');
+
+/**
+ * Name of a delivery with its order, where it is shown apart from its order (the agenda, its preview): « Drive ·
+ * Commande Drive Leclerc n° 4521 ».
+ * @param {Pick<ShoppingDelivery, 'label' | 'pickup'> & { order: { label: string } }} delivery Delivery, with the name of its order.
+ * @returns {string} Name.
+ */
+export const deliveryOrderTitle = (delivery: Pick<ShoppingDelivery, 'label' | 'pickup'> & { order: { label: string } }): string => `${deliveryTitle(delivery)} · ${delivery.order.label}`;
+
+/**
+ * Name of a delivery: its label, else « Retrait » / « Livraison » and when it is expected.
+ * @param {Pick<ShoppingDelivery, 'label' | 'pickup' | 'windowFrom' | 'windowTo'>} delivery Delivery.
+ * @returns {string} Name.
+ */
+export const deliveryName = (delivery: Pick<ShoppingDelivery, 'label' | 'pickup' | 'windowFrom' | 'windowTo'>): string => delivery.label || `${deliveryTitle(delivery)} ${deliveryWindow(delivery)}`.trim();
 
 /**
  * Name of a delivery among some (`deliveryName`); nothing for none.

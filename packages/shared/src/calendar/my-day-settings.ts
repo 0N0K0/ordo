@@ -4,7 +4,7 @@ import { calendarViewConfigSchema } from './calendar-views';
 /**
  * Settings of the page « Ma journée » of a user in a workspace, as sent and as stored: those of a view of the agenda
  * that a list of the day uses, read and checked the same way (`calendarViewConfigSchema`): the kinds of items shown
- * (tasks, routines, créneaux and éphémérides with the birthdays), the calendars and schedules left out, and the filter
+ * (tasks, routines, créneaux and éphémérides with the birthdays, deliveries), the calendars and schedules left out, and the filter
  * of each kind of items. Unknown keys (the settings of an older page) are dropped; a field missing or invalid takes its
  * default.
  */
@@ -12,6 +12,7 @@ export const myDaySettingsSchema = calendarViewConfigSchema.pick({
   tasks: true,
   routines: true,
   schedules: true,
+  deliveries: true,
   hiddenCalendarIds: true,
   hiddenScheduleIds: true,
   filters: true,
@@ -25,7 +26,7 @@ export type MyDaySettings = z.infer<typeof myDaySettingsSchema>;
 
 /**
  * Settings of « Ma journée » read from a stored value: the defaults for what is missing or invalid (tasks, routines,
- * créneaux and éphémérides shown, nothing left out, no filter), unknown keys dropped, as a view of the agenda is read.
+ * créneaux and éphémérides, deliveries shown, nothing left out, no filter), unknown keys dropped, as a view of the agenda is read.
  * @param {unknown} value Stored JSON (null: none chosen).
  * @returns {MyDaySettings} Settings.
  */

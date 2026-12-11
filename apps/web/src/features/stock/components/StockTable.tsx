@@ -1,9 +1,9 @@
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { locationSelectProps } from '../hooks/use-location-select';
-import { Badge, Group, Text } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 import { rowPeopleKeys, rowPeopleOf } from '../../shopping/lib/shopping-format';
 import { usePeople } from '../../shopping/hooks/use-people';
-import { ArchiveIcon, MinusIcon, PlusIcon, WarningIcon, ClockCounterClockwiseIcon, ListChecksIcon, PencilSimpleIcon } from '@phosphor-icons/react';
+import { ArchiveIcon, MinusIcon, PlusIcon, ClockCounterClockwiseIcon, ListChecksIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { DataTable } from '../../../components/data-table/table/DataTable';
@@ -17,7 +17,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { openFormPanel } from '../../../components/panels/panels';
 
 import { parisToday } from '../../../lib/dates';
-import { addDays, type ShoppingProductInput } from '@ordo/shared';
+import type { ShoppingProductInput } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { countOf, plural } from '../../../lib/text';
 import { ON_ERROR } from '../../../components/feedback/notify';
@@ -34,6 +34,7 @@ import { StockMoveForm } from './StockMoveForm';
 import { archiveItemsAction, deleteRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { nextExpiry } from '../lib/stock-format';
+import { ExpiryBadge } from './ExpiryBadge';
 import { unarchived } from '../../../lib/archive';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
@@ -47,8 +48,6 @@ import { moneyGroupSummary } from '../../../components/money/money-totals';
 /** Change of a row: fields of its product, or its place (its stock moved there). */
 type Change = Partial<ShoppingProductInput> & { locationId?: string | null };
 
-/** Days before its date a lot is « soon » expired. */
-const SOON = 3;
 
 /**
  * Products of rows, each once, for their archive.
@@ -76,7 +75,6 @@ export function StockTable() {
   const setArchived = useSetArchived('SHOPPING_PRODUCT', [stockKey, shoppingKey]);
   const { shown: rows, toggle: archivedToggle } = useArchivedToggle(all);
   const today = parisToday();
-  const soon = addDays(today, SOON);
   const categories = shopping?.shoppingCategories ?? [];
   const columns = useStockColumns();
   const view = useDataView({ tableKey: 'stock', getKey: (row) => row.id, columns, rows: [...rows], title: 'Inventaire' });
@@ -188,11 +186,7 @@ export function StockTable() {
             </Text>
           ),
           unit: <UnitCell value={row.unitId ?? null} label={cellLabelOf('unit', row, 'Unité')} readOnly={readOnly} onSave={(unitId) => bulk('unit')(row, { unitId })} />,
-          expiry: first && (
-            <Badge size="sm" variant="light" color={first < today ? 'red' : first <= soon ? 'orange' : 'gray'} leftSection={first <= soon ? <WarningIcon aria-hidden /> : undefined}>
-              {fmt.day(first)}
-            </Badge>
-          ),
+          expiry: first && <ExpiryBadge date={first} today={today} />,
           lots: (
             <StackedValues>
               {row.lots.map((lot) => (

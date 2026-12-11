@@ -1713,6 +1713,21 @@ const RESTRICTED_SYNTAX = [
     selector: "CallExpression[callee.property.name=/^mutate(Async)?$/]:matches([callee.object.name='setDone'], [callee.object.property.name='setDone'])",
     message: 'Utiliser useRoutineTick (features/routines/hooks/use-routine-tick) : tick / untick, avec le toast et « Annuler ».',
   },
+  {
+    // A delivery is received through one state button (its toast, its items proposed for the stock), on its order, in the agenda and in « Ma journée ».
+    selector: "JSXOpeningElement[name.name='StateButton']:has(JSXSpreadAttribute > Identifier[name='DELIVERY_RECEIVED_STATES'])",
+    message: 'Utiliser DeliveryReceivedButton (features/shopping/components) : la réception d’une livraison, son toast et la proposition d’ajout au stock, partout la même.',
+  },
+  {
+    // The form of a delivery opens in the side panel by one opener, wherever it is opened from.
+    selector: ":matches(FunctionDeclaration, ArrowFunctionExpression, FunctionExpression) JSXOpeningElement[name.name='DeliveryForm']",
+    message: 'Utiliser openDeliveryForm (features/shopping/components/open-delivery-form) : le panneau d’une livraison, son titre, partout le même.',
+  },
+  {
+    // An order is archived by itself or by its list: one reading, whatever the names.
+    selector: ":matches(FunctionDeclaration, ArrowFunctionExpression, FunctionExpression) LogicalExpression[operator='||'][left.property.name='archived']:not([left.object.name=/list/i]):has(:matches(MemberExpression[property.name='archived'][object.name=/list/i], MemberExpression[property.name='archived'][object.property.name=/^list$/], MemberExpression[property.name='archived'][object.type='CallExpression'][object.callee.property.name='find'], CallExpression[callee.name=/listArchived/i]))",
+    message: 'Utiliser orderArchived (features/shopping/lib/order-format) : une commande est archivée seule (sans liste) ou par sa liste.',
+  },
 ];
 
 export default defineConfig([

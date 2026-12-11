@@ -1,8 +1,9 @@
 import { prisma } from '../../db';
-import { BY_POSITION } from '../../services/core/ordering';
+import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
 import * as orders from '../../services/shopping/orders';
 import { attachEntry, ENTRY_SHARED, entryShared } from '../../services/shopping/entry-links';
 import * as purchases from '../../services/shopping/purchases';
+import { expectedDeliveriesWhere } from '../../services/shopping/expected-deliveries';
 import { builder, type InputFields } from '../builder';
 import { done } from '../errors';
 import { patchOf } from '../patch-input';
@@ -50,6 +51,13 @@ builder.prismaObject('ShoppingDelivery', {
     lon: t.exposeFloat('lon', { nullable: true }),
     receivedAt: t.expose('receivedAt', { type: 'DateTime', nullable: true }),
     position: t.exposeInt('position'),
+    order: t.relation('order', { description: 'Its order.' }),
+    items: t.relation('items', { description: 'Items of its order it brings.', query: { orderBy: BY_POSITION } }),
+    archived: t.boolean({
+      description: 'Its order is archived, by itself (an order without list) or by its list: read only.',
+      select: { order: { select: { archivedAt: true, list: { select: { archivedAt: true } } } } },
+      resolve: ({ order }) => order.archivedAt !== null || Boolean(order.list?.archivedAt),
+    }),
   }),
 });
 
@@ -129,6 +137,24 @@ const ReturnPatch = builder.inputType('ShoppingReturnPatch', {
 });
 
 builder.queryFields((t) => ({
+  expectedDeliveries: t.prismaField({
+    type: ['ShoppingDelivery'],
+    description:
+      'Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with late, those not received whose period ended before now too; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.',
+    args: {
+      from: t.arg({ type: 'Date', required: true }),
+      to: t.arg({ type: 'Date', required: true }),
+      includeArchived: t.arg.boolean({ defaultValue: false }),
+      late: t.arg.boolean({ defaultValue: false }),
+      receivedInPeriod: t.arg.boolean({ defaultValue: false }),
+    },
+    resolve: (query, _root, { from, to, includeArchived, late, receivedInPeriod }) =>
+      prisma.shoppingDelivery.findMany({
+        ...query,
+        where: expectedDeliveriesWhere({ from, to, includeArchived: Boolean(includeArchived), late: Boolean(late), receivedInPeriod: Boolean(receivedInPeriod), now: new Date() }),
+        orderBy: [{ order: { date: 'desc' } }, { order: { createdAt: 'desc' } }, BY_POSITION_ONLY],
+      }),
+  }),
   shoppingOrders: t.prismaField({
     type: ['ShoppingOrder'],
     description: 'Orders, latest first: all (the archived ones too: an order without list is archived on its own), or those of a list.',

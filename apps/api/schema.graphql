@@ -4126,6 +4126,9 @@ type Mutation {
 Settings of the page « Ma journée » of the user in the current workspace (one set, saved on the server): those of a view of the agenda a list of the day uses.
 """
 type MyDaySettings {
+  """Expected deliveries and pickups of the orders shown."""
+  deliveries: Boolean!
+
   """
   Filter of each kind of items of the workspace ({ events, tasks, routines, timers, slots, ephemerides }), as those of a view of the agenda.
   """
@@ -4155,6 +4158,7 @@ type MyDaySettings {
 Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).
 """
 input MyDaySettingsPatch {
+  deliveries: Boolean
   filters: JSON
   hiddenCalendarIds: [String!]
   hiddenScheduleIds: [String!]
@@ -4567,6 +4571,16 @@ type Query {
   documentOptions: [LinkedDocument!]!
   documentSequences(year: Int!): [DocumentSequence!]!
   documentStatuses: [DocumentStatus!]!
+
+  """
+  Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with late, those not received whose period ended before now too; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.
+  """
+  expectedDeliveries(from: Date!, includeArchived: Boolean = false, late: Boolean = false, receivedInPeriod: Boolean = false, to: Date!): [ShoppingDelivery!]!
+
+  """
+  Lots expired or expiring within some days (today in Paris included, up to 365): with a date and a quantity, of a product not archived; by date, then the oldest.
+  """
+  expiringLots(days: Int!): [StockLot!]!
 
   """
   Forecasts (repeated ones once) and actual entries dated after today: the entries of the forecast.
@@ -6351,10 +6365,21 @@ Delivery of an order (a parcel, or a pickup): the items it brings, where, when i
 """
 type ShoppingDelivery {
   address: String
+
+  """
+  Its order is archived, by itself (an order without list) or by its list: read only.
+  """
+  archived: Boolean!
   id: ID!
+
+  """Items of its order it brings."""
+  items: [ShoppingItem!]!
   label: String
   lat: Float
   lon: Float
+
+  """Its order."""
+  order: ShoppingOrder!
   orderId: ID!
   pickup: Boolean!
   position: Int!
@@ -6926,6 +6951,9 @@ type StockLot {
   expiresAt: Date
   id: ID!
   locationId: ID
+
+  """Its product."""
+  product: ShoppingProduct!
   productId: ID!
   quantity: Float!
 }

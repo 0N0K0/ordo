@@ -1,5 +1,11 @@
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
-import { Badge, Group, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Group, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Link } from 'react-router';
+import { shoppingOrderPath } from '../../../app/pages';
+import { ItemBadge } from '../../../components/items/ItemBadge';
+import { DeliveryReceivedButton } from '../../shopping/components/DeliveryReceivedButton';
+import { openDeliveryForm } from '../../shopping/components/open-delivery-form';
+import { deliveryStateBadge, deliveryTitle, deliveryWindow } from '../../shopping/lib/delivery-format';
 import { windowText, type MyDayRow as Row } from '@ordo/shared';
 import { CakeIcon, SparkleIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
@@ -25,7 +31,7 @@ import { useTaskActions } from '../../tasks/hooks/use-task-actions';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useTaskLink } from '../../tasks/hooks/use-task-link';
 import { routineTimer, useRunningTimers } from '../../time/api';
-import type { MyDayBirthday, MyDayEntry, MyDayEphemeris, MyDayEvent, MyDayRoutine, MyDayRoutineGroup, MyDayTask } from '../hooks/use-my-day';
+import type { MyDayBirthday, MyDayDelivery, MyDayEntry, MyDayEphemeris, MyDayEvent, MyDayRoutine, MyDayRoutineGroup, MyDayTask } from '../hooks/use-my-day';
 import classes from './MyDay.module.css';
 
 /** What every row of the day reads: the task context, today and the day shown. */
@@ -275,6 +281,37 @@ function EventRow({ row, item, context }: RowContext & { row: Row<MyDayEntry>; i
 }
 
 /**
+ * Row of a delivery or a pickup of an order: its state button « Réceptionnée », its name (its form), the badge of its
+ * state (« À retirer avant le … », « En retard »…), its period and its order (a link to its page).
+ * @param {{ row: Row<MyDayEntry>, item: MyDayDelivery }} props Component props.
+ * @param {Row<MyDayEntry>} props.row Row.
+ * @param {MyDayDelivery} props.item Delivery.
+ * @returns {JSX.Element} Row.
+ */
+function DeliveryRow({ row, item }: { row: Row<MyDayEntry>; item: MyDayDelivery }) {
+  const { delivery } = item;
+  return (
+    <RowLine
+      state={<DeliveryReceivedButton delivery={delivery} items={delivery.items} />}
+      time={row.time}
+      finished={item.done ? 'done' : null}
+      label={<OpenLabel onClick={() => openDeliveryForm(delivery.order.id, delivery.id)}>{deliveryTitle(delivery)}</OpenLabel>}
+      details={
+        <>
+          <ItemBadge size="sm" variant="light" item={deliveryStateBadge(delivery)} />
+          <Text size="xs" c="dimmed">
+            {deliveryWindow(delivery)}
+          </Text>
+          <Anchor component={Link} to={shoppingOrderPath(delivery.order.id)} size="xs">
+            {delivery.order.label}
+          </Anchor>
+        </>
+      }
+    />
+  );
+}
+
+/**
  * Row of an éphéméride: its name, in the colour of its kind.
  * @param {{ item: MyDayEphemeris }} props Component props.
  * @param {MyDayEphemeris} props.item Éphéméride.
@@ -322,6 +359,8 @@ export function MyDayRowView({ row, ...rest }: RowContext & { row: Row<MyDayEntr
       <RoutineGroupRow row={row} item={item} {...rest} />
     ) : item.kind === 'event' ? (
       <EventRow row={row} item={item} {...rest} />
+    ) : item.kind === 'delivery' ? (
+      <DeliveryRow row={row} item={item} />
     ) : item.kind === 'ephemeris' ? (
       <EphemerisRow item={item} />
     ) : (

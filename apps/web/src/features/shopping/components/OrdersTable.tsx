@@ -19,7 +19,7 @@ import { useShoppingData, useShoppingLists } from '../api';
 import { useShoppingOrders } from '../api/orders';
 import { useOrderColumns } from '../hooks/use-order-columns';
 import { deliveryStateBadge } from '../lib/delivery-format';
-import { paidEntryText, SHARED_AMOUNT, SHARED_REASON } from '../lib/order-format';
+import { orderArchived, paidEntryText, SHARED_AMOUNT, SHARED_REASON } from '../lib/order-format';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -54,7 +54,7 @@ export function OrdersTable({ listId, readOnly = false }: OrdersTableProps) {
   const view = useDataView({ tableKey: listId ? 'shopping-list-orders' : 'shopping-orders', columns, rows, title: 'Commandes', getKey: (order) => order.id });
   const stores = data?.shoppingStores ?? [];
   // Archived, or of an archived list: read only.
-  const listArchived = (listOf: string | null) => Boolean(lists?.find((list) => list.id === listOf)?.archived);
+  const listArchived = (listOf: string | null) => orderArchived({ archived: false, listId: listOf }, lists);
   return (
     <DataTable
       view={view}
@@ -131,7 +131,7 @@ export function OrdersTable({ listId, readOnly = false }: OrdersTableProps) {
           </Group>
         )
       }
-      isArchived={(order) => order.archived || listArchived(order.listId)}
+      isArchived={(order) => orderArchived(order, lists)}
     />
   );
 }

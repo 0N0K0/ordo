@@ -93,8 +93,14 @@ export const shoppingListsKey = [...shoppingKey, 'lists'];
 /** Key of the orders, with their items and deliveries (a delivery saves them too). */
 export const shoppingOrdersKey = [...shoppingKey, 'orders'];
 
+/** Key of the deliveries of a period (the agenda, « Ma journée »), with their order and items: refreshed with the shopping. */
+export const expectedDeliveriesKey = [...shoppingKey, 'expected-deliveries'];
+
 /** Root key of the stock queries (items, places, movements, counts). */
 export const stockKey = ['stock'] as const;
+
+/** Key of the lots expired or soon expired (« Bientôt périmés »): refreshed with the stock. */
+export const expiringLotsKey = [...stockKey, 'expiring'];
 
 /** Root key of the sheets queries (sheets, their categories, links and checklists). */
 export const sheetsKey = ['sheets'] as const;

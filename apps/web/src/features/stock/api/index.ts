@@ -1,10 +1,12 @@
 import type { ProductStockInput, StockAddInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput, StockRelocateInput } from '@ordo/shared';
 import { touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { shoppingKey } from '../../shopping/api';
-import { stockKey } from '../../../api/query-keys';
+import { expiringLotsKey, stockKey } from '../../../api/query-keys';
+import { EXPIRY_SOON_DAYS } from '../lib/stock-format';
 import { useQuery } from '@tanstack/react-query';
+import { useToday } from '../../../hooks/use-now';
 import { graphql } from '../../../graphql';
-import type { StockCountsQuery, StockLinesQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
+import type { ExpiringLotsQuery, StockCountsQuery, StockLinesQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 
 export type StockLocation = StockLocationsQuery['stockLocations'][number];
@@ -12,6 +14,8 @@ export type StockLine = StockLinesQuery['stockLines'][number];
 export type StockLot = StockLine['lots'][number];
 export type StockMovement = StockMovementsQuery['stockMovements'][number];
 export type StockCount = StockCountsQuery['stockCounts'][number];
+/** A lot expired or soon expired, with its product (`useExpiringLots`). */
+export type ExpiringStockLot = ExpiringLotsQuery['expiringLots'][number];
 
 export { stockKey };
 /** Key of the places of the stock. */
@@ -43,6 +47,22 @@ const StockLinesDocument = graphql(`
         quantity
         expiresAt
         createdAt
+      }
+    }
+  }
+`);
+
+const ExpiringLotsDocument = graphql(`
+  query ExpiringLots($days: Int!) {
+    expiringLots(days: $days) {
+      id
+      locationId
+      quantity
+      expiresAt
+      product {
+        id
+        label
+        unit
       }
     }
   }
@@ -165,6 +185,18 @@ export function useStockLocations() {
  */
 export function useStockLines() {
   return useQuery({ queryKey: [...stockKey, 'lines'], queryFn: async () => (await execute(StockLinesDocument)).stockLines });
+}
+
+/**
+ * Lots expired or expiring within `EXPIRY_SOON_DAYS` days, read by the server (`expiringLots`: with a date and a
+ * quantity, of a product not archived, by date), with their product: what « Bientôt périmés » reads, without the lines
+ * of the stock; read again when the day changes (today in its key).
+ * @returns {UseQueryResult} Query state.
+ */
+export function useExpiringLots() {
+  // Read again on the next day (the server counts from its today in Paris).
+  const today = useToday();
+  return useQuery({ queryKey: [...expiringLotsKey, today], queryFn: async () => (await execute(ExpiringLotsDocument, { days: EXPIRY_SOON_DAYS })).expiringLots });
 }
 
 /**

@@ -6,6 +6,7 @@ import { stateColumn, type ColumnState } from '../../../components/data-table/ta
 import { signedText } from '../../../components/money/signed-text';
 import { categoryOptions, categoryPaths } from '../../../components/tree/category-tree';
 import { parisDay } from '../../../lib/dates';
+import { useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
@@ -16,7 +17,7 @@ import { usePeople } from '../../shopping/hooks/use-people';
 import { useStockLocations, type StockCount, type StockLot, type StockMovement } from '../api';
 import { useStockRows, type StockRow } from './use-stock-rows';
 import { MISSING_STATES } from '../../shopping/hooks/use-shopping-columns';
-import { nextExpiry } from '../lib/stock-format';
+import { EXPIRY_STATES, lineExpiryStatus, nextExpiry, type ExpiryStatus } from '../lib/stock-format';
 
 /** States of « Périssable », in its column and on its state buttons: a warning yes, a neutral no. */
 export const PERISHABLE_STATES: YesNoStates = {
@@ -129,6 +130,8 @@ export function useStockColumns(): DataColumn<StockRow>[] {
   const people = usePeople();
   const places = categoryPaths(locations ?? []);
   const categories = shopping?.shoppingCategories ?? [];
+  // Changes at midnight on its own: the states of « Péremption ».
+  const today = useToday();
   const comments = useCommentCounts('SHOPPING_PRODUCT', [...new Set(rows.map((row) => row.productId))]);
   const whom = (row: StockRow) => [...row.memberIds.map((id) => people.members.get(id) ?? ''), ...row.relationIds.map((id) => people.relations.get(id) ?? '')].filter(Boolean);
   const value = (row: StockRow) => (row.lastPrice === null ? null : round2(row.lastPrice * row.quantity));
@@ -156,6 +159,8 @@ export function useStockColumns(): DataColumn<StockRow>[] {
       filter: { kind: 'date', value: nextExpiry },
       groupable: true,
     },
+    // How close the first date is: « Périmé », « Bientôt périmé », « Plus tard », to filter or group on (a view « Bientôt périmés »).
+    stateColumn<StockRow, ExpiryStatus>({ id: 'expiryStatus', label: 'Péremption', size: 150, states: EXPIRY_STATES, value: (row) => lineExpiryStatus(row, today), groupable: true }),
     {
       id: 'lots',
       required: true,
