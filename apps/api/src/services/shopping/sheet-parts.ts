@@ -62,7 +62,7 @@ export async function partsOf(links: SheetLinkInput[]): Promise<SheetPart[]> {
   const lines = new Map([...byId].map(([id, sheet]) => [id, sheet.items.map((item) => ({ item, childSheetId: item.childSheetId, multiplier: fromDecimal(item.multiplier) }))]));
   return links.flatMap((link) => {
     const sheet = byId.get(link.sheetId);
-    if (!sheet) throw notFound('Fiche');
+    if (!sheet) throw notFound('Liste');
     return unfoldSheet((id) => lines.get(id), sheet.id, link.multiplier).map(({ line: { item }, multiplier }) => ({
       sheetId: sheet.id,
       sheetLabel: sheet.label,

@@ -72,6 +72,7 @@ export * from './people/birthdays';
 export * from './people/person-details';
 export * from './people/contributor-link';
 export * from './people/contributors';
+export * from './people/cards';
 export * from './core/tagged-key';
 export * from './core/app-paths';
 export * from './core/csv';

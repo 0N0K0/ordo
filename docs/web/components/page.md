@@ -14,7 +14,7 @@ Titre d'une page (`h1`, taille `h2`) affiché sur téléphone seulement : à par
 
 ### `DetailHeader`
 
-En-tête de la page (ou du panneau) d'un élément, le même partout (retour, libellé en h3, badges, actions ; « Archiver » et « Supprimer » dans le menu « … ») : document de facturation, document importé, fiche, liste d'achats, projet, client (les panneaux d’une tâche, d’une routine et d’un évènement prennent `DetailLayout`, voir [Panneaux](panels.md#detaillayouttsx)). Props :
+En-tête de la page (ou du panneau) d'un élément, le même partout (retour, libellé en h3, badges, actions ; « Archiver » et « Supprimer » dans le menu « … ») : document de facturation, document importé, liste, liste d'achats, projet, client (les panneaux d’une tâche, d’une routine, d’un évènement, d’un produit ou d’un élément des achats, d’une commande et d’une livraison prennent `DetailLayout`, voir [Panneaux](panels.md#detaillayouttsx)). Props :
 
 - `back` : `{ to, label }`, lien de retour au-dessus (`BackLink`) ;
 - `page` : un `PageHeader` entre le retour et le nom ;
@@ -74,4 +74,4 @@ Contextes posés par la mise en page de l’app (`AppLayout`, [App](../app.md#r�
   - `PageAddContext` : contexte `{ addDay, setAddDay }` (`null` sur une page sans jour) ;
   - `usePageAddDay()` : le jour de la page affichée, lu par `QuickActions` (en-tête de l'app) ;
   - `useProvideAddDay(addDay)` : la page le pose tant qu'elle est affichée (retiré en la quittant ; nul tant que ses données chargent). Utilisé par `MyDayPage`.
-- `PageSettings` : composant qu'une page rend pour déclarer ses réglages : pose le titre (retiré au démontage) et, quand ils sont ouverts, dessine `children` dans l'aside des réglages (`SettingsAside` de `app/layout`) par un portail, dans `InDialogContext` (les boutons de leurs formulaires restent en bas de l'aside pendant qu'il défile, `DialogFooter`) ; les réglages restent dans l'arbre de la page (son état, ses données). Utilisé par ~15 pages (projets, trésorerie, tâches, stock, achats, fiches, routines, chronos, alarmes, mails, facturation…). Voir [Fonctionnalités : réglages](../../features/cross-cutting/settings.md).
+- `PageSettings` : composant qu'une page rend pour déclarer ses réglages : pose le titre (retiré au démontage) et, quand ils sont ouverts, dessine `children` dans l'aside des réglages (`SettingsAside` de `app/layout`) par un portail, dans `InDialogContext` (les boutons de leurs formulaires restent en bas de l'aside pendant qu'il défile, `DialogFooter`) ; les réglages restent dans l'arbre de la page (son état, ses données). Utilisé par ~15 pages (projets, trésorerie, tâches, stock, achats, listes, routines, chronos, alarmes, mails, facturation…). Voir [Fonctionnalités : réglages](../../features/cross-cutting/settings.md).

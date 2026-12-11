@@ -77,16 +77,16 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
   const portionsOf = (sheetId: string) => sheets?.find((sheet) => sheet.id === sheetId)?.portions ?? null;
   const free = options.filter((option) => !archived.has(option.value) && !current.some((link) => link.sheetId === option.value));
   return (
-    <LabeledField label="Fiches">
+    <LabeledField label="Listes">
       <Text size="xs" c="dimmed">
-        Chaque occurrence a sa liste à cocher, faite de ces fiches à son ouverture (modifiable ensuite).
+        Chaque occurrence a sa liste à cocher, faite de ces listes à son ouverture (modifiable ensuite).
       </Text>
       {current.map((link, index) => (
         <Group key={link.sheetId} gap="xs" wrap="nowrap" align="flex-start">
           <Select
             size="xs"
             style={{ flex: 1 }}
-            aria-label={`Fiche ${index + 1}`}
+            aria-label={`Liste ${index + 1}`}
             allowDeselect={false}
             data={options.filter((option) => option.value === link.sheetId || free.includes(option))}
             renderOption={itemRenderOption(options)}
@@ -98,14 +98,14 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
             size="xs"
             w={portionsOf(link.sheetId) ? 130 : 90}
             portions={portionsOf(link.sheetId)}
-            aria-label={`${portionsOf(link.sheetId) ? 'Portions' : 'Fois'}, fiche ${index + 1}`}
+            aria-label={`${portionsOf(link.sheetId) ? 'Portions' : 'Fois'}, liste ${index + 1}`}
             {...form.getInputProps(`links.${index}.multiplier`)}
           />
-          <RemoveButton label="Retirer" aria-label={`Retirer la fiche ${index + 1}`} onClick={() => change(current.filter((_, position) => position !== index))} />
+          <RemoveButton label="Retirer" aria-label={`Retirer la liste ${index + 1}`} onClick={() => change(current.filter((_, position) => position !== index))} />
         </Group>
       ))}
       <AddItemButton disabled={free.length === 0} onClick={() => change([...current, { sheetId: free[0].value, multiplier: 1 }])}>
-        Ajouter une fiche
+        Ajouter une liste
       </AddItemButton>
     </LabeledField>
   );

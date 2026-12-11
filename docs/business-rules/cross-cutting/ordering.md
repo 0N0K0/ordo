@@ -8,7 +8,7 @@ Voir aussi : [core](../../shared/cross-cutting/core.md), [tables](../../shared/c
 
 - Les éléments ordonnables ont un champ `position` (entier). L'ordre manuel est `BY_POSITION` : par position, puis par libellé à position égale, partout.
 - Listes de personnes (clients, tiers, dossiers de la bibliothèque) : par position puis par nom (`BY_POSITION_NAME`).
-- Listes sans libellé (liens de fiches, abonnements de calendrier, documents de la bibliothèque) : par position seule (`BY_POSITION_ONLY`).
+- Listes sans libellé (liens de listes, abonnements de calendrier, documents de la bibliothèque) : par position seule (`BY_POSITION_ONLY`).
 - `byPosition` (code partagé) trie par position.
 
 ## Ajout

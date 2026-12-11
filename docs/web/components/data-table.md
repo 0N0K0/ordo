@@ -420,7 +420,7 @@ Interne : `onColumn`.
 | `deleteItemsAction(rows, { noun, many?, feminine?, the, label?, risks, remove?, removeAll?, clear?, loading? })` | « Supprimer » avec les mêmes textes sur une ligne et sur une sélection : titres « Supprimer l’article » / « Supprimer les articles », messages « Article supprimé. » / « 3 articles supprimés. » ; sans `label`, une ligne est « Ce budget » / « Cette … ». |
 | `switchRowsAction({ on, labels, icons, apply, done, undo?, clear?, loading? })`                                  | Bascule d’un état (fermé, fait, archivé…) : vers « on » sauf si toutes les lignes y sont déjà, alors retour ; succès notifié avec annulation (par défaut la bascule inverse).                                                                               |
 | `archiveRowsAction({ archived, apply, label, count, feminine?, undo?, clear?, loading? })`                       | « Archiver » / « Restaurer » (icônes archive / flèche), message `archivedMessage` (`lib/archive`).                                                                                                                                                          |
-| `archiveItemsAction(rows, mutation, { noun, many?, feminine?, clear? })`                                         | Même chose avec la mutation d’archivage du type (`useSetArchived`) : « 3 fiches archivées. » avec annulation.                                                                                                                                               |
+| `archiveItemsAction(rows, mutation, { noun, many?, feminine?, clear? })`                                         | Même chose avec la mutation d’archivage du type (`useSetArchived`) : « 3 listes archivées. » avec annulation.                                                                                                                                               |
 | `duplicateRowsAction(rows, { duplicate, done, open?, loading?, disabled? })` | « Dupliquer », la seule action de ce rôle (sélection et menu d'un élément, `rowMenuEntry(duplicateRowsAction([item], …))`) : `duplicateItems`. |
 | `duplicateItems(rows, { duplicate, done, open? })` | Copie chaque élément, enregistré tout de suite (`duplicate`, au même libellé), l'un après l'autre (`forEachRow`), toast `done`, puis ouvre la copie d'un élément seul (`open`). |
 | `DuplicateOptions<R, C>` (type) | `duplicate(row) → copie`, `done`, `open?(copie)`. |
@@ -436,7 +436,7 @@ Voir [Archivage](../../business-rules/cross-cutting/archiving.md) et [Dialogues]
 
 ### `selection-label.ts`
 
-`selectedLabel(count, names?, feminine?)` — « 3 lignes sélectionnées », « 1 fiche sélectionnée » (défaut : « ligne(s) », féminin).
+`selectedLabel(count, names?, feminine?)` — « 3 lignes sélectionnées », « 1 liste sélectionnée » (défaut : « ligne(s) », féminin).
 
 ### `BulkHint.tsx`
 

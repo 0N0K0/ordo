@@ -441,7 +441,7 @@ export const tasksClosed = (tasks: { closedAt: Date | null }[]): boolean => task
  * @returns {Promise<ShoppingList>} List.
  */
 export function findList(id: string): Promise<ShoppingList> {
-  return findOrNotFound(prisma.shoppingList, id, 'Liste');
+  return findOrNotFound(prisma.shoppingList, id, 'Liste d’achats');
 }
 
 /**
@@ -450,11 +450,11 @@ export function findList(id: string): Promise<ShoppingList> {
  * @returns {Promise<ShoppingList>} List.
  */
 export function findOpenList(id: string): Promise<ShoppingList> {
-  return findActive(prisma.shoppingList, id, 'Liste');
+  return findActive(prisma.shoppingList, id, 'Liste d’achats');
 }
 
 /** Message of the error refusing a change of the items of a closed list. */
-export const CLOSED_LIST_MESSAGE = 'Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments.';
+export const CLOSED_LIST_MESSAGE = 'Liste d’achats clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments.';
 
 /**
  * Tasks of a list, with whether each is closed.
@@ -600,7 +600,7 @@ export async function setListClosed(id: string, closed: boolean): Promise<Shoppi
   const list = await findOpenList(id);
   const tasks = await listTasks(id);
   if (!closed && tasksClosed(tasks)) {
-    throw clientError('BAD_USER_INPUT', tasks.length > 1 ? 'Les tâches de cette liste sont fermées : rouvrez-en une.' : 'La tâche de cette liste est fermée : rouvrez la tâche.');
+    throw clientError('BAD_USER_INPUT', tasks.length > 1 ? 'Les tâches de cette liste d’achats sont fermées : rouvrez-en une.' : 'La tâche de cette liste d’achats est fermée : rouvrez la tâche.');
   }
   return prisma.shoppingList.update({ where: { id }, data: { closedAt: closed ? (list.closedAt ?? new Date()) : null } });
 }
@@ -611,7 +611,7 @@ export async function setListClosed(id: string, closed: boolean): Promise<Shoppi
  * @returns {Promise<ShoppingList>} Copy.
  */
 export async function duplicateList(id: string): Promise<ShoppingList> {
-  const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste');
+  const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
   refuseArchived(list);
   return inTransaction(async () => {
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
@@ -630,7 +630,7 @@ export async function duplicateList(id: string): Promise<ShoppingList> {
  * @returns {Promise<void>}
  */
 export async function deleteList(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste');
+  await deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste d’achats');
 }
 
 // Items ----------------------------------------------------------------------------------------------------------

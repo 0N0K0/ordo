@@ -1,31 +1,4 @@
-import {
-  type AccountingDocumentInput,
-  accountingDocumentInputSchema,
-  documentName,
-  type AccountingDocumentType,
-  type AccountingLineInput,
-  addDays,
-  byPosition,
-  computeTotals,
-  documentNumber,
-  dueDateForTerms,
-  formatDay,
-  formatMoney,
-  formatOptionalDay,
-  formatPercent,
-  fromCents,
-  parseDay,
-  parseOptionalDay,
-  percentOf,
-  percentSplit,
-  VAT_RATES,
-  printedDay,
-  sumOf,
-  toCents,
-  INVOICE_TYPES,
-  isInvoice,
-  withoutBlankLines,
-} from '@ordo/shared';
+import { type AccountingDocumentInput, accountingDocumentInputSchema, documentName, type AccountingDocumentType, type AccountingLineInput, addDays, byPosition, computeTotals, documentNumber, dueDateForTerms, formatDay, formatMoney, formatOptionalDay, formatPercent, fromCents, parseDay, parseOptionalDay, percentOf, percentSplit, VAT_RATES, printedDay, sumOf, toCents, INVOICE_TYPES, isInvoice, withoutBlankLines, CARD } from '@ordo/shared';
 import { prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type AccountingDocument, type AccountingLine, type CompanyProfile } from '../../generated/prisma/client';
@@ -512,7 +485,7 @@ async function assertDeductedLeft(document: DocumentWithLines, db: Prisma.Transa
 }
 
 /** Refusal of a final document for a company client without its SIREN nor its SIRET (a mention it must print). */
-export const CLIENT_SIREN_REQUIRED = 'Ajoutez le SIREN ou le SIRET du client (sa fiche) avant de valider.';
+export const CLIENT_SIREN_REQUIRED = `Ajoutez le SIREN ou le SIRET du client (sa ${CARD}) avant de valider.`;
 
 /**
  * Makes a draft final: the next number of its type and year is given (numbers follow each other without

@@ -100,14 +100,14 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
       people: people.byKey,
     });
 
-  const archive: RowMenuEntry = archiveEntry({ archived: list.archived, type: 'Liste', label: list.label, feminine: true }, setArchived, list.id);
+  const archive: RowMenuEntry = archiveEntry({ archived: list.archived, type: 'Liste d’achats', label: list.label, feminine: true }, setArchived, list.id);
   const exports: RowMenuEntry[] = [
     {
       label: 'Copier en texte',
       icon: <TextAlignLeftIcon aria-hidden />,
       onClick: () =>
         void navigator.clipboard.writeText(shoppingText(list, rows(), people)).then(
-          () => notifySuccess('Liste copiée : collez-la dans un message.'),
+          () => notifySuccess('Liste d’achats copiée : collez-la dans un message.'),
           () => notifyError('La liste n’a pas pu être copiée.'),
         ),
     },
@@ -119,20 +119,20 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
     danger: true,
     onClick: () =>
       confirmDestructive({
-        title: 'Supprimer la liste',
+        title: 'Supprimer la liste d’achats',
         risks: `${list.items.length ? `« ${list.label} » et ${countWith(list.items.length, 'élément', ['son', 'ses'])} seront supprimés` : `La liste « ${list.label} » sera supprimée`} définitivement, avec ses commandes. Les produits et la répartition d’un mouvement rattaché ne changent pas.`,
         run: () => mutations.deleteList.mutateAsync({ id: list.id }).then(() => onDeleted?.()),
-        done: 'Liste supprimée.',
+        done: 'Liste d’achats supprimée.',
       }),
   };
   // Archived: read only.
   if (list.archived) return [...exports, 'divider', archive, remove];
 
   return [
-    { label: 'Renommer, changer de tâche', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste', () => <ListForm list={list} />) },
+    { label: 'Renommer, changer de tâche', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste d’achats', () => <ListForm list={list} />) },
     entryAction({ kind: 'list', payer: list, attach: mutations.attachEntry }),
     // Saved at once, then its page opens.
-    rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateList.mutateAsync({ id: source.id }), done: 'Liste dupliquée.', open: (copyId) => void navigate(shoppingListPath(copyId)) })),
+    rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateList.mutateAsync({ id: source.id }), done: 'Liste d’achats dupliquée.', open: (copyId) => void navigate(shoppingListPath(copyId)) })),
     'divider',
     ...exports,
     'divider',
@@ -142,9 +142,9 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
           icon: <ArrowCounterClockwiseIcon aria-hidden />,
           disabled: byTasks,
           hint: byTasks ? 'Les tâches de la liste sont fermées : rouvrez-en une pour rouvrir la liste.' : undefined,
-          onClick: () => mutations.setClosed.mutate({ id: list.id, closed: false }, toastCallbacks('Liste rouverte.')),
+          onClick: () => mutations.setClosed.mutate({ id: list.id, closed: false }, toastCallbacks('Liste d’achats rouverte.')),
         }
-      : { label: 'Clôturer', icon: <CheckCircleIcon aria-hidden />, onClick: () => mutations.setClosed.mutate({ id: list.id, closed: true }, toastCallbacks('Liste clôturée.')) },
+      : { label: 'Clôturer', icon: <CheckCircleIcon aria-hidden />, onClick: () => mutations.setClosed.mutate({ id: list.id, closed: true }, toastCallbacks('Liste d’achats clôturée.')) },
     archive,
     remove,
   ];

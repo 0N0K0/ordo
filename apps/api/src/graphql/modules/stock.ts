@@ -62,10 +62,10 @@ builder.prismaObject('StockMovement', {
       resolve: (movement) =>
         movement.shoppingItem
           ? movement.shoppingItem.list
-            ? `Liste « ${movement.shoppingItem.list.label} »`
+            ? `Liste d’achats « ${movement.shoppingItem.list.label} »`
             : shoppingOrderLabel({ store: movement.shoppingItem.order?.store?.label, number: movement.shoppingItem.order?.number, date: movement.shoppingItem.order?.date })
           : movement.sheet
-            ? `Fiche « ${movement.sheet.label} »`
+            ? `Liste « ${movement.sheet.label} »`
             : movement.checklistItem
               ? 'Liste à cocher'
               : movement.count

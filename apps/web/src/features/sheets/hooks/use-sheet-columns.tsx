@@ -173,7 +173,7 @@ export function useChecklistColumns(list: { items: readonly ChecklistItem[] } | 
     noteColumn<ChecklistItem>({ hiddenByDefault: true }),
     {
       id: 'sources',
-      label: 'Fiches',
+      label: 'Listes',
       size: 170,
       text: (item) => item.sources.map((source) => source.label).join(', '),
       filter: sourcesFilter(list?.items ?? [], (item) => item.sources),

@@ -18,7 +18,7 @@ const LINES: Record<string, { id: string; childSheetId?: string; multiplier?: nu
  */
 const linesOf = (id: string) => LINES[id];
 
-describe('fiches dans les fiches', () => {
+describe('listes dans les listes', () => {
   it('unfolds the sheets contained, their multipliers multiplied down the tree, in their order', () => {
     expect(unfoldSheet(linesOf, 'weekend', 2).map(({ line, multiplier }) => [line.id, multiplier])).toEqual([
       ['skis', 2],

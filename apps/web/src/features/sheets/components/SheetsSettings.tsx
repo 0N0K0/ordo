@@ -28,11 +28,11 @@ export function SheetsSettings() {
       <SettingsList
         kind="SHEET_CATEGORY"
         shownIn={[sheetsKey]}
-        title="Catégories de fiches"
-        description="Classent les fiches (recettes, valises, trousses…) : une fiche peut en avoir plusieurs."
+        title="Catégories de listes"
+        description="Classent les listes (recettes, valises, trousses…) : une liste peut en avoir plusieurs."
         noun="la catégorie"
         feminine
-        usageNoun={{ one: 'de la fiche', many: 'fiches' }}
+        usageNoun={{ one: 'de la liste', many: 'listes' }}
         items={sheetCategories ?? []}
         usage={sheetUsage}
         schema={labelFormSchema}
@@ -41,8 +41,8 @@ export function SheetsSettings() {
       <ShoppingCategories />
       <ShoppingUnits />
       {/* Last: the columns of new views (long lists). */}
-      <ColumnDefaults tableKey="sheets" columns={sheetColumns} label="Fiches" />
-      <ColumnDefaults tableKey="sheet-items" columns={itemColumns} label="Une fiche" />
+      <ColumnDefaults tableKey="sheets" columns={sheetColumns} label="Listes" />
+      <ColumnDefaults tableKey="sheet-items" columns={itemColumns} label="Une liste" />
       <ColumnDefaults tableKey="checklist" columns={checklistColumns} label="Listes à cocher" />
     </Stack>
   );
@@ -54,7 +54,7 @@ export function SheetsSettings() {
  */
 export function SheetsPageSettings() {
   return (
-    <PageSettings title="Paramètres des fiches">
+    <PageSettings title="Paramètres des listes">
       <SheetsSettings />
     </PageSettings>
   );

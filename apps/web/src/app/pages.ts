@@ -39,7 +39,7 @@ export const PAGES = {
   time: { path: '/time', label: 'Chronos', icon: TimerIcon },
   alarms: { path: APP_PATHS.alarms, label: 'Alarmes', icon: AlarmIcon },
   shopping: { path: '/shopping', label: 'Achats', icon: BasketIcon },
-  sheets: { path: '/sheets', label: 'Fiches', icon: ClipboardTextIcon },
+  sheets: { path: '/sheets', label: 'Listes', icon: ClipboardTextIcon },
   stock: { path: '/stock', label: 'Inventaire', icon: ArchiveIcon },
   accounting: { path: '/accounting', label: 'Facturation', icon: ReceiptIcon },
   treasury: { path: '/treasury', label: 'Trésorerie', icon: BankIcon },

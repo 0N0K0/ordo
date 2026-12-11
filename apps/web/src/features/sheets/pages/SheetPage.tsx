@@ -10,7 +10,8 @@ import { PAGES, sheetPath } from '../../../app/pages';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
 import { NumberInput, Paper, SimpleGrid, Stack, Text, Textarea } from '@mantine/core';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
-import { ClipboardTextIcon, CookingPotIcon, ListPlusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { BasketIcon, ClipboardTextIcon, CookingPotIcon, ListPlusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { SheetToShoppingList } from '../components/SheetToShoppingList';
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -147,7 +148,7 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
               <ProjectSelect
                 context={context}
                 label="Projet"
-                placeholder="Aucun : fiche de l’espace"
+                placeholder="Aucun : liste de l’espace"
                 clearable={!sheet.archived}
                 readOnly={sheet.archived}
                 {...form.getInputProps('projectId')}
@@ -166,7 +167,7 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
             <NumberInput
               label="Portions"
-              description="Pour combien elle est faite : demandée pour 6, une fiche pour 4 compte 1,5 fois."
+              description="Pour combien elle est faite : demandée pour 6, une liste pour 4 compte 1,5 fois."
               placeholder="Aucune"
               allowDecimal={false}
               allowNegative={false}
@@ -205,7 +206,7 @@ export function SheetPage() {
   const offered = offeredProducts(shopping);
   const shoppingCategories = shopping?.shoppingCategories ?? [];
   const columns = useSheetItemColumns(sheet);
-  const view = useDataView({ tableKey: 'sheet-items', getKey: (item) => item.id, columns, rows: sheet?.items ?? [], title: sheet?.label ?? 'Fiche' });
+  const view = useDataView({ tableKey: 'sheet-items', getKey: (item) => item.id, columns, rows: sheet?.items ?? [], title: sheet?.label ?? 'Liste' });
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
   const bulk = bulkSaver<SheetDetailItem, ItemChange>(
     view,
@@ -214,7 +215,7 @@ export function SheetPage() {
   );
 
   if (isPending) return <DetailSkeleton />;
-  if (!sheet) return <DetailNotFound what="Cette fiche" feminine backTo={PAGES.sheets.path} backLabel={PAGES.sheets.label} />;
+  if (!sheet) return <DetailNotFound what="Cette liste" feminine backTo={PAGES.sheets.path} backLabel={PAGES.sheets.label} />;
 
   const locked = sheet.archived;
   const sheetById = new Map((sheets ?? []).map((other) => [other.id, other]));
@@ -238,7 +239,7 @@ export function SheetPage() {
     return (
       <AddRowField
         label="Ajouter un élément"
-        where={`dans ${group?.label ?? 'la fiche'}`}
+        where={`dans ${group?.label ?? 'la liste'}`}
         schema={sheetItemSchema.shape.label}
         onCreate={(text) => {
           const product = offered.find((other) => sameName(other.label, text));
@@ -305,7 +306,7 @@ export function SheetPage() {
         badges={sheet.archived && <ArchivedBadge feminine />}
         subtitle={
           <Text size="sm" c="dimmed">
-            {`${countOf(sheet.items.length, 'élément')}${sheet.usedBy ? ` · rattachée à ${countOf(sheet.usedBy, 'routine')}, ${plural(sheet.usedBy, 'évènement')} ou ${plural(sheet.usedBy, 'tâche')}` : ''}${sheet.containedBy ? ` · contenue dans ${countOf(sheet.containedBy, 'fiche')}` : ''}`}
+            {`${countOf(sheet.items.length, 'élément')}${sheet.usedBy ? ` · rattachée à ${countOf(sheet.usedBy, 'routine')}, ${plural(sheet.usedBy, 'évènement')} ou ${plural(sheet.usedBy, 'tâche')}` : ''}${sheet.containedBy ? ` · contenue dans ${countOf(sheet.containedBy, 'liste')}` : ''}`}
           </Text>
         }
         actions={
@@ -315,7 +316,7 @@ export function SheetPage() {
               icon={<CookingPotIcon aria-hidden />}
               onClick={() => openFormPanel(`Utiliser « ${sheet.label} »`, (close) => <SheetUseForm sheetId={sheet.id} label={sheet.label} portions={sheet.portions} onDone={close} />)}
             >
-              Utiliser cette fiche
+              Utiliser cette liste
             </ActionButton>
           )
         }
@@ -324,8 +325,13 @@ export function SheetPage() {
           items: [
             // Saved at once, then its page opens.
             !sheet.archived &&
-              rowMenuEntry(duplicateRowsAction([sheet], { duplicate: (source) => mutations.duplicate.mutateAsync(source.id), done: 'Fiche dupliquée.', open: (copy) => void navigate(sheetPath(copy)) })),
-            archiveEntry({ archived: sheet.archived, type: 'Fiche', label: sheet.label, feminine: true }, setArchived, sheet.id),
+              rowMenuEntry(duplicateRowsAction([sheet], { duplicate: (source) => mutations.duplicate.mutateAsync(source.id), done: 'Liste dupliquée.', open: (copy) => void navigate(sheetPath(copy)) })),
+            !sheet.archived && {
+              label: 'Ajouter à une liste d’achats…',
+              icon: <BasketIcon aria-hidden />,
+              onClick: () => openFormPanel(`Ajouter « ${sheet.label} » à une liste d’achats`, (close) => <SheetToShoppingList sheet={sheet} onDone={close} />),
+            },
+            archiveEntry({ archived: sheet.archived, type: 'Liste', label: sheet.label, feminine: true }, setArchived, sheet.id),
             remove,
             // « Lancer » its saved timers.
             ...(sheet.archived ? [] : countdownEntries(sheet, sheetCountdownItem(sheet))),
@@ -345,7 +351,7 @@ export function SheetPage() {
                 deleteRowsAction(rows, {
                   label: 'Retirer',
                   title: 'Retirer les éléments',
-                  risks: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la fiche.`,
+                  risks: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste.`,
                   removeAll: (items) => mutations.removeItems.mutateAsync(items.map((item) => item.id)),
                   done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
                   clear,
@@ -370,9 +376,9 @@ export function SheetPage() {
                 priority="secondary"
                 disabled={locked}
                 onClick={() =>
-                  openFormPanel('Ajouter une fiche', (close) => (
+                  openFormPanel('Ajouter une liste', (close) => (
                     <SheetPicker
-                      description="Ses éléments comptent dans cette fiche, multipliés : la changer change cette fiche ; les listes déjà faites gardent leur copie."
+                      description="Ses éléments comptent dans cette liste, multipliés : la changer change cette liste ; les listes d’achats et listes à cocher déjà faites gardent leur copie."
                       offered={(other) => !sheetWouldLoop(childrenOf, sheet.id, other.id)}
                       withPortions={false}
                       onAdd={(childSheetId, multiplier) => mutations.addChild.mutateAsync({ sheetId: sheet.id, childSheetId, multiplier })}
@@ -381,7 +387,7 @@ export function SheetPage() {
                   ))
                 }
               >
-                Une fiche
+                Une liste
               </ActionButton>
             </>
           ),
@@ -497,7 +503,7 @@ export function SheetPage() {
                 onClick: () =>
                   confirmDestructive({
                     title: 'Retirer l’élément',
-                    risks: `« ${item.label} » sera retiré de la fiche, avec ses commentaires. Les listes déjà faites le gardent.`,
+                    risks: `« ${item.label} » sera retiré de la liste, avec ses commentaires. Les listes d’achats et listes à cocher déjà faites le gardent.`,
                     run: () => mutations.removeItems.mutateAsync([item.id]),
                   }),
               },

@@ -687,7 +687,7 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
  */
 export async function useSheet(sheetId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
   const times = parseInput(newSheetMultiplierSchema, multiplier);
-  refuseArchived(await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, select: { archivedAt: true } }), 'Fiche'));
+  refuseArchived(await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, select: { archivedAt: true } }), 'Liste'));
   const wanted = usedProducts(await partsOf([{ sheetId, multiplier: times }]));
   return prisma.$transaction(async (tx) => {
     let taken = 0;

@@ -15,7 +15,7 @@ export interface SourceShape {
 export const sourceKey = (source: SourceShape): string => source.sheetId ?? taggedKey('label', source.label);
 
 /**
- * Filter of a column « Fiches » of a list (shopping list or checklist): the sheets its items come from, each once.
+ * Filter of a column « Listes » of a list (shopping list or checklist): the sheets its items come from, each once.
  * @param {readonly R[]} items Items of the list.
  * @param {(item: R) => readonly SourceShape[]} sourcesOf Shares of an item.
  * @returns {ColumnFilter<R>} Filter.

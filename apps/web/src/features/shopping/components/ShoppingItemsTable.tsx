@@ -25,6 +25,7 @@ import { useShoppingData, useShoppingMutations, type ShoppingItem, type Shopping
 import { useOrderMutations, useReceptionMutations, type ShoppingDelivery } from '../api/orders';
 import { BOUGHT_STATES, listSheets, MISSING_FROM_DELIVERY_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
 import { SheetPicker } from '../../sheets/components/SheetPicker';
+import { removalFrom, type SheetRemoval } from '../../sheets/lib/sheet-removal';
 import { useSheetMutations } from '../../sheets/api';
 import { deliveryName } from '../lib/delivery-format';
 import { regrouped } from '../lib/order-format';
@@ -114,18 +115,25 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
    * @returns {void}
    */
   const pickProducts = () => openFormPanel('Ajouter des produits', (close) => <ProductPicker target={target} items={items} elsewhere={elsewhere} onDone={close} />);
+  // Taken out of an order of a list, the share of a sheet goes back to the list; elsewhere it goes.
+  const sheetRemoval: SheetRemoval = !target.orderId
+    ? removalFrom('la liste d’achats')
+    : elsewhere
+      ? { the: 'la commande', risk: (label) => `La part de « ${label} » quittera la commande : elle revient sur la liste d’achats, dans aucune commande.` }
+      : removalFrom('la commande');
   /**
    * Opens the picker of the sheets: added to the target, or taken out of it (those its items come from).
    * @returns {void}
    */
   const pickSheet = () =>
-    openFormPanel('Ajouter une fiche', (close) => (
+    openFormPanel('Ajouter une liste', (close) => (
       <SheetPicker
         present={listSheets(items)}
         onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ target, sheetId, multiplier })}
-        added={(result) => sheetsAddedMessage('Fiche ajoutée', result)}
+        added={(result) => sheetsAddedMessage('Liste ajoutée', result)}
         note={STOCK_LACK_NOTE}
         onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ target, sheetId })}
+        from={sheetRemoval}
         onDone={close}
       />
     ));
@@ -146,7 +154,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 menu={[
                   { label: 'Depuis les produits…', icon: <ListPlusIcon aria-hidden />, disabled: offered.length === 0, onClick: pickProducts },
                   { label: 'Autre élément…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target }) },
-                  { label: 'Depuis une fiche…', icon: <ClipboardTextIcon aria-hidden />, onClick: pickSheet },
+                  { label: 'Depuis une liste…', icon: <ClipboardTextIcon aria-hidden />, onClick: pickSheet },
                 ]}
               >
                 Ajouter un produit

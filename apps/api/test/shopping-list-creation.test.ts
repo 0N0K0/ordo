@@ -64,7 +64,7 @@ const run = <T>(work: () => Promise<T>): Promise<T> => runInWorkspace({ id: 'wor
  */
 const writes = () => counter.queries.map((query) => `${query.model}.${query.operation}`).filter((query) => /\.(create|update|createMany|updateMany|delete|deleteMany)$/.test(query));
 
-describe('liste d’achats faite de fiches', () => {
+describe('liste d’achats faite de listes', () => {
   beforeEach(() => {
     counter.reset();
     created.length = 0;

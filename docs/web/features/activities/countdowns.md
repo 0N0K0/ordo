@@ -1,12 +1,12 @@
 # Code web des minuteurs et des temps morts
 
-Tous les fichiers de `apps/web/src/features/countdowns/` : les minuteurs de l’utilisateur (comptes à rebours, dans tous ses espaces), les temps morts des tâches et des routines, et les minuteurs enregistrés de l’espace (liés aux tâches, routines, évènements et fiches). Fonctionnalités : [Alarmes](../../../features/activities/alarms.md#minuteurs). Règles : [Règles des alarmes](../../../business-rules/activities/alarms.md#minuteurs). Partagé : `packages/shared/src/dates/countdowns.ts` ([Dates](../../../shared/cross-cutting/dates.md)).
+Tous les fichiers de `apps/web/src/features/countdowns/` : les minuteurs de l’utilisateur (comptes à rebours, dans tous ses espaces), les temps morts des tâches et des routines, et les minuteurs enregistrés de l’espace (liés aux tâches, routines, évènements et listes). Fonctionnalités : [Alarmes](../../../features/activities/alarms.md#minuteurs). Règles : [Règles des alarmes](../../../business-rules/activities/alarms.md#minuteurs). Partagé : `packages/shared/src/dates/countdowns.ts` ([Dates](../../../shared/cross-cutting/dates.md)).
 
 ## api
 
 ### `api/index.ts`
 
-Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les fragments des tâches et des routines), `CountdownFields` (dont `eventId`, `sheetId`) et `SavedCountdownFields` ; requêtes `Countdowns`, `SavedCountdowns` ; mutations `StartCountdown`, `SetCountdownPaused`, `ExtendCountdown`, `RingCountdown`, `CancelCountdown`, `CreateSavedCountdown`, `UpdateSavedCountdown`, `DeleteSavedCountdown`, `SetSavedCountdownLinks`. Les fragments des tâches, des routines, d’une fiche et des occurrences d’évènement prennent `savedCountdownIds`.
+Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les fragments des tâches et des routines), `CountdownFields` (dont `eventId`, `sheetId`) et `SavedCountdownFields` ; requêtes `Countdowns`, `SavedCountdowns` ; mutations `StartCountdown`, `SetCountdownPaused`, `ExtendCountdown`, `RingCountdown`, `CancelCountdown`, `CreateSavedCountdown`, `UpdateSavedCountdown`, `DeleteSavedCountdown`, `SetSavedCountdownLinks`. Les fragments des tâches, des routines, d’une liste et des occurrences d’évènement prennent `savedCountdownIds`.
 
 | Export                         | Rôle                                                                                                                         | Utilisé par                                    |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
@@ -49,7 +49,7 @@ Interne : `useCountdownMutation`.
 
 ### `components/SavedCountdownsField.tsx`
 
-- `SavedCountdownsField({ target, id, value, invalidate, readOnly?, description?, onSaved? })` : champ « Minuteurs » d’une tâche (`TaskPanel`), d’une routine (`RoutineForm`), d’un évènement (`EventForm`, toute la série) et d’une fiche (`SheetPage`) : `BatchMultiSelect` des minuteurs enregistrés (`listSelectProps`, les archivés non proposés sauf ceux déjà là, `timerLabel`), enregistré dès qu’il change (`useSetSavedCountdownLinks`), montré aussitôt et remis comme il était sur un échec ; « Enregistrez d’abord l’élément. » sans `id`.
+- `SavedCountdownsField({ target, id, value, invalidate, readOnly?, description?, onSaved? })` : champ « Minuteurs » d’une tâche (`TaskPanel`), d’une routine (`RoutineForm`), d’un évènement (`EventForm`, toute la série) et d’une liste (`SheetPage`) : `BatchMultiSelect` des minuteurs enregistrés (`listSelectProps`, les archivés non proposés sauf ceux déjà là, `timerLabel`), enregistré dès qu’il change (`useSetSavedCountdownLinks`), montré aussitôt et remis comme il était sur un échec ; « Enregistrez d’abord l’élément. » sans `id`.
 
 ### `components/SavedCountdownsSettings.tsx`
 
@@ -88,7 +88,7 @@ Interne : `useCountdownMutation`.
 - `features/tasks/lib/task-countdowns.ts` : `taskCountdownItem(task, context)` (lien vers la tâche, `alarmTarget`).
 - `features/routines/lib/routine-countdowns.ts` : `routineCountdownItem(routine, occurrenceDate)` (lien « Voir les routines », `routinesRingPage` partagé).
 - `features/calendar/lib/event-countdowns.ts` : `eventCountdownItem(event, occurrenceDate)` (lien « Voir l’agenda », `calendarRingPage` partagé).
-- `features/sheets/lib/sheet-countdowns.ts` : `sheetCountdownItem(sheet)` (lien « Ouvrir la fiche », `sheetPath`).
+- `features/sheets/lib/sheet-countdowns.ts` : `sheetCountdownItem(sheet)` (lien « Ouvrir la liste », `sheetPath`).
 - `lib/alarm-sound.ts` : `previewRingtone` (« Écouter » de `RingtoneSelect`).
 ## `components/`
 

@@ -1,6 +1,6 @@
 import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { IdentificationCardIcon } from '@phosphor-icons/react';
-import { birthDateInWords, contactName, readBirthDate, readEmails, readPhones, type ContributorLinkKind, type ContributorLinkValues, type LostPersonDetails } from '@ordo/shared';
+import { birthDateInWords, contactName, readBirthDate, readEmails, readPhones, type ContributorLinkKind, type ContributorLinkValues, type LostPersonDetails, CARD, OPEN_PERSON_CARD } from '@ordo/shared';
 import { useState } from 'react';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { ContactLines } from '../../../components/people/ContactLines';
@@ -22,7 +22,7 @@ import { lostDetailsText } from '../lib/link-loss';
  * @returns {string} Text.
  */
 const noneText = (kept?: LostPersonDetails | null) =>
-  kept ? `Aucune coordonnée en usage ; gardées sur sa fiche, elles passeront à ce à quoi il sera lié : ${lostDetailsText(kept)}.` : 'Aucune coordonnée ni anniversaire.';
+  kept ? `Aucune coordonnée en usage ; gardées sur sa ${CARD}, elles passeront à ce à quoi il sera lié : ${lostDetailsText(kept)}.` : 'Aucune coordonnée ni anniversaire.';
 
 interface ContributorLinkFieldProps {
   /** Link as the form holds it. */
@@ -102,10 +102,10 @@ export function ContributorLinkField({ value, onChange, contributor, errors }: C
       : kind === 'MEMBER'
         ? { text: `Celles du membre, modifiables dans « ${team} » des paramètres.`, details: contributor ?? null }
         : kind === 'RELATION'
-          ? { text: `Celles de ${words.the} « ${relation?.name ?? contributor?.linkName ?? ''} », modifiables dans sa fiche.`, details: relation ?? null }
+          ? { text: `Celles de ${words.the} « ${relation?.name ?? contributor?.linkName ?? ''} », modifiables dans sa ${CARD}.`, details: relation ?? null }
           : kind === 'CONTACT'
             ? {
-                text: `Celles du contact « ${contact ? `${contactName(contact)} · ${contact.client.name}` : (contributor?.linkName ?? '')} », modifiables dans sa fiche client (un contact n’a pas d’anniversaire).`,
+                text: `Celles du contact « ${contact ? `${contactName(contact)} · ${contact.client.name}` : (contributor?.linkName ?? '')} », modifiables dans sa ${CARD} client (un contact n’a pas d’anniversaire).`,
                 details: contact ? { birthDate: null, emails: contact.email ? [{ label: '', address: contact.email }] : [], phones: contact.phones } : null,
               }
             : { text: noneText(contributor?.keptDetails as LostPersonDetails | null | undefined), details: null };
@@ -164,7 +164,7 @@ export function ContributorLinkField({ value, onChange, contributor, errors }: C
         {openSource && (
           <Group>
             <ActionButton priority="tertiary" icon={<IdentificationCardIcon aria-hidden />} onClick={openSource}>
-              Ouvrir la fiche
+              {OPEN_PERSON_CARD}
             </ActionButton>
           </Group>
         )}

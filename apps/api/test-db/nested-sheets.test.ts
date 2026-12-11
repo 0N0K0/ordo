@@ -56,7 +56,7 @@ async function weekendWithSuitcase() {
   return { weekend, suitcase, socks };
 }
 
-describe('fiches dans les fiches', () => {
+describe('listes dans les listes', () => {
   it('adds a sheet to a shopping list with the sheets it contains, one line per product, its share as a row', async () => {
     const { listId, weekend } = await inWorkspace(async () => {
       const sheets = await weekendWithSuitcase();

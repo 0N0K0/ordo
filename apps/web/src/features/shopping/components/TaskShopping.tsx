@@ -32,7 +32,7 @@ export function TaskShopping({ task }: { task: Task }) {
       action={
         !task.archived && (
           <ActionButton priority="secondary" size="compact-xs" icon={<PlusIcon aria-hidden />} onClick={() => openNewList({ taskIds: [task.id] })}>
-            Nouvelle liste
+            Nouvelle liste d’achats
           </ActionButton>
         )
       }
@@ -45,13 +45,13 @@ export function TaskShopping({ task }: { task: Task }) {
       {!task.archived && free.length > 0 && (
         <Select
           size="xs"
-          placeholder="Rattacher une liste existante"
+          placeholder="Rattacher une liste d’achats existante"
           searchable
           data={free.map((list) => ({ value: list.id, label: list.label }))}
           value={null}
           onChange={(id) => {
             const list = free.find((item) => item.id === id);
-            if (list) updateList.mutate({ id: list.id, taskIds: [...list.taskIds, task.id] }, toastCallbacks('Liste rattachée à la tâche.'));
+            if (list) updateList.mutate({ id: list.id, taskIds: [...list.taskIds, task.id] }, toastCallbacks('Liste d’achats rattachée à la tâche.'));
           }}
           aria-label="Rattacher une liste d’achats existante"
         />

@@ -82,7 +82,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
   if (!list)
     return (
       <Stack gap="md">
-        <EmptyState compact icon={<ClipboardTextIcon aria-hidden />} message="Aucune fiche : ajoutez-en pour faire la liste à cocher." />
+        <EmptyState compact icon={<ClipboardTextIcon aria-hidden />} message="Aucune liste : ajoutez-en pour faire la liste à cocher." />
         <SheetLinksField owner={owner} />
       </Stack>
     );
@@ -104,26 +104,26 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
               size="xs"
               icon={<PlusIcon aria-hidden />}
               onClick={() =>
-                openFormPanel('Ajouter une fiche', (close) => (
+                openFormPanel('Ajouter une liste', (close) => (
                   <SheetPicker onAdd={(sheetId, multiplier) => mutations.addToChecklist.mutateAsync({ id: list.id, sheetId, multiplier })} onDone={close} />
                 ))
               }
             >
-              Ajouter une fiche
+              Ajouter une liste
             </ActionButton>
             <ActionButton
               priority="tertiary"
               icon={<ArrowCounterClockwiseIcon aria-hidden />}
               onClick={() =>
                 confirmDestructive({
-                  title: 'Refaire la liste',
-                  risks: 'La liste sera refaite à partir des fiches : ce qui est coché, ajouté ou modifié dans cette liste sera perdu.',
+                  title: 'Refaire la liste à cocher',
+                  risks: 'La liste à cocher sera refaite à partir des listes : ce qui est coché, ajouté ou modifié dans cette liste à cocher sera perdu.',
                   run: () => mutations.resetChecklist.mutateAsync(list.id),
-                  done: 'Liste refaite.',
+                  done: 'Liste à cocher refaite.',
                 })
               }
             >
-              Refaire depuis les fiches
+              Refaire depuis les listes
             </ActionButton>
           </>
         }

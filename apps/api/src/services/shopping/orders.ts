@@ -43,7 +43,7 @@ export const orderName = (order: NamedOrder): string => shoppingOrderLabel({ sto
 
 
 /** Message refusing to archive an order of a list on its own. */
-export const ORDER_OF_LIST_ARCHIVED = 'Une commande d’une liste suit sa liste : archivez la liste.';
+export const ORDER_OF_LIST_ARCHIVED = 'Une commande d’une liste d’achats suit sa liste : archivez la liste d’achats.';
 
 /**
  * Loads an order that can be changed: NOT_FOUND (« Commande introuvable. »), or BAD_USER_INPUT « Élément archivé… »

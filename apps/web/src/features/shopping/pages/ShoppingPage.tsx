@@ -31,7 +31,7 @@ export function ShoppingPage() {
             Produits
           </PageTabs.Tab>
           <PageTabs.Tab value="lists" leftSection={<ListChecksIcon aria-hidden />}>
-            Listes
+            Listes d’achats
           </PageTabs.Tab>
           <PageTabs.Tab value="orders" leftSection={<TruckIcon aria-hidden />}>
             Commandes

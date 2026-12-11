@@ -21,7 +21,7 @@ import { freezeAt, freshWorkspace } from './database';
 // What pays the shopping (`docs/business-rules/supplies/shopping.md`, « Rattachement à un mouvement de trésorerie »): a
 // list pays its items bought in no order, an order its items, each item counted once (an item paid with its list never
 // goes into an order); and the sheets added to an order
-// (« Ajouter une fiche à une commande », `docs/business-rules/supplies/sheets.md`).
+// (« Ajouter une liste à une commande », `docs/business-rules/supplies/sheets.md`).
 
 let workspace: WorkspaceScope;
 
@@ -120,7 +120,7 @@ describe('liste et commande payées', () => {
       return { shared, again, elsewhere };
     });
     expect(shared).toBe(false);
-    expect(again).toBe('La liste est déjà rattachée à ce mouvement.');
+    expect(again).toBe('La liste d’achats est déjà rattachée à ce mouvement.');
     expect(elsewhere).toBe(ATTACHED_ELSEWHERE);
   });
 
@@ -330,7 +330,7 @@ const itemsOf = (holderId: string, names: Record<string, string>) =>
     ]),
   );
 
-describe('fiche ajoutée à une commande', () => {
+describe('liste ajoutée à une commande', () => {
   it('of a list: its lines go on the list and into the order; one in no order is put in it, one of another order untouched (a new one made); taken out, from the order only', async () => {
     const { list, order, other, sheet, result } = await inWorkspace(async () => {
       const products = await breakfast();

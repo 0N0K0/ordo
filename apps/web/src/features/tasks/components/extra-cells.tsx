@@ -154,15 +154,15 @@ export function ShoppingCell({ task, lists }: { task: Task; lists: ShoppingList[
             </IconAction>
           }
           items={[
-            { label: 'Nouvelle liste', icon: <PlusIcon aria-hidden />, onClick: () => openNewList({ taskIds: targets, projectIds: task.projectId ? new Set([task.projectId]) : undefined }) },
-            { section: 'Rattacher une liste' },
+            { label: 'Nouvelle liste d’achats', icon: <PlusIcon aria-hidden />, onClick: () => openNewList({ taskIds: targets, projectIds: task.projectId ? new Set([task.projectId]) : undefined }) },
+            { section: 'Rattacher une liste d’achats' },
             ...free.map((list) => ({
               label: list.label,
               icon: <BasketIcon aria-hidden />,
               onClick: () =>
                 updateList.mutate(
                   { id: list.id, taskIds: [...new Set([...list.taskIds, ...targets])] },
-                  toastCallbacks(targets.length > 1 ? `Liste rattachée aux ${targets.length} tâches.` : 'Liste rattachée à la tâche.'),
+                  toastCallbacks(targets.length > 1 ? `Liste d’achats rattachée aux ${targets.length} tâches.` : 'Liste d’achats rattachée à la tâche.'),
                 ),
             })),
           ]}

@@ -240,11 +240,11 @@ export function archiveRowsAction({
 
 /**
  * « Archiver » / « Restaurer » of the elements checked, with the archive mutation of their kind (`useSetArchived`):
- * archives them unless all are, then restores them; « 3 fiches archivées. » told with its undo.
+ * archives them unless all are, then restores them; « 3 listes archivées. » told with its undo.
  * @param {readonly T[]} rows Elements checked.
  * @param {ArchiveMutation} mutation Archive mutation of their kind.
  * @param {object} options Options.
- * @param {string} options.noun Noun of one element, for the message (« fiche »).
+ * @param {string} options.noun Noun of one element, for the message (« liste »).
  * @param {boolean} [options.feminine] Named in the feminine (« archivées »). Optional. Default = false.
  * @param {string} [options.many] Noun of several, when not the noun with an « s » (« factures récurrentes »). Optional.
  * @param {() => void} [options.clear] Clears the selection once done. Optional.

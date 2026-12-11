@@ -2,7 +2,7 @@ import { countOf } from '../../../lib/text';
 import { agreed } from '@ordo/shared';
 
 /**
- * Rows selected, told: "3 lignes sélectionnées", "1 fiche sélectionnée".
+ * Rows selected, told: "3 lignes sélectionnées", "1 liste sélectionnée".
  * @param {number} count Count.
  * @param {[string, string]} [names] Singular and plural name. Optional. Default = lignes.
  * @param {boolean} [feminine] Feminine name. Optional. Default = true.

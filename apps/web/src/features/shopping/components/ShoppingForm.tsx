@@ -1,4 +1,8 @@
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
+import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
 import { PeopleField } from './PeopleField';
 import { listClosed, sheetSourceText } from '../lib/shopping-format';
@@ -6,7 +10,7 @@ import { conservationKeeper } from '../lib/conservation';
 import { useState } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { LabeledField } from '../../../components/inputs/LabeledField';
-import { Anchor, Checkbox, Fieldset, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Anchor, Checkbox, SegmentedControl, Text, TextInput } from '@mantine/core';
 import { Link } from 'react-router';
 import { canBeMissing, type ProductStockInput, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal, type ItemTarget } from '@ordo/shared';
 import { ProductStockFields } from './ProductStockFields';
@@ -18,12 +22,10 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 
 import { shoppingListsKey, shoppingOrdersKey, useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList, type ShoppingOrder, type ShoppingProduct } from '../api';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { Comments } from '../../comments/components/Comments';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { useStorageItems, useStoreItems } from '../hooks/use-settings-items';
@@ -36,7 +38,6 @@ import { PAGES } from '../../../app/pages';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { relationNoun } from '../../../components/people/people-options';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
-import { LabelField } from '../../../components/inputs/LabelField';
 
 type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 'note' | 'unitId' | 'perishable' | 'storageId' | 'expiresAt' | 'renewal' | 'stockThreshold'> & {
   renewal: ShoppingRenewal;
@@ -187,7 +188,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const readOnly = target.kind === 'product' ? Boolean((current as ShoppingProduct | undefined)?.archived) : Boolean(cachedList && (listClosed(cachedList, context) || cachedList.archived));
   // Its storage mode and date, kept when it is made not perishable, sent again when it is made perishable again.
   const [keepConservation] = useState(() => conservationKeeper({ storageId: edited?.storageId ?? null, expiresAt: edited?.expiresAt ?? null }));
-  const { form, saving, fieldProps } = useFieldSave(base, {
+  const { form, saving, fieldProps, commit } = useFieldSave(base, {
     // The fields changed only (an item has neither « Manque », renewal nor threshold).
     save: edited
       ? // eslint-disable-next-line no-restricted-syntax -- made perishable again, the storage mode and date it had go with it, kept from the values as saved when it was made not perishable (`conservationKeeper`).
@@ -218,22 +219,42 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const product = target.kind === 'product' ? (current as ShoppingProduct | undefined) : undefined;
   const stock = product ? stockOf(product) : newStock;
   return (
-    <Stack gap="lg">
-      <form onSubmit={handleSubmit} noValidate>
-        <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-          <Stack gap="md">
-            {edited && !readOnly && <SaveStatus saving={saving} />}
-            <LabelField label="Label" data-autofocus={edited ? undefined : true} {...form.getInputProps('label')} />
-            {target.kind === 'item' && target.item && target.item.sheetSources.length > 0 && (
-              <Text size="xs" c="dimmed">
-                Vient {plural(target.item.sheetSources.length, 'de la fiche', 'des fiches')}{' '}
-                <Anchor component={Link} to={PAGES.sheets.path} size="xs">
-                  {target.item.sheetSources.map((source) => sheetSourceText(source, target.item?.unit ?? null)).join(', ')}
-                </Anchor>
-                .
-              </Text>
-            )}
-            <SimpleGrid cols={{ base: 1, xs: 2 }}>
+    <form onSubmit={handleSubmit} noValidate>
+      <DetailLayout
+        readOnly={readOnly}
+        title={form.getInputProps('label')}
+        focusTitle={!edited}
+        mentions={product?.archived && <ArchivedBadge />}
+        saving={edited && !readOnly ? saving : undefined}
+        notes={
+          target.kind === 'item' &&
+          target.item &&
+          target.item.sheetSources.length > 0 && (
+            <Text size="xs" c="dimmed">
+              Vient {plural(target.item.sheetSources.length, 'de la liste', 'des listes')}{' '}
+              <Anchor component={Link} to={PAGES.sheets.path} size="xs">
+                {target.item.sheetSources.map((source) => sheetSourceText(source, target.item?.unit ?? null)).join(', ')}
+              </Anchor>
+              .
+            </Text>
+          )
+        }
+        main={
+          <>
+            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={context?.targetsFor(null) ?? NO_TARGETS} suggestions={context?.suggestionsFor(null) ?? NO_SUGGESTIONS} readOnly={readOnly} />
+            <TextInput label="Lien vers le produit" placeholder="https://…" type="url" {...form.getInputProps('url')} />
+          </>
+        }
+        comments={
+          current && (
+            <PanelGroup title={PANEL_GROUPS.comments}>
+              <Comments target={target.kind === 'product' ? 'SHOPPING_PRODUCT' : 'SHOPPING_ITEM'} id={current.id} title={null} readOnly={readOnly} />
+            </PanelGroup>
+          )
+        }
+        side={
+          <>
+            <PanelGroup title={PANEL_GROUPS.ranking}>
               <ShoppingCategoryField
                 current={edited?.categoryId}
                 {...form.getInputProps('categoryId')}
@@ -249,8 +270,8 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                 {...itemSelectProps(data?.shoppingStores ?? [], values.storeId, undefined, edited?.storeId)}
                 {...form.getInputProps('storeId')}
               />
-            </SimpleGrid>
-            <SimpleGrid cols={{ base: 1, xs: 3 }}>
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.quantity}>
               <QuantityInput
                 label={target.kind === 'item' ? 'Quantité voulue' : 'Quantité'}
                 description={target.kind === 'item' && current ? `À acheter : ${current.quantity == null ? '—' : fmt.quantity({ quantity: current.quantity, unit: current.unit })}` : undefined}
@@ -260,32 +281,34 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
               />
               <UnitField current={edited?.unitId} {...form.getInputProps('unitId')} value={values.unitId ?? null} />
               <AmountInput label="Prix unitaire estimé" min={0} allowNegative={false} {...optionalNumberProps(form, 'unitPrice')} />
-            </SimpleGrid>
-            <Checkbox label="Périssable" description="À conserver d’une certaine façon, jusqu’à une date de péremption." {...form.getInputProps('perishable', { type: 'checkbox' })} />
-            {values.perishable && (
-              <SimpleGrid cols={{ base: 1, xs: 2 }}>
-                <CreatableSelect
-                  label="Mode de conservation"
-                  placeholder="Aucun"
-                  clearable
-                  searchable
-                  onCreate={itemCreator('Nouveau mode de conservation', storages)}
-                  {...itemSelectProps(data?.shoppingStorages ?? [], values.storageId, undefined, edited?.storageId)}
-                  {...form.getInputProps('storageId')}
-                />
-                <DateField label="Date de péremption" placeholder="Aucune" clearable {...form.getInputProps('expiresAt')} />
-              </SimpleGrid>
-            )}
-            <PeopleField
-              form={form}
-              label="Bénéficiaires"
-              description={`Contributeurs et ${relationNoun(perso, true).toLowerCase()} concernés : la répartition d’un mouvement de trésorerie qui paie la liste.`}
-            />
-            <TextInput label="Lien vers le produit" placeholder="https://…" type="url" {...form.getInputProps('url')} />
-            <MarkdownEditor label="Description" {...fieldProps('note')} suggestions={context?.suggestionsFor(null) ?? NO_SUGGESTIONS} minRows={2} />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.conservation}>
+              <Checkbox label="Périssable" description="À conserver d’une certaine façon, jusqu’à une date de péremption." {...form.getInputProps('perishable', { type: 'checkbox' })} />
+              {values.perishable && (
+                <>
+                  <CreatableSelect
+                    label="Mode de conservation"
+                    placeholder="Aucun"
+                    clearable
+                    searchable
+                    onCreate={itemCreator('Nouveau mode de conservation', storages)}
+                    {...itemSelectProps(data?.shoppingStorages ?? [], values.storageId, undefined, edited?.storageId)}
+                    {...form.getInputProps('storageId')}
+                  />
+                  <DateField label="Date de péremption" placeholder="Aucune" clearable {...form.getInputProps('expiresAt')} />
+                </>
+              )}
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.people}>
+              <PeopleField
+                form={form}
+                label="Bénéficiaires"
+                description={`Contributeurs et ${relationNoun(perso, true).toLowerCase()} concernés : la répartition d’un mouvement de trésorerie qui paie la liste d’achats.`}
+              />
+            </PanelGroup>
             {target.kind === 'product' && (
-              <>
-                <LabeledField label="Renouvellement" description="Un produit occasionnel (acheté quand une liste en demande) n’est jamais en manque de lui-même.">
+              <PanelGroup title={PANEL_GROUPS.stock}>
+                <LabeledField label="Renouvellement" description="Un produit occasionnel (acheté quand une liste d’achats en demande) n’est jamais en manque de lui-même.">
                   <SegmentedControl data={RENEWAL_OPTIONS} {...form.getInputProps('renewal')} />
                 </LabeledField>
                 <ProductStockFields
@@ -302,21 +325,19 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                   />
                 </ProductStockFields>
                 {canBeMissing({ renewal: values.renewal, stockTracked: stock.stockTracked }) && (
-                  <Checkbox label="Manque" description="Il sera mis sur la prochaine liste faite des produits en manque." {...form.getInputProps('missing', { type: 'checkbox' })} />
+                  <Checkbox label="Manque" description="Il sera mis sur la prochaine liste d’achats faite des produits en manque." {...form.getInputProps('missing', { type: 'checkbox' })} />
                 )}
                 {values.renewal === 'REGULAR' && stock.stockTracked && (
                   <Text size="sm" c="dimmed">
                     {product?.missing ? 'Manque' : 'Pourvu'} selon son stock : {fmt.quantity({ quantity: (product && inStock.get(product.id)) ?? 0, unit: product?.unit })} en stock.
                   </Text>
                 )}
-              </>
+              </PanelGroup>
             )}
-            {!edited && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={pending} />}
-          </Stack>
-        </Fieldset>
-      </form>
-      {target.kind === 'product' && target.product && <Comments target="SHOPPING_PRODUCT" id={target.product.id} readOnly={readOnly} />}
-      {target.kind === 'item' && target.item && <Comments target="SHOPPING_ITEM" id={target.item.id} readOnly={readOnly} />}
-    </Stack>
+          </>
+        }
+        footer={!edited && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={pending} />}
+      />
+    </form>
   );
 }

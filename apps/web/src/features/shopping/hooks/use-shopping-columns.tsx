@@ -120,7 +120,7 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
   const storeNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.storeId ? [env.stores.find((store) => store.id === item.storeId)?.label ?? ''] : [])))];
   const listState = (list: ShoppingList) => (listClosed(list, context) ? 'CLOSED' : 'OPEN');
   return [
-    { id: 'label', required: true, label: 'Liste', size: 260, locked: true, bulk: true, sortValue: (list) => list.label, text: (list) => list.label },
+    { id: 'label', required: true, label: 'Liste d’achats', size: 260, locked: true, bulk: true, sortValue: (list) => list.label, text: (list) => list.label },
     {
       id: 'tasks',
       label: 'Tâches',
@@ -399,7 +399,7 @@ export function useShoppingItemColumns(source: ItemsSource | undefined): DataCol
       },
       {
         id: 'sheets',
-        label: 'Fiches',
+        label: 'Listes',
         size: 180,
         sortValue: (item) => item.sheetSources.map((source) => source.label).join(', ') || null,
         text: (item) => item.sheetSources.map((source) => source.label).join(', '),

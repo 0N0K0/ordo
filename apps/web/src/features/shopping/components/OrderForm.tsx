@@ -1,10 +1,11 @@
-import { Stack, TextInput } from '@mantine/core';
-import { shoppingOrderSchema, type ShoppingOrderInput } from '@ordo/shared';
+import { TextInput } from '@mantine/core';
+import { shoppingOrderLabel, shoppingOrderSchema, type ShoppingOrderInput } from '@ordo/shared';
 import { useNavigate } from 'react-router';
 import { shoppingOrderPath } from '../../../app/pages';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { DateField } from '../../../components/inputs/DateField';
@@ -48,7 +49,7 @@ interface OrderFormProps {
 }
 
 /**
- * Fields of an order: its store, the day it was placed, its number, the page of the order on the site of the store, and
+ * Fields of an order, laid out by `DetailLayout` under its name read from them (fixed: an order has no label): its store, the day it was placed, its number, the page of the order on the site of the store, and
  * for an order of a list the items of the list it orders. A new one is a form with « Ajouter » (its page opens then); an
  * existing one saves each field as soon as it changes, that field only (its texts on leaving them: `useFieldSave`), the
  * order of the cache followed.
@@ -82,35 +83,53 @@ export function OrderForm({ listId, order, onDone }: OrderFormProps) {
       }),
     ),
   );
+  // Its name, read from its fields as they are typed (the same as on its page and its rows).
+  const name = shoppingOrderLabel({
+    store: data?.shoppingStores.find((store) => store.id === values.storeId)?.label,
+    number: values.number,
+    list: lists?.find((list) => list.id === listId)?.label,
+    date: values.date,
+  });
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Stack gap="md">
-        {order && <SaveStatus saving={saving} />}
-        <CreatableSelect
-          label="Magasin"
-          placeholder="Aucun"
-          clearable
-          searchable
-          data-autofocus={order ? undefined : true}
-          onCreate={itemCreator('Nouveau magasin', stores)}
-          {...itemSelectProps(data?.shoppingStores ?? [], values.storeId, undefined, order?.storeId)}
-          {...form.getInputProps('storeId')}
-        />
-        <DateField label="Passée le" required {...form.getInputProps('date')} />
-        <TextInput label="Numéro de commande" placeholder="Donné par le magasin" {...form.getInputProps('number')} value={values.number ?? ''} />
-        <TextInput label="Lien de la commande" placeholder="https://…" type="url" {...form.getInputProps('url')} value={values.url ?? ''} />
-        {listId && (
-          <BatchMultiSelect
-            label="Éléments commandés"
-            description="Ceux de la liste ; un élément d’une autre commande la quitte."
-            data={listItems.map((item) => ({ value: item.id, label: item.label }))}
-            searchable
-            clearable
-            {...form.getInputProps('itemIds')}
-          />
-        )}
-        {!order && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={createOrder.isPending} />}
-      </Stack>
+      <DetailLayout
+        title={name}
+        saving={order ? saving : undefined}
+        main={
+          <>
+            <CreatableSelect
+              label="Magasin"
+              placeholder="Aucun"
+              clearable
+              searchable
+              data-autofocus={order ? undefined : true}
+              onCreate={itemCreator('Nouveau magasin', stores)}
+              {...itemSelectProps(data?.shoppingStores ?? [], values.storeId, undefined, order?.storeId)}
+              {...form.getInputProps('storeId')}
+            />
+            <TextInput label="Numéro de commande" placeholder="Donné par le magasin" {...form.getInputProps('number')} value={values.number ?? ''} />
+            <TextInput label="Lien de la commande" placeholder="https://…" type="url" {...form.getInputProps('url')} value={values.url ?? ''} />
+            {listId && (
+              <PanelGroup title={PANEL_GROUPS.contents}>
+                <BatchMultiSelect
+                  label="Éléments commandés"
+                  description="Ceux de la liste d’achats ; un élément d’une autre commande la quitte."
+                  data={listItems.map((item) => ({ value: item.id, label: item.label }))}
+                  searchable
+                  clearable
+                  {...form.getInputProps('itemIds')}
+                />
+              </PanelGroup>
+            )}
+          </>
+        }
+        side={
+          <PanelGroup title={PANEL_GROUPS.dates}>
+            <DateField label="Passée le" required {...form.getInputProps('date')} />
+          </PanelGroup>
+        }
+        footer={!order && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={createOrder.isPending} />}
+      />
     </form>
   );
 }

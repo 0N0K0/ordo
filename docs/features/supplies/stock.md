@@ -1,6 +1,6 @@
 # Inventaire
 
-Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (chaque produit à chaque emplacement, et ses lots), ses mouvements, les comptages faits, les emplacements, et les liens avec les achats et les fiches. Sources : `apps/web/src/features/stock/**`, et les réglages de stock des produits dans `apps/web/src/features/shopping/components/ShoppingProducts.tsx`. Les règles de l'API sont dans [Règles du stock](../../business-rules/supplies/stock.md).
+Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (chaque produit à chaque emplacement, et ses lots), ses mouvements, les comptages faits, les emplacements, et les liens avec les achats et les listes. Sources : `apps/web/src/features/stock/**`, et les réglages de stock des produits dans `apps/web/src/features/shopping/components/ShoppingProducts.tsx`. Les règles de l'API sont dans [Règles du stock](../../business-rules/supplies/stock.md).
 
 ## Vocabulaire
 
@@ -96,7 +96,7 @@ Panneau large « Compter » (`StockCountForm`) :
 
 ## Onglet « Mouvements »
 
-Table des mouvements, les plus récents d'abord (2000 au plus) (`MovementsTable`) : « Date » (date et heure), « Mois » (filtre par mois : en cours, précédent, suivant, passés, à venir, ou parmi les mois des mouvements), « Produit », « Emplacement » (où il a été fait), « Mouvement » (pastille colorée, centrée : « Achat » vert, « Consommation » bleu, « Comptage » violet, « Perte » rouge, « Correction » gris, « Retour » orange ; triée dans cet ordre), « Quantité » (signée : « + » en vert pour une entrée, « − » en orange pour une sortie), « Origine » (« Liste « X » » avec lien vers la liste, « Fiche « X » » avec lien vers la fiche, « Liste à cocher », « Comptage »), « Description » (note). Vide : « Aucun mouvement. ». La même table, filtrée sur un produit (tous ses emplacements), sert à « Historique ».
+Table des mouvements, les plus récents d'abord (2000 au plus) (`MovementsTable`) : « Date » (date et heure), « Mois » (filtre par mois : en cours, précédent, suivant, passés, à venir, ou parmi les mois des mouvements), « Produit », « Emplacement » (où il a été fait), « Mouvement » (pastille colorée, centrée : « Achat » vert, « Consommation » bleu, « Comptage » violet, « Perte » rouge, « Correction » gris, « Retour » orange ; triée dans cet ordre), « Quantité » (signée : « + » en vert pour une entrée, « − » en orange pour une sortie), « Origine » (« Liste d’achats « X » » avec lien vers la liste d’achats, « Liste « X » » avec lien vers la liste, « Liste à cocher », « Comptage »), « Description » (note). Vide : « Aucun mouvement. ». La même table, filtrée sur un produit (tous ses emplacements), sert à « Historique ».
 
 ## Onglet « Comptages »
 
@@ -119,9 +119,9 @@ Table des comptages, les plus récents d'abord : « Date », « Emplacement » (
 - Panneau « Ajouter au stock » (`StockPurchaseForm`, aussi par « Ajouter au stock… » sur un élément ou une sélection ; un élément sans produit devient un produit, suivi en stock) : « Ce qui est acheté entre dans le stock ; les dates de péremption créent des lots. » Pour chaque élément : « Quantité » (celle de l'élément, ou 1), « Emplacement » (celui du produit ; s'il est archivé, le premier emplacement non archivé), « Date de péremption » (celle de l'élément). Boutons « Plus tard » et « Ajouter au stock » (toast « Ajouté au stock. »). Les lignes à 0 sont ignorées.
 - Colonne « En stock » d'une liste d'achats : quantité en stock du produit (tous ses emplacements).
 
-## Lien avec les fiches et les listes à cocher
+## Lien avec les listes et les listes à cocher
 
-- « Utiliser » une fiche (avec un multiplicateur) retire du stock les quantités de ses éléments consommables liés à un produit ; l'API renvoie ceux qui manquaient. Voir [Fiches](sheets.md).
+- « Utiliser » une liste (avec un multiplicateur) retire du stock les quantités de ses éléments consommables liés à un produit ; l'API renvoie ceux qui manquaient. Voir [Listes](sheets.md).
 - Cocher un élément consommable d'une liste à cocher retire sa quantité du stock ; décocher la rend.
 
 ## Tâches de fond

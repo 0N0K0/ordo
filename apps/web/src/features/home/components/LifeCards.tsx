@@ -133,7 +133,7 @@ export function ShoppingCard() {
     <SummaryCard title="Achats" icon={<BasketIcon aria-hidden />} to={PAGES.shopping.path} loading={!data || !lists}>
       <Group gap="xl">
         <CardFigure label="Produits manquants" value={missing} color={missing ? 'orange' : undefined} />
-        <CardFigure label="Listes en cours" value={open.length} />
+        <CardFigure label="Listes d’achats en cours" value={open.length} />
       </Group>
       {open.length === 0 ? (
         <EmptyState compact icon={<BasketIcon aria-hidden />} message="Aucune liste en cours." />

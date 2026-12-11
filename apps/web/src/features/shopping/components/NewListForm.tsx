@@ -65,7 +65,7 @@ export function NewListForm({ missing, sheetIds, taskIds, projectIds, onDone }: 
   const handleSubmit = form.onSubmit((values) =>
     createList.mutate(
       { label: values.label, taskIds: values.taskIds, missing: values.missing && missingCount > 0, sheetIds: values.sheetIds },
-      formCallbacks(form, (created: { id: string; sheets: { added: number; covered: number } }) => sheetsAddedMessage('Liste créée', created.sheets), onDone, { then: (created) => navigate(shoppingListPath(created.id)) }),
+      formCallbacks(form, (created: { id: string; sheets: { added: number; covered: number } }) => sheetsAddedMessage('Liste d’achats créée', created.sheets), onDone, { then: (created) => navigate(shoppingListPath(created.id)) }),
     ),
   );
 
@@ -91,13 +91,13 @@ export function NewListForm({ missing, sheetIds, taskIds, projectIds, onDone }: 
           checked={form.values.missing && missingCount > 0}
         />
         <BatchMultiSelect
-          label="Fiches"
+          label="Listes"
           description={`Leurs éléments s’ajoutent une fois chacune, quantités additionnées par produit. ${STOCK_LACK_NOTE}`}
           placeholder={form.values.sheetIds.length ? undefined : 'Aucune'}
           {...listSelectProps(sheets ?? [])}
           searchable
           clearable
-          nothingFoundMessage="Aucune fiche"
+          nothingFoundMessage="Aucune liste"
           {...form.getInputProps('sheetIds')}
         />
         <Text size="xs" c="dimmed">

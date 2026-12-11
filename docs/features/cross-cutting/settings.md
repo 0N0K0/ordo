@@ -50,7 +50,7 @@ Les paramètres de l’espace repris dans un projet sont ceux de l’espace (les
 | « Tâches »        | Depuis l’onglet « Tâches » : les paramètres des tâches de l’espace (ci-dessus), automatisations et colonnes des nouvelles vues comprises.                                                        |
 | « Routines »      | Depuis l’onglet « Routines » : les paramètres des routines de l’espace (ci-dessous).                                                                                                           |
 | « Achats »        | Depuis l’onglet « Achats » : les paramètres des achats de l’espace.                                                                                                                            |
-| « Fiches »        | Depuis l’onglet « Fiches » : les paramètres des fiches de l’espace.                                                                                                                            |
+| « Listes »        | Depuis l’onglet « Listes » : les paramètres des listes de l’espace.                                                                                                                            |
 | « Temps »         | Depuis l’onglet « Temps » : la semaine de l’espace (« Cette semaine » des temps) et les colonnes des nouvelles vues des temps.                                                                  |
 | « Facturation »   | Depuis l’onglet « Facturation » (PRO) : « Suivi » (statuts des devis et des factures) et « Ma société » (avec la numérotation) de la facturation, puis les colonnes des nouvelles vues des documents d’un projet ou d’un client ; l’export ZIP reste sur la page Facturation. |
 | « Mails »         | Depuis l’onglet « Mails » : les boîtes mail et les drapeaux de l’espace.                                                                                                                       |
@@ -138,15 +138,15 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 | Section                   | Ce qu’elle gère                                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| « Catégories »            | Catégories des produits, en arborescence : elles rangent les produits (aussi dans les paramètres des fiches et de l’inventaire) ; son usage compte les produits, les éléments des listes, des fiches et des listes à cocher. |
+| « Catégories »            | Catégories des produits, en arborescence : elles rangent les produits (aussi dans les paramètres des listes et de l’inventaire) ; son usage compte les produits, les éléments des listes d’achats, des listes et des listes à cocher. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
-| « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. |
+| « Unités »                | Unités de quantité (aussi dans les paramètres des listes et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, listes et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
-| « Colonnes des nouvelles vues : … » | En dernier : « Produits », « Listes », « Une liste ». |
+| « Colonnes des nouvelles vues : … » | En dernier : « Produits », « Listes d’achats », « Une liste d’achats ». |
 
-### Fiches — « Paramètres des fiches »
+### Listes — « Paramètres des listes »
 
-Pages `/sheets` et page d’une fiche ; aussi dans les paramètres d’un projet depuis son onglet « Fiches ». Sections « Catégories de fiches » (plusieurs par fiche), puis « Catégories » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Fiches », « Une fiche » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Fiches](../supplies/sheets.md).
+Pages `/sheets` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories de listes » (plusieurs par liste), puis « Catégories » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/sheets.md).
 
 ### Inventaire — « Paramètres de l’inventaire »
 
@@ -171,9 +171,9 @@ Portée : « espace » = un réglage de tout l’espace, le même partout où il
 | Priorités et types                                                        | espace      | Tâches ; Routines ; projet, onglets « Tâches » et « Routines »                                      |
 | Paramètres des routines (catégories, priorités, types)                    | espace      | Routines ; projet, onglet « Routines »                                                              |
 | Paramètres des achats (catégories, magasins, unités, conservation)        | espace      | Achats, page d’une liste ; projet, onglet « Achats »                                                |
-| Catégories des articles                                                   | espace      | Achats ; Fiches ; Inventaire ; projet, onglets « Achats » et « Fiches »                             |
-| Unités                                                                    | espace      | Achats ; Fiches ; Inventaire ; projet, onglets « Achats » et « Fiches »                             |
-| Paramètres des fiches (catégories de fiches, catégories des articles, unités) | espace      | Fiches, page d’une fiche ; projet, onglet « Fiches »                                                |
+| Catégories des articles                                                   | espace      | Achats ; Listes ; Inventaire ; projet, onglets « Achats » et « Listes »                             |
+| Unités                                                                    | espace      | Achats ; Listes ; Inventaire ; projet, onglets « Achats » et « Listes »                             |
+| Paramètres des listes (catégories de listes, catégories des articles, unités) | espace      | Listes, page d’une liste ; projet, onglet « Listes »                                                |
 | Semaine                                                                   | espace      | Agenda ; Chronos ; projet, onglet « Temps »                                                         |
 | Suivi, Ma société et numérotation                                         | espace (PRO) | Facturation ; projet, onglet « Facturation »                                                       |
 | Export ZIP de la facturation                                              | espace (PRO) | Facturation                                                                                        |
@@ -199,8 +199,8 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | --- | --- |
 | `tasks` | Paramètres des tâches ; projet, onglet « Tâches » |
 | `routines` | Paramètres des routines ; projet, onglet « Routines » |
-| `shopping-products` (« Produits »), `shopping-lists` (« Listes »), `shopping-list` (« Une liste ») | Paramètres des achats ; projet, onglet « Achats » |
-| `sheets` (« Fiches »), `sheet-items` (« Une fiche »), `checklist` (« Listes à cocher ») | Paramètres des fiches ; projet, onglet « Fiches » |
+| `shopping-products` (« Produits »), `shopping-lists` (« Listes d’achats »), `shopping-list` (« Une liste d’achats ») | Paramètres des achats ; projet, onglet « Achats » |
+| `sheets` (« Listes »), `sheet-items` (« Une liste »), `checklist` (« Listes à cocher ») | Paramètres des listes ; projet, onglet « Listes » |
 | `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |
 | `work-schedules` (créneaux et éphémérides) | Paramètres de l’agenda, onglet « Paramètres » |

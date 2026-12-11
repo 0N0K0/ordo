@@ -71,7 +71,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
   }));
 }
 
-describe('migration des sources des fiches', () => {
+describe('migration des sources des listes', () => {
   it('makes each share of a sheet a row with a foreign key, in its order: a sheet deleted kept as none with its label, a sheet twice added up', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const { id: otherId } = await freshWorkspace();

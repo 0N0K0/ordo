@@ -55,7 +55,7 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
     getKey: (sheet) => sheet.id,
     columns,
     rows: shown,
-    title: 'Fiches',
+    title: 'Listes',
   });
   // The archived sheets are left as they are.
   const cellLabelOf = bulkCellLabels(view, (sheet) => sheet.label);
@@ -69,22 +69,22 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
    * @returns {void}
    */
   // « Dupliquer »: saved at once, then its page opens.
-  const duplicateSheet: DuplicateOptions<{ id: string }, string> = { duplicate: (sheet) => duplicate.mutateAsync(sheet.id), done: 'Fiche dupliquée.', open: (id) => void navigate(sheetPath(id)) };
-  const createSheet = () => create.mutate({ label: 'Nouvelle fiche', note: null, projectId, categoryIds: [] }, { onSuccess: (id) => navigate(sheetPath(id)), ...ON_ERROR });
+  const duplicateSheet: DuplicateOptions<{ id: string }, string> = { duplicate: (sheet) => duplicate.mutateAsync(sheet.id), done: 'Liste dupliquée.', open: (id) => void navigate(sheetPath(id)) };
+  const createSheet = () => create.mutate({ label: 'Nouvelle liste', note: null, projectId, categoryIds: [] }, { onSuccess: (id) => navigate(sheetPath(id)), ...ON_ERROR });
 
   return (
     <DataTable
       framed
       view={view}
-      selectionLabel={(count) => selectedLabel(count, ['fiche', 'fiches'])}
+      selectionLabel={(count) => selectedLabel(count, ['liste', 'listes'])}
       isArchived={(sheet) => sheet.archived}
       readOnly={(sheet) => sheet.archived}
       selectionActions={(rows, clear) => [
         // An archived sheet is not copied.
         ...(rows.some((sheet) => sheet.archived)
           ? []
-          : [duplicateRowsAction(rows, { ...duplicateSheet, done: rows.length > 1 ? `${countOf(rows.length, 'fiche')} ${plural(rows.length, 'dupliquée')}.` : duplicateSheet.done })]),
-        archiveItemsAction(rows, setArchived, { noun: 'fiche', feminine: true, clear }),
+          : [duplicateRowsAction(rows, { ...duplicateSheet, done: rows.length > 1 ? `${countOf(rows.length, 'liste')} ${plural(rows.length, 'dupliquée')}.` : duplicateSheet.done })]),
+        archiveItemsAction(rows, setArchived, { noun: 'liste', feminine: true, clear }),
         deleteSheetsAction(rows, (sheet) => remove.mutateAsync(sheet.id), clear),
       ]}
       verticalSpacing="xs"
@@ -95,7 +95,7 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
           <Group gap="md">
             <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />
             <ActionButton icon={<PlusIcon aria-hidden />} onClick={createSheet} loading={create.isPending}>
-              Nouvelle fiche
+              Nouvelle liste
             </ActionButton>
           </Group>
         ),
@@ -103,7 +103,7 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
       empty={
         <EmptyState
           icon={<ClipboardTextIcon aria-hidden />}
-          message="Aucune fiche : une recette, le contenu d’une valise, une trousse… à ajouter aux listes d’achats ou à cocher pour une routine, un évènement, une tâche."
+          message="Aucune liste : une recette, le contenu d’une valise, une trousse… à ajouter aux listes d’achats ou à cocher pour une routine, un évènement, une tâche."
         />
       }
       getKey={(sheet) => sheet.id}
@@ -169,12 +169,12 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
             items={[
               // Archived: read only, not used anymore.
               !sheet.archived && {
-                label: 'Utiliser cette fiche…',
+                label: 'Utiliser cette liste…',
                 icon: <CookingPotIcon aria-hidden />,
                 onClick: () => openFormPanel(`Utiliser « ${sheet.label} »`, (close) => <SheetUseForm sheetId={sheet.id} label={sheet.label} portions={sheet.portions} onDone={close} />),
               },
               !sheet.archived && rowMenuEntry(duplicateRowsAction([sheet], duplicateSheet)),
-              archiveEntry({ archived: sheet.archived, type: 'Fiche', label: sheet.label, feminine: true }, setArchived, sheet.id),
+              archiveEntry({ archived: sheet.archived, type: 'Liste', label: sheet.label, feminine: true }, setArchived, sheet.id),
               rowMenuEntry(deleteSheetsAction([sheet], (row) => remove.mutateAsync(row.id))),
             ]}
           />

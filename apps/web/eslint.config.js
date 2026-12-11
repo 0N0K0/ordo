@@ -1689,9 +1689,9 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser PriorityTypeSettings (features/tasks/components) : les priorités et les types, communs aux tâches et aux routines, une seule fois.',
   },
   {
-    // The units are those of the shopping, shown in the settings of the shopping, the sheets and the stock: one brick.
+    // The units are those of the shopping, shown in the settings of the shopping, the lists and the stock: one brick.
     selector: "FunctionDeclaration:not([id.name='ShoppingUnits']) JSXOpeningElement[name.name='SettingsList'] > JSXAttribute[name.name='title'] > Literal[value='Unités']",
-    message: 'Utiliser ShoppingUnits (features/shopping/components) : les unités, communes aux achats, aux fiches et au stock, une seule fois.',
+    message: 'Utiliser ShoppingUnits (features/shopping/components) : les unités, communes aux achats, aux listes et au stock, une seule fois.',
   },
   {
     // A workspace setting shown in a narrower place says so in one line, the same everywhere.
@@ -1784,9 +1784,17 @@ export default defineConfig([
     },
   },
   {
-    // The panels of a task, a routine and an event share one layout (DetailLayout, PanelGroup) and one description
-    // section: no columns, header, save state or markdown view laid out by hand in them.
-    files: ['src/features/tasks/components/TaskPanel.tsx', 'src/features/routines/components/RoutineForm.tsx', 'src/features/calendar/components/EventForm.tsx'],
+    // The panels of a task, a routine, an event, a product or an item of the shopping, an order and a delivery share one layout
+    // (DetailLayout, PanelGroup) and one description section: no columns, header, save state or markdown view laid
+    // out by hand in them.
+    files: [
+      'src/features/tasks/components/TaskPanel.tsx',
+      'src/features/routines/components/RoutineForm.tsx',
+      'src/features/calendar/components/EventForm.tsx',
+      'src/features/shopping/components/ShoppingForm.tsx',
+      'src/features/shopping/components/OrderForm.tsx',
+      'src/features/shopping/components/DeliveryForm.tsx',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

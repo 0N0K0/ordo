@@ -48,7 +48,7 @@ describe('projectLossItems', () => {
   });
 
   it('says « son » before a feminine word that elides', () => {
-    expect(projectLossItems({ ...NONE, alarms: 1, sheets: 1 }, false).kept).toEqual(['son alarme', 'sa fiche']);
+    expect(projectLossItems({ ...NONE, alarms: 1, sheets: 1 }, false).kept).toEqual(['son alarme', 'sa liste']);
   });
 
   it('says « leur » for several projects', () => {

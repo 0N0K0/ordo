@@ -10,7 +10,7 @@ import { taskShoppingLists } from '../../shopping/lib/shopping-format';
 
 /**
  * Lines of the « Ressources » of an item in its read preview that reading components draw, each only when it has
- * something: « Documents » (their badges, opened in a click), « Fiches » (links to the sheets), « Achats » (a task: its
+ * something: « Documents » (their badges, opened in a click), « Listes » (links to the sheets), « Achats » (a task: its
  * shopping lists, links with their progress and total).
  * @param {{ documents: LinkedDocumentIds, sheets: SheetOwner, taskId?: string }} item Its documents, the owner of its sheets, and the task of its shopping lists (a task only). Optional `taskId`.
  * @returns {PreviewLine[]} Lines.
@@ -22,7 +22,7 @@ export function usePreviewResources({ documents: value, sheets: owner, taskId }:
   const shopping = taskId ? taskShoppingLists(lists ?? [], taskId) : [];
   return [
     ...(documents.length ? [{ label: 'Documents', values: [], content: <DocumentBadges documents={documents} /> }] : []),
-    ...(sheetLinks?.length ? [{ label: 'Fiches', values: [], content: <SheetLinksList links={sheetLinks} /> }] : []),
+    ...(sheetLinks?.length ? [{ label: 'Listes', values: [], content: <SheetLinksList links={sheetLinks} /> }] : []),
     ...(shopping.length ? [{ label: 'Achats', values: [], content: <ShoppingListLinks lists={shopping} /> }] : []),
   ];
 }

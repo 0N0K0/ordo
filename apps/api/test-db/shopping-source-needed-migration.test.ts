@@ -34,7 +34,7 @@ const TO_BUY_BEFORE: Record<string, number | null> = {
   't-emptied': null,
 };
 
-describe('migration du besoin des parts des fiches et de la quantité voulue', () => {
+describe('migration du besoin des parts des listes et de la quantité voulue', () => {
   it('keeps what every item not bought yet is to buy, as it is read from then on', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migratedRows(

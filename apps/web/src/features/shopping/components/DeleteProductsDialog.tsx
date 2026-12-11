@@ -27,7 +27,7 @@ export function DeleteProductsDialog({ products, onConfirm, onClose }: DeletePro
     <Stack gap="md">
       <DestructiveRisks>
         {one ? `« ${products[0].label} »` : countOf(products.length, 'produit')} {plural(products.length, 'sera supprimé', 'seront supprimés')} définitivement, avec{' '}
-        {plural(products.length, 'son', 'leur')} historique d’achat.{stock.isPending ? '' : stockLossText(products, stock)} Les listes et les fiches déjà faites gardent leurs éléments.
+        {plural(products.length, 'son', 'leur')} historique d’achat.{stock.isPending ? '' : stockLossText(products, stock)} Les listes d’achats et les listes déjà faites gardent leurs éléments.
       </DestructiveRisks>
       <DestructiveActions
         disabled={stock.isPending}

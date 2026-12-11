@@ -27,7 +27,7 @@ export const shoppingOrderSchema = z.object({
 export type ShoppingOrderInput = z.input<typeof shoppingOrderSchema>;
 
 /** Message of the items of their list given to an order without list. */
-export const ORDER_WITHOUT_LIST_ITEMS = 'Cette commande n’a pas de liste : ajoutez-lui ses produits un par un.';
+export const ORDER_WITHOUT_LIST_ITEMS = 'Cette commande n’a pas de liste d’achats : ajoutez-lui ses produits un par un.';
 
 /**
  * Instant (ISO 8601 date and time, with its zone), written back as `toISOString` gives it (so that two compare as texts).

@@ -40,11 +40,11 @@ Page qui ne peut pas s'afficher (introuvable, indisponible dans cet espace) : ic
 
 ### `DetailNotFound`
 
-Page de détail dont l'élément n'existe pas (supprimé, mauvaise adresse) : `BackLink` vers sa liste au-dessus (si `backTo`), puis `PageMessage` « Introuvable », « `what` n’existe pas ou a été supprimé. » (« supprimée » au féminin). Props : `what` (« Cette fiche »), `feminine` (accord via `agreed`), `backTo`, `backLabel`. Utilisé par les projets, la facturation, les tâches, les achats, les fiches.
+Page de détail dont l'élément n'existe pas (supprimé, mauvaise adresse) : `BackLink` vers sa liste d’achats au-dessus (si `backTo`), puis `PageMessage` « Introuvable », « `what` n’existe pas ou a été supprimé. » (« supprimée » au féminin). Props : `what` (« Cette liste »), `feminine` (accord via `agreed`), `backTo`, `backLabel`. Utilisé par les projets, la facturation, les tâches, les achats, les listes.
 
 ### `SaveStatus`
 
-État d'un panneau de détail enregistré champ par champ (`useFieldSave`), en haut du panneau, en 1rem (`SaveStatus.module.css`) : « Enregistrement… » (chargement), qui clignote doucement pendant un enregistrement (pas d'animation si l'utilisateur réduit les mouvements), puis « Enregistré » (coche), en vert pendant 3 secondes juste après, ensuite estompé ; même place dans les deux cas, lu par les lecteurs d'écran quand il change (`role="status"`). Prop `saving`. Dans l’en-tête de `DetailLayout` pour les tâches, les routines et les évènements. Utilisé par tous les panneaux de détail enregistrés champ par champ (tâches, routines, évènements, temps, alarmes, achats, fiches, facturation, trésorerie, projets, clients, réglages, mail…).
+État d'un panneau de détail enregistré champ par champ (`useFieldSave`), en haut du panneau, en 1rem (`SaveStatus.module.css`) : « Enregistrement… » (chargement), qui clignote doucement pendant un enregistrement (pas d'animation si l'utilisateur réduit les mouvements), puis « Enregistré » (coche), en vert pendant 3 secondes juste après, ensuite estompé ; même place dans les deux cas, lu par les lecteurs d'écran quand il change (`role="status"`). Prop `saving`. Dans l’en-tête de `DetailLayout` pour les tâches, les routines, les évènements, les produits et éléments des achats, les commandes et les livraisons. Utilisé par tous les panneaux de détail enregistrés champ par champ (tâches, routines, évènements, temps, alarmes, achats, listes, facturation, trésorerie, projets, clients, réglages, mail…).
 
 ### `RunningPill`
 

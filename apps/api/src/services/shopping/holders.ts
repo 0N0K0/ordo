@@ -30,7 +30,7 @@ export const assertItemBuyable = async (item: { listId: string | null; orderId: 
 export const OUT_OF_DELIVERY = { deliveryId: null, missingFromDelivery: false } as const;
 
 /** Message refusing to put in an order an item its list paid. */
-export const PAID_WITH_LIST = 'Élément déjà payé avec la liste.';
+export const PAID_WITH_LIST = 'Élément déjà payé avec la liste d’achats.';
 
 /** Items paid with their list: bought in no order of a list attached to a treasury entry (`attachEntry` of `entry-links.ts`). */
 export const PAID_WITH_LIST_ITEMS = { orderId: null, purchasedAt: { not: null }, list: { entryId: { not: null } } } satisfies Prisma.ShoppingItemWhereInput;
@@ -47,7 +47,7 @@ export async function assertNotPaidWithList(itemIds: readonly string[]): Promise
 }
 
 /** Message refusing to take a bought item out of its order back to its list paid. */
-export const BOUGHT_IN_ORDER = 'Élément acheté avec la commande : il ne peut pas revenir sur la liste payée.';
+export const BOUGHT_IN_ORDER = 'Élément acheté avec la commande : il ne peut pas revenir sur la liste d’achats payée.';
 
 /**
  * Refuses to take items out of their order (left in no order, their order deleted) when one of them is bought and

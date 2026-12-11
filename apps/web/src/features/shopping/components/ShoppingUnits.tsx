@@ -16,7 +16,7 @@ export function ShoppingUnits() {
     <SettingsList
       {...units}
       title="Unités"
-      description="Unités de quantité (kg, boîte, bouteille…). Renommer une unité la renomme partout : achats, stock, fiches et listes à cocher."
+      description="Unités de quantité (kg, boîte, bouteille…). Renommer une unité la renomme partout : achats, stock, listes et listes à cocher."
       noun="l’unité"
       feminine
       usageNoun={{ one: 'de l’élément', many: 'éléments' }}

@@ -48,7 +48,7 @@ export function ShoppingListPage() {
     return <TableSkeleton rows={4} />;
   }
   if (!list) {
-    return <DetailNotFound what="Cette liste" feminine backTo={SHOPPING_LISTS_PATH} backLabel="Listes d’achats" />;
+    return <DetailNotFound what="Cette liste d’achats" feminine backTo={SHOPPING_LISTS_PATH} backLabel="Listes d’achats" />;
   }
 
   const tasks = listTasks(list, context);
@@ -69,13 +69,13 @@ export function ShoppingListPage() {
    * @returns {SelectionAction} Action.
    */
   const removeFromList = (rows: readonly ShoppingItem[], clear?: () => void): SelectionAction => {
-    const noted = '(achat, prix, date de péremption, commande, livraison, fiches d’où il vient)';
+    const noted = '(achat, prix, date de péremption, commande, livraison, listes d’où il vient)';
     const risks =
       rows.length === 1
         ? rows[0].productId
-          ? `« ${rows[0].label} » sera retiré de la liste, avec ce qui y est noté ${noted} ; il reste parmi les produits.`
+          ? `« ${rows[0].label} » sera retiré de la liste d’achats, avec ce qui y est noté ${noted} ; il reste parmi les produits.`
           : `« ${rows[0].label} » n’est pas un produit : il sera supprimé définitivement.`
-        : `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste, avec ce qui y est noté ${noted} ; ceux qui ne sont pas des produits seront supprimés définitivement.`;
+        : `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste d’achats, avec ce qui y est noté ${noted} ; ceux qui ne sont pas des produits seront supprimés définitivement.`;
     return removeItemsAction(rows, { label: 'Retirer de la liste', risks, remove: (item) => mutations.deleteItem.mutateAsync({ id: item.id }) }, clear);
   };
 

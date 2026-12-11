@@ -31,6 +31,9 @@ import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShoppingProgressBadge } from './ShoppingProgressBadge';
 import { moneyGroupSummary } from '../../../components/money/money-totals';
 
+/** A shopping list, one and many, in the counts of the selection (« 3 listes d’achats archivées »). */
+const LIST_WORDS: [string, string] = ['liste d’achats', 'listes d’achats'];
+
 /** Views made the first time: the lists in progress, the closed ones. */
 const LIST_VIEWS: FirstTableView[] = [
   { label: 'En cours', config: { filter: conditionFilter('state', 'in', ['OPEN'], 'open') } },
@@ -94,7 +97,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
           <Group gap="md">
             <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />
             <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openNewList({ projectIds })}>
-              Nouvelle liste
+              Nouvelle liste d’achats
             </ActionButton>
           </Group>
         ),
@@ -132,7 +135,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
         </Group>
       )}
       isArchived={lockedOf}
-      selectionLabel={(count) => selectedLabel(count, ['liste', 'listes'])}
+      selectionLabel={(count) => selectedLabel(count, LIST_WORDS)}
       selectionActions={(checked, clear) => {
         const allClosed = checked.every((list) => list.closedAt);
         // An archived list is read only: no copy, no close.
@@ -141,7 +144,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
           : [
               duplicateRowsAction(checked, {
                 duplicate: (list) => duplicateList.mutateAsync({ id: list.id }),
-                done: checked.length > 1 ? `${countOf(checked.length, 'liste')} ${plural(checked.length, 'dupliquée')}.` : 'Liste dupliquée.',
+                done: checked.length > 1 ? `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} ${plural(checked.length, 'dupliquée')}.` : 'Liste d’achats dupliquée.',
                 open: (copyId) => void navigate(shoppingListPath(copyId)),
               }),
               allClosed
@@ -149,25 +152,25 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
                     label: 'Rouvrir',
                     icon: <ArrowCounterClockwiseIcon aria-hidden />,
                     onClick: () =>
-                      void forEachRow(checked, (list) => setClosed.mutateAsync({ id: list.id, closed: false }), `${countOf(checked.length, 'liste')} ${plural(checked.length, 'rouverte')}.`),
+                      void forEachRow(checked, (list) => setClosed.mutateAsync({ id: list.id, closed: false }), `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} ${plural(checked.length, 'rouverte')}.`),
                   }
                 : {
                     label: 'Clôturer',
                     icon: <CheckCircleIcon aria-hidden />,
                     onClick: () =>
-                      void forEachRow(checked, (list) => setClosed.mutateAsync({ id: list.id, closed: true }), `${countOf(checked.length, 'liste')} ${plural(checked.length, 'clôturée')}.`).then(
+                      void forEachRow(checked, (list) => setClosed.mutateAsync({ id: list.id, closed: true }), `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} ${plural(checked.length, 'clôturée')}.`).then(
                         (all) => all && clear(),
                       ),
                   },
             ];
         return [
           ...changes,
-          archiveItemsAction(checked, setArchived, { noun: 'liste', feminine: true, clear }),
+          archiveItemsAction(checked, setArchived, { noun: LIST_WORDS[0], many: LIST_WORDS[1], feminine: true, clear }),
           deleteRowsAction(checked, {
-            title: 'Supprimer les listes',
-            risks: `${countOf(checked.length, 'liste')} et ${plural(checked.length, 'ses', 'leurs')} éléments seront supprimés définitivement. Leurs commandes sont supprimées avec elles ; les produits et la répartition d’un mouvement rattaché ne changent pas.`,
+            title: 'Supprimer les listes d’achats',
+            risks: `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} et ${plural(checked.length, 'ses', 'leurs')} éléments seront supprimés définitivement. Leurs commandes sont supprimées avec elles ; les produits et la répartition d’un mouvement rattaché ne changent pas.`,
             remove: (list) => deleteList.mutateAsync({ id: list.id }),
-            done: `${countOf(checked.length, 'liste')} ${plural(checked.length, 'supprimée')}.`,
+            done: `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} ${plural(checked.length, 'supprimée')}.`,
             clear,
           }),
         ];

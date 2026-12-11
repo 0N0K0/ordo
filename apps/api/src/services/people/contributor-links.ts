@@ -1,4 +1,4 @@
-import { contactName, contributorLinkSchema, readEmails, readPhones, readReminders, type ContributorLinkInput, type ContributorLinkKind, type LabelledEmail, type LostPersonDetails, type Phone, type Reminder } from '@ordo/shared';
+import { contactName, contributorLinkSchema, readEmails, readPhones, readReminders, type ContributorLinkInput, type ContributorLinkKind, type LabelledEmail, type LostPersonDetails, type Phone, type Reminder, CARD } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseField } from '../../graphql/errors';
@@ -116,7 +116,7 @@ export async function assertNoOtherLink(contributorId: string, as: 'MEMBER' | 'R
 }
 
 /** Question of a link that erases details of the contributor (CONFIRMATION_REQUIRED). */
-export const LINK_DETAILS_LOST = 'Les coordonnées du contributeur que la fiche liée a déjà, ou ne peut pas tenir, seront effacées : confirmez pour continuer.';
+export const LINK_DETAILS_LOST = `Les coordonnées du contributeur que la ${CARD} liée a déjà, ou ne peut pas tenir, seront effacées : confirmez pour continuer.`;
 
 /**
  * Refusal of a link while the details of the contributor it erases are not confirmed: CONFIRMATION_REQUIRED, extension

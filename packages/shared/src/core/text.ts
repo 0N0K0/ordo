@@ -124,7 +124,7 @@ const MUTE_H = /^(habit|hébergement|herbe|héritage|heure|heureu|hiver|histoire
 
 /**
  * Whether a word elides the one before it: it starts with a vowel (accented included) or a mute h (« d’avril »,
- * « son alarme », « l’heure »; « de mai », « sa fiche », « la hache »).
+ * « son alarme », « l’heure »; « de mai », « sa liste », « la hache »).
  * @param {string} word Word.
  * @returns {boolean} Elides.
  */

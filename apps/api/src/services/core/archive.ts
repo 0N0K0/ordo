@@ -283,7 +283,7 @@ export function refuseForeignArchived(record: { archivedAt: Date | null }, what:
  * Whole record that can be changed, found by id: NOT_FOUND « X introuvable. », or BAD_USER_INPUT « Élément archivé… » when it is archived (read only).
  * @param {FindRecordDelegate<T>} model Model delegate (`prisma.sheet`…).
  * @param {string} id Record id.
- * @param {string} what Human-readable name of the record ("Fiche", "Liste"…).
+ * @param {string} what Human-readable name of the record ("Liste", "Liste d’achats"…).
  * @returns {Promise<T>} Record.
  */
 export async function findActive<T extends { archivedAt: Date | null }>(model: FindRecordDelegate<T>, id: string, what: string): Promise<T> {

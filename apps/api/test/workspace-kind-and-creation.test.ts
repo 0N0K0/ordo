@@ -1,3 +1,4 @@
+import { COMPANY_CARD } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { createRequire } from 'node:module';
@@ -186,14 +187,14 @@ describe('updateWorkspace: a professional workspace made personal', () => {
 
   it('is refused with catalogue items or a company profile, naming what remains', async () => {
     counts = { catalogItem: 2, companyProfile: 1 };
-    await expect(updateWorkspace('pro', { label: 'Pro', kind: 'PERSO' })).rejects.toThrow('Cet espace a des articles du catalogue et une fiche société : il ne peut pas devenir personnel.');
+    await expect(updateWorkspace('pro', { label: 'Pro', kind: 'PERSO' })).rejects.toThrow(`Cet espace a des articles du catalogue et une ${COMPANY_CARD} : il ne peut pas devenir personnel.`);
     expect(sent(counter.queries, 'workspace', 'update')).toEqual([]);
   });
 
   it('names everything that remains, in order', async () => {
     counts = { client: 1, importedDocument: 1, catalogItem: 1, companyProfile: 1 };
     await expect(updateWorkspace('pro', { label: 'Pro', kind: 'PERSO' })).rejects.toThrow(
-      'Cet espace a des clients, des documents de facturation, des articles du catalogue et une fiche société : il ne peut pas devenir personnel.',
+      `Cet espace a des clients, des documents de facturation, des articles du catalogue et une ${COMPANY_CARD} : il ne peut pas devenir personnel.`,
     );
   });
 

@@ -136,7 +136,7 @@ describe('livraison réceptionnée', () => {
   });
 });
 
-describe('copie d’une fiche', () => {
+describe('copie d’une liste', () => {
   it('keeps its archived project and categories', async () => {
     const id = await inWorkspace(async () => {
       const project = await projectFactory.create({ label: 'Vacances' });

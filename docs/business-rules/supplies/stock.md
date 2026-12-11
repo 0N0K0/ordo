@@ -1,6 +1,6 @@
 # Règles du stock
 
-Règles appliquées par l'API au stock : emplacements, stock des produits (lots), mouvements, comptages, réglages de stock des produits, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `item-products.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes et leurs livraisons (`orders.ts`) sont décrites dans [Règles des achats](shopping.md#commandes-et-livraisons).
+Règles appliquées par l'API au stock : emplacements, stock des produits (lots), mouvements, comptages, réglages de stock des produits, entrées des achats et sorties des listes et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `item-products.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes et leurs livraisons (`orders.ts`) sont décrites dans [Règles des achats](shopping.md#commandes-et-livraisons).
 
 Toutes les données sont propres à l'espace courant. Erreurs au format commun ([Erreurs](../cross-cutting/errors.md)).
 
@@ -38,13 +38,13 @@ Types (`STOCK_MOVEMENT_KINDS`, noms `STOCK_MOVEMENT_LABELS`) :
 | Type          | Nom              | Origine                                                                                 |
 | ------------- | ---------------- | --------------------------------------------------------------------------------------- |
 | `PURCHASE`    | « Achat »        | Ajout à la main, achat d'une liste d'achats.                                            |
-| `CONSUMPTION` | « Consommation » | Sortie à la main, fiche utilisée, liste à cocher cochée.                                |
+| `CONSUMPTION` | « Consommation » | Sortie à la main, liste utilisée, liste à cocher cochée.                                |
 | `COUNT`       | « Comptage »     | Comptage, quantité de départ d'un produit mis en stock.                                   |
 | `LOSS`        | « Perte »        | Sortie à la main.                                                                       |
 | `CORRECTION`  | « Correction »   | Quantité d'un lot changée à la main.                                                    |
 | `RETURN`      | « Retour »       | Sortie d'un élément d'une liste d'achats renvoyé au magasin (voir [Retours](shopping.md#retours)). |
 
-Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, d'un produit et de l'emplacement où il a été fait (celui de son lot alors), avec son lot (vidé si le lot a disparu) et la date de ce lot à ce moment (`lotExpiresAt`, gardée quand le lot disparaît), sa note et sa source : élément de liste d'achats, fiche, élément de liste à cocher, ou comptage. Source affichée (`source`) : « Liste « X » », « Fiche « X » », « Liste à cocher », « Comptage ». La requête `stockMovements` renvoie les 2000 plus récents (d'un produit, à tous ses emplacements, ou de tous).
+Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, d'un produit et de l'emplacement où il a été fait (celui de son lot alors), avec son lot (vidé si le lot a disparu) et la date de ce lot à ce moment (`lotExpiresAt`, gardée quand le lot disparaît), sa note et sa source : élément de liste d'achats, liste, élément de liste à cocher, ou comptage. Source affichée (`source`) : « Liste d’achats « X » », « Liste « X » », « Liste à cocher », « Comptage ». La requête `stockMovements` renvoie les 2000 plus récents (d'un produit, à tous ses emplacements, ou de tous).
 
 ### Entrée (`addIn`)
 
@@ -57,7 +57,7 @@ Une quantité entre dans le stock d'un produit à un emplacement :
 
 ### Sortie (`takeOut`)
 
-Une quantité sort du stock d'un produit à un emplacement (ou à tous ses emplacements : fiches, listes à cocher, reprises) : du lot donné (« Lot introuvable. » s'il n'en est pas), sinon des lots qui périment le plus tôt (sans date en dernier, puis du plus ancien). On prend ce qu'il y a : si le stock est insuffisant, la sortie est partielle. Un mouvement est créé par lot touché.
+Une quantité sort du stock d'un produit à un emplacement (ou à tous ses emplacements : listes, listes à cocher, reprises) : du lot donné (« Lot introuvable. » s'il n'en est pas), sinon des lots qui périment le plus tôt (sans date en dernier, puis du plus ancien). On prend ce qu'il y a : si le stock est insuffisant, la sortie est partielle. Un mouvement est créé par lot touché.
 
 ### Mouvement à la main (`moveStock`)
 
@@ -93,7 +93,7 @@ Lue un jour (le web, `expiryStatus` de `features/stock/lib/stock-format.ts`) : u
 | Champ             | Rôle                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `stockTracked`    | « Suivi en stock » : ses achats entrent dans le stock ; il manque selon son stock (voir [Manque](shopping.md#produits)).                    |
-| `consumable`      | « Consommable » (vrai par défaut) : sort du stock quand une fiche ou une liste à cocher l'utilise ; faux pour ce qui dure (une casserole). |
+| `consumable`      | « Consommable » (vrai par défaut) : sort du stock quand une liste ou une liste à cocher l'utilise ; faux pour ce qui dure (une casserole). |
 | `autoStock`       | « Ajout auto au stock » : entre dans le stock tout seul une fois acheté (sinon proposé). Forcé à faux si le produit n'est pas suivi.    |
 | `stockLocationId` | Emplacement par défaut ; l'emplacement actuel reste valable même archivé.                                                                  |
 
@@ -103,7 +103,7 @@ Produit absent : « Produit introuvable. » ; archivé : refusée (« Élément 
 
 Un produit à renouveler régulièrement et suivi en stock manque quand sa quantité en stock, tous emplacements confondus, est sous son seuil (`stockThreshold`) ; sans seuil, ou à 0 : quand il n'en reste plus (0 ou moins). La valeur est calculée à la lecture, en un seul endroit (`productMissing` du paquet partagé, lu par `isMissing` avec `MISSING_SELECT` et le stock de `quantitiesInStock`, pour plusieurs produits à la fois par `productsMissing` : par lot dans l'API, `batchedBy`) : le champ `missing` d'un produit dans l'API, les produits en manque d'une nouvelle liste (`createShoppingList` avec `missing`). Elle n'est pas enregistrée : la marque « Manque » à la main (`ShoppingProduct.missing`) n'est que celle d'un produit à renouveler régulièrement et non suivi en stock (contrainte `ShoppingProduct_manual_missing_check` ; garde eslint : pas de `where: { missing: true }` dans l'API).
 
-Le même stock, tous emplacements confondus (`quantitiesInStock`), sert à lire la quantité à acheter des éléments d'une liste d'achats (lue, jamais enregistrée) : les éléments d'un produit suivi en stock, régulier ou occasionnel, sont à acheter pour max(0, ce qu'ils veulent en tout − stock), ce qu'ils veulent étant leurs quantités voulues et ce que demandent leurs fiches, un élément acheté gardant ce qu'il veut moins ce qui a été renvoyé et ce qui a été acheté sans entrer au stock (remplacé par un autre produit : sur le stock de celui-ci) ; un élément couvert reste à 0. Un mouvement du stock change aussitôt ce que les listes ont à acheter. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas, chacune le compte en entier (voir [Quantité voulue et quantité à acheter](shopping.md#quantité-voulue-et-quantité-à-acheter)). Les listes à cocher, elles, listent ce qui sert : le stock n'y change rien.
+Le même stock, tous emplacements confondus (`quantitiesInStock`), sert à lire la quantité à acheter des éléments d'une liste d'achats (lue, jamais enregistrée) : les éléments d'un produit suivi en stock, régulier ou occasionnel, sont à acheter pour max(0, ce qu'ils veulent en tout − stock), ce qu'ils veulent étant leurs quantités voulues et ce que demandent leurs listes, un élément acheté gardant ce qu'il veut moins ce qui a été renvoyé et ce qui a été acheté sans entrer au stock (remplacé par un autre produit : sur le stock de celui-ci) ; un élément couvert reste à 0. Un mouvement du stock change aussitôt ce que les listes d’achats ont à acheter. Chaque liste d’achats, ouverte, close ou archivée, compte tout le stock : deux listes d’achats ne se le partagent pas, chacune le compte en entier (voir [Quantité voulue et quantité à acheter](shopping.md#quantité-voulue-et-quantité-à-acheter)). Les listes à cocher, elles, listent ce qui sert : le stock n'y change rien.
 
 ## Achats et stock
 
@@ -129,12 +129,12 @@ Un élément renvoyé (voir [Retours](shopping.md#retours)) sort du stock la qua
 
 `productStock` : pour chaque produit qui a des lots ou un historique, la somme de ses lots à tous ses emplacements et s'il a des mouvements (`history`) (`stockByProduct`). Écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats).
 
-## Fiches et listes à cocher
+## Listes et listes à cocher
 
-Voir aussi [Fiches](sheets.md).
+Voir aussi [Listes](sheets.md).
 
 - Sortie d'un produit (`consumeProduct`) : prend sur ses lots de tous ses emplacements, ceux qui périment le plus tôt d'abord, comme une sortie (chaque mouvement à l'emplacement de son lot) ; partielle si le stock manque ; rien d'un produit archivé.
-- Utiliser une fiche (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; fiche archivée refusée (« Fiche introuvable. » si absente). La fiche est dépliée (les fiches qu'elle contient, leurs multiplicateurs multipliés, voir [Fiches](sheets.md#utiliser-une-fiche-stock)) ; les éléments consommables, liés à un produit et avec une quantité sont additionnés par produit, et chaque produit sort sa quantité (mouvement « Consommation » lié à la fiche). Renvoie le nombre de produits sortis et les libellés de ceux qui manquaient (`short`).
+- Utiliser une liste (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; liste archivée refusée (« Liste introuvable. » si absente). La liste est dépliée (les listes qu'elle contient, leurs multiplicateurs multipliés, voir [Listes](sheets.md#utiliser-une-liste-stock)) ; les éléments consommables, liés à un produit et avec une quantité sont additionnés par produit, et chaque produit sort sa quantité (mouvement « Consommation » lié à la liste). Renvoie le nombre de produits sortis et les libellés de ceux qui manquaient (`short`).
 - Liste à cocher (`syncChecklistStock`) : élément consommable, lié à un produit, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché, retiré, liste refaite, ou modifié coché (produit, quantité, consommable) : ce qu'il avait sorti est repris comme un achat décoché (`releaseChecklistStock`), quoi qu'il soit devenu.
 
 ## Commentaires et archivage

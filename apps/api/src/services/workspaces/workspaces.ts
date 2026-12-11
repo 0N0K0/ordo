@@ -1,15 +1,5 @@
 import { addSharedContexts } from '../treasury/treasury-contexts';
-import {
-  readTableColumnDefaults,
-  storedTableColumnDefaults,
-  TABLE_COLUMN_DEFAULTS_MAX,
-  tableColumnDefaultsSchema,
-  tableKeySchema,
-  weekSpanSchema,
-  type TableColumnDefaults,
-  type WeekSpan,
-  workspaceLabelSchema,
-} from '@ordo/shared';
+import { readTableColumnDefaults, storedTableColumnDefaults, TABLE_COLUMN_DEFAULTS_MAX, tableColumnDefaultsSchema, tableKeySchema, weekSpanSchema, type TableColumnDefaults, type WeekSpan, workspaceLabelSchema, COMPANY_CARD } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { atPosition, BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering';
@@ -148,7 +138,7 @@ async function professionalData(workspace: Workspace): Promise<string[]> {
       [clients, 'des clients'],
       [documents + imported, 'des documents de facturation'],
       [catalogue, 'des articles du catalogue'],
-      [company, 'une fiche société'],
+      [company, `une ${COMPANY_CARD}`],
     ];
     return held.filter(([count]) => count > 0).map(([, what]) => what);
   });

@@ -195,6 +195,17 @@ export const GLOSSARY_RULES = [
     message: '« Article ou prestation », pas « produit ou service » (glossaire : type ITEM d’une ligne, CatalogItem).',
   },
   {
+    // The reusable list of the économat is a « liste »; « fiche » is only the card of a person, a client or a company,
+    // written once in the constants of packages/shared/src/people/cards.ts.
+    selector:
+      'Literal[value=/\\bfiches?\\b/i], TemplateElement[value.raw=/\\bfiches?\\b/i], JSXText[value=/\\bfiches?\\b/i]',
+    message: '« Liste », pas « fiche » (glossaire : Sheet) ; la fiche d’une personne, d’un client ou d’une société : CARD, OPEN_PERSON_CARD, COMPANY_CARD (@ordo/shared).',
+  },
+  {
+    selector: 'Literal[value=/[Ll]istes? de courses/], TemplateElement[value.raw=/[Ll]istes? de courses/], JSXText[value=/[Ll]istes? de courses/]',
+    message: '« Liste d’achats », pas « liste de courses » (glossaire : ShoppingList).',
+  },
+  {
     selector:
       'Literal[value=/ne peut pas être (rangée?|placée?) (sous|dans)|blocage circulaire|forment une boucle|créerait une boucle/], TemplateElement[value.raw=/ne peut pas être (rangée?|placée?) (sous|dans)|blocage circulaire|forment une boucle|créerait une boucle/]',
     message: 'Utiliser TREE_LOOP_MESSAGE (arbre) ou LINK_LOOP_MESSAGE (boucle de liens) (@ordo/shared) : un seul message chacun.',

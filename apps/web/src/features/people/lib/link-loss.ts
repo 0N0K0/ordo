@@ -1,4 +1,4 @@
-import { birthDateInWords, countOf, readBirthDate, type LostPersonDetails } from '@ordo/shared';
+import { birthDateInWords, countOf, readBirthDate, type LostPersonDetails, CARD } from '@ordo/shared';
 import type { LostOnDelete } from '../../time/api';
 import { lostOnDeleteText, occurrencesLost } from '../../time/lib/lost-on-delete';
 import type { LossDialog } from '../../time/components/confirm-loss';
@@ -36,7 +36,7 @@ export function linkLossDialog(lost: LinkLoss): LossDialog {
   return {
     title: 'Coordonnées effacées',
     risks: [
-      `Les coordonnées du contributeur passent à la fiche liée, sauf celles qu’elle a déjà ou ne peut pas tenir, qui seront effacées : ${lostDetailsText(lost.details)}.`,
+      `Les coordonnées du contributeur passent à la ${CARD} liée, sauf celles qu’elle a déjà ou ne peut pas tenir, qui seront effacées : ${lostDetailsText(lost.details)}.`,
       lostOnDeleteText(occurrences) ? `Des occurrences disparaissent aussi et ne reviendront pas. ${lostOnDeleteText(occurrences)}` : '',
     ]
       .filter(Boolean)

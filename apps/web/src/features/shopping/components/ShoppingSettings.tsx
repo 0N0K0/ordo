@@ -54,8 +54,8 @@ export function ShoppingSettings() {
       />
       {/* Last: the columns of new views (long lists). */}
       <ColumnDefaults tableKey="shopping-products" columns={productColumns} label="Produits" />
-      <ColumnDefaults tableKey="shopping-lists" columns={listColumns} label="Listes" />
-      <ColumnDefaults tableKey="shopping-list" columns={itemColumns} label="Une liste" />
+      <ColumnDefaults tableKey="shopping-lists" columns={listColumns} label="Listes d’achats" />
+      <ColumnDefaults tableKey="shopping-list" columns={itemColumns} label="Une liste d’achats" />
     </Stack>
   );
 }

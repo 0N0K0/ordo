@@ -68,7 +68,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `components/MovementsTable.tsx`
 
-- `MovementsTable({ productId? })` : mouvements, les plus récents d'abord (clé `stock-movements`, ou `stock-item-movements` pour un produit ; colonnes `useMovementColumns`) : « Date », « Mois » (`monthColumn`), « Produit » (id `item`), « Emplacement », « Mouvement » (pastille de la colonne), « Quantité » (`SignedAmount`, signée), « Origine » (lien vers la liste d'achats ou la fiche), « Description ». Utilisé par `StockPage` et `StockTable` (« Historique »).
+- `MovementsTable({ productId? })` : mouvements, les plus récents d'abord (clé `stock-movements`, ou `stock-item-movements` pour un produit ; colonnes `useMovementColumns`) : « Date », « Mois » (`monthColumn`), « Produit » (id `item`), « Emplacement », « Mouvement » (pastille de la colonne), « Quantité » (`SignedAmount`, signée), « Origine » (lien vers la liste d'achats ou la liste), « Description ». Utilisé par `StockPage` et `StockTable` (« Historique »).
 
 ### `components/StockAddForm.tsx`
 

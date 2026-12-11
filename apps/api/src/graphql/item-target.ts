@@ -11,5 +11,5 @@ import { clientError } from './errors';
 export const itemTarget = (listId: string | null | undefined, orderId: string | null | undefined): ItemTarget => {
   if (listId && !orderId) return { listId };
   if (orderId && !listId) return { orderId };
-  throw clientError('BAD_USER_INPUT', 'Une liste ou une commande attendue.');
+  throw clientError('BAD_USER_INPUT', 'Une liste d’achats ou une commande attendue.');
 };

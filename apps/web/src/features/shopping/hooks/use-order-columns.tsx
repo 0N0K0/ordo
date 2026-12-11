@@ -34,7 +34,7 @@ export function useOrderColumns({ withList, now }: { withList: boolean; now: num
     const listName = (order: ShoppingOrder) => lists?.find((list) => list.id === order.listId)?.label ?? '';
     const columns: (DataColumn<ShoppingOrder> | null)[] = [
       { id: 'label', required: true, label: 'Commande', size: 240, locked: true, sortValue: (order) => order.label, text: (order) => order.label },
-      withList ? { id: 'list', label: 'Liste', size: 200, groupable: true, sortValue: (order) => listName(order) || null, text: listName } : null,
+      withList ? { id: 'list', label: 'Liste d’achats', size: 200, groupable: true, sortValue: (order) => listName(order) || null, text: listName } : null,
       {
         id: 'store',
         label: 'Magasin',

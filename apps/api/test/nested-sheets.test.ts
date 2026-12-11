@@ -96,7 +96,7 @@ const run = <T>(work: () => Promise<T>): Promise<T> => runInWorkspace({ id: 'wor
  */
 const writes = () => counter.queries.map((query) => `${query.model}.${query.operation}`).filter((query) => /\.(create|update|delete|deleteMany)$/.test(query));
 
-describe('fiches dans les fiches', () => {
+describe('listes dans les listes', () => {
   beforeEach(() => {
     counter.reset();
     fake.transactions = 0;

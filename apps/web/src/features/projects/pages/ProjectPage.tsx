@@ -87,7 +87,7 @@ const TAB_LOOK: Record<ProjectTab, { label: string; icon: ReactNode }> = {
   tasks: { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden /> },
   routines: { label: 'Routines', icon: <ArrowsClockwiseIcon aria-hidden /> },
   shopping: { label: 'Achats', icon: <BasketIcon aria-hidden /> },
-  sheets: { label: 'Fiches', icon: <ClipboardTextIcon aria-hidden /> },
+  sheets: { label: 'Listes', icon: <ClipboardTextIcon aria-hidden /> },
   time: { label: 'Temps', icon: <ClockIcon aria-hidden /> },
   billing: { label: 'Facturation', icon: <ReceiptIcon aria-hidden /> },
   mail: { label: 'Mails', icon: <EnvelopeSimpleIcon aria-hidden /> },

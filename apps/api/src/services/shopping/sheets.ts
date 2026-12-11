@@ -118,7 +118,7 @@ const storedItem = (item: Pick<ChecklistItem, 'productId' | 'categoryId' | 'quan
  * @returns {Promise<Sheet>} Sheet.
  */
 function findOpenSheet(id: string): Promise<Sheet> {
-  return findActive(prisma.sheet, id, 'Fiche');
+  return findActive(prisma.sheet, id, 'Liste');
 }
 
 /**
@@ -215,7 +215,7 @@ async function newSheetData(input: SheetInput, kept: { projectId: string | null;
  * @returns {Promise<Sheet>} Sheet.
  */
 export async function updateSheet(id: string, { icon, removeIcon, ...changes }: Partial<SheetInput> & SheetIconChange): Promise<Sheet> {
-  const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Fiche');
+  const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Liste');
   refuseArchived(sheet);
   const current = sheet.categories.map((category) => category.id);
   const { values } = checkedPatch(sheetSchema, { label: sheet.label, color: sheet.color, note: sheet.note, portions: sheet.portions, projectId: sheet.projectId, categoryIds: current }, changes);
@@ -241,7 +241,7 @@ export async function updateSheet(id: string, { icon, removeIcon, ...changes }: 
  * @returns {Promise<Sheet>} Copy.
  */
 export async function duplicateSheet(id: string): Promise<Sheet> {
-  const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: { select: { id: true } } } }), 'Fiche');
+  const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: { select: { id: true } } } }), 'Liste');
   refuseArchived(sheet);
   const categoryIds = sheet.categories.map((category) => category.id);
   // Its project and categories go with it, even archived (they are already its own).
@@ -286,7 +286,7 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
  */
 export async function deleteSheet(id: string): Promise<void> {
   const sheet = await prisma.sheet.findUnique({ where: { id }, select: { iconId: true } });
-  await deleteOrNotFound(prisma.sheet.deleteMany({ where: { id } }), 'Fiche');
+  await deleteOrNotFound(prisma.sheet.deleteMany({ where: { id } }), 'Liste');
   // Its image, when nothing else uses it.
   await deleteOrphanIcons([sheet?.iconId]);
 }
@@ -345,7 +345,7 @@ export async function addSheetProducts(sheetId: string, productIds: string[]): P
 }
 
 /** Refusal of a change of the fields of an item on a line that is a sheet (only its multiplier changes). */
-export const SHEET_LINE_MESSAGE = 'Cette ligne est une fiche : seul son multiplicateur se change.';
+export const SHEET_LINE_MESSAGE = 'Cette ligne est une liste : seul son multiplicateur se change.';
 
 /**
  * Changes some fields of an item of a sheet (`undefined`: unchanged), checked as the whole item; only what the fields
@@ -390,7 +390,7 @@ async function childrenBySheet(): Promise<Map<string, string[]>> {
 export async function addSheetChild(sheetId: string, input: SheetChildInput): Promise<SheetItem> {
   await findOpenSheet(sheetId);
   const data = parseInput(sheetChildSchema, input);
-  await assertActive(prisma.sheet, data.childSheetId, 'Fiche', { field: 'childSheetId' });
+  await assertActive(prisma.sheet, data.childSheetId, 'Liste', { field: 'childSheetId' });
   return inTransaction(async () => {
     // One at a time in a workspace: two sheets put inside each other at once cannot close a loop.
     await lockUntilCommit(prisma, LOCKS.sheetChildren, currentWorkspaceId());
@@ -402,7 +402,7 @@ export async function addSheetChild(sheetId: string, input: SheetChildInput): Pr
 }
 
 /** Refusal of a multiplier given to a line of a sheet that is an item of its own (not a sheet). */
-export const NOT_A_SHEET_LINE_MESSAGE = 'Cette ligne n’est pas une fiche : elle n’a pas de multiplicateur.';
+export const NOT_A_SHEET_LINE_MESSAGE = 'Cette ligne n’est pas une liste : elle n’a pas de multiplicateur.';
 
 /**
  * Changes how many times a line of a sheet takes the sheet it contains (0,25 to 999); refused in an archived sheet and
@@ -656,7 +656,7 @@ export async function addSheetToShoppingList(target: ItemTarget, sheetId: string
 const NEW_LIST_SHEETS_MAX = 50;
 
 /** Message refusing sheets on a new list whose tasks are all closed (it would be closed with them). */
-export const CLOSED_TASKS_SHEETS_MESSAGE = 'Les tâches choisies sont toutes fermées : la liste serait clôturée, les fiches ne peuvent pas y être ajoutées.';
+export const CLOSED_TASKS_SHEETS_MESSAGE = 'Les tâches choisies sont toutes fermées : la liste d’achats serait clôturée, les listes ne peuvent pas y être ajoutées.';
 
 /**
  * Creates a shopping list (`createList`): empty, with the missing products, and / or with sheets, each
@@ -668,8 +668,8 @@ export const CLOSED_TASKS_SHEETS_MESSAGE = 'Les tâches choisies sont toutes fer
  * @returns {Promise<{ list: ShoppingList } & SheetsAdded>} List, and the parts of its sheets added and covered by the stock.
  */
 export async function createListFrom({ sheetIds, ...input }: { label: string; taskIds: string[]; missing: boolean; sheetIds: string[] }): Promise<{ list: ShoppingList } & SheetsAdded> {
-  if (new Set(sheetIds).size > NEW_LIST_SHEETS_MAX) throw fieldError('sheetIds', `${NEW_LIST_SHEETS_MAX} fiches au plus.`);
-  const sheets = await activeIds(prisma.sheet, sheetIds, 'Fiche', { field: 'sheetIds' });
+  if (new Set(sheetIds).size > NEW_LIST_SHEETS_MAX) throw fieldError('sheetIds', `${NEW_LIST_SHEETS_MAX} listes au plus.`);
+  const sheets = await activeIds(prisma.sheet, sheetIds, 'Liste', { field: 'sheetIds' });
   if (sheets.length && tasksClosed(await prisma.task.findMany({ where: { id: { in: input.taskIds } }, select: { closedAt: true } }))) throw fieldError('taskIds', CLOSED_TASKS_SHEETS_MESSAGE);
   return inTransaction(async () => {
     const list = await createList(input);
@@ -877,9 +877,9 @@ async function sheetPartsOf(scope: OwnerScope): Promise<SheetPart[] | null> {
 export async function setSheetLinks(owner: OwnerIds, links: SheetLinkInput[]): Promise<void> {
   const where = ownerScope(owner);
   await assertOwnerActive(where);
-  const data = parseInput(z.array(sheetLinkSchema).max(50, '50 fiches au plus.'), links);
+  const data = parseInput(z.array(sheetLinkSchema).max(50, '50 listes au plus.'), links);
   const ids = [...new Set(data.map((link) => link.sheetId))];
-  await assertAllExist(prisma.sheet, ids, 'Fiche');
+  await assertAllExist(prisma.sheet, ids, 'Liste');
   // An archived sheet linked already stays; it is not added anew.
   const linked = await prisma.sheetLink.findMany({ where, select: { sheetId: true, multiplier: true } });
   await assertSheetsUsable(ids.filter((id) => !linked.some((link) => link.sheetId === id)));
@@ -1036,7 +1036,7 @@ export async function checklist(owner: SheetOwner): Promise<Checklist | null> {
  * @returns {Promise<Checklist>} Checklist.
  */
 export async function resetChecklist(id: string): Promise<Checklist> {
-  const list = await findOrNotFound(prisma.checklist, id, 'Liste');
+  const list = await findOrNotFound(prisma.checklist, id, 'Liste à cocher');
   await assertChecklistsOpen({ id });
   const parts = (await sheetPartsOf(ownerScope(list))) ?? [];
   return prisma.$transaction(async (tx) => {
@@ -1055,7 +1055,7 @@ export async function resetChecklist(id: string): Promise<Checklist> {
  * @returns {Promise<void>}
  */
 export async function addSheetToChecklist(id: string, sheetId: string, multiplier: number): Promise<void> {
-  await assertExists(prisma.checklist, id, 'Liste');
+  await assertExists(prisma.checklist, id, 'Liste à cocher');
   await assertChecklistsOpen({ id });
   await assertSheetsUsable([sheetId]);
   const parts = await partsOf([{ sheetId, multiplier: parseInput(newSheetMultiplierSchema, multiplier) }]);
@@ -1123,7 +1123,7 @@ function findListItem(id: string): Promise<ChecklistItem> {
  * @returns {Promise<ChecklistItem>} Item.
  */
 export async function addChecklistItem(listId: string, input: SheetItemInput): Promise<ChecklistItem> {
-  await assertExists(prisma.checklist, listId, 'Liste');
+  await assertExists(prisma.checklist, listId, 'Liste à cocher');
   await assertChecklistsOpen({ id: listId });
   const data = parseInput(checklistItemSchema, input);
   await assertProducts([data]);

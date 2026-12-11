@@ -53,14 +53,14 @@ async function holderOf(payer: Payer): Promise<string> {
  */
 async function payerOf(payer: Payer): Promise<PayerRow> {
   if ('listId' in payer) {
-    const list = await findActive(prisma.shoppingList, payer.listId, 'Liste');
+    const list = await findActive(prisma.shoppingList, payer.listId, 'Liste d’achats');
     return {
       holderId: list.id,
       entryId: list.entryId,
       label: list.label,
       // Bought in the store: those bought, in no order.
       items: { listId: list.id, orderId: null, purchasedAt: { not: null } },
-      attached: 'La liste est déjà rattachée à ce mouvement.',
+      attached: 'La liste d’achats est déjà rattachée à ce mouvement.',
       link: (entryId) => prisma.shoppingList.update({ where: { id: list.id }, data: { entryId } }),
     };
   }

@@ -8,7 +8,7 @@ import { EntryPicker } from '../../treasury/components/EntryPicker';
 
 /** Words of a list and of an order in the action that attaches them to an entry. */
 const PAYER_WORDS = {
-  list: { name: 'Liste', items: 'éléments achetés de la liste qui ne sont dans aucune commande (ceux d’une commande comptent pour elle)' },
+  list: { name: 'Liste d’achats', items: 'éléments achetés de la liste qui ne sont dans aucune commande (ceux d’une commande comptent pour elle)' },
   order: { name: 'Commande', items: 'éléments de la commande' },
 } as const;
 

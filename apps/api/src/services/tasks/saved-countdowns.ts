@@ -33,7 +33,7 @@ const TARGETS = {
   TASK: { model: 'task', what: 'Tâche', relation: 'tasks' },
   ROUTINE: { model: 'routine', what: 'Routine', relation: 'routines' },
   EVENT: { model: 'calendarEvent', what: 'Évènement', relation: 'events' },
-  SHEET: { model: 'sheet', what: 'Fiche', relation: 'sheets' },
+  SHEET: { model: 'sheet', what: 'Liste', relation: 'sheets' },
 } as const;
 
 /** An item with its saved timers, as loaded to link them. */

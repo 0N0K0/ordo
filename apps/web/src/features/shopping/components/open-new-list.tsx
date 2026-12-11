@@ -7,5 +7,5 @@ import { NewListForm } from './NewListForm';
  * @returns {void}
  */
 export function openNewList({ missing = false, sheetIds = [], taskIds = [], projectIds }: { missing?: boolean; sheetIds?: string[]; taskIds?: string[]; projectIds?: ReadonlySet<string> } = {}): void {
-  openFormPanel('Nouvelle liste', (close) => <NewListForm missing={missing} sheetIds={sheetIds} taskIds={taskIds} projectIds={projectIds} onDone={close} />, { panelId: 'new-shopping-list' });
+  openFormPanel('Nouvelle liste d’achats', (close) => <NewListForm missing={missing} sheetIds={sheetIds} taskIds={taskIds} projectIds={projectIds} onDone={close} />, { panelId: 'new-shopping-list' });
 }

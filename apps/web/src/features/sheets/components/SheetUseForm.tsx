@@ -37,7 +37,7 @@ export function SheetUseForm({ sheetId, label, portions, onDone }: { sheetId: st
                 else
                   notifyInfo({
                     title: taken ? `${countOf(taken, 'élément')} ${plural(taken, 'retiré')} du stock` : 'Rien n’a été retiré du stock',
-                    lines: [short.length ? `Pas assez en stock : ${short.join(', ')}.` : 'Aucun élément consommable de cette fiche n’est suivi en stock.'],
+                    lines: [short.length ? `Pas assez en stock : ${short.join(', ')}.` : 'Aucun élément consommable de cette liste n’est suivi en stock.'],
                   });
                 onDone();
               },

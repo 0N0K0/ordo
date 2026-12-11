@@ -20,8 +20,8 @@ describe('éléments déjà en stock', () => {
   });
 
   it('says how many items the stock covers once sheets are added', () => {
-    expect(sheetsAddedMessage('Fiche ajoutée', { added: 2, covered: 3 })).toBe('Fiche ajoutée : 2 éléments ajoutés, 3 déjà en stock.');
-    expect(sheetsAddedMessage('Fiche ajoutée', { added: 2, covered: 0 })).toBe('Fiche ajoutée.');
+    expect(sheetsAddedMessage('Liste ajoutée', { added: 2, covered: 3 })).toBe('Liste ajoutée : 2 éléments ajoutés, 3 déjà en stock.');
+    expect(sheetsAddedMessage('Liste ajoutée', { added: 2, covered: 0 })).toBe('Liste ajoutée.');
   });
 
   it('shows what each sheet asks for, in the unit of the item', () => {
