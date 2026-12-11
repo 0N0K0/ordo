@@ -1,10 +1,10 @@
 import { idsOfKind, peopleKeys } from '../../../components/people/people-keys';
-import { mapById, lineageOf } from '@ordo/shared';
 import { categoryTree } from '../../../components/tree/category-tree';
 import { type TaskContext, taskNumbered } from '../../tasks/hooks/use-task-context';
-import type { ShoppingItemInput } from '@ordo/shared';
+import type { ShoppingItemInput, ShoppingProductInput } from '@ordo/shared';
 import type { ShoppingCategory, ShoppingStore } from '../api';
 import * as fmt from '../../../lib/format';
+import { countOf, plural } from '../../../lib/text';
 import { unarchived } from '../../../lib/archive';
 
 /**
@@ -17,7 +17,7 @@ import { unarchived } from '../../../lib/archive';
 export const unitOptions = (units: readonly { id: string; label: string; archived: boolean }[], current?: string | null) =>
   unarchived(units, current).map((unit) => ({ value: unit.id, label: unit.label }));
 
-/** Fields shared by a product of a base list and an item of a list, as shown in a table. */
+/** Fields shared by a product and an item of a list, as shown in a table. */
 export interface ShoppingFields {
   id: string;
   label: string;
@@ -38,39 +38,54 @@ export interface ShoppingFields {
 }
 
 /**
- * Products offered to add to a list or a sheet, or to choose for an item: neither archived nor of an archived
- * reference, but the one already chosen.
- * @param {{ shoppingProducts: readonly T[], shoppingBaseLists: readonly { id: string, archived: boolean }[] } | undefined} data Shopping data.
+ * Products offered to add to a list or a list, or to choose for an item: those not archived, and the
+ * one already chosen.
+ * @param {{ shoppingProducts: readonly T[] } | undefined} data Shopping data.
  * @param {string | null} [keep] Product already chosen, kept. Optional. Default = none.
  * @returns {T[]} Products.
  */
-export function offeredProducts<T extends { id: string; baseListId: string; archived: boolean }>(
-  data: { shoppingProducts: readonly T[]; shoppingBaseLists: readonly { id: string; archived: boolean }[] } | undefined,
-  keep: string | null = null,
-): T[] {
-  const offered = new Set(unarchived(data?.shoppingBaseLists ?? []).map((baseList) => baseList.id));
-  return unarchived(data?.shoppingProducts ?? [], keep).filter((product) => product.id === keep || offered.has(product.baseListId));
+export function offeredProducts<T extends { id: string; archived: boolean }>(data: { shoppingProducts: readonly T[] } | undefined, keep: string | null = null): T[] {
+  return unarchived(data?.shoppingProducts ?? [], keep);
 }
 
+/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out). */
+type CoverFields = { purchasedAt?: unknown; covered?: boolean | null };
+
 /**
- * Items of a list still to buy: not bought, and not optional (bought if possible).
+ * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, nothing to
+ * buy while something is wanted (its quantity wanted, or what one of its lists asks for). Shown greyed with « déjà en
+ * stock », its « Acheté » disabled, left out of what is to buy.
+ * @param {CoverFields} item Item.
+ * @returns {boolean} Covered by the stock.
+ */
+export const stockCovered = (item: CoverFields): boolean => !item.purchasedAt && Boolean(item.covered);
+
+/**
+ * Items of a list still to buy: not bought, not optional (bought if possible), not covered by the stock.
  * @param {readonly T[]} items Items.
  * @returns {T[]} Items.
  */
-export const leftToBuy = <T extends { purchasedAt?: unknown; optional?: boolean | null }>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional);
+export const leftToBuy = <T extends { optional?: boolean | null } & CoverFields>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional && !stockCovered(item));
+
+/** What the progress of a list reads of an item: bought, optional, covered by the stock. */
+export type ProgressItem = { optional?: boolean | null } & CoverFields;
 
 /**
- * Progress of a list: its required items bought, out of all of them (the optional ones apart).
- * @param {readonly { purchasedAt?: unknown, optional?: boolean | null }[]} items Items.
+ * Progress of a list: its required items bought, out of all of them (the optional ones and those covered by the stock apart).
+ * @param {readonly ProgressItem[]} items Items.
  * @returns {{ bought: number, total: number }} Counts.
  */
-export function shoppingProgress(items: readonly { purchasedAt?: unknown; optional?: boolean | null }[]): { bought: number; total: number } {
-  const required = items.filter((item) => !item.optional);
+export function shoppingProgress(items: readonly ProgressItem[]): { bought: number; total: number } {
+  const required = items.filter((item) => !item.optional && !stockCovered(item));
   return { bought: required.filter((item) => item.purchasedAt).length, total: required.length };
 }
 
+/** Fields of a product or an item changed in a shared table or form: those they share, a product's quantity, an item's quantity wanted and « optional ». */
+export type ShoppingRowPatch = Partial<ShoppingItemInput> & Partial<Pick<ShoppingProductInput, 'quantity'>>;
+
 /**
- * Input of a new product or item with only a label, in a category (or store).
+ * Input of a new product or item with only a label, in a category (or store): the fields they share (a product adds its
+ * quantity, an item its quantity wanted, both empty by default).
  * @param {string} label Label.
  * @param {{ categoryId: string | null, storeId: string | null }} place Category and store.
  * @returns {ShoppingItemInput} Input.
@@ -81,7 +96,6 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   storeId: null,
   url: null,
   note: null,
-  quantity: null,
   unitId: null,
   unitPrice: null,
   memberIds: [],
@@ -91,31 +105,6 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   expiresAt: null,
   ...place,
 });
-
-/**
- * Categories offered in a base list: those attached to it, and those attached to none (a sub-category without any
- * takes those of its parent); the parents of the ones offered stay, to keep the tree.
- * @param {readonly ShoppingCategory[]} categories All categories.
- * @param {string} baseListId Base list.
- * @returns {ShoppingCategory[]} Categories offered.
- */
-export function categoriesForBaseList(categories: readonly ShoppingCategory[], baseListId: string): ShoppingCategory[] {
-  const byId = mapById(categories);
-  /**
-   * Base lists a category is offered in, its own or those of the closest parent with some (none: all).
-   * @param {ShoppingCategory} category Category.
-   * @returns {string[]} Base lists.
-   */
-  const listsOf = (category: ShoppingCategory): string[] => lineageOf(byId, category.id).find((current) => current.baseListIds.length)?.baseListIds ?? [];
-
-  const kept = new Set<string>();
-  for (const category of categories) {
-    const lists = listsOf(category);
-    if (lists.length && !lists.includes(baseListId)) continue;
-    for (const current of lineageOf(byId, category.id)) kept.add(current.id);
-  }
-  return categories.filter((category) => kept.has(category.id));
-}
 
 /** Way products and items are grouped: category, store, way of keeping, or the people they are for. */
 export type ShoppingGrouping = 'category' | 'store' | 'storage' | 'people';
@@ -336,7 +325,7 @@ export function taskOptions(context: TaskContext | null, chosen: string[]) {
  * @param {TaskContext | null} context Task context.
  * @returns {TaskContext['tasks']} Tasks.
  */
-export function listTasks(list: { taskIds: string[] }, context: TaskContext | null) {
+export function shoppingListTasks(list: { taskIds: string[] }, context: TaskContext | null) {
   return list.taskIds.flatMap((id) => {
     const task = context?.taskById.get(id);
     return task ? [task] : [];
@@ -350,9 +339,9 @@ export function listTasks(list: { taskIds: string[] }, context: TaskContext | nu
  * @param {TaskContext | null} context Task context.
  * @returns {boolean} Closed.
  */
-export function listClosed(list: { closed: boolean; closedAt: string | null; taskIds: string[] }, context: TaskContext | null): boolean {
+export function shoppingListClosed(list: { closed: boolean; closedAt: string | null; taskIds: string[] }, context: TaskContext | null): boolean {
   if (list.closedAt) return true;
-  const tasks = listTasks(list, context);
+  const tasks = shoppingListTasks(list, context);
   if (!context || tasks.length < list.taskIds.length) return list.closed;
   return tasks.length > 0 && tasks.every((task) => task.closed);
 }
@@ -364,16 +353,20 @@ export function listClosed(list: { closed: boolean; closedAt: string | null; tas
  * @param {ReadonlySet<string>} projectIds Projects.
  * @returns {T[]} Lists of the projects.
  */
-export function listsOfProjects<T extends { taskIds: string[] }>(lists: T[], context: TaskContext | null, projectIds: ReadonlySet<string>): T[] {
-  return lists.filter((list) => listTasks(list, context).some((task) => task.projectId !== null && projectIds.has(task.projectId)));
+export function shoppingListsOfProjects<T extends { taskIds: string[] }>(lists: T[], context: TaskContext | null, projectIds: ReadonlySet<string>): T[] {
+  return lists.filter((list) => shoppingListTasks(list, context).some((task) => task.projectId !== null && projectIds.has(task.projectId)));
 }
 
 /**
- * « Gâteau · 1,5 »: a sheet an item of a list comes from, with its share (none: its label alone).
- * @param {{ label: string, quantity: number | null }} source Sheet and share.
+ * « Crêpes · 2 kg » : a list an item comes from and what it asks for (on a shopping list, before the stock; else its share).
+ * @param {{ label: string, quantity: number | null, needed?: number | null }} source Source.
+ * @param {string | null} [unit] Unit of the item. Optional. Default = none.
  * @returns {string} Text.
  */
-export const sheetSourceText = (source: { label: string; quantity: number | null }) => (source.quantity !== null ? `${source.label} · ${fmt.quantity({ quantity: source.quantity })}` : source.label);
+export function listSourceText(source: { label: string; quantity: number | null; needed?: number | null }, unit: string | null = null): string {
+  const asked = source.needed ?? source.quantity;
+  return asked !== null ? `${source.label} · ${fmt.quantity({ quantity: asked, unit })}` : source.label;
+}
 
 /**
  * Shopping lists of a task, the archived ones hidden (its « Achats », the count of its « Ressources »).
@@ -384,4 +377,40 @@ export const sheetSourceText = (source: { label: string; quantity: number | null
  */
 export function taskShoppingLists<T extends { taskIds: readonly string[]; archived?: boolean | null }>(lists: readonly T[], taskId: string): T[] {
   return unarchived(lists).filter((list) => list.taskIds.includes(taskId));
+}
+
+/** What `stockLossText` reads of a product: whether it is followed in stock, and its unit. */
+type StockLossProduct = { id: string; stockTracked: boolean; unit?: string | null };
+
+/**
+ * What deleting products takes from the stock, told in their confirmation: the lots of each one in stock (with its
+ * quantity, one product) and the history of their stock; nothing for those neither followed, nor in stock, nor with a
+ * stock history.
+ * @param {readonly StockLossProduct[]} products Products deleted.
+ * @param {{ quantities: ReadonlyMap<string, number>, history: ReadonlySet<string> }} stock Quantity in stock of each product, and those with a stock history.
+ * @returns {string} Words, starting with a space (empty when nothing is lost).
+ */
+export function stockLossText(products: readonly StockLossProduct[], { quantities, history }: { quantities: ReadonlyMap<string, number>; history: ReadonlySet<string> }): string {
+  const stocked = products.filter((product) => product.stockTracked || quantities.has(product.id) || history.has(product.id));
+  if (!stocked.length) return '';
+  if (products.length === 1) {
+    const [product] = stocked;
+    return ` Ses lots (${fmt.quantity({ quantity: quantities.get(product.id) ?? 0, unit: product.unit })} en stock) et l’historique de son stock seront supprimés.`;
+  }
+  return ` ${countOf(stocked.length, 'produit')} ${plural(stocked.length, 'a', 'ont')} du stock ou un historique de stock : ${plural(stocked.length, 'ses', 'leurs')} lots et l’historique de ${plural(stocked.length, 'son', 'leur')} stock seront supprimés.`;
+}
+
+/** What the stock changes to the lists added to a shopping list, said where they are chosen. */
+export const STOCK_LACK_NOTE = 'Un produit suivi en stock n’ajoute que ce qui manque au stock.';
+
+/**
+ * Toast once lists are added to a shopping list or an order: what was done, then, when the stock covered some of
+ * their items, how many were added and how many are already in stock (« Liste ajoutée : 2 éléments ajoutés, 3 déjà en
+ * stock. »).
+ * @param {string} done What was done, without its full stop (« Liste ajoutée »).
+ * @param {{ added: number, covered: number }} result Items of the lists added, and those the stock covers.
+ * @returns {string} Message.
+ */
+export function listsAddedMessage(done: string, { added, covered }: { added: number; covered: number }): string {
+  return covered ? `${done} : ${countOf(added, 'élément')} ${plural(added, 'ajouté')}, ${covered} déjà en stock.` : `${done}.`;
 }

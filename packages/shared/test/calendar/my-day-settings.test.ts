@@ -16,6 +16,7 @@ const CHANGED: MyDaySettings = {
   tasks: false,
   routines: false,
   schedules: false,
+  deliveries: false,
   hiddenCalendarIds: ['c1'],
   hiddenScheduleIds: ['s1', 's2'],
   filters: { ...calendarViewConfig().filters, events: ONE_CONDITION, tasks: ONE_CONDITION },
@@ -28,6 +29,7 @@ describe('readMyDaySettings: defaults', () => {
         tasks: true,
         routines: true,
         schedules: true,
+        deliveries: true,
         hiddenCalendarIds: [],
         hiddenScheduleIds: [],
         filters: { events: emptyTableFilter(), tasks: emptyTableFilter(), routines: emptyTableFilter(), timers: emptyTableFilter(), slots: emptyTableFilter(), ephemerides: emptyTableFilter() },
@@ -41,6 +43,7 @@ describe('readMyDaySettings: defaults', () => {
       tasks: view.tasks,
       routines: view.routines,
       schedules: view.schedules,
+      deliveries: view.deliveries,
       hiddenCalendarIds: view.hiddenCalendarIds,
       hiddenScheduleIds: view.hiddenScheduleIds,
       filters: view.filters,
@@ -84,7 +87,7 @@ describe('readMyDaySettings: settings of the older page', () => {
   it('old keys mixed with new ones: only the new ones are kept', () => {
     const read = readMyDaySettings({ ...CHANGED, showTasks: true, hiddenSlotIds: ['s9'], fineSlots: true, display: 'DAY' });
     expect(read).toEqual(CHANGED);
-    expect(Object.keys(read).sort()).toEqual(['filters', 'hiddenCalendarIds', 'hiddenScheduleIds', 'routines', 'schedules', 'tasks']);
+    expect(Object.keys(read).sort()).toEqual(['deliveries', 'filters', 'hiddenCalendarIds', 'hiddenScheduleIds', 'routines', 'schedules', 'tasks']);
   });
 });
 

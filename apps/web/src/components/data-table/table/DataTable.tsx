@@ -90,7 +90,7 @@ interface DataTableProps<R> extends Omit<TableProps, 'children'> {
   details?: (row: R) => ReactNode;
   /** Actions on the rows checked that the columns cannot do (archive, delete…), in a bar under the table. Optional. */
   selectionActions?: (rows: R[], clear: () => void) => SelectionAction[];
-  /** Rows checked, told ("3 fiches sélectionnées"). Optional. Default = lignes. */
+  /** Rows checked, told ("3 listes sélectionnées"). Optional. Default = lignes. */
   selectionLabel?: (count: number) => string;
   /** Parent of a row: the rows show as a tree under their parent (a row whose parent is not shown at the top). Optional. */
   parentKey?: (row: R) => string | null;

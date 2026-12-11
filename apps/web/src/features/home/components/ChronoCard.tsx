@@ -9,7 +9,7 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useRunningTimers } from '../../time/api';
 import { openTimerForm } from '../../time/components/open-timer-form';
 import { RunningTimer, TimerStartForm } from '../../time/components/TimerCard';
-import { HomeCard } from './HomeCard';
+import { SummaryCard } from '../../../components/cards/SummaryCard';
 import { CountdownList } from '../../countdowns/components/CountdownList';
 import * as fmt from '../../../lib/format';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -34,7 +34,7 @@ export function ChronoCard({ context }: { context: TaskContext | null }) {
   const alarmPage = useAlarmPage();
 
   return (
-    <HomeCard title="Chrono et alarmes" icon={<TimerIcon aria-hidden />} to={PAGES.time.path} linkLabel="Tous les chronos" loading={!context || running.isPending}>
+    <SummaryCard title="Chrono et alarmes" icon={<TimerIcon aria-hidden />} to={PAGES.time.path} linkLabel="Tous les chronos" loading={!context || running.isPending}>
       {context && !running.isPending && (
         <Stack gap="sm">
           {entries.map((entry, index) => (
@@ -71,6 +71,6 @@ export function ChronoCard({ context }: { context: TaskContext | null }) {
           </ActionButton>
         </Stack>
       )}
-    </HomeCard>
+    </SummaryCard>
   );
 }

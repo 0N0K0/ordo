@@ -129,7 +129,7 @@ Règles : [Temps occupé et surcharge d’un jour](../../business-rules/activiti
 | `CALENDAR_VIEW_KEY` | `calendar` : `tableKey` des vues de la page Agenda (vues `TABLE`). Utilisé par le web (`useCalendarViews`) et l’API (`task-views.ts`, qui valide leur configuration par `calendarViewConfigSchema`). |
 | `CALENDAR_DISPLAYS`, `CalendarDisplay` | Affichage d’une vue : `MONTH`, `WEEK` (semaine de l’espace), `DAY`. |
 | `CALENDAR_FILTER_KINDS`, `CalendarFilterKind` | Sortes d’éléments filtrées, chacune par son propre filtre : `events`, `tasks`, `routines`, `timers`, `slots`, `ephemerides`. |
-| `calendarViewConfigSchema` / `CalendarViewConfig` | Configuration d’une vue : `display` (défaut `WEEK`), `tasks` (vrai), `routines` (vrai), `schedules` (créneaux, éphémérides et anniversaires ; vrai), `timers` (faux), `includeArchived` (faux), `fineSlots` (faux), `hiddenCalendarIds` et `hiddenScheduleIds` (500 au plus), `filters` (un `tableFilterSchema` par sorte), `blockFields` (champs des encarts de la semaine et du jour : une liste d’ids de colonnes par sorte de `CALENDAR_BLOCK_KINDS`, 100 au plus, vides par défaut). Un champ invalide retombe sur son défaut (`catch`). Repris, réduit, par les réglages de « Ma journée » (`myDaySettingsSchema`). |
+| `calendarViewConfigSchema` / `CalendarViewConfig` | Configuration d’une vue : `display` (défaut `WEEK`), `tasks` (vrai), `routines` (vrai), `schedules` (créneaux, éphémérides et anniversaires ; vrai), `deliveries` (livraisons et retraits des commandes ; vrai), `timers` (faux), `includeArchived` (faux), `fineSlots` (faux), `hiddenCalendarIds` et `hiddenScheduleIds` (500 au plus), `filters` (un `tableFilterSchema` par sorte), `blockFields` (champs des encarts de la semaine et du jour : une liste d’ids de colonnes par sorte de `CALENDAR_BLOCK_KINDS`, 100 au plus, vides par défaut). Un champ invalide retombe sur son défaut (`catch`). Repris, réduit, par les réglages de « Ma journée » (`myDaySettingsSchema`). |
 | `calendarViewConfig(config?)` | Configuration lue (les valeurs par défaut si elle ne valide pas). |
 | `CALENDAR_BLOCK_KINDS` / `CalendarBlockKind` | `events`, `routines`, `tasks` : sortes dont l’encart (semaine, jour) peut montrer des champs (`blockFields`). Utilisé par le web (`lib/block-fields.ts`, `CalendarBlockFields`). |
 | `CALENDAR_BLOCK_LINES_MAX` | 20 : lignes au plus sous l’heure et le libellé d’un encart, à l’écran (`blockLineReader`) et dans le PDF (schéma des éléments, `calendar-pdf.ts`). |
@@ -180,9 +180,9 @@ Calcul pur : les éléments du jour, déjà choisis et filtrés par l'app, sont 
 
 | Export | Rôle |
 | ------ | ---- |
-| `MY_DAY_KINDS`, `MyDayKind` | `ephemeris`, `event`, `birthday`, `routineGroup` (une routine parente, tête de ses sous-routines du jour), `routine`, `task` : l'ordre de la tête du jour, puis à heure égale. |
+| `MY_DAY_KINDS`, `MyDayKind` | `ephemeris`, `event`, `birthday`, `routineGroup` (une routine parente, tête de ses sous-routines du jour), `routine`, `task`, `delivery` (une livraison ou un retrait d'une commande) : l'ordre de la tête du jour, puis à heure égale. |
 | `MyDayTime` | Heures d'un élément ce jour (`start`, `end`, HH:MM ou `null`). |
-| `MyDayItem` | Élément : `key`, `kind`, `startDate?` / `endDate?` (évènement sur plusieurs jours), `allDay?`, `time?`, `windows?` (fenêtres où il peut se faire, `itemWindowsOn` ou celles d'un moment de routine ; `null` : sans limite ; aucune : il n'est pas dans le jour), `late?` (routine ou tâche en retard : en tête aujourd'hui), `done?`, `doneAt?` (HH:MM à Paris), `cancelled?`, `eventKeys?` (évènements liés), `groupKey?` (clé de l'élément `routineGroup` sous lequel il se range). |
+| `MyDayItem` | Élément : `key`, `kind`, `startDate?` / `endDate?` (évènement ou livraison sur plusieurs jours), `allDay?`, `time?`, `windows?` (fenêtres où il peut se faire, `itemWindowsOn` ou celles d'un moment de routine ; `null` : sans limite ; aucune : il n'est pas dans le jour), `late?` (routine, tâche ou livraison en retard : en tête aujourd'hui), `done?` (une livraison : réceptionnée), `doneAt?` (HH:MM à Paris), `cancelled?`, `eventKeys?` (évènements liés), `groupKey?` (clé de l'élément `routineGroup` sous lequel il se range). |
 | `MyDaySlot` | Créneau du jour : `scheduleId`, `start`, `end`, `allDay`, `unavailable?`. |
 | `MyDayPart` | `start` / `end` : premier ou dernier jour d'un évènement sur plusieurs jours. |
 | `MyDayRow<T>` | Ligne : `item`, `time` (heure où elle est placée ; faite : l'heure où elle l'a été), `part`, `window` (fenêtre où elle est placée), `otherWindows`, `children` (éléments sous elle : liés à un évènement, ou d'un groupe). |
@@ -199,9 +199,9 @@ Réglages de la page, par utilisateur et par espace (règles dans [Ma journée](
 
 | Export | Rôle |
 | ------ | ---- |
-| `myDaySettingsSchema` | Réglages (zod), ceux d'une vue de l'agenda qu'une liste du jour utilise : `calendarViewConfigSchema` réduit à `tasks`, `routines`, `schedules` (avec les anniversaires), `hiddenCalendarIds`, `hiddenScheduleIds`, `filters` (un filtre par sorte, `CALENDAR_FILTER_KINDS`) ; un champ absent ou invalide prend sa valeur par défaut, les clés inconnues sont retirées. Sert à la lecture et à l'enregistrement (API). |
+| `myDaySettingsSchema` | Réglages (zod), ceux d'une vue de l'agenda qu'une liste du jour utilise : `calendarViewConfigSchema` réduit à `tasks`, `routines`, `schedules` (avec les anniversaires), `deliveries`, `hiddenCalendarIds`, `hiddenScheduleIds`, `filters` (un filtre par sorte, `CALENDAR_FILTER_KINDS`) ; un champ absent ou invalide prend sa valeur par défaut, les clés inconnues sont retirées. Sert à la lecture et à l'enregistrement (API). |
 | `MyDaySettings` | Réglages lus par `myDaySettingsSchema`. |
-| `readMyDaySettings(value)` | Réglages lus d'une valeur enregistrée (rien, ou autre chose qu'un objet : les valeurs par défaut, celles d'une vue de l'agenda : tâches, routines, créneaux et éphémérides affichés, rien de masqué, aucun filtre). |
+| `readMyDaySettings(value)` | Réglages lus d'une valeur enregistrée (rien, ou autre chose qu'un objet : les valeurs par défaut, celles d'une vue de l'agenda : tâches, routines, créneaux et éphémérides, livraisons affichés, rien de masqué, aucun filtre). |
 
 ## `slot-kinds.ts` — références des types de créneaux
 

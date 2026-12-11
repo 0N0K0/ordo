@@ -1,3 +1,4 @@
+import { CARD } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import { linkLossDialog, lostDetailsText } from '../src/features/people/lib/link-loss';
 
@@ -25,7 +26,7 @@ describe('linkLossDialog', () => {
     expect(dialog.title).toBe('Coordonnées effacées');
     expect(dialog.confirmLabel).toBe('Effacer et lier');
     expect(dialog.risks).toBe(
-      'Les coordonnées du contributeur passent à la fiche liée, sauf celles qu’elle a déjà ou ne peut pas tenir, qui seront effacées : date de naissance 3 mars 1990 ; 2 rappels d’anniversaire ; paul@x.fr, paul@travail.fr ; 0600000000.',
+      `Les coordonnées du contributeur passent à la ${CARD} liée, sauf celles qu’elle a déjà ou ne peut pas tenir, qui seront effacées : date de naissance 3 mars 1990 ; 2 rappels d’anniversaire ; paul@x.fr, paul@travail.fr ; 0600000000.`,
     );
   });
 

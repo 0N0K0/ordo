@@ -10,7 +10,7 @@ interface PeopleValues {
 }
 
 /**
- * People a product, an item of the stock or a sheet item is for, in its form: any contributor and any relation (a
+ * People a product, an item of the stock or a list item is for, in its form: any contributor and any relation (a
  * relation linked to a contributor offered as the contributor), the error of the API under it.
  * @param {{ form: UseFormReturnType<V>, label: string, description?: string }} props Component props: form, label of the field, its description (optional).
  * @returns {JSX.Element} Field.

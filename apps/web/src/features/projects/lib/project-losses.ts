@@ -29,7 +29,7 @@ const KEPT: LossWord[] = [
   { kind: 'routines', word: 'routine', gender: 'f' },
   { kind: 'events', word: 'évènement', gender: 'm' },
   { kind: 'alarms', word: 'alarme', gender: 'f' },
-  { kind: 'sheets', word: 'fiche', gender: 'f' },
+  { kind: 'lists', word: 'liste', gender: 'f' },
   { kind: 'documents', word: 'document de facturation', many: 'documents de facturation', gender: 'm' },
   { kind: 'treasuryEntries', word: 'mouvement de trésorerie', many: 'mouvements de trésorerie', gender: 'm' },
   { kind: 'scheduledMails', word: 'envoi programmé', many: 'envois programmés', gender: 'm' },

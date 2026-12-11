@@ -34,7 +34,7 @@ export interface SettingsItem {
 /** Values of the form of an item: its label, color and parent, and those of its list (`E`). */
 export type SettingsItemValues<E extends object = Record<string, never>> = { label: string; color: string; parentId: string | null } & E;
 
-/** Fields of a list of its own (a status category, base lists…), after the common ones. */
+/** Fields of a list of its own (a status category…), after the common ones. */
 interface SettingsItemExtra<C extends SettingsItem, E extends object> {
   /** Their starting values: those of the item edited, or of a new one. */
   initial: (item?: C) => E;

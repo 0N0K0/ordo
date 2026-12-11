@@ -87,7 +87,7 @@ Principe : un jour de calendrier est une chaîne `YYYY-MM-DD` (un mois `YYYY-MM`
 | `countdownRingText(countdown)` | Ce que montre la sonnerie de sa fin : son nom, son élément et « Minuteur de 1 h 30 terminé » (app et serveur). |
 | `savedCountdownSchema`, `SavedCountdownInput` | Minuteur enregistré de l’espace (une liste de réglages) : libellé (unique) et couleur (`labelFormSchema`), `minutes` (durée), `ringtone` (aucune : celle des réglages). |
 | `savedCountdownFormSchema` | Formulaire d’un minuteur enregistré : libellé et couleur, `duration` tapée (`durationTextSchema`), `ringtone`. |
-| `SAVED_COUNTDOWN_TARGETS`, `SavedCountdownTarget` | Éléments auxquels un minuteur enregistré se lie : `TASK`, `ROUTINE`, `EVENT`, `SHEET`. |
+| `SAVED_COUNTDOWN_TARGETS`, `SavedCountdownTarget` | Éléments auxquels un minuteur enregistré se lie : `TASK`, `ROUTINE`, `EVENT`, `LIST`. |
 | `SAVED_COUNTDOWN_LINKS_MAX`, `savedCountdownLinksSchema` | Minuteurs enregistrés liés à un élément, tels qu’envoyés (chacun une fois) : 20 au plus. |
 
 ## `reminders.ts` — rappels

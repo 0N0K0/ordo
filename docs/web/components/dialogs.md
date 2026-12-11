@@ -75,7 +75,7 @@ Les dialogues destructifs ont leurs propres boutons, dans l'ordre inverse (`Dest
 
 Aperçu en lecture d'un élément, dans une modale (`openModal`) : la seule modale qui n'est ni une confirmation ni un sous-formulaire. Une valeur vide ne s'affiche pas (pas de « — ») ; un groupe sans valeur non plus.
 
-- `PreviewLine` (interface) : une ligne : `label` (nom du champ ; `null` : les valeurs le disent seules, un oui / non par le nom de sa valeur, « Occupé(e) » / « Libre », ou le jour d'un élément), `values` (l'une sous l'autre), `links` (liens de l'élément, `ItemLinks`), `yesNo` (un oui / non : `value`, `labels`, `icons` ; son carré de lecture `YesNoIcon` devant le nom de sa valeur), `content` (ce que dessine un composant de lecture : documents, fiches, listes d'achats ; donné seulement quand il a quelque chose).
+- `PreviewLine` (interface) : une ligne : `label` (nom du champ ; `null` : les valeurs le disent seules, un oui / non par le nom de sa valeur, « Occupé(e) » / « Libre », ou le jour d'un élément), `values` (l'une sous l'autre), `links` (liens de l'élément, `ItemLinks`), `yesNo` (un oui / non : `value`, `labels`, `icons` ; son carré de lecture `YesNoIcon` devant le nom de sa valeur), `content` (ce que dessine un composant de lecture : documents, listes, listes d'achats ; donné seulement quand il a quelque chose).
 - `PreviewGroup` (interface) : `title` (titre du groupe de son formulaire, `PANEL_GROUPS` ; `null` : lignes de l'en-tête, son projet, son jour et ses heures), `lines`.
 - `previewLine(label, values)` : une ligne, ses valeurs vides retirées.
 - `shownPreviewGroups(groups)` : ce que l'aperçu montre : les lignes qui ont une valeur (ou un lien, ou un contenu), les groupes qui ont une ligne.

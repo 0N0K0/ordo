@@ -90,6 +90,9 @@ import { taskRow } from '../../tasks/lib/task-columns';
 import { DayLoadAlert } from '../components/DayLoadAlert';
 import { useEventForm } from '../hooks/use-event-form';
 import { useItemPreview } from '../hooks/use-item-preview';
+import { deliveryEvents } from '../lib/delivery-events';
+import { useExpectedDeliveries } from '../../shopping/api/orders';
+import { useDeliveryNow } from '../../shopping/hooks/use-delivery-now';
 import { previewTarget } from '../lib/item-preview';
 import { CalendarCategoriesManager } from '../components/CalendarCategoriesManager';
 import { CalendarsManager } from '../components/CalendarsManager';
@@ -256,7 +259,7 @@ export function CalendarPage() {
     [blockFields, eventColumns, routineColumns, taskColumns],
   );
 
-  const items = useMemo<EventInput[]>(() => {
+  const workItems = useMemo<EventInput[]>(() => {
     if (!context) return [];
     const month = view === 'dayGridMonth';
     const result: EventInput[] = [];
@@ -690,6 +693,16 @@ export function CalendarPage() {
     dayBlocksData,
     blockLines,
   ]);
+  // Deliveries and pickups of the orders of the period, read by the server (those of archived orders with « Afficher
+  // les archivés »), in the colour of their state: drawn again only when one of them changes state by itself (the end
+  // of its period passes, `useDeliveryNow`), never each minute.
+  const expectedDeliveries = useExpectedDeliveries(range, { includeArchived: showArchived, enabled: config.deliveries });
+  const deliveries = config.deliveries ? (expectedDeliveries.data ?? NONE) : NONE;
+  const deliveryNow = useDeliveryNow(deliveries);
+  const items = useMemo<EventInput[]>(
+    () => (deliveries.length && range ? [...workItems, ...deliveryEvents(deliveries, range, deliveryNow, { closed: classes.closed, archived: classes.archived })] : workItems),
+    [workItems, range, deliveries, deliveryNow],
+  );
 
   /**
    * Saves an event or a task moved or stretched in the calendar (cancelled: back in place).

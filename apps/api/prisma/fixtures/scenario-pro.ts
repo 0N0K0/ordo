@@ -377,7 +377,7 @@ export function proScenario(today: string): DemoPro {
       { key: 'f-seo', project: 'fournil-dev', label: 'Référencement : balises et plan du site', status: 'Annulé', closedOn: w(-1, 2), assignees: ['ines'], type: 'Amélioration', comments: [{ on: w(-1, 2), body: 'Reporté après la mise en ligne, hors du devis.' }] },
       { key: 'f-load-tests', project: 'fournil-dev', label: 'Tests de charge avant la mise en ligne', status: 'À faire', assignees: ['camille'], sprints: ['s4'], start: w(3, 1), end: w(3, 3), effort: 3, tags: ['backend'], blockedBy: ['f-pickup'] },
       // Le Fournil: the launch.
-      { key: 'f-product-sheets', project: 'fournil-launch', label: 'Rédiger les fiches produits', status: 'En cours', assignees: ['paul'], start: w(0, 1), end: w(2, 5), effort: 3, type: 'Documentation' },
+      { key: 'f-product-sheets', project: 'fournil-launch', label: 'Rédiger les descriptions des produits', status: 'En cours', assignees: ['paul'], start: w(0, 1), end: w(2, 5), effort: 3, type: 'Documentation' },
       { key: 'f-acceptance', project: 'fournil-launch', label: 'Recette avec le Fournil', status: 'À faire', assignees: [ME, 'hugo'], sprints: ['s4'], milestone: 'f-live', start: w(3, 2), end: w(3, 2), effort: 2, tags: ['client'] },
       { key: 'f-training', project: 'fournil-launch', label: 'Former l’équipe du Fournil au catalogue', status: 'À faire', assignees: [ME], milestone: 'f-live', start: w(4, 1), end: w(4, 1), deadline: w(4, 3), effort: 1, tags: ['client'] },
       { key: 'f-go-live', project: 'fournil-launch', label: 'Mettre la boutique en ligne', status: 'À faire', assignees: ['camille'], milestone: 'f-live', deadline: w(4, 3), effort: 2, priority: 'Haute', blockedBy: ['f-load-tests', 'f-acceptance'] },
@@ -1019,7 +1019,7 @@ function proTimes(today: string, tasks: readonly DemoTask[]): DemoTime[] {
       context,
     ),
     ...workTimes({ project: 'fournil-dev', from: w(0, 1), to: w(1, 5), tasks: ['f-pickup', 'f-payment', 'f-banner'], descriptions: ['Développement', 'Revue de code'], every: 1, shift: 0, afternoon: true }, context),
-    ...workTimes({ project: 'fournil-launch', from: w(0, 1), to: w(1, 5), tasks: ['f-product-sheets'], descriptions: ['Rédaction des fiches produits'], every: 2, shift: 0, afternoon: false }, context),
+    ...workTimes({ project: 'fournil-launch', from: w(0, 1), to: w(1, 5), tasks: ['f-product-sheets'], descriptions: ['Rédaction des descriptions des produits'], every: 2, shift: 0, afternoon: false }, context),
     // Cabinet dentaire: the audit, the site, then the maintenance (a little every week).
     ...workTimes({ project: 'cabinet-audit', from: w(-25, 1), to: w(-24, 5), tasks: ['a-measure', 'a-report'], descriptions: ['Mesures et analyse', 'Rédaction du rapport'], every: 1, shift: 0, afternoon: false }, context),
     ...workTimes(

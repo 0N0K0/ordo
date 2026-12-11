@@ -7,9 +7,9 @@ import { createChart, deleteDashboard, renameDashboard, updateChart } from '../s
 import { createCalendarEvent } from '../src/services/calendar/calendar-events';
 import { setClientFavorite } from '../src/services/projects/clients';
 import { setProjectFavorite } from '../src/services/projects/projects';
-import { addSheetProducts, setSheetLinks } from '../src/services/shopping/sheets';
-import { deleteProduct, moveProducts, setProductsMissing } from '../src/services/shopping/shopping';
-import { addPurchase, setProductStock, useSheet } from '../src/services/shopping/stock';
+import { addListProducts, setListLinks } from '../src/services/shopping/lists';
+import { OCCASIONAL_MISSING_MESSAGE, setProductsMissing } from '../src/services/shopping/shopping';
+import { addPurchase, setProductStock, useList } from '../src/services/shopping/stock';
 import { createAlarm, patchAlarm } from '../src/services/tasks/alarms';
 import { deleteMilestone } from '../src/services/tasks/milestones';
 import { deleteSprint } from '../src/services/tasks/sprints';
@@ -52,24 +52,21 @@ const baseRows = (): Rows => ({
   ],
   companyProfile: [{ id: 'company', invoiceCategories: [{ id: 'sales' }, { id: 'gone' }], creditNoteCategories: [] }],
   shoppingProduct: [
-    { id: 'locked', baseListId: 'old-list', stockLocationId: null, archivedAt: null, baseList: LOCKED },
-    { id: 'open', baseListId: 'list', stockLocationId: null, archivedAt: null, baseList: OPEN },
-  ],
-  shoppingBaseList: [
-    { id: 'old-list', archivedAt: ARCHIVED },
-    { id: 'list', archivedAt: null },
+    { id: 'locked', renewal: 'REGULAR', stockLocationId: null, archivedAt: ARCHIVED },
+    { id: 'open', renewal: 'REGULAR', stockLocationId: null, archivedAt: null },
+    { id: 'occasional', renewal: 'OCCASIONAL', stockLocationId: null, archivedAt: null },
   ],
   shoppingItem: [
     { id: 'archived-item', list: LOCKED },
     { id: 'item', list: OPEN },
   ],
-  sheet: [
-    { id: 'sheet', archivedAt: null },
-    { id: 'other-sheet', archivedAt: null },
+  list: [
+    { id: 'list', archivedAt: null },
+    { id: 'other-list', archivedAt: null },
   ],
   routine: [{ id: 'routine', archivedAt: null }],
   // A multiplier stored before the floor of 0,25.
-  sheetLink: [{ routineId: 'routine', sheetId: 'sheet', multiplier: { toNumber: () => 0.1 } }],
+  listLink: [{ routineId: 'routine', listId: 'list', multiplier: { toNumber: () => 0.1 } }],
   stockLocation: [],
   dashboard: [
     { id: 'project-board', projectId: 'old-project', archivedAt: null, project: LOCKED },
@@ -126,7 +123,8 @@ const baseRows = (): Rows => ({
 let rows = baseRows();
 
 /**
- * Whether a row matches a condition on its archive: its own (`archivedAt`) or its parent's (`project: { archivedAt }`).
+ * Whether a row matches a condition on its archive: its own (`archivedAt`) or its parent's (`project: { archivedAt }`);
+ * on how a product is renewed (`renewal`).
  * @param {Record<string, unknown>} row Row.
  * @param {string} key Field of the condition.
  * @param {unknown} value Condition.
@@ -135,6 +133,7 @@ let rows = baseRows();
 function matches(row: Record<string, unknown>, key: string, value: unknown): boolean {
   const archivedAs = (archivedAt: unknown, wanted: unknown) => (wanted === null ? !archivedAt : (wanted as { not?: unknown }).not === null ? Boolean(archivedAt) : true);
   if (key === 'archivedAt') return archivedAs(row.archivedAt, value);
+  if (key === 'renewal') return row.renewal === value;
   const nested = value as { archivedAt?: unknown } | null;
   if (nested && typeof nested === 'object' && 'archivedAt' in nested) return archivedAs((row[key] as { archivedAt?: unknown } | null)?.archivedAt, nested.archivedAt);
   return true;
@@ -204,18 +203,24 @@ describe('writes on archived elements and on elements of archived parents', () =
     expect(entry).toMatchObject({ clientId: 'old-client', projectId: 'old-project' });
   });
 
-  it('a product of an archived base list: « Manquant », move, stock settings, deletion, sheet, comments refused', async () => {
+  it('an archived product: « Manquant », stock settings, list, comments refused', async () => {
     await expect(run(() => setProductsMissing(['locked'], true))).rejects.toThrow(REFUSED);
-    await expect(run(() => moveProducts(['locked'], 'list'))).rejects.toThrow(REFUSED);
     await expect(run(() => setProductStock('locked', { stockTracked: true, consumable: true, autoStock: false, stockLocationId: null }))).rejects.toThrow(REFUSED);
-    await expect(run(() => deleteProduct('locked'))).rejects.toThrow(REFUSED);
-    await expect(run(() => addSheetProducts('sheet', ['locked']))).rejects.toThrow(REFUSED);
+    await expect(run(() => addListProducts('list', ['locked']))).rejects.toThrow(REFUSED);
     await expect(run(() => addComment('SHOPPING_PRODUCT', 'locked', 'Bio'))).rejects.toThrow(REFUSED);
-    await expect(run(() => setArchived('SHOPPING_PRODUCT', ['locked'], true))).rejects.toThrow(REFUSED);
   });
 
-  it('a product of an active base list: still changed', async () => {
+  it('an active product renewed regularly: marked missing', async () => {
     await run(() => setProductsMissing(['open'], true));
+    expect(counter.queries.map((query) => `${query.model}.${query.operation}`)).toContain('shoppingProduct.updateMany');
+  });
+
+  it('an occasional product: never marked missing (the write keeps those renewed regularly, refused when one is left out), but marked not missing', async () => {
+    await expect(run(() => setProductsMissing(['open', 'occasional'], true))).rejects.toThrow(OCCASIONAL_MISSING_MESSAGE);
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'updateMany');
+    expect((write?.args as { where: Record<string, unknown> }).where).toMatchObject({ renewal: 'REGULAR' });
+    counter.reset();
+    await run(() => setProductsMissing(['occasional'], false));
     expect(counter.queries.map((query) => `${query.model}.${query.operation}`)).toContain('shoppingProduct.updateMany');
   });
 
@@ -269,24 +274,24 @@ describe('writes on archived elements and on elements of archived parents', () =
   });
 });
 
-describe('multipliers of sheets: 0,25 at least when new or changed', () => {
+describe('multipliers of lists: 0,25 at least when new or changed', () => {
   beforeEach(() => {
     rows = baseRows();
     counter.reset();
   });
 
-  it('a multiplier stored below 0,25 kept unchanged: the sheets of the item still saved', async () => {
-    await run(() => setSheetLinks({ routineId: 'routine' }, [{ sheetId: 'sheet', multiplier: 0.1 }, { sheetId: 'other-sheet', multiplier: 2 }]));
-    expect(written('sheetLink', 'createMany')).toBeDefined();
+  it('a multiplier stored below 0,25 kept unchanged: the lists of the item still saved', async () => {
+    await run(() => setListLinks({ routineId: 'routine' }, [{ listId: 'list', multiplier: 0.1 }, { listId: 'other-list', multiplier: 2 }]));
+    expect(written('listLink', 'createMany')).toBeDefined();
   });
 
-  it('a multiplier below 0,25 changed, or given to a sheet newly attached: refused under its field', async () => {
-    await expect(run(() => setSheetLinks({ routineId: 'routine' }, [{ sheetId: 'sheet', multiplier: 0.2 }]))).rejects.toThrow('0,25 au moins.');
-    await expect(run(() => setSheetLinks({ routineId: 'routine' }, [{ sheetId: 'sheet', multiplier: 0.1 }, { sheetId: 'other-sheet', multiplier: 0.1 }]))).rejects.toThrow('0,25 au moins.');
+  it('a multiplier below 0,25 changed, or given to a list newly attached: refused under its field', async () => {
+    await expect(run(() => setListLinks({ routineId: 'routine' }, [{ listId: 'list', multiplier: 0.2 }]))).rejects.toThrow('0,25 au moins.');
+    await expect(run(() => setListLinks({ routineId: 'routine' }, [{ listId: 'list', multiplier: 0.1 }, { listId: 'other-list', multiplier: 0.1 }]))).rejects.toThrow('0,25 au moins.');
   });
 
-  it('a sheet used below 0,25: refused', async () => {
-    const error = await run(() => useSheet('sheet', 0.1)).catch((caught: unknown) => caught);
+  it('a list used below 0,25: refused', async () => {
+    const error = await run(() => useList('list', 0.1)).catch((caught: unknown) => caught);
     // The schema refuses it: its message among those of the fields.
     expect(JSON.stringify((error as { extensions?: unknown }).extensions)).toContain('0,25 au moins.');
   });

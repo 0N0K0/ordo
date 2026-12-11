@@ -11,7 +11,7 @@ import { createEntry, EMPTY_ENTRY, routineFactory, taskFactory, workspaceOf } fr
 import { freshWorkspace, withDisposableUser } from './database';
 
 // Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, a loan
-// always with a relation, one target of a sheet link and of a checklist, one origin at most of a stock movement, a
+// always with a relation, one target of a list link and of a checklist, one origin at most of a stock movement, a
 // contact never a member, no details of its own on a contributor linked to a contact, one subscription to the
 // schedules without type, no link of an item to itself, the workspace of a ring or a timer, exactly one target of a
 // comment (a task included) and its GitHub link on a task's comment only, the pair of a symmetric link stored the smaller id first, the label of a calendar and of a place at the top
@@ -84,15 +84,15 @@ describe('« l’un ou l’autre » de la trésorerie', () => {
 });
 
 describe('cible et origine', () => {
-  it('refuses a sheet link and a checklist with no target or two, keeps one of a single target', async () => {
+  it('refuses a list link and a checklist with no target or two, keeps one of a single target', async () => {
     await inWorkspace(async () => {
-      const sheet = await prisma.sheet.create({ data: { label: 'Cartons' } });
+      const list = await prisma.list.create({ data: { label: 'Cartons' } });
       const task = await taskFactory.create();
       const routine = await routineFactory.create();
-      await expect(prisma.sheetLink.create({ data: { sheetId: sheet.id } })).rejects.toThrow();
-      await expect(prisma.sheetLink.create({ data: { sheetId: sheet.id, taskId: task.id, routineId: routine.id } })).rejects.toThrow();
-      await expect(prisma.sheetLink.create({ data: { sheetId: sheet.id, taskId: task.id } })).resolves.toBeTruthy();
-      await expect(prisma.sheetLink.create({ data: { sheetId: sheet.id, routineId: routine.id } })).resolves.toBeTruthy();
+      await expect(prisma.listLink.create({ data: { listId: list.id } })).rejects.toThrow();
+      await expect(prisma.listLink.create({ data: { listId: list.id, taskId: task.id, routineId: routine.id } })).rejects.toThrow();
+      await expect(prisma.listLink.create({ data: { listId: list.id, taskId: task.id } })).resolves.toBeTruthy();
+      await expect(prisma.listLink.create({ data: { listId: list.id, routineId: routine.id } })).resolves.toBeTruthy();
       const occurrenceDate = new Date('2026-10-01');
       await expect(prisma.checklist.create({ data: {} })).rejects.toThrow();
       await expect(prisma.checklist.create({ data: { taskId: task.id, routineId: routine.id, occurrenceDate } })).rejects.toThrow();
@@ -103,13 +103,13 @@ describe('cible et origine', () => {
 
   it('refuses a stock movement of two origins, keeps one of each origin and one made by hand', async () => {
     await inWorkspace(async () => {
-      const item = await prisma.stockItem.create({ data: { label: 'Riz' } });
-      const sheet = await prisma.sheet.create({ data: { label: 'Crêpes' } });
+      const item = await prisma.shoppingProduct.create({ data: { label: 'Riz' } });
+      const list = await prisma.list.create({ data: { label: 'Crêpes' } });
       const count = await prisma.stockCount.create({ data: {} });
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'COUNT', quantity: 1, sheetId: sheet.id, countId: count.id } })).rejects.toThrow();
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'COUNT', quantity: 1, countId: count.id } })).resolves.toBeTruthy();
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'CONSUMPTION', quantity: -1, sheetId: sheet.id } })).resolves.toBeTruthy();
-      await expect(prisma.stockMovement.create({ data: { itemId: item.id, kind: 'CORRECTION', quantity: 1 } })).resolves.toBeTruthy();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'COUNT', quantity: 1, listId: list.id, countId: count.id } })).rejects.toThrow();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'COUNT', quantity: 1, countId: count.id } })).resolves.toBeTruthy();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'CONSUMPTION', quantity: -1, listId: list.id } })).resolves.toBeTruthy();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'CORRECTION', quantity: 1 } })).resolves.toBeTruthy();
     });
   });
 });

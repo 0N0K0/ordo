@@ -47,7 +47,7 @@ Utilisé par : [Tableau de données](data-table.md) (lignes et colonnes), [Arbre
 ## `grid-handle.ts`
 
 - `GridHandleContext` — poignée (`SortableHandle`) de la carte d’une `SortableGrid`, `null` hors d’une grille ; fourni par `SortableGrid`.
-- `useGridHandle()` — la lit : la carte étale cette poignée sur sa `DragHandle` (et son ombre suit `dragging`). Utilisé par `HomeCard` et `ChartCard`.
+- `useGridHandle()` — la lit : la carte étale cette poignée sur sa `DragHandle` (et son ombre suit `dragging`). Utilisé par `SummaryCard` (`components/cards`) et `ChartCard`.
 
 ## `sortable-style.ts`
 

@@ -10,6 +10,7 @@ const PDF_KIND: Record<string, CalendarPdfKind> = {
   birthday: 'event',
   task: 'task',
   routine: 'task',
+  delivery: 'task',
   time: 'time',
   travel: 'travel',
   routineTravel: 'travel',

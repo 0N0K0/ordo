@@ -12,7 +12,7 @@ export const BY_POSITION: { position?: 'asc'; label?: 'asc' }[] = [{ position: '
 // eslint-disable-next-line no-restricted-syntax -- the orders themselves
 export const BY_POSITION_NAME: { position?: 'asc'; name?: 'asc' }[] = [{ position: 'asc' }, { name: 'asc' }];
 
-/** Manual order of a list whose items have no label (sheet links, calendar subscriptions): by position only. */
+/** Manual order of a list whose items have no label (list links, calendar subscriptions): by position only. */
 // eslint-disable-next-line no-restricted-syntax -- the orders themselves
 export const BY_POSITION_ONLY: { position: 'asc' } = { position: 'asc' };
 
@@ -21,7 +21,7 @@ const UNLABELLED_ORDERS: Partial<Record<string, typeof BY_POSITION_NAME | typeof
   client: BY_POSITION_NAME,
   treasuryCounterparty: BY_POSITION_NAME,
   documentFolder: BY_POSITION_NAME,
-  sheetLink: BY_POSITION_ONLY,
+  listLink: BY_POSITION_ONLY,
   calendarSubscription: BY_POSITION_ONLY,
   libraryDocument: BY_POSITION_ONLY,
 };

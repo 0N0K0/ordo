@@ -67,7 +67,7 @@ describe('lier un membre à une relation', () => {
     await run(async () => {
       const paul = await paulMember();
       const relation = await saveRelation(null, { name: 'Paul D.', birthDate: '1989-01-01' }, peopleSettler(true));
-      await expect(link(paul.id, { kind: 'RELATION', relationId: relation.id }, false)).rejects.toThrow('Les coordonnées du contributeur que la fiche liée a déjà, ou ne peut pas tenir, seront effacées');
+      await expect(link(paul.id, { kind: 'RELATION', relationId: relation.id }, false)).rejects.toThrow(LINK_DETAILS_LOST);
       expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ teamMember: true, birthDate: '1990-03-03' });
       expect(await prisma.treasuryRelation.findUniqueOrThrow({ where: { id: relation.id } })).toMatchObject({ contributorId: null });
       await link(paul.id, { kind: 'RELATION', relationId: relation.id }, true);

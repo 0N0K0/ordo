@@ -3,9 +3,10 @@ import { updateChart } from '../src/services/dashboards/dashboards';
 import { updateGithubLink } from '../src/services/github/links-admin';
 import { updateMailAccount } from '../src/services/mail/accounts';
 import { updateSearch } from '../src/services/mail/searches';
-import { updateChecklistItem, updateSheet, updateSheetItem } from '../src/services/shopping/sheets';
-import { updateItem, updateList, updateProduct } from '../src/services/shopping/shopping';
-import { setProductStock, updateDelivery, updateStockItem } from '../src/services/shopping/stock';
+import { updateChecklistItem, updateList, updateListItem } from '../src/services/shopping/lists';
+import { updateItem, updateShoppingList, updateProduct } from '../src/services/shopping/shopping';
+import { relocateStock, setProductStock } from '../src/services/shopping/stock';
+import { updateDelivery, updateOrder } from '../src/services/shopping/orders';
 import { updateRingSettings } from '../src/services/tasks/alarm-rings';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -17,7 +18,7 @@ import { countingClient, rowsAnswer } from './query-counter';
  */
 const decimal = (value: number) => ({ toNumber: () => value });
 
-/** What a product of a base list and an item of a list have in common, as stored. */
+/** What a product and an item of a list have in common, as stored. */
 const BOUGHT = {
   label: 'Lait',
   categoryId: 'category',
@@ -36,11 +37,10 @@ const BOUGHT = {
 };
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
-  shoppingProduct: { ...BOUGHT, id: 'product', baseListId: 'base', missing: true, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null, baseList: { archivedAt: null } },
-  stockItem: { id: 'stock', productId: 'product', label: 'Lait', categoryId: 'category', unitId: 'litre', locationId: 'fridge', note: null, perishable: true, archivedAt: null, members: [{ id: 'ann' }], relations: [] },
-  sheetItem: {
-    id: 'sheet-item',
-    sheetId: 'sheet',
+  shoppingProduct: { ...BOUGHT, id: 'product', renewal: 'REGULAR', missing: true, stockThreshold: null, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null },
+  listItem: {
+    id: 'list-item',
+    listId: 'list',
     productId: 'product',
     label: 'Lait',
     categoryId: 'category',
@@ -59,10 +59,11 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   checklistItem: { id: 'checklist-item', listId: 'checklist', productId: 'product', label: 'Lait', categoryId: 'category', quantity: decimal(1), unitId: 'litre', note: null, consumable: true, checkedAt: new Date('2026-12-01T10:00:00Z') },
   checklist: { id: 'checklist', routineId: null, eventId: null, taskId: 'task' },
   stockLocation: { id: 'cellar', archivedAt: null },
-  shoppingItem: { ...BOUGHT, id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
+  shoppingItem: { ...BOUGHT, wanted: decimal(1), id: 'item', listId: 'list', orderId: null, holderId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
-  shoppingDelivery: { id: 'delivery', listId: 'list', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
-  sheet: { id: 'sheet', label: 'Crêpes', note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
+  shoppingOrder: { id: 'order', listId: 'list', holderId: 'list', archivedAt: null, storeId: 'shop', date: new Date('2026-12-10T00:00:00Z'), number: null, url: null, entryId: null },
+  shoppingDelivery: { id: 'delivery', orderId: 'order', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
+  list: { id: 'list', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
   mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, position: 0 },
   mailAccount: {
     id: 'account',
@@ -186,6 +187,19 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written.sort()).toEqual(['expiresAt', 'perishable', 'storageId']);
   });
 
+  it('a product made occasional: no longer missing, written with it', async () => {
+    const { written, queries } = await saveOf('shoppingProduct', () => updateProduct('product', { renewal: 'OCCASIONAL' }));
+    expect(written.sort()).toEqual(['missing', 'renewal']);
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data).toMatchObject({ renewal: 'OCCASIONAL', missing: false });
+    expect(queries.filter((query) => /^(shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit)\./.test(query))).toEqual([]);
+  });
+
+  it('a product stock threshold: written alone; a negative one refused', async () => {
+    expect((await saveOf('shoppingProduct', () => updateProduct('product', { stockThreshold: 2 }))).written).toEqual(['stockThreshold']);
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateProduct('product', { stockThreshold: -1 }))).rejects.toThrow('Certains champs sont invalides.');
+  });
+
   it('a product label emptied: refused as the whole product', async () => {
     await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateProduct('product', { label: '' }))).rejects.toThrow();
   });
@@ -203,7 +217,7 @@ describe('save of one field of a supply or a resource: the queries it sends, the
   });
 
   it('a list label: its tasks neither read nor set again', async () => {
-    const { queries, written } = await saveOf('shoppingList', () => updateList('list', { label: 'Marché' }));
+    const { queries, written } = await saveOf('shoppingList', () => updateShoppingList('list', { label: 'Marché' }));
     expect(queries).not.toContain('task.findMany');
     expect(written).toEqual(['label']);
   });
@@ -215,10 +229,23 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect((await saveOf('shoppingDelivery', () => updateDelivery('delivery', { address: '1 rue des Lilas', lat: 48.8, lon: 2.3 }))).written.sort()).toEqual(['address', 'lat', 'lon']);
   });
 
-  it('a sheet note: its project and its categories not checked, the note only written', async () => {
-    const { queries, written } = await saveOf('sheet', () => updateSheet('sheet', { note: 'Pour 6.' }));
-    expect(queries).toEqual(['sheet.findUnique', 'sheet.update']);
+  it('an order number: its store not checked again, its items not moved, the number only written', async () => {
+    const { queries, written } = await saveOf('shoppingOrder', () => updateOrder('order', { number: '4521' }));
+    expect(queries.filter((query) => /^shoppingStore\.|^shoppingItem\./.test(query))).toEqual([]);
+    expect(written).toEqual(['number']);
+  });
+
+  it('a list note: its project and its categories not checked, the note only written', async () => {
+    const { queries, written } = await saveOf('list', () => updateList('list', { note: 'Pour 6.' }));
+    expect(queries).toEqual(['list.findUnique', 'list.update']);
     expect(written).toEqual(['note']);
+  });
+
+  it('a list color: written alone, its image untouched; an invalid one refused', async () => {
+    const { queries, written } = await saveOf('list', () => updateList('list', { color: '#40c057' }));
+    expect(queries).toEqual(['list.findUnique', 'list.update']);
+    expect(written).toEqual(['color']);
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateList('list', { color: 'vert' }))).rejects.toThrow('Certains champs sont invalides.');
   });
 
   it('a search folder label: its criteria not written again; a criterion: the criteria only', async () => {
@@ -262,21 +289,20 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['startFieldId']);
   });
 
-  it('a stock item label: its reference, category, place, unit and people not checked again, the label only written', async () => {
-    const { queries, written } = await saveOf('stockItem', () => updateStockItem('stock', { label: 'Lait entier' }));
-    expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|stockLocation|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
-    expect(written).toEqual(['label']);
-  });
-
-  it('a stock item place: checked, written alone; its beneficiaries: its people only', async () => {
-    const { queries, written } = await saveOf('stockItem', () => updateStockItem('stock', { locationId: 'cellar' }));
+  it('the stock of a product moved to another place: the place checked, its lots there only moved, the product left as it is', async () => {
+    counter.reset();
+    await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => relocateStock({ productId: 'product', fromLocationId: 'fridge', toLocationId: 'cellar' }));
+    const queries = counter.queries.map((query) => `${query.model}.${query.operation}`);
     expect(queries).toContain('stockLocation.findUnique');
-    expect(written).toEqual(['locationId']);
-    expect((await saveOf('stockItem', () => updateStockItem('stock', { memberIds: [] }))).written.sort()).toEqual(['members', 'relations']);
+    expect(queries.filter((query) => query.startsWith('shoppingProduct.update'))).toEqual([]);
+    const move = counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'updateMany');
+    expect(move?.args).toEqual({ where: { productId: 'product', locationId: 'fridge' }, data: { locationId: 'cellar' } });
   });
 
-  it('a stock item label emptied: refused as the whole item', async () => {
-    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateStockItem('stock', { label: '' }))).rejects.toThrow();
+  it('a product followed in stock: « Manque » never written by hand (its stock tells it)', async () => {
+    await saveOf('shoppingProduct', () => updateProduct('product', { missing: true }));
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data.missing).toBe(false);
   });
 
   it('a stock setting of a reference: that setting only; not followed any more, no longer added by itself', async () => {
@@ -287,14 +313,20 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: false, autoStock: false });
   });
 
-  it('a sheet item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {
-    const { queries, written } = await saveOf('sheetItem', () => updateSheetItem('sheet-item', { note: 'Entier' }));
+  it('a product followed in stock from now on: no longer marked missing by hand', async () => {
+    await saveOf('shoppingProduct', () => setProductStock('product', { stockTracked: true }));
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: true, autoStock: true, missing: false });
+  });
+
+  it('a list item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {
+    const { queries, written } = await saveOf('listItem', () => updateListItem('list-item', { note: 'Entier' }));
     expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
     expect(written).toEqual(['note']);
   });
 
-  it('a sheet item made not perishable: its storage mode taken away with it', async () => {
-    expect((await saveOf('sheetItem', () => updateSheetItem('sheet-item', { perishable: false }))).written.sort()).toEqual(['perishable', 'storageId']);
+  it('a list item made not perishable: its storage mode taken away with it', async () => {
+    expect((await saveOf('listItem', () => updateListItem('list-item', { perishable: false }))).written.sort()).toEqual(['perishable', 'storageId']);
   });
 
   it('a ticked checklist item note: the note only, the stock left as it is', async () => {

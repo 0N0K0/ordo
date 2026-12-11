@@ -16,6 +16,7 @@ import { useBillingSummary } from '../../accounting/hooks/use-billing-summary';
 import { MailCard } from '../components/MailCard';
 import { SortableGrid } from '../../../components/dnd/SortableGrid';
 import { RoutinesCard, ShoppingCard } from '../components/LifeCards';
+import { ExpiringLotsCard } from '../../stock/components/ExpiringLotsCard';
 import { AgendaCard, TasksCard, TimeCard } from '../components/WorkCards';
 import { useMailAccounts, useUnreadMailCount } from '../../mail/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
@@ -29,8 +30,8 @@ import { OVERDUE_INVOICES_PATH, PAGES, PENDING_QUOTES_PATH } from '../../../app/
 import { unarchived } from '../../../lib/archive';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
-type CardId = 'tasks' | 'routines' | 'agenda' | 'chrono' | 'shopping' | 'billing' | 'quotes' | 'treasury' | 'mail' | 'time';
-const DEFAULT_ORDER: CardId[] = ['tasks', 'routines', 'agenda', 'chrono', 'shopping', 'billing', 'quotes', 'treasury', 'mail', 'time'];
+type CardId = 'tasks' | 'routines' | 'agenda' | 'chrono' | 'shopping' | 'expiring' | 'billing' | 'quotes' | 'treasury' | 'mail' | 'time';
+const DEFAULT_ORDER: CardId[] = ['tasks', 'routines', 'agenda', 'chrono', 'shopping', 'expiring', 'billing', 'quotes', 'treasury', 'mail', 'time'];
 
 /** Cards a personal workspace does not have (no invoicing). */
 const PRO_CARDS = new Set<CardId>(['billing', 'quotes']);
@@ -38,7 +39,7 @@ const PRO_CARDS = new Set<CardId>(['billing', 'quotes']);
 /**
  * Home page: everything at a glance. Quick creation of a client or a project, key figures (tasks, time,
  * mails, invoicing, treasury) linking to their pages, then condensed cards: tasks of the day, routines of the day, agenda,
- * timer and alarms, shopping, invoicing, quotes, treasury, unread mails and time, reordered by drag and drop
+ * timer and alarms, shopping, lots soon expired, invoicing, quotes, treasury, unread mails and time, reordered by drag and drop
  * (order kept in the browser). A personal workspace has no client, invoicing nor quotes.
  * @returns {JSX.Element} Home page.
  */
@@ -70,6 +71,7 @@ export function HomePage() {
     agenda: <AgendaCard today={today} />,
     chrono: <ChronoCard context={context} />,
     shopping: <ShoppingCard />,
+    expiring: <ExpiringLotsCard />,
     billing: <BillingCard summary={summary} failed={summaryFailed} today={today} />,
     quotes: <QuotesCard summary={summary} failed={summaryFailed} today={today} />,
     treasury: <TreasuryCard projection={projection.data} today={today} />,

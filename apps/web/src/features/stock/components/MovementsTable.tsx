@@ -5,18 +5,19 @@ import { useDataView } from '../../../components/data-table/views/use-data-view'
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import * as fmt from '../../../lib/format';
 import { useStockMovements } from '../api';
-import { MOVEMENT_COLUMNS } from '../hooks/use-stock-columns';
+import { useMovementColumns } from '../hooks/use-stock-columns';
 import { SignedAmount } from '../../../components/money/SignedAmount';
-import { sheetPath, shoppingListPath } from '../../../app/pages';
+import { listPath, shoppingListPath } from '../../../app/pages';
 
 /**
- * Movements of the stock (all, or those of an item), latest first, in a table like every other.
- * @param {{ itemId?: string | null }} props Item (none: every movement). Optional.
+ * Movements of the stock (all, or those of a product at every place), latest first, in a table like every other.
+ * @param {{ productId?: string | null }} props Product (none: every movement). Optional.
  * @returns {JSX.Element} Table.
  */
-export function MovementsTable({ itemId = null }: { itemId?: string | null }) {
-  const { data: movements } = useStockMovements(itemId);
-  const view = useDataView({ tableKey: itemId ? 'stock-item-movements' : 'stock-movements', getKey: (movement) => movement.id, columns: MOVEMENT_COLUMNS, rows: movements ?? [], title: 'Mouvements du stock' });
+export function MovementsTable({ productId = null }: { productId?: string | null }) {
+  const { data: movements } = useStockMovements(productId);
+  const columns = useMovementColumns();
+  const view = useDataView({ tableKey: productId ? 'stock-item-movements' : 'stock-movements', getKey: (movement) => movement.id, columns, rows: movements ?? [], title: 'Mouvements du stock' });
   return (
     <DataTable
       framed
@@ -27,8 +28,8 @@ export function MovementsTable({ itemId = null }: { itemId?: string | null }) {
       cells={(movement) => ({
         quantity: <SignedAmount value={movement.quantity} format={(quantity) => fmt.quantity({ quantity: quantity })} />,
         source:
-          movement.shoppingListId || movement.sheetId ? (
-            <Anchor component={Link} to={movement.shoppingListId ? shoppingListPath(movement.shoppingListId) : sheetPath(movement.sheetId ?? '')} size="sm">
+          movement.shoppingListId || movement.listId ? (
+            <Anchor component={Link} to={movement.shoppingListId ? shoppingListPath(movement.shoppingListId) : listPath(movement.listId ?? '')} size="sm">
               {movement.source}
             </Anchor>
           ) : (

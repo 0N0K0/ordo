@@ -7,7 +7,8 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 
 import * as fmt from '../../../lib/format';
-import { useStockItems, useStockLocations, useStockMutations } from '../api';
+import { useStockLocations, useStockMutations } from '../api';
+import { useStockRows } from '../hooks/use-stock-rows';
 import { useCountFormColumns } from '../hooks/use-stock-columns';
 import { countOf } from '../../../lib/text';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -18,13 +19,13 @@ import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 
 /**
- * Inventory: the items of a place (and of its sub-places), or of everything, counted one by one; only those counted
- * are saved (the difference noted as counted).
+ * Inventory: the stock at a place (and at its sub-places), or everywhere, counted product by product at each place;
+ * only those counted are saved (the difference noted as counted).
  * @param {{ onDone: () => void }} props What follows.
  * @returns {JSX.Element} Form.
  */
 export function StockCountForm({ onDone }: { onDone: () => void }) {
-  const { data: items } = useStockItems();
+  const { rows: lines } = useStockRows();
   const { data: locations } = useStockLocations();
   const { recordCount } = useStockMutations();
   const [locationId, setLocationId] = useState<string | null>(null);
@@ -33,41 +34,41 @@ export function StockCountForm({ onDone }: { onDone: () => void }) {
   const parentOf = new Map((locations ?? []).map((place) => [place.id, place.parentId]));
   /**
    * Whether a place is the one chosen or under it (a place takes its sub-places).
-   * @param {string | null | undefined} id Place of an item.
+   * @param {string | null | undefined} id Place of a line.
    * @returns {boolean} Kept.
    */
   const within = (id: string | null | undefined) => !locationId || (!!id && isUnderOrSelf(parentOf, id, locationId));
-  // The archived items are not counted.
-  const rows = unarchived(items ?? []).filter((item) => within(item.locationId));
+  // The archived products are not counted.
+  const rows = unarchived(lines).filter((line) => within(line.locationId));
   const columns = useCountFormColumns(counts);
-  const view = useDataView({ tableKey: 'stock-count', getKey: (item) => item.id, columns, rows, title: 'Comptage' });
+  const view = useDataView({ tableKey: 'stock-count', getKey: (line) => line.id, columns, rows, title: 'Comptage' });
   return (
     <Stack gap="md">
       <Select label="Emplacement" placeholder="Tout le stock" clearable searchable {...locationSelectProps(locations ?? [], locationId)} value={locationId} onChange={setLocationId} />
       <Text size="xs" c="dimmed">
-        Saisissez ce que vous comptez : seuls les articles comptés sont enregistrés, l’écart avec l’attendu est noté dans l’historique.
+        Saisissez ce que vous comptez : seuls les produits comptés sont enregistrés, l’écart avec l’attendu est noté dans l’historique.
       </Text>
       <DataTable
         view={view}
         verticalSpacing={4}
-        getKey={(item) => item.id}
-        cells={(item) => ({
+        getKey={(line) => line.id}
+        cells={(line) => ({
           counted: (
             <QuantityInput
               size="xs"
-              aria-label={`Quantité comptée de « ${item.label} »`}
+              aria-label={`Quantité comptée de « ${line.label} »`}
               min={0}
               allowNegative={false}
               hideControls
               // At the end, as the quantities of its column.
               styles={{ input: cellTextAlign('right') }}
-              placeholder={fmt.quantity({ quantity: item.quantity })}
-              value={counts.get(item.id) ?? ''}
+              placeholder={fmt.quantity({ quantity: line.quantity })}
+              value={counts.get(line.id) ?? ''}
               onChange={(value) =>
                 setCounts((current) => {
                   const next = new Map(current);
-                  if (typeof value === 'number') next.set(item.id, value);
-                  else next.delete(item.id);
+                  if (typeof value === 'number') next.set(line.id, value);
+                  else next.delete(line.id);
                   return next;
                 })
               }
@@ -83,8 +84,8 @@ export function StockCountForm({ onDone }: { onDone: () => void }) {
         loading={recordCount.isPending}
         onSubmit={() =>
           recordCount.mutate(
-            { locationId, note: note.trim() ? note : null, lines: [...counts].map(([itemId, counted]) => ({ itemId, counted })) },
-            formCallbacks(null, `Comptage enregistré (${countOf(counts.size, 'article')}).`, onDone),
+            { locationId, note: note.trim() ? note : null, lines: rows.filter((line) => counts.has(line.id)).map((line) => ({ productId: line.productId, locationId: line.locationId, counted: counts.get(line.id)! })) },
+            formCallbacks(null, `Comptage enregistré (${countOf(counts.size, 'produit')}).`, onDone),
           )
         }
       />

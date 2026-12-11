@@ -157,7 +157,8 @@ Champs en `PeriodField` : tâche (« Dates » : début et fin ; « Ouverture et 
 - `pickerMoment(instant)` : borne d'un sélecteur de date et heure depuis un instant : son jour et son heure à Paris (« YYYY-MM-DD HH:mm:00 »), arrondis à la minute supérieure (jamais avant l'instant). Utilisé par `DateTimeField` (`minInstant`).
 - `parisTodayDays(getDayProps?)` : `getDayProps` d'un calendrier Mantine qui marque aujourd'hui à Paris (`data-today`, mis en avant par `highlightToday` ; Mantine marquerait le jour du fuseau du navigateur), les props de chaque jour données gardées. Utilisé par `DateField`, `DateTimeField`, `PeriodField`.
 - `todayPresets({ min, max, time })` : « Aujourd’hui » (à Paris) d'un sélecteur (`presets` de Mantine ; avec l'heure pour un date et heure, pas avant une borne `min` « YYYY-MM-DD HH:mm:ss » d'aujourd'hui), aucun quand aujourd'hui ne peut pas être choisi ; `thisMonthPresets({ min, max })` : « Ce mois-ci ».
-- `formDateTime(form, champ du jour, champ de l'heure)` : lien d'un `DateTimeField` avec deux champs d'un formulaire Mantine (valeurs, les deux mis d'un coup, erreur, blur). Interne : `PickerPreset`, `DateTimeBinding`.
+- `formDateTime(form, champ du jour, champ de l'heure)` : lien d'un `DateTimeField` avec deux champs d'un formulaire Mantine (valeurs, les deux mis d'un coup, erreur, blur).
+- `formInstant(form, champ)` : lien d'un `DateTimeField` avec un champ d'instant (texte ISO, `null` pour aucun) d'un formulaire Mantine : son jour et son heure à Paris, l'instant écrit depuis le jour et l'heure choisis (`parisInstant`, vidé : `null`), erreur, blur. Utilisé par `DeliveryForm` (période d'une livraison). Interne : `PickerPreset`, `DateTimeBinding`.
 
 ### `date-range.ts`
 

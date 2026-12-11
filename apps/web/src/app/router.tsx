@@ -6,7 +6,8 @@ import { ProOnly } from '../features/workspaces/components/ProOnly';
 import { lazyNamed } from '../lib/lazy';
 import { AppLayout } from './layout/AppLayout';
 import { NotFoundPage } from './NotFoundPage';
-import { AUTH_PATHS, CLIENT_ROUTE, PAGES, PROJECT_ROUTE, routeOf, TASK_AUTOMATIONS_PATH } from './pages';
+import { MovedPage } from './MovedPage';
+import { AUTH_PATHS, CLIENT_ROUTE, OLD_LISTS_ROUTE, PAGES, PROJECT_ROUTE, routeOf, TASK_AUTOMATIONS_PATH } from './pages';
 
 // Pages are loaded when first opened, under the `Suspense` of their layout: the app starts with the layouts and the login page.
 const AccountPage = lazyNamed(() => import('../features/account/pages/AccountPage'), (module) => module.AccountPage);
@@ -20,9 +21,10 @@ const AlarmsPage = lazyNamed(() => import('../features/alarms/pages/AlarmsPage')
 const CalendarPage = lazyNamed(() => import('../features/calendar/pages/CalendarPage'), (module) => module.CalendarPage);
 const MailPage = lazyNamed(() => import('../features/mail/pages/MailPage'), (module) => module.MailPage);
 const ShoppingListPage = lazyNamed(() => import('../features/shopping/pages/ShoppingListPage'), (module) => module.ShoppingListPage);
+const ShoppingOrderPage = lazyNamed(() => import('../features/shopping/pages/ShoppingOrderPage'), (module) => module.ShoppingOrderPage);
 const ShoppingPage = lazyNamed(() => import('../features/shopping/pages/ShoppingPage'), (module) => module.ShoppingPage);
-const SheetsPage = lazyNamed(() => import('../features/sheets/pages/SheetsPage'), (module) => module.SheetsPage);
-const SheetPage = lazyNamed(() => import('../features/sheets/pages/SheetPage'), (module) => module.SheetPage);
+const ListsPage = lazyNamed(() => import('../features/lists/pages/ListsPage'), (module) => module.ListsPage);
+const ListPage = lazyNamed(() => import('../features/lists/pages/ListPage'), (module) => module.ListPage);
 const StockPage = lazyNamed(() => import('../features/stock/pages/StockPage'), (module) => module.StockPage);
 const MyDayPage = lazyNamed(() => import('../features/my-day/pages/MyDayPage'), (module) => module.MyDayPage);
 const RoutinesPage = lazyNamed(() => import('../features/routines/pages/RoutinesPage'), (module) => module.RoutinesPage);
@@ -53,8 +55,10 @@ export const router = createBrowserRouter([
           { path: routeOf(PAGES.alarms.path), element: <AlarmsPage /> },
           { path: routeOf(PAGES.shopping.path), element: <ShoppingPage /> },
           { path: routeOf(PAGES.shopping.path, ':id'), element: <ShoppingListPage /> },
-          { path: routeOf(PAGES.sheets.path), element: <SheetsPage /> },
-          { path: routeOf(PAGES.sheets.path, ':id'), element: <SheetPage /> },
+          { path: routeOf(PAGES.shopping.path, 'orders/:id'), element: <ShoppingOrderPage /> },
+          { path: routeOf(PAGES.lists.path), element: <ListsPage /> },
+          { path: routeOf(PAGES.lists.path, ':id'), element: <ListPage /> },
+          { path: routeOf(OLD_LISTS_ROUTE), element: <MovedPage to={PAGES.lists.path} /> },
           { path: routeOf(PAGES.stock.path), element: <StockPage /> },
           { path: routeOf(PAGES.routines.path), element: <RoutinesPage /> },
           { path: routeOf(PAGES.mail.path), element: <MailPage /> },

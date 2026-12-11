@@ -4,7 +4,7 @@ import { useStockLocations, useStockMutations } from '../api';
 
 /**
  * Places of the stock, in a tree (in the settings of the inventory).
- * @param {{ usage: Map<string, number> }} props Number of items of each place.
+ * @param {{ usage: Map<string, number> }} props Number of lines of the stock (a product) at each place.
  * @returns {JSX.Element} Manager.
  */
 export function StockLocations({ usage }: { usage: Map<string, number> }) {
@@ -16,11 +16,11 @@ export function StockLocations({ usage }: { usage: Map<string, number> }) {
       {...definition}
       nested
       title="Emplacements"
-      description="Où sont rangés les articles, en arborescence (Cuisine › Frigo) : glissez un emplacement sur un autre pour l’y ranger."
+      description="Où sont rangés les produits, en arborescence (Cuisine › Frigo) : glissez un emplacement sur un autre pour l’y ranger."
       noun="l’emplacement"
       items={locations ?? []}
       usage={usage}
-      usageNoun={{ one: 'de l’article', many: 'articles' }}
+      usageNoun={{ one: 'du produit', many: 'produits' }}
       storageKey="ordo.stock.locations"
       remove={(id) => deleteLocation.mutateAsync(id)}
       move={(id, parentId, index) => moveLocation.mutateAsync({ id, parentId, index })}

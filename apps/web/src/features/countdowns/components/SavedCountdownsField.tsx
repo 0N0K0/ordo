@@ -24,7 +24,7 @@ interface SavedCountdownsFieldProps {
 }
 
 /**
- * Field « Minuteurs » of a task, a routine, an event or a sheet: the saved timers of the workspace it launches (its
+ * Field « Minuteurs » of a task, a routine, an event or a list: the saved timers of the workspace it launches (its
  * « … » menu, or its buttons, starts them at once, the timer linked to the item), saved as soon as they change; an
  * archived saved timer is not offered (one already there stays). Shown at once as chosen, put back on a failure; a value
  * changed elsewhere is taken.

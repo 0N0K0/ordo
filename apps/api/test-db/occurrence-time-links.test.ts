@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { formatDay, formatOptionalDay, parseDay } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { remapOccurrenceRows } from '../src/services/calendar/occurrence-rows';
-import { checklist, setSheetLinks } from '../src/services/shopping/sheets';
+import { checklist, setListLinks } from '../src/services/shopping/lists';
 import { updateTimeEntry } from '../src/services/tasks/time-entries';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { calendarEventFactory, parisAt, routineFactory, rule, timeEntryFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
-// What an occurrence of an event holds once (`docs/business-rules/activities/calendar.md`, `supplies/sheets.md`): the
+// What an occurrence of an event holds once (`docs/business-rules/activities/calendar.md`, `supplies/lists.md`): the
 // link of a time with it (moved to a day the time is already on, the link moved is the same link twice, and goes), the
 // checklist of a one-off event (its single occurrence, whatever day is asked); the link of a routine with an event (one
 // per occurrence of the routine and event: moved to a day that already has it, it stays where it is).
@@ -46,9 +46,9 @@ describe('liens d’un temps avec les occurrences d’un évènement', () => {
     const input = calendarEventFactory.build({ label: 'Déménagement', startDate: '2026-11-07', startTime: null, endDate: '2026-11-07', endTime: null, allDay: true, recurrence: null, reminders: [] });
     const { id } = await runInWorkspace(workspace, () => calendarEventFactory.create(input));
     await runInWorkspace(workspace, async () => {
-      const sheet = await prisma.sheet.create({ data: { label: 'Cartons' } });
-      await prisma.sheetItem.create({ data: { sheetId: sheet.id, label: 'Scotch' } });
-      await setSheetLinks({ eventId: id }, [{ sheetId: sheet.id, multiplier: 1 }]);
+      const list = await prisma.list.create({ data: { label: 'Cartons' } });
+      await prisma.listItem.create({ data: { listId: list.id, label: 'Scotch' } });
+      await setListLinks({ eventId: id }, [{ listId: list.id, multiplier: 1 }]);
     });
     const first = await runInWorkspace(workspace, () => checklist({ eventId: id, occurrenceDate: '2026-11-07' }));
     // Its date changed in between: the same list.

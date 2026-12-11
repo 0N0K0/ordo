@@ -49,7 +49,7 @@ const calendarFiltersSchema = z.object(Object.fromEntries(CALENDAR_FILTER_KINDS.
 
 /**
  * Configuration of a view of the calendar: its display (month, week or day, hours by 5 minutes), what it shows (the
- * tasks, the routines, the créneaux and éphémérides, the tracked times, the archived items, the calendars and schedules
+ * tasks, the routines, the créneaux and éphémérides, the expected deliveries, the tracked times, the archived items, the calendars and schedules
  * left out), the filter of each kind of items and the fields shown in the blocks of the events, routines and tasks.
  */
 export const calendarViewConfigSchema = z.object({
@@ -60,6 +60,8 @@ export const calendarViewConfigSchema = z.object({
   routines: z.boolean().catch(true).default(true),
   /** Créneaux, éphémérides and birthdays shown. */
   schedules: z.boolean().catch(true).default(true),
+  /** Expected deliveries and pickups of the orders shown. */
+  deliveries: z.boolean().catch(true).default(true),
   /** Tracked times shown. */
   timers: z.boolean().catch(false).default(false),
   /** Archived events, calendars and routines shown too (read only). */
@@ -78,8 +80,8 @@ export const calendarViewConfigSchema = z.object({
 export type CalendarViewConfig = z.infer<typeof calendarViewConfigSchema>;
 
 /**
- * Configuration of a view of the calendar: the given settings over the defaults (a week, the tasks, routines, créneaux
- * and éphémérides shown, nothing filtered).
+ * Configuration of a view of the calendar: the given settings over the defaults (a week, the tasks, routines, créneaux,
+ * éphémérides and deliveries shown, nothing filtered).
  * @param {unknown} [config] Settings. Optional.
  * @returns {CalendarViewConfig} Config.
  */

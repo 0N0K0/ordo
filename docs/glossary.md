@@ -75,22 +75,35 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 
 | Interface | Code | Définition | À ne pas employer |
 | --- | --- | --- | --- |
-| Référence | `ShoppingBaseList` | Produits achetés ensemble. | « liste type » |
-| Produit | `ShoppingProduct` | Ce qu’on achète d’habitude, marqué manquant. | « article » |
-| Liste d’achats | `ShoppingList` | Liste d’éléments à acheter. | « liste de courses » |
-| Élément | `ShoppingItem`, `SheetItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une fiche ou d’une liste à cocher. | « article » |
+| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » des achats) ; « À renouveler régulièrement » (manquant : selon son stock s’il est suivi en stock, marqué à la main sinon) ou « Occasionnel » (jamais en manque) ; tout ce qui est en stock est un produit. | « article », « référence », « catalogue » (c’est celui de la facturation) |
+| Renouvellement | `renewal` (`REGULAR`, `OCCASIONAL`) | « À renouveler régulièrement » ou « Occasionnel ». | — |
+| Seuil de stock | `stockThreshold` | Quantité en stock d’un produit, tous emplacements confondus, sous laquelle il manque. | — |
+| Liste d’achats | `ShoppingList` | Liste d’éléments à acheter ; achetée en magasin, payée par un mouvement de trésorerie (ses éléments achetés qui ne sont dans aucune commande) ; « Payée » quand chacun de ses éléments qui comptent a un payeur, « Partiellement payée » quand certains seulement (`shoppingListPayment`). Un produit peut y avoir plusieurs éléments au même endroit (une autre date, après un achat, revenu d'une commande, plusieurs commandes) ; un ajout reprend son élément pas encore acheté. | « liste de courses » ; « liste » seule là où une liste (réutilisable) peut se lire aussi ; « Payée » pour une liste dont une seule commande est payée |
+| Élément | `ShoppingItem`, `ListItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une liste ou d’une liste à cocher. | « article » |
+| Quantité voulue | `ShoppingItem.wanted` (saisie : `wanted`) | Quantité d’un élément d’une liste d’achats tapée à la main, voulue en tout stock compris ; les listes ajoutent leurs besoins en plus. | « supplément » |
+| À acheter (quantité à acheter) | `ShoppingItem.quantity` (lu seulement, jamais saisi) | Quantité d’un élément d’une liste d’achats lue, jamais enregistrée : ce qui est voulu (quantité voulue et besoins des listes) moins le stock d’un produit suivi en stock ; une fois acheté, ce qui a été acheté. | « besoin » (c’est ce que demande une liste) |
+| Déjà en stock | `covered` | Élément d’une liste d’achats que le stock couvre : rien à acheter alors que quelque chose est voulu. | « couvert » à l’écran |
 | Magasin | `ShoppingStore` | Où un produit s’achète. | — |
 | Conservation | `ShoppingStorage` | Mode de conservation d’un produit périssable. | — |
 | Unité | `ShoppingUnit` | Unité de quantité (« kg », « boîte »). | — |
-| Livraison | `ShoppingDelivery` | Suivi d’une commande à distance. | — |
+| Commande | `ShoppingOrder` | Commande passée à un magasin (sur son site, par téléphone, à son comptoir) : d’éléments d’une liste d’achats, ou de ses propres produits ; payée par un mouvement de trésorerie, apportée par ses livraisons. | « commande à distance » |
+| Livraison | `ShoppingDelivery` | Colis ou retrait d’une commande, avec ses éléments, son lieu et sa période attendue ; son état est lu : « À venir », « En retard », « Livrée le … » ; un retrait : « À retirer avant le … », « Retirée le … ». | — |
+| Réceptionnée | `ShoppingDelivery.receivedAt` | Livraison reçue (« Livrée le … », « Retirée le … ») : ses éléments reçus comme prévu, sauf les manquants. | — |
+| Manquant | `ShoppingItem.missingFromDelivery` | Élément qu’une livraison n’a pas apporté : pas acheté, à racheter, ce qu’il veut intact. | « Manque » (c’est un produit à racheter) |
+| Périmé, bientôt périmé | `expiryStatus` (web) | Lot dont la date est passée (« Périmé ») ou tombe dans les 3 jours, aujourd’hui compris (« Bientôt périmé ») ; carte « Bientôt périmés ». | « expiré », « obsolète » |
+| Remplacé par | `ShoppingItem.replacementId` | Produit reçu à la place de celui d’un élément acheté : son stock reçoit l’achat. | « substitut » |
+| Retour, Renvoyer | `ShoppingItem.returnedAt`, `returnedQuantity` | Élément acheté renvoyé au magasin (« Renvoyer… » : l’action) : la quantité renvoyée ressort du stock, il n’est pas remis à acheter. | « remboursement » pour lui (c’est le mouvement de trésorerie) |
+| Rétablir l’achat | `cancelShoppingItemReturn` | Effacer le retour d’un élément : ce qu’il avait sorti du stock y revient. | « Annuler le retour » |
+| Remboursement | `ShoppingItem.refundEntryId` | Mouvement de trésorerie qui rembourse un retour, lié à lui. | — |
 | Inventaire | page `stock` | La page du stock. | — |
 | Emplacement | `StockLocation` | Où les choses sont rangées, en arbre. | « lieu » (c’est un lieu enregistré) |
-| Article | `StockItem` | Ce qui est suivi en stock. | — |
-| Lot | `StockLot` | Quantité d’un article, avec sa date limite. | — |
+| Lot | `StockLot` | Quantité d’un produit à un emplacement, avec sa date limite. | — |
+| Ligne du stock | `StockLine` | Un produit à un emplacement, avec ses lots. | « article » (tout ce qui est en stock est un produit) |
 | Mouvement (de stock) | `StockMovement` | Changement d’une quantité du stock. | — |
 | Comptage, Compter | `StockCount` | Quantités comptées un jour (« Compter » : l’action). | « inventaire » pour lui (c’est la page) |
-| Fiche | `Sheet` | Produits et éléments utilisés ensemble (recette, valise). | — |
-| Liste à cocher | `Checklist` | Liste faite des fiches d’une routine, d’un évènement ou d’une tâche. | « checklist » |
+| Liste | `List` | Liste réutilisable : produits, éléments et autres listes utilisés ou achetés ensemble (recette, valise, courses de la semaine), ajoutée à une liste d’achats ou faite liste à cocher. « Liste » seule la nomme ; la liste d’achats et la liste à cocher gardent leur nom entier là où on pourrait les confondre avec elle. Dans le code aussi : `List`, `listId` ; là où une liste d’achats l’accompagne, celle-ci est `shoppingListId` (arguments de `addListToShoppingList` et `removeListFromShoppingList`, mouvement de stock), ses propres tables gardant `listId` (`ShoppingItem.listId`, comme `ChecklistItem.listId` pour la liste à cocher). | « fiche », « référence » |
+| Portions | `List.portions` | Nombre de portions pour lequel une liste est faite ; demandée pour un autre nombre, elle est multipliée d’autant. | « parts », « couverts » |
+| Liste à cocher | `Checklist` | Liste faite des listes d’une routine, d’un évènement ou d’une tâche. | « checklist » |
 
 ## Finances
 

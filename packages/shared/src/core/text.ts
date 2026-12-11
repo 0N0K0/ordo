@@ -59,7 +59,7 @@ export function fileName(label: string, extension: string): string {
 }
 
 /**
- * Text cut to a length, so that it passes its rule (a title from elsewhere: GitHub, an old sheet…): trimmed, then cut.
+ * Text cut to a length, so that it passes its rule (a title from elsewhere: GitHub, an old list…): trimmed, then cut.
  * @param {string} text Text.
  * @param {number} [max] Most characters. Optional. Default = `TEXT_MAX`.
  * @returns {string} Cut text.
@@ -124,7 +124,7 @@ const MUTE_H = /^(habit|hébergement|herbe|héritage|heure|heureu|hiver|histoire
 
 /**
  * Whether a word elides the one before it: it starts with a vowel (accented included) or a mute h (« d’avril »,
- * « son alarme », « l’heure »; « de mai », « sa fiche », « la hache »).
+ * « son alarme », « l’heure »; « de mai », « sa liste », « la hache »).
  * @param {string} word Word.
  * @returns {boolean} Elides.
  */

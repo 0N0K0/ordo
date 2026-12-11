@@ -188,7 +188,7 @@ Lignes (voir aussi [Règles de calcul](../../business-rules/finances/accounting.
 - types : « Article ou prestation », « Débours » (hors TVA), « Texte » (titre de section, note), « Déjà facturé » (déduction ; badge « Acompte » quand elle est liée à une facture d’acompte) ;
 - champs d’une ligne chiffrée : « Libellé », « Quantité », « Unité » (« Unité », « Heure », « Jour », « Mois », « Forfait », « Acompte »), « Prix unitaire HT » (« Montant HT déduit » pour une déduction), « TVA » (si la TVA s’applique, pas pour un débours), « Remise » (% ou montant, articles seulement), « Total HT » calculé ; description markdown repliable ;
 - menu d’une ligne : « Description », monter / descendre, « Retirer la ligne » ;
-- ajout : « Ajouter un article », « Ajouter un débours », « Ajouter un texte », « Depuis le catalogue… » (articles non archivés), « Temps passé » (facture brouillon), « Déduire un acompte » (factures, quand le client a des acomptes à déduire) ;
+- ajout : « Ajouter un article », « Ajouter un débours », « Ajouter un texte », « Depuis les produits… » (articles non archivés), « Temps passé » (facture brouillon), « Déduire un acompte » (factures, quand le client a des acomptes à déduire) ;
 - état vide : « Aucune ligne. ».
 
 Temps facturé : « N temps facturés (durée) : ils sont marqués facturés par ce document », et « Détacher le temps » sur un brouillon.

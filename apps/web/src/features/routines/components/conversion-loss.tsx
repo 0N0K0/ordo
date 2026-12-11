@@ -42,14 +42,14 @@ const LOSS_TEXT: Record<ConversionLossKind, (count: number) => string> = {
 const DIRECTIONS: Record<ConversionDirection, { title: string; what: string; kept: string; confirmLabel: string; icon: ReactNode }> = {
   TASK_TO_ROUTINE: {
     title: 'Transformer en routine',
-    what: 'La tâche est remplacée par une routine répétée chaque jour (sa répétition se choisit ensuite dans son panneau) : son échéance devient celle de la première occurrence, qui reçoit ses commentaires et sa liste à cocher ; ses temps et ses fiches la suivent.',
+    what: 'La tâche est remplacée par une routine répétée chaque jour (sa répétition se choisit ensuite dans son panneau) : son échéance devient celle de la première occurrence, qui reçoit ses commentaires et sa liste à cocher ; ses temps et ses listes la suivent.',
     kept: 'Les liens écrits vers la tâche dans les textes ne mèneront plus nulle part.',
     confirmLabel: 'Transformer en routine',
     icon: <ArrowsClockwiseIcon aria-hidden />,
   },
   ROUTINE_TO_TASK: {
     title: 'Transformer en tâche',
-    what: 'La routine est remplacée par une tâche « À faire », datée par son occurrence en cours : elle en reçoit les commentaires, la liste à cocher et les évènements ; ses temps et ses fiches la suivent.',
+    what: 'La routine est remplacée par une tâche « À faire », datée par son occurrence en cours : elle en reçoit les commentaires, la liste à cocher et les évènements ; ses temps et ses listes la suivent.',
     kept: '',
     confirmLabel: 'Transformer en tâche',
     icon: <CheckSquareIcon aria-hidden />,

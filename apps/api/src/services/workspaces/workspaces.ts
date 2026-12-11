@@ -1,15 +1,5 @@
 import { addSharedContexts } from '../treasury/treasury-contexts';
-import {
-  readTableColumnDefaults,
-  storedTableColumnDefaults,
-  TABLE_COLUMN_DEFAULTS_MAX,
-  tableColumnDefaultsSchema,
-  tableKeySchema,
-  weekSpanSchema,
-  type TableColumnDefaults,
-  type WeekSpan,
-  workspaceLabelSchema,
-} from '@ordo/shared';
+import { readTableColumnDefaults, storedTableColumnDefaults, TABLE_COLUMN_DEFAULTS_MAX, tableColumnDefaultsSchema, tableKeySchema, weekSpanSchema, type TableColumnDefaults, type WeekSpan, workspaceLabelSchema, COMPANY_CARD } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { atPosition, BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering';
@@ -20,6 +10,7 @@ import { checkedPatch, givenColumns } from '../core/patch';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { currentWorkspaceFields } from './current-workspace';
 import { toJson } from '../core/json';
+import { LOCKS, lockUntilCommit } from '../core/locks';
 import { resolveCalendarId } from '../calendar/calendars';
 import { ensureMeContributor } from '../people/contributors';
 import { ensureDocumentStatuses } from '../accounting/document-statuses';
@@ -74,18 +65,12 @@ async function setUpWorkspace(workspace: Workspace): Promise<void> {
 }
 
 /**
- * Key of the database lock taken by the creation of a workspace, its set-up again on a change of kind and its deletion
- * (`pg_advisory_xact_lock`): one at a time.
- */
-const WORKSPACE_CREATION_LOCK = 7_301_001;
-
-/**
  * Takes the lock of the creation of a workspace until the end of the current transaction (`inTransaction`): another
  * creation, set-up or deletion, from any process, waits for it.
  * @returns {Promise<void>}
  */
 async function lockWorkspaceCreation(): Promise<void> {
-  await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${WORKSPACE_CREATION_LOCK})`;
+  await lockUntilCommit(prisma, LOCKS.workspaceCreation);
 }
 
 /**
@@ -153,7 +138,7 @@ async function professionalData(workspace: Workspace): Promise<string[]> {
       [clients, 'des clients'],
       [documents + imported, 'des documents de facturation'],
       [catalogue, 'des articles du catalogue'],
-      [company, 'une fiche société'],
+      [company, `une ${COMPANY_CARD}`],
     ];
     return held.filter(([count]) => count > 0).map(([, what]) => what);
   });

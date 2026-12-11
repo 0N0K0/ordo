@@ -7,7 +7,7 @@ Voir aussi : [core](../../shared/cross-cutting/core.md), [Erreurs](errors.md), [
 ## Libellé ou nom
 
 - Le champ s'appelle « Libellé » pour tout `label` ; « Nom » seulement pour les personnes physiques ou morales (contributeurs, relations, contacts, clients, tiers, entreprise).
-- Dans la base, l'API et les données JSON (sources des fiches, jeux de données des graphiques, instantané de prestation), tout libellé s'appelle `label`, titres et espaces de travail compris ; seules les personnes gardent `name` : contributeurs, utilisateurs, relations, contacts, clients, tiers de trésorerie.
+- Dans la base, l'API et les données JSON (sources des listes, jeux de données des graphiques, instantané de prestation), tout libellé s'appelle `label`, titres et espaces de travail compris ; seules les personnes gardent `name` : contributeurs, utilisateurs, relations, contacts, clients, tiers de trésorerie.
 - Message d'un libellé vide : « Le libellé est requis. » (`requiredText`) ; d'un nom vide : « Le nom est requis. » (`personNameSchema`) ; variantes : « Le prénom est requis. », « Le nom de la société est requis. », « Le numéro est requis. ».
 - Tout libellé est « trimé » ; un texte facultatif vide est enregistré `null` (`optionalText`).
 - Message de longueur : « 250 caractères maximum. » (texte court), « 500 caractères maximum. » (mention légale), « 4 000 caractères maximum. » (zone de texte), « Texte trop long. » (markdown).
@@ -39,9 +39,9 @@ Une seule taille par sorte de texte, partout dans l'application (`packages/share
 | Sorte de texte                                                                                                                                                                                                                                                                                                                                 | Max    | Constante, schémas                                                                 | Message                       |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- | ----------------------------- |
 | Texte court libre : libellés de tous les items et des listes de réglages, noms de personnes (un seul schéma, `personNameSchema`), titres, lieu, adresse, motif, libellé de lien, recherche, critères de recherche mail, capital et mode de règlement de la société et des documents comptables                                                                        | 250    | `TEXT_MAX` ; `requiredText`, `optionalText`, `shortTextSchema`, `personNameSchema` | « 250 caractères maximum. »   |
-| Zone de texte simple (plusieurs lignes, sans markdown) : notes de fiche, de ressource de projet, de relance, de tiers et de relation, description d'une alarme, « Autres mentions »                                                                                                                                                            | 4 000  | `PLAIN_TEXT_MAX` ; `plainTextSchema`, `optionalPlainText`                          | « 4 000 caractères maximum. » |
+| Zone de texte simple (plusieurs lignes, sans markdown) : notes de liste, de ressource de projet, de relance, de tiers et de relation, description d'une alarme, « Autres mentions »                                                                                                                                                            | 4 000  | `PLAIN_TEXT_MAX` ; `plainTextSchema`, `optionalPlainText`                          | « 4 000 caractères maximum. » |
 | Mention légale de la société et des documents comptables : mention d'exonération de TVA, conditions de règlement, intérêts de retard, immatriculation                                                                                                                                                                                          | 500    | `LEGAL_TEXT_MAX` ; `legalTextSchema`, `optionalLegalText`                          | « 500 caractères maximum. »   |
-| Markdown : description (tâche, routine, évènement, projet, jalon, temps, ligne et produit du catalogue, document importé, mouvement de trésorerie), commentaire, objectif de sprint, introduction et conclusion d'un document comptable, note d'un produit, note d'un mouvement de stock, note d'un inventaire                                  | 65 536 | `MARKDOWN_MAX` ; `markdownSchema`, `markdownTextSchema`, `commentBodySchema`       | « Texte trop long. »          |
+| Markdown : description (tâche, routine, évènement, projet, jalon, temps, ligne et produit, document importé, mouvement de trésorerie), commentaire, objectif de sprint, introduction et conclusion d'un document comptable, note d'un produit, note d'un mouvement de stock, note d'un inventaire                                  | 65 536 | `MARKDOWN_MAX` ; `markdownSchema`, `markdownTextSchema`, `commentBodySchema`       | « Texte trop long. »          |
 
 - Un champ édité avec l'éditeur markdown compte comme markdown (description d'une routine, d'un temps).
 - Hors règle, chacun avec sa constante nommée : les champs à format (identifiant de mention 2 à 39, `HANDLE_MAX` ; identifiant de connexion 3 à 32 ; email 254 ; couleur ; heure ; clé de tableau 64, `TABLE_KEY_MAX` ; code postal 20 ; téléphone 30 ; numéro de TVA 20 ; code d'activité 20 ; SIREN, SIRET, IBAN, BIC ; serveur et identifiant de boîte mail 255 ; objet d'un mail 998), les adresses URL, la signature HTML d'une boîte mail (100 000, « Signature trop longue. »), le nom d'un fichier stocké (coupé à 200).
@@ -56,7 +56,7 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Élément                                  | Unique dans                                                                                                         | Message                                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Statut de projet, statut de tâche        | l'espace                                                                                                            | « Un statut porte déjà ce libellé. »                                                |
-| Catégorie de projet, catégorie de fiche  | l'espace                                                                                                            | « Une catégorie porte déjà ce libellé. »                                            |
+| Catégorie de projet, catégorie de liste  | l'espace                                                                                                            | « Une catégorie porte déjà ce libellé. »                                            |
 | Priorité de tâche                        | l'espace                                                                                                            | « Une priorité porte déjà ce libellé. »                                             |
 | Type de tâche, type de créneau             | l'espace                                                                                                            | « Un type porte déjà ce libellé. »                                                  |
 | Étiquette de tâche                       | l'espace                                                                                                            | « Une étiquette porte déjà ce libellé. »                                            |
@@ -75,14 +75,14 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Numéro de document importé               | l'espace et son type                                                                                                | « Un document importé de ce type porte déjà ce numéro. »                            |
 | Numéro de tâche                          | son projet                                                                                                          | (numérotation automatique)                                                          |
 
-Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, fiches, listes, comptes de trésorerie, catégories de trésorerie et d'achats, emplacements, catégories d'agenda (pas de contrainte dans le schéma).
+Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, listes, listes d’achats, comptes de trésorerie, catégories de trésorerie et d'achats, emplacements, catégories d'agenda (pas de contrainte dans le schéma).
 
 ## Comparaison des noms
 
 Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord retirés, espaces internes réduits à un, sans casse ni accents (« eleve » = « Élève »). `sameName(a, b)` compare deux noms ; c'est la seule règle de comparaison, reprise par `labelKey` et `productKey`.
 
 - Le web s'en sert pour ne pas proposer de créer une valeur qui existe déjà dans une liste « créable » (voir [Champs de saisie communs](../../web/components/inputs.md#creatablets)), et pour retrouver un produit par son libellé.
-- `productKey` (voir [shopping](../../shared/supplies/shopping.md)) en dérive : deux lignes de même libellé (clé) et de même unité sont le même produit dans les fiches, les listes et le stock.
+- `productKey` (voir [shopping](../../shared/supplies/shopping.md)) en dérive : deux lignes de même libellé (clé) et de même unité sont le même produit dans les listes et les listes d’achats.
 - La synchronisation GitHub compare les étiquettes par `nameKey`.
 - Tri des noms : `collator` français, sans casse ni accents, nombres par valeur.
 
@@ -93,11 +93,11 @@ Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord 
 
 ## Copies
 
-« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste d'achats, une fiche, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
+« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste d'achats, une liste, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
 
 ## Textes venus d'ailleurs
 
-`clipText(text, max?)` coupe un texte importé (titre GitHub, libellé de relevé bancaire, ancienne fiche) à la longueur de sa règle, 250 par défaut.
+`clipText(text, max?)` coupe un texte importé (titre GitHub, libellé de relevé bancaire, ancienne liste) à la longueur de sa règle, 250 par défaut.
 
 ## Noms de fichiers
 

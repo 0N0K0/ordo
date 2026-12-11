@@ -1,4 +1,4 @@
-import { birthdayRingOf, calendarRingPage, DEFAULT_RING_SETTINGS, readRingSettings, routineRingOf, routinesRingPage, type RingPage } from '@ordo/shared';
+import { birthdayRingOf, calendarRingPage, DEFAULT_RING_SETTINGS, readRingSettings, routineRingOf, routinesRingPage, type RingPage, OPEN_PERSON_CARD } from '@ordo/shared';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { ringBirthdayReminders, ringEphemerisReminders } from './ring-calendar';
@@ -81,7 +81,7 @@ export function AlarmCenter() {
         return [markDoneAction(() => tickLatest(routine, slot))];
       }
       const birthday = birthdayRingOf(key, people ?? []);
-      return birthday ? [{ label: 'Ouvrir la fiche', onClick: () => open(birthday) }] : [];
+      return birthday ? [{ label: OPEN_PERSON_CARD, onClick: () => open(birthday) }] : [];
     };
     configureRinging({
       settings: me?.ringSettings ? readRingSettings(me.ringSettings) : DEFAULT_RING_SETTINGS,
@@ -132,7 +132,7 @@ export function AlarmCenter() {
       const now = new Date();
       ringReminders(latest.current.occurrences ?? [], now, [link(calendarRingPage())]);
       ringEphemerisReminders(latest.current.schedules ?? [], now, [link(calendarRingPage())]);
-      ringBirthdayReminders(latest.current.birthdays ?? [], now, (birthday) => [{ label: 'Ouvrir la fiche', onClick: () => latest.current.openPerson(birthday) }]);
+      ringBirthdayReminders(latest.current.birthdays ?? [], now, (birthday) => [{ label: OPEN_PERSON_CARD, onClick: () => latest.current.openPerson(birthday) }]);
       ringRoutineReminders(
         latest.current.routinesData?.routines ?? [],
         now,

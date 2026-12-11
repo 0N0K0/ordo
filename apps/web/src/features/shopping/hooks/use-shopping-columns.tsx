@@ -1,34 +1,45 @@
+import { sourcesFilter } from '../../lists/lib/list-sources';
 import { useMemo } from 'react';
+import { SHOPPING_LIST_PAYMENT_LABELS, type ShoppingListPayment, SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
 import { ShoppingCartIcon } from '@phosphor-icons/react';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
-import { BADGE_COLUMN, multiValues, withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
+import { BADGE_COLUMN, multiValues, WARNING_YES_NEUTRAL_NO_ICONS, withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { categoryOptions, categoryPaths } from '../../../components/tree/category-tree';
 import { itemChoices } from '../../../components/items/item-look';
 import { parisDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
+import { plural } from '../../../lib/text';
 import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useShoppingData, type ShoppingBaseList, type ShoppingCategory, type ShoppingList, type ShoppingProduct, type ShoppingStore } from '../api';
+import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingOrder, type ShoppingProduct, type ShoppingStore } from '../api';
+import type { ShoppingDelivery } from '../api/orders';
+import { paidAmountColumn } from '../lib/order-format';
 import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
-import { consumableColumn } from '../lib/product-columns';
+import { consumableColumn, quantityColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
-import { categoriesForBaseList, leftToBuy, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
+import { leftToBuy, shoppingListClosed, shoppingListTasks, shoppingProgress } from '../lib/shopping-format';
 import { usePeople } from './use-people';
 
 type ShoppingItem = ShoppingList['items'][number];
 
 
-/** States of « Manque » of a reference, in its column and on its state buttons: a blue cart (to buy), an empty one. */
+/** States of « Manque » of a product, in its column and on its state buttons: a blue cart (to buy), an empty one. */
 export const MISSING_STATES: YesNoStates = {
   labels: { yes: 'Manque', no: 'Pourvu' },
   icons: { yes: { icon: ShoppingCartIcon, tone: 'info', badge: true }, no: 'empty' },
-  toggleLabels: { yes: 'Marquer comme manquant (sur la prochaine liste générée)', no: 'Marquer comme pourvu' },
+  toggleLabels: { yes: 'Marquer comme manquant (sur la prochaine liste des produits en manque)', no: 'Marquer comme pourvu' },
 };
+
+/** How a product is renewed, in its column and its cell: regularly in blue, occasional in gray. */
+export const RENEWAL_STATES: ColumnState<ShoppingRenewal>[] = [
+  { id: 'REGULAR', label: SHOPPING_RENEWAL_LABELS.REGULAR, color: FEEDBACK_COLORS.info },
+  { id: 'OCCASIONAL', label: SHOPPING_RENEWAL_LABELS.OCCASIONAL, color: 'gray' },
+];
 
 /** States of a shopping list: open blue (under way), closed gray. */
 const LIST_STATES: ColumnState<'OPEN' | 'CLOSED'>[] = [
@@ -36,10 +47,34 @@ const LIST_STATES: ColumnState<'OPEN' | 'CLOSED'>[] = [
   { id: 'CLOSED', label: 'Clôturée', color: 'gray' },
 ];
 
+/** Payment of a list (`payment`, read by the API: `shoppingListPayment`): paid green, partly paid orange, to pay gray. */
+export const PAYMENT_STATES: ColumnState<ShoppingListPayment | 'NONE'>[] = [
+  { id: 'PAID', label: SHOPPING_LIST_PAYMENT_LABELS.PAID, color: FEEDBACK_COLORS.success },
+  { id: 'PARTIAL', label: SHOPPING_LIST_PAYMENT_LABELS.PARTIAL, color: FEEDBACK_COLORS.warning },
+  { id: 'NONE', label: SHOPPING_LIST_PAYMENT_LABELS.NONE, color: 'gray' },
+];
+
+/**
+ * Payment of a list as its state: paid, partly paid, or to pay.
+ * @param {{ payment?: ShoppingListPayment | null }} list List.
+ * @returns {ShoppingListPayment | 'NONE'} State.
+ */
+export const paymentOf = (list: { payment?: ShoppingListPayment | null }): ShoppingListPayment | 'NONE' => list.payment ?? 'NONE';
+
 /** States of « Acheté » of an item of a list, on its state buttons. */
 export const BOUGHT_STATES: YesNoStates = {
   labels: { yes: 'Acheté', no: 'À acheter' },
   toggleLabels: { yes: 'Marquer comme acheté', no: 'Marquer comme à acheter' },
+};
+
+/**
+ * States of « Manquant » of an item of a delivery, in its column and on its state buttons: an orange triangle (its
+ * delivery did not bring it: to buy again), a blue check (neutral: brought, or still expected).
+ */
+export const MISSING_FROM_DELIVERY_STATES: YesNoStates = {
+  labels: { yes: 'Manquant', no: 'Pas manquant' },
+  icons: WARNING_YES_NEUTRAL_NO_ICONS,
+  toggleLabels: { yes: 'Marquer comme manquant (pas livré : à racheter)', no: 'Marquer comme pas manquant' },
 };
 
 /** States of « Suivi en stock » of a product, on its state buttons. */
@@ -66,7 +101,7 @@ interface ListEnv {
  * @param {TaskContext | null} context Task context.
  * @returns {string[]} Project ids.
  */
-const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new Set(listTasks(list, context).flatMap((task) => (task.projectId ? [task.projectId] : [])))];
+const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new Set(shoppingListTasks(list, context).flatMap((task) => (task.projectId ? [task.projectId] : [])))];
 
 /**
  * Columns of the lists: shown, sorted, filtered, grouped, exported as on every table.
@@ -83,9 +118,9 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
   const projectNames = (list: ShoppingList) => projectsOf(list, context).map((id) => context?.projectLabel(id) ?? '');
   const categoryNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.categoryId ? [categoryPath.get(item.categoryId) ?? ''] : [])))];
   const storeNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.storeId ? [env.stores.find((store) => store.id === item.storeId)?.label ?? ''] : [])))];
-  const listState = (list: ShoppingList) => (listClosed(list, context) ? 'CLOSED' : 'OPEN');
+  const listState = (list: ShoppingList) => (shoppingListClosed(list, context) ? 'CLOSED' : 'OPEN');
   return [
-    { id: 'label', required: true, label: 'Liste', size: 260, locked: true, bulk: true, sortValue: (list) => list.label, text: (list) => list.label },
+    { id: 'label', required: true, label: 'Liste d’achats', size: 260, locked: true, bulk: true, sortValue: (list) => list.label, text: (list) => list.label },
     {
       id: 'tasks',
       label: 'Tâches',
@@ -171,7 +206,9 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
       text: (list) => (list.closedAt ? fmt.day(list.closedAt) : ''),
       filter: { kind: 'date', value: (list) => (list.closedAt ? parisDay(list.closedAt) : null) },
     },
-    booleanColumn<ShoppingList>({ id: 'paid', label: 'Payée', size: 90, hiddenByDefault: true, groupLabels: { yes: 'Payée', no: 'À payer' }, value: (list) => list.entryId !== null }),
+    stateColumn<ShoppingList, ShoppingListPayment | 'NONE'>({ id: 'payment', label: 'Paiement', size: 160, hiddenByDefault: true, groupable: true, states: PAYMENT_STATES, value: paymentOf }),
+    // The entry paying its items in no order (those of its orders: in their table).
+    paidAmountColumn<ShoppingList>({ hiddenByDefault: true }),
     {
       id: 'categories',
       label: 'Catégories',
@@ -226,30 +263,67 @@ export function useShoppingListColumns(lists: readonly ShoppingList[] | undefine
 }
 
 /**
- * Sheets the items of a list come from, each once.
+ * Lists the items of a list come from, each once (those deleted since left out: they cannot be taken out).
  * @param {ShoppingItem[]} items Items.
- * @returns {{ sheetId: string, name: string }[]} Sheets.
+ * @returns {{ listId: string, label: string }[]} Lists.
  */
-export const listSheets = (items: ShoppingItem[]) => [
-  ...new Map(items.flatMap((item) => item.sheetSources.map((source) => [source.sheetId, { sheetId: source.sheetId, label: source.label }] as const))).values(),
+export const itemSourceLists = (items: readonly ShoppingItem[]) => [
+  ...new Map(items.flatMap((item) => item.listSources.flatMap((source) => (source.listId ? [[source.listId, { listId: source.listId, label: source.label }] as const] : [])))).values(),
 ];
 
 /**
- * Columns of the table of the items of a shopping list: on its page, and in the settings (no list: its deliveries,
- * sheets and comments left out).
- * @param {ShoppingList | undefined} list List.
+ * « Quantité voulue » of the items of a list: the quantity typed (by hand), edited in place and in bulk, next to « À
+ * acheter » (the quantity to buy, read: what is wanted in all, the needs of the lists added, less the stock).
+ */
+const WANTED_COLUMN: DataColumn<ShoppingItem> = {
+  ...quantityColumn<ShoppingItem>({ size: 120 }),
+  id: 'wanted',
+  label: 'Quantité voulue',
+  sortValue: (item) => item.wanted ?? null,
+  text: (item) => fmt.quantity({ quantity: item.wanted }),
+  filter: { kind: 'number', value: (item) => item.wanted ?? null },
+};
+
+/**
+ * What was sent back of an item: « 2 kg renvoyés le 12 déc. 2026 » (« Tout renvoyé » without quantity), and its refund;
+ * nothing when it was not.
+ * @param {ShoppingItem} item Item.
+ * @returns {string} Text.
+ */
+export function returnText(item: ShoppingItem): string {
+  if (!item.returnedAt) return '';
+  const what = item.returnedQuantity === null ? 'Tout renvoyé' : `${fmt.quantity({ quantity: item.returnedQuantity, unit: item.unit })} ${plural(item.returnedQuantity, 'renvoyé')}`;
+  return `${what} le ${fmt.day(item.returnedAt)}${item.refundEntry ? ` · remboursé : ${item.refundEntry.label}` : ''}`;
+}
+
+/** Items shown by a table of items, with the deliveries and the orders they may be in. */
+interface ItemsSource {
+  items: readonly ShoppingItem[];
+  deliveries: readonly ShoppingDelivery[];
+  /** Orders of the list (none: the page of an order). Optional. */
+  orders?: readonly ShoppingOrder[];
+}
+
+/**
+ * Columns of the table of the items of a shopping list or of an order: on their pages, and in the settings (no items:
+ * their orders, deliveries, lists and comments left out).
+ * @param {ItemsSource | undefined} source Items, their deliveries and orders.
  * @returns {DataColumn<ShoppingItem>[]} Columns.
  */
-export function useShoppingItemColumns(list: ShoppingList | undefined): DataColumn<ShoppingItem>[] {
+export function useShoppingItemColumns(source: ItemsSource | undefined): DataColumn<ShoppingItem>[] {
   const { data } = useShoppingData();
   // Projects of the list, through its tasks: their contributors are the members offered.
   const people = usePeople();
   const inStock = useProductStock();
-  const deliveries = list?.deliveries ?? [];
+  const deliveries = source?.deliveries ?? [];
+  const orders = source?.orders ?? [];
   const deliveryName = (id: string | null | undefined) => deliveryLabel(deliveries, id);
+  const orderName = (id: string | null | undefined) => orders.find((order) => order.id === id)?.label ?? '';
+  const productName = (id: string | null | undefined) => (id ? (data?.shoppingProducts.find((product) => product.id === id)?.label ?? '') : '');
+  const returned = (source?.items ?? []).some((item) => item.returnedAt);
   const itemComments = useCommentCounts(
     'SHOPPING_ITEM',
-    (list?.items ?? []).map((item) => item.id),
+    (source?.items ?? []).map((item) => item.id),
   );
   return itemColumns<ShoppingItem>(
     {
@@ -274,27 +348,62 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
         filter: { kind: 'number', value: (item) => (item.productId ? (inStock.get(item.productId) ?? null) : null) },
       },
       {
+        id: 'order',
+        label: 'Commande',
+        size: 190,
+        bulk: true,
+        hiddenByDefault: orders.length === 0,
+        sortValue: (item) => orderName(item.orderId) || null,
+        text: (item) => orderName(item.orderId),
+        filter: { kind: 'choice', value: (item) => item.orderId ?? null, options: orders.map((order) => ({ value: order.id, label: order.label })) },
+        groupable: true,
+      },
+      {
         id: 'delivery',
         label: 'Livraison',
         size: 170,
         bulk: true,
-        hiddenByDefault: !list?.remote,
+        hiddenByDefault: deliveries.length === 0,
         sortValue: (item) => deliveryName(item.deliveryId) || null,
         text: (item) => deliveryName(item.deliveryId),
         filter: { kind: 'choice', value: (item) => item.deliveryId ?? null, options: deliveries.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery.id) })) },
         groupable: true,
       },
+      booleanColumn<ShoppingItem>({
+        id: 'missingFromDelivery',
+        label: 'Manquant',
+        size: 100,
+        hiddenByDefault: deliveries.length === 0,
+        states: MISSING_FROM_DELIVERY_STATES,
+        groupLabels: { yes: 'Manquants', no: 'Pas manquants' },
+        // Only for an item of a delivery.
+        value: (item) => (item.deliveryId ? item.missingFromDelivery : null),
+      }),
       {
-        id: 'sheets',
-        label: 'Fiches',
+        id: 'replacement',
+        label: 'Remplacé par',
         size: 180,
-        sortValue: (item) => item.sheetSources.map((source) => source.label).join(', ') || null,
-        text: (item) => item.sheetSources.map((source) => source.label).join(', '),
-        filter: {
-          kind: 'choices',
-          value: (item) => item.sheetSources.map((source) => source.sheetId),
-          options: listSheets(list?.items ?? []).map((sheet) => ({ value: sheet.sheetId, label: sheet.label })),
-        },
+        hiddenByDefault: deliveries.length === 0,
+        sortValue: (item) => productName(item.replacementId) || null,
+        text: (item) => productName(item.replacementId),
+        filter: { kind: 'choice', value: (item) => item.replacementId ?? null, options: (data?.shoppingProducts ?? []).map((product) => ({ value: product.id, label: product.label })) },
+      },
+      {
+        id: 'returned',
+        label: 'Retour',
+        size: 200,
+        hiddenByDefault: !returned,
+        sortValue: (item) => item.returnedAt ?? null,
+        text: returnText,
+        filter: { kind: 'date', value: (item) => (item.returnedAt ? parisDay(item.returnedAt) : null) },
+      },
+      {
+        id: 'lists',
+        label: 'Listes',
+        size: 180,
+        sortValue: (item) => item.listSources.map((source) => source.label).join(', ') || null,
+        text: (item) => item.listSources.map((source) => source.label).join(', '),
+        filter: sourcesFilter(source?.items ?? [], (item) => item.listSources),
       },
       commentColumn<ShoppingItem>(
         itemComments,
@@ -302,22 +411,20 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
         (item) => item.note,
       ),
     ],
-  );
+  ).flatMap((column) => (column.id === 'quantity' ? [{ ...column, label: 'À acheter', bulk: false }, WANTED_COLUMN] : [column]));
 }
 
 /**
- * Columns of the table of the products of a base list: on the base list, and in the settings (no base list: every
- * category).
- * @param {ShoppingBaseList | null} baseList Base list.
- * @param {readonly ShoppingProduct[]} products Its products shown (their comments counted).
+ * Columns of the table of the products: on the page of the products, and in the settings.
+ * @param {readonly ShoppingProduct[]} products Products shown (their comments counted).
  * @returns {DataColumn<ShoppingProduct>[]} Columns.
  */
-export function useBaseListColumns(baseList: ShoppingBaseList | null, products: readonly ShoppingProduct[]): DataColumn<ShoppingProduct>[] {
+export function useProductColumns(products: readonly ShoppingProduct[]): DataColumn<ShoppingProduct>[] {
   const { data } = useShoppingData();
   const people = usePeople();
   const { data: locations } = useStockLocations();
   const places = categoryPaths(locations ?? []);
-  const categories = baseList ? categoriesForBaseList(data?.shoppingCategories ?? [], baseList.id) : (data?.shoppingCategories ?? []);
+  const categories = data?.shoppingCategories ?? [];
   const productComments = useCommentCounts(
     'SHOPPING_PRODUCT',
     products.map((product) => product.id),
@@ -337,6 +444,17 @@ export function useBaseListColumns(baseList: ShoppingBaseList | null, products: 
         sortValue: (product) => product.lastPurchasedAt ?? null,
         text: (product) => (product.lastPurchasedAt ? `${fmt.day(product.lastPurchasedAt)}${product.lastPrice !== null ? ` · ${fmt.money(product.lastPrice)}` : ''}` : ''),
         filter: { kind: 'date', value: (product) => (product.lastPurchasedAt ? parisDay(product.lastPurchasedAt) : null) },
+      },
+      stateColumn<ShoppingProduct, ShoppingRenewal>({ id: 'renewal', label: 'Renouvellement', size: 190, bulk: true, groupable: true, states: RENEWAL_STATES, value: (product) => product.renewal }),
+      {
+        id: 'stockThreshold',
+        label: 'Seuil de stock',
+        size: 120,
+        numeric: true,
+        hiddenByDefault: true,
+        sortValue: (product) => product.stockThreshold ?? null,
+        text: (product) => (product.stockThreshold === null ? '' : fmt.quantity({ quantity: product.stockThreshold, unit: product.unit })),
+        filter: { kind: 'number', value: (product) => product.stockThreshold ?? null },
       },
       booleanColumn<ShoppingProduct>({ id: 'missing', label: 'Manque', size: 90, hiddenByDefault: true, states: MISSING_STATES, groupLabels: { yes: 'Manquants', no: 'Pourvus' }, value: (product) => product.missing }),
       booleanColumn<ShoppingProduct>({ id: 'stockTracked', label: 'Suivi en stock', size: 130, bulk: true, hiddenByDefault: true, groupable: true, states: STOCK_TRACKED_STATES, groupLabels: { yes: 'Suivis en stock', no: 'Non suivis en stock' }, value: (product) => product.stockTracked }),

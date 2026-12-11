@@ -9,7 +9,7 @@ import { connectIds } from '../core/relations';
 
 /**
  * Saved timers (« minuteurs enregistrés ») of the workspace: a settings list (name, color, image, duration, ringtone,
- * manual order, archive), each started again in one click, alone or from the tasks, routines, events and sheets it is
+ * manual order, archive), each started again in one click, alone or from the tasks, routines, events and lists it is
  * linked to. Started, it is a timer of the user (`Countdown`) copying its name, duration and ringtone.
  */
 
@@ -33,7 +33,7 @@ const TARGETS = {
   TASK: { model: 'task', what: 'Tâche', relation: 'tasks' },
   ROUTINE: { model: 'routine', what: 'Routine', relation: 'routines' },
   EVENT: { model: 'calendarEvent', what: 'Évènement', relation: 'events' },
-  SHEET: { model: 'sheet', what: 'Fiche', relation: 'sheets' },
+  LIST: { model: 'list', what: 'Liste', relation: 'lists' },
 } as const;
 
 /** An item with its saved timers, as loaded to link them. */
@@ -60,7 +60,7 @@ interface LinkDelegate {
 const delegateOf = (target: SavedCountdownTarget): LinkDelegate => prisma[TARGETS[target].model] as unknown as LinkDelegate;
 
 /**
- * Sets the saved timers of a task, a routine, an event (its whole series) or a sheet, in place of the current ones;
+ * Sets the saved timers of a task, a routine, an event (its whole series) or a list, in place of the current ones;
  * refused on an archived item (an event of an archived calendar too); a saved timer archived is not newly chosen (one
  * already there stays).
  * @param {SavedCountdownTarget} target Kind of item.

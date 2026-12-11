@@ -231,7 +231,7 @@ export async function memberToRelation(contributorId: string, settle: PeopleChan
  * (a new one of its name when it has none, as a new member) becomes a member and takes its details (birth date,
  * birthday reminders, email addresses, phones); its lines become the member's and are no longer loans (they then
  * count in the budgets), its budgets the member's; the events it takes part in, the tasks, routines and events it is
- * a beneficiary of, the shopping products and items, sheet and stock items it is for, have the contributor instead;
+ * a beneficiary of, the shopping products and items, list and stock items it is for, have the contributor instead;
  * the slot conditions citing its birthday cite the contributor's (the same birthday: the routines lose nothing, the
  * change still settled as any change of the people). The relation is then deleted, its description and its comments
  * with it (a member has none). An archived relation is refused (restored first).
@@ -256,7 +256,7 @@ export async function relationToMember(id: string, settle: PeopleChangeSettler =
     );
     const uses = await prisma.treasuryRelation.findUniqueOrThrow({
       where: { id },
-      select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, sheetItems: one, stockItems: one },
+      select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, listItems: one },
     });
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId, loan: false } });
     await prisma.treasuryBudget.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId } });

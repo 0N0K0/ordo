@@ -2,7 +2,7 @@ import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { useLocationSelect } from '../hooks/use-location-select';
 
 import { ClockIcon } from '@phosphor-icons/react';
-import { mapById } from '@ordo/shared';
+import { mapById, stockedProductId } from '@ordo/shared';
 import { Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { useState } from 'react';
@@ -18,7 +18,7 @@ import { unarchived } from '../../../lib/archive';
 type Line = { item: ShoppingItem; quantity: number; locationId?: string | null; expiresAt: string | null };
 
 /**
- * Items bought added to the stock: for each, how much, where (the place of its reference by default; archived, the
+ * Items bought added to the stock: for each, how much, where (the place of its product by default; archived, the
  * first place not archived), until when.
  * @param {{ items: ShoppingItem[], onDone: () => void }} props Items bought, and what follows.
  * @returns {JSX.Element} Form.
@@ -37,13 +37,14 @@ export function StockPurchaseForm({ items, onDone }: { items: ShoppingItem[]; on
     })),
   );
   /**
-   * Place of a line: the one chosen, else the place of its reference, or the first place not archived when that one is.
+   * Place of a line: the one chosen, else the place of its product (the one received instead, when replaced), or the first place not archived when that one is.
    * @param {Line} line Line.
    * @returns {string | null} Place id, or none.
    */
   const locationOf = (line: Line): string | null => {
     if (line.locationId !== undefined) return line.locationId;
-    const preferred = (line.item.productId ? products.get(line.item.productId)?.stockLocationId : null) ?? null;
+    const productId = stockedProductId(line.item);
+    const preferred = (productId ? products.get(productId)?.stockLocationId : null) ?? null;
     const location = preferred ? locations?.find((item) => item.id === preferred) : undefined;
     return location?.archived ? (unarchived(locations ?? [])[0]?.id ?? null) : preferred;
   };

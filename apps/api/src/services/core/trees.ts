@@ -2,7 +2,9 @@ import { modelDelegate } from './delegate';
 import { ancestorsOf, isUnderOrSelf, lineageOf, mapById, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
-import { fieldError, notFound, orNotFound } from '../../graphql/errors';
+import type { z } from 'zod';
+import { fieldError, notFound, parseInput } from '../../graphql/errors';
+import { findOrNotFound, type FindRecordDelegate } from './lookup';
 import { assertNotArchived, type ArchivableModel } from './archive';
 import { atPosition, moveInList, nextPositionIn, type OrderedModel } from './ordering';
 import type { InsertableRows } from './settings-lists';
@@ -145,11 +147,6 @@ export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, i
 /** Item of a tree as its service reads it. */
 type TreeNode = { id: string; parentId: string | null };
 
-/** What the CRUD of a tree model reads it with (each delegate of Prisma has these). */
-interface TreeListDelegate<T> {
-  findUnique(args: { where: { id: string }; include?: object }): Promise<T | null>;
-}
-
 /** Writes of the rows of a settings tree, given by the domain that owns them: create, change, and delete one row. */
 export interface TreeListRows<T> extends InsertableRows<T>, TreeNodeRows {}
 
@@ -170,14 +167,29 @@ export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string
   parse(input: unknown, current: T | null): Promise<D> | D;
   /** Input saving an item under another parent, all else kept (for a move; under its own parent: the item as stored, the base of a patch). */
   moveInput(current: T, parentId: string | null): unknown;
-  /** Relations loaded with the item changed (its base lists…). Optional. */
-  include?: object;
-  /** Prisma data of a new item. Optional. Default = the parsed input. */
-  createData?(data: D): Record<string, unknown>;
-  /** Prisma data of a changed item. Optional. Default = the parsed input. */
-  updateData?(data: D): Record<string, unknown>;
   /** Saves a changed item, in place of a plain update (a cascade…), giving back the row written. Optional. */
   save?(id: string, data: Record<string, unknown>, current: T, parsed: D): Promise<R>;
+}
+
+/** Messages of a tree of categories (routines, shopping, agenda, treasury). */
+export const CATEGORY_TREE_MESSAGES: TreeListMessages = { notFound: 'Catégorie', missingParent: 'Catégorie parente' };
+
+/**
+ * Input saving an item of a tree of a label and a color under another parent, all else kept.
+ * @param {{ label: string, color: string | null }} item Item as stored.
+ * @param {string | null} parentId Parent, null for the top level.
+ * @returns {{ label: string, color: string | null, parentId: string | null }} Input.
+ */
+export const colorTreeMoveInput = (item: { label: string; color: string | null }, parentId: string | null) => ({ label: item.label, color: item.color, parentId });
+
+/**
+ * Hooks of a tree whose items are a label and a color (categories, places of the stock): the input checked by its
+ * schema alone, moved with its label and color.
+ * @param {S} schema Schema of an item.
+ * @returns {Pick<TreeListHooks<T, z.output<S>>, 'parse' | 'moveInput'>} Hooks.
+ */
+export function colorTreeHooks<T extends TreeNode & { label: string; color: string | null }, S extends z.ZodType<{ parentId?: string | null }>>(schema: S): Pick<TreeListHooks<T, z.output<S>>, 'parse' | 'moveInput'> {
+  return { parse: (input) => parseInput(schema, input), moveInput: colorTreeMoveInput };
 }
 
 /**
@@ -185,7 +197,7 @@ export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string
  * descendants, nothing new goes under an archived parent, an archived item is not changed, an item goes last among
  * its siblings when created or put under another parent, and a deleted item's children go up a level. The model is read
  * here, its rows written by its domain (`rows`).
- * An item is read as `T` (with the relations of `include`), and written and given back as `R`, the row its domain writes
+ * An item is read as `T`, and written and given back as `R`, the row its domain writes
  * (the same, by default).
  * @param {TreeListModel} model Model, read here.
  * @param {TreeListRows<R>} rows Writes of its rows, given by its domain.
@@ -196,16 +208,16 @@ export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string
 export function treeListService<T extends TreeNode, D extends { parentId?: string | null }, I = unknown, R = T>(model: TreeListModel, rows: TreeListRows<R>, messages: TreeListMessages, hooks: TreeListHooks<T, D, R>) {
   /**
    * Delegate of the model, to read it (scoped to the current workspace, as every model).
-   * @returns {TreeListDelegate<T>} Delegate.
+   * @returns {FindRecordDelegate<T>} Delegate.
    */
-  const items = () => modelDelegate<TreeListDelegate<T>>(model);
+  const items = () => modelDelegate<FindRecordDelegate<T>>(model);
 
   /**
-   * Loads an item (with the relations of the hooks), NOT_FOUND when missing.
+   * Loads an item, NOT_FOUND when missing.
    * @param {string} id Item id.
    * @returns {Promise<T>} Item.
    */
-  const find = (id: string) => orNotFound(items().findUnique({ where: { id }, ...(hooks.include && { include: hooks.include }) }), messages.notFound);
+  const find = (id: string) => findOrNotFound(items(), id, messages.notFound);
 
   /**
    * Position after the last child of a parent.
@@ -242,7 +254,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
     const given = Object.fromEntries(Object.entries(input as object).filter(([, value]) => value !== undefined));
     const parsed = await parse({ ...(hooks.moveInput(current, current.parentId) as object), ...given }, current);
     const parentId = parsed.parentId ?? null;
-    const data = { ...(hooks.updateData ? hooks.updateData(parsed) : parsed), ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
+    const data = { ...parsed, ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
     return hooks.save ? hooks.save(id, data, current, parsed) : rows.writeOne(id, data);
   };
 
@@ -254,8 +266,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
      */
     async create(input: I): Promise<R> {
       const parsed = await parse(input, null);
-      const data = hooks.createData ? hooks.createData(parsed) : parsed;
-      return rows.insertOne({ ...data, position: await lastPosition(parsed.parentId ?? null) });
+      return rows.insertOne({ ...parsed, position: await lastPosition(parsed.parentId ?? null) });
     },
 
     update,

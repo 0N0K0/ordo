@@ -10,11 +10,11 @@ import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { ArrowSquareOutIcon, PackageIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { onMutationError } from '../../../components/feedback/notify';
-import { useStockMutations } from '../../stock/api';
+import { useOrderMutations, type ShoppingDelivery } from '../api/orders';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { deliveryWindow } from '../lib/delivery-format';
 import { useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList } from '../api';
-import { NO_GROUP, shoppingRows, visibleRows } from '../lib/shopping-format';
+import { NO_GROUP, shoppingRows, stockCovered, visibleRows } from '../lib/shopping-format';
 import * as fmt from '../../../lib/format';
 import classes from './Shopping.module.css';
 import { StickyTop } from '../../../components/panels/StickyTop';
@@ -72,28 +72,29 @@ function Heading({ label, color, iconUrl, count, depth, collapsed, onToggle }: H
 }
 
 /**
- * Collect mode: the items to get as big rows bought with a thumb (a large « Acheté » state button, or a tap on the row): those of the deliveries of a remote order (each
+ * Collect mode: the items to get as big rows bought with a thumb (a large « Acheté » state button, or a tap on the row): those of the deliveries of its orders (each
  * received in a tap), then by store and by category (as their tree), each folded or not with the number of items left;
  * the bought ones at the bottom.
- * @param {{ list: ShoppingList, onClose: () => void }} props Component props.
+ * @param {{ list: ShoppingList, deliveries: ShoppingDelivery[], onClose: () => void }} props Component props.
  * @param {ShoppingList} props.list List.
+ * @param {ShoppingDelivery[]} props.deliveries Deliveries of the orders of the list.
  * @param {() => void} props.onClose Leaves the collect mode.
  * @returns {JSX.Element} Full screen view.
  */
-export function StoreMode({ list, onClose }: { list: ShoppingList; onClose: () => void }) {
+export function StoreMode({ list, deliveries, onClose }: { list: ShoppingList; deliveries: ShoppingDelivery[]; onClose: () => void }) {
   const { data } = useShoppingData();
   const { setPurchased } = useShoppingMutations();
-  const { setDeliveryReceived } = useStockMutations();
+  const { setDeliveryReceived } = useOrderMutations();
   const propose = useStockProposal();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   // Stores come in their order (by position).
   const stores = data?.shoppingStores ?? [];
   const known = new Set(stores.map((store) => store.id));
   const items = [...list.items].sort(byPosition);
-  const toBuy = items.filter((item) => !item.purchasedAt);
+  // Covered by the stock: nothing to buy.
+  const toBuy = items.filter((item) => !item.purchasedAt && !stockCovered(item));
   const bought = items.filter((item) => item.purchasedAt);
-  // A remote order: its deliveries first (to receive), then what is bought in stores.
-  const deliveries = list.remote ? list.deliveries : [];
+  // Its orders: their deliveries first (to receive), then what is bought in stores.
   const delivered = new Set(deliveries.map((delivery) => delivery.id));
   const inStores = toBuy.filter((item) => !item.deliveryId || !delivered.has(item.deliveryId));
   const deliverySections = deliveries.map((delivery) => ({ delivery, items: toBuy.filter((item) => item.deliveryId === delivery.id) })).filter((section) => section.items.length > 0);
@@ -205,7 +206,7 @@ export function StoreMode({ list, onClose }: { list: ShoppingList; onClose: () =
             />
             <Group gap="sm" justify="space-between" wrap="wrap">
               <Text size="sm" c="dimmed">
-                {[delivery.pickup ? 'À retirer' : 'À livrer', deliveryWindow(delivery), delivery.address || list.deliveryAddress].filter(Boolean).join(' · ')}
+                {[delivery.pickup ? 'À retirer' : 'À livrer', deliveryWindow(delivery), delivery.address].filter(Boolean).join(' · ')}
                 {delivery.trackingUrl && /^https?:\/\//i.test(delivery.trackingUrl) && (
                   <>
                     {' · '}

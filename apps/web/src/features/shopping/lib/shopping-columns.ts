@@ -137,22 +137,22 @@ export const OPTIONAL_STATES: YesNoStates = {
 };
 
 /**
- * « Facultatif » column of the items of the shopping lists and of the sheets: not needed, bought if possible.
+ * « Facultatif » column of the items of the shopping lists and of the lists: not needed, bought if possible.
  * @returns {DataColumn<T>} Column.
  */
 export function optionalColumn<T extends { optional?: boolean | null }>(): DataColumn<T> {
   return booleanColumn<T>({ id: 'optional', bulk: true, label: 'Facultatif', size: 110, groupable: true, states: OPTIONAL_STATES, value: (item) => Boolean(item.optional) });
 }
 
-/** Columns of the shopping items a sheet item has too (store, conservation, whom it is for, link). */
-const SHEET_SHOPPING_COLUMNS = ['store', 'conservation', 'people', 'url'];
+/** Columns of the shopping items a list item has too (store, conservation, whom it is for, link). */
+const LIST_SHOPPING_COLUMNS = ['store', 'conservation', 'people', 'url'];
 
 /**
- * Columns of the shopping items a sheet item has too, as those of the shopping lists (same labels, filters, sorts).
+ * Columns of the shopping items a list item has too, as those of the shopping lists (same labels, filters, sorts).
  * @param {ItemNames} names Names of the categories, stores, ways of keeping and people.
  * @returns {DataColumn<T>[]} Columns.
  */
-export function sheetShoppingColumns<T extends Pick<ShoppingFields, 'storeId' | 'perishable' | 'storageId' | 'memberIds' | 'relationIds' | 'url'>>(names: ItemNames): DataColumn<T>[] {
-  // Those columns only read the fields a sheet item has.
-  return itemColumns<ShoppingFields>(names).filter((column) => SHEET_SHOPPING_COLUMNS.includes(column.id)) as unknown as DataColumn<T>[];
+export function listShoppingColumns<T extends Pick<ShoppingFields, 'storeId' | 'perishable' | 'storageId' | 'memberIds' | 'relationIds' | 'url'>>(names: ItemNames): DataColumn<T>[] {
+  // Those columns only read the fields a list item has.
+  return itemColumns<ShoppingFields>(names).filter((column) => LIST_SHOPPING_COLUMNS.includes(column.id)) as unknown as DataColumn<T>[];
 }

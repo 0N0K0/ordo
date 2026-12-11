@@ -11,6 +11,7 @@ const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').imple
     tasks: t.exposeBoolean('tasks', { description: 'Tasks shown.' }),
     routines: t.exposeBoolean('routines', { description: 'Routines shown.' }),
     schedules: t.exposeBoolean('schedules', { description: 'Créneaux, éphémérides and birthdays shown.' }),
+    deliveries: t.exposeBoolean('deliveries', { description: 'Expected deliveries and pickups of the orders shown.' }),
     hiddenCalendarIds: t.exposeStringList('hiddenCalendarIds', { description: 'Calendars left out (a calendar created later is shown). A calendar deleted since may stay listed.' }),
     hiddenScheduleIds: t.exposeStringList('hiddenScheduleIds', {
       description: 'Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted since may stay listed.',
@@ -25,6 +26,7 @@ const MyDaySettingsPatch = builder.inputType('MyDaySettingsPatch', {
     tasks: t.boolean(),
     routines: t.boolean(),
     schedules: t.boolean(),
+    deliveries: t.boolean(),
     hiddenCalendarIds: t.stringList(),
     hiddenScheduleIds: t.stringList(),
     filters: t.field({ type: 'JSON' }),
