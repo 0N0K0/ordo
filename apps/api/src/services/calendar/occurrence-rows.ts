@@ -102,6 +102,17 @@ export async function routineLinksLostOnDelete(gone: Pick<GoneComments, 'routine
 }
 
 /**
+ * Links one-off events to a routine, each on its own day (a link already there stays): a task made a routine keeps its
+ * one-off events as events of that day of the routine. Run inside the transaction of the conversion (`inTransaction`).
+ * @param {string} routineId Routine.
+ * @param {readonly { id: string, startDate: Date }[]} events One-off events, with their day.
+ * @returns {Promise<void>}
+ */
+export async function linkEventsOnTheirDay(routineId: string, events: readonly { id: string; startDate: Date }[]): Promise<void> {
+  if (events.length) await prisma.calendarEventRoutine.createMany({ data: events.map((event) => ({ eventId: event.id, routineId, date: event.startDate })), skipDuplicates: true });
+}
+
+/**
  * Deletes the rows of occurrences deleted: their comments, their checklists and, for a routine, its links with events
  * (by the day of its occurrence; those of the occurrences of an event: `goneRoutineLinks`). Whole items: in cascade.
  * @param {GoneComments} gone Occurrences deleted.

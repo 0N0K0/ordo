@@ -75,7 +75,7 @@ import { PARIS } from '../../today';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { Prisma, type CalendarEvent, type CalendarEventException } from '../../generated/prisma/client';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
-import { copiedEventListLinks } from '../shopping/lists';
+import { copyEventListLinks } from '../shopping/lists';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { z } from 'zod';
 import { runInWorkspace } from '../../workspace-context';
@@ -1487,23 +1487,22 @@ async function createSeries(
 ): Promise<CalendarEvent[]> {
   const created: CalendarEvent[] = [];
   for (const item of series) {
-    created.push(
-      await tx.calendarEvent.create({
-        data: {
-          ...eventData(fields),
-          startDate: parseDay(item.start),
-          ...hoursData(fields, item.rule, item.start, shift),
-          recurrence: item.rule ? storedRhythm(item.rule) : undefined,
-          // A cancelled series stays so.
-          calledOff: event.calledOff,
-          ...eventRelations(fields),
-          // The new series keeps the saved timers of the event.
-          savedCountdowns: await linkedSavedCountdowns('EVENT', event.id, tx),
-          // And its lists: the checklists of its occurrences to come.
-          listLinks: await copiedEventListLinks(event.id, tx),
-        },
-      }),
-    );
+    const made = await tx.calendarEvent.create({
+      data: {
+        ...eventData(fields),
+        startDate: parseDay(item.start),
+        ...hoursData(fields, item.rule, item.start, shift),
+        recurrence: item.rule ? storedRhythm(item.rule) : undefined,
+        // A cancelled series stays so.
+        calledOff: event.calledOff,
+        ...eventRelations(fields),
+        // The new series keeps the saved timers of the event.
+        savedCountdowns: await linkedSavedCountdowns('EVENT', event.id, tx),
+      },
+    });
+    // And its lists: the checklists of its occurrences to come.
+    await copyEventListLinks(event.id, made.id, tx);
+    created.push(made);
   }
   return created;
 }
@@ -2337,17 +2336,20 @@ export async function postponeCalendarEvent(id: string, occurrenceDate: string |
   const occurrence = occurrenceOf(event, occurrenceDate);
   // A one-off event: its hours as given, no « Horaires ».
   const fields = await parseEvent({ ...input, recurrence: null, weekdayHours: [] }, ...(await eventKept(id)));
-  const created = await prisma.calendarEvent.create({
-    data: {
-      ...eventData(fields),
-      recurrence: undefined,
-      postponedFromId: id,
-      postponedFromDate: parseOptionalDay(occurrence?.date ?? null),
-      ...eventRelations(fields),
-      savedCountdowns: await linkedSavedCountdowns('EVENT', id),
-      // And its lists, as a new series of a cut: the checklist of the occurrence follows it below.
-      listLinks: await copiedEventListLinks(id),
-    },
+  const created = await inTransaction(async () => {
+    const made = await prisma.calendarEvent.create({
+      data: {
+        ...eventData(fields),
+        recurrence: undefined,
+        postponedFromId: id,
+        postponedFromDate: parseOptionalDay(occurrence?.date ?? null),
+        ...eventRelations(fields),
+        savedCountdowns: await linkedSavedCountdowns('EVENT', id),
+      },
+    });
+    // And its lists, as a new series of a cut: the checklist of the occurrence follows it below.
+    await copyEventListLinks(id, made.id);
+    return made;
   });
   // Its routine links before it is postponed (by its identity: not those of another occurrence on its days) go with it.
   const goneLinks = occurrence ? await goneRoutineLinks(await findEventWithRelations(id), { on: occurrence.date }) : { eventId: id };

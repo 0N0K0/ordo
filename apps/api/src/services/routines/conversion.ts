@@ -7,9 +7,12 @@ import { moveComments } from '../core/comments';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
 import { LINKED_DOCUMENTS_SELECT } from '../projects/linked-documents';
-import { BY_POSITION, nextPositionIn } from '../core/ordering';
+import { nextPositionIn } from '../core/ordering';
+import { linkEventsOnTheirDay } from '../calendar/occurrence-rows';
+import { moveConvertedLists } from '../shopping/lists';
 import { forgetGithubItems } from '../github/links';
 import { TASK_PEOPLE_LINKS } from '../tasks/tasks';
+import { createTaskFromRoutine, deleteTaskMadeRoutine } from '../tasks/converted-tasks';
 import { effectiveTasks } from '../tasks/task-inheritance';
 import { effectiveRoutineOf, loadRoutineInheritance } from './routine-inheritance';
 import { parisToday } from '../../today';
@@ -149,52 +152,48 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
   // One transaction: its GitHub item leaves the board (as for a deleted task) once it is committed, never if it fails.
   return inTransaction(async () => {
     await forgetGithubItems([id]);
-    return prisma.$transaction(async (tx) => {
-      const routine = await tx.routine.create({
-        data: {
-          label: task.label,
-          description: task.description,
-          startDate: timing.startDate,
-          recurrence: toJson(recurrence),
-          slotCondition: readSlotCondition(task.slotCondition) ? toJson(task.slotCondition) : Prisma.DbNull,
-          // « N jours avant » the « Échéance » of the task stay so: counted from the due day of the routine.
-          reminders: toJson(normalizedReminders(readReminders(task.reminders).map((reminder) => (reminder.days ? { ...reminder, anchor: 'end' as const } : reminder)))),
-          deadTimes: toJson(readDeadTimes(task.deadTimes)),
-          savedCountdowns: await linkedSavedCountdowns('TASK', id, tx),
-          opensOn: opens ? toJson(opens) : Prisma.DbNull,
-          // Its « Durée »: that of the one moment of the routine (any time).
-          moments: toJson(momentsOfTaskDuration(task.duration)),
-          location: task.location,
-          locationLat: task.locationLat,
-          locationLon: task.locationLon,
-          links: toJson(readLinks(task.links)),
-          projectId: task.projectId,
-          // Kept as values already there (even archived).
-          priorityId: task.priorityId,
-          typeId: task.typeId,
-          position,
-          // Already on the task: kept, as a value already there (even archived, or no longer of the project).
-          assignees: { connect: task.assignees },
-          beneficiaries: { connect: task.beneficiaries },
-          beneficiaryRelations: { connect: task.beneficiaryRelations },
-          timeEntries: { connect: task.timeEntries },
-          // Its documents stay linked (its project, hence its tree, is the same).
-          libraryDocuments: { connect: task.libraryDocuments },
-          projectResources: { connect: task.projectResources },
-        },
-      });
-      if (ticked) await tx.routineCheck.createMany({ data: Array.from({ length: ticked }, (_, slot) => ({ routineId: routine.id, date: firstDate, slot, doneAt: task.closedAt ?? undefined })) });
-      await moveComments({ taskId: id }, 'ROUTINE', routine.id, firstDate, tx);
-      await tx.listLink.updateMany({ where: { taskId: id }, data: { taskId: null, routineId: routine.id } });
-      const [checklist] = task.checklists;
-      if (checklist) await tx.checklist.update({ where: { id: checklist.id }, data: { taskId: null, routineId: routine.id, occurrenceDate: firstDate } });
-      // A one-off event: the routine of that day done during it.
-      if (oneOff.length) await tx.calendarEventRoutine.createMany({ data: oneOff.map((event) => ({ eventId: event.id, routineId: routine.id, date: event.startDate })), skipDuplicates: true });
-      // Alarms stay, without their task (as they stay without their project).
-      await tx.alarm.updateMany({ where: { taskId: id }, data: { taskId: null } });
-      await tx.task.delete({ where: { id } });
-      return routine.id;
+    const routine = await prisma.routine.create({
+      data: {
+        label: task.label,
+        description: task.description,
+        startDate: timing.startDate,
+        recurrence: toJson(recurrence),
+        slotCondition: readSlotCondition(task.slotCondition) ? toJson(task.slotCondition) : Prisma.DbNull,
+        // « N jours avant » the « Échéance » of the task stay so: counted from the due day of the routine.
+        reminders: toJson(normalizedReminders(readReminders(task.reminders).map((reminder) => (reminder.days ? { ...reminder, anchor: 'end' as const } : reminder)))),
+        deadTimes: toJson(readDeadTimes(task.deadTimes)),
+        savedCountdowns: await linkedSavedCountdowns('TASK', id),
+        opensOn: opens ? toJson(opens) : Prisma.DbNull,
+        // Its « Durée »: that of the one moment of the routine (any time).
+        moments: toJson(momentsOfTaskDuration(task.duration)),
+        location: task.location,
+        locationLat: task.locationLat,
+        locationLon: task.locationLon,
+        links: toJson(readLinks(task.links)),
+        projectId: task.projectId,
+        // Kept as values already there (even archived).
+        priorityId: task.priorityId,
+        typeId: task.typeId,
+        position,
+        // Already on the task: kept, as a value already there (even archived, or no longer of the project).
+        assignees: { connect: task.assignees },
+        beneficiaries: { connect: task.beneficiaries },
+        beneficiaryRelations: { connect: task.beneficiaryRelations },
+        timeEntries: { connect: task.timeEntries },
+        // Its documents stay linked (its project, hence its tree, is the same).
+        libraryDocuments: { connect: task.libraryDocuments },
+        projectResources: { connect: task.projectResources },
+      },
     });
+    if (ticked) await prisma.routineCheck.createMany({ data: Array.from({ length: ticked }, (_, slot) => ({ routineId: routine.id, date: firstDate, slot, doneAt: task.closedAt ?? undefined })) });
+    await moveComments({ taskId: id }, 'ROUTINE', routine.id, firstDate);
+    const [checklist] = task.checklists;
+    await moveConvertedLists({ taskId: id }, { routineId: routine.id }, checklist && { id: checklist.id, occurrenceDate: firstDate });
+    // A one-off event: the routine of that day done during it.
+    await linkEventsOnTheirDay(routine.id, oneOff);
+    // Alarms stay, without their task (as they stay without their project).
+    await deleteTaskMadeRoutine(id);
+    return routine.id;
   });
 });
 
@@ -215,104 +214,100 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
   if (await prisma.routine.count({ where: { parentId: id } })) {
     throw clientError('BAD_USER_INPUT', 'Une routine qui a des sous-routines ne devient pas une tâche : déplacez ou supprimez d’abord ses sous-routines.');
   }
-  // Comments written before they were on occurrences: placed first, to follow theirs.
-  await placeLegacyRoutineComments([id]);
-  const stored = await prisma.routine.findUniqueOrThrow({
-    where: { id },
-    include: {
-      ...ROUTINE_LINKS,
-      requiredBy: { select: { routineId: true } },
-      comments: { select: { id: true, occurrenceDate: true } },
-      checklists: { select: { id: true, occurrenceDate: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } } },
-      eventLinks: { select: { eventId: true, date: true } },
-      timeEntries: { select: { id: true } },
-      // Its latest ticks, as its panel reads them: of two occurrences due the same day, the same one is current.
-      checks: LATEST_CHECKS,
-      _count: { select: { checks: true } },
-    },
-  });
-  // What it goes by, its inherited fields from its parent: the task, without parent, keeps them.
-  const goesBy = effectiveRoutineOf(await loadRoutineInheritance(), id)!.routine;
-  const byIds = (ids: readonly string[]) => ids.map((item) => ({ id: item }));
-  const { assigneeIds: _a, beneficiaryIds: _b, beneficiaryRelationIds: _r, categoryIds: _c, ...columns } = goesBy;
-  const routine = {
-    ...stored,
-    ...columns,
-    assignees: byIds(goesBy.assigneeIds),
-    beneficiaries: byIds(goesBy.beneficiaryIds),
-    beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
-    categories: byIds(goesBy.categoryIds),
-  };
-  // What it goes by becomes the task: a part of its « quand » unreadable would be left out.
-  assertTimingReadable(routine);
-  // Its occurrence of now, as its panel shows it.
-  const schedules = await loadScheduleContext();
-  const { current, next } = occurrencesOf(routine, undefined, schedules);
-  const occurrence = current ?? next ?? firstOccurrence(routine, schedules);
-  const span = occurrence ? occurrenceOn(routine, occurrence, schedules) : undefined;
-  const opening = span && span.start < span.end ? span.start : null;
-  const onOccurrence = (date: Date | null) => occurrence !== null && formatOptionalDay(date) === occurrence;
-  const comments = routine.comments.filter((comment) => onOccurrence(comment.occurrenceDate));
-  const checklist = routine.checklists.find((item) => onOccurrence(item.occurrenceDate));
-  const eventIds = [...new Set(routine.eventLinks.filter((link) => onOccurrence(link.date)).map((link) => link.eventId))];
-  const reminders = readReminders(routine.reminders);
-  const lost = conversionLoss({
-    repetition: 1,
-    checks: routine._count.checks,
-    beforeReminders: reminders.filter((reminder) => reminder.at === null).length,
-    routineLinks: sumOf([routine.requires, routine.requiredBy, routine.relationsA, routine.relationsB], (links) => links.length),
-    categories: routine.categories.length,
-    travel: routine.travelBefore || routine.travelAfter ? 1 : 0,
-    comments: routine.comments.length - comments.length,
-    // Those of the other occurrences go (counted when started: one item ticked).
-    checklists: routine.checklists.filter((item) => item !== checklist && item.items.length > 0).length,
-    events: routine.eventLinks.filter((link) => !onOccurrence(link.date)).length,
-    parent: routine.parentId === null ? 0 : 1,
-  });
-  assertConversionConfirmed(lost, confirm, 'Transformer la routine en tâche lui fait perdre ce qu’une tâche n’a pas : confirmez pour continuer.');
-
-  const condition = storedCondition(routine);
-  const cases = storedCases(routine);
-  const todo = await prisma.taskStatus.findFirst({ where: { category: 'TODO', archivedAt: null }, orderBy: BY_POSITION, select: { id: true } });
-  return prisma.$transaction(async (tx) => {
-    const task = await tx.task.create({
-      data: {
-        label: routine.label,
-        description: routine.description,
-        projectId: routine.projectId,
-        statusId: todo?.id ?? null,
-        // Kept as values already there (even archived).
-        priorityId: routine.priorityId,
-        typeId: routine.typeId,
-        slotCondition: condition ? toJson(condition) : Prisma.DbNull,
-        // The « Durée » of its moment when it has only one (of its rule, or of all its cases).
-        duration: taskDurationOfMoments(cases.length ? cases.flatMap((item) => item.slots) : storedMoments(routine)),
-        // A task counts them from its due day: those of the routine lose their anchor (from its opening day or its due day).
-        reminders: toJson(reminders.flatMap(({ anchor: _anchor, ...reminder }) => (reminder.at !== null ? [reminder] : []))),
-        deadTimes: toJson(readDeadTimes(routine.deadTimes)),
-        savedCountdowns: await linkedSavedCountdowns('ROUTINE', id, tx),
-        minDate: parseOptionalDay(opening),
-        deadline: parseOptionalDay(span?.end ?? occurrence),
-        location: routine.location,
-        locationLat: routine.locationLat,
-        locationLon: routine.locationLon,
-        links: toJson(readLinks(routine.links)),
-        position: await nextPositionIn('task', {}, tx),
-        // Already on the routine: kept, as a value already there (even archived, or no longer of the project).
-        assignees: { connect: routine.assignees },
-        beneficiaries: { connect: routine.beneficiaries },
-        beneficiaryRelations: { connect: routine.beneficiaryRelations },
-        timeEntries: { connect: routine.timeEntries },
-        calendarEvents: { connect: eventIds.map((eventId) => ({ id: eventId })) },
-        // Its documents stay linked (its project, hence its tree, is the same).
-        libraryDocuments: { connect: routine.libraryDocuments },
-        projectResources: { connect: routine.projectResources },
+  // One transaction from here: a conversion refused (CONFIRMATION_REQUIRED) or failing writes nothing, the comments
+  // placed below included.
+  return inTransaction(async () => {
+    // Comments written before they were on occurrences: placed first, to follow theirs.
+    await placeLegacyRoutineComments([id]);
+    const stored = await prisma.routine.findUniqueOrThrow({
+      where: { id },
+      include: {
+        ...ROUTINE_LINKS,
+        requiredBy: { select: { routineId: true } },
+        comments: { select: { id: true, occurrenceDate: true } },
+        checklists: { select: { id: true, occurrenceDate: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } } },
+        eventLinks: { select: { eventId: true, date: true } },
+        timeEntries: { select: { id: true } },
+        // Its latest ticks, as its panel reads them: of two occurrences due the same day, the same one is current.
+        checks: LATEST_CHECKS,
+        _count: { select: { checks: true } },
       },
     });
-    if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null, tx);
-    await tx.listLink.updateMany({ where: { routineId: id }, data: { routineId: null, taskId: task.id } });
-    if (checklist) await tx.checklist.update({ where: { id: checklist.id }, data: { routineId: null, occurrenceDate: null, taskId: task.id } });
-    await tx.routine.delete({ where: { id } });
+    // What it goes by, its inherited fields from its parent: the task, without parent, keeps them.
+    const goesBy = effectiveRoutineOf(await loadRoutineInheritance(), id)!.routine;
+    const byIds = (ids: readonly string[]) => ids.map((item) => ({ id: item }));
+    const { assigneeIds: _a, beneficiaryIds: _b, beneficiaryRelationIds: _r, categoryIds: _c, ...columns } = goesBy;
+    const routine = {
+      ...stored,
+      ...columns,
+      assignees: byIds(goesBy.assigneeIds),
+      beneficiaries: byIds(goesBy.beneficiaryIds),
+      beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
+      categories: byIds(goesBy.categoryIds),
+    };
+    // What it goes by becomes the task: a part of its « quand » unreadable would be left out.
+    assertTimingReadable(routine);
+    // Its occurrence of now, as its panel shows it.
+    const schedules = await loadScheduleContext();
+    const { current, next } = occurrencesOf(routine, undefined, schedules);
+    const occurrence = current ?? next ?? firstOccurrence(routine, schedules);
+    const span = occurrence ? occurrenceOn(routine, occurrence, schedules) : undefined;
+    const opening = span && span.start < span.end ? span.start : null;
+    const onOccurrence = (date: Date | null) => occurrence !== null && formatOptionalDay(date) === occurrence;
+    const comments = routine.comments.filter((comment) => onOccurrence(comment.occurrenceDate));
+    const checklist = routine.checklists.find((item) => onOccurrence(item.occurrenceDate));
+    const eventIds = [...new Set(routine.eventLinks.filter((link) => onOccurrence(link.date)).map((link) => link.eventId))];
+    const reminders = readReminders(routine.reminders);
+    const lost = conversionLoss({
+      repetition: 1,
+      checks: routine._count.checks,
+      beforeReminders: reminders.filter((reminder) => reminder.at === null).length,
+      routineLinks: sumOf([routine.requires, routine.requiredBy, routine.relationsA, routine.relationsB], (links) => links.length),
+      categories: routine.categories.length,
+      travel: routine.travelBefore || routine.travelAfter ? 1 : 0,
+      comments: routine.comments.length - comments.length,
+      // Those of the other occurrences go (counted when started: one item ticked).
+      checklists: routine.checklists.filter((item) => item !== checklist && item.items.length > 0).length,
+      events: routine.eventLinks.filter((link) => !onOccurrence(link.date)).length,
+      parent: routine.parentId === null ? 0 : 1,
+    });
+    assertConversionConfirmed(lost, confirm, 'Transformer la routine en tâche lui fait perdre ce qu’une tâche n’a pas : confirmez pour continuer.');
+
+    const condition = storedCondition(routine);
+    const cases = storedCases(routine);
+    const task = await createTaskFromRoutine({
+      label: routine.label,
+      description: routine.description,
+      projectId: routine.projectId,
+      // Kept as values already there (even archived).
+      priorityId: routine.priorityId,
+      typeId: routine.typeId,
+      slotCondition: condition ? toJson(condition) : Prisma.DbNull,
+      // The « Durée » of its moment when it has only one (of its rule, or of all its cases).
+      duration: taskDurationOfMoments(cases.length ? cases.flatMap((item) => item.slots) : storedMoments(routine)),
+      // A task counts them from its due day: those of the routine lose their anchor (from its opening day or its due day).
+      reminders: toJson(reminders.flatMap(({ anchor: _anchor, ...reminder }) => (reminder.at !== null ? [reminder] : []))),
+      deadTimes: toJson(readDeadTimes(routine.deadTimes)),
+      savedCountdowns: await linkedSavedCountdowns('ROUTINE', id),
+      minDate: parseOptionalDay(opening),
+      deadline: parseOptionalDay(span?.end ?? occurrence),
+      location: routine.location,
+      locationLat: routine.locationLat,
+      locationLon: routine.locationLon,
+      links: toJson(readLinks(routine.links)),
+      // Already on the routine: kept, as a value already there (even archived, or no longer of the project).
+      assignees: { connect: routine.assignees },
+      beneficiaries: { connect: routine.beneficiaries },
+      beneficiaryRelations: { connect: routine.beneficiaryRelations },
+      timeEntries: { connect: routine.timeEntries },
+      calendarEvents: { connect: eventIds.map((eventId) => ({ id: eventId })) },
+      // Its documents stay linked (its project, hence its tree, is the same).
+      libraryDocuments: { connect: routine.libraryDocuments },
+      projectResources: { connect: routine.projectResources },
+    });
+    if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null);
+    await moveConvertedLists({ routineId: id }, { taskId: task.id }, checklist && { id: checklist.id, occurrenceDate: null });
+    await prisma.routine.delete({ where: { id } });
     return task.id;
   });
 });

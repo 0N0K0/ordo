@@ -71,17 +71,13 @@ Aucun pour l’instant.
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
 - **Utilisateur** (`services/account/account.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`).
-- **Tâche** (`services/tasks`) : `services/routines/conversion.ts`, `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
+- **Tâche** (`services/tasks`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
 - **Commentaire** (`services/core/comments.ts`) : `services/treasury/treasury-moves.ts` (commentaires des mouvements passés au mouvement qui les prend).
-- **Alarme** (`services/tasks/alarms.ts`) : `services/routines/conversion.ts`.
 - **Routine** (`services/routines`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition et celles de ses cas), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
 - **Évènement, produit et élément de courses, élément de liste** (`services/calendar`, `services/shopping`) : `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : leurs assignés et bénéficiaires, la relation remplacée par son contributeur).
 - **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
-- **Lien d’un évènement à une routine** (`services/calendar`) : `services/routines/conversion.ts`.
-- **Lien de liste, liste à cocher** (`services/shopping/lists.ts`) : `services/routines/conversion.ts`.
 - **Fiche société** (`services/accounting/company.ts`) : `services/treasury/treasury-settings.ts`.
 - **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`.
-- **Ligne d’un mouvement** (`services/treasury/treasury.ts`) : `services/shopping/shopping.ts`.
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)

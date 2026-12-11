@@ -454,6 +454,10 @@ const DOMAIN_WRITERS = {
   treasuryAllocation: 'treasury',
   treasuryEntryLine: 'treasury',
   githubPendingCommentDeletion: 'github',
+  alarm: 'tasks',
+  calendarEventRoutine: 'calendar',
+  listLink: 'shopping',
+  checklist: 'shopping',
 };
 
 // services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through
@@ -465,6 +469,12 @@ const GITHUB_WRITES_THROUGH = {
   milestone: 'tasks',
   sprint: 'tasks',
   comment: 'core/comments.ts',
+};
+
+// services/routines turns a task into a routine and back: it writes the task through services/tasks
+// (converted-tasks.ts).
+const ROUTINES_WRITE_THROUGH = {
+  task: 'tasks',
 };
 
 /** Domains that write one of the models of `DOMAIN_WRITERS`. */
@@ -481,12 +491,37 @@ const writesRefused = (writers) =>
     message: `Appeler le service de son domaine, services/${owner} : une notion est écrite par les services de son domaine.`,
   }));
 
+// Relations to the models of `DOMAIN_WRITERS` written nested in the write of another model (`listLinks: { create }`):
+// refused outside the domain of the model too.
+const NESTED_WRITERS = {
+  alarms: 'tasks',
+  calendarEventRoutines: 'calendar',
+  routineLinks: 'calendar',
+  eventLinks: 'calendar',
+  listLinks: 'shopping',
+  checklists: 'shopping',
+};
+
 /**
- * Rules refusing the writes of the models of other domains than the file's.
+ * Rules refusing the nested writes of relations, each sent to the service that writes its model.
+ * @param {Record<string, string>} writers Relation → the service of its model, under services/.
+ * @returns {object[]} no-restricted-syntax rules.
+ */
+const nestedWritesRefused = (writers) =>
+  Object.entries(writers).map(([relation, owner]) => ({
+    selector: `Property[key.name='${relation}'] > ObjectExpression > Property[key.name=/^(create|createMany|connect|connectOrCreate|set|upsert|update|updateMany|delete|deleteMany|disconnect)$/]`,
+    message: `Appeler le service de son domaine, services/${owner}, après l’écriture : une notion est écrite par les services de son domaine, jamais en écriture imbriquée d’un autre.`,
+  }));
+
+/**
+ * Rules refusing the writes of the models of other domains than the file's, direct or nested.
  * @param {string | null} domain Domain of the file, or none (a domain that owns none of these models).
  * @returns {object[]} no-restricted-syntax rules.
  */
-const domainWritesOf = (domain) => writesRefused(Object.fromEntries(Object.entries(DOMAIN_WRITERS).filter(([, owner]) => owner !== domain)));
+const domainWritesOf = (domain) => [
+  ...writesRefused(Object.fromEntries(Object.entries(DOMAIN_WRITERS).filter(([, owner]) => owner !== domain))),
+  ...nestedWritesRefused(Object.fromEntries(Object.entries(NESTED_WRITERS).filter(([, owner]) => owner !== domain))),
+];
 
 /**
  * Block of the services of a domain: the base rules and the refusal of the writes of the models of the others.
@@ -565,6 +600,11 @@ export default defineConfig([
     // services/github writes the tasks, their tags, milestones, sprints and comments through their domain.
     files: ['src/services/github/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf('github'), ...writesRefused(GITHUB_WRITES_THROUGH)] },
+  },
+  {
+    // services/routines writes the tasks through their domain.
+    files: ['src/services/routines/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), ...writesRefused(ROUTINES_WRITE_THROUGH)] },
   },
   {
     // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,
