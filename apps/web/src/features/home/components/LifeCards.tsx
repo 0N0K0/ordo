@@ -121,16 +121,16 @@ export function RoutinesCard({ today }: { today: string }) {
  */
 export function ShoppingCard() {
   const { data } = useShoppingData();
-  const { data: lists } = useShoppingLists();
+  const { data: shoppingLists } = useShoppingLists();
   // The archived products and lists apart.
   const missing = unarchived(data?.shoppingProducts ?? []).filter((product) => product.missing).length;
-  const open = unarchived(lists ?? [])
+  const open = unarchived(shoppingLists ?? [])
     .filter((list) => !list.closed)
     .map((list) => ({ list, left: leftToBuy(list.items).length }))
     .sort((a, b) => b.list.createdAt.localeCompare(a.list.createdAt));
 
   return (
-    <SummaryCard title="Achats" icon={<BasketIcon aria-hidden />} to={PAGES.shopping.path} loading={!data || !lists}>
+    <SummaryCard title="Achats" icon={<BasketIcon aria-hidden />} to={PAGES.shopping.path} loading={!data || !shoppingLists}>
       <Group gap="xl">
         <CardFigure label="Produits manquants" value={missing} color={missing ? 'orange' : undefined} />
         <CardFigure label="Listes d’achats en cours" value={open.length} />

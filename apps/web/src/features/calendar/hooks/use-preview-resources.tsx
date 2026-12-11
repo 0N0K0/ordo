@@ -18,11 +18,11 @@ import { taskShoppingLists } from '../../shopping/lib/shopping-format';
 export function usePreviewResources({ documents: value, lists: owner, taskId }: { documents: LinkedDocumentIds; lists: ListOwner; taskId?: string }): PreviewLine[] {
   const { documents } = useLinkedDocuments(value);
   const { data: listLinks } = useListLinks(owner);
-  const { data: lists } = useShoppingLists();
-  const shopping = taskId ? taskShoppingLists(lists ?? [], taskId) : [];
+  const { data: shoppingLists } = useShoppingLists();
+  const shopping = taskId ? taskShoppingLists(shoppingLists ?? [], taskId) : [];
   return [
     ...(documents.length ? [{ label: 'Documents', values: [], content: <DocumentBadges documents={documents} /> }] : []),
     ...(listLinks?.length ? [{ label: 'Listes', values: [], content: <ListLinksList links={listLinks} /> }] : []),
-    ...(shopping.length ? [{ label: 'Achats', values: [], content: <ShoppingListLinks lists={shopping} /> }] : []),
+    ...(shopping.length ? [{ label: 'Achats', values: [], content: <ShoppingListLinks shoppingLists={shopping} /> }] : []),
   ];
 }

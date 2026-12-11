@@ -19,7 +19,7 @@ export interface ExpectedDeliveriesQuery {
 }
 
 /** Orders not archived: neither by themselves (an order without list), nor by their list. */
-export const UNARCHIVED_ORDER: Prisma.ShoppingOrderWhereInput = { archivedAt: null, OR: [{ listId: null }, { list: { archivedAt: null } }] };
+export const UNARCHIVED_ORDER: Prisma.ShoppingOrderWhereInput = { archivedAt: null, OR: [{ shoppingListId: null }, { shoppingList: { archivedAt: null } }] };
 
 /**
  * Filter of the deliveries of a period, in the database:

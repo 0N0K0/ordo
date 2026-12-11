@@ -41,12 +41,12 @@ type ItemChange = { label?: string; categoryId?: string | null; quantity?: numbe
  * @returns {JSX.Element} Panel.
  */
 export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOwner; occurrenceDate?: string | null }) {
-  const { data: list, isPending } = useChecklist({ ...owner, occurrenceDate });
+  const { data: checklist, isPending } = useChecklist({ ...owner, occurrenceDate });
   const { data: shopping } = useShoppingData();
   const mutations = useListMutations();
   const categories = shopping?.shoppingCategories ?? [];
-  const columns = useChecklistColumns(list);
-  const view = useDataView({ tableKey: 'checklist', getKey: (item) => item.id, columns, rows: list?.items ?? [], title: 'Liste à cocher' });
+  const columns = useChecklistColumns(checklist);
+  const view = useDataView({ tableKey: 'checklist', getKey: (item) => item.id, columns, rows: checklist?.items ?? [], title: 'Liste à cocher' });
 
   /**
    * Saves a change of an item: its tick, or the fields changed only.
@@ -79,21 +79,21 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOw
   const bulk = bulkSaver<ChecklistItem, ItemChange>(view, saveItem);
 
   if (isPending) return <TableSkeleton rows={4} />;
-  if (!list)
+  if (!checklist)
     return (
       <Stack gap="md">
         <EmptyState compact icon={<ClipboardTextIcon aria-hidden />} message="Aucune liste : ajoutez-en pour faire la liste à cocher." />
         <ListLinksField owner={owner} />
       </Stack>
     );
-  const done = list.items.filter((item) => item.checkedAt).length;
+  const done = checklist.items.filter((item) => item.checkedAt).length;
 
   return (
     <Stack gap="md">
       <SectionHeader
         description={
           <>
-            {done} / {list.items.length} {plural(done, 'fait')}
+            {done} / {checklist.items.length} {plural(done, 'fait')}
             {occurrenceDate ? ` · ${fmt.dayLong(occurrenceDate)}` : ''}
           </>
         }
@@ -105,7 +105,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOw
               icon={<PlusIcon aria-hidden />}
               onClick={() =>
                 openFormPanel('Ajouter une liste', (close) => (
-                  <ListPicker onAdd={(listId, multiplier) => mutations.addToChecklist.mutateAsync({ id: list.id, listId, multiplier })} onDone={close} />
+                  <ListPicker onAdd={(listId, multiplier) => mutations.addToChecklist.mutateAsync({ id: checklist.id, listId, multiplier })} onDone={close} />
                 ))
               }
             >
@@ -118,7 +118,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOw
                 confirmDestructive({
                   title: 'Refaire la liste à cocher',
                   risks: 'La liste à cocher sera refaite à partir des listes : ce qui est coché, ajouté ou modifié dans cette liste à cocher sera perdu.',
-                  run: () => mutations.resetChecklist.mutateAsync(list.id),
+                  run: () => mutations.resetChecklist.mutateAsync(checklist.id),
                   done: 'Liste à cocher refaite.',
                 })
               }
@@ -173,7 +173,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOw
                 schema={checklistItemSchema.shape.label}
                 onCreate={(label) =>
                   mutations.addChecklistItem.mutateAsync({
-                    listId: list.id,
+                    checklistId: checklist.id,
                     input: { productId: null, label, categoryId: null, quantity: null, unitId: null, note: null, consumable: true, ...fields },
                   })
                 }

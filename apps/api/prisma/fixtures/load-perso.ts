@@ -109,17 +109,17 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
     await addListProducts(list.id, ids);
   }
   const saturday = await createShoppingList({ label: 'Courses du samedi', taskIds: [], missing: true });
-  for (const item of (await prisma.shoppingItem.findMany({ where: { listId: saturday.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
+  for (const item of (await prisma.shoppingItem.findMany({ where: { shoppingListId: saturday.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
   const party = await createShoppingList({ label: 'Anniversaire de Tom', taskIds: [idOf(refs.tasks, 'party', 'tâche')], missing: false });
-  await addItem({ listId: party.id }, asItem(await withUnitId(article('Gâteau', grocery, supermarket, { quantity: 1, unitPrice: 18, note: 'Au chocolat, sans noix.' }))));
-  await addItem({ listId: party.id }, asItem(await withUnitId(article('Bougies', grocery, supermarket, { quantity: 1, unitPrice: 2.5 }))));
+  await addItem({ shoppingListId: party.id }, asItem(await withUnitId(article('Gâteau', grocery, supermarket, { quantity: 1, unitPrice: 18, note: 'Au chocolat, sans noix.' }))));
+  await addItem({ shoppingListId: party.id }, asItem(await withUnitId(article('Bougies', grocery, supermarket, { quantity: 1, unitPrice: 2.5 }))));
   // Last Saturday's: its items bought, the list closed and attached to the movement of the same amount.
   const last = await createShoppingList({ label: 'Courses de samedi dernier', taskIds: [], missing: false });
-  for (const item of LAST_GROCERIES) await addItem({ listId: last.id }, asItem(await withUnitId(article(item.label, ['Pâtes'].includes(item.label) ? grocery : fresh, item.label === 'Lait' ? supermarket : market, { quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice }))));
-  for (const item of await prisma.shoppingItem.findMany({ where: { listId: last.id } })) await setItemPurchased(item.id, true);
+  for (const item of LAST_GROCERIES) await addItem({ shoppingListId: last.id }, asItem(await withUnitId(article(item.label, ['Pâtes'].includes(item.label) ? grocery : fresh, item.label === 'Lait' ? supermarket : market, { quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice }))));
+  for (const item of await prisma.shoppingItem.findMany({ where: { shoppingListId: last.id } })) await setItemPurchased(item.id, true);
   await setShoppingListClosed(last.id, true);
   // Bought in a store, paid on the spot: the list itself is paid by the entry.
-  await attachEntry({ listId: last.id }, idOf(entries, 'last-groceries', 'mouvement'));
+  await attachEntry({ shoppingListId: last.id }, idOf(entries, 'last-groceries', 'mouvement'));
   return products;
 }
 
@@ -237,9 +237,9 @@ async function seedListsAndStock(refs: Refs, products: Map<string, { id: string;
   }
   const taskId = idOf(refs.tasks, 'bags', 'tâche');
   await setListLinks({ taskId }, [{ listId: suitcase.id, multiplier: 1 }]);
-  const list = await checklist({ taskId });
-  if (list) {
-    const items = await prisma.checklistItem.findMany({ where: { listId: list.id }, orderBy: BY_POSITION });
+  const made = await checklist({ taskId });
+  if (made) {
+    const items = await prisma.checklistItem.findMany({ where: { checklistId: made.id }, orderBy: BY_POSITION });
     await setChecklistItemsChecked(items.slice(0, 2).map((item) => item.id), true);
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { LIST_ID_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that adds the reception item by item and the returns to the items of the shopping: run over rows
 // written as they were before it, in one transaction rolled back (the columns of before made again for the test only;
@@ -8,6 +8,7 @@ import { migratedRows } from './migration-run';
 
 /** The columns of before the migration, made again from those of after. */
 const BEFORE = [
+  ...renamesUndone(LIST_ID_RENAME_MIGRATION),
   'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_missing_check", DROP CONSTRAINT "ShoppingItem_replacement_check", DROP CONSTRAINT "ShoppingItem_return_check"',
   'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_replacementId_fkey", DROP CONSTRAINT "ShoppingItem_refundEntryId_fkey"',
   'DROP INDEX "ShoppingItem_replacementId_idx"',

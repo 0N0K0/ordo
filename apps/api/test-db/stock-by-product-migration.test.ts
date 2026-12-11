@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that makes the stock that of the products: its own SQL (read from the migration file, never copied
 // here) run over items of the stock (« articles »), their lots, movements and comments written as they were before it,
@@ -20,7 +20,7 @@ const COMMENT_TARGETS_BEFORE = `"routineId", "eventId", "scheduleId", "timeEntry
  * of the lists of before their rename given back first.
  */
 const BEFORE = [
-  ...renamesUndone(LIST_RENAME_MIGRATION),
+  ...renamesUndone(LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION),
   'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_manual_missing_check"',
   `ALTER TABLE "ShoppingProduct" ADD CONSTRAINT "ShoppingProduct_occasional_not_missing_check" CHECK ("renewal" = 'REGULAR' OR NOT "missing")`,
   'DELETE FROM "StockMovement"',

@@ -24,17 +24,17 @@ export function useTaskColumns(
   { doable = true, eventComments, events = false }: { doable?: boolean; eventComments?: ReadonlyMap<string, number>; events?: boolean } = {},
 ): DataColumn<TaskTableRow>[] {
   const alarmCounts = useTaskAlarmCounts();
-  const { data: lists } = useShoppingLists();
+  const { data: shoppingLists } = useShoppingLists();
   const slotChoices = useSlotChoices();
   const doableIds = useDoableTaskIds(doable);
   // The relations an event can be assigned (the « Assignés » filter).
   const relations = useRelationChoices();
   return useMemo(() => {
     if (!context) return [];
-    const shoppingTaskIds = new Set((lists ?? []).flatMap((list) => list.taskIds));
+    const shoppingTaskIds = new Set((shoppingLists ?? []).flatMap((list) => list.taskIds));
     const slotSchedules = slotChoices.all;
     const columns = taskColumns(context, today, { doableIds, shoppingTaskIds, alarmCounts, slotSchedules, eventComments });
     // Relations offered where events are listed; elsewhere only naming a value already chosen in a saved filter.
     return withRelationChoices(columns, relations, { offered: events });
-  }, [context, today, doableIds, lists, alarmCounts, slotChoices, eventComments, events, relations]);
+  }, [context, today, doableIds, shoppingLists, alarmCounts, slotChoices, eventComments, events, relations]);
 }

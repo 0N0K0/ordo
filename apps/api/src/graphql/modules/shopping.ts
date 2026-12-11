@@ -121,7 +121,7 @@ builder.prismaObject('ShoppingItem', {
   description: 'Item of a shopping list and / or of an order: a copy of a product, or an item of its own.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    listId: t.exposeID('listId', { nullable: true, description: 'Shopping list it is on (none: an item of an order only).' }),
+    shoppingListId: t.exposeID('shoppingListId', { nullable: true, description: 'Shopping list it is on (none: an item of an order only).' }),
     orderId: t.exposeID('orderId', { nullable: true, description: 'Order it is ordered in.' }),
     productId: t.exposeID('productId', { nullable: true }),
     label: t.exposeString('label'),
@@ -390,7 +390,7 @@ builder.mutationFields((t) => ({
     description: 'Creates a shopping list: empty, with the missing products (missing) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
     args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), listIds: t.arg.idList() },
     resolve: async (_root, { label, taskIds, missing, listIds }) => {
-      const { list: shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [] });
+      const { shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [] });
       return { id: shoppingList.id, lists: added };
     },
   }),
@@ -411,7 +411,7 @@ builder.mutationFields((t) => ({
   attachShoppingListEntry: t.boolean({
     description: 'Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).',
     args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
-    resolve: (_root, { id, entryId }) => done(attachEntry({ listId: id }, entryId || null)),
+    resolve: (_root, { id, entryId }) => done(attachEntry({ shoppingListId: id }, entryId || null)),
   }),
   deleteShoppingList: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -419,14 +419,14 @@ builder.mutationFields((t) => ({
   }),
   addShoppingItem: t.id({
     description: 'Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).',
-    args: { listId: t.arg.id(), orderId: t.arg.id(), input: t.arg({ type: ItemInput, required: true }) },
-    resolve: async (_root, { listId, orderId, input }) => (await shopping.addItem(itemTarget(listId, orderId), itemInput(input))).id,
+    args: { shoppingListId: t.arg.id(), orderId: t.arg.id(), input: t.arg({ type: ItemInput, required: true }) },
+    resolve: async (_root, { shoppingListId, orderId, input }) => (await shopping.addItem(itemTarget(shoppingListId, orderId), itemInput(input))).id,
   }),
   addShoppingProducts: t.int({
     description:
       'Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.',
-    args: { listId: t.arg.id(), orderId: t.arg.id(), productIds: t.arg.idList({ required: true }) },
-    resolve: (_root, { listId, orderId, productIds }) => shopping.addProducts(itemTarget(listId, orderId), productIds),
+    args: { shoppingListId: t.arg.id(), orderId: t.arg.id(), productIds: t.arg.idList({ required: true }) },
+    resolve: (_root, { shoppingListId, orderId, productIds }) => shopping.addProducts(itemTarget(shoppingListId, orderId), productIds),
   }),
   updateShoppingItem: t.prismaField({
     type: 'ShoppingItem',

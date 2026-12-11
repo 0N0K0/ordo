@@ -111,22 +111,22 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   // --- Lists ----------------------------------------------------------------------------------------
   // The week's: the missing products, a few of them bought.
   const week = await createShoppingList({ label: 'Courses de la semaine', taskIds: [], missing: true });
-  for (const item of (await prisma.shoppingItem.findMany({ where: { listId: week.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
+  for (const item of (await prisma.shoppingItem.findMany({ where: { shoppingListId: week.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
 
   // The trade fair's, attached to the task that prepares the stand.
   const fair = await createShoppingList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], missing: false });
-  await addItem({ listId: fair.id }, asItem(await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne')));
-  await addItem({ listId: fair.id }, asItem(await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne')));
-  await addItem({ listId: fair.id }, asItem(await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour')));
+  await addItem({ shoppingListId: fair.id }, asItem(await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne')));
+  await addItem({ shoppingListId: fair.id }, asItem(await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne')));
+  await addItem({ shoppingListId: fair.id }, asItem(await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour')));
 
   // Done four weeks ago: the office supplies, bought and paid with a movement of the treasury of their total.
   const supplyProducts = await prisma.shoppingProduct.findMany({ where: { id: { in: supplyIds } }, select: { id: true, quantity: true, unitPrice: true } });
   const done = await createShoppingList({ label: 'Fournitures de bureau', taskIds: [], missing: false });
   await addProducts(
-    { listId: done.id },
+    { shoppingListId: done.id },
     supplyProducts.map(({ id }) => id),
   );
-  for (const item of await prisma.shoppingItem.findMany({ where: { listId: done.id } })) await setItemPurchased(item.id, true);
+  for (const item of await prisma.shoppingItem.findMany({ where: { shoppingListId: done.id } })) await setItemPurchased(item.id, true);
   await setShoppingListClosed(done.id, true);
   const account = await prisma.treasuryAccount.findFirst({ where: { label: 'Compte courant pro' } });
   if (account) {

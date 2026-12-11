@@ -54,15 +54,15 @@ builder.prismaObject('StockMovement', {
       nullable: true,
       description: 'What it comes from: the shopping list (or the order without list), the list, the checklist, the count.',
       select: {
-        shoppingItem: { select: { list: { select: { label: true } }, order: { select: { number: true, date: true, store: { select: { label: true } } } } } },
+        shoppingItem: { select: { shoppingList: { select: { label: true } }, order: { select: { number: true, date: true, store: { select: { label: true } } } } } },
         list: { select: { label: true } },
         checklistItem: { select: { label: true } },
         count: { select: { date: true } },
       },
       resolve: (movement) =>
         movement.shoppingItem
-          ? movement.shoppingItem.list
-            ? `Liste d’achats « ${movement.shoppingItem.list.label} »`
+          ? movement.shoppingItem.shoppingList
+            ? `Liste d’achats « ${movement.shoppingItem.shoppingList.label} »`
             : shoppingOrderLabel({ store: movement.shoppingItem.order?.store?.label, number: movement.shoppingItem.order?.number, date: movement.shoppingItem.order?.date })
           : movement.list
             ? `Liste « ${movement.list.label} »`
@@ -72,7 +72,7 @@ builder.prismaObject('StockMovement', {
                 ? 'Comptage'
                 : null,
     }),
-    shoppingListId: t.id({ nullable: true, select: { shoppingItem: { select: { listId: true } } }, resolve: (movement) => movement.shoppingItem?.listId ?? null }),
+    shoppingListId: t.id({ nullable: true, select: { shoppingItem: { select: { shoppingListId: true } } }, resolve: (movement) => movement.shoppingItem?.shoppingListId ?? null }),
     listId: t.exposeID('listId', { nullable: true }),
     countId: t.exposeID('countId', { nullable: true }),
   }),

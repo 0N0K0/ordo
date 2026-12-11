@@ -63,7 +63,7 @@ export function ListToShoppingList({ list, onDone }: { list: Pick<List, 'id' | '
           </ActionButton>
         </Group>
       }
-      onAdd={(listId, multiplier) => addToShoppingList.mutateAsync({ target: { listId: shoppingListId ?? '' }, listId, multiplier })}
+      onAdd={(listId, multiplier) => addToShoppingList.mutateAsync({ target: { shoppingListId: shoppingListId ?? '' }, listId, multiplier })}
       added={(result) => listsAddedMessage('Liste ajoutée', result)}
       onDone={onDone}
     />

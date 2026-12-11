@@ -58,32 +58,32 @@ async function weekendWithSuitcase() {
 
 describe('listes dans les listes', () => {
   it('adds a list to a shopping list with the lists it contains, one line per product, its share as a row', async () => {
-    const { listId, weekend } = await inWorkspace(async () => {
+    const { shoppingListId, weekend } = await inWorkspace(async () => {
       const lists = await weekendWithSuitcase();
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      await addListToShoppingList({ listId: list.id }, lists.weekend, 2);
-      return { listId: list.id, weekend: lists.weekend };
+      await addListToShoppingList({ shoppingListId: list.id }, lists.weekend, 2);
+      return { shoppingListId: list.id, weekend: lists.weekend };
     });
-    const { items, toBuy } = await inWorkspace(async () => ({ items: await prisma.shoppingItem.findMany({ where: { listId }, include: { sources: true } }), toBuy: await itemsToBuy([listId]) }));
+    const { items, toBuy } = await inWorkspace(async () => ({ items: await prisma.shoppingItem.findMany({ where: { shoppingListId }, include: { sources: true } }), toBuy: await itemsToBuy([shoppingListId]) }));
     // 1 × 2 of its own, 2 × 1,5 × 2 of the suitcase.
     expect(items.map((item) => [item.label, toBuy.get(item.id)?.quantity, item.sources.map((source) => [source.listId, source.label, fromDecimal(source.needed)])])).toEqual([
       ['Chaussettes', 8, [[weekend, 'Week-end ski', 8]]],
     ]);
 
     // Taken out: its share goes, the line it alone brought with it.
-    await inWorkspace(() => removeListFromShoppingList({ listId }, weekend));
-    expect(await inWorkspace(() => prisma.shoppingItem.count({ where: { listId } }))).toBe(0);
+    await inWorkspace(() => removeListFromShoppingList({ shoppingListId }, weekend));
+    expect(await inWorkspace(() => prisma.shoppingItem.count({ where: { shoppingListId } }))).toBe(0);
   });
 
   it('makes a checklist of the lists it contains, and keeps the share of a list deleted with its label', async () => {
-    const { listId, weekend } = await inWorkspace(async () => {
+    const { checklistId, weekend } = await inWorkspace(async () => {
       const lists = await weekendWithSuitcase();
       const task = await taskFactory.create({ label: 'Partir au ski' });
       await setListLinks({ taskId: task.id }, [{ listId: lists.weekend, multiplier: 1 }]);
       const made = await checklist({ taskId: task.id });
-      return { listId: made!.id, weekend: lists.weekend };
+      return { checklistId: made!.id, weekend: lists.weekend };
     });
-    const read = () => inWorkspace(() => prisma.checklistItem.findMany({ where: { listId }, include: { sources: true } }));
+    const read = () => inWorkspace(() => prisma.checklistItem.findMany({ where: { checklistId }, include: { sources: true } }));
     expect((await read()).map((item) => [fromDecimal(item.quantity), item.sources.map((source) => source.listId)])).toEqual([[4, [weekend]]]);
 
     await inWorkspace(() => deleteList(weekend));
@@ -91,13 +91,13 @@ describe('listes dans les listes', () => {
   });
 
   it('takes out of a shopping list the share of the list removed only, the lists it contains with it', async () => {
-    const { listId, weekend, suitcase } = await inWorkspace(async () => {
+    const { shoppingListId, weekend, suitcase } = await inWorkspace(async () => {
       const lists = await weekendWithSuitcase();
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       // The weekend (1 + 1,5 × 2 = 4 pairs), then the suitcase on its own (2 pairs): one line of 6.
-      await addListToShoppingList({ listId: list.id }, lists.weekend, 1);
-      await addListToShoppingList({ listId: list.id }, lists.suitcase, 1);
-      return { listId: list.id, ...lists };
+      await addListToShoppingList({ shoppingListId: list.id }, lists.weekend, 1);
+      await addListToShoppingList({ shoppingListId: list.id }, lists.suitcase, 1);
+      return { shoppingListId: list.id, ...lists };
     });
     /**
      * Items of the list: what each is to buy, and what each of its lists asks for.
@@ -105,8 +105,8 @@ describe('listes dans les listes', () => {
      */
     const read = () =>
       inWorkspace(async () => {
-        const toBuy = await itemsToBuy([listId]);
-        return (await prisma.shoppingItem.findMany({ where: { listId }, include: { sources: SOURCES_ORDER } })).map((item) => [toBuy.get(item.id)?.quantity, item.sources.map((source) => [source.listId, fromDecimal(source.needed)])]);
+        const toBuy = await itemsToBuy([shoppingListId]);
+        return (await prisma.shoppingItem.findMany({ where: { shoppingListId }, include: { sources: SOURCES_ORDER } })).map((item) => [toBuy.get(item.id)?.quantity, item.sources.map((source) => [source.listId, fromDecimal(source.needed)])]);
       });
     expect(await read()).toEqual([
       [
@@ -118,24 +118,24 @@ describe('listes dans les listes', () => {
       ],
     ]);
 
-    await inWorkspace(() => removeListFromShoppingList({ listId }, weekend));
+    await inWorkspace(() => removeListFromShoppingList({ shoppingListId }, weekend));
     expect(await read()).toEqual([[2, [[suitcase, 2]]]]);
   });
 
   it('makes a checklist again from the lists as they are now (the list contained changed), giving back what was ticked', async () => {
-    const { listId, socks, line } = await inWorkspace(async () => {
+    const { checklistId, socks, line } = await inWorkspace(async () => {
       const lists = await weekendWithSuitcase();
       await addToStock({ productId: lists.socks, locationId: null, quantity: 10, expiresAt: null });
       const task = await taskFactory.create({ label: 'Partir au ski' });
       await setListLinks({ taskId: task.id }, [{ listId: lists.weekend, multiplier: 1 }]);
       const made = await checklist({ taskId: task.id });
-      const items = await prisma.checklistItem.findMany({ where: { listId: made!.id } });
+      const items = await prisma.checklistItem.findMany({ where: { checklistId: made!.id } });
       await setChecklistItemsChecked(
         items.map((item) => item.id),
         true,
       );
       const childLine = await prisma.listItem.findFirstOrThrow({ where: { listId: lists.weekend, childListId: lists.suitcase } });
-      return { listId: made!.id, socks: lists.socks, line: childLine.id };
+      return { checklistId: made!.id, socks: lists.socks, line: childLine.id };
     });
     const stocked = () => inWorkspace(async () => sumOf(await prisma.stockLot.findMany({ where: { productId: socks } }), (lot) => fromDecimal(lot.quantity)));
     // 4 pairs ticked: 6 left.
@@ -143,32 +143,32 @@ describe('listes dans les listes', () => {
 
     // The suitcase taken 3 times now: the checklist made again has 1 + 3 × 2 = 7 pairs, none ticked, the 4 given back.
     await inWorkspace(() => setListChildMultiplier(line, 3));
-    await inWorkspace(() => resetChecklist(listId));
-    const items = await inWorkspace(() => prisma.checklistItem.findMany({ where: { listId } }));
+    await inWorkspace(() => resetChecklist(checklistId));
+    const items = await inWorkspace(() => prisma.checklistItem.findMany({ where: { checklistId } }));
     expect(items.map((item) => [fromDecimal(item.quantity), item.checkedAt])).toEqual([[7, null]]);
     expect(await stocked()).toBe(10);
   });
 
   it('adds a list to a checklist on a line ticked already: the complement goes out of the stock', async () => {
-    const { listId, socks, suitcase } = await inWorkspace(async () => {
+    const { checklistId, socks, suitcase } = await inWorkspace(async () => {
       const lists = await weekendWithSuitcase();
       await addToStock({ productId: lists.socks, locationId: null, quantity: 10, expiresAt: null });
       const task = await taskFactory.create({ label: 'Partir au ski' });
       await setListLinks({ taskId: task.id }, [{ listId: lists.weekend, multiplier: 1 }]);
       const made = await checklist({ taskId: task.id });
-      const items = await prisma.checklistItem.findMany({ where: { listId: made!.id } });
+      const items = await prisma.checklistItem.findMany({ where: { checklistId: made!.id } });
       await setChecklistItemsChecked(
         items.map((item) => item.id),
         true,
       );
-      return { listId: made!.id, ...lists };
+      return { checklistId: made!.id, ...lists };
     });
     const stocked = () => inWorkspace(async () => sumOf(await prisma.stockLot.findMany({ where: { productId: socks } }), (lot) => fromDecimal(lot.quantity)));
     expect(await stocked()).toBe(6);
 
     // The suitcase on its own (2 pairs) on the ticked line: 6 pairs out in all.
-    await inWorkspace(() => addListToChecklist(listId, suitcase, 1));
-    const items = await inWorkspace(() => prisma.checklistItem.findMany({ where: { listId }, include: { sources: SOURCES_ORDER } }));
+    await inWorkspace(() => addListToChecklist(checklistId, suitcase, 1));
+    const items = await inWorkspace(() => prisma.checklistItem.findMany({ where: { checklistId }, include: { sources: SOURCES_ORDER } }));
     expect(items.map((item) => [fromDecimal(item.quantity), item.sources.map((source) => source.listId)])).toEqual([[6, [expect.any(String), suitcase]]]);
     expect(await stocked()).toBe(4);
   });

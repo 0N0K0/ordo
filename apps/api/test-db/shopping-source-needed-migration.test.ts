@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { LIST_ID_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that gives each share of a list in a shopping item what the list asks for (its quantity dropped),
 // each item its quantity wanted by hand, and empties the quantity of the items not bought yet (read from what they
@@ -9,7 +9,12 @@ import { migratedRows } from './migration-run';
 // transaction rolled back (the columns of before made again for the test only; nothing stays).
 
 /** The columns of before the migration, made again. */
-const BEFORE = ['ALTER TABLE "ShoppingItemSource" DROP COLUMN "needed"', 'ALTER TABLE "ShoppingItemSource" ADD COLUMN "quantity" DECIMAL(12,3)', 'ALTER TABLE "ShoppingItem" DROP COLUMN "wanted"'];
+const BEFORE = [
+  ...renamesUndone(LIST_ID_RENAME_MIGRATION),
+  'ALTER TABLE "ShoppingItemSource" DROP COLUMN "needed"',
+  'ALTER TABLE "ShoppingItemSource" ADD COLUMN "quantity" DECIMAL(12,3)',
+  'ALTER TABLE "ShoppingItem" DROP COLUMN "wanted"',
+];
 
 /**
  * A number read from the database, none kept as none.

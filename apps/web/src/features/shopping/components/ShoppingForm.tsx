@@ -169,16 +169,16 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   });
   // The product, or the item and its list, of the cache, followed (a cell, another tab, the list closed or archived);
   // an item of an order without list, from the orders.
-  const listId = target.kind === 'item' ? (target.item ? target.item.listId : target.to.listId) : undefined;
+  const shoppingListId = target.kind === 'item' ? (target.item ? target.item.shoppingListId : target.to.shoppingListId) : undefined;
   const cachedList = useCachedItem(
     shoppingListsKey,
     (lists: ShoppingList[]) => lists,
-    (list: ShoppingList) => Boolean(listId) && list.id === listId,
+    (list: ShoppingList) => Boolean(shoppingListId) && list.id === shoppingListId,
   );
   const cachedOrderItem = useCachedItem(
     shoppingOrdersKey,
     (orders: ShoppingOrder[]) => orders.flatMap((order) => order.items),
-    (item: ShoppingItem) => target.kind === 'item' && !listId && item.id === target.item?.id,
+    (item: ShoppingItem) => target.kind === 'item' && !shoppingListId && item.id === target.item?.id,
   );
   const cachedListItem = target.kind === 'item' ? (cachedList?.items.find((item) => item.id === target.item?.id) ?? cachedOrderItem) : undefined;
   const current =
