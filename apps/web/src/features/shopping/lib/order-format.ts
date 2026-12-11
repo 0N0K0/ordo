@@ -1,4 +1,6 @@
 import type { ShoppingOrder } from '../api';
+import type { DataColumn } from '../../../components/data-table/table/data-table';
+import * as fmt from '../../../lib/format';
 import { shoppingTotal } from './export';
 
 /**
@@ -20,16 +22,52 @@ export function regrouped<G extends { id: string }>(groups: readonly G[], member
   }
 }
 
-/** Words of the amount of an order whose entry pays more than it. */
+/** A list or an order, with the treasury entry paying it (its items in no order for a list). */
+interface Paid {
+  entry: { label: string; date: string; amount: number } | null;
+  entryShared: boolean;
+}
+
+/** Words of the amount of a list or an order whose entry pays another list or order too. */
 export const SHARED_AMOUNT = 'partagé';
 
+/** Why a list or an order is « partagé ». */
+export const SHARED_REASON = 'ce mouvement paie aussi une autre liste ou commande';
+
 /**
- * Amount of an order: that of the treasury entry paying it alone (spent: positive); none while it is not paid, nor when
- * its entry pays another order too (`entryShared`): never counted twice.
- * @param {ShoppingOrder} order Order.
+ * The treasury entry paying a list or an order, in words: its label, its amount, its day.
+ * @param {{ label: string, date: string, amount: number }} entry Entry.
+ * @returns {string} Words.
+ */
+export const paidEntryText = (entry: { label: string; date: string; amount: number }): string => `${entry.label} · ${fmt.money(entry.amount)} · ${fmt.day(entry.date)}`;
+
+/**
+ * Amount of a list or an order: that of the treasury entry paying it alone (spent: positive); none while it is not
+ * paid, nor when its entry pays another list or order too (`entryShared`): never counted twice.
+ * @param {Paid} payer List or order.
  * @returns {number | null} Amount.
  */
-export const orderAmount = (order: ShoppingOrder): number | null => (order.entry && !order.entryShared ? Math.abs(order.entry.amount) : null);
+export const paidAmount = (payer: Paid): number | null => (payer.entry && !payer.entryShared ? Math.abs(payer.entry.amount) : null);
+
+/**
+ * Column « Montant » of the lists or of the orders: the amount of the entry paying each alone (`paidAmount`), in the
+ * totals; « partagé » when the entry pays another list or order too, out of the totals.
+ * @param {Partial<DataColumn<T>>} [options] What differs (hidden by default…). Optional. Default = none.
+ * @returns {DataColumn<T>} Column.
+ */
+export const paidAmountColumn = <T extends Paid>(options: Partial<DataColumn<T>> = {}): DataColumn<T> => ({
+  id: 'amount',
+  label: 'Montant',
+  size: 110,
+  numeric: true,
+  sortValue: paidAmount,
+  text: (payer) => {
+    const amount = paidAmount(payer);
+    return amount === null ? (payer.entryShared ? SHARED_AMOUNT : '') : fmt.money(amount);
+  },
+  formatTotal: fmt.money,
+  ...options,
+});
 
 /**
  * Estimated cost of the items of an order (`shoppingTotal`: their quantity times their price).
@@ -37,10 +75,3 @@ export const orderAmount = (order: ShoppingOrder): number | null => (order.entry
  * @returns {number} Cost.
  */
 export const orderEstimate = (order: ShoppingOrder): number => shoppingTotal(order.items);
-
-/**
- * Lists paid: those one of whose orders is attached to a treasury entry.
- * @param {readonly ShoppingOrder[] | undefined} orders Orders.
- * @returns {ReadonlySet<string>} Ids of the lists.
- */
-export const paidListIds = (orders: readonly ShoppingOrder[] | undefined): ReadonlySet<string> => new Set((orders ?? []).flatMap((order) => (order.entryId && order.listId ? [order.listId] : [])));

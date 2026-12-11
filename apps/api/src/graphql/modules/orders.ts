@@ -1,6 +1,7 @@
 import { prisma } from '../../db';
 import { BY_POSITION } from '../../services/core/ordering';
 import * as orders from '../../services/shopping/orders';
+import { attachEntry, ENTRY_SHARED, entryShared } from '../../services/shopping/entry-links';
 import * as purchases from '../../services/shopping/purchases';
 import { builder, type InputFields } from '../builder';
 import { done } from '../errors';
@@ -24,9 +25,9 @@ builder.prismaObject('ShoppingOrder', {
     entryId: t.exposeID('entryId', { nullable: true }),
     entry: t.relation('entry', { nullable: true, description: 'Treasury entry paying it: its amount is the amount of the order when it pays it alone (`entryShared`).' }),
     entryShared: t.boolean({
-      description: 'Its treasury entry pays another order too: its amount is not the amount of the order, never counted as it. False without entry.',
-      select: orders.ENTRY_SHARED,
-      resolve: orders.entryShared,
+      description: 'Its treasury entry pays another order or list too: its amount is not the amount of the order, never counted as it. False without entry.',
+      select: ENTRY_SHARED,
+      resolve: entryShared,
     }),
     items: t.relation('items', { query: { orderBy: BY_POSITION } }),
     deliveries: t.relation('deliveries', { query: { orderBy: BY_POSITION } }),
@@ -160,7 +161,7 @@ builder.mutationFields((t) => ({
   attachShoppingOrderEntry: t.boolean({
     description: 'Attaches an order to the treasury entry paying it (adding its split by person), or detaches it (entryId null).',
     args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
-    resolve: (_root, { id, entryId }) => done(orders.attachOrderEntry(id, entryId || null)),
+    resolve: (_root, { id, entryId }) => done(attachEntry({ orderId: id }, entryId || null)),
   }),
   createShoppingDelivery: t.id({
     args: { orderId: t.arg.id({ required: true }), input: t.arg({ type: DeliveryInput, required: true }) },

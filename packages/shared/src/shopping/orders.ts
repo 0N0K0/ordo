@@ -146,3 +146,49 @@ export const RETURN_OVER_MESSAGE = 'Pas plus que la quantité achetée.';
 
 /** Where items are added: a shopping list, or an order (an order of a list: they go on its list too). */
 export type ItemTarget = { listId: string; orderId?: undefined } | { orderId: string; listId?: undefined };
+
+/** How much of a shopping list is paid (`listPayment`): all of it, part of it. */
+export const LIST_PAYMENTS = ['PAID', 'PARTIAL'] as const;
+export type ListPayment = (typeof LIST_PAYMENTS)[number];
+
+/** Words of the payment of a list, and of a list not paid at all (its group, its filter). */
+export const LIST_PAYMENT_LABELS: Record<ListPayment | 'NONE', string> = { PAID: 'Payée', PARTIAL: 'Partiellement payée', NONE: 'À payer' };
+
+/** What the payment of a list reads of one of its items. */
+export interface PaymentItem {
+  /** Order it is in (none: on the list only). */
+  orderId: string | null;
+  bought: boolean;
+  optional: boolean;
+  /** Not bought, nothing to buy (0): covered by the stock, or nothing wanted (none by hand, none by its sheets). */
+  nothingToBuy: boolean;
+  /** Sent back in full: bought, and all of it returned (a return without quantity, or of at least what was bought). */
+  returnedInFull: boolean;
+}
+
+/**
+ * Whether an item sent back is returned in full: returned without quantity (all of it), or of at least what was
+ * bought (1 without quantity).
+ * @param {{ returnedAt: unknown, returnedQuantity: number | null, quantity: number | null }} item Item.
+ * @returns {boolean} Returned in full.
+ */
+export const returnedInFull = (item: { returnedAt: unknown; returnedQuantity: number | null; quantity: number | null }): boolean =>
+  Boolean(item.returnedAt) && (item.returnedQuantity === null || item.returnedQuantity >= (item.quantity ?? 1));
+
+/**
+ * How much of a shopping list is paid, the one rule of the API and the screens. The items that count: all but those
+ * with nothing to pay (not bought and nothing to buy: covered by the stock, or nothing wanted; not bought and optional:
+ * the list is done without them; returned in full). One has a payer when it is in an order attached to a treasury entry (an order pays all its items), or bought
+ * in no order of the list attached to one (the list pays what was bought in the store). « Payée » (`PAID`) when every
+ * item that counts has a payer, « Partiellement payée » (`PARTIAL`) when some have, none (null) when none has; with no
+ * item that counts, paid when the list or one of its orders is attached to an entry.
+ * @param {readonly PaymentItem[]} items Items of the list.
+ * @param {{ listPaid: boolean, paidOrderIds: ReadonlySet<string> }} payers Whether the list is attached to an entry, and its orders that are.
+ * @returns {ListPayment | null} Payment.
+ */
+export function listPayment(items: readonly PaymentItem[], { listPaid, paidOrderIds }: { listPaid: boolean; paidOrderIds: ReadonlySet<string> }): ListPayment | null {
+  const counted = items.filter((item) => !item.returnedInFull && (item.bought || (!item.nothingToBuy && !item.optional)));
+  if (!counted.length) return listPaid || paidOrderIds.size > 0 ? 'PAID' : null;
+  const paid = counted.filter((item) => (item.orderId ? paidOrderIds.has(item.orderId) : listPaid && item.bought)).length;
+  return paid === counted.length ? 'PAID' : paid > 0 ? 'PARTIAL' : null;
+}

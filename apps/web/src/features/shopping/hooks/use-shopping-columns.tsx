@@ -1,6 +1,6 @@
 import { sourcesFilter } from '../../sheets/lib/sheet-sources';
 import { useMemo } from 'react';
-import { SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
+import { LIST_PAYMENT_LABELS, type ListPayment, SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
 import { ShoppingCartIcon } from '@phosphor-icons/react';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
@@ -16,8 +16,8 @@ import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingOrder, type ShoppingProduct, type ShoppingStore } from '../api';
-import { useShoppingOrders, type ShoppingDelivery } from '../api/orders';
-import { paidListIds } from '../lib/order-format';
+import type { ShoppingDelivery } from '../api/orders';
+import { paidAmountColumn } from '../lib/order-format';
 import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
 import { consumableColumn, quantityColumn } from '../lib/product-columns';
@@ -47,6 +47,20 @@ const LIST_STATES: ColumnState<'OPEN' | 'CLOSED'>[] = [
   { id: 'CLOSED', label: 'Clôturée', color: 'gray' },
 ];
 
+/** Payment of a list (`payment`, read by the API: `listPayment`): paid green, partly paid orange, to pay gray. */
+export const PAYMENT_STATES: ColumnState<ListPayment | 'NONE'>[] = [
+  { id: 'PAID', label: LIST_PAYMENT_LABELS.PAID, color: FEEDBACK_COLORS.success },
+  { id: 'PARTIAL', label: LIST_PAYMENT_LABELS.PARTIAL, color: FEEDBACK_COLORS.warning },
+  { id: 'NONE', label: LIST_PAYMENT_LABELS.NONE, color: 'gray' },
+];
+
+/**
+ * Payment of a list as its state: paid, partly paid, or to pay.
+ * @param {{ payment?: ListPayment | null }} list List.
+ * @returns {ListPayment | 'NONE'} State.
+ */
+export const paymentOf = (list: { payment?: ListPayment | null }): ListPayment | 'NONE' => list.payment ?? 'NONE';
+
 /** States of « Acheté » of an item of a list, on its state buttons. */
 export const BOUGHT_STATES: YesNoStates = {
   labels: { yes: 'Acheté', no: 'À acheter' },
@@ -74,12 +88,11 @@ export const AUTO_STOCK_STATES: YesNoStates = {
   labels: { yes: 'Ajouté au stock une fois acheté', no: 'Pas ajouté au stock' },
   toggleLabels: { yes: 'Ajouter au stock une fois acheté', no: 'Ne plus ajouter au stock une fois acheté' },
 };
-/** What the columns of the lists need: the tasks, the categories, the stores and the lists paid (one of their orders attached to a treasury entry). */
+/** What the columns of the lists need: the tasks, the categories and the stores. */
 interface ListEnv {
   context: TaskContext | null;
   categories: ShoppingCategory[];
   stores: ShoppingStore[];
-  paid: ReadonlySet<string>;
 }
 
 /**
@@ -92,7 +105,7 @@ const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new 
 
 /**
  * Columns of the lists: shown, sorted, filtered, grouped, exported as on every table.
- * @param {ListEnv} env Tasks, categories, stores and lists paid.
+ * @param {ListEnv} env Tasks, categories and stores.
  * @returns {DataColumn<ShoppingList>[]} Columns.
  */
 function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
@@ -193,7 +206,9 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
       text: (list) => (list.closedAt ? fmt.day(list.closedAt) : ''),
       filter: { kind: 'date', value: (list) => (list.closedAt ? parisDay(list.closedAt) : null) },
     },
-    booleanColumn<ShoppingList>({ id: 'paid', label: 'Payée', size: 90, hiddenByDefault: true, groupLabels: { yes: 'Payée', no: 'À payer' }, value: (list) => env.paid.has(list.id) }),
+    stateColumn<ShoppingList, ListPayment | 'NONE'>({ id: 'payment', label: 'Paiement', size: 160, hiddenByDefault: true, groupable: true, states: PAYMENT_STATES, value: paymentOf }),
+    // The entry paying its items in no order (those of its orders: in their table).
+    paidAmountColumn<ShoppingList>({ hiddenByDefault: true }),
     {
       id: 'categories',
       label: 'Catégories',
@@ -236,16 +251,14 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
  */
 export function useShoppingListColumns(lists: readonly ShoppingList[] | undefined): DataColumn<ShoppingList>[] {
   const { data: shopping } = useShoppingData();
-  const { data: orders } = useShoppingOrders();
   const { context } = useTaskContext();
-  const paid = useMemo(() => paidListIds(orders), [orders]);
   const listComments = useCommentCounts(
     'SHOPPING_LIST',
     (lists ?? []).map((list) => list.id),
   );
   return useMemo(
-    () => [...listColumns({ context, categories: shopping?.shoppingCategories ?? [], stores: shopping?.shoppingStores ?? [], paid }), commentColumn<ShoppingList>(listComments, (list) => list.id)],
-    [context, shopping, listComments, paid],
+    () => [...listColumns({ context, categories: shopping?.shoppingCategories ?? [], stores: shopping?.shoppingStores ?? [] }), commentColumn<ShoppingList>(listComments, (list) => list.id)],
+    [context, shopping, listComments],
   );
 }
 
@@ -254,7 +267,7 @@ export function useShoppingListColumns(lists: readonly ShoppingList[] | undefine
  * @param {ShoppingItem[]} items Items.
  * @returns {{ sheetId: string, label: string }[]} Sheets.
  */
-export const listSheets = (items: ShoppingItem[]) => [
+export const listSheets = (items: readonly ShoppingItem[]) => [
   ...new Map(items.flatMap((item) => item.sheetSources.flatMap((source) => (source.sheetId ? [[source.sheetId, { sheetId: source.sheetId, label: source.label }] as const] : [])))).values(),
 ];
 

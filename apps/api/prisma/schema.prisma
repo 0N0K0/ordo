@@ -2790,7 +2790,8 @@ model TreasuryEntry {
   /// Supporting documents: of the library, or of a project.
   libraryDocuments   LibraryDocument[]      @relation("TreasuryEntryLibraryDocuments")
   projectResources   ProjectResource[]      @relation("TreasuryEntryProjectResources")
-  /// Shopping orders it pays (attaching one added its split).
+  /// Shopping lists (their items in no order) and orders it pays (attaching one added its split).
+  shoppingLists      ShoppingList[]
   shoppingOrders     ShoppingOrder[]
   /// Items sent back whose refund it is.
   refundedItems      ShoppingItem[]
@@ -3055,6 +3056,9 @@ model ShoppingList {
   tasks       Task[]          @relation("ShoppingListTasks")
   /// Closed by hand.
   closedAt    DateTime?
+  /// Treasury entry paying its items in no order (bought in a store; attaching it added their split by person).
+  entryId     String?
+  entry       TreasuryEntry?  @relation(fields: [entryId], references: [id], onDelete: SetNull)
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
   createdAt   DateTime        @default(now())
@@ -3066,6 +3070,7 @@ model ShoppingList {
   workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@index([entryId])
   @@index([workspaceId])
 }
 

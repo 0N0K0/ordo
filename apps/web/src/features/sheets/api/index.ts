@@ -1,8 +1,8 @@
-import type { SheetCategoryInput, SheetInput, SheetItemInput, SheetLinkInput } from '@ordo/shared';
+import type { ItemTarget, SheetCategoryInput, SheetInput, SheetItemInput, SheetLinkInput } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { sheetKey, sheetListsKey, sheetsKey, stockKey } from '../../../api/query-keys';
 import { sheetTouchedKeys } from '../lib/touched-keys';
-import { shoppingKey } from '../../shopping/api';
+import { shoppingKey, targetVariables } from '../../shopping/api';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { ChecklistQuery, SheetCategoriesQuery, SheetLinksQuery, SheetQuery, SheetsQuery } from '../../../graphql/graphql';
@@ -265,16 +265,16 @@ const DeleteSheet = graphql(`
   }
 `);
 const AddSheetToShoppingList = graphql(`
-  mutation AddSheetToShoppingList($listId: ID!, $sheetId: ID!, $multiplier: Float!) {
-    addSheetToShoppingList(listId: $listId, sheetId: $sheetId, multiplier: $multiplier) {
+  mutation AddSheetToShoppingList($listId: ID, $orderId: ID, $sheetId: ID!, $multiplier: Float!) {
+    addSheetToShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId, multiplier: $multiplier) {
       added
       covered
     }
   }
 `);
 const RemoveSheetFromShoppingList = graphql(`
-  mutation RemoveSheetFromShoppingList($listId: ID!, $sheetId: ID!) {
-    removeSheetFromShoppingList(listId: $listId, sheetId: $sheetId)
+  mutation RemoveSheetFromShoppingList($listId: ID, $orderId: ID, $sheetId: ID!) {
+    removeSheetFromShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId)
   }
 `);
 const SetSheetLinks = graphql(`
@@ -399,8 +399,11 @@ export function useSheetMutations() {
     deleteCategory: useSheetMutation(async ({ id }: { id: string }) => (await execute(DeleteSheetCategory, { id })).deleteSheetCategory),
     duplicate: useSheetMutation(async (id: string) => (await execute(DuplicateSheet, { id })).duplicateSheet),
     remove: useSheetMutation(async (id: string) => (await execute(DeleteSheet, { id })).deleteSheet),
-    addToShoppingList: useSheetMutation(async (variables: { listId: string; sheetId: string; multiplier: number }) => (await execute(AddSheetToShoppingList, variables)).addSheetToShoppingList),
-    removeFromShoppingList: useSheetMutation(async (variables: { listId: string; sheetId: string }) => (await execute(RemoveSheetFromShoppingList, variables)).removeSheetFromShoppingList),
+    // On a list or an order (an order of a list: on its list too).
+    addToShoppingList: useSheetMutation(
+      async ({ target, ...variables }: { target: ItemTarget; sheetId: string; multiplier: number }) => (await execute(AddSheetToShoppingList, { ...targetVariables(target), ...variables })).addSheetToShoppingList,
+    ),
+    removeFromShoppingList: useSheetMutation(async ({ target, sheetId }: { target: ItemTarget; sheetId: string }) => (await execute(RemoveSheetFromShoppingList, { ...targetVariables(target), sheetId })).removeSheetFromShoppingList),
     setLinks: useSheetMutation(async ({ owner, links }: { owner: SheetOwner; links: SheetLinkInput[] }) => (await execute(SetSheetLinks, { ...ownerVariables(owner), links })).setSheetLinks),
     resetChecklist: useSheetMutation(async (id: string) => (await execute(ResetChecklist, { id })).resetChecklist),
     addToChecklist: useSheetMutation(async (variables: { id: string; sheetId: string; multiplier: number }) => (await execute(AddSheetToChecklist, variables)).addSheetToChecklist),

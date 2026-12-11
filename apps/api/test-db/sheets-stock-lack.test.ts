@@ -85,7 +85,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const { listId, first, second } = await inWorkspace(async () => {
       const { crepes, waffles } = await recipes();
       const list = await newList();
-      return { listId: list, first: await addSheetToShoppingList(list, crepes, 1), second: await addSheetToShoppingList(list, waffles, 1) };
+      return { listId: list, first: await addSheetToShoppingList({ listId: list }, crepes, 1), second: await addSheetToShoppingList({ listId: list }, waffles, 1) };
     });
     expect(first).toEqual({ added: 0, covered: 1 });
     expect(second).toEqual({ added: 1, covered: 0 });
@@ -97,8 +97,8 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const { listId, cake } = await inWorkspace(async () => {
       const sheets = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, sheets.cake, 1);
-      await addSheetToShoppingList(list, sheets.crepes, 1);
+      await addSheetToShoppingList({ listId: list }, sheets.cake, 1);
+      await addSheetToShoppingList({ listId: list }, sheets.crepes, 1);
       return { listId: list, cake: sheets.cake };
     });
     expect(await itemsOf(listId)).toEqual([
@@ -107,7 +107,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     ]);
 
     // The cake taken out: the crêpes are covered by the stock, the eggs it alone brought leave.
-    await inWorkspace(() => removeSheetFromShoppingList(listId, cake));
+    await inWorkspace(() => removeSheetFromShoppingList({ listId }, cake));
     expect(await itemsOf(listId)).toEqual([['Farine', 0, true, [2]]]);
   });
 
@@ -132,7 +132,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
       const item = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list } });
       // 3 wanted, 3 in stock: covered; the crêpes ask for 2 more: 2 to buy.
       await updateItem(item.id, { wanted: 3 });
-      await addSheetToShoppingList(list, crepes, 1);
+      await addSheetToShoppingList({ listId: list }, crepes, 1);
       return list;
     });
     expect(await itemsOf(listId)).toEqual([['Farine', 2, false, [2]]]);
@@ -147,7 +147,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
       const list = await newList();
       await addProducts({ listId: list }, [flour]);
       await updateItem((await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list } })).id, { wanted: 2 });
-      await addSheetToShoppingList(list, big, 1);
+      await addSheetToShoppingList({ listId: list }, big, 1);
       return list;
     });
     expect(await itemsOf(listId)).toEqual([['Farine', 0, true, [3]]]);
@@ -160,7 +160,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
       // 2 wanted and bought (not in the stock: it claims nothing more), 1 wanted by hand and 5 by the cake: 6, 3 in stock, 3 to buy.
       await prisma.shoppingItem.create({ data: { listId: list, holderId: list, productId: flour, label: 'Farine', quantity: 2, wanted: 2, purchasedAt: new Date(), position: 0 } });
       await prisma.shoppingItem.create({ data: { listId: list, holderId: list, productId: flour, label: 'Farine', wanted: 1, position: 1 } });
-      await addSheetToShoppingList(list, cake, 1);
+      await addSheetToShoppingList({ listId: list }, cake, 1);
       return list;
     });
     expect(await itemsOf(listId)).toEqual([
@@ -181,7 +181,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
       // 5 wanted, bought: 5 enter the stock by themselves.
       await updateItem(item.id, { wanted: 5 });
       await setItemPurchased(item.id, true);
-      await addSheetToShoppingList(list, omelette, 1);
+      await addSheetToShoppingList({ listId: list }, omelette, 1);
       return list;
     });
     // The 5 in stock are those bought for the 5 wanted: the omelette's 3 are to buy.
@@ -195,7 +195,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const listId = await inWorkspace(async () => {
       const { crepes } = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, crepes, 1);
+      await addSheetToShoppingList({ listId: list }, crepes, 1);
       // The crêpes made: 2 of the 3 in stock taken, 1 left.
       await useSheet(crepes, 1);
       return list;
@@ -225,7 +225,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const { covered, raised } = await inWorkspace(async () => {
       const { crepes } = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, crepes, 1);
+      await addSheetToShoppingList({ listId: list }, crepes, 1);
       const item = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list } });
       // 1 wanted by hand + 2 by the crêpes, 3 in stock: still covered.
       await updateItem(item.id, { wanted: 1 });
@@ -243,7 +243,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const { bought, edited } = await inWorkspace(async () => {
       const { cake } = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, cake, 1);
+      await addSheetToShoppingList({ listId: list }, cake, 1);
       const flour = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list, label: 'Farine' } });
       // 5 asked, 3 in stock: 2 bought.
       const purchased = await setItemPurchased(flour.id, true);
@@ -307,10 +307,10 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const positions = await inWorkspace(async () => {
       const { crepes, waffles, cake } = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, crepes, 1);
-      await addSheetToShoppingList(list, waffles, 1);
-      await removeSheetFromShoppingList(list, crepes);
-      await addSheetToShoppingList(list, cake, 1);
+      await addSheetToShoppingList({ listId: list }, crepes, 1);
+      await addSheetToShoppingList({ listId: list }, waffles, 1);
+      await removeSheetFromShoppingList({ listId: list }, crepes);
+      await addSheetToShoppingList({ listId: list }, cake, 1);
       const flour = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list, label: 'Farine' }, include: { sources: SOURCES_ORDER } });
       return flour.sources.map((source) => [source.label, source.position]);
     });
@@ -324,7 +324,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const listId = await inWorkspace(async () => {
       const { crepes, waffles } = await recipes();
       const list = await newList();
-      await Promise.all([addSheetToShoppingList(list, crepes, 1), addSheetToShoppingList(list, waffles, 1)]);
+      await Promise.all([addSheetToShoppingList({ listId: list }, crepes, 1), addSheetToShoppingList({ listId: list }, waffles, 1)]);
       return list;
     });
     // 2 + 2 asked, 3 in stock: 1, whatever sheet came first.
@@ -335,10 +335,10 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const listId = await inWorkspace(async () => {
       const { cake } = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, cake, 1);
+      await addSheetToShoppingList({ listId: list }, cake, 1);
       const eggs = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list, label: 'Œufs' } });
       await prisma.comment.create({ data: { body: 'Bio', shoppingItemId: eggs.id } });
-      await removeSheetFromShoppingList(list, cake);
+      await removeSheetFromShoppingList({ listId: list }, cake);
       return list;
     });
     // The flour goes; the eggs stay, without quantity.
@@ -363,7 +363,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     const { ticked, eggs, flourBought } = await inWorkspace(async () => {
       const { crepes } = await recipes();
       const list = await newList();
-      await addSheetToShoppingList(list, crepes, 1);
+      await addSheetToShoppingList({ listId: list }, crepes, 1);
       const flour = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list } });
       const egg = await addItem({ listId: list }, { label: 'Œufs', categoryId: null, storeId: null, url: null, note: null, unitId: null, unitPrice: null, wanted: 6 });
       const order = await createOrder(list, { storeId: null, date: '2026-12-11', number: null, url: null, itemIds: [flour.id, egg.id] });

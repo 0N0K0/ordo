@@ -1,9 +1,8 @@
 import { Badge, Group, Stack, Text } from '@mantine/core';
 import { byPosition, type ItemTarget, shoppingPurchaseSchema } from '@ordo/shared';
-import { ArchiveIcon, ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, CalendarPlusIcon, EyeIcon, ListPlusIcon, PencilSimpleIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, CalendarPlusIcon, ClipboardTextIcon, EyeIcon, ListPlusIcon, PencilSimpleIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { EditableNumber, EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
@@ -24,10 +23,12 @@ import { useProductStock } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingOrder } from '../api';
 import { useOrderMutations, useReceptionMutations, type ShoppingDelivery } from '../api/orders';
-import { BOUGHT_STATES, MISSING_FROM_DELIVERY_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
+import { BOUGHT_STATES, listSheets, MISSING_FROM_DELIVERY_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
+import { SheetPicker } from '../../sheets/components/SheetPicker';
+import { useSheetMutations } from '../../sheets/api';
 import { deliveryName } from '../lib/delivery-format';
 import { regrouped } from '../lib/order-format';
-import { blankInput, groupingOfColumn, shoppingProgress, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
+import { blankInput, groupingOfColumn, sheetsAddedMessage, shoppingProgress, STOCK_LACK_NOTE, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
 import { openShoppingForm } from './open-shopping-form';
 import { ProductPicker } from './ProductPicker';
 import { ReturnForm } from './ReturnForm';
@@ -58,8 +59,6 @@ interface ShoppingItemsTableProps {
   deliveries: readonly ShoppingDelivery[];
   /** Orders its items may be in (a list: its orders), in their own column. Optional. Default = none (an order's page). */
   orders?: readonly ShoppingOrder[];
-  /** Other ways to add, in the menu « Ajouter un produit » (a sheet). Optional. */
-  addMenu?: RowMenuEntry[];
   /** Buttons of the bar after « Ajouter un produit ». Optional. */
   actions?: (grouping: ShoppingGrouping) => ReactNode;
   /** « Retirer » of some items (from the list, from the order), confirmed. */
@@ -70,17 +69,18 @@ interface ShoppingItemsTableProps {
 
 /**
  * Table of the items of a list or of an order, the same on both pages, with its bar: each field changed in place, ticked
- * as bought (their products follow; a product followed in stock is proposed for the stock), products or other items
- * added, the order and the delivery of each chosen in place (in bulk too), put in the stock, removed. Received item by
+ * as bought (their products follow; a product followed in stock is proposed for the stock), products, sheets or other
+ * items added (a sheet added to an order of a list goes on the list too, its sheets taken out of the order only), the order and the delivery of each chosen in place (in bulk too), put in the stock, removed. Received item by
  * item: bought, its quantity received and the product received instead of its own (« Remplacé par ») changed in place;
  * in a delivery and not bought, « Manquant » (not brought: to buy again) a state button; sent back (« Renvoyer… », its
  * return changed, or its purchase restored: « Rétablir l’achat ») from its menu.
  * @param {ShoppingItemsTableProps} props Component props.
  * @returns {JSX.Element} Bar and table.
  */
-export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, readOnly, archived, deliveries, orders, addMenu = [], actions, removeAction, empty }: ShoppingItemsTableProps) {
+export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, readOnly, archived, deliveries, orders, actions, removeAction, empty }: ShoppingItemsTableProps) {
   const { data } = useShoppingData();
   const mutations = useShoppingMutations();
+  const sheetMutations = useSheetMutations();
   const { updateOrder, updateDelivery } = useOrderMutations();
   const reception = useReceptionMutations();
   const inStock = useProductStock();
@@ -114,6 +114,21 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
    * @returns {void}
    */
   const pickProducts = () => openFormPanel('Ajouter des produits', (close) => <ProductPicker target={target} items={items} elsewhere={elsewhere} onDone={close} />);
+  /**
+   * Opens the picker of the sheets: added to the target, or taken out of it (those its items come from).
+   * @returns {void}
+   */
+  const pickSheet = () =>
+    openFormPanel('Ajouter une fiche', (close) => (
+      <SheetPicker
+        present={listSheets(items)}
+        onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ target, sheetId, multiplier })}
+        added={(result) => sheetsAddedMessage('Fiche ajoutée', result)}
+        note={STOCK_LACK_NOTE}
+        onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ target, sheetId })}
+        onDone={close}
+      />
+    ));
 
   return (
     // The bar and its table together: the bar stays stuck over the table only, not over what follows.
@@ -131,7 +146,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 menu={[
                   { label: 'Depuis les produits…', icon: <ListPlusIcon aria-hidden />, disabled: offered.length === 0, onClick: pickProducts },
                   { label: 'Autre élément…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target }) },
-                  ...addMenu,
+                  { label: 'Depuis une fiche…', icon: <ClipboardTextIcon aria-hidden />, onClick: pickSheet },
                 ]}
               >
                 Ajouter un produit

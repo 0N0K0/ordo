@@ -19,8 +19,7 @@ import { useShoppingData, useShoppingLists } from '../api';
 import { useShoppingOrders } from '../api/orders';
 import { useOrderColumns } from '../hooks/use-order-columns';
 import { deliveryStateBadge } from '../lib/delivery-format';
-import { SHARED_AMOUNT } from '../lib/order-format';
-import * as fmt from '../../../lib/format';
+import { paidEntryText, SHARED_AMOUNT, SHARED_REASON } from '../lib/order-format';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -105,11 +104,11 @@ export function OrdersTable({ listId, readOnly = false }: OrdersTableProps) {
             </Group>
           ),
           store: <ItemBadge item={stores.find((store) => store.id === order.storeId)} />,
-          // Paid by an entry that pays another order too: « partagé » instead of its amount (the money cell otherwise).
+          // Paid by an entry that pays another list or order too: « partagé » instead of its amount (the money cell otherwise).
           ...(order.entry &&
             order.entryShared && {
               amount: (
-                <Tooltip label={`${order.entry.label} · ${fmt.money(order.entry.amount)} · ${fmt.day(order.entry.date)} : ce mouvement paie aussi une autre commande.`}>
+                <Tooltip label={`${paidEntryText(order.entry)} : ${SHARED_REASON}.`}>
                   <Text span size="sm" c="dimmed">
                     {SHARED_AMOUNT}
                   </Text>

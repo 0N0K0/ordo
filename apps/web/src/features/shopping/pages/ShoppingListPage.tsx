@@ -5,7 +5,7 @@ import { countOf, plural } from '../../../lib/text';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { Badge, Group, Text } from '@mantine/core';
-import { ClipboardTextIcon, ShoppingCartIcon } from '@phosphor-icons/react';
+import { ShoppingCartIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { TaskRef } from '../../tasks/components/task-ui';
@@ -14,15 +14,12 @@ import { useShoppingLists, useShoppingMutations, type ShoppingItem } from '../ap
 import { useShoppingOrders } from '../api/orders';
 import { shoppingTotal } from '../lib/export';
 import { ListActionsMenu } from '../components/ListActions';
-import { SheetPicker } from '../../sheets/components/SheetPicker';
-import { useSheetMutations } from '../../sheets/api';
-import { openFormPanel } from '../../../components/panels/panels';
-import { listClosed, listTasks, sheetsAddedMessage, shoppingProgress, STOCK_LACK_NOTE } from '../lib/shopping-format';
+import { listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
 import { ShoppingDetail } from '../components/ShoppingDetail';
+import { PaidEntry } from '../components/PaidEntry';
 import { ShoppingItemsTable } from '../components/ShoppingItemsTable';
 import { StoreMode } from '../components/StoreMode';
 import { OrdersTable } from '../components/OrdersTable';
-import { listSheets } from '../hooks/use-shopping-columns';
 import * as fmt from '../../../lib/format';
 import { removeItemsAction } from '../lib/remove-items';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
@@ -32,7 +29,7 @@ import { SubSection } from '../../../components/page/SubSection';
 /**
  * Page of a shopping list: its items (grouped by category at first, as its view says), ticked as bought (their products
  * follow), products, sheets or other items added, each put in one of its orders and in a delivery of it, the estimated
- * total; its tasks; its orders (each with its store, its deliveries and the treasury entry paying it); copy, export,
+ * total; its tasks and the treasury entry paying its items in no order; its orders (each with its store, its deliveries and the treasury entry paying it); copy, export,
  * store mode, closing, archive and deletion. Closed or archived, its items are read only; archived, nothing of it is
  * added to the stock, its orders are read only too.
  * @returns {JSX.Element} Page.
@@ -44,7 +41,6 @@ export function ShoppingListPage() {
   const { data: allOrders } = useShoppingOrders();
   const { context } = useTaskContext();
   const mutations = useShoppingMutations();
-  const sheetMutations = useSheetMutations();
   const [storeMode, setStoreMode] = useState(false);
   const list = lists?.find((item) => item.id === id);
 
@@ -103,6 +99,7 @@ export function ShoppingListPage() {
           {tasks.map((task) => (
             <TaskRef key={task.id} task={task} blocked={context?.isBlocked(task)} />
           ))}
+          <PaidEntry payer={list} />
           <Text size="sm" c="dimmed">
             {bought} sur {required} {plural(bought, 'acheté')}
             {total > 0 && ` · ${fmt.money(spent)} sur ${fmt.money(total)} estimés`}
@@ -122,23 +119,6 @@ export function ShoppingListPage() {
         orders={orders}
         removeAction={removeFromList}
         empty="La liste est vide : ajoutez des produits ou d’autres éléments."
-        addMenu={[
-          {
-            label: 'Depuis une fiche…',
-            icon: <ClipboardTextIcon aria-hidden />,
-            onClick: () =>
-              openFormPanel('Ajouter une fiche', (close) => (
-                <SheetPicker
-                  present={listSheets(list.items)}
-                  onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ listId: list.id, sheetId, multiplier })}
-                  added={(result) => sheetsAddedMessage('Fiche ajoutée', result)}
-                  note={STOCK_LACK_NOTE}
-                  onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ listId: list.id, sheetId })}
-                  onDone={close}
-                />
-              )),
-          },
-        ]}
         actions={(grouping) => (
           <>
             <ActionButton priority="secondary" icon={<ShoppingCartIcon aria-hidden />} disabled={list.items.length === 0 || list.archived} onClick={() => setStoreMode(true)}>

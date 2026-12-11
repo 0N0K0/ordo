@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliveryState, shoppingDeliverySchema, shoppingOrderLabel, shoppingOrderSchema } from '../../src/shopping/orders';
+import { deliveryState, listPayment, type PaymentItem, returnedInFull, shoppingDeliverySchema, shoppingOrderLabel, shoppingOrderSchema } from '../../src/shopping/orders';
 
 /** A delivery with its required fields only. */
 const DELIVERY = { label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, itemIds: [] };
@@ -49,4 +49,38 @@ describe('commande', () => {
     expect(shoppingOrderLabel({})).toBe('Commande');
   });
 
+});
+
+describe('paiement d’une liste', () => {
+  /**
+   * An item of a list: bought or not, in an order or not.
+   * @param {Partial<PaymentItem>} fields Fields that differ.
+   * @returns {PaymentItem} Item.
+   */
+  const item = (fields: Partial<PaymentItem> = {}): PaymentItem => ({ orderId: null, bought: false, optional: false, nothingToBuy: false, returnedInFull: false, ...fields });
+  const none = { listPaid: false, paidOrderIds: new Set<string>() };
+
+  it('« Payée » when each item that counts has a payer: bought in the store with the list paid, or in an order paid', () => {
+    expect(listPayment([item({ bought: true }), item({ orderId: 'drive' })], { listPaid: true, paidOrderIds: new Set(['drive']) })).toBe('PAID');
+  });
+
+  it('« Partiellement payée » when some have; nothing when none has', () => {
+    // Paid in the store, but the jam is not bought yet: the list pays only what was bought.
+    expect(listPayment([item({ bought: true }), item()], { listPaid: true, paidOrderIds: new Set() })).toBe('PARTIAL');
+    expect(listPayment([item({ bought: true }), item({ orderId: 'drive' })], { listPaid: true, paidOrderIds: new Set() })).toBe('PARTIAL');
+    expect(listPayment([item({ bought: true })], none)).toBeNull();
+  });
+
+  it('left out: nothing to buy (covered by the stock, or nothing wanted), optional not bought, returned in full; nothing left: paid when a payer is attached', () => {
+    expect(listPayment([item({ bought: true }), item({ nothingToBuy: true }), item({ optional: true }), item({ bought: true, returnedInFull: true })], { listPaid: true, paidOrderIds: new Set() })).toBe('PAID');
+    expect(listPayment([item({ nothingToBuy: true })], none)).toBeNull();
+    expect(listPayment([], { listPaid: false, paidOrderIds: new Set(['drive']) })).toBe('PAID');
+  });
+
+  it('returned in full: without quantity, or at least what was bought', () => {
+    expect(returnedInFull({ returnedAt: '2026-12-12', returnedQuantity: null, quantity: 3 })).toBe(true);
+    expect(returnedInFull({ returnedAt: '2026-12-12', returnedQuantity: 2, quantity: 3 })).toBe(false);
+    expect(returnedInFull({ returnedAt: '2026-12-12', returnedQuantity: 1, quantity: null })).toBe(true);
+    expect(returnedInFull({ returnedAt: null, returnedQuantity: null, quantity: 3 })).toBe(false);
+  });
 });

@@ -11,7 +11,8 @@ import { addSheetItem, addSheetProducts, checklist, createSheet, setChecklistIte
 import { addToStock, createLocation, moveStock, recordCount, setProductStock, useSheet } from '../../src/services/shopping/stock';
 import { createView } from '../../src/services/tasks/task-views';
 import { setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
-import { asItem, calendarCategory, chart, EMPTY_ARTICLE, paidOrder, withUnitId } from './factories';
+import { asItem, calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
+import { attachEntry } from '../../src/services/shopping/entry-links';
 import { emptyRefs, idOf, loadTreasury, loadTreasurySettings, loadWorkspace, settleWorkspace, type Refs } from './load-workspace';
 import { pdfFile } from './mail';
 import { parisAt, weekDay, type DemoPerso } from './scenario';
@@ -117,7 +118,8 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
   for (const item of LAST_GROCERIES) await addItem({ listId: last.id }, asItem(await withUnitId(article(item.label, ['Pâtes'].includes(item.label) ? grocery : fresh, item.label === 'Lait' ? supermarket : market, { quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice }))));
   for (const item of await prisma.shoppingItem.findMany({ where: { listId: last.id } })) await setItemPurchased(item.id, true);
   await setListClosed(last.id, true);
-  await paidOrder(last.id, idOf(entries, 'last-groceries', 'mouvement'));
+  // Bought in a store, paid on the spot: the list itself is paid by the entry.
+  await attachEntry({ listId: last.id }, idOf(entries, 'last-groceries', 'mouvement'));
   return products;
 }
 

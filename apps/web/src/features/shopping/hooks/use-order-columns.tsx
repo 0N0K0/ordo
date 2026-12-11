@@ -5,7 +5,7 @@ import { itemChoices } from '../../../components/items/item-look';
 import * as fmt from '../../../lib/format';
 import { useShoppingData, useShoppingLists, type ShoppingOrder } from '../api';
 import { deliveryStateBadge } from '../lib/delivery-format';
-import { orderAmount, orderEstimate, SHARED_AMOUNT } from '../lib/order-format';
+import { orderEstimate, paidAmountColumn } from '../lib/order-format';
 
 /**
  * States of the deliveries of an order, read at an instant (each once, in the order of the states).
@@ -60,19 +60,7 @@ export function useOrderColumns({ withList, now }: { withList: boolean; now: num
           options: DELIVERY_STATES.map((kind) => ({ value: kind, label: DELIVERY_STATE_LABELS[kind] })),
         },
       },
-      {
-        id: 'amount',
-        label: 'Montant',
-        size: 110,
-        numeric: true,
-        sortValue: orderAmount,
-        // An entry paying another order too: « partagé », out of the totals.
-        text: (order) => {
-          const amount = orderAmount(order);
-          return amount === null ? (order.entryShared ? SHARED_AMOUNT : '') : fmt.money(amount);
-        },
-        formatTotal: fmt.money,
-      },
+      paidAmountColumn<ShoppingOrder>(),
       {
         id: 'estimate',
         label: 'Total estimé',

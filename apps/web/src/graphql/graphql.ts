@@ -1525,6 +1525,11 @@ export type ShoppingItemPatch = {
   wanted?: number | null | undefined;
 };
 
+/** How much of a list is paid: all of it (« Payée »), part of it (« Partiellement payée »). */
+export type ShoppingListPayment =
+  | 'PAID'
+  | 'PARTIAL';
+
 export type ShoppingOrderInput = {
   date: string;
   /** Items of its list it orders (an order without list: none, its items added one by one). */
@@ -4872,7 +4877,8 @@ export type DeleteSheetMutationVariables = Exact<{
 export type DeleteSheetMutation = { deleteSheet: boolean };
 
 export type AddSheetToShoppingListMutationVariables = Exact<{
-  listId: string | number;
+  listId?: string | number | null | undefined;
+  orderId?: string | number | null | undefined;
   sheetId: string | number;
   multiplier: number;
 }>;
@@ -4881,7 +4887,8 @@ export type AddSheetToShoppingListMutationVariables = Exact<{
 export type AddSheetToShoppingListMutation = { addSheetToShoppingList: { added: number, covered: number } };
 
 export type RemoveSheetFromShoppingListMutationVariables = Exact<{
-  listId: string | number;
+  listId?: string | number | null | undefined;
+  orderId?: string | number | null | undefined;
   sheetId: string | number;
 }>;
 
@@ -4959,7 +4966,7 @@ export type ShoppingListsQueryVariables = Exact<{
 }>;
 
 
-export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, closed: boolean, closedAt: string | null, createdAt: string, items: Array<{ id: string, listId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, missingFromDelivery: boolean, replacementId: string | null, returnedAt: string | null, returnedQuantity: number | null, refundEntryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, refundEntry: { id: string, date: string, label: string, amount: number } | null, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> }> }> };
+export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, closed: boolean, closedAt: string | null, createdAt: string, entryId: string | null, entryShared: boolean, payment: ShoppingListPayment | null, entry: { id: string, date: string, label: string, amount: number } | null, items: Array<{ id: string, listId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, missingFromDelivery: boolean, replacementId: string | null, returnedAt: string | null, returnedQuantity: number | null, refundEntryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, refundEntry: { id: string, date: string, label: string, amount: number } | null, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> }> }> };
 
 export type CreateShoppingCategoryMutationVariables = Exact<{
   input: ShoppingCategoryInput;
@@ -5130,6 +5137,14 @@ export type DuplicateShoppingListMutationVariables = Exact<{
 
 export type DuplicateShoppingListMutation = { duplicateShoppingList: string };
 
+export type AttachShoppingListEntryMutationVariables = Exact<{
+  id: string | number;
+  entryId?: string | number | null | undefined;
+}>;
+
+
+export type AttachShoppingListEntryMutation = { attachShoppingListEntry: boolean };
+
 export type DeleteShoppingListMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -5196,6 +5211,8 @@ export type ShoppingCategoryUsageQueryVariables = Exact<{ [key: string]: never; 
 export type ShoppingCategoryUsageQuery = { shoppingCategoryUsage: Array<{ id: string, count: number }> };
 
 export type ShoppingDeliveryFieldsFragment = { id: string, orderId: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number };
+
+export type ShoppingPaidEntryFieldsFragment = { id: string, date: string, label: string, amount: number };
 
 export type ShoppingOrderFieldsFragment = { id: string, label: string, listId: string | null, storeId: string | null, date: string, number: string | null, url: string | null, entryId: string | null, entryShared: boolean, archived: boolean, createdAt: string, entry: { id: string, date: string, label: string, amount: number } | null };
 
@@ -7313,6 +7330,14 @@ export const ShoppingDeliveryFieldsFragmentDoc = new TypedDocumentString(`
   position
 }
     `, {"fragmentName":"ShoppingDeliveryFields"}) as unknown as TypedDocumentString<ShoppingDeliveryFieldsFragment, unknown>;
+export const ShoppingPaidEntryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ShoppingPaidEntryFields on TreasuryEntry {
+  id
+  date
+  label
+  amount
+}
+    `, {"fragmentName":"ShoppingPaidEntryFields"}) as unknown as TypedDocumentString<ShoppingPaidEntryFieldsFragment, unknown>;
 export const ShoppingOrderFieldsFragmentDoc = new TypedDocumentString(`
     fragment ShoppingOrderFields on ShoppingOrder {
   id
@@ -7324,16 +7349,18 @@ export const ShoppingOrderFieldsFragmentDoc = new TypedDocumentString(`
   url
   entryId
   entry {
-    id
-    date
-    label
-    amount
+    ...ShoppingPaidEntryFields
   }
   entryShared
   archived
   createdAt
 }
-    `, {"fragmentName":"ShoppingOrderFields"}) as unknown as TypedDocumentString<ShoppingOrderFieldsFragment, unknown>;
+    fragment ShoppingPaidEntryFields on TreasuryEntry {
+  id
+  date
+  label
+  amount
+}`, {"fragmentName":"ShoppingOrderFields"}) as unknown as TypedDocumentString<ShoppingOrderFieldsFragment, unknown>;
 export const TaskAutomationFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskAutomationFields on TaskAutomation {
   id
@@ -12216,9 +12243,10 @@ export const DeleteSheetDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteSheetMutation, DeleteSheetMutationVariables>;
 export const AddSheetToShoppingListDocument = new TypedDocumentString(`
-    mutation AddSheetToShoppingList($listId: ID!, $sheetId: ID!, $multiplier: Float!) {
+    mutation AddSheetToShoppingList($listId: ID, $orderId: ID, $sheetId: ID!, $multiplier: Float!) {
   addSheetToShoppingList(
     listId: $listId
+    orderId: $orderId
     sheetId: $sheetId
     multiplier: $multiplier
   ) {
@@ -12228,8 +12256,12 @@ export const AddSheetToShoppingListDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddSheetToShoppingListMutation, AddSheetToShoppingListMutationVariables>;
 export const RemoveSheetFromShoppingListDocument = new TypedDocumentString(`
-    mutation RemoveSheetFromShoppingList($listId: ID!, $sheetId: ID!) {
-  removeSheetFromShoppingList(listId: $listId, sheetId: $sheetId)
+    mutation RemoveSheetFromShoppingList($listId: ID, $orderId: ID, $sheetId: ID!) {
+  removeSheetFromShoppingList(
+    listId: $listId
+    orderId: $orderId
+    sheetId: $sheetId
+  )
 }
     `) as unknown as TypedDocumentString<RemoveSheetFromShoppingListMutation, RemoveSheetFromShoppingListMutationVariables>;
 export const SetSheetLinksDocument = new TypedDocumentString(`
@@ -12348,6 +12380,12 @@ export const ShoppingListsDocument = new TypedDocumentString(`
     closed
     closedAt
     createdAt
+    entryId
+    entry {
+      ...ShoppingPaidEntryFields
+    }
+    entryShared
+    payment
     items {
       ...ShoppingItemFields
     }
@@ -12396,6 +12434,12 @@ export const ShoppingListsDocument = new TypedDocumentString(`
   position
   memberIds
   relationIds
+}
+fragment ShoppingPaidEntryFields on TreasuryEntry {
+  id
+  date
+  label
+  amount
 }`) as unknown as TypedDocumentString<ShoppingListsQuery, ShoppingListsQueryVariables>;
 export const CreateShoppingCategoryDocument = new TypedDocumentString(`
     mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {
@@ -12564,6 +12608,11 @@ export const DuplicateShoppingListDocument = new TypedDocumentString(`
   duplicateShoppingList(id: $id)
 }
     `) as unknown as TypedDocumentString<DuplicateShoppingListMutation, DuplicateShoppingListMutationVariables>;
+export const AttachShoppingListEntryDocument = new TypedDocumentString(`
+    mutation AttachShoppingListEntry($id: ID!, $entryId: ID) {
+  attachShoppingListEntry(id: $id, entryId: $entryId)
+}
+    `) as unknown as TypedDocumentString<AttachShoppingListEntryMutation, AttachShoppingListEntryMutationVariables>;
 export const DeleteShoppingListDocument = new TypedDocumentString(`
     mutation DeleteShoppingList($id: ID!) {
   deleteShoppingList(id: $id)
@@ -12730,6 +12779,12 @@ fragment ShoppingDeliveryFields on ShoppingDelivery {
   receivedAt
   position
 }
+fragment ShoppingPaidEntryFields on TreasuryEntry {
+  id
+  date
+  label
+  amount
+}
 fragment ShoppingOrderFields on ShoppingOrder {
   id
   label
@@ -12740,10 +12795,7 @@ fragment ShoppingOrderFields on ShoppingOrder {
   url
   entryId
   entry {
-    id
-    date
-    label
-    amount
+    ...ShoppingPaidEntryFields
   }
   entryShared
   archived
@@ -12760,7 +12812,13 @@ export const UpdateShoppingOrderDocument = new TypedDocumentString(`
     ...ShoppingOrderFields
   }
 }
-    fragment ShoppingOrderFields on ShoppingOrder {
+    fragment ShoppingPaidEntryFields on TreasuryEntry {
+  id
+  date
+  label
+  amount
+}
+fragment ShoppingOrderFields on ShoppingOrder {
   id
   label
   listId
@@ -12770,10 +12828,7 @@ export const UpdateShoppingOrderDocument = new TypedDocumentString(`
   url
   entryId
   entry {
-    id
-    date
-    label
-    amount
+    ...ShoppingPaidEntryFields
   }
   entryShared
   archived

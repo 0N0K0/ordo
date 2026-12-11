@@ -3,7 +3,7 @@ import { shoppingListPath } from '../../../app/pages';
 import { plural, countOf } from '../../../lib/text';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
-import { Badge, Group } from '@mantine/core';
+import { Group } from '@mantine/core';
 import { ArrowCounterClockwiseIcon, ArrowSquareInIcon, CheckCircleIcon, ListChecksIcon, PlusIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -15,9 +15,8 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { useDataView, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { shoppingKey, useShoppingLists, useShoppingMutations, type ShoppingList } from '../api';
-import { useShoppingListColumns } from '../hooks/use-shopping-columns';
-import { useShoppingOrders } from '../api/orders';
-import { paidListIds } from '../lib/order-format';
+import { PAYMENT_STATES, paymentOf, useShoppingListColumns } from '../hooks/use-shopping-columns';
+import { ItemBadge } from '../../../components/items/ItemBadge';
 import { openNewList } from './open-new-list';
 import { ListActionsMenu } from './ListActions';
 import { TasksCell } from './shopping-cells';
@@ -51,8 +50,6 @@ const LIST_VIEWS: FirstTableView[] = [
  */
 export function ListsPanel({ projectId, projectIds }: { projectId?: string; projectIds?: ReadonlySet<string> }) {
   const { data: lists, isPending } = useShoppingLists();
-  const { data: orders } = useShoppingOrders();
-  const paid = useMemo(() => paidListIds(orders), [orders]);
   const { context } = useTaskContext();
   const { updateList, duplicateList, setClosed, deleteList } = useShoppingMutations();
   const navigate = useNavigate();
@@ -86,7 +83,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
     <DataTable
       view={view}
       getKey={(list) => list.id}
-      groupSummary={moneyGroupSummary(view, ['total'])}
+      groupSummary={moneyGroupSummary(view, ['total', 'amount'])}
       loading={isPending || Boolean(projectIds && !context)}
       framed
       verticalSpacing="xs"
@@ -113,11 +110,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
                 <ArrowSquareInIcon aria-hidden />
               </IconAction>
               {list.archived && <ArchivedBadge feminine size="sm" />}
-              {paid.has(list.id) && (
-                <Badge size="xs" variant="light">
-                  Payée
-                </Badge>
-              )}
+              {paymentOf(list) !== 'NONE' && <ItemBadge size="xs" variant="light" item={PAYMENT_STATES.find((state) => state.id === paymentOf(list))} />}
             </Group>
           ),
           tasks: (

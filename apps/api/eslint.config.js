@@ -435,8 +435,10 @@ const CORE_WRITES_OWN_TABLES = {
 
 // A notion is written by the services of its domain, the other domains call them: the people (a contributor by
 // services/people, a client by services/projects, a contact of a client by services/accounting, a relation by
-// services/treasury), a workspace by services/workspaces, the units, orders and items of the shopping by services/shopping, the
-// accounting documents and the imported documents by services/accounting, the settlements by services/treasury.
+// services/treasury), a workspace by services/workspaces, the units, lists, orders and items of the shopping by services/shopping (the
+// links of the lists and orders to the treasury entries moved by `moveEntryLinks`), the
+// accounting documents and the imported documents by services/accounting, the settlements and the lines of split by services/treasury
+// (those of a shopping list or order by `appendShareLines`).
 const DOMAIN_WRITERS = {
   contributor: 'people',
   client: 'projects',
@@ -444,11 +446,13 @@ const DOMAIN_WRITERS = {
   treasuryRelation: 'treasury',
   workspace: 'workspaces',
   shoppingUnit: 'shopping',
+  shoppingList: 'shopping',
   shoppingOrder: 'shopping',
   shoppingItem: 'shopping',
   accountingDocument: 'accounting',
   importedDocument: 'accounting',
   treasuryAllocation: 'treasury',
+  treasuryEntryLine: 'treasury',
 };
 
 // services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through

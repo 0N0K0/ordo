@@ -224,7 +224,6 @@ Et aussi :
 | Tâches, routines                 | « Faisable maintenant » | « Maintenant »                       | « Plus tard »                             | par défaut                     |
 | Routines                         | « Faite »               | « Faites »                           | « À faire »                               | coche verte / carré gris vide  |
 | Routines                         | « En attente »          | « En attente »                       | « Libre »                                 | triangle orange / coche verte  |
-| Listes d’achats                  | « Payée »               | « Payée »                            | « À payer »                               | par défaut                     |
 | Une liste d’achats               | « Acheté »              | « Acheté »                           | « À acheter »                             | coche verte / carré gris vide  |
 | Une liste d’achats, fiches       | « Facultatif »          | « Facultatif »                       | « Obligatoire »                           | coche bleue / triangle orange  |
 | Produits de base                 | « Manque »              | « Manquants »                        | « Pourvus »                               | chariot bleu / carré gris vide |

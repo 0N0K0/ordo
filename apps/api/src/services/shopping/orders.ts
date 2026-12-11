@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
   formatOptionalDay,
-  fromCents,
   ORDER_WITHOUT_LIST_ITEMS,
   parseOptionalDay,
   type ShoppingDeliveryInput,
@@ -9,30 +8,23 @@ import {
   type ShoppingOrderInput,
   shoppingOrderLabel,
   shoppingOrderSchema,
-  shoppingShares,
-  SPLIT_OVER_AMOUNT,
-  splitOverrun,
-  TREASURY_LINES_MAX,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { ShoppingDelivery, ShoppingOrder } from '../../generated/prisma/client';
-import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
-import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
-import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
+import { clientError, fieldError, notFound, parseInput } from '../../graphql/errors';
+import { assertNotArchived, findActive } from '../core/archive';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { nextPositionIn } from '../core/ordering';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { fullyRealizedDays, REALIZATIONS, splitPastOccurrences } from '../treasury/treasury';
-import { lockEntries } from '../treasury/treasury-locks';
 import { itemsToBuy } from './list-stock';
-import { peopleIds, withPeople } from './people';
+import { assertNotBackToPaidList, assertNotOutOfPaidOrder, assertNotPaidWithList, OUT_OF_DELIVERY } from './holders';
 import { assertActiveRefs } from './refs';
 import { lockListItems } from './sheet-parts';
 import { findOpenList } from './shopping';
 import { writePurchased } from './purchases';
 
 // Orders: placed with a store, of some items of a shopping list or of items of their own (no list), paid by a treasury
-// entry, brought by their deliveries. An order of a list follows it: read only while the list is archived; an order
+// entry (`attachEntry` of `entry-links.ts`), brought by their deliveries. An order of a list follows it: read only while the list is archived; an order
 // without list is archived on its own. The writes of the items of an order (and of its deliveries) take the lock of
 // their holder first (`lockListItems`: its list, else the order), then read what they change.
 
@@ -49,20 +41,6 @@ type NamedOrder = { number: string | null; date: Date; store: { label: string } 
  */
 export const orderName = (order: NamedOrder): string => shoppingOrderLabel({ store: order.store?.label, number: order.number, list: order.list?.label, date: order.date });
 
-/** What tells whether the entry of an order pays another order too (`entryShared`). */
-export const ENTRY_SHARED = { id: true, entry: { select: { shoppingOrders: { select: { id: true } } } } } as const;
-
-/**
- * Whether the treasury entry of an order pays another order too (its key, `entryId`): its amount is then never counted as
- * the order's; false without entry.
- * @param {{ id: string, entry: { shoppingOrders: { id: string }[] } | null }} order Order, read with `ENTRY_SHARED`.
- * @returns {boolean} Shared.
- */
-export const entryShared = (order: { id: string; entry: { shoppingOrders: { id: string }[] } | null }): boolean =>
-  order.entry !== null && order.entry.shoppingOrders.some((other) => other.id !== order.id);
-
-/** What an item that leaves its delivery is written with: no delivery, and so no longer missing from it. */
-const OUT_OF_DELIVERY = { deliveryId: null, missingFromDelivery: false } as const;
 
 /** Message refusing to archive an order of a list on its own. */
 export const ORDER_OF_LIST_ARCHIVED = 'Une commande d’une liste suit sa liste : archivez la liste.';
@@ -137,7 +115,9 @@ const orderColumns = (data: ReturnType<typeof shoppingOrderSchema.parse>) => ({ 
 
 /**
  * Items of its list an order orders (those it no longer orders leave it and their delivery; those taken from another
- * order of the list leave the delivery they were in). An order without list takes no item of a list: its items are
+ * order of the list leave the delivery they were in; one bought in no order of a list paid refused: `PAID_WITH_LIST`;
+ * while the list is paid, one bought leaving the order refused: `BOUGHT_IN_ORDER`; one bought leaving an order paid,
+ * back to the list or into this one: `BOUGHT_IN_PAID_ORDER`). An order without list takes no item of a list: its items are
  * added one by one (`ORDER_WITHOUT_LIST_ITEMS`). In the transaction of the caller, under the lock of the holder taken
  * by it (`underOrderLock`), the items read after it; the database refuses an item of another list
  * (`ShoppingItem_orderId_holderId_fkey`).
@@ -152,6 +132,10 @@ async function assignOrderItems(order: { id: string; listId: string | null }, it
     return;
   }
   if (ids.length && (await prisma.shoppingItem.count({ where: { id: { in: ids }, listId: order.listId } })) !== ids.length) throw notFound('Élément');
+  await assertNotPaidWithList(ids);
+  await assertNotBackToPaidList({ orderId: order.id, id: { notIn: ids } });
+  // Bought with a paid order: never out of it (back to the list, or into this one from another).
+  await assertNotOutOfPaidOrder({ OR: [{ orderId: order.id, id: { notIn: ids } }, { id: { in: ids }, orderId: { not: order.id } }] });
   await prisma.shoppingItem.updateMany({ where: { orderId: order.id, id: { notIn: ids } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
   await prisma.shoppingItem.updateMany({ where: { id: { in: ids }, OR: [{ orderId: null }, { orderId: { not: order.id } }] }, data: { orderId: order.id, ...OUT_OF_DELIVERY } });
 }
@@ -200,102 +184,19 @@ export async function updateOrder(id: string, changes: Partial<ShoppingOrderInpu
 
 /**
  * Deletes an order with its deliveries and its own items, archived too (an order without list); the items of its list
- * stay on it, ordered no more (the treasury split it added stays). Under the lock of its holder.
+ * stay on it, ordered no more (refused when one is bought and the list or the order is paid: `BOUGHT_IN_ORDER`, `BOUGHT_IN_PAID_ORDER`) (the treasury split it added stays). Under the lock of its holder.
  * @param {string} id Order.
  * @returns {Promise<void>}
  */
 export async function deleteOrder(id: string): Promise<void> {
   await underOrderLock(id, async () => {
+    // Bought with it, they cannot go back to a list paid by an entry.
+    await assertNotBackToPaidList({ orderId: id, listId: { not: null } });
+    await assertNotOutOfPaidOrder({ orderId: id });
     // The items of its list leave it first: its key would take them with it (`ShoppingItem_orderId_holderId_fkey`).
     await prisma.shoppingItem.updateMany({ where: { orderId: id, listId: { not: null } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
     await prisma.shoppingOrder.deleteMany({ where: { id } });
   }, deletableOrder);
-}
-
-/**
- * Attaches an order to the treasury entry paying it, or detaches it. Attaching adds to the entry one line of split
- * by person its items are for (an item for several people split evenly), named after the order (`shoppingOrderLabel`):
- * in amounts, or in percentages of the entry when the order costs more than it; refused when the new lines would take
- * its split past the amount of the entry (or the other amount of an occurrence « modifiée » of a repeated forecast
- * still to come), or further past it when it was already. Detaching leaves the lines.
- * @param {string} id Order.
- * @param {string | null} entryId Entry, or null to detach.
- * @returns {Promise<ShoppingOrder>} Order.
- */
-export async function attachOrderEntry(id: string, entryId: string | null): Promise<ShoppingOrder> {
-  if (entryId === null) {
-    await writableOrder(id);
-    return prisma.shoppingOrder.update({ where: { id }, data: { entryId: null } });
-  }
-  return inTransaction(() => attachLocked(id, entryId));
-}
-
-/**
- * Attaches an order to an entry (`attachOrderEntry`), in its transaction, the entry locked first (`lockEntries`: a save
- * of its split at the same time waits, its lines read as saved), then the order and its items read and checked.
- * @param {string} id Order.
- * @param {string} entryId Entry.
- * @returns {Promise<ShoppingOrder>} Order.
- */
-async function attachLocked(id: string, entryId: string): Promise<ShoppingOrder> {
-  await lockEntries([entryId]);
-  const order = await orNotFound(
-    prisma.shoppingOrder.findUnique({ where: { id }, include: { items: { include: withPeople }, list: { select: { label: true } }, store: { select: { label: true } } } }),
-    'Commande',
-  );
-  refuseArchived(order);
-  await assertNotArchived('SHOPPING_LIST', order.listId);
-  if (order.entryId === entryId) throw clientError('BAD_USER_INPUT', 'La commande est déjà rattachée à ce mouvement.');
-  await assertNotArchived('TREASURY_ENTRY', entryId);
-  const entry = await orNotFound(
-    prisma.treasuryEntry.findUnique({
-      where: { id: entryId },
-      select: {
-        date: true,
-        amount: true,
-        status: true,
-        recurrence: true,
-        exceptions: true,
-        lines: { select: { id: true, position: true, mode: true, value: true } },
-        ...REALIZATIONS,
-      },
-    }),
-    'Mouvement',
-  );
-  // Not bought yet: what it is to buy now (counted with the items of its holder: its list, or the order without list).
-  const toBuy = await itemsToBuy([order.holderId]);
-  const { members, relations, total } = shoppingShares(
-    order.items.map((item) => ({
-      quantity: item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null),
-      unitPrice: fromDecimal(item.unitPrice),
-      ...peopleIds(item),
-    })),
-  );
-  const shares = [...[...members].map(([memberId, cents]) => ({ memberId, relationId: null, cents })), ...[...relations].map(([relationId, cents]) => ({ memberId: null, relationId, cents }))];
-  if (entry.lines.length + shares.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', `Le mouvement aurait plus de ${TREASURY_LINES_MAX} lignes de répartition.`);
-  const amount = decimalCents(entry.amount);
-  const percent = total > Math.abs(amount);
-  const start = Math.max(-1, ...entry.lines.map((line) => line.position)) + 1;
-  const lines = shares.map((share) => ({
-    mode: percent ? ('PERCENT' as const) : ('AMOUNT' as const),
-    value: percent ? Math.round((share.cents / total) * 1_000_000) / 10_000 : (Math.sign(amount) || -1) * fromCents(share.cents),
-  }));
-  // Only what comes in is checked: a split stored past its amount takes lines that do not take it further.
-  const stored = entry.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }));
-  const realized = fullyRealizedDays(entry);
-  if (splitOverrun(fromDecimal(entry.amount), [...stored, ...lines]) > splitOverrun(fromDecimal(entry.amount), stored) || splitPastOccurrences([...stored, ...lines], entry, { realized, before: stored })) {
-    throw clientError('BAD_USER_INPUT', SPLIT_OVER_AMOUNT);
-  }
-  const label = orderName(order);
-  await prisma.$transaction([
-    ...shares.map((share, index) =>
-      prisma.treasuryEntryLine.create({
-        data: { entryId, position: start + index, label, mode: lines[index].mode, value: toDecimal(lines[index].value), memberId: share.memberId, relationId: share.relationId },
-      }),
-    ),
-    prisma.shoppingOrder.update({ where: { id }, data: { entryId } }),
-  ]);
-  return findOrNotFound(prisma.shoppingOrder, id, 'Commande');
 }
 
 // Deliveries -----------------------------------------------------------------------------------------------------

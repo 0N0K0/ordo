@@ -1,8 +1,6 @@
-import { BankIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
+import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { ActionsMenu, type RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
-import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { toastCallbacks } from '../../../components/feedback/notify';
 import { openFormPanel } from '../../../components/panels/panels';
 import { countWith } from '../../../lib/text';
 import type { ShoppingOrder } from '../api';
@@ -10,7 +8,7 @@ import { useOrderMutations } from '../api/orders';
 import { shoppingKey } from '../api';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
-import { EntryPicker } from '../../treasury/components/EntryPicker';
+import { entryAction } from './entry-action';
 import { OrderForm } from './OrderForm';
 
 /**
@@ -41,24 +39,7 @@ function useOrderActions(order: ShoppingOrder, onDeleted?: () => void): RowMenuE
   if (order.archived) return [...archive, remove];
   return [
     { label: 'Modifier la commande', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la commande', (close) => <OrderForm listId={order.listId} order={order} onDone={close} />) },
-    order.entryId
-      ? {
-          label: 'Détacher du mouvement',
-          icon: <BankIcon aria-hidden />,
-          onClick: () => attachEntry.mutate({ id: order.id, entryId: null }, toastCallbacks('Commande détachée du mouvement (sa répartition reste).')),
-        }
-      : {
-          label: 'Rattacher à un mouvement',
-          icon: <BankIcon aria-hidden />,
-          onClick: () =>
-            openFormPanel('Rattacher à un mouvement de trésorerie', (close) => (
-              <EntryPicker
-                intro="Chaque personne concernée par des éléments de la commande reçoit une ligne de répartition sur le mouvement : la somme de ses éléments (partagés à parts égales entre leurs personnes). Ce qui ne concerne personne reste non réparti."
-                onPick={(entry) => attachEntry.mutate({ id: order.id, entryId: entry.id }, formCallbacks(null, 'Commande rattachée : la répartition a été ajoutée au mouvement.', close))}
-                onCancel={close}
-              />
-            )),
-        },
+    entryAction({ kind: 'order', payer: order, attach: attachEntry }),
     'divider',
     ...archive,
     remove,

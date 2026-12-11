@@ -3,32 +3,39 @@
 -- treasury entry and is brought by its deliveries (parcels or pickups, each expected between two instants).
 --
 -- What was on the lists moves to an order, nothing lost:
--- - each list ordered remotely (« commande à distance »), linked to a treasury entry or with deliveries becomes an
---   order of that list (its id: « o » and the id of the list), placed on the day of its entry (when linked), else on
---   the day it was made (in Paris), without store, number nor page; it is paid by the entry of the list, and every
---   item of the list is in it (as the whole list was ordered, or paid by the entry);
+-- - each list ordered remotely (« commande à distance ») or with deliveries becomes an order of that list (its id:
+--   « o » and the id of the list), placed on the day of its entry (when linked), else on the day it was made (in
+--   Paris), without store, number nor page; every item of the list is in it (the whole list was ordered);
+-- - a list linked to a treasury entry keeps its link (a purchase in a store, paid on the spot), unless it becomes an
+--   order: the order then takes the link and the list leaves it. Every item of such a list is in its order, so that
+--   the list pays nothing of its own (only its items in no order count for it): kept on both, the entry would pay
+--   the same items twice;
 -- - its deliveries are those of the order; one without place gets the delivery place of the list; a list ordered
 --   remotely with a delivery place and no delivery gets one delivery at that place (its id: « d » and the id of the
 --   list), with no item;
 -- - the days of a delivery become instants: from the start of its first day, until the end of its last day (23:59),
 --   in Paris;
--- - the remote order, its delivery place and the link to the entry leave the list.
+-- - the remote order and its delivery place leave the list.
 -- The database holds what goes together: the holder of an item (`holderId`) is its list, else its order, the holder of
 -- an order its list, else itself; an item points to its order with its holder (an item of a list is only in an order
 -- of its list, an item of its own only in its order), to its delivery with its order (checked at the end of the
 -- transaction: an item changes order and leaves its delivery in one write); a delivery only for an item in an order;
 -- only an order without list is archived. PostgreSQL 9.6 compatible.
 --
--- Read-only check, to run first (lists becoming orders: ordered remotely, linked to an entry, with deliveries; their
--- items moved into the orders; deliveries, those taking the place of their list; deliveries made from the place of a
--- list; deliveries with days; items in a delivery of another list, expected 0, else the new keys refuse them):
+-- Read-only check, to run first (lists becoming orders: ordered remotely, with deliveries; lists linked to an entry,
+-- those keeping their link and those whose order takes it; their items moved into the orders; deliveries, those
+-- taking the place of their list; deliveries made from the place of a list; deliveries with days; items in a delivery
+-- of another list, expected 0, else the new keys refuse them):
 --   SELECT
---     (SELECT count(*) FROM "ShoppingList" l WHERE l."remote" OR l."entryId" IS NOT NULL
+--     (SELECT count(*) FROM "ShoppingList" l WHERE l."remote"
 --        OR EXISTS (SELECT 1 FROM "ShoppingDelivery" d WHERE d."listId" = l."id")) AS orders,
 --     (SELECT count(*) FROM "ShoppingList" WHERE "remote") AS lists_remote,
---     (SELECT count(*) FROM "ShoppingList" WHERE "entryId" IS NOT NULL) AS lists_paid,
 --     (SELECT count(DISTINCT "listId") FROM "ShoppingDelivery") AS lists_with_deliveries,
---     (SELECT count(*) FROM "ShoppingItem" i JOIN "ShoppingList" l ON l."id" = i."listId" WHERE l."remote" OR l."entryId" IS NOT NULL
+--     (SELECT count(*) FROM "ShoppingList" l WHERE l."entryId" IS NOT NULL AND NOT l."remote"
+--        AND NOT EXISTS (SELECT 1 FROM "ShoppingDelivery" d WHERE d."listId" = l."id")) AS lists_keeping_their_entry,
+--     (SELECT count(*) FROM "ShoppingList" l WHERE l."entryId" IS NOT NULL AND (l."remote"
+--        OR EXISTS (SELECT 1 FROM "ShoppingDelivery" d WHERE d."listId" = l."id"))) AS orders_taking_the_entry,
+--     (SELECT count(*) FROM "ShoppingItem" i JOIN "ShoppingList" l ON l."id" = i."listId" WHERE l."remote"
 --        OR EXISTS (SELECT 1 FROM "ShoppingDelivery" d WHERE d."listId" = l."id")) AS items_ordered,
 --     (SELECT count(*) FROM "ShoppingDelivery") AS deliveries,
 --     (SELECT count(*) FROM "ShoppingDelivery" d JOIN "ShoppingList" l ON l."id" = d."listId" WHERE d."address" IS NULL AND l."deliveryAddress" IS NOT NULL) AS deliveries_taking_the_list_place,
@@ -57,14 +64,17 @@ CREATE TABLE "ShoppingOrder" (
     CONSTRAINT "ShoppingOrder_pkey" PRIMARY KEY ("id")
 );
 
--- One order for each list ordered remotely, paid by an entry, or with deliveries.
+-- One order for each list ordered remotely or with deliveries, paid by the entry of the list.
 INSERT INTO "ShoppingOrder" ("id", "listId", "holderId", "date", "entryId", "createdAt", "updatedAt", "workspaceId")
 SELECT 'o' || l."id", l."id", l."id",
        COALESCE(e."date", ((l."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Paris')::date),
        l."entryId", l."createdAt", now(), l."workspaceId"
 FROM "ShoppingList" l
 LEFT JOIN "TreasuryEntry" e ON e."id" = l."entryId"
-WHERE l."remote" OR l."entryId" IS NOT NULL OR EXISTS (SELECT 1 FROM "ShoppingDelivery" d WHERE d."listId" = l."id");
+WHERE l."remote" OR EXISTS (SELECT 1 FROM "ShoppingDelivery" d WHERE d."listId" = l."id");
+
+-- The order holds the link of its list: the list leaves it.
+UPDATE "ShoppingList" l SET "entryId" = NULL FROM "ShoppingOrder" o WHERE o."listId" = l."id" AND o."entryId" IS NOT NULL;
 
 -- Its items: every item of the list; the holder of every item, its list.
 ALTER TABLE "ShoppingItem" ADD COLUMN "orderId" TEXT,
@@ -95,13 +105,10 @@ DROP INDEX "ShoppingDelivery_listId_idx";
 ALTER TABLE "ShoppingDelivery" DROP COLUMN "listId",
 ALTER COLUMN "orderId" SET NOT NULL;
 
--- The remote order, its place and the link to the entry leave the list.
-ALTER TABLE "ShoppingList" DROP CONSTRAINT "ShoppingList_entryId_fkey";
-DROP INDEX "ShoppingList_entryId_idx";
+-- The remote order and its place leave the list (its link to an entry stays).
 ALTER TABLE "ShoppingList" DROP COLUMN "deliveryAddress",
 DROP COLUMN "deliveryLat",
 DROP COLUMN "deliveryLon",
-DROP COLUMN "entryId",
 DROP COLUMN "remote";
 
 ALTER TABLE "ShoppingOrder" ADD CONSTRAINT "ShoppingOrder_holder_check" CHECK ("holderId" = COALESCE("listId", "id"));

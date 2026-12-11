@@ -33,7 +33,7 @@ import { assertActive, refuseArchived } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
 import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
-import { moveEntryLinks } from '../shopping/entry-links';
+import { moveEntryLinks } from '../shopping/entry-moves';
 
 /** Refusal of documents settled the wrong way: money in settles invoices, money out refunds credit notes. */
 export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
@@ -427,20 +427,20 @@ function sourceOf(entry: MovedEntry): SourceEntry {
   };
 }
 
-/** What is read of the entry others are moved into. */
-const TARGET = {
+/** What is read of the entry others are moved into (or lines appended to, `appendLines`). */
+export const TARGET = {
   categories: ID_ONLY,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   linkedByLines: ID_ONLY,
-  lines: { select: { id: true, mode: true, value: true } },
+  lines: { select: { id: true, position: true, mode: true, value: true } },
   allocations: { select: { amount: true } },
 } as const;
 
 /** The entry others are moved into, as `TARGET` reads it. */
-type Target = Prisma.TreasuryEntryGetPayload<{ include: typeof TARGET }>;
+export type Target = Prisma.TreasuryEntryGetPayload<{ include: typeof TARGET }>;
 
 /**
  * Entries a target may be: an actual entry; also a forecast not repeated (copies, or forecasts not repeated moved);
@@ -469,15 +469,24 @@ async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = 
 }
 
 /**
+ * Refusal of a split, under its field when there is one.
+ * @param {string | null} field Field.
+ * @param {string} message Message.
+ * @returns {Error} Error.
+ */
+const splitRefusal = (field: string | null, message: string): Error => (field ? fieldError(field, message) : clientError('BAD_USER_INPUT', message));
+
+/**
  * What is left of a target not split yet once lines come into it, as a line of its own: its label, its categories,
  * context and project, the amount its new lines leave; refused when nothing is left (they would have no line).
  * @param {Target} target Entry.
  * @param {readonly MovedLine[]} lines Lines coming into it.
+ * @param {string | null} field Field of the refusal (none: the whole save).
  * @returns {MovedLine} Line.
  */
-function ownLine(target: Target, lines: readonly MovedLine[]): MovedLine {
+function ownLine(target: Target, lines: readonly MovedLine[], field: string | null): MovedLine {
   const { remainder } = splitAmounts(fromDecimal(target.amount), lines);
-  if (!remainder) throw fieldError('targetId', `Le reste de « ${target.label} » serait nul : ses catégories, son contexte ou son projet n’auraient plus de ligne. Retirez-les d’abord.`);
+  if (!remainder) throw splitRefusal(field, `Le reste de « ${target.label} » serait nul : ses catégories, son contexte ou son projet n’auraient plus de ligne. Retirez-les d’abord.`);
   return {
     from: [],
     label: target.label,
@@ -516,23 +525,53 @@ function joinedNote(note: string | null, sources: readonly SourceEntry[]): strin
 
 /**
  * Appends entries (moved, or a forecast realized) to the split of a target, in one transaction with what the caller
- * does: their lines after its own (`movedLines`), the links redirected (`resolvedLinks`), their notes after its own. A
- * target not split yet with categories, a context or a project of its own keeps them on what is left of it, a line of
- * its label first (`ownLine`); its documents and links go to its first line (`withOwnParts`), but the lines linked to
- * it, which stay on it (linked to what its lines leave) when it gets no line of its own. At most
- * `TREASURY_LINES_MAX` lines; the new lines never take its split past its amount, nor further past it when it was
- * already (`splitOverrun`).
+ * does: their lines after its own (`movedLines`, `appendLines`), the links redirected, their notes after its own.
  * @param {Target} target Entry.
  * @param {readonly SourceEntry[]} sources Entries, in order.
  * @returns {Promise<void>}
  */
 async function appendToSplit(target: Target, sources: readonly SourceEntry[]): Promise<void> {
-  const targetDate = formatDay(target.date);
+  const lines = sources.flatMap((source) => movedLines(source, { date: formatDay(target.date), amount: fromDecimal(target.amount) }));
+  await appendLines(target, lines, { note: joinedNote(target.note, sources), moved: sources.map((source) => source.id), field: 'targetId' });
+}
+
+/** How lines are appended to a split (`appendLines`). */
+export interface AppendOptions {
+  /** Description of the entry once they are in it. */
+  note: string | null;
+  /** Entries the lines come from (their links to each other dropped). Optional. Default = none. */
+  moved?: readonly string[];
+  /** Field the refusals go under (none: the whole save). */
+  field: string | null;
+  /** Other refusal of the split once the lines are in it (stored lines, then all of them): true refuses it past its amount. Optional. Default = none. */
+  exceeds?: (stored: SplitLines, all: SplitLines) => boolean;
+}
+
+/** Lines of a split as the checks of its amount read them. */
+type SplitLines = { mode: TreasuryLineMode; value: number }[];
+
+/**
+ * Appends lines to the split of an entry (locked by the caller, read with `TARGET`), in the transaction of the caller:
+ * after its own lines, the links redirected (`resolvedLinks`). A target not split yet with categories, a context or a
+ * project of its own keeps them on what is left of it, a line of its label first (`ownLine`); its documents and links
+ * go to its first line (`withOwnParts`), but the lines linked to it, which stay on it (linked to what its lines leave)
+ * when it gets no line of its own. At most `TREASURY_LINES_MAX` lines; the new lines never take its split past its
+ * amount, nor further past it when it was already (`splitOverrun`, and the caller's own check, `exceeds`). The one
+ * write of new lines into a split: entries moved, a forecast realized, the lines of a shopping list or order. No line:
+ * nothing written.
+ * @param {Target} target Entry.
+ * @param {MovedLine[]} incoming Lines, in order.
+ * @param {AppendOptions} options Its description after, entries moved, field of the refusals, other check.
+ * @returns {Promise<void>}
+ */
+export async function appendLines(target: Target, incoming: MovedLine[], { note, moved = [], field, exceeds }: AppendOptions): Promise<void> {
+  // Nothing coming in: the entry stays as it is (its documents, links, categories, context and project too).
+  if (!incoming.length) return;
   const split = target.lines.length > 0;
-  let lines = sources.flatMap((source) => movedLines(source, { date: targetDate, amount: fromDecimal(target.amount) }));
+  let lines = incoming;
   // Not split yet, with categories, a context or a project of its own: they stay on what is left of it, a line.
   const own = !split && (target.categories.length > 0 || target.contextId !== null || target.projectId !== null);
-  if (own) lines = [ownLine(target, lines), ...lines];
+  if (own) lines = [ownLine(target, lines, field), ...lines];
   if (!split) {
     lines = withOwnParts(lines, {
       libraryDocumentIds: idsOf(target.libraryDocuments),
@@ -545,13 +584,15 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
   if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
   // Only what comes in is checked: a split stored past its amount takes lines that do not take it further.
   const stored = target.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }));
-  if (splitOverrun(fromDecimal(target.amount), [...stored, ...lines]) > splitOverrun(fromDecimal(target.amount), stored)) throw fieldError('targetId', SPLIT_OVER_AMOUNT);
+  const all = [...stored, ...lines.map((line) => ({ mode: line.mode, value: line.value }))];
+  if (splitOverrun(fromDecimal(target.amount), all) > splitOverrun(fromDecimal(target.amount), stored) || exceeds?.(stored, all)) throw splitRefusal(field, SPLIT_OVER_AMOUNT);
+  const start = Math.max(-1, ...target.lines.map((line) => line.position)) + 1;
   const ids: string[] = [];
   for (const [index, line] of lines.entries()) {
     const created = await prisma.treasuryEntryLine.create({
       data: {
         entryId: target.id,
-        position: target.lines.length + index,
+        position: start + index,
         label: line.label,
         mode: line.mode,
         value: toDecimal(line.value),
@@ -573,18 +614,13 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
     });
     ids.push(created.id);
   }
-  const links = resolvedLinks(
-    lines,
-    ids,
-    target,
-    sources.map((source) => source.id),
-  );
+  const links = resolvedLinks(lines, ids, target, moved);
   for (const [from, to] of links.lines) await prisma.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
   for (const [id, entryIds] of links.entries) await prisma.treasuryEntryLine.update({ where: { id }, data: { linkedEntries: { connect: connectIds(entryIds) } } });
   await prisma.treasuryEntry.update({
     where: { id: target.id },
     data: {
-      note: joinedNote(target.note, sources),
+      note,
       // Split now: its documents and links are on its first line (its own one, with its categories, context and project).
       ...(own && { categories: { set: [] }, contextId: null, projectId: null }),
       ...(!split && {
@@ -618,7 +654,7 @@ async function movedEntries(ids: readonly string[], copy: boolean): Promise<Move
 /**
  * Moves entries into the split of a target (`appendToSplit`) and deletes them; what is theirs goes to the target: the
  * documents they settle (the way and the amount of the target checked; their payment status recomputed), their
- * comments, their shopping orders, the returns they refund. Their payment method and client are lost. Copied (`copy`), their copies only are
+ * comments, their shopping lists and orders, the returns they refund. Their payment method and client are lost. Copied (`copy`), their copies only are
  * lines of it (`copiedSource`) and they stay as they are.
  * @param {Target} target Entry.
  * @param {readonly MovedEntry[]} entries Entries.
@@ -645,7 +681,7 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
 /**
  * Puts entries into the split of an actual entry (a deferred debit card: the purchases entered one by one become
  * lines of the monthly withdrawal, so that they do not count twice): each becomes lines of it (`movedLines`), its
- * settled documents, description, comments and shopping orders go to it, then it is deleted. Forecasts not repeated
+ * settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
  * only may also go into a forecast not repeated; an actual entry goes into an actual entry only. Copied (`copy`), each
  * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
  * @param {MoveIntoSplitInput} input Entries and target.

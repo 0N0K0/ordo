@@ -11,6 +11,7 @@ import { labelMutations, labelObject } from '../label-inputs';
 import { fromDecimal } from '../../services/core/decimal';
 import { productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { reloaded } from '../reload';
+import { itemTarget } from '../item-target';
 import { patchOf } from '../patch-input';
 import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
 
@@ -364,13 +365,15 @@ builder.mutationFields((t) => ({
   }),
   addSheetToShoppingList: t.field({
     type: SheetsAddedRef,
-    description: 'Adds a sheet (times a multiplier) to a shopping list, summed with its items; a product followed in stock brings only what the stock lacks.',
-    args: { listId: t.arg.id({ required: true }), sheetId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
-    resolve: (_root, { listId, sheetId, multiplier }) => sheets.addSheetToShoppingList(listId, sheetId, multiplier),
+    description:
+      'Adds a sheet (times a multiplier) to a shopping list or an order (one of them; an order of a list: on its list and into the order), summed with their items; a product followed in stock brings only what the stock lacks.',
+    args: { listId: t.arg.id(), orderId: t.arg.id(), sheetId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
+    resolve: (_root, { listId, orderId, sheetId, multiplier }) => sheets.addSheetToShoppingList(itemTarget(listId, orderId), sheetId, multiplier),
   }),
   removeSheetFromShoppingList: t.boolean({
-    args: { listId: t.arg.id({ required: true }), sheetId: t.arg.id({ required: true }) },
-    resolve: (_root, { listId, sheetId }) => done(sheets.removeSheetFromShoppingList(listId, sheetId)),
+    description: 'Takes a sheet out of a shopping list (all its items) or out of an order (its items only; one of them).',
+    args: { listId: t.arg.id(), orderId: t.arg.id(), sheetId: t.arg.id({ required: true }) },
+    resolve: (_root, { listId, orderId, sheetId }) => done(sheets.removeSheetFromShoppingList(itemTarget(listId, orderId), sheetId)),
   }),
   setSheetLinks: t.boolean({
     description: 'Sets the sheets of a routine, an event or a task (one of them).',

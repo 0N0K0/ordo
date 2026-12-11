@@ -4,8 +4,9 @@ import { prisma } from '../src/db';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
 import { setArchived } from '../src/services/workspaces/archive';
-import { attachOrderEntry, createDelivery, createOrder, deleteDelivery, deleteOrder, ENTRY_SHARED, entryShared, ORDER_OF_LIST_ARCHIVED, setDeliveryReceived, updateDelivery, updateOrder } from '../src/services/shopping/orders';
-import { addItem, addProducts, createList, deleteList, updateItem } from '../src/services/shopping/shopping';
+import { createDelivery, createOrder, deleteDelivery, deleteOrder, ORDER_OF_LIST_ARCHIVED, setDeliveryReceived, updateDelivery, updateOrder } from '../src/services/shopping/orders';
+import { attachEntry, ENTRY_SHARED, entryShared } from '../src/services/shopping/entry-links';
+import { addItem, addProducts, createList, deleteList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
 import { addToStock } from '../src/services/shopping/stock';
 import { createAccount } from '../src/services/treasury/treasury';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -206,18 +207,18 @@ describe('montant d’une commande', () => {
       });
       await prisma.treasuryEntryLine.create({ data: { entryId: entry.id, position: 0, label: 'Boulangerie', mode: 'AMOUNT', value: -5 } });
       const first = await createOrder(null, { ...ORDER, number: '1' });
-      await attachOrderEntry(first.id, entry.id);
+      await attachEntry({ orderId: first.id }, entry.id);
       const alone = entryShared(await prisma.shoppingOrder.findUniqueOrThrow({ where: { id: first.id }, select: ENTRY_SHARED }));
       const second = await createOrder(null, { ...ORDER, number: '2' });
-      await attachOrderEntry(second.id, entry.id);
+      await attachEntry({ orderId: second.id }, entry.id);
       return { alone, both: await Promise.all([first.id, second.id].map(async (id) => entryShared(await prisma.shoppingOrder.findUniqueOrThrow({ where: { id }, select: ENTRY_SHARED })))) };
     });
-    expect(shared).toEqual({ alone: true, both: [true, true] });
+    expect(shared).toEqual({ alone: false, both: [true, true] });
   });
 });
 
 describe('ajout de produits à une commande d’une liste', () => {
-  it('puts in the order a product of the list in no order, leaves one of another order there, never twice on the list', async () => {
+  it('puts in the order a product of the list in no order; one of another order stays there, a new item made in this one (two stores)', async () => {
     const { added, list, milk, bread, order, other } = await inWorkspace(async () => {
       const milkProduct = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
       const breadProduct = await prisma.shoppingProduct.create({ data: { label: 'Pain', quantity: 1 } });
@@ -229,12 +230,31 @@ describe('ajout de produits à une commande d’une liste', () => {
       const order = await createOrder(list.id, ORDER);
       return { added: await addProducts({ orderId: order.id }, [milkProduct.id, breadProduct.id]), list: list.id, milk: milk.id, bread: bread.id, order: order.id, other: other.id };
     });
-    expect(added).toBe(1);
-    const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { listId: list }, select: { id: true, orderId: true }, orderBy: BY_POSITION_ONLY }));
-    expect(items).toEqual([
-      { id: milk, orderId: order },
-      { id: bread, orderId: other },
+    expect(added).toBe(2);
+    const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { listId: list }, select: { id: true, label: true, orderId: true, productId: true }, orderBy: BY_POSITION_ONLY }));
+    expect(items.map((item) => [item.id === milk || item.id === bread ? item.id : 'new', item.label, item.orderId])).toEqual([
+      [milk, 'Lait', order],
+      [bread, 'Pain', other],
+      ['new', 'Pain', order],
     ]);
+    // Added again to the order: already in it, nothing more.
+    expect(await inWorkspace(() => addProducts({ orderId: order }, [items[0].productId ?? '']))).toBe(0);
+  });
+});
+
+describe('ajout d’un produit déjà acheté', () => {
+  it('reuses the item of it not bought yet; once bought, a new item is made (several items of a product at one place)', async () => {
+    const counts = await inWorkspace(async () => {
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
+      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      await addProducts({ listId: list.id }, [product.id]);
+      const again = await addProducts({ listId: list.id }, [product.id]);
+      const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: product.id } });
+      await setItemPurchased(milk.id, true);
+      const bought = await addProducts({ listId: list.id }, [product.id]);
+      return { again, bought, items: await prisma.shoppingItem.count({ where: { listId: list.id, productId: product.id } }) };
+    });
+    expect(counts).toEqual({ again: 0, bought: 1, items: 2 });
   });
 });
 
@@ -247,7 +267,7 @@ describe('commande payée', () => {
       const store = await prisma.shoppingStore.create({ data: { label: 'Drive Leclerc', color: '#336699' } });
       const order = await createOrder(null, { ...ORDER, storeId: store.id, number: '4521' });
       await addItem({ orderId: order.id }, { ...ITEM, label: 'Café', wanted: 2, unitPrice: 5, memberIds: [member.id] });
-      await attachOrderEntry(order.id, entry.id);
+      await attachEntry({ orderId: order.id }, entry.id);
       return { entryId: entry.id };
     });
     const lines = await inWorkspace(() => prisma.treasuryEntryLine.findMany({ where: { entryId }, select: { label: true, value: true } }));

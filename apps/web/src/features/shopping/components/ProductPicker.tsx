@@ -14,9 +14,10 @@ import { offeredProducts } from '../lib/shopping-format';
 
 /**
  * Products to add to a list or an order: searched, filtered by the missing ones, checked then added in one go
- * (those already among its items are shown checked and locked; for an order of a list, those on the list in no order
- * are offered with « sur la liste » : added, they are put in the order; those in another order are locked, « dans une
- * autre commande »), each with the path of its category.
+ * (those with an item not bought yet among its items are shown checked and locked: a bought one is never reused; for
+ * an order of a list, those on the list in no order not bought yet are offered with « sur la liste » : added, they are
+ * put in the order; those in another order stay offered, « aussi dans une autre commande »: a new item is made in this
+ * one), each with the path of its category.
  * @param {{ target: ItemTarget, items: readonly ShoppingItem[], elsewhere?: readonly ShoppingItem[], onDone: () => void }} props Component props.
  * @param {ItemTarget} props.target List or order the products are added to.
  * @param {readonly ShoppingItem[]} props.items Its items now.
@@ -31,16 +32,17 @@ export function ProductPicker({ target, items, elsewhere = [], onDone }: { targe
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The archived products are not offered.
-  const inList = new Set(items.map((item) => item.productId).filter(Boolean));
-  const onList = new Set(elsewhere.filter((item) => !item.orderId).map((item) => item.productId).filter(Boolean));
-  // In another order of the list (and not free on it): they stay there.
+  // Already there: an item of it not bought yet (one bought is never reused: a new one is added).
+  const inList = new Set(items.filter((item) => !item.purchasedAt).map((item) => item.productId).filter(Boolean));
+  const onList = new Set(elsewhere.filter((item) => !item.orderId && !item.purchasedAt).map((item) => item.productId).filter(Boolean));
+  // In another order of the list (and not free on it): that item stays there, a new one is made in this order.
   const ordered = new Set(elsewhere.filter((item) => item.orderId && !onList.has(item.productId)).map((item) => item.productId).filter(Boolean));
   const pathOf = categoryPaths(data?.shoppingCategories ?? []);
   const needle = normalize(search.trim());
   const products = offeredProducts(data)
     .filter((product) => (!onlyMissing || product.missing) && (!needle || normalize(product.label).includes(needle)))
     .sort((a, b) => collator.compare(a.label, b.label));
-  const addable = products.filter((product) => !inList.has(product.id) && !ordered.has(product.id));
+  const addable = products.filter((product) => !inList.has(product.id));
 
   /**
    * Checks or unchecks a product.
@@ -92,7 +94,7 @@ export function ProductPicker({ target, items, elsewhere = [], onDone }: { targe
                 <Checkbox
                   key={product.id}
                   checked={present || selected.has(product.id)}
-                  disabled={present || elsewhereOrdered}
+                  disabled={present}
                   onChange={(event) => toggle(product.id, event.currentTarget.checked)}
                   label={
                     <Group gap={6} wrap="nowrap">
@@ -109,7 +111,7 @@ export function ProductPicker({ target, items, elsewhere = [], onDone }: { targe
                       )}
                       {elsewhereOrdered && (
                         <Badge size="xs" variant="outline" color="gray">
-                          dans une autre commande
+                          aussi dans une autre commande
                         </Badge>
                       )}
                       {!present && onList.has(product.id) && (

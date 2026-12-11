@@ -495,16 +495,23 @@ export interface ItemPlace {
 }
 
 /**
+ * Place of the items of a list in no order: the list holds them.
+ * @param {string} listId List.
+ * @returns {ItemPlace} List, no order, the list as holder.
+ */
+export const listPlace = (listId: string): ItemPlace => ({ listId, orderId: null, holderId: listId });
+
+/**
  * List, order and holder of the items added to a target, checked: a list whose items can be changed
  * (`findEditableList`); an order (« Commande introuvable. »), whose list's items can be changed when it has one, not
  * archived when it has none.
  * @param {ItemTarget} target List or order.
  * @returns {Promise<ItemPlace>} List, order and holder of the items.
  */
-async function editablePlace(target: ItemTarget): Promise<ItemPlace> {
+export async function editablePlace(target: ItemTarget): Promise<ItemPlace> {
   if (target.listId !== undefined) {
     await findEditableList(target.listId);
-    return { listId: target.listId, orderId: null, holderId: target.listId };
+    return listPlace(target.listId);
   }
   const order = await findOrNotFound(prisma.shoppingOrder, target.orderId, 'Commande');
   if (order.listId) await findEditableList(order.listId);
@@ -556,7 +563,7 @@ export async function createList({ label, taskIds, missing }: { label: string; t
     product.quantity === null ? null : toDecimal(Math.min(QUANTITY_MAX, roundQuantity(Number(product.quantity) + (product.stockTracked ? Math.max(0, inStock.get(product.id) ?? 0) : 0))));
   return inTransaction(async () => {
     const list = await prisma.shoppingList.create({ data });
-    await createItems({ listId: list.id, orderId: null, holderId: list.id }, products.map((product, position) => copyOf(product, product.id, position, wanted(product))));
+    await createItems(listPlace(list.id), products.map((product, position) => copyOf(product, product.id, position, wanted(product))));
     return list;
   });
 }
@@ -610,7 +617,7 @@ export async function duplicateList(id: string): Promise<ShoppingList> {
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
     // Each wants what the original wanted in all (by hand and by its sheets), without its sheets.
     await createItems(
-      { listId: copy.id, orderId: null, holderId: copy.id },
+      listPlace(copy.id),
       list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(wantedInAll(item)))),
     );
     return copy;
@@ -652,9 +659,12 @@ export async function addItem(target: ItemTarget, input: ShoppingItemInput): Pro
 }
 
 /**
- * Adds products to a list or an order (copied; an order of a list: on its list too); those already among its items are
- * left out. For an order of a list, a product already on the list is never added twice: its items in no order are put
- * in the order; those in another order stay there.
+ * Adds products to a list or an order (copied; an order of a list: on its list too); a product reuses the item of it
+ * not bought yet at that place instead of a new one: one of the list (in an order or not) for a list, one of the order
+ * for an order. Added to an order of a list, a product without such an item there takes the list's item of it not
+ * bought yet in no order (put in the order), else a new item is made in the order; an item of another order is never
+ * touched. A product may thus have several items at one place (another date, after a purchase, back from an order,
+ * the same product ordered from two stores).
  * @param {ItemTarget} target List or order.
  * @param {string[]} productIds Products.
  * @returns {Promise<number>} Number of products added or put in the order.
@@ -668,18 +678,22 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
   return inTransaction(async () => {
     // Those already in it read under the lock: two adds at once add a product once.
     await lockListItems(prisma, place.holderId);
-    const there = await prisma.shoppingItem.findMany({ where: { ...holderItems(place.holderId), productId: { in: ids } }, select: { id: true, productId: true, orderId: true } });
-    const present = new Set(there.map((item) => item.productId));
-    // On the list in no order: put in it (those of another order stay there).
-    const moved = place.orderId && place.listId ? there.filter((item) => item.orderId === null) : [];
+    // Not bought yet: an item bought is never reused (one paid with its list among them).
+    const there = await prisma.shoppingItem.findMany({ where: { ...holderItems(place.holderId), productId: { in: ids }, purchasedAt: null }, select: { id: true, productId: true, orderId: true } });
+    // Already there: in the order (an order of a list), else anywhere among the items of the list (or of the order).
+    const present = new Set(there.filter((item) => !place.listId || !place.orderId || item.orderId === place.orderId).map((item) => item.productId));
+    // On the list in no order: put in the order.
+    const free = place.orderId && place.listId ? there.filter((item) => item.orderId === null && !present.has(item.productId)) : [];
+    const moved = [...new Map(free.map((item) => [item.productId, item])).values()];
     if (moved.length) await prisma.shoppingItem.updateMany({ where: { id: { in: moved.map((item) => item.id) } }, data: { orderId: place.orderId } });
-    const added = products.filter((product) => !present.has(product.id));
+    const movedProducts = new Set(moved.map((item) => item.productId));
+    const added = products.filter((product) => !present.has(product.id) && !movedProducts.has(product.id));
     const start = await nextPositionIn('shoppingItem', holderItems(place.holderId));
     await createItems(
       place,
       added.map((product, index) => copyOf(product, product.id, start + index)),
     );
-    return added.length + new Set(moved.map((item) => item.productId)).size;
+    return added.length + movedProducts.size;
   });
 }
 

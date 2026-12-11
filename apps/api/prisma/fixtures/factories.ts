@@ -9,7 +9,8 @@ import { createCalendarCategory } from '../../src/services/calendar/calendar-cat
 import { createWorkSchedule } from '../../src/services/calendar/work-schedules';
 import { createProject } from '../../src/services/projects/projects';
 import { createUnit } from '../../src/services/shopping/shopping';
-import { attachOrderEntry, createOrder } from '../../src/services/shopping/orders';
+import { createOrder } from '../../src/services/shopping/orders';
+import { attachEntry } from '../../src/services/shopping/entry-links';
 import { createRoutine } from '../../src/services/routines/routines';
 import { createAlarm } from '../../src/services/tasks/alarms';
 import { createTask, type TaskInput } from '../../src/services/tasks/tasks';
@@ -76,7 +77,7 @@ export async function paidOrder(listId: string, entryId: string, storeId: string
   const entry = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryId }, select: { date: true } });
   const items = await prisma.shoppingItem.findMany({ where: { listId }, select: { id: true } });
   const order = await createOrder(listId, { storeId, date: formatOptionalDay(entry.date) ?? '', number: null, url: null, itemIds: items.map((item) => item.id) });
-  await attachOrderEntry(order.id, entryId);
+  await attachEntry({ orderId: order.id }, entryId);
 }
 
 /**

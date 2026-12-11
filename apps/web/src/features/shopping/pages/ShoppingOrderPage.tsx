@@ -1,7 +1,7 @@
 import { Anchor, Group, Text } from '@mantine/core';
-import { ArrowSquareOutIcon, BankIcon, ListChecksIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, ListChecksIcon } from '@phosphor-icons/react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { PAGES, SHOPPING_ORDERS_PATH, shoppingListPath } from '../../../app/pages';
+import { SHOPPING_ORDERS_PATH, shoppingListPath } from '../../../app/pages';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
 import { removeItemsAction } from '../lib/remove-items';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
@@ -17,7 +17,8 @@ import { OrderActionsMenu } from '../components/OrderActions';
 import { OrderDeliveries } from '../components/OrderDeliveries';
 import { ShoppingItemsTable } from '../components/ShoppingItemsTable';
 import { ShoppingDetail } from '../components/ShoppingDetail';
-import { orderEstimate, SHARED_AMOUNT } from '../lib/order-format';
+import { orderEstimate } from '../lib/order-format';
+import { PaidEntry } from '../components/PaidEntry';
 import { listClosed, shoppingProgress } from '../lib/shopping-format';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 
@@ -112,15 +113,7 @@ export function ShoppingOrderPage() {
               </Anchor>
             </Group>
           )}
-          {order.entry && (
-            <Group gap={4} wrap="nowrap">
-              <BankIcon aria-hidden size={14} />
-              <Anchor component={Link} to={PAGES.treasury.path} size="sm">
-                {order.entry.label} · {fmt.money(order.entry.amount)} · {fmt.day(order.entry.date)}
-                {order.entryShared && ` (${SHARED_AMOUNT} : ce mouvement paie aussi une autre commande)`}
-              </Anchor>
-            </Group>
-          )}
+          <PaidEntry payer={order} />
           <Text size="sm" c="dimmed">
             {bought} sur {required} {plural(bought, 'acheté')}
             {estimate > 0 && ` · ${fmt.money(estimate)} estimés`}

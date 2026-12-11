@@ -1,4 +1,4 @@
-import { sheetsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingOrdersKey, shoppingUnitUsageKey, stockKey } from '../../../api/query-keys';
+import { sheetsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingOrdersKey, shoppingUnitUsageKey, stockKey, treasuryKey } from '../../../api/query-keys';
 import { itemTouchedKeys, listTouchedKeys } from '../lib/touched-keys';
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -151,6 +151,12 @@ const ShoppingListsDocument = graphql(`
       closed
       closedAt
       createdAt
+      entryId
+      entry {
+        ...ShoppingPaidEntryFields
+      }
+      entryShared
+      payment
       items {
         ...ShoppingItemFields
       }
@@ -292,6 +298,11 @@ const SetListClosed = graphql(`
 const DuplicateList = graphql(`
   mutation DuplicateShoppingList($id: ID!) {
     duplicateShoppingList(id: $id)
+  }
+`);
+const AttachEntry = graphql(`
+  mutation AttachShoppingListEntry($id: ID!, $entryId: ID) {
+    attachShoppingListEntry(id: $id, entryId: $entryId)
   }
 `);
 const DeleteList = graphql(`
@@ -499,6 +510,13 @@ export function patchOrders(queryClient: QueryClient, change: (order: ShoppingOr
 const productVariables = (input: ShoppingProductInput) => ({ ...itemVariables(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null });
 
 /**
+ * Variables of a request on a list or an order (`listId` and `orderId`, the other one null).
+ * @param {ItemTarget} target List or order.
+ * @returns {{ listId: string | null, orderId: string | null }} Variables.
+ */
+export const targetVariables = (target: ItemTarget): { listId: string | null; orderId: string | null } => ({ listId: target.listId ?? null, orderId: target.orderId ?? null });
+
+/**
  * Mutations of the shopping lists, their items, the products and their categories, stores, storage modes and units.
  * @returns {object} Mutations.
  */
@@ -555,13 +573,15 @@ export function useShoppingMutations() {
     setClosed: useShoppingMutation(async (variables: { id: string; closed: boolean }) => (await execute(SetListClosed, variables)).setShoppingListClosed),
     duplicateList: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DuplicateList, { id })).duplicateShoppingList),
     deleteList: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteList, { id })).deleteShoppingList),
+    // The entry gets lines of split.
+    attachEntry: useInvalidatingMutation(async (variables: { id: string; entryId: string | null }) => (await execute(AttachEntry, variables)).attachShoppingListEntry, { invalidate: [shoppingKey, treasuryKey] }),
     addItem: useShoppingMutation(
       async ({ target, input }: { target: ItemTarget; input: ShoppingItemInput }) =>
-        (await execute(AddItem, { listId: target.listId ?? null, orderId: target.orderId ?? null, input: itemVariables(input) })).addShoppingItem,
+        (await execute(AddItem, { ...targetVariables(target), input: itemVariables(input) })).addShoppingItem,
     ),
     addProducts: useShoppingMutation(
       async ({ target, productIds }: { target: ItemTarget; productIds: string[] }) =>
-        (await execute(AddProducts, { listId: target.listId ?? null, orderId: target.orderId ?? null, productIds })).addShoppingProducts,
+        (await execute(AddProducts, { ...targetVariables(target), productIds })).addShoppingProducts,
     ),
     // Some fields of an item, shown at once: the item written from the answer; its date or whether it perishes, the
     // date of its product (that of its last purchase) reloaded.

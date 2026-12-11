@@ -24,16 +24,18 @@ import {
   sheetSchema,
   type SheetSource,
   sheetWouldLoop,
+  type ItemTarget,
   shoppingItemSchema,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
-import { Prisma, type Sheet, type SheetCategory, type SheetItem, type Checklist, type ChecklistItem, type ShoppingList } from '../../generated/prisma/client';
+import { Prisma, type Sheet, type SheetCategory, type SheetItem, type Checklist, type ChecklistItem, type ShoppingItem, type ShoppingList } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
-import { copyOf, createList, findEditableList, tasksClosed } from './shopping';
-import { assertPeople, peopleData, peopleIds, withPeople } from './people';
+import { copyOf, createList, editablePlace, type ItemPlace, listPlace, tasksClosed } from './shopping';
+import { holderItems, OUT_OF_DELIVERY } from './holders';
+import { assertPeople, peopleData, peopleIds, withPeople, type WithPeople } from './people';
 import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
@@ -512,31 +514,48 @@ interface NeedShare {
 }
 
 /**
- * Adds parts of sheets to a shopping list: each part is summed with the item of the list not bought yet of the same
- * product (or same label and unit), its need added to the share of the sheet added (`needed`, a row per item and
- * sheet, kept with its id), else a new item is added, wanting nothing by hand (a product with its fields). What the
- * items are to buy is read from it (`itemsToBuy`), never stored. Under the lock of the list (`LOCKS.shoppingListItems`,
- * the items read after it): two sheets added at once are summed one after the other.
- * @param {string} listId Shopping list.
+ * Adds parts of sheets to a shopping list or an order: each part is summed with the item of its holder (the list, or
+ * the order without list) not bought yet of the same product (or same label and unit), its need added to the share of
+ * the sheet added (`needed`, a row per item and sheet, kept with its id), else a new item is added in the place,
+ * wanting nothing by hand (a product with its fields). Added to an order of a list, a part goes on the list and into
+ * the order, as the products added to it: the item it is summed with is one of the order first, else one in no order
+ * (put in the order: never one paid with its list, a part is summed with items not bought yet only), else a new item
+ * is made in the order; an item of another order is never touched (the same product ordered from two stores). What
+ * the items are to buy is read from it (`itemsToBuy`), never stored. Under the lock of the holder (`LOCKS.shoppingListItems`, the items read
+ * after it): two sheets added at once are summed one after the other.
+ * @param {ItemPlace} place List, order and holder of the items added (`editablePlace`, `listPlace`).
  * @param {SheetPart[]} parts Parts, fitted for shopping, in their order.
  * @param {readonly string[]} sheetIds Sheets added (those counted in the answer).
  * @returns {Promise<SheetsAdded>} Shares of these sheets that add something (or have no quantity), and those the stock covers.
  */
-async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: readonly string[]): Promise<SheetsAdded> {
+async function addPartsToList(place: ItemPlace, parts: SheetPart[], sheetIds: readonly string[]): Promise<SheetsAdded> {
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: parts.flatMap((part) => (part.productId ? [part.productId] : [])) } }, include: withPeople });
   const productById = mapById(products);
   return inTransaction(async () => {
-    // One at a time on a list: two sheets added at once read the items the other wrote.
-    await lockListItems(prisma, listId);
+    // One at a time on a holder: two sheets added at once read the items the other wrote.
+    await lockListItems(prisma, place.holderId);
     const items = await prisma.shoppingItem.findMany({
-      where: { listId, purchasedAt: null },
-      select: { id: true, productId: true, label: true, unitId: true, optional: true, sources: { select: { id: true, sheetId: true, label: true, needed: true, position: true }, ...SOURCES_ORDER } },
+      where: { ...holderItems(place.holderId), purchasedAt: null },
+      select: { id: true, productId: true, label: true, unitId: true, optional: true, orderId: true, sources: { select: { id: true, sheetId: true, label: true, needed: true, position: true }, ...SOURCES_ORDER } },
       orderBy: BY_POSITION_ONLY,
     });
     const rows = items.map((item) => ({ ...item, wasOptional: item.optional, shares: item.sources.map((source): NeedShare => ({ ...source, needed: fromDecimal(source.needed), changed: false })) }));
-    const byKey = new Map(rows.map((row) => [productKey(row), row]));
+    /**
+     * How fit an item is to take a part: of the order the parts are added to, else in no order (put in it); one of
+     * another order never takes it (-1: a new item is made in the order); all alike on a list.
+     * @param {{ orderId: string | null }} row Item.
+     * @returns {number} Rank (the highest taken; the last of the same rank).
+     */
+    const rank = (row: { orderId: string | null }): number => (place.orderId === null ? 0 : row.orderId === place.orderId ? 2 : row.orderId === null ? 1 : -1);
+    const byKey = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const best = byKey.get(productKey(row));
+      if (rank(row) >= 0 && (!best || rank(row) >= rank(best))) byKey.set(productKey(row), row);
+    }
     const touched = new Set<(typeof rows)[number]>();
-    let position = await nextPositionIn('shoppingItem', { listId });
+    // Items of the list in no order a part goes to: put in the order.
+    const moved = new Set<string>();
+    let position = await nextPositionIn('shoppingItem', holderItems(place.holderId));
     for (const part of parts) {
       const key = productKey(part);
       let row = byKey.get(key);
@@ -546,8 +565,7 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
           ? await prisma.shoppingItem.create({
               data: {
                 ...copyOf(product, product.id, position),
-                listId,
-                holderId: listId,
+                ...place,
                 categoryId: part.categoryId ?? product.categoryId,
                 note: part.note ?? product.note,
                 // Wanted by its sheet only.
@@ -564,8 +582,7 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
             })
           : await prisma.shoppingItem.create({
               data: {
-                listId,
-                holderId: listId,
+                ...place,
                 label: part.label,
                 categoryId: part.categoryId,
                 note: part.note,
@@ -581,12 +598,16 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
               },
             });
         position += 1;
-        row = { id: created.id, productId: created.productId, label: created.label, unitId: created.unitId, optional: created.optional, wasOptional: created.optional, sources: [], shares: [] };
+        row = { id: created.id, productId: created.productId, label: created.label, unitId: created.unitId, optional: created.optional, orderId: created.orderId, wasOptional: created.optional, sources: [], shares: [] };
         rows.push(row);
         byKey.set(key, row);
       } else {
         // Optional only while every sheet it comes from says so.
         row.optional = row.optional && part.optional;
+        if (place.orderId && row.orderId === null) {
+          row.orderId = place.orderId;
+          moved.add(row.id);
+        }
       }
       const own = row.shares.find((share) => share.sheetId === part.sheetId);
       if (own) Object.assign(own, { needed: addQuantities(own.needed, part.quantity), changed: true });
@@ -594,6 +615,7 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
       else row.shares.push({ sheetId: part.sheetId, label: part.sheetLabel, needed: part.quantity, position: Math.max(-1, ...row.shares.map((share) => share.position)) + 1, changed: true });
       touched.add(row);
     }
+    if (moved.size) await prisma.shoppingItem.updateMany({ where: { id: { in: [...moved] } }, data: { orderId: place.orderId } });
     for (const row of touched) {
       if (row.optional !== row.wasOptional) await prisma.shoppingItem.update({ where: { id: row.id }, data: { optional: row.optional } });
       for (const share of row.shares) {
@@ -602,7 +624,7 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
         else share.id = (await prisma.shoppingItemSource.create({ data: { itemId: row.id, sheetId: share.sheetId, label: share.label, needed: toDecimal(share.needed), position: share.position } })).id;
       }
     }
-    const toBuy = await itemsToBuy([listId]);
+    const toBuy = await itemsToBuy([place.holderId]);
     const result: SheetsAdded = { added: 0, covered: 0 };
     for (const row of touched)
       for (const share of row.shares) {
@@ -615,18 +637,19 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
 }
 
 /**
- * Adds a sheet (times a multiplier) to a shopping list (`addPartsToList`): its items, the sheets it contains unfolded,
- * summed with those of the list not bought yet; a product followed in stock brings only what the stock lacks.
- * @param {string} listId Shopping list.
+ * Adds a sheet (times a multiplier) to a shopping list or an order (`addPartsToList`; an order of a list: on its list
+ * and into the order): its items, the sheets it contains unfolded, summed with those of its holder not bought yet; a
+ * product followed in stock brings only what the stock lacks.
+ * @param {ItemTarget} target Shopping list or order.
  * @param {string} sheetId Sheet.
  * @param {number} multiplier Times.
  * @returns {Promise<SheetsAdded>} Parts added, and those covered by the stock.
  */
-export async function addSheetToShoppingList(listId: string, sheetId: string, multiplier: number): Promise<SheetsAdded> {
-  await findEditableList(listId);
+export async function addSheetToShoppingList(target: ItemTarget, sheetId: string, multiplier: number): Promise<SheetsAdded> {
+  const place = await editablePlace(target);
   await assertSheetsUsable([sheetId]);
   const times = parseInput(newSheetMultiplierSchema, multiplier);
-  return addPartsToList(listId, (await partsOf([{ sheetId, multiplier: times }])).map(fitForShopping), [sheetId]);
+  return addPartsToList(place, (await partsOf([{ sheetId, multiplier: times }])).map(fitForShopping), [sheetId]);
 }
 
 /** Most sheets a new shopping list is made of. */
@@ -652,34 +675,121 @@ export async function createListFrom({ sheetIds, ...input }: { label: string; ta
     const list = await createList(input);
     if (!sheets.length) return { list, added: 0, covered: 0 };
     const parts = (await partsOf(sheets.map((sheetId) => ({ sheetId, multiplier: 1 })))).map(fitForShopping);
-    return { list, ...(await addPartsToList(list.id, parts, sheets)) };
+    return { list, ...(await addPartsToList(listPlace(list.id), parts, sheets)) };
   });
 }
 
 /**
- * Takes a sheet out of a shopping list: its share leaves its items (its row removed); an item bought keeps what was
- * bought; an item not bought yet it alone brought (nothing wanted by hand, no comment) is removed. What the others
- * are to buy is read from what is left (`itemsToBuy`). Under the lock of the list (`LOCKS.shoppingListItems`), as the
- * sheets added.
- * @param {string} listId Shopping list.
+ * Takes a sheet out of a shopping list or an order: its share leaves their items (its row removed), those of the list
+ * (in an order or not), or those of the order only; an item bought keeps what was bought (its share removed); an item
+ * not bought yet it alone brought (nothing wanted by hand) is removed (an item with comments stays, without quantity).
+ * Taken out of an order of a list, its share goes back to the list from each item of the order not bought yet
+ * (`partBackToList`): the need stays on the list, out of the order. What the others are to buy is read from what is
+ * left (`itemsToBuy`). Under the lock of the holder (`LOCKS.shoppingListItems`), as the sheets added.
+ * @param {ItemTarget} target Shopping list or order.
  * @param {string} sheetId Sheet.
  * @returns {Promise<void>}
  */
-export async function removeSheetFromShoppingList(listId: string, sheetId: string): Promise<void> {
-  await findEditableList(listId);
+export async function removeSheetFromShoppingList(target: ItemTarget, sheetId: string): Promise<void> {
+  const place = await editablePlace(target);
   await inTransaction(async () => {
-    await lockListItems(prisma, listId);
+    await lockListItems(prisma, place.holderId);
     const items = await prisma.shoppingItem.findMany({
-      where: { listId, sources: { some: { sheetId } } },
-      select: { id: true, purchasedAt: true, wanted: true, sources: { select: { id: true, sheetId: true } }, _count: { select: { comments: true } } },
+      where: { ...(place.orderId ? { orderId: place.orderId } : holderItems(place.holderId)), sources: { some: { sheetId } } },
+      include: { ...withPeople, sources: { select: { id: true, sheetId: true, needed: true, position: true } }, _count: { select: { comments: true } } },
+      orderBy: BY_POSITION_ONLY,
     });
+    // Out of an order of a list: the items of the list not bought yet in no order, which take back what leaves it.
+    const back = place.orderId && place.listId ? { listId: place.listId, free: await freeItemsOf(place.listId), position: await nextPositionIn('shoppingItem', holderItems(place.listId)) } : null;
     for (const item of items) {
       const rest = item.sources.filter((source) => source.sheetId !== sheetId);
+      const alone = !item.purchasedAt && !rest.length && !fromDecimal(item.wanted);
+      if (back && !item.purchasedAt) await partBackToList(item, sheetId, alone, back);
       // An item with comments stays (without quantity).
-      if (!item.purchasedAt && !rest.length && !fromDecimal(item.wanted) && !item._count.comments) await prisma.shoppingItem.delete({ where: { id: item.id } });
+      else if (alone && !item._count.comments) await prisma.shoppingItem.delete({ where: { id: item.id } });
       else await prisma.shoppingItemSource.deleteMany({ where: { itemId: item.id, sheetId } });
     }
   });
+}
+
+/** A source of an item as `partBackToList` moves it: its row, its sheet, what it asks for, its place. */
+interface MovedSource {
+  id: string;
+  sheetId: string | null;
+  needed: Prisma.Decimal | null;
+  position: number;
+}
+
+/** An item of a list not bought yet in no order, with its sources (`freeItemsOf`), kept up to date as parts join it. */
+interface FreeItem {
+  id: string;
+  sources: MovedSource[];
+}
+
+/** Where the parts taken out of an order go back on its list: its items not bought yet in no order, the next place. */
+interface BackToList {
+  listId: string;
+  free: Map<string, FreeItem>;
+  position: number;
+}
+
+/**
+ * Items of a list not bought yet in no order, by product (or label and unit, `productKey`): the last of each, as a sheet
+ * added sums its part with the last of them. In the transaction of the caller, under the lock of the list.
+ * @param {string} listId List.
+ * @returns {Promise<Map<string, FreeItem>>} Items by key.
+ */
+async function freeItemsOf(listId: string): Promise<Map<string, FreeItem>> {
+  const rows = await prisma.shoppingItem.findMany({
+    where: { listId, orderId: null, purchasedAt: null },
+    select: { id: true, productId: true, label: true, unitId: true, sources: { select: { id: true, sheetId: true, needed: true, position: true } } },
+    orderBy: BY_POSITION_ONLY,
+  });
+  return new Map(rows.map((row) => [productKey(row), { id: row.id, sources: row.sources }]));
+}
+
+/**
+ * The share of a sheet taken out of an order of a list, from an item of the order not bought yet: it goes back to the
+ * list, in no order, whether the item wants something else or not. It joins the item of its product (or label and
+ * unit) not bought yet in no order on the list (added to the share of the same sheet, or a source after the others),
+ * else a new item in no order (the fields of the item, nothing wanted by hand); an item it alone brought, without
+ * comments and without such an item, simply leaves the order (and its delivery). The item of the order keeps its other
+ * wants; with nothing left, it is deleted, unless it has comments (it stays in the order, with nothing). The items in
+ * no order kept up to date for the next parts. In the transaction of the caller, under the lock of the list.
+ * @param {ShoppingItem & WithPeople & { sources: MovedSource[], _count: { comments: number } }} item Item of the order.
+ * @param {string} sheetId Sheet taken out.
+ * @param {boolean} alone The sheet alone brought it (nothing else wanted).
+ * @param {BackToList} back Items of the list in no order, the next place there.
+ * @returns {Promise<void>}
+ */
+async function partBackToList(item: ShoppingItem & WithPeople & { sources: MovedSource[]; _count: { comments: number } }, sheetId: string, alone: boolean, back: BackToList): Promise<void> {
+  const key = productKey(item);
+  const into = back.free.get(key);
+  const share = item.sources.find((source) => source.sheetId === sheetId);
+  if (!share) return;
+  if (!into && alone && !item._count.comments) {
+    await prisma.shoppingItem.update({ where: { id: item.id }, data: { orderId: null, ...OUT_OF_DELIVERY } });
+    back.free.set(key, { id: item.id, sources: item.sources });
+    return;
+  }
+  if (into) {
+    const own = into.sources.find((source) => source.sheetId === sheetId);
+    if (own) {
+      own.needed = toDecimal(addQuantities(fromDecimal(own.needed), fromDecimal(share.needed)));
+      await prisma.shoppingItemSource.update({ where: { id: own.id }, data: { needed: own.needed } });
+      await prisma.shoppingItemSource.delete({ where: { id: share.id } });
+    } else {
+      const position = Math.max(-1, ...into.sources.map((source) => source.position)) + 1;
+      await prisma.shoppingItemSource.update({ where: { id: share.id }, data: { itemId: into.id, position } });
+      into.sources.push({ ...share, position });
+    }
+  } else {
+    const created = await prisma.shoppingItem.create({ data: { ...copyOf(item, item.productId, back.position, null), ...listPlace(back.listId), optional: item.optional } });
+    back.position += 1;
+    await prisma.shoppingItemSource.update({ where: { id: share.id }, data: { itemId: created.id } });
+    back.free.set(key, { id: created.id, sources: [share] });
+  }
+  if (alone && !item._count.comments) await prisma.shoppingItem.delete({ where: { id: item.id } });
 }
 
 // Sheets of routines, events and tasks ---------------------------------------------------------------------------------

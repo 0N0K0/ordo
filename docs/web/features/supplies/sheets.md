@@ -25,7 +25,7 @@ Requêtes et mutations GraphQL des fiches et listes à cocher.
 | `useChecklist(owner)`            | Liste à cocher d'un propriétaire et d'une occurrence (faite côté API à la première demande).                                    |
 | `useSheetMutations()`            | Mutations (toutes invalident `sheetsKey` et `shoppingKey`, sauf `update` : les champs changés d’une fiche, la fiche rendue fusionnée dans sa page et dans les listes, `writeInLists` avec `merged`, et rechargé ce que ses champs changent, `sheetTouchedKeys`). |
 
-Clés de `useSheetMutations()` (`updateItem` et `updateChecklistItem` : les champs changés seulement, `SheetItemPatch`) : `create`, `update`, `addItem`, `addProducts`, `addChild` (une fiche mise dans la fiche, `addSheetChild`), `setChildMultiplier` (`setSheetChildMultiplier`), `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList`, `removeFromShoppingList`, `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/pages/ShoppingListPage.tsx`.
+Clés de `useSheetMutations()` (`updateItem` et `updateChecklistItem` : les champs changés seulement, `SheetItemPatch`) : `create`, `update`, `addItem`, `addProducts`, `addChild` (une fiche mise dans la fiche, `addSheetChild`), `setChildMultiplier` (`setSheetChildMultiplier`), `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList({ target, sheetId, multiplier })`, `removeFromShoppingList({ target, sheetId })` (à une liste ou à une commande ; l’ajout rend `added`, `covered` et `ordered`, `ItemTarget`, variables par `targetVariables` des achats), `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/components/ShoppingItemsTable.tsx`.
 
 Internes : `ownerVariables(owner)` (variables `routineId` / `eventId` / `taskId`), `useSheetMutation(fn)`, documents GraphQL.
 
@@ -165,6 +165,6 @@ Internes : `DeletedSheet` (`label`, `items` avec leur `childSheetId`, `usedBy?`,
 - `app/router.tsx` : `SheetsPage`, `SheetPage`.
 - `features/projects/pages/ProjectPage.tsx` : `SheetsTable`.
 - `features/routines/components/RoutineForm.tsx`, `features/calendar/components/EventForm.tsx`, `features/tasks/components/TaskPanel.tsx` : `SheetsSection`.
-- `features/shopping/pages/ShoppingListPage.tsx` : `SheetPicker`, `useSheetMutations`.
+- `features/shopping/components/ShoppingItemsTable.tsx` : `SheetPicker`, `useSheetMutations` (une fiche ajoutée à une liste ou à une commande).
 - `features/shopping/components/ShoppingSettings.tsx` : `useSheets`.
 - `features/shopping/hooks/use-shopping-columns.tsx` : `sourcesFilter`.

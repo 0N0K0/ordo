@@ -30,6 +30,15 @@ graphql(`
 `);
 
 graphql(`
+  fragment ShoppingPaidEntryFields on TreasuryEntry {
+    id
+    date
+    label
+    amount
+  }
+`);
+
+graphql(`
   fragment ShoppingOrderFields on ShoppingOrder {
     id
     label
@@ -40,10 +49,7 @@ graphql(`
     url
     entryId
     entry {
-      id
-      date
-      label
-      amount
+      ...ShoppingPaidEntryFields
     }
     entryShared
     archived

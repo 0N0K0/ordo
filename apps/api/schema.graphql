@@ -2564,9 +2564,9 @@ type Mutation {
   addSheetToChecklist(id: ID!, multiplier: Float!, sheetId: ID!): Boolean!
 
   """
-  Adds a sheet (times a multiplier) to a shopping list, summed with its items; a product followed in stock brings only what the stock lacks.
+  Adds a sheet (times a multiplier) to a shopping list or an order (one of them; an order of a list: on its list and into the order), summed with their items; a product followed in stock brings only what the stock lacks.
   """
-  addSheetToShoppingList(listId: ID!, multiplier: Float!, sheetId: ID!): SheetsAdded!
+  addSheetToShoppingList(listId: ID, multiplier: Float!, orderId: ID, sheetId: ID!): SheetsAdded!
 
   """
   Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).
@@ -2574,7 +2574,7 @@ type Mutation {
   addShoppingItem(input: ShoppingItemInput!, listId: ID, orderId: ID): ID!
 
   """
-  Adds products to a list or to an order (one of them; those already among its items are left out; for an order of a list, those on the list in no order are put in the order, those in another order stay there); returns the number added or put in it.
+  Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.
   """
   addShoppingProducts(listId: ID, orderId: ID, productIds: [ID!]!): Int!
 
@@ -2606,6 +2606,11 @@ type Mutation {
     contributorId: ID
     name: String
   ): ID!
+
+  """
+  Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).
+  """
+  attachShoppingListEntry(entryId: ID, id: ID!): Boolean!
 
   """
   Attaches an order to the treasury entry paying it (adding its split by person), or detaches it (entryId null).
@@ -3210,7 +3215,7 @@ type Mutation {
   moveTreasuryCategory(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Puts entries into the split of an actual entry (forecasts not repeated only: of a forecast not repeated too): each becomes lines of it (its documents settled, description, comments and shopping orders go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.
+  Puts entries into the split of an actual entry (forecasts not repeated only: of a forecast not repeated too): each becomes lines of it (its documents settled, description, comments and shopping lists and orders go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.
   """
   moveTreasuryEntriesIntoSplit(
     """The entries stay, copied as lines."""
@@ -3330,7 +3335,11 @@ type Mutation {
     """
     undo: Boolean
   ): Boolean!
-  removeSheetFromShoppingList(listId: ID!, sheetId: ID!): Boolean!
+
+  """
+  Takes a sheet out of a shopping list (all its items) or out of an order (its items only; one of them).
+  """
+  removeSheetFromShoppingList(listId: ID, orderId: ID, sheetId: ID!): Boolean!
   removeSignedQuote(id: ID!): Boolean!
   removeTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
   removeTaskRelation(otherId: ID!, taskId: ID!): Boolean!
@@ -6517,7 +6526,7 @@ input ShoppingItemPatch {
 }
 
 """
-Shopping list, possibly attached to some tasks; some of its items ordered (`shoppingOrders`).
+Shopping list, possibly attached to some tasks and to the treasury entry paying its items in no order; some of its items ordered (`shoppingOrders`).
 """
 type ShoppingList {
   """Archived: hidden by default, read only."""
@@ -6527,10 +6536,34 @@ type ShoppingList {
   closed: Boolean!
   closedAt: DateTime
   createdAt: DateTime!
+
+  """
+  Treasury entry paying its items in no order (bought in a store): its amount is the amount of the list when it pays it alone (`entryShared`).
+  """
+  entry: TreasuryEntry
+  entryId: ID
+
+  """
+  Its treasury entry pays another list or order too: its amount is not the amount of the list, never counted as it. False without entry.
+  """
+  entryShared: Boolean!
   id: ID!
   items: [ShoppingItem!]!
   label: String!
+
+  """
+  How much of it is paid (`listPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).
+  """
+  payment: ShoppingListPayment
   taskIds: [ID!]!
+}
+
+"""
+How much of a list is paid: all of it (« Payée »), part of it (« Partiellement payée »).
+"""
+enum ShoppingListPayment {
+  PAID
+  PARTIAL
 }
 
 """
@@ -6552,7 +6585,7 @@ type ShoppingOrder {
   entryId: ID
 
   """
-  Its treasury entry pays another order too: its amount is not the amount of the order, never counted as it. False without entry.
+  Its treasury entry pays another order or list too: its amount is not the amount of the order, never counted as it. False without entry.
   """
   entryShared: Boolean!
   id: ID!

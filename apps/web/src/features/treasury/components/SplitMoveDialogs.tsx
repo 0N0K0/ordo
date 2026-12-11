@@ -58,7 +58,7 @@ function MoveOutcome({ entries, into, kept }: { entries: readonly MovedEntry[]; 
     <>
       <DestructiveRisks>
         {subject} {one ? 'devient' : 'deviennent'} des lignes de la répartition {into}, puis {one ? 'est supprimé' : 'sont supprimés'} : {one ? 'ses' : 'leurs'} documents réglés, description,
-        commentaires et commandes de l’économat vont à ce mouvement.
+        commentaires, listes et commandes de l’économat vont à ce mouvement.
       </DestructiveRisks>
       <LostOnMove entries={entries} />
     </>

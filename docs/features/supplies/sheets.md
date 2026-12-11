@@ -1,6 +1,6 @@
 # Fiches
 
-Ce que l'utilisateur peut faire avec les fiches : des listes d'éléments utilisés ensemble (une recette, le contenu d'une valise, une trousse…), qui peuvent contenir d'autres fiches (« Week-end ski » contient « Valise de base »), ajoutées aux listes d'achats, utilisées pour retirer leurs éléments du stock, ou attachées à une routine, un évènement ou une tâche pour en faire une liste à cocher. Sources : `apps/web/src/features/sheets/`. Règles : [Règles des fiches](../../business-rules/supplies/sheets.md) ; code : [Code web des fiches](../../web/features/supplies/sheets.md).
+Ce que l'utilisateur peut faire avec les fiches : des listes d'éléments utilisés ensemble (une recette, le contenu d'une valise, une trousse…), qui peuvent contenir d'autres fiches (« Week-end ski » contient « Valise de base »), ajoutées aux listes d'achats et aux commandes, utilisées pour retirer leurs éléments du stock, ou attachées à une routine, un évènement ou une tâche pour en faire une liste à cocher. Sources : `apps/web/src/features/sheets/`. Règles : [Règles des fiches](../../business-rules/supplies/sheets.md) ; code : [Code web des fiches](../../web/features/supplies/sheets.md).
 
 ## Accès
 

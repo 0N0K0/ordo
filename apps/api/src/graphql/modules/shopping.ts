@@ -1,7 +1,7 @@
-import { clientError, done } from '../errors';
+import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
-import { type ItemTarget, SHOPPING_RENEWALS } from '@ordo/shared';
+import { LIST_PAYMENTS, SHOPPING_RENEWALS } from '@ordo/shared';
 import { MISSING_SELECT, productsMissing } from '../../services/shopping/stock';
 import { ProductStockPatch, productStockPatch } from './stock';
 import { createListFrom, type SheetsAdded } from '../../services/shopping/sheets';
@@ -17,6 +17,8 @@ import { fromDecimal } from '../../services/core/decimal';
 import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
+import { itemTarget } from '../item-target';
+import { attachEntry, ENTRY_SHARED, entryShared, listPayments } from '../../services/shopping/entry-links';
 
 treeItemObject('ShoppingCategory', { description: 'Category of the shopping products, in a tree: it files the products of the workspace.', positionDescription: 'Manual order among its siblings.' });
 
@@ -97,6 +99,18 @@ builder.prismaObject('ShoppingProduct', {
   }),
 });
 
+/** Payment of a shopping list (`listPayment`): « Payée » (`PAID`), « Partiellement payée » (`PARTIAL`); none: to pay. */
+const PaymentEnum = builder.enumType('ShoppingListPayment', {
+  values: LIST_PAYMENTS,
+  description: 'How much of a list is paid: all of it (« Payée »), part of it (« Partiellement payée »).',
+});
+
+/** How much of the lists of a request is paid, read for all of them at once. */
+const paymentOf = batchedBy(async (lists: { id: string }[]) => {
+  const payments = await listPayments(lists.map((list) => list.id));
+  return lists.map((list) => payments.get(list.id) ?? null);
+});
+
 /** What the items not bought yet of a request are to buy, read for all their lists (and orders without list) at once. */
 const toBuyOf = batchedBy(async (items: { id: string; holderId: string }[]): Promise<(ItemToBuy | undefined)[]> => {
   const toBuy = await itemsToBuy(items.map((item) => item.holderId));
@@ -153,11 +167,25 @@ builder.prismaObject('ShoppingItem', {
 });
 
 builder.prismaObject('ShoppingList', {
-  description: 'Shopping list, possibly attached to some tasks; some of its items ordered (`shoppingOrders`).',
+  description: 'Shopping list, possibly attached to some tasks and to the treasury entry paying its items in no order; some of its items ordered (`shoppingOrders`).',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     taskIds: t.idList(relationIds('tasks')),
+    entryId: t.exposeID('entryId', { nullable: true }),
+    entry: t.relation('entry', { nullable: true, description: 'Treasury entry paying its items in no order (bought in a store): its amount is the amount of the list when it pays it alone (`entryShared`).' }),
+    entryShared: t.boolean({
+      description: 'Its treasury entry pays another list or order too: its amount is not the amount of the list, never counted as it. False without entry.',
+      select: ENTRY_SHARED,
+      resolve: entryShared,
+    }),
+    payment: t.field({
+      type: PaymentEnum,
+      nullable: true,
+      description: 'How much of it is paid (`listPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).',
+      select: { id: true },
+      resolve: (list, _args, ctx) => paymentOf(ctx, list),
+    }),
     closedAt: t.expose('closedAt', { type: 'DateTime', nullable: true }),
     closed: t.boolean({
       description: 'Closed by hand, or along with its tasks (all of them closed).',
@@ -251,18 +279,6 @@ const itemInput = (input: typeof ItemInput.$inferInput) => {
 
 /** Fields of an item a null empties (the others: unchanged): those of a product, its quantity wanted instead of the quantity. */
 const ITEM_EMPTIED = [...PRODUCT_EMPTIED.filter((field) => field !== 'quantity'), 'wanted'] as const;
-
-/**
- * Where items are added: a list or an order, exactly one of them (BAD_USER_INPUT otherwise).
- * @param {string | null | undefined} listId List.
- * @param {string | null | undefined} orderId Order.
- * @returns {ItemTarget} Target.
- */
-const itemTarget = (listId: string | null | undefined, orderId: string | null | undefined): ItemTarget => {
-  if (listId && !orderId) return { listId };
-  if (orderId && !listId) return { orderId };
-  throw clientError('BAD_USER_INPUT', 'Une liste ou une commande attendue.');
-};
 
 /**
  * Category input with omitted optional fields as null.
@@ -392,6 +408,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: async (_root, { id }) => (await shopping.duplicateList(id)).id,
   }),
+  attachShoppingListEntry: t.boolean({
+    description: 'Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).',
+    args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
+    resolve: (_root, { id, entryId }) => done(attachEntry({ listId: id }, entryId || null)),
+  }),
   deleteShoppingList: t.boolean({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(shopping.deleteList(id)),
@@ -402,7 +423,8 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { listId, orderId, input }) => (await shopping.addItem(itemTarget(listId, orderId), itemInput(input))).id,
   }),
   addShoppingProducts: t.int({
-    description: 'Adds products to a list or to an order (one of them; those already among its items are left out; for an order of a list, those on the list in no order are put in the order, those in another order stay there); returns the number added or put in it.',
+    description:
+      'Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.',
     args: { listId: t.arg.id(), orderId: t.arg.id(), productIds: t.arg.idList({ required: true }) },
     resolve: (_root, { listId, orderId, productIds }) => shopping.addProducts(itemTarget(listId, orderId), productIds),
   }),

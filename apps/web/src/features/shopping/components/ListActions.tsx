@@ -23,6 +23,7 @@ import { listClosed, shoppingRows, taskOptions, type ShoppingGrouping } from '..
 import { usePeople } from '../hooks/use-people';
 import { shoppingListPath } from '../../../app/pages';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { entryAction } from './entry-action';
 
 const listSchema = shoppingListFormSchema;
 
@@ -69,7 +70,8 @@ function ListForm({ list }: { list: ShoppingList }) {
 }
 
 /**
- * Actions of a shopping list, from its page or from the table of the lists: rename and change its task, duplicate, copy as text, export as PDF, close or reopen, archive or restore, delete. An
+ * Actions of a shopping list, from its page or from the table of the lists: rename and change its task, attach to or
+ * detach from the treasury entry paying its items in no order, duplicate, copy as text, export as PDF, close or reopen, archive or restore, delete. An
  * archived list is read only: only its exports, « Restaurer » and « Supprimer ».
  * @param {ShoppingList} list List.
  * @param {ShoppingGrouping} grouping Grouping of the exports (as the list is shown on its page; by category elsewhere).
@@ -128,6 +130,7 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
 
   return [
     { label: 'Renommer, changer de tâche', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste', () => <ListForm list={list} />) },
+    entryAction({ kind: 'list', payer: list, attach: mutations.attachEntry }),
     // Saved at once, then its page opens.
     rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateList.mutateAsync({ id: source.id }), done: 'Liste dupliquée.', open: (copyId) => void navigate(shoppingListPath(copyId)) })),
     'divider',

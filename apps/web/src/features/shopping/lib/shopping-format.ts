@@ -404,8 +404,9 @@ export function stockLossText(products: readonly StockLossProduct[], { quantitie
 export const STOCK_LACK_NOTE = 'Un produit suivi en stock n’ajoute que ce qui manque au stock.';
 
 /**
- * Toast once sheets are added to a shopping list: what was done, then, when the stock covered some of their items,
- * how many were added and how many are already in stock (« Fiche ajoutée : 2 éléments ajoutés, 3 déjà en stock. »).
+ * Toast once sheets are added to a shopping list or an order: what was done, then, when the stock covered some of
+ * their items, how many were added and how many are already in stock (« Fiche ajoutée : 2 éléments ajoutés, 3 déjà en
+ * stock. »).
  * @param {string} done What was done, without its full stop (« Fiche ajoutée »).
  * @param {{ added: number, covered: number }} result Items of the sheets added, and those the stock covers.
  * @returns {string} Message.

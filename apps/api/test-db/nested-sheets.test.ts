@@ -61,7 +61,7 @@ describe('fiches dans les fiches', () => {
     const { listId, weekend } = await inWorkspace(async () => {
       const sheets = await weekendWithSuitcase();
       const list = await createList({ label: 'Courses', taskIds: [], missing: false });
-      await addSheetToShoppingList(list.id, sheets.weekend, 2);
+      await addSheetToShoppingList({ listId: list.id }, sheets.weekend, 2);
       return { listId: list.id, weekend: sheets.weekend };
     });
     const { items, toBuy } = await inWorkspace(async () => ({ items: await prisma.shoppingItem.findMany({ where: { listId }, include: { sources: true } }), toBuy: await itemsToBuy([listId]) }));
@@ -71,7 +71,7 @@ describe('fiches dans les fiches', () => {
     ]);
 
     // Taken out: its share goes, the line it alone brought with it.
-    await inWorkspace(() => removeSheetFromShoppingList(listId, weekend));
+    await inWorkspace(() => removeSheetFromShoppingList({ listId }, weekend));
     expect(await inWorkspace(() => prisma.shoppingItem.count({ where: { listId } }))).toBe(0);
   });
 
@@ -95,8 +95,8 @@ describe('fiches dans les fiches', () => {
       const sheets = await weekendWithSuitcase();
       const list = await createList({ label: 'Courses', taskIds: [], missing: false });
       // The weekend (1 + 1,5 × 2 = 4 pairs), then the suitcase on its own (2 pairs): one line of 6.
-      await addSheetToShoppingList(list.id, sheets.weekend, 1);
-      await addSheetToShoppingList(list.id, sheets.suitcase, 1);
+      await addSheetToShoppingList({ listId: list.id }, sheets.weekend, 1);
+      await addSheetToShoppingList({ listId: list.id }, sheets.suitcase, 1);
       return { listId: list.id, ...sheets };
     });
     /**
@@ -118,7 +118,7 @@ describe('fiches dans les fiches', () => {
       ],
     ]);
 
-    await inWorkspace(() => removeSheetFromShoppingList(listId, weekend));
+    await inWorkspace(() => removeSheetFromShoppingList({ listId }, weekend));
     expect(await read()).toEqual([[2, [[suitcase, 2]]]]);
   });
 
