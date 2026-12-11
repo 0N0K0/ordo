@@ -547,6 +547,7 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
               data: {
                 ...copyOf(product, product.id, position),
                 listId,
+                holderId: listId,
                 categoryId: part.categoryId ?? product.categoryId,
                 note: part.note ?? product.note,
                 // Wanted by its sheet only.
@@ -564,6 +565,7 @@ async function addPartsToList(listId: string, parts: SheetPart[], sheetIds: read
           : await prisma.shoppingItem.create({
               data: {
                 listId,
+                holderId: listId,
                 label: part.label,
                 categoryId: part.categoryId,
                 note: part.note,

@@ -1,7 +1,7 @@
-import type { ShoppingDeliveryInput, ShoppingItemInput } from '@ordo/shared';
+import type { ShoppingDeliveryInput, ShoppingItemInput, ShoppingOrderInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
 import { touchedKeys } from '../../../api/mutation';
-import { shoppingCategoryUsageKey, shoppingDataKey, shoppingListsKey, shoppingUnitUsageKey } from '../../../api/query-keys';
+import { shoppingCategoryUsageKey, shoppingDataKey, shoppingListsKey, shoppingOrdersKey, shoppingUnitUsageKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some fields of an item of a list reloads besides the item written from its answer: its date or
@@ -12,7 +12,7 @@ import { shoppingCategoryUsageKey, shoppingDataKey, shoppingListsKey, shoppingUn
  * @returns {QueryKey[]} Keys.
  */
 export function itemTouchedKeys(input: Partial<ShoppingItemInput>): QueryKey[] {
-  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey, shoppingListsKey], categoryId: [shoppingCategoryUsageKey], wanted: [shoppingListsKey] }, []);
+  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey, shoppingListsKey, shoppingOrdersKey], categoryId: [shoppingCategoryUsageKey], wanted: [shoppingListsKey, shoppingOrdersKey] }, []);
 }
 
 /**
@@ -26,11 +26,12 @@ export function listTouchedKeys({ label, taskIds }: { label?: string; taskIds?: 
 }
 
 /**
- * Queries a change of some fields of a delivery reloads besides the delivery written in its list: the items it brings,
- * the lists (their items show their delivery); the others, nothing.
- * @param {Partial<ShoppingDeliveryInput>} input Fields sent.
+ * Queries a change of some fields of an order or of a delivery reloads besides the one written in the orders: the
+ * items it takes, the lists and the orders (their items show their order and delivery); its store, the orders (their
+ * names); the others, nothing.
+ * @param {Partial<ShoppingOrderInput> | Partial<ShoppingDeliveryInput>} input Fields sent.
  * @returns {QueryKey[]} Keys.
  */
-export function deliveryTouchedKeys(input: Partial<ShoppingDeliveryInput>): QueryKey[] {
-  return touchedKeys(input, { itemIds: [shoppingListsKey] }, []);
+export function orderTouchedKeys(input: Partial<ShoppingOrderInput> | Partial<ShoppingDeliveryInput>): QueryKey[] {
+  return touchedKeys(input as Partial<ShoppingOrderInput>, { itemIds: [shoppingListsKey, shoppingOrdersKey], storeId: [shoppingOrdersKey] }, []);
 }

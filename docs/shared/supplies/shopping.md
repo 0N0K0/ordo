@@ -9,6 +9,7 @@ Voir aussi : [Règles : achats](../../business-rules/supplies/shopping.md), [Rè
 | Export                                             | Rôle                                                                                                                                                                                                                                                              |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `QUANTITY_MAX` | Plus grande quantité (999 999) : `quantitySchema`, la quantité d'un élément venu d'une fiche, la quantité voulue d'un produit en manque repris sur une nouvelle liste. |
+| `shoppingLinkSchema` | Lien d'un produit, d'un élément ou d'une commande : http(s) (« Lien invalide (http ou https). »), vide : `null`. |
 | `quantitySchema`                                   | Quantité : nombre (« Nombre attendu. »), ≥ 0 (« Quantité positive attendue. »), ≤ 999 999 (« Quantité trop grande. »).                                                                                                                                            |
 | `unitIdSchema` | Unité facultative : son identifiant (`null` : aucune). |
 | `BENEFICIARIES_MAX`, `beneficiariesSchema` | Bénéficiaires d’un produit, d’un élément de liste ou de fiche : 50 membres et 50 relations au plus, la même limite partout. |
@@ -30,7 +31,7 @@ Voir aussi : [Règles : achats](../../business-rules/supplies/shopping.md), [Rè
 
 Champs communs d'un produit et d'un élément (`shoppingFields`, interne ; la quantité à part : `quantity` d'un produit, `wanted` d'un élément) : `label` (requis, 250), `categoryId`, `storeId`, `url` (http(s), « Lien invalide (http ou https). »), `note`, `unitId`, `unitPrice` (≥ 0 : « Le prix ne peut pas être négatif. », ≤ 9 999 999 : « Prix trop grand. »), `memberIds` / `relationIds` (pour qui, `beneficiariesSchema` : `BENEFICIARIES_MAX`, 50 max), `perishable`, `storageId` et `expiresAt` (« à consommer avant », ignorés si non périssable).
 
-Internes : `linkSchema`, `priceSchema`, `shoppingFields`.
+Internes : `priceSchema`, `shoppingFields`.
 
 ## `sheets.ts` — fiches
 
@@ -56,7 +57,7 @@ Une fiche (recette, liste à cocher…) liste des éléments ; elle peut être a
 | `addQuantities(a, b)`                        | Somme de deux quantités dont une peut manquer ; `null` si les deux manquent.                                                                                                                                                                                                                                                                                                                                                              |
 | `timesSheet(value, multiplier)`              | Quantité × multiplicateur, arrondie.                                                                                                                                                                                                                                                                                                                                                                                                      |
 
-## `stock.ts` — stock, commandes, livraisons
+## `stock.ts` — stock
 
 | Export                                             | Rôle                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,7 +70,20 @@ Une fiche (recette, liste à cocher…) liste des éléments ; elle peut être a
 | `stockCountSchema` / `StockCountInput`             | Comptage : `locationId` (un emplacement ou tout), `note` (markdown, 65 536, `markdownSchema`), `lines` (`productId`, `locationId`, `counted` ; 1 à 2000 : « Comptez au moins un produit. »).                                                                                                                                                                                  |
 | `productStockSchema` / `ProductStockInput`         | Réglages de stock d'un produit : `stockTracked`, `consumable`, `autoStock`, `stockLocationId`.                                                                                                                                                                                                                                                              |
 | `stockPurchaseSchema` / `StockPurchaseInput`       | Achat mis en stock depuis une liste : `shoppingItemId`, `quantity` > 0, `locationId`, `expiresAt`.                                                                                                                                                                                                                                                             |
-| `shoppingOrderSchema` / `ShoppingOrderInput`       | Commande à distance d'une liste : `remote`, `deliveryAddress` (250), `deliveryLat`, `deliveryLon`.                                                                                                                                                                                                                                                             |
-| `shoppingDeliverySchema` / `ShoppingDeliveryInput` | Livraison : `label` (250), `trackingUrl` (http(s)), `pickup` (retrait plutôt que livraison), `windowFrom` / `windowTo` (fin après début), `address`, `lat`, `lon` (lieu autre que celui de la commande), `itemIds` (éléments apportés, 500 max).                                                                                                               |
 
-Internes : `url`, `stockLineFields` (produit et emplacement d'une ligne du stock).
+Interne : `stockLineFields` (produit et emplacement d'une ligne du stock).
+
+## `orders.ts` — commandes, livraisons
+
+| Export | Rôle |
+| ------ | ---- |
+| `ORDER_ITEMS_MAX` | Plus grand nombre d'éléments donnés d'un coup à une commande ou une livraison (500). |
+| `shoppingOrderSchema` / `ShoppingOrderInput` | Commande : `storeId` (facultatif), `date` (jour où elle a été passée, requis), `number` (250, vide : `null`), `url` (`shoppingLinkSchema`), `itemIds` (les éléments de sa liste qu'elle commande, 500 au plus). |
+| `ORDER_WITHOUT_LIST_ITEMS` | « Cette commande n’a pas de liste : ajoutez-lui ses produits un par un. » : des éléments d'une liste donnés à une commande sans liste. |
+| `shoppingDeliverySchema` / `ShoppingDeliveryInput` | Livraison : `label` (250), `trackingUrl` (`shoppingLinkSchema`), `pickup` (retrait plutôt que livraison), `windowFrom` / `windowTo` (instants ISO avec leur fuseau, réécrits par `toISOString`, la fin après le début), `address` (250), `lat`, `lon`, `itemIds` (éléments de sa commande, 500 au plus). |
+| `DELIVERY_STATES` / `DeliveryStateKind`, `DELIVERY_STATE_LABELS` | États d'une livraison : `UPCOMING` « À venir », `LATE` « En retard », `DELIVERED` « Livrée », `TO_PICK_UP` « À retirer », `PICKED_UP` « Retirée ». |
+| `deliveryState(delivery, now?)` / `DeliveryState` | État d'une livraison, lu (jamais enregistré) : réceptionnée, `DELIVERED` ou `PICKED_UP` à sa réception ; sinon `LATE` une fois la fin de sa période passée, puis `TO_PICK_UP` (jusqu'à sa fin) pour un retrait, `UPCOMING` (dès son début) pour un colis ; avec l'instant qu'il dit (`at`). |
+| `shoppingOrderLabel({ store, number, list, date })` | Nom d'une commande : « Commande », son magasin et son numéro (« Commande Drive Leclerc n° 4521 »), sinon sa liste (« Commande « Courses » »), sinon son jour (« Commande du 12 déc. 2026 »), sinon « Commande » ; 250 caractères au plus (`clipText`). |
+| `ItemTarget` (type) | Où des éléments sont ajoutés : `{ listId }` (une liste) ou `{ orderId }` (une commande ; d'une liste : sur sa liste aussi). API (`addItem`, `addProducts`) et web. |
+
+Internes : `itemIdsSchema`, `instantSchema`.

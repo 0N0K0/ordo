@@ -1,7 +1,7 @@
-import { done } from '../errors';
+import { clientError, done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
-import { SHOPPING_RENEWALS } from '@ordo/shared';
+import { type ItemTarget, SHOPPING_RENEWALS } from '@ordo/shared';
 import { MISSING_SELECT, productsMissing } from '../../services/shopping/stock';
 import { ProductStockPatch, productStockPatch } from './stock';
 import { createListFrom, type SheetsAdded } from '../../services/shopping/sheets';
@@ -97,24 +97,25 @@ builder.prismaObject('ShoppingProduct', {
   }),
 });
 
-/** What the items not bought yet of a request are to buy, read for all their lists at once. */
-const toBuyOf = batchedBy(async (items: { id: string; listId: string }[]): Promise<(ItemToBuy | undefined)[]> => {
-  const toBuy = await itemsToBuy(items.map((item) => item.listId));
+/** What the items not bought yet of a request are to buy, read for all their lists (and orders without list) at once. */
+const toBuyOf = batchedBy(async (items: { id: string; holderId: string }[]): Promise<(ItemToBuy | undefined)[]> => {
+  const toBuy = await itemsToBuy(items.map((item) => item.holderId));
   return items.map((item) => toBuy.get(item.id));
 });
 
 builder.prismaObject('ShoppingItem', {
-  description: 'Item of a shopping list: a copy of a product, or an item of this list only.',
+  description: 'Item of a shopping list and / or of an order: a copy of a product, or an item of its own.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    listId: t.exposeID('listId'),
+    listId: t.exposeID('listId', { nullable: true, description: 'Shopping list it is on (none: an item of an order only).' }),
+    orderId: t.exposeID('orderId', { nullable: true, description: 'Order it is ordered in.' }),
     productId: t.exposeID('productId', { nullable: true }),
     label: t.exposeString('label'),
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
     quantity: t.float({
       nullable: true,
       description: 'To buy: what it wants in all (`wanted`, and what its sheets ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.',
-      select: { listId: true, purchasedAt: true, quantity: true },
+      select: { holderId: true, purchasedAt: true, quantity: true },
       resolve: async (item, _args, ctx) => (item.purchasedAt ? fromDecimal(item.quantity) : ((await toBuyOf(ctx, item))?.quantity ?? null)),
     }),
     unitId: t.exposeID('unitId', { nullable: true }),
@@ -130,7 +131,7 @@ builder.prismaObject('ShoppingItem', {
     position: t.exposeInt('position'),
     memberIds: t.idList(relationIds('members')),
     relationIds: t.idList(relationIds('relations')),
-    deliveryId: t.exposeID('deliveryId', { nullable: true, description: 'Delivery of the remote order it comes with.' }),
+    deliveryId: t.exposeID('deliveryId', { nullable: true, description: 'Delivery of its order it comes with.' }),
     sheetSources: t.field({
       type: [SheetSourceRef],
       description: 'Sheets it comes from, each with what it asks for (`needed`); none: added by hand.',
@@ -139,20 +140,18 @@ builder.prismaObject('ShoppingItem', {
     }),
     covered: t.boolean({
       description: 'Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its sheets), read now.',
-      select: { listId: true, purchasedAt: true },
+      select: { holderId: true, purchasedAt: true },
       resolve: async (item, _args, ctx) => !item.purchasedAt && Boolean((await toBuyOf(ctx, item))?.covered),
     }),
   }),
 });
 
 builder.prismaObject('ShoppingList', {
-  description: 'Shopping list, possibly attached to some tasks and to the treasury entry paying it.',
+  description: 'Shopping list, possibly attached to some tasks; some of its items ordered (`shoppingOrders`).',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     taskIds: t.idList(relationIds('tasks')),
-    entryId: t.exposeID('entryId', { nullable: true }),
-    entry: t.relation('entry', { nullable: true, description: 'Treasury entry paying the list.' }),
     closedAt: t.expose('closedAt', { type: 'DateTime', nullable: true }),
     closed: t.boolean({
       description: 'Closed by hand, or along with its tasks (all of them closed).',
@@ -161,11 +160,6 @@ builder.prismaObject('ShoppingList', {
     }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     items: t.relation('items', { query: { orderBy: BY_POSITION } }),
-    remote: t.exposeBoolean('remote', { description: 'Ordered remotely: followed by its deliveries.' }),
-    deliveryAddress: t.exposeString('deliveryAddress', { nullable: true }),
-    deliveryLat: t.exposeFloat('deliveryLat', { nullable: true }),
-    deliveryLon: t.exposeFloat('deliveryLon', { nullable: true }),
-    deliveries: t.relation('deliveries', { query: { orderBy: BY_POSITION } }),
   }),
 });
 
@@ -251,6 +245,18 @@ const itemInput = (input: typeof ItemInput.$inferInput) => {
 
 /** Fields of an item a null empties (the others: unchanged): those of a product, its quantity wanted instead of the quantity. */
 const ITEM_EMPTIED = [...PRODUCT_EMPTIED.filter((field) => field !== 'quantity'), 'wanted'] as const;
+
+/**
+ * Where items are added: a list or an order, exactly one of them (BAD_USER_INPUT otherwise).
+ * @param {string | null | undefined} listId List.
+ * @param {string | null | undefined} orderId Order.
+ * @returns {ItemTarget} Target.
+ */
+const itemTarget = (listId: string | null | undefined, orderId: string | null | undefined): ItemTarget => {
+  if (listId && !orderId) return { listId };
+  if (orderId && !listId) return { orderId };
+  throw clientError('BAD_USER_INPUT', 'Une liste ou une commande attendue.');
+};
 
 /**
  * Category input with omitted optional fields as null.
@@ -384,20 +390,15 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(shopping.deleteList(id)),
   }),
-  attachShoppingListEntry: t.boolean({
-    description: 'Attaches a list to the treasury entry paying it (adding its split by person), or detaches it (entryId null).',
-    args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
-    resolve: (_root, { id, entryId }) => done(shopping.attachListEntry(id, entryId || null)),
-  }),
   addShoppingItem: t.id({
-    description: 'Adds an item of this list only (not a product) to a list.',
-    args: { listId: t.arg.id({ required: true }), input: t.arg({ type: ItemInput, required: true }) },
-    resolve: async (_root, { listId, input }) => (await shopping.addItem(listId, itemInput(input))).id,
+    description: 'Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).',
+    args: { listId: t.arg.id(), orderId: t.arg.id(), input: t.arg({ type: ItemInput, required: true }) },
+    resolve: async (_root, { listId, orderId, input }) => (await shopping.addItem(itemTarget(listId, orderId), itemInput(input))).id,
   }),
   addShoppingProducts: t.int({
-    description: 'Adds products to a list (those already in it are left out); returns the number added.',
-    args: { listId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
-    resolve: (_root, { listId, productIds }) => shopping.addProducts(listId, productIds),
+    description: 'Adds products to a list or to an order (one of them; those already among its items are left out; for an order of a list, those on the list in no order are put in the order, those in another order stay there); returns the number added or put in it.',
+    args: { listId: t.arg.id(), orderId: t.arg.id(), productIds: t.arg.idList({ required: true }) },
+    resolve: (_root, { listId, orderId, productIds }) => shopping.addProducts(itemTarget(listId, orderId), productIds),
   }),
   updateShoppingItem: t.prismaField({
     type: 'ShoppingItem',

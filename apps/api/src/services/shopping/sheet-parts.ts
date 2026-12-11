@@ -132,10 +132,11 @@ export const SOURCES_ORDER: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } = 
 export const COVERED_MESSAGE = 'Déjà en stock : rien à acheter.';
 
 /**
- * Takes the lock of the items of a shopping list until the end of the current transaction (`LOCKS.shoppingListItems`):
- * the sheets added or taken out (which count the items again) and the writes of its items wait for each other.
+ * Takes the lock of the items of a holder (`holderId`: a shopping list, or an order without list) until the end of the
+ * current transaction (`LOCKS.shoppingListItems`): the sheets added or taken out (which count the items again), the
+ * writes of its items, of its orders' items and deliveries wait for each other.
  * @param {Pick<Prisma.TransactionClient, '$executeRaw'>} client Client of the transaction.
- * @param {string} listId List.
+ * @param {string} holderId Holder: a list, or an order without list.
  * @returns {Promise<void>}
  */
-export const lockListItems = (client: Pick<Prisma.TransactionClient, '$executeRaw'>, listId: string): Promise<void> => lockUntilCommit(client, LOCKS.shoppingListItems, listId);
+export const lockListItems = (client: Pick<Prisma.TransactionClient, '$executeRaw'>, holderId: string): Promise<void> => lockUntilCommit(client, LOCKS.shoppingListItems, holderId);

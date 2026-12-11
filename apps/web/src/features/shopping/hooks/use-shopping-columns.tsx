@@ -14,7 +14,9 @@ import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingProduct, type ShoppingStore } from '../api';
+import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingOrder, type ShoppingProduct, type ShoppingStore } from '../api';
+import { useShoppingOrders, type ShoppingDelivery } from '../api/orders';
+import { paidListIds } from '../lib/order-format';
 import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
 import { consumableColumn, quantityColumn } from '../lib/product-columns';
@@ -61,11 +63,12 @@ export const AUTO_STOCK_STATES: YesNoStates = {
   labels: { yes: 'Ajouté au stock une fois acheté', no: 'Pas ajouté au stock' },
   toggleLabels: { yes: 'Ajouter au stock une fois acheté', no: 'Ne plus ajouter au stock une fois acheté' },
 };
-/** What the columns of the lists need: the tasks, the categories and the stores. */
+/** What the columns of the lists need: the tasks, the categories, the stores and the lists paid (one of their orders attached to a treasury entry). */
 interface ListEnv {
   context: TaskContext | null;
   categories: ShoppingCategory[];
   stores: ShoppingStore[];
+  paid: ReadonlySet<string>;
 }
 
 /**
@@ -78,7 +81,7 @@ const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new 
 
 /**
  * Columns of the lists: shown, sorted, filtered, grouped, exported as on every table.
- * @param {ListEnv} env Tasks, categories and stores.
+ * @param {ListEnv} env Tasks, categories, stores and lists paid.
  * @returns {DataColumn<ShoppingList>[]} Columns.
  */
 function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
@@ -179,7 +182,7 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
       text: (list) => (list.closedAt ? fmt.day(list.closedAt) : ''),
       filter: { kind: 'date', value: (list) => (list.closedAt ? parisDay(list.closedAt) : null) },
     },
-    booleanColumn<ShoppingList>({ id: 'paid', label: 'Payée', size: 90, hiddenByDefault: true, groupLabels: { yes: 'Payée', no: 'À payer' }, value: (list) => list.entryId !== null }),
+    booleanColumn<ShoppingList>({ id: 'paid', label: 'Payée', size: 90, hiddenByDefault: true, groupLabels: { yes: 'Payée', no: 'À payer' }, value: (list) => env.paid.has(list.id) }),
     {
       id: 'categories',
       label: 'Catégories',
@@ -222,14 +225,16 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
  */
 export function useShoppingListColumns(lists: readonly ShoppingList[] | undefined): DataColumn<ShoppingList>[] {
   const { data: shopping } = useShoppingData();
+  const { data: orders } = useShoppingOrders();
   const { context } = useTaskContext();
+  const paid = useMemo(() => paidListIds(orders), [orders]);
   const listComments = useCommentCounts(
     'SHOPPING_LIST',
     (lists ?? []).map((list) => list.id),
   );
   return useMemo(
-    () => [...listColumns({ context, categories: shopping?.shoppingCategories ?? [], stores: shopping?.shoppingStores ?? [] }), commentColumn<ShoppingList>(listComments, (list) => list.id)],
-    [context, shopping, listComments],
+    () => [...listColumns({ context, categories: shopping?.shoppingCategories ?? [], stores: shopping?.shoppingStores ?? [], paid }), commentColumn<ShoppingList>(listComments, (list) => list.id)],
+    [context, shopping, listComments, paid],
   );
 }
 
@@ -255,22 +260,32 @@ const WANTED_COLUMN: DataColumn<ShoppingItem> = {
   filter: { kind: 'number', value: (item) => item.wanted ?? null },
 };
 
+/** Items shown by a table of items, with the deliveries and the orders they may be in. */
+interface ItemsSource {
+  items: readonly ShoppingItem[];
+  deliveries: readonly ShoppingDelivery[];
+  /** Orders of the list (none: the page of an order). Optional. */
+  orders?: readonly ShoppingOrder[];
+}
+
 /**
- * Columns of the table of the items of a shopping list: on its page, and in the settings (no list: its deliveries,
- * sheets and comments left out).
- * @param {ShoppingList | undefined} list List.
+ * Columns of the table of the items of a shopping list or of an order: on their pages, and in the settings (no items:
+ * their orders, deliveries, sheets and comments left out).
+ * @param {ItemsSource | undefined} source Items, their deliveries and orders.
  * @returns {DataColumn<ShoppingItem>[]} Columns.
  */
-export function useShoppingItemColumns(list: ShoppingList | undefined): DataColumn<ShoppingItem>[] {
+export function useShoppingItemColumns(source: ItemsSource | undefined): DataColumn<ShoppingItem>[] {
   const { data } = useShoppingData();
   // Projects of the list, through its tasks: their contributors are the members offered.
   const people = usePeople();
   const inStock = useProductStock();
-  const deliveries = list?.deliveries ?? [];
+  const deliveries = source?.deliveries ?? [];
+  const orders = source?.orders ?? [];
   const deliveryName = (id: string | null | undefined) => deliveryLabel(deliveries, id);
+  const orderName = (id: string | null | undefined) => orders.find((order) => order.id === id)?.label ?? '';
   const itemComments = useCommentCounts(
     'SHOPPING_ITEM',
-    (list?.items ?? []).map((item) => item.id),
+    (source?.items ?? []).map((item) => item.id),
   );
   return itemColumns<ShoppingItem>(
     {
@@ -295,11 +310,22 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
         filter: { kind: 'number', value: (item) => (item.productId ? (inStock.get(item.productId) ?? null) : null) },
       },
       {
+        id: 'order',
+        label: 'Commande',
+        size: 190,
+        bulk: true,
+        hiddenByDefault: orders.length === 0,
+        sortValue: (item) => orderName(item.orderId) || null,
+        text: (item) => orderName(item.orderId),
+        filter: { kind: 'choice', value: (item) => item.orderId ?? null, options: orders.map((order) => ({ value: order.id, label: order.label })) },
+        groupable: true,
+      },
+      {
         id: 'delivery',
         label: 'Livraison',
         size: 170,
         bulk: true,
-        hiddenByDefault: !list?.remote,
+        hiddenByDefault: deliveries.length === 0,
         sortValue: (item) => deliveryName(item.deliveryId) || null,
         text: (item) => deliveryName(item.deliveryId),
         filter: { kind: 'choice', value: (item) => item.deliveryId ?? null, options: deliveries.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery.id) })) },
@@ -311,7 +337,7 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
         size: 180,
         sortValue: (item) => item.sheetSources.map((source) => source.label).join(', ') || null,
         text: (item) => item.sheetSources.map((source) => source.label).join(', '),
-        filter: sourcesFilter(list?.items ?? [], (item) => item.sheetSources),
+        filter: sourcesFilter(source?.items ?? [], (item) => item.sheetSources),
       },
       commentColumn<ShoppingItem>(
         itemComments,

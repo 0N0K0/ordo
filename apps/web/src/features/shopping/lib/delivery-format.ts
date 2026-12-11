@@ -1,8 +1,9 @@
+import { DELIVERY_STATE_LABELS, deliveryState, type DeliveryStateKind } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
-import type { ShoppingList } from '../api';
+import { parisDay } from '../../../lib/dates';
+import type { ShoppingDelivery } from '../api/orders';
 import type { YesNoStates } from '../../../components/data-table/table/data-table';
-
-type Delivery = ShoppingList['deliveries'][number];
+import { FEEDBACK_COLORS, LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
 /** States of « Réceptionnée » of a delivery on its state button: a green check once received (its items bought), an empty gray round before. */
 export const DELIVERY_RECEIVED_STATES: YesNoStates = {
@@ -10,25 +11,55 @@ export const DELIVERY_RECEIVED_STATES: YesNoStates = {
   toggleLabels: { yes: 'Marquer comme réceptionnée (ses éléments achetés)', no: 'Marquer comme pas encore réceptionnée' },
 };
 
+/** Colour of the badge of each state of a delivery: to come and to pick up blue, late orange, received green. */
+const STATE_COLORS: Record<DeliveryStateKind, string> = {
+  UPCOMING: FEEDBACK_COLORS.info,
+  LATE: LATE_COLOR,
+  DELIVERED: FEEDBACK_COLORS.success,
+  TO_PICK_UP: FEEDBACK_COLORS.info,
+  PICKED_UP: FEEDBACK_COLORS.success,
+};
+
 /**
- * When a delivery is expected: « du 12 au 14 nov. », « le 12 nov. », nothing without dates.
- * @param {Delivery} delivery Delivery.
+ * When a delivery is expected: « 12 déc. 17:00 – 19:00 » within a day, « du 10 déc. 08:00 au 12 déc. 23:59 », « dès le
+ * … », « jusqu’au … », nothing without period.
+ * @param {Pick<ShoppingDelivery, 'windowFrom' | 'windowTo'>} delivery Delivery.
  * @returns {string} Text.
  */
-export function deliveryWindow(delivery: Delivery): string {
-  const from = delivery.windowFrom ? fmt.day(delivery.windowFrom) : null;
-  const to = delivery.windowTo ? fmt.day(String(delivery.windowTo)) : null;
-  if (from && to && from !== to) return `du ${from} au ${to}`;
-  return from || to ? `le ${from ?? to}` : '';
+export function deliveryWindow({ windowFrom: from, windowTo: to }: Pick<ShoppingDelivery, 'windowFrom' | 'windowTo'>): string {
+  if (from && to) return parisDay(from) === parisDay(to) ? `${fmt.dateTimeShort(from)} – ${fmt.time(to)}` : `du ${fmt.dateTimeShort(from)} au ${fmt.dateTimeShort(to)}`;
+  if (from) return `dès le ${fmt.dateTimeShort(from)}`;
+  return to ? `jusqu’au ${fmt.dateTimeShort(to)}` : '';
 }
 
 /**
- * Name of a delivery of a list: its label, else « Retrait » / « Livraison » and when it is expected; nothing for none.
- * @param {readonly Delivery[]} deliveries Deliveries of the list.
+ * State of a delivery as its badge shows it (`deliveryState`, read now): « À venir », « En retard », « Livrée le … »;
+ * a pickup « À retirer avant le … », « Retirée le … ».
+ * @param {Pick<ShoppingDelivery, 'pickup' | 'windowFrom' | 'windowTo' | 'receivedAt'>} delivery Delivery.
+ * @param {number} [now] Now (ms). Optional. Default = now.
+ * @returns {{ id: DeliveryStateKind, label: string, color: string }} State, its words and its colour.
+ */
+export function deliveryStateBadge(delivery: Pick<ShoppingDelivery, 'pickup' | 'windowFrom' | 'windowTo' | 'receivedAt'>, now: number = Date.now()): { id: DeliveryStateKind; label: string; color: string } {
+  const { kind, at } = deliveryState(delivery, now);
+  const name = DELIVERY_STATE_LABELS[kind];
+  const label = (kind === 'DELIVERED' || kind === 'PICKED_UP') && at ? `${name} le ${fmt.day(at)}` : kind === 'TO_PICK_UP' && at ? `${name} avant le ${fmt.dateTimeShort(at)}` : name;
+  return { id: kind, label, color: STATE_COLORS[kind] };
+}
+
+/**
+ * Name of a delivery: its label, else « Retrait » / « Livraison » and when it is expected.
+ * @param {ShoppingDelivery} delivery Delivery.
+ * @returns {string} Name.
+ */
+export const deliveryName = (delivery: ShoppingDelivery): string => delivery.label || `${delivery.pickup ? 'Retrait' : 'Livraison'} ${deliveryWindow(delivery)}`.trim();
+
+/**
+ * Name of a delivery among some (`deliveryName`); nothing for none.
+ * @param {readonly ShoppingDelivery[]} deliveries Deliveries.
  * @param {string | null | undefined} id Delivery.
  * @returns {string} Name.
  */
-export function deliveryLabel(deliveries: readonly Delivery[], id: string | null | undefined): string {
+export function deliveryLabel(deliveries: readonly ShoppingDelivery[], id: string | null | undefined): string {
   const delivery = deliveries.find((item) => item.id === id);
-  return delivery ? delivery.label || `${delivery.pickup ? 'Retrait' : 'Livraison'} ${deliveryWindow(delivery)}`.trim() : '';
+  return delivery ? deliveryName(delivery) : '';
 }

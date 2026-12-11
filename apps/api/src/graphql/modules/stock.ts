@@ -1,12 +1,11 @@
 import { done } from '../errors';
-import { STOCK_MOVEMENT_KINDS } from '@ordo/shared';
+import { shoppingOrderLabel, STOCK_MOVEMENT_KINDS } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as stock from '../../services/shopping/stock';
-import { builder, type InputFields } from '../builder';
+import { builder } from '../builder';
 import { fromDecimal } from '../../services/core/decimal';
 import { TreeItemPatch, treeItemObject } from '../label-inputs';
 import { patchOf } from '../patch-input';
-import { reloaded } from '../reload';
 import { BY_POSITION } from '../../services/core/ordering';
 
 const StockMovementKindEnum = builder.enumType('StockMovementKind', { values: STOCK_MOVEMENT_KINDS, description: 'Why a quantity of the stock changed.' });
@@ -51,11 +50,18 @@ builder.prismaObject('StockMovement', {
     note: t.exposeString('note', { nullable: true }),
     source: t.string({
       nullable: true,
-      description: 'What it comes from: the shopping list, the sheet, the checklist, the count.',
-      select: { shoppingItem: { select: { list: { select: { label: true } } } }, sheet: { select: { label: true } }, checklistItem: { select: { label: true } }, count: { select: { date: true } } },
+      description: 'What it comes from: the shopping list (or the order without list), the sheet, the checklist, the count.',
+      select: {
+        shoppingItem: { select: { list: { select: { label: true } }, order: { select: { number: true, date: true, store: { select: { label: true } } } } } },
+        sheet: { select: { label: true } },
+        checklistItem: { select: { label: true } },
+        count: { select: { date: true } },
+      },
       resolve: (movement) =>
         movement.shoppingItem
-          ? `Liste « ${movement.shoppingItem.list.label} »`
+          ? movement.shoppingItem.list
+            ? `Liste « ${movement.shoppingItem.list.label} »`
+            : shoppingOrderLabel({ store: movement.shoppingItem.order?.store?.label, number: movement.shoppingItem.order?.number, date: movement.shoppingItem.order?.date })
           : movement.sheet
             ? `Fiche « ${movement.sheet.label} »`
             : movement.checklistItem
@@ -78,24 +84,6 @@ builder.prismaObject('StockCount', {
     locationId: t.exposeID('locationId', { nullable: true }),
     note: t.exposeString('note', { nullable: true }),
     lines: t.int({ select: { _count: { select: { movements: true } } }, resolve: (count) => count._count.movements }),
-  }),
-});
-
-builder.prismaObject('ShoppingDelivery', {
-  description: 'Delivery of a remote order: its tracking, where it arrives (delivered or to pick up), when, received or not.',
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    listId: t.exposeID('listId'),
-    label: t.exposeString('label', { nullable: true }),
-    trackingUrl: t.exposeString('trackingUrl', { nullable: true }),
-    pickup: t.exposeBoolean('pickup'),
-    windowFrom: t.expose('windowFrom', { type: 'Date', nullable: true }),
-    windowTo: t.expose('windowTo', { type: 'Date', nullable: true }),
-    address: t.exposeString('address', { nullable: true }),
-    lat: t.exposeFloat('lat', { nullable: true }),
-    lon: t.exposeFloat('lon', { nullable: true }),
-    receivedAt: t.expose('receivedAt', { type: 'DateTime', nullable: true }),
-    position: t.exposeInt('position'),
   }),
 });
 
@@ -148,52 +136,6 @@ export const productStockPatch = (input: typeof ProductStockPatch.$inferInput) =
 const PurchaseInput = builder.inputType('StockPurchaseInput', {
   fields: (t) => ({ shoppingItemId: t.id({ required: true }), quantity: t.float({ required: true }), locationId: t.id(), expiresAt: t.field({ type: 'Date' }) }),
 });
-const OrderInput = builder.inputType('ShoppingOrderInput', {
-  fields: (t) => ({ remote: t.boolean({ required: true }), deliveryAddress: t.string(), deliveryLat: t.float(), deliveryLon: t.float() }),
-});
-/**
- * Fields of a delivery: whether it is picked up and its items required for a new one (`required`), or every field
- * optional for a change of some of them (omitted: unchanged).
- * @param {InputFields} t Field builder.
- * @param {R} required Whether `pickup` and `itemIds` are required.
- * @returns {object} Fields.
- */
-const deliveryFields = <R extends boolean>(t: InputFields, required: R) => ({
-  label: t.string(),
-  trackingUrl: t.string(),
-  pickup: t.boolean({ required }),
-  windowFrom: t.field({ type: 'Date' }),
-  windowTo: t.field({ type: 'Date' }),
-  address: t.string(),
-  lat: t.float(),
-  lon: t.float(),
-  itemIds: t.idList({ required }),
-});
-
-const DeliveryInput = builder.inputType('ShoppingDeliveryInput', { fields: (t) => deliveryFields(t, true) });
-
-const DeliveryPatch = builder.inputType('ShoppingDeliveryPatch', {
-  description: 'Changes of a delivery (omitted fields unchanged; a null optional field: none).',
-  fields: (t) => deliveryFields(t, false),
-});
-
-/**
- * Delivery input as the service reads it.
- * @param {typeof DeliveryInput.$inferInput} input Input.
- * @returns {import('@ordo/shared').ShoppingDeliveryInput} Delivery.
- */
-const deliveryInput = (input: typeof DeliveryInput.$inferInput) => ({
-  label: input.label ?? null,
-  trackingUrl: input.trackingUrl ?? null,
-  pickup: input.pickup,
-  windowFrom: input.windowFrom ?? null,
-  windowTo: input.windowTo ?? null,
-  address: input.address ?? null,
-  lat: input.lat ?? null,
-  lon: input.lon ?? null,
-  itemIds: input.itemIds,
-});
-
 builder.queryFields((t) => ({
   stockLocations: t.prismaField({
     type: ['StockLocation'],
@@ -295,34 +237,5 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: PurchaseInput, required: true }) },
     resolve: (_root, { input }) =>
       done(stock.addPurchase({ shoppingItemId: input.shoppingItemId, quantity: input.quantity, locationId: input.locationId || null, expiresAt: input.expiresAt ?? null })),
-  }),
-  setShoppingOrder: t.boolean({
-    args: { listId: t.arg.id({ required: true }), input: t.arg({ type: OrderInput, required: true }) },
-    resolve: (_root, { listId, input }) =>
-      done(
-        stock.setShoppingOrder(listId, {
-          remote: input.remote,
-          deliveryAddress: input.deliveryAddress ?? null,
-          deliveryLat: input.deliveryLat ?? null,
-          deliveryLon: input.deliveryLon ?? null,
-        }),
-      ),
-  }),
-  createShoppingDelivery: t.id({
-    args: { listId: t.arg.id({ required: true }), input: t.arg({ type: DeliveryInput, required: true }) },
-    resolve: async (_root, { listId, input }) => (await stock.createDelivery(listId, deliveryInput(input))).id,
-  }),
-  updateShoppingDelivery: t.prismaField({
-    type: 'ShoppingDelivery',
-    description: 'Changes some fields of a delivery, checked as the whole delivery; gives it back as saved.',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: DeliveryPatch, required: true }) },
-    resolve: (query, _root, { id, input }) =>
-      reloaded(prisma.shoppingDelivery, query, stock.updateDelivery(id, patchOf(input, ['label', 'trackingUrl', 'windowFrom', 'windowTo', 'address', 'lat', 'lon']))),
-  }),
-  deleteShoppingDelivery: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteDelivery(id)) }),
-  setShoppingDeliveryReceived: t.idList({
-    description: 'Marks a delivery received (its items ticked as bought) or not; returns the items ticked now.',
-    args: { id: t.arg.id({ required: true }), received: t.arg.boolean({ required: true }) },
-    resolve: (_root, { id, received }) => stock.setDeliveryReceived(id, received),
   }),
 }));

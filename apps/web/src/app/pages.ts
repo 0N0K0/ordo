@@ -160,6 +160,17 @@ export const shoppingListPath = (id: string): string => `/shopping/${id}`;
 /** The lists tab of the shopping page. */
 export const SHOPPING_LISTS_PATH = `${PAGES.shopping.path}?tab=lists`;
 
+/**
+ * Page of an order.
+ * @param {string} id Order.
+ * @returns {string} Path.
+ */
+// eslint-disable-next-line no-restricted-syntax -- the address of an order.
+export const shoppingOrderPath = (id: string): string => `/shopping/orders/${id}`;
+
+/** The orders tab of the shopping page. */
+export const SHOPPING_ORDERS_PATH = `${PAGES.shopping.path}?tab=orders`;
+
 /** The column « Minuteurs » of the page « Alarmes » (its tab on a narrow screen), where the saved timers are managed. */
 export const SAVED_COUNTDOWNS_PATH = `${PAGES.alarms.path}?tab=countdowns`;
 

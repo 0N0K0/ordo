@@ -87,8 +87,11 @@ export const shoppingUnitUsageKey = [...shoppingKey, 'unit-usage'];
 /** Rows in each category of the products, everywhere (`useCategoryUsage`). */
 export const shoppingCategoryUsageKey = [...shoppingKey, 'category-usage'];
 
-/** Key of the shopping lists (all, or those of a task), with their items and deliveries (a delivery saves them too). */
+/** Key of the shopping lists (all, or those of a task), with their items. */
 export const shoppingListsKey = [...shoppingKey, 'lists'];
+
+/** Key of the orders, with their items and deliveries (a delivery saves them too). */
+export const shoppingOrdersKey = [...shoppingKey, 'orders'];
 
 /** Root key of the stock queries (items, places, movements, counts). */
 export const stockKey = ['stock'] as const;

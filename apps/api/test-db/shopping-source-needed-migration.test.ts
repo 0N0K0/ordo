@@ -52,15 +52,15 @@ describe('migration du besoin des parts des fiches et de la quantité voulue', (
         await run(`INSERT INTO "StockLot" ("id", "productId", "quantity", "workspaceId") VALUES ('t-lot', 't-flour', 3, $1), ('t-lot-bought', 't-flour', 2, $1)`);
         await run(`INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-list', 'Courses', now(), $1)`);
         await run(
-          `INSERT INTO "ShoppingItem" ("id", "listId", "productId", "label", "quantity", "unitId", "purchasedAt", "position", "workspaceId") VALUES
-           ('t-sheet-only', 't-list', 't-flour', 'Farine', 2, NULL, NULL, 0, $1),
-           ('t-hand', 't-list', 't-flour', 'Farine', 4, NULL, NULL, 1, $1),
-           ('t-bought-in', 't-list', 't-flour', 'Farine', 2, NULL, now(), 2, $1),
-           ('t-bought-out', 't-list', 't-flour', 'Farine', 1, NULL, now(), 3, $1),
-           ('t-other-unit', 't-list', 't-flour', 'Farine', 5, 't-kg', NULL, 4, $1),
-           ('t-salt', 't-list', 't-salt-p', 'Sel', 7, NULL, NULL, 5, $1),
-           ('t-lowered', 't-list', 't-flour', 'Farine', 1, NULL, NULL, 6, $1),
-           ('t-emptied', 't-list', 't-flour', 'Farine', NULL, NULL, NULL, 7, $1)`,
+          `INSERT INTO "ShoppingItem" ("id", "listId", "holderId", "productId", "label", "quantity", "unitId", "purchasedAt", "position", "workspaceId") VALUES
+           ('t-sheet-only', 't-list', 't-list', 't-flour', 'Farine', 2, NULL, NULL, 0, $1),
+           ('t-hand', 't-list', 't-list', 't-flour', 'Farine', 4, NULL, NULL, 1, $1),
+           ('t-bought-in', 't-list', 't-list', 't-flour', 'Farine', 2, NULL, now(), 2, $1),
+           ('t-bought-out', 't-list', 't-list', 't-flour', 'Farine', 1, NULL, now(), 3, $1),
+           ('t-other-unit', 't-list', 't-list', 't-flour', 'Farine', 5, 't-kg', NULL, 4, $1),
+           ('t-salt', 't-list', 't-list', 't-salt-p', 'Sel', 7, NULL, NULL, 5, $1),
+           ('t-lowered', 't-list', 't-list', 't-flour', 'Farine', 1, NULL, NULL, 6, $1),
+           ('t-emptied', 't-list', 't-list', 't-flour', 'Farine', NULL, NULL, NULL, 7, $1)`,
         );
         await run(
           `INSERT INTO "ShoppingItemSource" ("id", "itemId", "label", "quantity", "position", "workspaceId") VALUES
@@ -133,17 +133,17 @@ describe('migration du besoin des parts des fiches et de la quantité voulue', (
         );
         await run(`INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-one', 'Courses', now(), $1), ('t-two', 'Autres courses', now(), $1)`);
         await run(
-          `INSERT INTO "ShoppingItem" ("id", "listId", "productId", "label", "quantity", "unitId", "purchasedAt", "position", "workspaceId") VALUES
-           ('t-a', 't-one', 't-rice', 'Riz', 5, NULL, NULL, 0, $1),
-           ('t-b', 't-one', 't-rice', 'Riz', 1, 't-kg', NULL, 1, $1),
-           ('t-c', 't-one', 't-rice', 'Riz', 6, 't-kg', NULL, 1, $1),
-           ('t-d', 't-one', 't-rice', 'Riz', 4, 't-kg', now(), 2, $1),
-           ('t-e', 't-one', 't-oil', 'Huile', 0, NULL, NULL, 3, $1),
-           ('t-f', 't-one', 't-oil', 'Huile', 2, NULL, NULL, 4, $1),
-           ('t-g', 't-two', 't-oil', 'Huile', 3, NULL, NULL, 0, $1),
-           ('t-h', 't-one', 't-gone', 'Sucre', 4, NULL, NULL, 5, $1),
-           ('t-i', 't-one', 't-milk', 'Lait', 2, NULL, now(), 6, $1),
-           ('t-j', 't-one', 't-milk', 'Lait', 4, NULL, NULL, 7, $1)`,
+          `INSERT INTO "ShoppingItem" ("id", "listId", "holderId", "productId", "label", "quantity", "unitId", "purchasedAt", "position", "workspaceId") VALUES
+           ('t-a', 't-one', 't-one', 't-rice', 'Riz', 5, NULL, NULL, 0, $1),
+           ('t-b', 't-one', 't-one', 't-rice', 'Riz', 1, 't-kg', NULL, 1, $1),
+           ('t-c', 't-one', 't-one', 't-rice', 'Riz', 6, 't-kg', NULL, 1, $1),
+           ('t-d', 't-one', 't-one', 't-rice', 'Riz', 4, 't-kg', now(), 2, $1),
+           ('t-e', 't-one', 't-one', 't-oil', 'Huile', 0, NULL, NULL, 3, $1),
+           ('t-f', 't-one', 't-one', 't-oil', 'Huile', 2, NULL, NULL, 4, $1),
+           ('t-g', 't-two', 't-two', 't-oil', 'Huile', 3, NULL, NULL, 0, $1),
+           ('t-h', 't-one', 't-one', 't-gone', 'Sucre', 4, NULL, NULL, 5, $1),
+           ('t-i', 't-one', 't-one', 't-milk', 'Lait', 2, NULL, now(), 6, $1),
+           ('t-j', 't-one', 't-one', 't-milk', 'Lait', 4, NULL, NULL, 7, $1)`,
         );
         await run(
           `INSERT INTO "ShoppingItemSource" ("id", "itemId", "label", "quantity", "position", "workspaceId") VALUES

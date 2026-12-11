@@ -20,6 +20,7 @@ const AlarmsPage = lazyNamed(() => import('../features/alarms/pages/AlarmsPage')
 const CalendarPage = lazyNamed(() => import('../features/calendar/pages/CalendarPage'), (module) => module.CalendarPage);
 const MailPage = lazyNamed(() => import('../features/mail/pages/MailPage'), (module) => module.MailPage);
 const ShoppingListPage = lazyNamed(() => import('../features/shopping/pages/ShoppingListPage'), (module) => module.ShoppingListPage);
+const ShoppingOrderPage = lazyNamed(() => import('../features/shopping/pages/ShoppingOrderPage'), (module) => module.ShoppingOrderPage);
 const ShoppingPage = lazyNamed(() => import('../features/shopping/pages/ShoppingPage'), (module) => module.ShoppingPage);
 const SheetsPage = lazyNamed(() => import('../features/sheets/pages/SheetsPage'), (module) => module.SheetsPage);
 const SheetPage = lazyNamed(() => import('../features/sheets/pages/SheetPage'), (module) => module.SheetPage);
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
           { path: routeOf(PAGES.alarms.path), element: <AlarmsPage /> },
           { path: routeOf(PAGES.shopping.path), element: <ShoppingPage /> },
           { path: routeOf(PAGES.shopping.path, ':id'), element: <ShoppingListPage /> },
+          { path: routeOf(PAGES.shopping.path, 'orders/:id'), element: <ShoppingOrderPage /> },
           { path: routeOf(PAGES.sheets.path), element: <SheetsPage /> },
           { path: routeOf(PAGES.sheets.path, ':id'), element: <SheetPage /> },
           { path: routeOf(PAGES.stock.path), element: <StockPage /> },

@@ -34,6 +34,7 @@ export * from './core/documents';
 export * from './shopping/shopping';
 export * from './shopping/sheets';
 export * from './shopping/stock';
+export * from './shopping/orders';
 export * from './routines/routines';
 export * from './routines/conversion';
 export * from './calendar/slot-conditions';

@@ -1,6 +1,6 @@
 import type { UseFormReturnType } from '@mantine/form';
 import type { ReactNode } from 'react';
-import { parisDay, parisParts, parisToday, monthOfDay } from '../../lib/dates';
+import { parisDay, parisInstant, parisParts, parisToday, monthOfDay } from '../../lib/dates';
 
 /** Name of the action that picks today, in every date picker. */
 export const TODAY_LABEL = 'Aujourd’hui';
@@ -117,5 +117,26 @@ export function formDateTime<V>(form: UseFormReturnType<V>, dateKey: keyof V & s
       (date.onBlur as (() => void) | undefined)?.();
       (time.onBlur as (() => void) | undefined)?.();
     },
+  };
+}
+
+/**
+ * Instant kept in one field of a Mantine form (an ISO text, null for none), shown as its day and time in Paris: its
+ * value, set from the day and the time picked (cleared: null), its error and its validation on blur. Spread into a
+ * `DateTimeField`.
+ * @param {UseFormReturnType<V>} form Form.
+ * @param {keyof V & string} key Field of the instant.
+ * @returns {DateTimeBinding} Props of the field.
+ */
+export function formInstant<V>(form: UseFormReturnType<V>, key: keyof V & string): DateTimeBinding {
+  const field = form.getInputProps(key);
+  const value = (field.value as string | null) || null;
+  const parts = value ? parisParts(new Date(value)) : null;
+  return {
+    day: parts?.date ?? null,
+    time: parts?.time ?? null,
+    onChange: (day, time) => form.setValues({ [key]: day && time ? parisInstant(day, time).toISOString() : null } as Partial<V>),
+    error: field.error as ReactNode,
+    onBlur: field.onBlur as (() => void) | undefined,
   };
 }

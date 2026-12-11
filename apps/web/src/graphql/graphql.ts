@@ -183,6 +183,7 @@ export type ArchivableKind =
   | 'SHEET_CATEGORY'
   | 'SHOPPING_CATEGORY'
   | 'SHOPPING_LIST'
+  | 'SHOPPING_ORDER'
   | 'SHOPPING_PRODUCT'
   | 'SHOPPING_STORAGE'
   | 'SHOPPING_STORE'
@@ -1525,10 +1526,22 @@ export type ShoppingItemPatch = {
 };
 
 export type ShoppingOrderInput = {
-  deliveryAddress?: string | null | undefined;
-  deliveryLat?: number | null | undefined;
-  deliveryLon?: number | null | undefined;
-  remote: boolean;
+  date: string;
+  /** Items of its list it orders (an order without list: none, its items added one by one). */
+  itemIds: Array<string | number>;
+  number?: string | null | undefined;
+  storeId?: string | number | null | undefined;
+  url?: string | null | undefined;
+};
+
+/** Changes of an order (omitted fields unchanged; a null optional field: none). */
+export type ShoppingOrderPatch = {
+  date?: string | null | undefined;
+  /** Items of its list it orders (an order without list: none, its items added one by one). */
+  itemIds?: Array<string | number> | null | undefined;
+  number?: string | null | undefined;
+  storeId?: string | number | null | undefined;
+  url?: string | null | undefined;
 };
 
 export type ShoppingProductInput = {
@@ -4917,9 +4930,7 @@ export type DeleteChecklistItemMutation = { deleteChecklistItem: boolean };
 
 export type ShoppingProductFieldsFragment = { id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null, updatedAt: string };
 
-export type ShoppingItemFieldsFragment = { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> };
-
-export type ShoppingDeliveryFieldsFragment = { id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number };
+export type ShoppingItemFieldsFragment = { id: string, listId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> };
 
 export type ShoppingDataQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -4931,7 +4942,7 @@ export type ShoppingListsQueryVariables = Exact<{
 }>;
 
 
-export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, entryId: string | null, closed: boolean, closedAt: string | null, remote: boolean, deliveryAddress: string | null, deliveryLat: number | null, deliveryLon: number | null, createdAt: string, entry: { id: string, date: string, label: string, amount: number } | null, deliveries: Array<{ id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number }>, items: Array<{ id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> }> }> };
+export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, closed: boolean, closedAt: string | null, createdAt: string, items: Array<{ id: string, listId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> }> }> };
 
 export type CreateShoppingCategoryMutationVariables = Exact<{
   input: ShoppingCategoryInput;
@@ -5109,16 +5120,9 @@ export type DeleteShoppingListMutationVariables = Exact<{
 
 export type DeleteShoppingListMutation = { deleteShoppingList: boolean };
 
-export type AttachShoppingListEntryMutationVariables = Exact<{
-  id: string | number;
-  entryId?: string | number | null | undefined;
-}>;
-
-
-export type AttachShoppingListEntryMutation = { attachShoppingListEntry: boolean };
-
 export type AddShoppingItemMutationVariables = Exact<{
-  listId: string | number;
+  listId?: string | number | null | undefined;
+  orderId?: string | number | null | undefined;
   input: ShoppingItemInput;
 }>;
 
@@ -5126,7 +5130,8 @@ export type AddShoppingItemMutationVariables = Exact<{
 export type AddShoppingItemMutation = { addShoppingItem: string };
 
 export type AddShoppingProductsMutationVariables = Exact<{
-  listId: string | number;
+  listId?: string | number | null | undefined;
+  orderId?: string | number | null | undefined;
   productIds: Array<string | number> | string | number;
 }>;
 
@@ -5139,7 +5144,7 @@ export type UpdateShoppingItemMutationVariables = Exact<{
 }>;
 
 
-export type UpdateShoppingItemMutation = { updateShoppingItem: { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> } };
+export type UpdateShoppingItemMutation = { updateShoppingItem: { id: string, listId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> } };
 
 export type SetShoppingItemPurchasedMutationVariables = Exact<{
   id: string | number;
@@ -5172,6 +5177,77 @@ export type ShoppingCategoryUsageQueryVariables = Exact<{ [key: string]: never; 
 
 
 export type ShoppingCategoryUsageQuery = { shoppingCategoryUsage: Array<{ id: string, count: number }> };
+
+export type ShoppingDeliveryFieldsFragment = { id: string, orderId: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number };
+
+export type ShoppingOrderFieldsFragment = { id: string, label: string, listId: string | null, storeId: string | null, date: string, number: string | null, url: string | null, entryId: string | null, entryShared: boolean, archived: boolean, createdAt: string, entry: { id: string, date: string, label: string, amount: number } | null };
+
+export type ShoppingOrdersQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ShoppingOrdersQuery = { shoppingOrders: Array<{ id: string, label: string, listId: string | null, storeId: string | null, date: string, number: string | null, url: string | null, entryId: string | null, entryShared: boolean, archived: boolean, createdAt: string, deliveries: Array<{ id: string, orderId: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number }>, items: Array<{ id: string, listId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, covered: boolean, wanted: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ id: string, sheetId: string | null, label: string, quantity: number | null, needed: number | null }> }>, entry: { id: string, date: string, label: string, amount: number } | null }> };
+
+export type CreateShoppingOrderMutationVariables = Exact<{
+  listId?: string | number | null | undefined;
+  input: ShoppingOrderInput;
+}>;
+
+
+export type CreateShoppingOrderMutation = { createShoppingOrder: string };
+
+export type UpdateShoppingOrderMutationVariables = Exact<{
+  id: string | number;
+  input: ShoppingOrderPatch;
+}>;
+
+
+export type UpdateShoppingOrderMutation = { updateShoppingOrder: { id: string, label: string, listId: string | null, storeId: string | null, date: string, number: string | null, url: string | null, entryId: string | null, entryShared: boolean, archived: boolean, createdAt: string, entry: { id: string, date: string, label: string, amount: number } | null } };
+
+export type DeleteShoppingOrderMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteShoppingOrderMutation = { deleteShoppingOrder: boolean };
+
+export type AttachShoppingOrderEntryMutationVariables = Exact<{
+  id: string | number;
+  entryId?: string | number | null | undefined;
+}>;
+
+
+export type AttachShoppingOrderEntryMutation = { attachShoppingOrderEntry: boolean };
+
+export type CreateShoppingDeliveryMutationVariables = Exact<{
+  orderId: string | number;
+  input: ShoppingDeliveryInput;
+}>;
+
+
+export type CreateShoppingDeliveryMutation = { createShoppingDelivery: string };
+
+export type UpdateShoppingDeliveryMutationVariables = Exact<{
+  id: string | number;
+  input: ShoppingDeliveryPatch;
+}>;
+
+
+export type UpdateShoppingDeliveryMutation = { updateShoppingDelivery: { id: string, orderId: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number } };
+
+export type DeleteShoppingDeliveryMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteShoppingDeliveryMutation = { deleteShoppingDelivery: boolean };
+
+export type SetShoppingDeliveryReceivedMutationVariables = Exact<{
+  id: string | number;
+  received: boolean;
+}>;
+
+
+export type SetShoppingDeliveryReceivedMutation = { setShoppingDeliveryReceived: Array<string> };
 
 export type StockLocationsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -5291,45 +5367,6 @@ export type AddStockPurchaseMutationVariables = Exact<{
 
 
 export type AddStockPurchaseMutation = { addStockPurchase: boolean };
-
-export type SetShoppingOrderMutationVariables = Exact<{
-  listId: string | number;
-  input: ShoppingOrderInput;
-}>;
-
-
-export type SetShoppingOrderMutation = { setShoppingOrder: boolean };
-
-export type CreateShoppingDeliveryMutationVariables = Exact<{
-  listId: string | number;
-  input: ShoppingDeliveryInput;
-}>;
-
-
-export type CreateShoppingDeliveryMutation = { createShoppingDelivery: string };
-
-export type UpdateShoppingDeliveryMutationVariables = Exact<{
-  id: string | number;
-  input: ShoppingDeliveryPatch;
-}>;
-
-
-export type UpdateShoppingDeliveryMutation = { updateShoppingDelivery: { id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number } };
-
-export type DeleteShoppingDeliveryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteShoppingDeliveryMutation = { deleteShoppingDelivery: boolean };
-
-export type SetShoppingDeliveryReceivedMutationVariables = Exact<{
-  id: string | number;
-  received: boolean;
-}>;
-
-
-export type SetShoppingDeliveryReceivedMutation = { setShoppingDeliveryReceived: Array<string> };
 
 export type TaskAutomationFieldsFragment = { id: string, label: string, color: string, iconUrl: string | null, position: number, archived: boolean, enabled: boolean, trigger: unknown, condition: unknown, actions: unknown };
 
@@ -7170,6 +7207,7 @@ export const ShoppingItemFieldsFragmentDoc = new TypedDocumentString(`
     fragment ShoppingItemFields on ShoppingItem {
   id
   listId
+  orderId
   productId
   label
   categoryId
@@ -7203,6 +7241,7 @@ export const ShoppingItemFieldsFragmentDoc = new TypedDocumentString(`
 export const ShoppingDeliveryFieldsFragmentDoc = new TypedDocumentString(`
     fragment ShoppingDeliveryFields on ShoppingDelivery {
   id
+  orderId
   label
   trackingUrl
   pickup
@@ -7215,6 +7254,27 @@ export const ShoppingDeliveryFieldsFragmentDoc = new TypedDocumentString(`
   position
 }
     `, {"fragmentName":"ShoppingDeliveryFields"}) as unknown as TypedDocumentString<ShoppingDeliveryFieldsFragment, unknown>;
+export const ShoppingOrderFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ShoppingOrderFields on ShoppingOrder {
+  id
+  label
+  listId
+  storeId
+  date
+  number
+  url
+  entryId
+  entry {
+    id
+    date
+    label
+    amount
+  }
+  entryShared
+  archived
+  createdAt
+}
+    `, {"fragmentName":"ShoppingOrderFields"}) as unknown as TypedDocumentString<ShoppingOrderFieldsFragment, unknown>;
 export const TaskAutomationFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskAutomationFields on TaskAutomation {
   id
@@ -12226,22 +12286,8 @@ export const ShoppingListsDocument = new TypedDocumentString(`
     archived
     label
     taskIds
-    entryId
-    entry {
-      id
-      date
-      label
-      amount
-    }
     closed
     closedAt
-    remote
-    deliveryAddress
-    deliveryLat
-    deliveryLon
-    deliveries {
-      ...ShoppingDeliveryFields
-    }
     createdAt
     items {
       ...ShoppingItemFields
@@ -12251,6 +12297,7 @@ export const ShoppingListsDocument = new TypedDocumentString(`
     fragment ShoppingItemFields on ShoppingItem {
   id
   listId
+  orderId
   productId
   label
   categoryId
@@ -12279,19 +12326,6 @@ export const ShoppingListsDocument = new TypedDocumentString(`
   position
   memberIds
   relationIds
-}
-fragment ShoppingDeliveryFields on ShoppingDelivery {
-  id
-  label
-  trackingUrl
-  pickup
-  windowFrom
-  windowTo
-  address
-  lat
-  lon
-  receivedAt
-  position
 }`) as unknown as TypedDocumentString<ShoppingListsQuery, ShoppingListsQueryVariables>;
 export const CreateShoppingCategoryDocument = new TypedDocumentString(`
     mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {
@@ -12465,19 +12499,14 @@ export const DeleteShoppingListDocument = new TypedDocumentString(`
   deleteShoppingList(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteShoppingListMutation, DeleteShoppingListMutationVariables>;
-export const AttachShoppingListEntryDocument = new TypedDocumentString(`
-    mutation AttachShoppingListEntry($id: ID!, $entryId: ID) {
-  attachShoppingListEntry(id: $id, entryId: $entryId)
-}
-    `) as unknown as TypedDocumentString<AttachShoppingListEntryMutation, AttachShoppingListEntryMutationVariables>;
 export const AddShoppingItemDocument = new TypedDocumentString(`
-    mutation AddShoppingItem($listId: ID!, $input: ShoppingItemInput!) {
-  addShoppingItem(listId: $listId, input: $input)
+    mutation AddShoppingItem($listId: ID, $orderId: ID, $input: ShoppingItemInput!) {
+  addShoppingItem(listId: $listId, orderId: $orderId, input: $input)
 }
     `) as unknown as TypedDocumentString<AddShoppingItemMutation, AddShoppingItemMutationVariables>;
 export const AddShoppingProductsDocument = new TypedDocumentString(`
-    mutation AddShoppingProducts($listId: ID!, $productIds: [ID!]!) {
-  addShoppingProducts(listId: $listId, productIds: $productIds)
+    mutation AddShoppingProducts($listId: ID, $orderId: ID, $productIds: [ID!]!) {
+  addShoppingProducts(listId: $listId, orderId: $orderId, productIds: $productIds)
 }
     `) as unknown as TypedDocumentString<AddShoppingProductsMutation, AddShoppingProductsMutationVariables>;
 export const UpdateShoppingItemDocument = new TypedDocumentString(`
@@ -12489,6 +12518,7 @@ export const UpdateShoppingItemDocument = new TypedDocumentString(`
     fragment ShoppingItemFields on ShoppingItem {
   id
   listId
+  orderId
   productId
   label
   categoryId
@@ -12549,6 +12579,159 @@ export const ShoppingCategoryUsageDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ShoppingCategoryUsageQuery, ShoppingCategoryUsageQueryVariables>;
+export const ShoppingOrdersDocument = new TypedDocumentString(`
+    query ShoppingOrders {
+  shoppingOrders {
+    ...ShoppingOrderFields
+    deliveries {
+      ...ShoppingDeliveryFields
+    }
+    items {
+      ...ShoppingItemFields
+    }
+  }
+}
+    fragment ShoppingItemFields on ShoppingItem {
+  id
+  listId
+  orderId
+  productId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unitId
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  purchasedAt
+  optional
+  deliveryId
+  sheetSources {
+    id
+    sheetId
+    label
+    quantity
+    needed
+  }
+  covered
+  wanted
+  position
+  memberIds
+  relationIds
+}
+fragment ShoppingDeliveryFields on ShoppingDelivery {
+  id
+  orderId
+  label
+  trackingUrl
+  pickup
+  windowFrom
+  windowTo
+  address
+  lat
+  lon
+  receivedAt
+  position
+}
+fragment ShoppingOrderFields on ShoppingOrder {
+  id
+  label
+  listId
+  storeId
+  date
+  number
+  url
+  entryId
+  entry {
+    id
+    date
+    label
+    amount
+  }
+  entryShared
+  archived
+  createdAt
+}`) as unknown as TypedDocumentString<ShoppingOrdersQuery, ShoppingOrdersQueryVariables>;
+export const CreateShoppingOrderDocument = new TypedDocumentString(`
+    mutation CreateShoppingOrder($listId: ID, $input: ShoppingOrderInput!) {
+  createShoppingOrder(listId: $listId, input: $input)
+}
+    `) as unknown as TypedDocumentString<CreateShoppingOrderMutation, CreateShoppingOrderMutationVariables>;
+export const UpdateShoppingOrderDocument = new TypedDocumentString(`
+    mutation UpdateShoppingOrder($id: ID!, $input: ShoppingOrderPatch!) {
+  updateShoppingOrder(id: $id, input: $input) {
+    ...ShoppingOrderFields
+  }
+}
+    fragment ShoppingOrderFields on ShoppingOrder {
+  id
+  label
+  listId
+  storeId
+  date
+  number
+  url
+  entryId
+  entry {
+    id
+    date
+    label
+    amount
+  }
+  entryShared
+  archived
+  createdAt
+}`) as unknown as TypedDocumentString<UpdateShoppingOrderMutation, UpdateShoppingOrderMutationVariables>;
+export const DeleteShoppingOrderDocument = new TypedDocumentString(`
+    mutation DeleteShoppingOrder($id: ID!) {
+  deleteShoppingOrder(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteShoppingOrderMutation, DeleteShoppingOrderMutationVariables>;
+export const AttachShoppingOrderEntryDocument = new TypedDocumentString(`
+    mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {
+  attachShoppingOrderEntry(id: $id, entryId: $entryId)
+}
+    `) as unknown as TypedDocumentString<AttachShoppingOrderEntryMutation, AttachShoppingOrderEntryMutationVariables>;
+export const CreateShoppingDeliveryDocument = new TypedDocumentString(`
+    mutation CreateShoppingDelivery($orderId: ID!, $input: ShoppingDeliveryInput!) {
+  createShoppingDelivery(orderId: $orderId, input: $input)
+}
+    `) as unknown as TypedDocumentString<CreateShoppingDeliveryMutation, CreateShoppingDeliveryMutationVariables>;
+export const UpdateShoppingDeliveryDocument = new TypedDocumentString(`
+    mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {
+  updateShoppingDelivery(id: $id, input: $input) {
+    ...ShoppingDeliveryFields
+  }
+}
+    fragment ShoppingDeliveryFields on ShoppingDelivery {
+  id
+  orderId
+  label
+  trackingUrl
+  pickup
+  windowFrom
+  windowTo
+  address
+  lat
+  lon
+  receivedAt
+  position
+}`) as unknown as TypedDocumentString<UpdateShoppingDeliveryMutation, UpdateShoppingDeliveryMutationVariables>;
+export const DeleteShoppingDeliveryDocument = new TypedDocumentString(`
+    mutation DeleteShoppingDelivery($id: ID!) {
+  deleteShoppingDelivery(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteShoppingDeliveryMutation, DeleteShoppingDeliveryMutationVariables>;
+export const SetShoppingDeliveryReceivedDocument = new TypedDocumentString(`
+    mutation SetShoppingDeliveryReceived($id: ID!, $received: Boolean!) {
+  setShoppingDeliveryReceived(id: $id, received: $received)
+}
+    `) as unknown as TypedDocumentString<SetShoppingDeliveryReceivedMutation, SetShoppingDeliveryReceivedMutationVariables>;
 export const StockLocationsDocument = new TypedDocumentString(`
     query StockLocations {
   stockLocations {
@@ -12681,45 +12864,6 @@ export const AddStockPurchaseDocument = new TypedDocumentString(`
   addStockPurchase(input: $input)
 }
     `) as unknown as TypedDocumentString<AddStockPurchaseMutation, AddStockPurchaseMutationVariables>;
-export const SetShoppingOrderDocument = new TypedDocumentString(`
-    mutation SetShoppingOrder($listId: ID!, $input: ShoppingOrderInput!) {
-  setShoppingOrder(listId: $listId, input: $input)
-}
-    `) as unknown as TypedDocumentString<SetShoppingOrderMutation, SetShoppingOrderMutationVariables>;
-export const CreateShoppingDeliveryDocument = new TypedDocumentString(`
-    mutation CreateShoppingDelivery($listId: ID!, $input: ShoppingDeliveryInput!) {
-  createShoppingDelivery(listId: $listId, input: $input)
-}
-    `) as unknown as TypedDocumentString<CreateShoppingDeliveryMutation, CreateShoppingDeliveryMutationVariables>;
-export const UpdateShoppingDeliveryDocument = new TypedDocumentString(`
-    mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {
-  updateShoppingDelivery(id: $id, input: $input) {
-    ...ShoppingDeliveryFields
-  }
-}
-    fragment ShoppingDeliveryFields on ShoppingDelivery {
-  id
-  label
-  trackingUrl
-  pickup
-  windowFrom
-  windowTo
-  address
-  lat
-  lon
-  receivedAt
-  position
-}`) as unknown as TypedDocumentString<UpdateShoppingDeliveryMutation, UpdateShoppingDeliveryMutationVariables>;
-export const DeleteShoppingDeliveryDocument = new TypedDocumentString(`
-    mutation DeleteShoppingDelivery($id: ID!) {
-  deleteShoppingDelivery(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteShoppingDeliveryMutation, DeleteShoppingDeliveryMutationVariables>;
-export const SetShoppingDeliveryReceivedDocument = new TypedDocumentString(`
-    mutation SetShoppingDeliveryReceived($id: ID!, $received: Boolean!) {
-  setShoppingDeliveryReceived(id: $id, received: $received)
-}
-    `) as unknown as TypedDocumentString<SetShoppingDeliveryReceivedMutation, SetShoppingDeliveryReceivedMutationVariables>;
 export const TaskAutomationsDocument = new TypedDocumentString(`
     query TaskAutomations {
   taskAutomations {

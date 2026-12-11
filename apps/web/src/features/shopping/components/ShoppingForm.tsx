@@ -8,7 +8,7 @@ import { itemSelectProps } from '../../../components/items/item-look';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { Anchor, Checkbox, Fieldset, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { Link } from 'react-router';
-import { canBeMissing, type ProductStockInput, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
+import { canBeMissing, type ProductStockInput, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal, type ItemTarget } from '@ordo/shared';
 import { ProductStockFields } from './ProductStockFields';
 import { useProductStock, useStockMutations } from '../../stock/api';
 import * as fmt from '../../../lib/format';
@@ -20,7 +20,7 @@ import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 
-import { shoppingListsKey, useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList, type ShoppingProduct } from '../api';
+import { shoppingListsKey, shoppingOrdersKey, useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList, type ShoppingOrder, type ShoppingProduct } from '../api';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
@@ -58,10 +58,10 @@ type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 
 
 export interface ShoppingFormProps {
   /**
-   * Product, or item of a list (edited when given). An archived product, the item of a closed or
-   * archived list are read only, the product or the list of the cache followed.
+   * Product, or item of a list or of an order (`to`: where a new one is added; edited when given). An archived product,
+   * the item of a closed or archived list are read only, the product, the item and its list of the cache followed.
    */
-  target: { kind: 'product'; product?: ShoppingProduct } | { kind: 'item'; listId: string; item?: ShoppingItem };
+  target: { kind: 'product'; product?: ShoppingProduct } | { kind: 'item'; to: ItemTarget; item?: ShoppingItem };
   onDone: () => void;
 }
 
@@ -166,13 +166,20 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
     initialValues: shoppingFormValues(target, edited),
     schema,
   });
-  // The product, or the item and its list, of the cache, followed (a cell, another tab, the list closed or archived).
+  // The product, or the item and its list, of the cache, followed (a cell, another tab, the list closed or archived);
+  // an item of an order without list, from the orders.
+  const listId = target.kind === 'item' ? (target.item ? target.item.listId : target.to.listId) : undefined;
   const cachedList = useCachedItem(
     shoppingListsKey,
     (lists: ShoppingList[]) => lists,
-    (list: ShoppingList) => target.kind === 'item' && list.id === target.listId,
+    (list: ShoppingList) => Boolean(listId) && list.id === listId,
   );
-  const cachedListItem = target.kind === 'item' ? cachedList?.items.find((item) => item.id === target.item?.id) : undefined;
+  const cachedOrderItem = useCachedItem(
+    shoppingOrdersKey,
+    (orders: ShoppingOrder[]) => orders.flatMap((order) => order.items),
+    (item: ShoppingItem) => target.kind === 'item' && !listId && item.id === target.item?.id,
+  );
+  const cachedListItem = target.kind === 'item' ? (cachedList?.items.find((item) => item.id === target.item?.id) ?? cachedOrderItem) : undefined;
   const current =
     target.kind === 'product' ? target.product && (data?.shoppingProducts.find((product) => product.id === target.product?.id) ?? target.product) : target.item && (cachedListItem ?? target.item);
 
@@ -203,7 +210,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
       mutations.createProduct.mutate({ ...productInput(values), stock: newStock }, callbacks);
       return;
     }
-    mutations.addItem.mutate({ listId: target.listId, input: itemInput(values) }, callbacks);
+    mutations.addItem.mutate({ target: target.to, input: itemInput(values) }, callbacks);
   });
 
   const values = form.getValues();

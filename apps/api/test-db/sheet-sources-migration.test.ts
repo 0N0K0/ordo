@@ -81,11 +81,11 @@ describe('migration des sources des fiches', () => {
       await run(`INSERT INTO "Sheet" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-crepes', 'Crêpes', now(), $1), ('t-picnic', 'Pique-nique', now(), $1)`);
       await run(`INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-list', 'Courses', now(), $1)`);
       await run(
-        `INSERT INTO "ShoppingItem" ("id", "listId", "label", "sheetSources", "workspaceId") VALUES
-         ('t-milk', 't-list', 'Lait', '[{"sheetId": "t-crepes", "label": "Crêpes", "quantity": 2}, {"sheetId": "t-gone", "label": "Gâteau", "quantity": 1},
+        `INSERT INTO "ShoppingItem" ("id", "listId", "holderId", "label", "sheetSources", "workspaceId") VALUES
+         ('t-milk', 't-list', 't-list', 'Lait', '[{"sheetId": "t-crepes", "label": "Crêpes", "quantity": 2}, {"sheetId": "t-gone", "label": "Gâteau", "quantity": 1},
                                        {"sheetId": "t-crepes", "label": "Crêpes", "quantity": 0.5}, {"sheetId": "t-picnic", "label": "Pique-nique", "quantity": null}]', $1),
-         ('t-eggs', 't-list', 'Œufs', '[{"sheetId": "t-other-sheet", "label": "Ailleurs", "quantity": 6}]', $1),
-         ('t-flour', 't-list', 'Farine', '[]', $1)`,
+         ('t-eggs', 't-list', 't-list', 'Œufs', '[{"sheetId": "t-other-sheet", "label": "Ailleurs", "quantity": 6}]', $1),
+         ('t-flour', 't-list', 't-list', 'Farine', '[]', $1)`,
       );
       await run(`INSERT INTO "Task" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-task', 'Préparer le pique-nique', now(), $1)`);
       await run(`INSERT INTO "Checklist" ("id", "taskId", "workspaceId") VALUES ('t-checklist', 't-task', $1)`);
@@ -120,7 +120,7 @@ describe('migration des sources des fiches', () => {
         const run = (sql: string) => tx.$executeRawUnsafe(sql, workspaceId);
         await run(`INSERT INTO "Sheet" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-crepes', 'Crêpes', now(), $1)`);
         await run(`INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-list', 'Courses', now(), $1)`);
-        await run(`INSERT INTO "ShoppingItem" ("id", "listId", "label", "sheetSources", "workspaceId") VALUES ('t-milk', 't-list', 'Lait', ${sources}, $1)`);
+        await run(`INSERT INTO "ShoppingItem" ("id", "listId", "holderId", "label", "sheetSources", "workspaceId") VALUES ('t-milk', 't-list', 't-list', 'Lait', ${sources}, $1)`);
       }),
     ).rejects.toThrow(refusal);
   });

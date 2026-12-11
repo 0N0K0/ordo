@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { githubLinkTouchedKeys } from '../src/features/github/lib/touched-keys';
 import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../src/features/mail/lib/touched-keys';
 import { sheetTouchedKeys } from '../src/features/sheets/lib/touched-keys';
-import { deliveryTouchedKeys, itemTouchedKeys, listTouchedKeys } from '../src/features/shopping/lib/touched-keys';
+import { itemTouchedKeys, listTouchedKeys, orderTouchedKeys } from '../src/features/shopping/lib/touched-keys';
 import { conservationKeeper, conservationPatch } from '../src/features/shopping/lib/conservation';
-import { mailQueryKey, mailSearchResultsKey, sheetKey, sheetListsKey, shoppingDataKey, shoppingListsKey, tasksQueryKey } from '../src/api/query-keys';
+import { mailQueryKey, mailSearchResultsKey, sheetKey, sheetListsKey, shoppingDataKey, shoppingListsKey, shoppingOrdersKey, tasksQueryKey } from '../src/api/query-keys';
 
 describe('queries a field of a supply or a resource reloads, its item written from the answer', () => {
   it('an item of a list: its note nothing; its date, the products (the date of its product)', () => {
@@ -18,9 +18,11 @@ describe('queries a field of a supply or a resource reloads, its item written fr
     expect(listTouchedKeys({ taskIds: ['task'] })).toEqual([shoppingListsKey]);
   });
 
-  it('a delivery: its label nothing; the items it brings, the lists', () => {
-    expect(deliveryTouchedKeys({ label: 'Colis 1' })).toEqual([]);
-    expect(deliveryTouchedKeys({ itemIds: ['item'] })).toEqual([shoppingListsKey]);
+  it('an order or a delivery: its label or number nothing; the items it takes, the lists and the orders; its store, the orders', () => {
+    expect(orderTouchedKeys({ label: 'Colis 1' })).toEqual([]);
+    expect(orderTouchedKeys({ number: '4521' })).toEqual([]);
+    expect(orderTouchedKeys({ itemIds: ['item'] })).toEqual([shoppingListsKey, shoppingOrdersKey]);
+    expect(orderTouchedKeys({ storeId: 'store' })).toEqual([shoppingOrdersKey]);
   });
 
   it('a sheet: its note and portions nothing; its name, the lists and pages of sheets (lines that contain it); its project, the lists of sheets', () => {

@@ -1,3 +1,4 @@
+import type { ItemTarget } from '@ordo/shared';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { categoryPaths } from '../../../components/tree/category-tree';
@@ -6,33 +7,40 @@ import { Badge, Checkbox, Group, ScrollArea, Stack, Text, TextInput } from '@man
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { MagnifyingGlassIcon, CheckSquareIcon, SquareIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { useShoppingData, useShoppingMutations, type ShoppingList } from '../api';
+import { useShoppingData, useShoppingMutations, type ShoppingItem } from '../api';
 import { collator, countOf, plural, normalize } from '../../../lib/text';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { offeredProducts } from '../lib/shopping-format';
 
 /**
- * Products to add to a list: searched, filtered by the missing ones, checked then added in one go
- * (those already in the list are shown checked and locked), each with the path of its category.
- * @param {{ list: ShoppingList, onDone: () => void }} props Component props.
- * @param {ShoppingList} props.list List the products are added to.
+ * Products to add to a list or an order: searched, filtered by the missing ones, checked then added in one go
+ * (those already among its items are shown checked and locked; for an order of a list, those on the list in no order
+ * are offered with « sur la liste » : added, they are put in the order; those in another order are locked, « dans une
+ * autre commande »), each with the path of its category.
+ * @param {{ target: ItemTarget, items: readonly ShoppingItem[], elsewhere?: readonly ShoppingItem[], onDone: () => void }} props Component props.
+ * @param {ItemTarget} props.target List or order the products are added to.
+ * @param {readonly ShoppingItem[]} props.items Its items now.
+ * @param {readonly ShoppingItem[]} [props.elsewhere] For an order of a list, the items of the list out of it. Optional. Default = none.
  * @param {() => void} props.onDone Closes the picker.
  * @returns {JSX.Element} Picker.
  */
-export function ProductPicker({ list, onDone }: { list: ShoppingList; onDone: () => void }) {
+export function ProductPicker({ target, items, elsewhere = [], onDone }: { target: ItemTarget; items: readonly ShoppingItem[]; elsewhere?: readonly ShoppingItem[]; onDone: () => void }) {
   const { data } = useShoppingData();
   const { addProducts } = useShoppingMutations();
   const [search, setSearch] = useState('');
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The archived products are not offered.
-  const inList = new Set(list.items.map((item) => item.productId).filter(Boolean));
+  const inList = new Set(items.map((item) => item.productId).filter(Boolean));
+  const onList = new Set(elsewhere.filter((item) => !item.orderId).map((item) => item.productId).filter(Boolean));
+  // In another order of the list (and not free on it): they stay there.
+  const ordered = new Set(elsewhere.filter((item) => item.orderId && !onList.has(item.productId)).map((item) => item.productId).filter(Boolean));
   const pathOf = categoryPaths(data?.shoppingCategories ?? []);
   const needle = normalize(search.trim());
   const products = offeredProducts(data)
     .filter((product) => (!onlyMissing || product.missing) && (!needle || normalize(product.label).includes(needle)))
     .sort((a, b) => collator.compare(a.label, b.label));
-  const addable = products.filter((product) => !inList.has(product.id));
+  const addable = products.filter((product) => !inList.has(product.id) && !ordered.has(product.id));
 
   /**
    * Checks or unchecks a product.
@@ -78,12 +86,13 @@ export function ProductPicker({ list, onDone }: { list: ShoppingList; onDone: ()
           <Stack gap={6}>
             {products.map((product) => {
               const present = inList.has(product.id);
+              const elsewhereOrdered = !present && ordered.has(product.id);
               const path = product.categoryId ? pathOf.get(product.categoryId) : undefined;
               return (
                 <Checkbox
                   key={product.id}
                   checked={present || selected.has(product.id)}
-                  disabled={present}
+                  disabled={present || elsewhereOrdered}
                   onChange={(event) => toggle(product.id, event.currentTarget.checked)}
                   label={
                     <Group gap={6} wrap="nowrap">
@@ -95,7 +104,17 @@ export function ProductPicker({ list, onDone }: { list: ShoppingList; onDone: ()
                       )}
                       {present && (
                         <Badge size="xs" variant="outline" color="gray">
-                          déjà dans la liste
+                          {target.orderId ? 'déjà dans la commande' : 'déjà dans la liste'}
+                        </Badge>
+                      )}
+                      {elsewhereOrdered && (
+                        <Badge size="xs" variant="outline" color="gray">
+                          dans une autre commande
+                        </Badge>
+                      )}
+                      {!present && onList.has(product.id) && (
+                        <Badge size="xs" variant="outline" color="gray">
+                          sur la liste
                         </Badge>
                       )}
                     </Group>
@@ -114,7 +133,7 @@ export function ProductPicker({ list, onDone }: { list: ShoppingList; onDone: ()
         loading={addProducts.isPending}
         onSubmit={() =>
           addProducts.mutate(
-            { listId: list.id, productIds: [...selected] },
+            { target, productIds: [...selected] },
             formCallbacks(null, (count) => `${countOf(count, 'produit')} ${plural(count, 'ajouté')}.`, onDone),
           )
         }

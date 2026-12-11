@@ -33,15 +33,16 @@ export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: read
  * stock, never more than they want: a purchase never covers its own need and another one, and what entered beyond
  * it is free for the others), then what the others want, in their order (the
  * quantity wanted, then what the sheets ask for). The others are to buy for what they want. Read in a few queries for all the lists (items with their sheets,
- * the purchases in stock, the products, their stock). Each list counts the whole stock.
- * @param {readonly string[]} listIds Lists.
+ * the purchases in stock, the products, their stock). Each holder counts the whole stock: a list, or an order without
+ * list (`holderId` of its items).
+ * @param {readonly string[]} holderIds Holders (lists, orders without list).
  * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the scoped client.
  * @returns {Promise<Map<string, ItemToBuy>>} What each item not bought yet is to buy, by item.
  */
-export async function itemsToBuy(listIds: readonly string[], client: Prisma.TransactionClient = prisma): Promise<Map<string, ItemToBuy>> {
+export async function itemsToBuy(holderIds: readonly string[], client: Prisma.TransactionClient = prisma): Promise<Map<string, ItemToBuy>> {
   const items = await client.shoppingItem.findMany({
-    where: { listId: { in: [...new Set(listIds)] } },
-    select: { id: true, listId: true, productId: true, unitId: true, wanted: true, quantity: true, purchasedAt: true, sources: { select: { id: true, needed: true }, ...SOURCES_ORDER } },
+    where: { holderId: { in: [...new Set(holderIds)] } },
+    select: { id: true, holderId: true, productId: true, unitId: true, wanted: true, quantity: true, purchasedAt: true, sources: { select: { id: true, needed: true }, ...SOURCES_ORDER } },
     // Their place, then their id: the same order everywhere (never two at the same place).
     orderBy: [BY_POSITION_ONLY, { id: 'asc' }],
   });
@@ -79,7 +80,7 @@ export async function itemsToBuy(listIds: readonly string[], client: Prisma.Tran
       if (!item.purchasedAt) count([item], [], null);
       continue;
     }
-    const key = `${item.listId}:${item.productId}`;
+    const key = `${item.holderId}:${item.productId}`;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   for (const group of groups.values()) {
@@ -96,10 +97,10 @@ export async function itemsToBuy(listIds: readonly string[], client: Prisma.Tran
 }
 
 /**
- * What an item not bought yet is to buy now (`itemsToBuy` of its list).
- * @param {{ id: string, listId: string }} item Item.
+ * What an item not bought yet is to buy now (`itemsToBuy` of its holder).
+ * @param {{ id: string, holderId: string }} item Item.
  * @returns {Promise<ItemToBuy | undefined>} What it is to buy (none: bought, or not found).
  */
-export async function itemToBuy(item: { id: string; listId: string }): Promise<ItemToBuy | undefined> {
-  return (await itemsToBuy([item.listId])).get(item.id);
+export async function itemToBuy(item: { id: string; holderId: string }): Promise<ItemToBuy | undefined> {
+  return (await itemsToBuy([item.holderId])).get(item.id);
 }

@@ -41,6 +41,7 @@ const TYPES = [
   'TreasuryBudget',
   'TreasuryRelation',
   'ShoppingList',
+  'ShoppingOrder',
   'ShoppingProduct',
   'Sheet',
   'Contributor',
@@ -66,7 +67,7 @@ for (const type of TYPES) {
 
 builder.mutationFields((t) => ({
   setArchived: t.boolean({
-    description: 'Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today; an invoice or deposit invoice still due (of Ordo or imported) is not archived.',
+    description: 'Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today; an invoice or deposit invoice still due (of Ordo or imported) is not archived; an order of a shopping list is not archived on its own (it follows its list).',
     args: {
       kind: t.arg({ type: ArchivableKindEnum, required: true }),
       ids: t.arg.idList({ required: true }),

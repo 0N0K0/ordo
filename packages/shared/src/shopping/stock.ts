@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { endAfter, markdownSchema, optionalText, requiredText } from '../core/rules';
+import { markdownSchema, requiredText } from '../core/rules';
 import { daySchema } from '../dates/times';
 import { optionalColorSchema } from '../core/workspace';
 import { quantitySchema as quantity } from './shopping';
@@ -88,33 +88,3 @@ export const stockPurchaseSchema = z.object({
   expiresAt: daySchema().nullable(),
 });
 export type StockPurchaseInput = z.infer<typeof stockPurchaseSchema>;
-
-const url = z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' })]).nullable();
-
-/** Remote order of a shopping list: where it is delivered. */
-export const shoppingOrderSchema = z.object({
-  remote: z.boolean(),
-  deliveryAddress: optionalText(),
-  deliveryLat: z.number().nullable(),
-  deliveryLon: z.number().nullable(),
-});
-export type ShoppingOrderInput = z.infer<typeof shoppingOrderSchema>;
-
-/** Delivery of a remote order. */
-export const shoppingDeliverySchema = z
-  .object({
-    label: optionalText(),
-    trackingUrl: url,
-    /** To pick up rather than delivered. */
-    pickup: z.boolean(),
-    windowFrom: daySchema().nullable(),
-    windowTo: daySchema().nullable(),
-    /** Where, when other than the delivery place of the order. */
-    address: optionalText(),
-    lat: z.number().nullable(),
-    lon: z.number().nullable(),
-    /** Items of the list it brings. */
-    itemIds: z.array(z.string()).max(500),
-  })
-  .refine(...endAfter('windowFrom', 'windowTo'));
-export type ShoppingDeliveryInput = z.infer<typeof shoppingDeliverySchema>;

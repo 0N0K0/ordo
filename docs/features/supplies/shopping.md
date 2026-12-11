@@ -1,6 +1,6 @@
 # Achats
 
-Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produits, les listes d'achats, le mode collecte, les commandes à distance et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
+Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produits, les listes d'achats, le mode collecte, les commandes et leurs livraisons, et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
 
 ## Vocabulaire
 
@@ -8,12 +8,13 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produ
 | ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
 | « Produit »                   | `ShoppingProduct`               | Ce qu'on achète, parmi les produits de l'espace ; « À renouveler régulièrement » (« Manque » quand il faut en racheter : selon son stock s'il est suivi en stock, coché à la main sinon) ou « Occasionnel » (acheté quand une liste en demande). |
 | « Liste »                     | `ShoppingList`                  | Liste d'achats concrète, faite des produits en manque, de fiches ou à la main.          |
-| « Élément »                   | `ShoppingItem`                  | Ligne d'une liste : copie d'un produit, ou « autre élément ».     |
+| « Élément »                   | `ShoppingItem`                  | Ligne d'une liste ou d'une commande : copie d'un produit, ou « autre élément ».     |
 | « Catégorie »                 | `ShoppingCategory`              | Classement des produits, en arbre.                                                        |
 | « Magasin »                   | `ShoppingStore`                 | Magasin ou fournisseur où l'on achète.                                                  |
 | « Unité »                     | `ShoppingUnit`                  | Unité de quantité (« kg », « boîte »…), désignée par les produits et éléments (renommée : partout).               |
 | « Mode de conservation »      | `ShoppingStorage`               | Comment se conserve un produit périssable (frais, congélation…).                        |
-| « Livraison »                 | `ShoppingDelivery`              | Colis ou retrait d'une commande à distance.                                             |
+| « Commande »                  | `ShoppingOrder`                 | Commande passée à un magasin : d'éléments d'une liste, ou de ses propres produits ; payée par un mouvement, apportée par ses livraisons. |
+| « Livraison »                 | `ShoppingDelivery`              | Colis ou retrait d'une commande.                                                        |
 
 ## Accès et différences PRO / PERSO
 
@@ -31,10 +32,11 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produ
 
 ## Page « Achats » (`/shopping`)
 
-En-tête « Achats », paramètres dans la barre latérale (« Paramètres des achats », voir plus bas), deux onglets (paramètre d'URL `tab`) :
+En-tête « Achats », paramètres dans la barre latérale (« Paramètres des achats », voir plus bas), trois onglets (paramètre d'URL `tab`) :
 
 - « Produits » (`tab=products`, par défaut) : les produits de l’espace ;
-- « Listes » (`tab=lists`, adresse `SHOPPING_LISTS_PATH`).
+- « Listes » (`tab=lists`, adresse `SHOPPING_LISTS_PATH`) ;
+- « Commandes » (`tab=orders`, adresse `SHOPPING_ORDERS_PATH`) : toutes les commandes (voir [Commandes](#commandes)).
 
 ### Onglet « Produits »
 
@@ -86,7 +88,7 @@ Table des listes (`ListsPanel`) :
 - Une liste close ou archivée est en lecture seule.
 - Boutons : « Afficher les archivées », « Nouvelle liste ».
 - Menu de chaque ligne : les actions de la liste (voir « Actions d'une liste »).
-- Sélection : « Dupliquer », « Clôturer » (ou « Rouvrir » si toutes sont closes à la main), « Archiver », « Supprimer » (confirmation : « N listes et leurs éléments seront supprimés définitivement. Les produits et la répartition d'un mouvement rattaché ne changent pas. »). Aucune copie ni clôture si une liste archivée est sélectionnée.
+- Sélection : « Dupliquer », « Clôturer » (ou « Rouvrir » si toutes sont closes à la main), « Archiver », « Supprimer » (confirmation : « N listes et leurs éléments seront supprimés définitivement. Leurs commandes sont supprimées avec elles ; les produits et la répartition d’un mouvement rattaché ne changent pas. »). Aucune copie ni clôture si une liste archivée est sélectionnée.
 - Vide : « Aucune liste pour le moment. » (sur un projet : « Aucune liste : une liste rattachée à une tâche du projet s'affiche ici. »).
 
 ### Nouvelle liste
@@ -103,30 +105,30 @@ Panneau « Nouvelle liste » (`NewListForm`) :
 ## Page d'une liste (`/shopping/:id`)
 
 - Lien retour « Listes d'achats », titre, badge « Archivée » ou « Clôturée ».
-- Sous-titre : tâches de la liste (avec leur état bloqué), mouvement de trésorerie rattaché (libellé · montant · date, lien vers la trésorerie), « N sur M achetés · X sur Y estimés » (les éléments facultatifs et ceux déjà en stock ne comptent pas dans la progression).
+- Sous-titre : tâches de la liste (avec leur état bloqué), « N sur M achetés · X sur Y estimés » (les éléments facultatifs et ceux déjà en stock ne comptent pas dans la progression).
 - Liste introuvable : page « Cette liste » introuvable, retour « Listes d'achats ».
 - Chargement : squelette de tableau.
 
 ### Tableau des éléments
 
-Même tableau que les produits (`ShoppingTable`), avec :
+Même tableau que les produits (`ShoppingTable`), le même que celui d'une commande (`ShoppingItemsTable`), avec :
 
 - Vues créées la première fois, groupées par catégorie : « Tout », « À acheter » (filtre « Acheté » faux). Recherche « Rechercher un produit ». Sans tri : l'ordre choisi à la main, sinon celui de la liste (texte « Sans tri : l’ordre choisi à la main (glissez les éléments), sinon celui de la liste. »). Regroupement, glisser-déposer et ordre manuel de la vue, comme les produits.
 - Bouton d’état en tête « Acheté » (rond gris vide « À acheter », rond vert coché « Acheté » ; la colonne « Acheté » en lecture seule : les mêmes en carré) : infobulle « Marquer comme acheté » / « Marquer comme à acheter ». Une ligne achetée est barrée. En lot aussi.
 - Une fois des éléments cochés achetés, si certains sont des produits suivis en stock sans ajout automatique, le panneau « Ajouter au stock » s'ouvre (voir [Inventaire](stock.md)).
 - « À acheter » à la place de « Quantité » : la quantité à acheter, lue à chaque chargement de la liste (lecture seule ; une fois acheté : ce qui a été acheté) : ce que l'élément veut en tout (« Quantité voulue » et ce que demandent ses fiches) moins le stock de son produit suivi en stock, dans son unité ; « Quantité voulue » juste après, modifiable sur place et en lot (enregistrée en quittant le champ) : la quantité tapée à la main, voulue en tout stock compris, les fiches ajoutant leurs besoins en plus (3 voulus, une fiche de 2, 3 en stock : 2 à acheter). Voir [Règles des achats](../../business-rules/supplies/shopping.md#quantité-voulue-et-quantité-à-acheter).
-- Colonnes en plus de celles des produits : « Facultatif » (acheté si possible, la liste est faite sans ; bouton d’état « Facultatif » / « Obligatoire » : coche bleue, triangle orange), « Acheté » (masquée ; « Acheté » / « À acheter »), « En stock » (quantité en stock du produit), « Livraison » (visible pour une commande à distance, modifiable : choix d'une livraison), « Fiches » (fiches d'origine, avec ce que chacune demande, avant le stock, dans l'unité de l'élément : « Crêpes · 2 kg » ; même texte dans le formulaire de l'élément), commentaires.
+- Colonnes en plus de celles des produits : « Facultatif » (acheté si possible, la liste est faite sans ; bouton d’état « Facultatif » / « Obligatoire » : coche bleue, triangle orange), « Acheté » (masquée ; « Acheté » / « À acheter »), « En stock » (quantité en stock du produit), « Commande » (visible quand la liste a des commandes, modifiable en place et en lot : choix d'une commande de la liste ; l'élément quitte la précédente et sa livraison), « Livraison » (visible quand ses commandes ont des livraisons, modifiable : choix d'une livraison de la commande de l'élément), « Fiches » (fiches d'origine, avec ce que chacune demande, avant le stock, dans l'unité de l'élément : « Crêpes · 2 kg » ; même texte dans le formulaire de l'élément), commentaires.
 - Badge « hors liste » sur un élément qui ne vient pas d’un produit ; badge « déjà en stock » sur un élément pas acheté, à 0 à acheter alors que quelque chose est voulu (le stock de son produit couvre tout) : sa ligne est grisée, sans être barrée, son « Acheté » désactivé (bulle « Déjà en stock » ; une coche en masse le laisse de côté) ; il ne compte ni dans « Achats », ni dans « Restant », ni dans le compte « achetés / requis » de l'en-tête de chaque groupe, ni dans le mode collecte (absent de « à acheter »).
 - Résumé de groupe : « achetés / requis » (sans les éléments facultatifs ni ceux déjà en stock, comme la progression de la liste).
 - Ligne d'ajout : un menu propose « Depuis les produits… » (s'il y a des produits non archivés) ou « Autre élément » (saisie d'un nom).
 - Liste vide : « La liste est vide : ajoutez des produits ou d'autres éléments. ».
 - Total en bas : « Total estimé : X ».
+- Section « Commandes » sous le tableau : le tableau des commandes de la liste (voir [Commandes](#commandes)), sans la colonne « Liste » ; « Nouvelle commande » (sauf liste archivée).
 - Commentaires de la liste en bas de page (lecture seule si archivée).
 
 ### Boutons de la barre
 
 - « Ajouter un produit » (si la liste n'est pas close) : « Depuis les produits… » (désactivé sans produit non archivé), « Autre élément… », « Depuis une fiche… » (panneau « Ajouter une fiche » : ajoute ou retire une fiche, avec un multiplicateur).
-- « Commande à distance » ou « Commande · N livraisons en cours » (désactivé si archivée).
 - « Mode collecte » (désactivé si vide ou archivée).
 - Menu des actions de la liste.
 
@@ -140,7 +142,7 @@ Panneau « Ajouter des produits » (`ProductPicker`) : recherche, « Manquants s
 - « Ajouter aux produits » (autre élément (pas un produit), liste non close) : crée le produit (à renouveler régulièrement) et lie l'élément. Toast « Ajouté aux produits. ».
 - « Ajouter avec une autre date » (élément périssable) : ajoute la même ligne, non achetée, sans date (« Le même produit, acheté avec une autre date de péremption »). Toast « Ligne ajoutée : indiquez sa date. ».
 - « Ajouter au stock… » : panneau « Ajouter au stock » (absent sur une liste archivée).
-- « Retirer de la liste », toujours confirmé (« Retirer l’élément ») : un élément venu d’un produit, « « X » sera retiré de la liste, avec ce qui y est noté (achat, prix, date de péremption, livraison, fiches d’où il vient) ; il reste parmi les produits. » ; sinon « « X » n’est pas un produit : il sera supprimé définitivement. ». Toast « 1 élément retiré. ».
+- « Retirer de la liste », toujours confirmé (« Retirer l’élément ») : un élément venu d’un produit, « « X » sera retiré de la liste, avec ce qui y est noté (achat, prix, date de péremption, commande, livraison, fiches d’où il vient) ; il reste parmi les produits. » ; sinon « « X » n’est pas un produit : il sera supprimé définitivement. ». Toast « 1 élément retiré. ».
 - Sélection : « Ajouter au stock… » (sauf liste archivée), « Retirer de la liste » (confirmation « Retirer les éléments » : « 3 éléments seront retirés de la liste, avec ce qui y est noté (…) ; ceux qui ne sont pas des produits seront supprimés définitivement. »).
 
 ### Actions d'une liste
@@ -148,13 +150,12 @@ Panneau « Ajouter des produits » (`ProductPicker`) : recherche, « Manquants s
 Menu de la liste (page et table des listes, `ListActionsMenu`) :
 
 - « Renommer, changer de tâche » : panneau « Modifier la liste » (« Libellé », « Tâches » — les tâches de la liste restent proposées même closes), chaque champ enregistré dès qu'il change (le libellé en le quittant), « Enregistrement… » / « Enregistré », sans bouton.
-- « Rattacher à un mouvement » : panneau « Rattacher à un mouvement de trésorerie » ; recherche d'un mouvement ou d'une prévision (2 caractères au moins) ; explication : chaque personne concernée reçoit une ligne de répartition. Toast « Liste rattachée : la répartition a été ajoutée au mouvement. ». Une fois rattachée : « Détacher du mouvement » (« Liste détachée du mouvement (sa répartition reste). »).
 - « Dupliquer » : toast « Liste dupliquée. » puis ouverture de la copie.
 - « Copier en texte » : texte pour un message (catégories indentées, ☐/☑, quantité, personnes, prix, note, lien, total). Toasts « Liste copiée : collez-la dans un message. » ou « La liste n'a pas pu être copiée. ».
 - « Exporter en PDF » : colonnes « Acheté » (« Oui » pour un élément acheté, vide sinon : plus lisible sur papier), « Produit », « À acheter », « Bénéficiaires », « Note », « Prix estimé » ; sous-titre « Total estimé : X ». Groupé comme la liste est affichée sur sa page quand sa vue est groupée par catégorie, magasin, conservation ou bénéficiaires ; sinon (et depuis la table des listes) par catégorie.
 - « Clôturer » / « Rouvrir » (« Liste clôturée. » / « Liste rouverte. »). Une liste close avec ses tâches ne se rouvre pas d'ici : « Les tâches de la liste sont fermées : rouvrez-en une pour rouvrir la liste. ».
 - « Archiver » / « Restaurer ».
-- « Supprimer » : confirmation « Supprimer la liste » (« « X » et ses N éléments seront supprimés définitivement. Les produits et la répartition d'un mouvement rattaché ne changent pas. »). Toast « Liste supprimée. », retour aux listes.
+- « Supprimer » : confirmation « Supprimer la liste » (« « X » et ses N éléments seront supprimés définitivement, avec ses commandes. Les produits et la répartition d’un mouvement rattaché ne changent pas. »). Toast « Liste supprimée. », retour aux listes.
 - Liste archivée : seulement les exports, « Restaurer » et « Supprimer ».
 
 ### États d'une liste
@@ -164,31 +165,55 @@ Menu de la liste (page et table des listes, `ListActionsMenu`) :
 | En cours                                               | —                  | Tout est modifiable.                                                                                       |
 | Clôturée (à la main ou avec ses tâches toutes fermées) | Badge « Clôturée » | Éléments en lecture seule (ajout, modification, retrait masqués ; l'API les refuse) ; reste utilisable en mode collecte. |
 | Archivée                                               | Badge « Archivée » | Lecture seule (l'API refuse les changements) ; masquée par défaut dans la table.                           |
-| Payée                                                  | Badge « Payée »    | Rattachée à un mouvement de trésorerie.                                                                    |
+| Payée                                                  | Badge « Payée »    | L'une de ses commandes est rattachée à un mouvement de trésorerie.                                          |
 
 ## Mode collecte
 
 Bouton « Mode collecte » : vue plein écran (`StoreMode`) pour faire les courses au pouce.
 
 - En-tête, toujours visible en haut de l’écran : nom de la liste, « N à acheter · M sur T achetés », bouton « Quitter le mode collecte ».
-- Commande à distance : d'abord une section par livraison avec ses éléments à recevoir, « À retirer » / « À livrer », la fenêtre de dates, le lieu, un lien « Suivi », et un bouton « Réceptionnée » (toast « Livraison réceptionnée. », ses éléments sont cochés achetés et proposés pour le stock).
+- Commandes : d'abord une section par livraison des commandes de la liste avec ses éléments à recevoir, « À retirer » / « À livrer », sa période, son lieu, un lien « Suivi », et un bouton « Réceptionnée » (toast « Livraison réceptionnée. », ses éléments sont cochés achetés et proposés pour le stock).
 - Puis une section par magasin (dans l'ordre des magasins, puis « Sans magasin »), et dans chaque magasin l'arbre des catégories. Chaque titre se replie et porte le nombre d'éléments restant (vert à 0).
 - Chaque élément est une grande ligne (avec sa quantité) commençant par un grand bouton d'état « Acheté » (rond gris vide « À acheter », rond vert coché « Acheté » ; infobulle « Marquer comme acheté » / « Marquer comme à acheter ») ; un tap sur le bouton ou n'importe où sur la ligne bascule ; acheté, il propose l'ajout au stock si besoin.
 - Les achetés sont regroupés en bas sous « Acheté » (repliable). Tout acheté : « Tout est acheté. ».
 
-## Commande à distance
+## Commandes
 
-Panneau « Commande à distance » (`OrderPanel`) :
+Une commande est passée à un magasin, un jour, avec son numéro et le lien de la commande sur le site du magasin ; elle commande des éléments d'une liste (une liste en a plusieurs), ou ses propres produits (sans liste) ; elle est payée par un mouvement de trésorerie et apportée par ses livraisons.
 
-- Interrupteur « Commande à distance » (« Livrée, ou à retirer : suivie par ses livraisons. »).
-- « Lieu de livraison » : recherche d'adresse ou de lieu enregistré ; enregistré quand une adresse proposée est choisie ou quand le texte est vidé.
-- Section « Livraisons » : « Ajouter une livraison » ; vide : « Aucune livraison : ajoutez-en une par colis (ou par retrait). ».
-- Chaque livraison : nom (ou « Retrait » / « Livraison »), badges « à retirer », « réceptionnée le … », fenêtre, adresse, nombre d'éléments, lien « Suivi » ; bouton d’état « Réceptionnée » (rond vert coché) / « À réceptionner » (rond gris vide), infobulle « Marquer comme réceptionnée (ses éléments achetés) » / « Marquer comme pas encore réceptionnée » (toast « Livraison réceptionnée. », ses éléments proposés pour le stock), « Modifier », « Supprimer » (confirmation : « La livraison sera supprimée ; ses éléments restent sur la liste, sans livraison. »).
-- Formulaire d'une livraison (« Nouvelle livraison » / « Modifier la livraison ») : « Libellé » (« Colis 1, Drive, Pharmacie… », 250 caractères), « Suivi de livraison » (URL), « À retirer », période « Attendue » (bouts « À partir du » / « Au plus tard le » ; « À retirer » : « À partir du » / « Jusqu’au »), un seul champ, chaque bout facultatif, « Lieu de livraison » ou « Lieu de retrait » (vide : celui de la commande), « Éléments de la livraison » (par défaut, pour une nouvelle livraison, les éléments sans livraison). Nouvelle : bouton « Ajouter », toast « Livraison ajoutée. ». Existante : chaque champ enregistré dès qu'il change (libellé et suivi en les quittant, le lieu quand une adresse proposée est choisie, quand le texte est vidé ou en le quittant), « Enregistrement… » / « Enregistré », sans bouton ; un champ invalide garde son erreur dessous et n'est pas enregistré, un échec le remet comme il était, dans un toast d'erreur ; un champ changé ailleurs (une cellule, un autre onglet) est repris, sauf pendant sa saisie. Voir la remarque sur les dates dans [Code web des achats](../../web/features/supplies/shopping.md#componentsorderpaneltsx).
+### Tableau des commandes
+
+Onglet « Commandes » de la page « Achats » (`/shopping?tab=orders`), toutes les commandes ; section « Commandes » d'une liste, les siennes (`OrdersTable`, le tableau de données commun) :
+
+- Colonnes : « Commande » (son nom : « Commande », son magasin et son numéro, sinon sa liste, sinon « Commande du 12 déc. 2026 » ; lien vers sa page, et vers la commande sur le site du magasin ; badge « Archivée »), « Liste » (sauf sur une liste ; lien vers la liste), « Magasin » (badge), « Passée le », « Numéro » (masquée), « Livraisons » (l'état de chacune, en badges l'un sous l'autre), « Montant » (celui du mouvement qui la paie seule ; un mouvement qui paie aussi une autre commande : « partagé », infobulle « <mouvement> · <montant> · <date> : ce mouvement paie aussi une autre commande. », hors des totaux), « Total estimé » (masquée : ses éléments), « Éléments ». Sans tri : les plus récentes d'abord.
+- « Nouvelle commande » : panneau « Nouvelle commande » (sur une liste : commande de la liste ; dans l'onglet : commande sans liste), puis ouverture de sa page.
+- Vide : « Aucune commande pour le moment. » (sur une liste : « Aucune commande : commandez des éléments de la liste à un magasin. »).
+- « Afficher les archivées » (onglet « Commandes » : les commandes sans liste archivées, masquées par défaut, grisées).
+- Menu de chaque commande (`OrderActionsMenu`, aussi sur sa page) : « Modifier la commande », « Rattacher à un mouvement » / « Détacher du mouvement », « Archiver » / « Restaurer » (une commande sans liste ; celle d'une liste suit sa liste ; archivée : « Restaurer » et « Supprimer » seulement), « Supprimer ». Une commande d'une liste archivée est en lecture seule (sans menu).
+
+### Formulaire d'une commande
+
+« Nouvelle commande » / « Modifier la commande » (`OrderForm`) : « Magasin » (choix ou création d'un magasin), « Passée le » (requis, aujourd'hui par défaut), « Numéro de commande » (« Donné par le magasin »), « Lien de la commande » (URL), et pour une commande d'une liste « Éléments commandés » (« Ceux de la liste ; un élément d’une autre commande la quitte. » ; par défaut, les éléments de la liste sans commande). Nouvelle : bouton « Ajouter », toast « Commande ajoutée. ». Existante : chaque champ enregistré dès qu'il change (numéro et lien en les quittant), « Enregistrement… » / « Enregistré », sans bouton.
+
+### Page d'une commande (`/shopping/orders/:id`)
+
+- Lien retour « Commandes », titre (son nom), badge de son magasin, « Archivée » quand elle l'est (sans liste) ou sa liste ; lecture seule alors.
+- Sous-titre : « Passée le … · n° … », « Voir sur le site » (son lien), sa liste (lien), le mouvement qui la paie (libellé · montant · date, lien vers la trésorerie ; « (partagé : ce mouvement paie aussi une autre commande) » quand il en paie une autre), « N sur M achetés · X estimés ».
+- Commande introuvable : page « Cette commande » introuvable, retour « Commandes ».
+- Ses éléments : le même tableau que celui d'une liste (vues, « Acheté », « Ajouter un produit » : « Depuis les produits… », « Autre élément… » ; pour une commande d'une liste, un élément ajouté va aussi sur la liste, et dans « Ajouter des produits » un produit sur la liste sans commande porte « sur la liste » : coché, il est mis dans la commande, jamais ajouté deux fois ; un produit d'une autre commande de la liste, verrouillé, porte « dans une autre commande » ; ceux déjà dans la commande : « déjà dans la commande »). « Retirer de la commande » : pour une commande d'une liste, « « X » sera retiré de la commande et de sa livraison ; il reste sur la liste. » ; sans liste, « « X » sera supprimé définitivement, avec ce qui y est noté (achat, prix, date de péremption, livraison). ». Vide : « Aucun élément : choisissez ceux de la liste qu’elle commande (« Modifier la commande »), ou ajoutez des produits. » ou « La commande est vide : ajoutez ses produits ou d’autres éléments. ». Liste close : éléments en lecture seule (sauf « Acheté »).
+- Section « Livraisons » (voir ci-dessous).
+- « Rattacher à un mouvement » : panneau « Rattacher à un mouvement de trésorerie » ; recherche d'un mouvement ou d'une prévision (2 caractères au moins) ; explication : chaque personne concernée par des éléments de la commande reçoit une ligne de répartition. Toast « Commande rattachée : la répartition a été ajoutée au mouvement. ». Une fois rattachée : « Détacher du mouvement » (« Commande détachée du mouvement (sa répartition reste). »).
+- « Supprimer » : confirmation « Supprimer la commande » (« « X » et ses livraisons seront supprimées définitivement ; ses éléments restent sur la liste, sans commande. La répartition d’un mouvement rattaché ne change pas. » ; sans liste : « …, avec ses N éléments. »). Toast « Commande supprimée. », retour aux commandes.
+
+### Livraisons
+
+- Section « Livraisons » de la page d'une commande (`OrderDeliveries`) : « Ajouter une livraison » ; vide : « Aucune livraison : ajoutez-en une par colis (ou par retrait). ».
+- Chaque livraison : nom (ou « Retrait » / « Livraison » et sa période), badge de son état, lu chaque minute : « À venir » (bleu), « En retard » (orange, sa période passée sans réception), « Livrée le … » (vert) ; un retrait : « À retirer avant le … » (bleu), « Retirée le … » (vert) ; sa période, son lieu, son nombre d'éléments, lien « Suivi » ; bouton d’état « Réceptionnée » (rond vert coché) / « À réceptionner » (rond gris vide), infobulle « Marquer comme réceptionnée (ses éléments achetés) » / « Marquer comme pas encore réceptionnée » (toast « Livraison réceptionnée. » ou « Retrait réceptionné. », ses éléments proposés pour le stock), « Modifier », « Supprimer » (confirmation : « La livraison sera supprimée ; ses éléments restent dans la commande, sans livraison. »).
+- Formulaire d'une livraison (« Nouvelle livraison » / « Modifier la livraison », `DeliveryForm`) : « Libellé » (« Colis 1, Drive, Pharmacie… », 250 caractères), « Suivi de livraison » (URL), « À retirer » (« Point relais, drive, retrait en magasin, consigne… plutôt que livré. »), période en date et heure : « Attendue à partir du » / « Attendue au plus tard le » (un retrait : « À retirer à partir du » / « À retirer avant le »), chaque bout facultatif (la fin propose 23:59 une fois son jour choisi), « Lieu de livraison » ou « Lieu de retrait » (adresse ou lieu enregistré, montré sur la carte, où un clic le déplace), « Éléments de la livraison » (ceux de la commande ; par défaut, pour une nouvelle livraison, ceux sans livraison). Nouvelle : bouton « Ajouter », toast « Livraison ajoutée. ». Existante : chaque champ enregistré dès qu'il change (libellé, suivi et période en les quittant, le lieu quand une adresse proposée est choisie, quand le texte est vidé ou en le quittant), « Enregistrement… » / « Enregistré », sans bouton ; un champ invalide garde son erreur dessous et n'est pas enregistré, un échec le remet comme il était, dans un toast d'erreur ; un champ changé ailleurs (une cellule, un autre onglet) est repris, sauf pendant sa saisie.
 
 ## Paramètres des achats
 
-Barre latérale « Paramètres des achats » (pages `/shopping` et `/shopping/:id`, et paramètres d’un projet depuis son onglet « Achats » ; les catégories et les unités aussi dans les paramètres des fiches et de l’inventaire) :
+Barre latérale « Paramètres des achats » (pages `/shopping`, `/shopping/:id` et `/shopping/orders/:id`, et paramètres d’un projet depuis son onglet « Achats » ; les catégories et les unités aussi dans les paramètres des fiches et de l’inventaire) :
 
 - « Catégories » : arbre, qui range les produits ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; nombre de lignes qui l'utilisent, partout (produits, listes d’achats, stock, fiches, listes à cocher), comme les unités.
 - « Magasins » : nom, couleur, image ; usage en nombre de produits et éléments.

@@ -5,7 +5,8 @@ import { nameKey } from '../core/text';
 import { joinedKey } from '../core/collections';
 import { dateSchema, labelFormSchema, optionalColorSchema, type LabelFormValues } from '../core/workspace';
 
-const linkSchema = z
+/** Link of a product, an item or an order: http(s), or none (empty: none). */
+export const shoppingLinkSchema = z
   .union([z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' }), z.literal('')])
   .transform((value) => value || null)
   .nullable();
@@ -48,7 +49,7 @@ const shoppingFields = {
   label: requiredText(),
   categoryId: z.string().nullable(),
   storeId: z.string().nullable(),
-  url: linkSchema,
+  url: shoppingLinkSchema,
   note: itemNoteSchema,
   unitId: unitIdSchema,
   unitPrice: priceSchema,

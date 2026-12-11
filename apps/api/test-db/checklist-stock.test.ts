@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { formatOptionalDay, sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { addSheetToChecklist, deleteChecklistItem, duplicateSheet, resetChecklist, setChecklistItemsChecked, updateChecklistItem } from '../src/services/shopping/sheets';
-import { setDeliveryReceived, setLotExpiry } from '../src/services/shopping/stock';
+import { setLotExpiry } from '../src/services/shopping/stock';
+import { setDeliveryReceived } from '../src/services/shopping/orders';
 import { fromDecimal } from '../src/services/core/decimal';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, projectFactory, taskFactory } from '../prisma/fixtures/factories';
@@ -123,8 +124,9 @@ describe('livraison réceptionnée', () => {
     const productId = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', perishable: true, missing: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Drive' } });
-      const delivery = await prisma.shoppingDelivery.create({ data: { listId: list.id, position: 0 } });
-      await prisma.shoppingItem.create({ data: { listId: list.id, label: 'Lait', productId: product.id, perishable: true, expiresAt: new Date('2026-11-20'), deliveryId: delivery.id } });
+      const order = await prisma.shoppingOrder.create({ data: { listId: list.id, holderId: list.id, date: new Date('2026-11-15') } });
+      const delivery = await prisma.shoppingDelivery.create({ data: { orderId: order.id, position: 0 } });
+      await prisma.shoppingItem.create({ data: { listId: list.id, orderId: order.id, holderId: list.id, label: 'Lait', productId: product.id, perishable: true, expiresAt: new Date('2026-11-20'), deliveryId: delivery.id } });
       return product.id;
     });
     const deliveryId = await inWorkspace(async () => (await prisma.shoppingDelivery.findFirstOrThrow()).id);

@@ -8,7 +8,7 @@ import { INHERITANCE_RULES, ISSUE_RULES, GLOSSARY_RULES, PARIS_TIME_RULES, planR
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const DETAIL_PANELS =
-  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
+  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|OrderForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -82,6 +82,11 @@ const RESTRICTED_PATHS = [
     name: '@ordo/shared',
     importNames: ['RINGTONES'],
     message: 'Utiliser RingtoneSelect (components/inputs/RingtoneSelect) : la sonnerie d’un rappel, d’un temps mort, d’un minuteur ou des réglages, avec « Écouter ».',
+  },
+  {
+    name: '@ordo/shared',
+    importNames: ['deliveryState'],
+    message: 'Utiliser deliveryStateBadge (features/shopping/lib/delivery-format) : l’état d’une livraison, ses mots (« Livrée le … », « À retirer avant le … ») et sa couleur, les mêmes partout.',
   },
   {
     name: '../../../lib/alarm-sound',
@@ -1891,6 +1896,11 @@ export default defineConfig([
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: SHARED_PATTERNS }] },
+  },
+  {
+    // The one reading of the state of a delivery, with its words and its colour.
+    files: ['src/features/shopping/lib/delivery-format.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('deliveryState')), patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
   },
   {
     // The one editor of the slot conditions of tasks and routines.

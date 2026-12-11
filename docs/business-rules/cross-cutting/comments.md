@@ -34,7 +34,7 @@ Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_targ
 | `TIME_ENTRY`        | `timeEntryId`        | aucun                                 |
 | `SHOPPING_LIST`     | `shoppingListId`     | la liste                              |
 | `SHOPPING_PRODUCT`  | `shoppingProductId`  | le produit                            |
-| `SHOPPING_ITEM`     | `shoppingItemId`     | la liste de l’article (`listId`)      |
+| `SHOPPING_ITEM`     | `shoppingItemId`     | la liste de l’élément (`listId`), sinon sa commande (`orderId`, une commande sans liste) |
 | `SHEET_ITEM`        | `sheetItemId`        | la fiche de l’élément (`sheetId`)     |
 | `DOCUMENT`          | `documentId`         | le document de facturation            |
 | `IMPORTED_DOCUMENT` | `importedDocumentId` | le document importé                   |

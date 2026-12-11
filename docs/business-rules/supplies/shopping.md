@@ -1,6 +1,6 @@
 # Règles des achats
 
-Règles appliquées par l'API aux produits, aux listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `item-products.ts`, `refs.ts`, `people.ts`, `sheets.ts` (`createListFrom`), la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
+Règles appliquées par l'API aux produits, aux listes d'achats, éléments, commandes, livraisons et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `orders.ts`, `holders.ts`, `item-products.ts`, `refs.ts`, `people.ts`, `sheets.ts` (`createListFrom`), `apps/api/src/graphql/modules/shopping.ts`, `orders.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts`, `orders.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
 
 Toutes les données sont propres à l'espace de travail courant (colonne `workspaceId`, voir [Espaces et accès](../cross-cutting/workspaces-and-access.md)). Les erreurs suivent le format commun ([Erreurs](../cross-cutting/errors.md)) : « X introuvable. » (NOT_FOUND), « Élément archivé : restaurez-le pour le modifier. » (BAD_USER_INPUT, sous le champ quand il y en a un).
 
@@ -113,46 +113,28 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 - Une liste est **close** si `closedAt` est rempli (à la main) **ou** si elle a des tâches et que toutes sont fermées (champ calculé `closed`).
 - `setShoppingListClosed(id, closed)` : refusé si archivée. Clore garde la date d'une clôture déjà faite.
 - Rouvrir une liste dont toutes les tâches sont fermées est refusé : « La tâche de cette liste est fermée : rouvrez la tâche. » (une tâche) ou « Les tâches de cette liste sont fermées : rouvrez-en une. » (plusieurs).
-- Une liste close a ses éléments en lecture seule : ajouter (élément, produits, fiche), modifier (et déplacer), dupliquer, ajouter aux produits, retirer un élément ou une fiche sont refusés (« Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », `findEditableList`). Restent permis sur une liste close : cocher et décocher ses éléments (mode collecte), la commande à distance et ses livraisons, la modification de la liste (libellé, tâches), son rattachement à un mouvement, sa duplication, sa réouverture, son archivage et sa suppression, les commentaires.
+- Une liste close a ses éléments en lecture seule : ajouter (élément, produits, fiche), modifier (et déplacer), dupliquer, ajouter aux produits, retirer un élément ou une fiche sont refusés (« Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », `findEditableList`). Restent permis sur une liste close : cocher et décocher ses éléments (mode collecte), ses commandes (leurs champs, les éléments qu’elles commandent, leurs livraisons et leur réception, leur rattachement à un mouvement), la modification de la liste (libellé, tâches), sa duplication, sa réouverture, son archivage et sa suppression, les commentaires.
 
 ### Duplication
 
-`duplicateShoppingList` : refusée si archivée. La copie garde le libellé, ouverte, avec une copie de tous les éléments (dans l'ordre), **sans** tâche ni mouvement de trésorerie. Les éléments copiés (`copyOf`) ne sont pas achetés et n'ont ni date de péremption, ni « Facultatif », ni fiches d'origine, ni livraison ; leur lien au produit, leurs champs d'achat et leurs bénéficiaires sont gardés ; chacun veut ce que voulait l'original en tout (sa quantité voulue et ce que demandaient ses fiches, `wantedInAll`), sa quantité à acheter lue ensuite. La commande à distance n'est pas copiée.
+`duplicateShoppingList` : refusée si archivée. La copie garde le libellé, ouverte, avec une copie de tous les éléments (dans l'ordre), **sans** tâche ni commande. Les éléments copiés (`copyOf`) ne sont pas achetés et n'ont ni date de péremption, ni « Facultatif », ni fiches d'origine, ni commande, ni livraison ; leur lien au produit, leurs champs d'achat et leurs bénéficiaires sont gardés ; chacun veut ce que voulait l'original en tout (sa quantité voulue et ce que demandaient ses fiches, `wantedInAll`), sa quantité à acheter lue ensuite.
 
 ### Suppression d'une liste
 
-`deleteShoppingList` : supprime la liste, ses éléments et ses livraisons (cascade). Les lignes de répartition ajoutées au mouvement de trésorerie restent. Les mouvements de stock qui venaient de ses éléments restent (lien vidé).
+`deleteShoppingList` : supprime la liste, ses éléments et ses commandes avec leurs livraisons (cascade). Les lignes de répartition ajoutées aux mouvements de trésorerie restent. Les mouvements de stock qui venaient de ses éléments restent (lien vidé).
 
-### Rattachement à un mouvement de trésorerie
-
-- En une transaction, le mouvement verrouillé d’abord, puis la liste (ses éléments, son archivage) et le mouvement lus (`lockEntries`, comme tout ce qui écrit des lignes de trésorerie : voir [Trésorerie](../finances/treasury.md#enregistrement-ligne-par-ligne)).
-`attachShoppingListEntry(id, entryId)` :
-
-- Refusé si la liste est archivée.
-- `entryId` null : détache ; les lignes de répartition ajoutées restent.
-- Déjà rattachée à ce mouvement : « La liste est déjà rattachée à ce mouvement. ».
-- Mouvement archivé refusé ; absent : « Mouvement introuvable. ».
-- Calcul (`shoppingShares`, `packages/shared/src/shopping/shopping.ts`) :
-  - coût d'un élément = quantité (à acheter, lue ; achetée, une fois acheté ; 1 sans quantité) × prix unitaire, arrondi au centime (`shoppingCost`) ; sans prix, 0 ;
-  - un élément pour plusieurs personnes est partagé à parts égales ; les centimes restants vont aux premières personnes (membres puis relations) ;
-  - un élément pour personne n'est pas réparti (mais compte dans le total).
-- Une ligne de répartition par personne, ajoutée après les lignes existantes, libellée du nom de la liste (250 caractères au plus, comme une ligne) :
-  - en montant si le total de la liste ≤ |montant du mouvement| : valeur = part en euros, du signe du mouvement (négatif pour un mouvement à 0) ;
-  - en pourcentage sinon : part / total × 100, arrondi à 4 décimales.
-- Plus de 500 lignes au total (`TREASURY_LINES_MAX`) : « Le mouvement aurait plus de 500 lignes de répartition. ».
-- Les nouvelles lignes ne font pas dépasser la répartition du montant du mouvement (ni de l’autre montant d’une occurrence « modifiée » encore à venir d’une prévision répétée), ni ne la font dépasser davantage si elle le dépassait déjà : « La répartition dépasse le montant du mouvement. » (`splitOverrun`, `splitPastOccurrences`, voir [Lignes de répartition](../finances/treasury.md#lignes-de-répartition)).
-- Voir aussi [Trésorerie](../finances/treasury.md).
-
-## Éléments d'une liste
+## Éléments d'une liste ou d'une commande
 
 ### Règles générales
 
-- Toute modification d'un élément (ajout, modification, achat, duplication, ajout aux produits, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
+- Un élément est sur une liste, dans une commande, ou les deux : l'élément d'une commande d'une liste est un élément de la liste ; l'élément d'une commande sans liste n'est que dans la commande (ses produits ajoutés directement). Son **porteur** (`holderId`) est sa liste, sinon sa commande : jamais vide, tenu par la base (`ShoppingItem_holder_check`) ; les éléments d'un porteur se comptent ensemble (stock, places, date d'un produit) et s'écrivent un à la fois. Les règles d'une liste ci-dessous valent pour une commande sans liste, sauf ce qui tient à la liste (clôture, fiches) ; archivée, une commande sans liste est en lecture seule comme une liste archivée.
+
+- Toute modification d'un élément d'une liste (ajout, modification, achat, duplication, ajout aux produits, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
 - Mêmes validations que les produits (catégorie, magasin, mode, valeurs archivées, bénéficiaires, périssable).
 - `optional` (« Facultatif ») : acheté si possible, la liste est faite sans ; ne compte pas dans la progression ni dans « Restant ».
 - Sources (`ShoppingItemSource`, `sheetSources` en GraphQL) : fiches d'origine avec ce que chacune demande (`needed`, avant le stock), une ligne par fiche avec sa clé étrangère (aucune : ajouté à la main ; une fiche supprimée laisse sa part, sans fiche, avec son libellé). Remplies par l'ajout d'une fiche, voir [Fiches](sheets.md).
 - Ordre : position manuelle, un nouvel élément va en dernier.
-- Les écritures qui lisent les éléments d'une liste avant d'écrire se font une à la fois sur une liste, sous le verrou de ses éléments (`lockListItems`, `LOCKS.shoppingListItems`), les éléments lus après lui : l'achat (et la réception d'une livraison), la modification d'un élément, l'ajout de produits (ceux déjà présents), l'ajout et le retrait d'une fiche.
+- Les écritures qui lisent les éléments d'une liste avant d'écrire se font une à la fois sur un porteur (une liste, ou une commande sans liste : `holderId`), sous le verrou de ses éléments (`lockListItems`, `LOCKS.shoppingListItems`), les éléments lus après lui (les éléments et livraisons d'une commande compris : voir [Commandes et livraisons](#commandes-et-livraisons)) : l'achat (et la réception d'une livraison), la modification d'un élément, l'ajout de produits (ceux déjà présents), l'ajout et le retrait d'une fiche.
 
 ### Quantité voulue et quantité à acheter
 
@@ -161,16 +143,17 @@ Source : `itemsToBuy` (`apps/api/src/services/shopping/list-stock.ts`), le stock
 - Un élément a sa **quantité voulue** (`wanted`) : quantité tapée à la main, voulue en tout stock compris ; les fiches ajoutent leurs besoins en plus. C'est le champ `wanted` de sa saisie (`ShoppingItemInput`, `ShoppingItemPatch`) et de GraphQL.
 - Sa **quantité à acheter** (`quantity` en GraphQL, jamais saisie) est lue quand la liste est lue, comme le « Manque » calculé du stock, jamais enregistrée : pour un produit suivi en stock (à renouveler régulièrement ou occasionnel), les éléments pas encore achetés de la liste et du produit dans son unité (ou tous deux sans unité) se partagent son stock de tous ses emplacements, qui couvre ce qu'ils veulent en tout, dans l'ordre des éléments (leur place, puis leur identifiant), pour chacun sa quantité voulue puis ce que demandent ses fiches : ils sont à acheter pour max(0, Σ voulu + Σ besoins des fiches − stock) (3 en stock, 3 voulus et une fiche de 2 : 2 à acheter ; 10 en stock, 2 voulus et une fiche de 3 : 0). Sinon (produit non suivi, autre unité, libellé propre), un élément est à acheter pour sa quantité voulue plus ce que demandent ses fiches.
 - Un élément acheté d'un produit suivi en stock, dans son unité, garde sur le stock d'aujourd'hui ce qu'il veut en tout moins ce qui a été acheté sans entrer au stock : max(0, voulu en tout − max(0, acheté − entré au stock)), jamais plus que ce qu'il veut, compté avant les autres éléments du produit, que son achat soit entré au stock ou non ; ce qui est entré au-delà de l'achat (mis en stock à la main depuis l'élément) est libre pour les autres (2 voulus et achetés, 5 mis en stock : il en garde 2, les 3 autres couvrent les autres éléments). Un achat ne couvre ainsi jamais son propre besoin et un autre (3 en stock, un élément voulant 5 et un autre 4 : 2 et 4 à acheter ; le premier acheté, 2, entré au stock (5 en stock) ou non (3) : l'autre a toujours 4 à acheter ; 5 œufs voulus, sans stock, achetés et entrés au stock, puis une fiche de 3 : 3 à acheter).
-- Lue, elle suit tout : un mouvement du stock, un réglage du produit (suivi en stock, unité), un élément retiré, coché ou décoché, une fiche ajoutée ou retirée. Le seuil de stock n'entre pas dans le calcul. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas.
+- Lue, elle suit tout : un mouvement du stock, un réglage du produit (suivi en stock, unité), un élément retiré, coché ou décoché, une fiche ajoutée ou retirée. Le seuil de stock n'entre pas dans le calcul. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas ; une commande sans liste compte comme une liste (ses éléments), une commande d'une liste avec les éléments de sa liste.
 - Un élément ne garde une quantité qu'une fois acheté : ce qu'il était à acheter à ce moment (lu sous le verrou de la liste). Décoché, il n'en a plus. Sa quantité voulue changée une fois acheté, ce qui a été acheté ne change pas (un achat est un fait).
 - Une quantité voulue peut comprendre du stock : celle du premier élément d'un produit suivi en stock sur une liste faite avant que la quantité à acheter se lise (la migration `20261210180000_shopping_source_needed` y a mis le stock restant, pour garder ce qu'il avait à acheter). Retirer sa seule fiche le garde alors, à 0, « déjà en stock ».
 - Un élément **couvert par le stock** (`covered`, `coveredByStock`) : pas acheté, rien à acheter (0) alors que quelque chose est voulu (une quantité voulue, ou une fiche qui demande quelque chose). Il reste sur la liste ; il ne se coche pas acheté (voir [Achat](#achat)).
 
 ### Ajouts
 
+- Ajouts à une liste (`listId`) ou à une commande (`orderId`), l'un des deux (« Une liste ou une commande attendue. ») ; ajouté à une commande d'une liste, l'élément va aussi sur sa liste (qui doit pouvoir changer d'éléments) ; une commande absente : « Commande introuvable. ».
 - `addShoppingItem` : « autre élément » (sans produit), avec sa quantité voulue (`wanted`), sans quantité (elle se lit).
-- `addShoppingProducts(listId, productIds)` (produits) : 500 produits au plus à la fois (« 500 produits au plus à la fois. ») ; produits existants et non archivés ; ceux déjà dans la liste (même `productId`) sont ignorés ; ajoutés par libellé, après les éléments existants, chacun voulant la quantité du produit ; ceux déjà présents lus sous le verrou de la liste. Renvoie le nombre ajouté.
-- `duplicateShoppingItem` : ajoute la même ligne (même produit, mêmes champs copiés par `copyOf`), non achetée, sans date ni fiches, voulant ce que voulait l'original en tout (`wantedInAll`), en dernier — pour le même produit acheté avec une autre date.
+- `addShoppingProducts(listId | orderId, productIds)` (produits) : 500 produits au plus à la fois (« 500 produits au plus à la fois. ») ; produits existants et non archivés ; ceux déjà parmi ses éléments (même `productId`) sont ignorés ; pour une commande d'une liste, un produit déjà sur la liste n'y est jamais ajouté deux fois : ses éléments sans commande sont mis dans la commande, ceux d'une autre commande y restent ; rend le nombre de produits ajoutés ou mis dans la commande ; ajoutés par libellé, après les éléments existants, chacun voulant la quantité du produit ; ceux déjà présents lus sous le verrou de la liste. Renvoie le nombre ajouté.
+- `duplicateShoppingItem` : ajoute la même ligne (même produit, mêmes champs copiés par `copyOf`, même liste et même commande), non achetée, sans date ni fiches, voulant ce que voulait l'original en tout (`wantedInAll`), en dernier — pour le même produit acheté avec une autre date.
 - `saveShoppingItemAsProduct(id)` : refusé si l'élément vient déjà d'un produit (« Cet élément est déjà un produit. »). Crée le produit (à renouveler régulièrement) avec les champs de l'élément (sa quantité : la quantité voulue, sinon la quantité achetée) ; acheté : avec sa date de péremption, `lastPurchasedAt`, `lastPrice`, non manquant ; non acheté : manquant. L'élément est lié au nouveau produit (`productOfItem` de `item-products.ts`, le même pour un élément sans produit mis en stock : suivi en stock, non marqué manquant).
 
 ### Modification d'un élément
@@ -190,31 +173,65 @@ Source : `itemsToBuy` (`apps/api/src/services/shopping/list-stock.ts`), le stock
 
 `deleteShoppingItem` : supprime l'élément (les mouvements de stock qui en viennent restent, lien vidé).
 
-## Commandes à distance et livraisons
+## Commandes et livraisons
 
-Source : `apps/api/src/services/shopping/stock.ts` (« Remote orders »), `packages/shared/src/shopping/stock.ts`.
+Source : `apps/api/src/services/shopping/orders.ts`, `apps/api/src/graphql/modules/orders.ts`, `packages/shared/src/shopping/orders.ts`.
 
-- `setShoppingOrder(listId, { remote, deliveryAddress, deliveryLat, deliveryLon })` : liste existante et non archivée ; adresse 250 caractères, vide → null.
-- Livraison (`shoppingDeliverySchema`) :
+### Commande
+
+- Une commande est passée à un magasin (sur son site, par téléphone, à son comptoir…) : son magasin (facultatif, un magasin des paramètres : « Magasin introuvable. », un magasin archivé refusé s'il est nouvellement choisi), son jour (`date`, requis : « Date invalide. »), son numéro (250 caractères, vide → null), le lien de la commande sur le site du magasin (http(s) : « Lien invalide (http ou https). »), son mouvement de trésorerie et ses livraisons (`shoppingOrderSchema`).
+- Son nom (`shoppingOrderLabel`), le même partout (sa page, ses lignes, les lignes de répartition qu'elle ajoute, la source d'un mouvement du stock) : « Commande », son magasin et son numéro (« Commande Drive Leclerc n° 4521 ») ; sans l'un ni l'autre, sa liste (« Commande « Courses » »), sinon son jour (« Commande du 12 déc. 2026 »).
+- Son montant est celui du mouvement qui la paie **seule** : aucune autre commande n'a le même mouvement (`entryId`) (`entryShared` de GraphQL, `services/shopping/orders.ts`). Un mouvement qui paie plusieurs commandes est « partagé » : son montant n'est jamais compté comme celui de l'une d'elles. Sans mouvement, elle n'a que le total estimé de ses éléments.
+- Son **porteur** (`holderId`) est sa liste, sinon elle-même (`ShoppingOrder_holder_check`) ; un élément pointe sa commande avec son porteur (clé étrangère `(orderId, holderId)`) : la base refuse un élément d'une liste dans une commande d'une autre liste, un élément sans liste dans une commande d'une liste.
+- **Commande d'une liste** (`createShoppingOrder(listId, input)`) : elle commande des éléments de sa liste (`itemIds`, 500 au plus, tous de la liste : sinon « Élément introuvable. ») ; une liste a plusieurs commandes, un élément est dans une seule : le mettre dans une commande l'enlève de la précédente et de sa livraison ; enregistrer une commande retire d'elle (et de sa livraison) les éléments qui ne sont plus dans `itemIds`. Liste archivée : refusé ; liste close : permis (ses éléments restent en lecture seule).
+- **Commande sans liste** (`listId` vide) : ses produits et éléments lui sont ajoutés directement (voir [Ajouts](#ajouts)) ; `itemIds` non vide refusé : « Cette commande n’a pas de liste : ajoutez-lui ses produits un par un. » (sous `itemIds`, `ORDER_WITHOUT_LIST_ITEMS`).
+- Modification (`updateShoppingOrder`, `ShoppingOrderPatch`) : les champs changés seulement, vérifiés comme la commande entière ; son magasin vérifié s'il est donné (celui qu'elle a reste valable même archivé) ; ses éléments lus et écrits seulement quand ils sont donnés ; rend la commande.
+- Archivage : une commande sans liste s'archive comme une liste, par la mutation générique (`SHOPPING_ORDER`) : archivée, elle et ses éléments sont en lecture seule (modification, ajouts, achat, livraisons, réception, rattachement, commentaires de ses éléments refusés : « Élément archivé : restaurez-le pour le modifier. »), elle reste supprimable. Une commande d'une liste suit sa liste : elle ne s'archive pas seule (« Une commande d’une liste suit sa liste : archivez la liste. », `ORDER_OF_LIST_ARCHIVED` ; la base le tient aussi, `ShoppingOrder_archived_without_list_check`) et elle est en lecture seule quand sa liste est archivée.
+- Verrou : l’écriture des éléments d’une commande (ses éléments, ceux de ses livraisons, la suppression d’une livraison, sa suppression) prend d'abord le verrou de son porteur (`lockListItems`), puis lit ce qu'elle change : une livraison qui prend un élément et une autre commande qui le prend en même temps se suivent, l'élément n'est jamais dans la livraison d'une autre commande que la sienne.
+- Suppression (`deleteShoppingOrder`) : la commande et ses livraisons ; les éléments de sa liste restent sur la liste, sans commande ni livraison (détachés d'abord : sa clé les emporterait) ; ceux d'une commande sans liste partent avec elle (cascade) ; les lignes de répartition ajoutées au mouvement restent. Une liste supprimée emporte ses commandes.
+
+### Rattachement à un mouvement de trésorerie
+
+`attachShoppingOrderEntry(id, entryId)` (`attachOrderEntry`) : une commande seule est payée par un mouvement (réel ou prévu), jamais une liste.
+
+- En une transaction, le mouvement verrouillé d’abord, puis la commande (ses éléments, l'archivage de sa liste) et le mouvement lus (`lockEntries`, comme tout ce qui écrit des lignes de trésorerie : voir [Trésorerie](../finances/treasury.md#enregistrement-ligne-par-ligne)).
+- Refusé si la liste de la commande est archivée.
+- `entryId` null : détache ; les lignes de répartition ajoutées restent.
+- Déjà rattachée à ce mouvement : « La commande est déjà rattachée à ce mouvement. ».
+- Mouvement archivé refusé ; absent : « Mouvement introuvable. ».
+- Calcul sur les éléments de la commande (`shoppingShares`, `packages/shared/src/shopping/shopping.ts`) :
+  - coût d'un élément = quantité (à acheter, lue ; achetée, une fois acheté ; 1 sans quantité) × prix unitaire, arrondi au centime (`shoppingCost`) ; sans prix, 0 ;
+  - un élément pour plusieurs personnes est partagé à parts égales ; les centimes restants vont aux premières personnes (membres puis relations) ;
+  - un élément pour personne n'est pas réparti (mais compte dans le total).
+- Une ligne de répartition par personne, ajoutée après les lignes existantes, libellée du nom de la commande (`shoppingOrderLabel`, 250 caractères au plus, comme une ligne) :
+  - en montant si le total de la commande ≤ |montant du mouvement| : valeur = part en euros, du signe du mouvement (négatif pour un mouvement à 0) ;
+  - en pourcentage sinon : part / total × 100, arrondi à 4 décimales.
+- Plus de 500 lignes au total (`TREASURY_LINES_MAX`) : « Le mouvement aurait plus de 500 lignes de répartition. ».
+- Les nouvelles lignes ne font pas dépasser la répartition du montant du mouvement (ni de l’autre montant d’une occurrence « modifiée » encore à venir d’une prévision répétée), ni ne la font dépasser davantage si elle le dépassait déjà : « La répartition dépasse le montant du mouvement. » (`splitOverrun`, `splitPastOccurrences`, voir [Lignes de répartition](../finances/treasury.md#lignes-de-répartition)).
+- Voir aussi [Trésorerie](../finances/treasury.md).
+
+### Livraisons
+
+- Une livraison (`shoppingDeliverySchema`) est un colis ou un retrait (`pickup` : point relais, drive, retrait en magasin) :
   - « Libellé » 250 caractères (« 250 caractères maximum. »), vide → null ;
   - lien de suivi http(s) (« Lien invalide (http ou https). ») ;
-  - `pickup` : à retirer plutôt que livrée ;
-  - fenêtre `windowFrom` / `windowTo` : la fin doit suivre le début (« La fin doit suivre le début. ») ;
-  - adresse 250 caractères ; sans adresse, lat / lon sont mis à null ;
-  - `itemIds` : 500 au plus, tous de la liste de la livraison (sinon « Élément introuvable. »).
-- Un élément appartient à une seule livraison : l'assigner à une livraison l'enlève de la précédente ; enregistrer une livraison retire d'elle les éléments qui ne sont plus dans `itemIds`.
-- Création en dernier parmi les livraisons de la liste ; création refusée si la liste est archivée ; modification, suppression et réception refusées si la liste est archivée (« Livraison introuvable. » si absente).
-- Modification (`updateShoppingDelivery`, `ShoppingDeliveryPatch`) : les champs changés seulement, vérifiés comme la livraison entière (fenêtre, lieu) ; seules leurs colonnes sont écrites (le point avec l'adresse), ses éléments seulement quand ils sont donnés ; rend la livraison.
-- Suppression : ses éléments restent sur la liste, sans livraison.
-- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison, sauf ceux couverts par le stock (lus sous le verrou de la liste), est coché acheté avec ce qu'il est à acheter, avec les mêmes effets qu'un achat (`purchaseEffects` de `services/shopping/stock.ts`, le même code : produit plus manquant, date et prix du dernier achat, date du produit recalculée, stock automatique). Renvoie les éléments cochés maintenant (écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats)). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
+  - période attendue `windowFrom` / `windowTo` : deux instants (date et heure, lus à l'heure de Paris), la fin doit suivre le début (« La fin doit suivre le début. ») ;
+  - lieu de livraison ou de retrait : adresse 250 caractères, et son point quand elle est choisie dans la recherche ; sans adresse, lat / lon sont mis à null ;
+  - `itemIds` : 500 au plus, tous de sa commande (sinon « Élément introuvable. »).
+- Un élément appartient à une seule livraison, de sa commande : l'assigner à une livraison l'enlève de la précédente ; enregistrer une livraison retire d'elle les éléments qui ne sont plus dans `itemIds`. La base le tient : un élément n'a de livraison qu'avec une commande (`ShoppingItem_delivery_order_check`), et pointe sa livraison avec sa commande (clé étrangère `(deliveryId, orderId)`, vérifiée à la fin de la transaction : changer de commande et quitter sa livraison se font en une écriture) ; une livraison supprimée laisse ses éléments sans livraison.
+- Création (`createShoppingDelivery(orderId, input)`) en dernier parmi les livraisons de la commande ; modification, suppression et réception refusées quand la liste de la commande est archivée (« Livraison introuvable. » si absente, « Commande introuvable. » pour une commande absente).
+- Modification (`updateShoppingDelivery`, `ShoppingDeliveryPatch`) : les champs changés seulement, vérifiés comme la livraison entière (période, lieu) ; seules leurs colonnes sont écrites (le point avec l'adresse), ses éléments seulement quand ils sont donnés ; rend la livraison.
+- Suppression : ses éléments restent dans la commande, sans livraison.
+- **État** (`deliveryState`, lu, jamais enregistré) : réceptionnée, « Livrée le … » (un colis) ou « Retirée le … » (un retrait), le jour de sa réception ; pas réceptionnée, « En retard » une fois la fin de sa période passée, sinon « À retirer avant le … » (la fin de sa période ; sans fin, « À retirer ») pour un retrait, « À venir » pour un colis.
+- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison, sauf ceux couverts par le stock (lus sous le verrou de la liste de la commande, ou de la commande sans liste), est coché acheté avec ce qu'il est à acheter, avec les mêmes effets qu'un achat (`purchaseEffects` de `services/shopping/stock.ts`, le même code : produit plus manquant, date et prix du dernier achat, date du produit recalculée, stock automatique). Renvoie les éléments cochés maintenant (écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats)). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
 
 ## Commentaires
 
-Les listes, produits et éléments prennent des commentaires (`services/core/comments.ts`) ; un commentaire sur un élément est bloqué quand sa liste est archivée, sur un produit quand il est archivé. Voir [Commentaires](../cross-cutting/comments.md).
+Les listes, produits et éléments prennent des commentaires (`services/core/comments.ts`) ; un commentaire sur un élément est bloqué quand sa liste est archivée (ou, sans liste, sa commande), sur un produit quand il est archivé. Voir [Commentaires](../cross-cutting/comments.md).
 
 ## Archivage
 
-Listes et produits sont archivés par la mutation générique (`SHOPPING_LIST`, `SHOPPING_PRODUCT`), un produit seul. Archivé = lecture seule jusqu'à restauration. Un produit archivé n'est plus copié dans les nouvelles listes ni proposé à l'ajout (listes, fiches, stock) ; il reste supprimable. Voir [Archivage](../cross-cutting/archiving.md).
+Listes, commandes sans liste et produits sont archivés par la mutation générique (`SHOPPING_LIST`, `SHOPPING_ORDER`, `SHOPPING_PRODUCT`), un produit seul ; une commande d'une liste suit sa liste. Archivé = lecture seule jusqu'à restauration. Un produit archivé n'est plus copié dans les nouvelles listes ni proposé à l'ajout (listes, fiches, stock) ; il reste supprimable. Voir [Archivage](../cross-cutting/archiving.md).
 
 ## Tâches de fond
 

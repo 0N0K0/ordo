@@ -617,7 +617,7 @@ async function movedEntries(ids: readonly string[], copy: boolean): Promise<Move
 /**
  * Moves entries into the split of a target (`appendToSplit`) and deletes them; what is theirs goes to the target: the
  * documents they settle (the way and the amount of the target checked; their payment status recomputed), their
- * comments, their shopping lists. Their payment method and client are lost. Copied (`copy`), their copies only are
+ * comments, their shopping orders. Their payment method and client are lost. Copied (`copy`), their copies only are
  * lines of it (`copiedSource`) and they stay as they are.
  * @param {Target} target Entry.
  * @param {readonly MovedEntry[]} entries Entries.
@@ -635,7 +635,7 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
   await appendToSplit(target, entries.map(sourceOf));
   const moved = { where: { entryId: { in: ids } }, data: { entryId: target.id } };
   await prisma.treasuryAllocation.updateMany(moved);
-  await prisma.shoppingList.updateMany(moved);
+  await prisma.shoppingOrder.updateMany(moved);
   await prisma.comment.updateMany({ where: { treasuryEntryId: { in: ids } }, data: { treasuryEntryId: target.id } });
   await prisma.treasuryEntry.deleteMany({ where: { id: { in: ids } } });
   await syncPaymentStatus(allocations.map((allocation) => allocation.documentId));
@@ -644,7 +644,7 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
 /**
  * Puts entries into the split of an actual entry (a deferred debit card: the purchases entered one by one become
  * lines of the monthly withdrawal, so that they do not count twice): each becomes lines of it (`movedLines`), its
- * settled documents, description, comments and shopping lists go to it, then it is deleted. Forecasts not repeated
+ * settled documents, description, comments and shopping orders go to it, then it is deleted. Forecasts not repeated
  * only may also go into a forecast not repeated; an actual entry goes into an actual entry only. Copied (`copy`), each
  * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
  * @param {MoveIntoSplitInput} input Entries and target.

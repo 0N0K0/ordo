@@ -37,6 +37,7 @@ const MAIN = {
   TREASURY_BUDGET: 'treasuryBudget',
   TREASURY_RELATION: 'treasuryRelation',
   SHOPPING_LIST: 'shoppingList',
+  SHOPPING_ORDER: 'shoppingOrder',
   SHOPPING_PRODUCT: 'shoppingProduct',
   SHEET: 'sheet',
   CONTRIBUTOR: 'contributor',

@@ -86,7 +86,8 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Magasin | `ShoppingStore` | Où un produit s’achète. | — |
 | Conservation | `ShoppingStorage` | Mode de conservation d’un produit périssable. | — |
 | Unité | `ShoppingUnit` | Unité de quantité (« kg », « boîte »). | — |
-| Livraison | `ShoppingDelivery` | Suivi d’une commande à distance. | — |
+| Commande | `ShoppingOrder` | Commande passée à un magasin (sur son site, par téléphone, à son comptoir) : d’éléments d’une liste d’achats, ou de ses propres produits ; payée par un mouvement de trésorerie, apportée par ses livraisons. | « commande à distance » |
+| Livraison | `ShoppingDelivery` | Colis ou retrait d’une commande, avec ses éléments, son lieu et sa période attendue ; son état est lu : « À venir », « En retard », « Livrée le … » ; un retrait : « À retirer avant le … », « Retirée le … ». | — |
 | Inventaire | page `stock` | La page du stock. | — |
 | Emplacement | `StockLocation` | Où les choses sont rangées, en arbre. | « lieu » (c’est un lieu enregistré) |
 | Lot | `StockLot` | Quantité d’un produit à un emplacement, avec sa date limite. | — |

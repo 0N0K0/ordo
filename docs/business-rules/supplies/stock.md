@@ -1,6 +1,6 @@
 # Règles du stock
 
-Règles appliquées par l'API au stock : emplacements, stock des produits (lots), mouvements, comptages, réglages de stock des produits, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `item-products.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes à distance, aussi dans `stock.ts`, sont décrites dans [Règles des achats](shopping.md#commandes-à-distance-et-livraisons).
+Règles appliquées par l'API au stock : emplacements, stock des produits (lots), mouvements, comptages, réglages de stock des produits, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `item-products.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes et leurs livraisons (`orders.ts`) sont décrites dans [Règles des achats](shopping.md#commandes-et-livraisons).
 
 Toutes les données sont propres à l'espace courant. Erreurs au format commun ([Erreurs](../cross-cutting/errors.md)).
 

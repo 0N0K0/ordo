@@ -217,7 +217,7 @@ Une fenêtre de rédaction flottante propre aux mails, qui garde les brouillons 
 
 ### Ce qui existe
 
-Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel (jamais en manque) et peut avoir un seuil de stock. Un produit à renouveler et suivi en stock manque quand son stock, tous emplacements confondus, passe sous son seuil (sans seuil, à 0) ; non suivi, « Manque » se coche à la main. La fiche (`Sheet`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble ; une ligne de fiche est un produit avec une quantité, un libellé, ou une autre fiche avec un multiplicateur (un lien vivant, dépliée partout où la fiche sert, une boucle refusée) ; une fiche peut avoir un nombre de portions (demandée pour 6 quand elle est faite pour 4 : × 1,5). Le stock est celui des produits : ses lots sont rangés par produit et par emplacement ; entrées : les achats, les réceptions et la mise en stock à la main ; sorties : les coches des listes à cocher et l’usage d’une fiche. Une liste d’achats se fait des produits en manque et / ou de fiches ; une fiche ajoutée n’y met, d’un produit suivi en stock (régulier ou occasionnel), que ce qui manque au stock ; elle a une « commande à distance » (un interrupteur et un lieu) et des livraisons ; une livraison réceptionnée coche achetés tous ses éléments.
+Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel (jamais en manque) et peut avoir un seuil de stock. Un produit à renouveler et suivi en stock manque quand son stock, tous emplacements confondus, passe sous son seuil (sans seuil, à 0) ; non suivi, « Manque » se coche à la main. La fiche (`Sheet`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble ; une ligne de fiche est un produit avec une quantité, un libellé, ou une autre fiche avec un multiplicateur (un lien vivant, dépliée partout où la fiche sert, une boucle refusée) ; une fiche peut avoir un nombre de portions (demandée pour 6 quand elle est faite pour 4 : × 1,5). Le stock est celui des produits : ses lots sont rangés par produit et par emplacement ; entrées : les achats, les réceptions et la mise en stock à la main ; sorties : les coches des listes à cocher et l’usage d’une fiche. Une liste d’achats se fait des produits en manque et / ou de fiches ; une fiche ajoutée n’y met, d’un produit suivi en stock (régulier ou occasionnel), que ce qui manque au stock. Une commande (un magasin, un jour, un numéro, un lien, le mouvement de trésorerie qui la paie) commande des éléments d’une liste (une liste en a plusieurs) ou ses propres produits (sans liste) ; ses livraisons (colis ou retraits, chacun avec ses éléments, son lieu sur la carte, sa période attendue et son suivi) ont un état lu : « À venir », « En retard », « Livrée le … », « À retirer avant le … », « Retirée le … » ; une livraison réceptionnée coche achetés tous ses éléments.
 
 ### Ce qu’il faut changer
 
@@ -225,14 +225,10 @@ Les produits de l’espace, rangés par l’arbre des catégories des achats : c
 
 **Listes d’achats.** Remplies depuis les listes (multipliées, les listes imbriquées dépliées), les produits un par un, ou « les produits en manque ». Le mode collecte, les quantités additionnées par produit, le lien avec la trésorerie et les bénéficiaires restent.
 
-**Commandes.** Une commande a un magasin, une date, un numéro, un lien vers la commande sur le site du magasin, un montant (lié à un mouvement de trésorerie) et ses livraisons. Une liste d’achats peut avoir plusieurs commandes, et une commande peut exister sans liste (ses produits ajoutés directement).
+**Commandes.**
 
-- **Livraisons** d’une commande : plusieurs colis ou retraits, chacun avec ses éléments, son lieu (livraison ou retrait, ouvert sur la carte), sa période attendue et son lien de suivi.
-- **État** d’une livraison : « À venir », « En retard » (période passée sans réception), « Livrée le … » ; un retrait : « À retirer avant le … », « Retirée le … ».
 - **Réception élément par élément** : quantité reçue, « Manquant » (remis à acheter), « Remplacé par… » (un autre produit) ; les éléments reçus entrent dans le stock.
 - Une livraison attendue apparaît dans l’agenda et dans « Ma journée » (« Drive à retirer, 17:00 – 19:00 »).
 - **Retours** : un élément renvoyé ressort du stock et peut être lié au remboursement en trésorerie.
-
-**Données en place.** Une migration fait de chaque commande à distance une commande de sa liste avec ses livraisons.
 
 **Mots.** « Fiche » devient « Liste » ; « Liste d’achats » (partout, jamais « liste de courses ») et « Liste à cocher » restent.

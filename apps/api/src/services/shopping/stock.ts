@@ -7,10 +7,6 @@ import {
   productStockSchema,
   roundQuantity,
   newSheetMultiplierSchema,
-  type ShoppingDeliveryInput,
-  shoppingDeliverySchema,
-  type ShoppingOrderInput,
-  shoppingOrderSchema,
   type ShoppingRenewal,
   type StockAddInput,
   stockAddSchema,
@@ -28,16 +24,16 @@ import {
   sumOf,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
-import { lockListItems, partsOf, type SheetPart } from './sheet-parts';
-import { itemsToBuy } from './list-stock';
+import { partsOf, type SheetPart } from './sheet-parts';
+import { assertItemBuyable, holderItems } from './holders';
 import { quantitiesInStock } from './stock-quantities';
-import { inTransaction, prisma } from '../../db';
-import { Prisma, type ShoppingDelivery, type StockCount, type StockLocation, type StockLot, type StockMovementKind } from '../../generated/prisma/client';
+import { prisma } from '../../db';
+import { Prisma, type StockCount, type StockLocation, type StockLot, type StockMovementKind } from '../../generated/prisma/client';
 import { withPeople } from './people';
 import { productOfItem } from './item-products';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
-import { BY_POSITION, nextPositionIn } from '../core/ordering';
-import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { BY_POSITION } from '../core/ordering';
+import { findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, findActive, refuseArchived } from '../core/archive';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
@@ -440,15 +436,15 @@ export async function setProductStock(id: string, changes: Partial<ProductStockI
 
 /**
  * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date; an item
- * without product is first added to the products (followed in stock). Refused for an item of an archived list (read
- * only).
+ * without product is first added to the products (followed in stock). Refused for an item of an archived list (or order
+ * without list: read only).
  * @param {StockPurchaseInput} input Purchase.
  * @returns {Promise<void>}
  */
 export async function addPurchase(input: StockPurchaseInput): Promise<void> {
   const data = parseInput(stockPurchaseSchema, input);
-  const bought = await orNotFound(prisma.shoppingItem.findUnique({ where: { id: data.shoppingItemId }, select: { list: { select: { archivedAt: true } } } }), 'Élément');
-  refuseArchived(bought.list);
+  // Refused for an item of an archived list, or of an archived order without list.
+  await assertItemBuyable(await findOrNotFound(prisma.shoppingItem, data.shoppingItemId, 'Élément'));
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
   await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
 }
@@ -495,14 +491,15 @@ export async function syncPurchaseStock(tx: Tx, shoppingItemId: string, purchase
 
 /**
  * Sets the date of a product to the one of its last purchase: the latest date among its items bought on the list of
- * its last purchase (the same product may be there several times, with other dates).
+ * its last purchase (or in its order without list; the same product may be there several times, with other dates).
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {string} productId Product.
  * @returns {Promise<void>}
  */
 export async function syncExpiry(tx: Prisma.TransactionClient, productId: string): Promise<void> {
-  const last = await tx.shoppingItem.findFirst({ where: { productId, purchasedAt: { not: null } }, orderBy: { purchasedAt: 'desc' }, select: { listId: true } });
-  const { _max } = last ? await tx.shoppingItem.aggregate({ where: { productId, listId: last.listId, purchasedAt: { not: null } }, _max: { expiresAt: true } }) : { _max: { expiresAt: null } };
+  const last = await tx.shoppingItem.findFirst({ where: { productId, purchasedAt: { not: null } }, orderBy: { purchasedAt: 'desc' }, select: { holderId: true } });
+  // Its list, or its order without list.
+  const { _max } = last ? await tx.shoppingItem.aggregate({ where: { productId, ...holderItems(last.holderId), purchasedAt: { not: null } }, _max: { expiresAt: true } }) : { _max: { expiresAt: null } };
   await tx.shoppingProduct.update({ where: { id: productId }, data: { expiresAt: _max.expiresAt } });
 }
 
@@ -668,134 +665,4 @@ export async function syncChecklistStock(tx: Tx, ids: string[], checked: boolean
 export async function releaseChecklistStock(tx: Tx, ids: string[]): Promise<void> {
   const taken = await tx.stockMovement.findMany({ where: { checklistItemId: { in: ids } }, distinct: ['checklistItemId'], select: { checklistItemId: true } });
   for (const { checklistItemId } of taken) await takeBack(tx, { checklistItemId: checklistItemId! });
-}
-
-// Remote orders ----------------------------------------------------------------------------------------------------
-
-/**
- * Makes a shopping list a remote order (or not), delivered at a place.
- * @param {string} listId List.
- * @param {ShoppingOrderInput} input Order.
- * @returns {Promise<void>}
- */
-export async function setShoppingOrder(listId: string, input: ShoppingOrderInput): Promise<void> {
-  const data = parseInput(shoppingOrderSchema, input);
-  await assertActive(prisma.shoppingList, listId, 'Liste');
-  await prisma.shoppingList.update({ where: { id: listId }, data: { ...data, deliveryAddress: data.deliveryAddress || null } });
-}
-
-/**
- * Fields of a delivery.
- * @param {ShoppingDeliveryInput} data Delivery.
- * @returns {object} Fields.
- */
-const deliveryFields = (data: ShoppingDeliveryInput) => ({
-  label: data.label || null,
-  trackingUrl: data.trackingUrl || null,
-  pickup: data.pickup,
-  windowFrom: parseOptionalDay(data.windowFrom),
-  windowTo: parseOptionalDay(data.windowTo),
-  address: data.address || null,
-  lat: data.address ? data.lat : null,
-  lon: data.address ? data.lon : null,
-});
-
-/**
- * Items of a list a delivery brings (those of other lists refused).
- * @param {Tx} tx Transaction.
- * @param {string} listId List.
- * @param {string} deliveryId Delivery.
- * @param {string[]} itemIds Items.
- * @returns {Promise<void>}
- */
-async function assignItems(tx: Tx, listId: string, deliveryId: string, itemIds: string[]): Promise<void> {
-  const ids = [...new Set(itemIds)];
-  if (ids.length && (await tx.shoppingItem.count({ where: { id: { in: ids }, listId } })) !== ids.length) throw notFound('Élément');
-  await tx.shoppingItem.updateMany({ where: { deliveryId, id: { notIn: ids } }, data: { deliveryId: null } });
-  await tx.shoppingItem.updateMany({ where: { id: { in: ids } }, data: { deliveryId } });
-}
-
-/**
- * Adds a delivery to a remote order, with the items it brings.
- * @param {string} listId List.
- * @param {ShoppingDeliveryInput} input Delivery.
- * @returns {Promise<ShoppingDelivery>} Delivery.
- */
-export async function createDelivery(listId: string, input: ShoppingDeliveryInput): Promise<ShoppingDelivery> {
-  const data = parseInput(shoppingDeliverySchema, input);
-  await assertActive(prisma.shoppingList, listId, 'Liste');
-  const position = await nextPositionIn('shoppingDelivery', { listId });
-  return prisma.$transaction(async (tx) => {
-    const delivery = await tx.shoppingDelivery.create({ data: { ...deliveryFields(data), listId, position } });
-    await assignItems(tx, listId, delivery.id, data.itemIds);
-    return delivery;
-  });
-}
-
-/**
- * Changes some fields of a delivery (`undefined`: unchanged; null empties an optional one), checked as the whole
- * delivery; only the columns of the fields given written (its place with its address), the items it brings when given.
- * @param {string} id Delivery.
- * @param {Partial<ShoppingDeliveryInput>} changes Fields given.
- * @returns {Promise<ShoppingDelivery>} Delivery.
- */
-export async function updateDelivery(id: string, changes: Partial<ShoppingDeliveryInput>): Promise<ShoppingDelivery> {
-  const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
-  await assertNotArchived('SHOPPING_LIST', delivery.listId);
-  const stored = {
-    label: delivery.label,
-    trackingUrl: delivery.trackingUrl,
-    pickup: delivery.pickup,
-    windowFrom: formatOptionalDay(delivery.windowFrom),
-    windowTo: formatOptionalDay(delivery.windowTo),
-    address: delivery.address,
-    lat: delivery.lat,
-    lon: delivery.lon,
-    // Its items are read and written only when given (no rule ties them to its other fields).
-    itemIds: [],
-  };
-  const { values } = checkedPatch(shoppingDeliverySchema, stored, changes);
-  return prisma.$transaction(async (tx) => {
-    if (patchGives(changes, ['itemIds'])) await assignItems(tx, delivery.listId, id, values.itemIds);
-    return tx.shoppingDelivery.update({ where: { id }, data: givenColumns(deliveryFields(values), changes, [['address', 'lat', 'lon']]) });
-  });
-}
-
-/**
- * Deletes a delivery (its items stay on the list).
- * @param {string} id Delivery.
- * @returns {Promise<void>}
- */
-export async function deleteDelivery(id: string): Promise<void> {
-  const delivery = await prisma.shoppingDelivery.findUnique({ where: { id }, select: { listId: true } });
-  await assertNotArchived('SHOPPING_LIST', delivery?.listId);
-  await deleteOrNotFound(prisma.shoppingDelivery.deleteMany({ where: { id } }), 'Livraison');
-}
-
-/**
- * Marks a delivery received (or not): received, its items are ticked as bought, but those covered by the stock
- * (`itemCovered`: nothing to buy), as the items ticked at once on the list. Under the lock of the items of the list.
- * @param {string} id Delivery.
- * @param {boolean} received Received or not.
- * @returns {Promise<string[]>} Items ticked now (to propose adding them to the stock).
- */
-export async function setDeliveryReceived(id: string, received: boolean): Promise<string[]> {
-  const found = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
-  await assertNotArchived('SHOPPING_LIST', found.listId);
-  const now = new Date();
-  const { listId } = found;
-  return inTransaction(async () => {
-    await lockListItems(prisma, listId);
-    // Read under the lock: received once only.
-    const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
-    await prisma.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });
-    if (!received) return [];
-    // Read again under the lock: those bought since left out, those covered by the stock too; each keeps what it is to buy.
-    const items = await prisma.shoppingItem.findMany({ where: { deliveryId: id, purchasedAt: null }, select: { id: true } });
-    const toBuy = await itemsToBuy([delivery.listId]);
-    const ids = items.filter((item) => !toBuy.get(item.id)?.covered).map((item) => item.id);
-    // Each item bought, as when it is ticked.
-    for (const itemId of ids) await purchaseEffects(prisma, await prisma.shoppingItem.update({ where: { id: itemId }, data: { purchasedAt: now, quantity: toDecimal(toBuy.get(itemId)?.quantity ?? null) } }), true, now);
-    return ids;
-  });
 }

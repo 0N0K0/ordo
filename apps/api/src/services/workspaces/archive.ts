@@ -8,6 +8,7 @@ import { PEOPLE_ARCHIVE_WRITES } from '../people/contributors';
 import { PROJECTS_ARCHIVE_WRITES } from '../projects/projects';
 import { ROUTINES_ARCHIVE_WRITES } from '../routines/routines';
 import { SHOPPING_ARCHIVE_WRITES } from '../shopping/shopping';
+import { assertOrdersArchivable } from '../shopping/orders';
 import { TASKS_ARCHIVE_WRITES } from '../tasks/tasks';
 import { TREASURY_ARCHIVE_WRITES } from '../treasury/treasury';
 
@@ -28,13 +29,16 @@ const ARCHIVE_WRITES: ArchiveWrites = {
 
 /**
  * Archives or restores elements of a kind of the generic mutation, with those that go along with them, in one
- * transaction (`archiveElements` of `services/core/archive`), each kind written by its domain.
+ * transaction (`archiveElements` of `services/core/archive`), each kind written by its domain; an order of a shopping
+ * list is refused (`assertOrdersArchivable`).
  * @param {ArchivableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} archived Archives (else restores).
  * @param {ArchiveOptions} [options] Elements along and what it does elsewhere. Optional. Default = none.
  * @returns {Promise<void>}
  */
-export function setArchived(kind: ArchivableKind, ids: readonly string[], archived: boolean, options: ArchiveOptions = {}): Promise<void> {
+export async function setArchived(kind: ArchivableKind, ids: readonly string[], archived: boolean, options: ArchiveOptions = {}): Promise<void> {
+  // An order of a list follows its list: only one without list is archived.
+  if (kind === 'SHOPPING_ORDER') await assertOrdersArchivable(ids);
   return archiveElements(ARCHIVE_WRITES, kind, ids, archived, options);
 }

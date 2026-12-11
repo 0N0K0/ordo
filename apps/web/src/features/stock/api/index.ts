@@ -1,8 +1,6 @@
-import type { ProductStockInput, ShoppingDeliveryInput, ShoppingOrderInput, StockAddInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput, StockRelocateInput } from '@ordo/shared';
+import type { ProductStockInput, StockAddInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput, StockRelocateInput } from '@ordo/shared';
 import { touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
-import { deliveryTouchedKeys } from '../../shopping/lib/touched-keys';
-import { replacedById } from '../../../lib/sets';
-import { patchLists, shoppingKey, shoppingListsKey } from '../../shopping/api';
+import { shoppingKey } from '../../shopping/api';
 import { stockKey } from '../../../api/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
@@ -152,34 +150,6 @@ const AddPurchase = graphql(`
     addStockPurchase(input: $input)
   }
 `);
-const SetOrder = graphql(`
-  mutation SetShoppingOrder($listId: ID!, $input: ShoppingOrderInput!) {
-    setShoppingOrder(listId: $listId, input: $input)
-  }
-`);
-const CreateDelivery = graphql(`
-  mutation CreateShoppingDelivery($listId: ID!, $input: ShoppingDeliveryInput!) {
-    createShoppingDelivery(listId: $listId, input: $input)
-  }
-`);
-const UpdateDelivery = graphql(`
-  mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {
-    updateShoppingDelivery(id: $id, input: $input) {
-      ...ShoppingDeliveryFields
-    }
-  }
-`);
-const DeleteDelivery = graphql(`
-  mutation DeleteShoppingDelivery($id: ID!) {
-    deleteShoppingDelivery(id: $id)
-  }
-`);
-const SetDeliveryReceived = graphql(`
-  mutation SetShoppingDeliveryReceived($id: ID!, $received: Boolean!) {
-    setShoppingDeliveryReceived(id: $id, received: $received)
-  }
-`);
-
 /**
  * Places of the stock, in their order.
  * @returns {object} Query.
@@ -246,7 +216,7 @@ function useStockMutation<V, R>(fn: (variables: V) => Promise<R>) {
 }
 
 /**
- * Changes of the stock, of the stock settings of the products and of the remote orders.
+ * Changes of the stock and of the stock settings of the products.
  * @returns {object} Mutations.
  */
 export function useStockMutations() {
@@ -268,16 +238,5 @@ export function useStockMutations() {
     // Some stock settings of a product.
     setProductStock: useStockMutation(async (variables: { id: string; input: Partial<ProductStockInput> }) => (await execute(SetProductStock, variables)).setProductStock),
     addPurchase: useStockMutation(async (input: StockPurchaseInput) => (await execute(AddPurchase, { input })).addStockPurchase),
-    setOrder: useStockMutation(async (variables: { listId: string; input: ShoppingOrderInput }) => (await execute(SetOrder, variables)).setShoppingOrder),
-    createDelivery: useStockMutation(async (variables: { listId: string; input: ShoppingDeliveryInput }) => (await execute(CreateDelivery, variables)).createShoppingDelivery),
-    // Some fields of a delivery: written from the answer in its list; the items it brings, the lists reloaded (their
-    // items show their delivery).
-    updateDelivery: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingDeliveryInput> }) => (await execute(UpdateDelivery, variables)).updateShoppingDelivery, {
-      invalidate: ({ input }) => deliveryTouchedKeys(input),
-      holds: [shoppingListsKey],
-      written: (queryClient, delivery) => patchLists(queryClient, (list) => ({ ...list, deliveries: replacedById(list.deliveries, delivery) })),
-    }),
-    deleteDelivery: useStockMutation(async (id: string) => (await execute(DeleteDelivery, { id })).deleteShoppingDelivery),
-    setDeliveryReceived: useStockMutation(async (variables: { id: string; received: boolean }) => (await execute(SetDeliveryReceived, variables)).setShoppingDeliveryReceived),
   };
 }

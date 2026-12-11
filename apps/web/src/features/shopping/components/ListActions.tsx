@@ -1,36 +1,26 @@
 import { countWith } from '../../../lib/text';
-import { EmptyState } from '../../../components/feedback/EmptyState';
-import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
-import { Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
+import { Stack } from '@mantine/core';
 import { byPosition, shoppingListFormSchema } from '@ordo/shared';
-import { ArrowCounterClockwiseIcon, BankIcon, CheckCircleIcon, FilePdfIcon, PencilSimpleIcon, TextAlignLeftIcon, TrashIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { ArrowCounterClockwiseIcon, CheckCircleIcon, FilePdfIcon, PencilSimpleIcon, TextAlignLeftIcon, TrashIcon } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 import { z } from 'zod';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { ActionsMenu, type RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { notifyError, notifySuccess, onMutationError, toastCallbacks } from '../../../components/feedback/notify';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useTreasuryEntrySearch } from '../../treasury/api';
 import { shoppingKey, useShoppingData, useShoppingLists, useShoppingMutations, type ShoppingList } from '../api';
 import { downloadShoppingPdf } from '../api/export';
 import { shoppingText } from '../lib/export';
 import { openFormPanel } from '../../../components/panels/panels';
 import { listClosed, shoppingRows, taskOptions, type ShoppingGrouping } from '../lib/shopping-format';
 import { usePeople } from '../hooks/use-people';
-import classes from './Shopping.module.css';
-import * as fmt from '../../../lib/format';
-import { FormActions } from '../../../components/dialogs/FormActions';
-import { SignedAmount } from '../../../components/money/SignedAmount';
 import { shoppingListPath } from '../../../app/pages';
 import { LabelField } from '../../../components/inputs/LabelField';
 
@@ -79,50 +69,7 @@ function ListForm({ list }: { list: ShoppingList }) {
 }
 
 /**
- * Treasury entry paying a list: searched by its label; attaching adds its split by person.
- * @param {{ list: ShoppingList, onDone: () => void }} props Component props.
- * @returns {JSX.Element} Picker.
- */
-function EntryPicker({ list, onDone }: { list: ShoppingList; onDone: () => void }) {
-  const [text, setText] = useState('');
-  const [debounced] = useDebouncedValue(text, 250);
-  const { data: entries, isFetching } = useTreasuryEntrySearch(debounced);
-  const { attachEntry } = useShoppingMutations();
-  return (
-    <Stack gap="md">
-      <Text size="sm">
-        Chaque personne concernée par des éléments de la liste reçoit une ligne de répartition sur le mouvement : la somme de ses éléments (partagés à parts égales entre leurs personnes). Ce qui ne
-        concerne personne reste non réparti.
-      </Text>
-      <TextInput label="Mouvement ou prévision" placeholder="Rechercher par libellé (2 caractères au moins)" data-autofocus value={text} onChange={(event) => setText(event.currentTarget.value)} />
-      <Stack gap={4}>
-        {isFetching && <ListSkeleton items={2} lines={2} />}
-        {!isFetching && debounced.trim().length >= 2 && !entries?.length && <EmptyState compact message="Aucun mouvement trouvé." />}
-        {entries?.map((entry) => (
-          <UnstyledButton
-            key={entry.id}
-            className={classes.storeRow}
-            onClick={() => attachEntry.mutate({ id: list.id, entryId: entry.id }, formCallbacks(null, 'Liste rattachée : la répartition a été ajoutée au mouvement.', onDone))}
-          >
-            <Stack gap={0} style={{ flex: 1 }}>
-              <Text size="sm">{entry.label}</Text>
-              <Text size="xs" c="dimmed">
-                {fmt.day(entry.date)} · {entry.accountLabel}
-                {entry.status === 'FORECAST' ? ' · prévision' : ''}
-              </Text>
-            </Stack>
-            <SignedAmount value={entry.amount} />
-          </UnstyledButton>
-        ))}
-      </Stack>
-      <FormActions onCancel={onDone} submitLabel={null} />
-    </Stack>
-  );
-}
-
-/**
- * Actions of a shopping list, from its page or from the table of the lists: rename and change its task, attach to or
- * detach from a treasury entry, duplicate, copy as text, export as PDF, close or reopen, archive or restore, delete. An
+ * Actions of a shopping list, from its page or from the table of the lists: rename and change its task, duplicate, copy as text, export as PDF, close or reopen, archive or restore, delete. An
  * archived list is read only: only its exports, « Restaurer » and « Supprimer ».
  * @param {ShoppingList} list List.
  * @param {ShoppingGrouping} grouping Grouping of the exports (as the list is shown on its page; by category elsewhere).
@@ -171,7 +118,7 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
     onClick: () =>
       confirmDestructive({
         title: 'Supprimer la liste',
-        risks: `${list.items.length ? `« ${list.label} » et ${countWith(list.items.length, 'élément', ['son', 'ses'])} seront supprimés` : `La liste « ${list.label} » sera supprimée`} définitivement. Les produits et la répartition d’un mouvement rattaché ne changent pas.`,
+        risks: `${list.items.length ? `« ${list.label} » et ${countWith(list.items.length, 'élément', ['son', 'ses'])} seront supprimés` : `La liste « ${list.label} » sera supprimée`} définitivement, avec ses commandes. Les produits et la répartition d’un mouvement rattaché ne changent pas.`,
         run: () => mutations.deleteList.mutateAsync({ id: list.id }).then(() => onDeleted?.()),
         done: 'Liste supprimée.',
       }),
@@ -181,17 +128,6 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
 
   return [
     { label: 'Renommer, changer de tâche', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste', () => <ListForm list={list} />) },
-    list.entryId
-      ? {
-          label: 'Détacher du mouvement',
-          icon: <BankIcon aria-hidden />,
-          onClick: () => mutations.attachEntry.mutate({ id: list.id, entryId: null }, toastCallbacks('Liste détachée du mouvement (sa répartition reste).')),
-        }
-      : {
-          label: 'Rattacher à un mouvement',
-          icon: <BankIcon aria-hidden />,
-          onClick: () => openFormPanel('Rattacher à un mouvement de trésorerie', (close) => <EntryPicker list={list} onDone={close} />),
-        },
     // Saved at once, then its page opens.
     rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateList.mutateAsync({ id: source.id }), done: 'Liste dupliquée.', open: (copyId) => void navigate(shoppingListPath(copyId)) })),
     'divider',

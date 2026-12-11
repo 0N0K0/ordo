@@ -5,7 +5,8 @@ import { updateMailAccount } from '../src/services/mail/accounts';
 import { updateSearch } from '../src/services/mail/searches';
 import { updateChecklistItem, updateSheet, updateSheetItem } from '../src/services/shopping/sheets';
 import { updateItem, updateList, updateProduct } from '../src/services/shopping/shopping';
-import { relocateStock, setProductStock, updateDelivery } from '../src/services/shopping/stock';
+import { relocateStock, setProductStock } from '../src/services/shopping/stock';
+import { updateDelivery, updateOrder } from '../src/services/shopping/orders';
 import { updateRingSettings } from '../src/services/tasks/alarm-rings';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -58,9 +59,10 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   checklistItem: { id: 'checklist-item', listId: 'checklist', productId: 'product', label: 'Lait', categoryId: 'category', quantity: decimal(1), unitId: 'litre', note: null, consumable: true, checkedAt: new Date('2026-12-01T10:00:00Z') },
   checklist: { id: 'checklist', routineId: null, eventId: null, taskId: 'task' },
   stockLocation: { id: 'cellar', archivedAt: null },
-  shoppingItem: { ...BOUGHT, wanted: decimal(1), id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
+  shoppingItem: { ...BOUGHT, wanted: decimal(1), id: 'item', listId: 'list', orderId: null, holderId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
-  shoppingDelivery: { id: 'delivery', listId: 'list', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
+  shoppingOrder: { id: 'order', listId: 'list', holderId: 'list', archivedAt: null, storeId: 'shop', date: new Date('2026-12-10T00:00:00Z'), number: null, url: null, entryId: null },
+  shoppingDelivery: { id: 'delivery', orderId: 'order', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
   sheet: { id: 'sheet', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
   mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, position: 0 },
   mailAccount: {
@@ -225,6 +227,12 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(label.queries).not.toContain('shoppingItem.updateMany');
     expect(label.written).toEqual(['label']);
     expect((await saveOf('shoppingDelivery', () => updateDelivery('delivery', { address: '1 rue des Lilas', lat: 48.8, lon: 2.3 }))).written.sort()).toEqual(['address', 'lat', 'lon']);
+  });
+
+  it('an order number: its store not checked again, its items not moved, the number only written', async () => {
+    const { queries, written } = await saveOf('shoppingOrder', () => updateOrder('order', { number: '4521' }));
+    expect(queries.filter((query) => /^shoppingStore\.|^shoppingItem\./.test(query))).toEqual([]);
+    expect(written).toEqual(['number']);
   });
 
   it('a sheet note: its project and its categories not checked, the note only written', async () => {

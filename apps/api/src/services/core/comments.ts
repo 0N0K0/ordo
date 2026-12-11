@@ -30,11 +30,11 @@ export const COMMENT_TARGETS = {
 export type CommentTarget = keyof typeof COMMENT_TARGETS;
 
 /**
- * Model of an item commented, and the archivable element that locks it: itself, or the element it is in (its field).
+ * Model of an item commented, and the archivable elements that lock it: itself, or the element it is in (its field; `also`: a second one, the order of an item without list).
  * `occurrences`: its comments are on one occurrence, of every routine (ALWAYS) or of a recurring event
  * only (RECURRING: a one-off event has a single occurrence, without date).
  */
-type TargetModel = { model: string; lock?: ArchivableModel; via?: string; occurrences?: 'ALWAYS' | 'RECURRING' };
+type TargetModel = { model: string; lock?: ArchivableModel; via?: string; also?: { lock: ArchivableModel; via: string }; occurrences?: 'ALWAYS' | 'RECURRING' };
 
 /** Model of each item that takes comments (a mail is named by its Message-ID, kept on its server). */
 const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
@@ -45,7 +45,8 @@ const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
   TIME_ENTRY: { model: 'timeEntry' },
   SHOPPING_LIST: { model: 'shoppingList', lock: 'shoppingList' },
   SHOPPING_PRODUCT: { model: 'shoppingProduct', lock: 'shoppingProduct' },
-  SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'listId' },
+  // Its list, or its order without list (an order of a list is never archived on its own).
+  SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'listId', also: { lock: 'shoppingOrder', via: 'orderId' } },
   SHEET_ITEM: { model: 'sheetItem', lock: 'sheet', via: 'sheetId' },
   DOCUMENT: { model: 'accountingDocument', lock: 'accountingDocument' },
   IMPORTED_DOCUMENT: { model: 'importedDocument', lock: 'importedDocument' },
@@ -84,10 +85,11 @@ async function assertTarget(target: CommentTarget, id: string, occurrenceDate?: 
     if (occurrenceDate) throw clientError('BAD_USER_INPUT', 'Cet élément n’a pas d’occurrences.');
     return null;
   }
-  const { model, lock, via, occurrences } = TARGET_MODELS[target];
-  const select = { [via ?? 'id']: true, ...(occurrences === 'RECURRING' ? { recurrence: true } : {}) } as Record<string, true>;
+  const { model, lock, via, also, occurrences } = TARGET_MODELS[target];
+  const select = { [via ?? 'id']: true, ...(also ? { [also.via]: true } : {}), ...(occurrences === 'RECURRING' ? { recurrence: true } : {}) } as Record<string, true>;
   const item = await orNotFound(modelDelegate<FindDelegate>(model).findUnique({ where: { id }, select }), 'Élément');
   if (lock) await assertNotArchived(lock, item[via ?? 'id'] as string);
+  if (also) await assertNotArchived(also.lock, item[also.via] as string);
   if (occurrenceDate === undefined) return null;
   const dated = occurrences === 'ALWAYS' || (occurrences === 'RECURRING' && item.recurrence !== null);
   if (!dated) {

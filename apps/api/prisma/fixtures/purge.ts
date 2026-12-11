@@ -41,6 +41,8 @@ export async function purgeWorkspace(): Promise<void> {
     'mailLabel',
     'routine',
     'routineCategory',
+    // Before the lists: those without list go only by themselves (those of a list go with it).
+    'shoppingOrder',
     'shoppingList',
     'shoppingProduct',
     'shoppingCategory',

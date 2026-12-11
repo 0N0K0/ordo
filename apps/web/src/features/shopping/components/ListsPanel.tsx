@@ -16,6 +16,8 @@ import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { useDataView, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { shoppingKey, useShoppingLists, useShoppingMutations, type ShoppingList } from '../api';
 import { useShoppingListColumns } from '../hooks/use-shopping-columns';
+import { useShoppingOrders } from '../api/orders';
+import { paidListIds } from '../lib/order-format';
 import { openNewList } from './open-new-list';
 import { ListActionsMenu } from './ListActions';
 import { TasksCell } from './shopping-cells';
@@ -49,6 +51,8 @@ const LIST_VIEWS: FirstTableView[] = [
  */
 export function ListsPanel({ projectId, projectIds }: { projectId?: string; projectIds?: ReadonlySet<string> }) {
   const { data: lists, isPending } = useShoppingLists();
+  const { data: orders } = useShoppingOrders();
+  const paid = useMemo(() => paidListIds(orders), [orders]);
   const { context } = useTaskContext();
   const { updateList, duplicateList, setClosed, deleteList } = useShoppingMutations();
   const navigate = useNavigate();
@@ -109,7 +113,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
                 <ArrowSquareInIcon aria-hidden />
               </IconAction>
               {list.archived && <ArchivedBadge feminine size="sm" />}
-              {list.entryId && (
+              {paid.has(list.id) && (
                 <Badge size="xs" variant="light">
                   Payée
                 </Badge>
@@ -168,7 +172,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
           archiveItemsAction(checked, setArchived, { noun: 'liste', feminine: true, clear }),
           deleteRowsAction(checked, {
             title: 'Supprimer les listes',
-            risks: `${countOf(checked.length, 'liste')} et ${plural(checked.length, 'ses', 'leurs')} éléments seront supprimés définitivement. Les produits et la répartition d’un mouvement rattaché ne changent pas.`,
+            risks: `${countOf(checked.length, 'liste')} et ${plural(checked.length, 'ses', 'leurs')} éléments seront supprimés définitivement. Leurs commandes sont supprimées avec elles ; les produits et la répartition d’un mouvement rattaché ne changent pas.`,
             remove: (list) => deleteList.mutateAsync({ id: list.id }),
             done: `${countOf(checked.length, 'liste')} ${plural(checked.length, 'supprimée')}.`,
             clear,

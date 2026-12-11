@@ -23,6 +23,7 @@ import './modules/library';
 import './modules/sheets';
 import './modules/stock';
 import './modules/shopping';
+import './modules/orders';
 import './modules/routines';
 import './modules/settings-lists';
 import './modules/archive';

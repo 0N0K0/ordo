@@ -3,7 +3,6 @@ import { prisma } from '../../src/db';
 import {
   addItem,
   addProducts,
-  attachListEntry,
   createCategory,
   createList,
   createProduct,
@@ -14,7 +13,7 @@ import {
 } from '../../src/services/shopping/shopping';
 import { addSheetProducts, createSheet } from '../../src/services/shopping/sheets';
 import { createEntry } from '../../src/services/treasury/treasury';
-import { asItem, EMPTY_ARTICLE, EMPTY_ENTRY, treasuryCategoryIds, withUnitId } from './factories';
+import { asItem, EMPTY_ARTICLE, EMPTY_ENTRY, paidOrder, treasuryCategoryIds, withUnitId } from './factories';
 import { idOf, type Refs } from './load-workspace';
 import { itemsTotal } from './scenario';
 import { BY_POSITION } from '../../src/services/core/ordering';
@@ -116,15 +115,15 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
 
   // The trade fair's, attached to the task that prepares the stand.
   const fair = await createList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], missing: false });
-  await addItem(fair.id, asItem(await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne')));
-  await addItem(fair.id, asItem(await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne')));
-  await addItem(fair.id, asItem(await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour')));
+  await addItem({ listId: fair.id }, asItem(await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne')));
+  await addItem({ listId: fair.id }, asItem(await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne')));
+  await addItem({ listId: fair.id }, asItem(await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour')));
 
   // Done four weeks ago: the office supplies, bought and paid with a movement of the treasury of their total.
   const supplyProducts = await prisma.shoppingProduct.findMany({ where: { id: { in: supplyIds } }, select: { id: true, quantity: true, unitPrice: true } });
   const done = await createList({ label: 'Fournitures de bureau', taskIds: [], missing: false });
   await addProducts(
-    done.id,
+    { listId: done.id },
     supplyProducts.map(({ id }) => id),
   );
   for (const item of await prisma.shoppingItem.findMany({ where: { listId: done.id } })) await setItemPurchased(item.id, true);
@@ -141,7 +140,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
       categoryIds: (await treasuryCategoryIds())('Matériel'),
       methodId: (await prisma.treasuryPaymentMethod.findFirst({ where: { label: 'Carte' } }))?.id ?? null,
     });
-    await attachListEntry(done.id, entry.id);
+    await paidOrder(done.id, entry.id, (await prisma.shoppingStore.findFirst({ where: { label: 'En ligne' } }))?.id ?? null);
   }
 
   // An empty list, not attached yet.
