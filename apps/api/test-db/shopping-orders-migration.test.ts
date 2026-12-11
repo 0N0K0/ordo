@@ -3,7 +3,7 @@ import { createAccount } from '../src/services/treasury/treasury';
 import { runInWorkspace } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { LIST_ID_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that makes orders of the remote orders of the shopping lists (a list paid in a store keeping its link to
 // the treasury, an order taking the link of its list): run
@@ -12,6 +12,7 @@ import { migratedRows } from './migration-run';
 
 /** The tables and columns of before the migration, made again from those of after (the rows of every workspace kept). */
 const BEFORE = [
+  ...renamesUndone(LIST_ID_RENAME_MIGRATION),
   'ALTER TABLE "ShoppingList" ADD COLUMN "remote" BOOLEAN NOT NULL DEFAULT false, ADD COLUMN "deliveryAddress" TEXT, ADD COLUMN "deliveryLat" DOUBLE PRECISION, ADD COLUMN "deliveryLon" DOUBLE PRECISION',
   'UPDATE "ShoppingList" l SET "entryId" = o."entryId" FROM "ShoppingOrder" o WHERE o."listId" = l."id" AND o."entryId" IS NOT NULL',
   'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_deliveryId_orderId_fkey"',

@@ -41,9 +41,9 @@ describe('commande', () => {
   });
 
   it('is named by its store and number, else by its list, else by its day', () => {
-    expect(shoppingOrderLabel({ store: 'Drive Leclerc', number: '4521', list: 'Courses' })).toBe('Commande Drive Leclerc n° 4521');
+    expect(shoppingOrderLabel({ store: 'Drive Leclerc', number: '4521', shoppingList: 'Courses' })).toBe('Commande Drive Leclerc n° 4521');
     expect(shoppingOrderLabel({ number: '4521' })).toBe('Commande n° 4521');
-    expect(shoppingOrderLabel({ list: 'Courses', date: '2026-12-12' })).toBe('Commande « Courses »');
+    expect(shoppingOrderLabel({ shoppingList: 'Courses', date: '2026-12-12' })).toBe('Commande « Courses »');
     expect(shoppingOrderLabel({ date: '2026-12-12' })).toBe('Commande du 12 déc. 2026');
     expect(shoppingOrderLabel({ date: new Date('2026-12-12T00:00:00Z') })).toBe('Commande du 12 déc. 2026');
     expect(shoppingOrderLabel({})).toBe('Commande');

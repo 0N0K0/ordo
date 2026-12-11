@@ -37,11 +37,11 @@ describe('commande archivée', () => {
   ];
 
   it('archived by itself (without list), or by its list; its list not loaded: by itself only', () => {
-    expect(orderArchived({ archived: true, listId: null }, lists)).toBe(true);
-    expect(orderArchived({ archived: false, listId: null }, lists)).toBe(false);
-    expect(orderArchived({ archived: false, listId: 'closed' }, lists)).toBe(true);
-    expect(orderArchived({ archived: false, listId: 'open' }, lists)).toBe(false);
-    expect(orderArchived({ archived: false, listId: 'closed' }, undefined)).toBe(false);
+    expect(orderArchived({ archived: true, shoppingListId: null }, lists)).toBe(true);
+    expect(orderArchived({ archived: false, shoppingListId: null }, lists)).toBe(false);
+    expect(orderArchived({ archived: false, shoppingListId: 'closed' }, lists)).toBe(true);
+    expect(orderArchived({ archived: false, shoppingListId: 'open' }, lists)).toBe(false);
+    expect(orderArchived({ archived: false, shoppingListId: 'closed' }, undefined)).toBe(false);
   });
 });
 

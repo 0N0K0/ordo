@@ -665,17 +665,17 @@ export const CLOSED_TASKS_LISTS_MESSAGE = 'Les tâches choisies sont toutes ferm
  * one transaction (all written or none). The lists are checked before anything is written: 50 at most, each existing
  * and not archived; refused when the tasks chosen are all closed (the list would be closed with them).
  * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[] }} input List, whether it takes the missing products, lists.
- * @returns {Promise<{ list: ShoppingList } & ListsAdded>} List, and the parts of its lists added and covered by the stock.
+ * @returns {Promise<{ shoppingList: ShoppingList } & ListsAdded>} Shopping list, and the parts of its lists added and covered by the stock.
  */
-export async function createShoppingListFrom({ listIds, ...input }: { label: string; taskIds: string[]; missing: boolean; listIds: string[] }): Promise<{ list: ShoppingList } & ListsAdded> {
+export async function createShoppingListFrom({ listIds, ...input }: { label: string; taskIds: string[]; missing: boolean; listIds: string[] }): Promise<{ shoppingList: ShoppingList } & ListsAdded> {
   if (new Set(listIds).size > NEW_SHOPPING_LIST_LISTS_MAX) throw fieldError('listIds', `${NEW_SHOPPING_LIST_LISTS_MAX} listes au plus.`);
   const lists = await activeIds(prisma.list, listIds, 'Liste', { field: 'listIds' });
   if (lists.length && tasksClosed(await prisma.task.findMany({ where: { id: { in: input.taskIds } }, select: { closedAt: true } }))) throw fieldError('taskIds', CLOSED_TASKS_LISTS_MESSAGE);
   return inTransaction(async () => {
     const shoppingList = await createShoppingList(input);
-    if (!lists.length) return { list: shoppingList, added: 0, covered: 0 };
+    if (!lists.length) return { shoppingList, added: 0, covered: 0 };
     const parts = (await partsOf(lists.map((listId) => ({ listId, multiplier: 1 })))).map(fitForShopping);
-    return { list: shoppingList, ...(await addPartsToList(shoppingListPlace(shoppingList.id), parts, lists)) };
+    return { shoppingList, ...(await addPartsToList(shoppingListPlace(shoppingList.id), parts, lists)) };
   });
 }
 
@@ -700,7 +700,7 @@ export async function removeListFromShoppingList(target: ItemTarget, listId: str
       orderBy: BY_POSITION_ONLY,
     });
     // Out of an order of a list: the items of the list not bought yet in no order, which take back what leaves it.
-    const back = place.orderId && place.listId ? { listId: place.listId, free: await freeItemsOf(place.listId), position: await nextPositionIn('shoppingItem', holderItems(place.listId)) } : null;
+    const back = place.orderId && place.shoppingListId ? { shoppingListId: place.shoppingListId, free: await freeItemsOf(place.shoppingListId), position: await nextPositionIn('shoppingItem', holderItems(place.shoppingListId)) } : null;
     for (const item of items) {
       const rest = item.sources.filter((source) => source.listId !== listId);
       const alone = !item.purchasedAt && !rest.length && !fromDecimal(item.wanted);
@@ -728,7 +728,7 @@ interface FreeItem {
 
 /** Where the parts taken out of an order go back on its list: its items not bought yet in no order, the next place. */
 interface BackToList {
-  listId: string;
+  shoppingListId: string;
   free: Map<string, FreeItem>;
   position: number;
 }
@@ -736,12 +736,12 @@ interface BackToList {
 /**
  * Items of a list not bought yet in no order, by product (or label and unit, `productKey`): the last of each, as a list
  * added sums its part with the last of them. In the transaction of the caller, under the lock of the list.
- * @param {string} listId List.
+ * @param {string} shoppingListId Shopping list.
  * @returns {Promise<Map<string, FreeItem>>} Items by key.
  */
-async function freeItemsOf(listId: string): Promise<Map<string, FreeItem>> {
+async function freeItemsOf(shoppingListId: string): Promise<Map<string, FreeItem>> {
   const rows = await prisma.shoppingItem.findMany({
-    where: { listId, orderId: null, purchasedAt: null },
+    where: { shoppingListId, orderId: null, purchasedAt: null },
     select: { id: true, productId: true, label: true, unitId: true, sources: { select: { id: true, listId: true, needed: true, position: true } } },
     orderBy: BY_POSITION_ONLY,
   });
@@ -784,7 +784,7 @@ async function partBackToList(item: ShoppingItem & WithPeople & { sources: Moved
       into.sources.push({ ...share, position });
     }
   } else {
-    const created = await prisma.shoppingItem.create({ data: { ...copyOf(item, item.productId, back.position, null), ...shoppingListPlace(back.listId), optional: item.optional } });
+    const created = await prisma.shoppingItem.create({ data: { ...copyOf(item, item.productId, back.position, null), ...shoppingListPlace(back.shoppingListId), optional: item.optional } });
     back.position += 1;
     await prisma.shoppingItemSource.update({ where: { id: share.id }, data: { itemId: created.id } });
     back.free.set(key, { id: created.id, sources: [share] });
@@ -1036,13 +1036,13 @@ export async function checklist(owner: ListOwner): Promise<Checklist | null> {
  * @returns {Promise<Checklist>} Checklist.
  */
 export async function resetChecklist(id: string): Promise<Checklist> {
-  const list = await findOrNotFound(prisma.checklist, id, 'Liste à cocher');
+  const checklist = await findOrNotFound(prisma.checklist, id, 'Liste à cocher');
   await assertChecklistsOpen({ id });
-  const parts = (await listPartsOf(ownerScope(list))) ?? [];
+  const parts = (await listPartsOf(ownerScope(checklist))) ?? [];
   return prisma.$transaction(async (tx) => {
     // What its ticked items took out of the stock is given back.
-    await releaseChecklistStock(tx, (await tx.checklistItem.findMany({ where: { listId: id }, select: { id: true } })).map((item) => item.id));
-    await tx.checklistItem.deleteMany({ where: { listId: id } });
+    await releaseChecklistStock(tx, (await tx.checklistItem.findMany({ where: { checklistId: id }, select: { id: true } })).map((item) => item.id));
+    await tx.checklistItem.deleteMany({ where: { checklistId: id } });
     return tx.checklist.update({ where: { id }, data: { items: { create: summedRows(parts) } } });
   });
 }
@@ -1060,7 +1060,7 @@ export async function addListToChecklist(id: string, listId: string, multiplier:
   await assertListsUsable([listId]);
   const parts = await partsOf([{ listId, multiplier: parseInput(newListMultiplierSchema, multiplier) }]);
   await prisma.$transaction(async (tx) => {
-    const items = await tx.checklistItem.findMany({ where: { listId: id }, include: WITH_SOURCES });
+    const items = await tx.checklistItem.findMany({ where: { checklistId: id }, include: WITH_SOURCES });
     const byKey = new Map(items.map((item) => [productKey(item), item]));
     let position = items.reduce((max, item) => Math.max(max, item.position), -1) + 1;
     for (const part of parts) {
@@ -1087,7 +1087,7 @@ export async function addListToChecklist(id: string, listId: string, multiplier:
           key,
           await tx.checklistItem.create({
             data: {
-              listId: id,
+              checklistId: id,
               productId: part.productId,
               label: part.label,
               categoryId: part.categoryId,
@@ -1112,23 +1112,23 @@ export async function addListToChecklist(id: string, listId: string, multiplier:
  * @param {string} id Item.
  * @returns {Promise<ChecklistItem>} Item.
  */
-function findListItem(id: string): Promise<ChecklistItem> {
+function findChecklistItem(id: string): Promise<ChecklistItem> {
   return findOrNotFound(prisma.checklistItem, id, 'Élément');
 }
 
 /**
  * Adds an item of its own to a checklist, last.
- * @param {string} listId Checklist.
+ * @param {string} checklistId Checklist.
  * @param {ListItemInput} input Item.
  * @returns {Promise<ChecklistItem>} Item.
  */
-export async function addChecklistItem(listId: string, input: ListItemInput): Promise<ChecklistItem> {
-  await assertExists(prisma.checklist, listId, 'Liste à cocher');
-  await assertChecklistsOpen({ id: listId });
+export async function addChecklistItem(checklistId: string, input: ListItemInput): Promise<ChecklistItem> {
+  await assertExists(prisma.checklist, checklistId, 'Liste à cocher');
+  await assertChecklistsOpen({ id: checklistId });
   const data = parseInput(checklistItemSchema, input);
   await assertProducts([data]);
-  const position = await nextPositionIn('checklistItem', { listId });
-  return prisma.checklistItem.create({ data: { ...itemFields(data), listId, position } });
+  const position = await nextPositionIn('checklistItem', { checklistId });
+  return prisma.checklistItem.create({ data: { ...itemFields(data), checklistId, position } });
 }
 
 /**
@@ -1140,8 +1140,8 @@ export async function addChecklistItem(listId: string, input: ListItemInput): Pr
  * @returns {Promise<ChecklistItem>} Item.
  */
 export async function updateChecklistItem(id: string, changes: Partial<ListItemInput>): Promise<ChecklistItem> {
-  const current = await findListItem(id);
-  await assertChecklistsOpen({ id: current.listId });
+  const current = await findChecklistItem(id);
+  await assertChecklistsOpen({ id: current.checklistId });
   const { values } = checkedPatch(checklistItemSchema, storedItem(current), changes);
   await assertGivenItemRefs(values, changes, current);
   const data = givenColumns(itemFields(values), changes);
@@ -1177,7 +1177,7 @@ export async function setChecklistItemsChecked(ids: string[], checked: boolean):
  * @returns {Promise<void>}
  */
 export async function deleteChecklistItem(id: string): Promise<void> {
-  await assertChecklistsOpen({ id: (await findListItem(id)).listId });
+  await assertChecklistsOpen({ id: (await findChecklistItem(id)).checklistId });
   await prisma.$transaction(async (tx) => {
     // What it took out of the stock is given back.
     await releaseChecklistStock(tx, [id]);

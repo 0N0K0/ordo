@@ -26,13 +26,13 @@ export function regrouped<G extends { id: string }>(groups: readonly G[], member
  * Whether an order is archived: by itself (an order without list), or by its list (an order of a list follows it);
  * read only then (its page, its deliveries). The server reads it the same way for the deliveries of the agenda and of
  * « Ma journée » (`archived` of a delivery).
- * @param {Pick<ShoppingOrder, 'archived' | 'listId'>} order Order.
+ * @param {Pick<ShoppingOrder, 'archived' | 'shoppingListId'>} order Order.
  * @param {readonly { id: string, archived: boolean }[] | undefined} lists Shopping lists (none loaded: its list not read).
  * @returns {boolean} Archived.
  */
-export const orderArchived = (order: Pick<ShoppingOrder, 'archived' | 'listId'>, lists: readonly { id: string; archived: boolean }[] | undefined): boolean =>
+export const orderArchived = (order: Pick<ShoppingOrder, 'archived' | 'shoppingListId'>, lists: readonly { id: string; archived: boolean }[] | undefined): boolean =>
   // eslint-disable-next-line no-restricted-syntax -- the one reading of an archived order.
-  order.archived || Boolean(order.listId && lists?.find((list) => list.id === order.listId)?.archived);
+  order.archived || Boolean(order.shoppingListId && lists?.find((list) => list.id === order.shoppingListId)?.archived);
 
 /** A list or an order, with the treasury entry paying it (its items in no order for a list). */
 interface Paid {

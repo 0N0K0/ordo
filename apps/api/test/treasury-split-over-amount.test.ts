@@ -242,10 +242,10 @@ describe('a split never goes past the amount of its entry', () => {
   it('a shopping list or order attached: refused when its lines and those of the entry would go past its amount', async () => {
     ROWS.treasuryEntry = storedEntry({ amount: decimal(-100), lines: [storedLine('line-1', -80, 0)] });
     ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null };
-    ROWS.shoppingOrder = { id: 'order', listId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, store: null, list: { label: 'Courses' } };
+    ROWS.shoppingOrder = { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, store: null, shoppingList: { label: 'Courses' } };
     // Its items as read under the lock of their holder: 30 € bought for one person.
     ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ id: 'member' }], relations: [] };
     expect(await refusal(() => attachEntry({ orderId: 'order' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
-    expect(await refusal(() => attachEntry({ listId: 'list' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
+    expect(await refusal(() => attachEntry({ shoppingListId: 'list' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
   });
 });

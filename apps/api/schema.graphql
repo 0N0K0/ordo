@@ -999,12 +999,12 @@ type Checklist {
 type ChecklistItem {
   categoryId: ID
   checkedAt: DateTime
+  checklistId: ID!
 
   """Taken from the stock when ticked."""
   consumable: Boolean!
   id: ID!
   label: String!
-  listId: ID!
   note: String
   position: Int!
   productId: ID
@@ -2744,7 +2744,7 @@ input MilestoneUpdateInput {
 type Mutation {
   acceptQuote(date: Date!, file: File, id: ID!): Boolean!
   addAccountingAttachments(files: [File!]!, id: ID!): Boolean!
-  addChecklistItem(input: ListItemInput!, listId: ID!): ID!
+  addChecklistItem(checklistId: ID!, input: ListItemInput!): ID!
   addComment(
     body: String!
     id: String!
@@ -2780,12 +2780,12 @@ type Mutation {
   """
   Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).
   """
-  addShoppingItem(input: ShoppingItemInput!, listId: ID, orderId: ID): ID!
+  addShoppingItem(input: ShoppingItemInput!, orderId: ID, shoppingListId: ID): ID!
 
   """
   Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.
   """
-  addShoppingProducts(listId: ID, orderId: ID, productIds: [ID!]!): Int!
+  addShoppingProducts(orderId: ID, productIds: [ID!]!, shoppingListId: ID): Int!
 
   """Adds an item bought on a shopping list to the stock."""
   addStockPurchase(input: StockPurchaseInput!): Boolean!
@@ -3049,9 +3049,9 @@ type Mutation {
   createShoppingList(label: String!, listIds: [ID!], missing: Boolean!, taskIds: [ID!]!): NewShoppingList!
 
   """
-  Places an order: of some items of a list (listId), or of items of its own (none: added afterwards).
+  Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards).
   """
-  createShoppingOrder(input: ShoppingOrderInput!, listId: ID): ID!
+  createShoppingOrder(input: ShoppingOrderInput!, shoppingListId: ID): ID!
 
   """
   Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).
@@ -5031,7 +5031,7 @@ type Query {
   """
   Orders, latest first: all (the archived ones too: an order without list is archived on its own), or those of a list.
   """
-  shoppingOrders(listId: ID): [ShoppingOrder!]!
+  shoppingOrders(shoppingListId: ID): [ShoppingOrder!]!
 
   """Products of the workspace, by label."""
   shoppingProducts: [ShoppingProduct!]!
@@ -6437,9 +6437,6 @@ type ShoppingItem {
   id: ID!
   label: String!
 
-  """Shopping list it is on (none: an item of an order only)."""
-  listId: ID
-
   """
   Lists it comes from, each with what it asks for (`needed`); none: added by hand.
   """
@@ -6482,6 +6479,9 @@ type ShoppingItem {
 
   """Quantity sent back (none: all of it, when sent back)."""
   returnedQuantity: Float
+
+  """Shopping list it is on (none: an item of an order only)."""
+  shoppingListId: ID
   storageId: ID
   storeId: ID
 
@@ -6621,11 +6621,11 @@ type ShoppingOrder {
   """
   label: String!
 
-  """Shopping list whose items it orders (none: its items are its own)."""
-  listId: ID
-
   """Number given by the store."""
   number: String
+
+  """Shopping list whose items it orders (none: its items are its own)."""
+  shoppingListId: ID
   storeId: ID
 
   """Page of the order on the site of the store."""

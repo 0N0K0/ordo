@@ -22,8 +22,8 @@ import { OrderForm } from './OrderForm';
 function useOrderActions(order: ShoppingOrder, onDeleted?: () => void): RowMenuEntry[] {
   const { attachEntry, deleteOrder } = useOrderMutations();
   const setArchived = useSetArchived('SHOPPING_ORDER', [shoppingKey]);
-  const own = order.listId ? 0 : order.items.length;
-  const archive: RowMenuEntry[] = order.listId ? [] : [archiveEntry({ archived: order.archived, type: 'Commande', label: order.label, feminine: true }, setArchived, order.id)];
+  const own = order.shoppingListId ? 0 : order.items.length;
+  const archive: RowMenuEntry[] = order.shoppingListId ? [] : [archiveEntry({ archived: order.archived, type: 'Commande', label: order.label, feminine: true }, setArchived, order.id)];
   const remove: RowMenuEntry = {
     label: 'Supprimer',
     icon: <TrashIcon aria-hidden />,
@@ -31,14 +31,14 @@ function useOrderActions(order: ShoppingOrder, onDeleted?: () => void): RowMenuE
     onClick: () =>
       confirmDestructive({
         title: 'Supprimer la commande',
-        risks: `« ${order.label} » et ses livraisons seront supprimées définitivement${own ? `, avec ${countWith(own, 'élément', ['son', 'ses'])}` : order.listId ? ' ; ses éléments restent sur la liste, sans commande' : ''}. La répartition d’un mouvement rattaché ne change pas.`,
+        risks: `« ${order.label} » et ses livraisons seront supprimées définitivement${own ? `, avec ${countWith(own, 'élément', ['son', 'ses'])}` : order.shoppingListId ? ' ; ses éléments restent sur la liste, sans commande' : ''}. La répartition d’un mouvement rattaché ne change pas.`,
         run: () => deleteOrder.mutateAsync({ id: order.id }).then(() => onDeleted?.()),
         done: 'Commande supprimée.',
       }),
   };
   if (order.archived) return [...archive, remove];
   return [
-    { label: 'Modifier la commande', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la commande', (close) => <OrderForm listId={order.listId} order={order} onDone={close} />) },
+    { label: 'Modifier la commande', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la commande', (close) => <OrderForm shoppingListId={order.shoppingListId} order={order} onDone={close} />) },
     entryAction({ kind: 'order', payer: order, attach: attachEntry }),
     'divider',
     ...archive,

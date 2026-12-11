@@ -68,15 +68,15 @@ export const EMPTY_ARTICLE = { url: null, note: null, quantity: null, unit: null
 /**
  * Order of every item of a shopping list, placed on the day of the treasury entry paying it, at a store, attached to
  * the entry (its split by person added).
- * @param {string} listId List.
+ * @param {string} shoppingListId Shopping list.
  * @param {string} entryId Entry.
  * @param {string | null} [storeId] Store. Optional. Default = none.
  * @returns {Promise<void>}
  */
-export async function paidOrder(listId: string, entryId: string, storeId: string | null = null): Promise<void> {
+export async function paidOrder(shoppingListId: string, entryId: string, storeId: string | null = null): Promise<void> {
   const entry = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryId }, select: { date: true } });
-  const items = await prisma.shoppingItem.findMany({ where: { listId }, select: { id: true } });
-  const order = await createOrder(listId, { storeId, date: formatOptionalDay(entry.date) ?? '', number: null, url: null, itemIds: items.map((item) => item.id) });
+  const items = await prisma.shoppingItem.findMany({ where: { shoppingListId }, select: { id: true } });
+  const order = await createOrder(shoppingListId, { storeId, date: formatOptionalDay(entry.date) ?? '', number: null, url: null, itemIds: items.map((item) => item.id) });
   await attachEntry({ orderId: order.id }, entryId);
 }
 

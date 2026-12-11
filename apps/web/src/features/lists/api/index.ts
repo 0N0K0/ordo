@@ -293,8 +293,8 @@ const AddListToChecklist = graphql(`
   }
 `);
 const AddChecklistItem = graphql(`
-  mutation AddChecklistItem($listId: ID!, $input: ListItemInput!) {
-    addChecklistItem(listId: $listId, input: $input)
+  mutation AddChecklistItem($checklistId: ID!, $input: ListItemInput!) {
+    addChecklistItem(checklistId: $checklistId, input: $input)
   }
 `);
 const UpdateChecklistItem = graphql(`
@@ -372,17 +372,6 @@ function useListMutation<V, R>(fn: (variables: V) => Promise<R>) {
 }
 
 /**
- * Variables of a shopping list or an order a list is added to or taken out of: the shopping list named apart from the
- * list.
- * @param {ItemTarget} target Shopping list or order.
- * @returns {{ shoppingListId: string | null, orderId: string | null }} Variables.
- */
-const shoppingTargetVariables = (target: ItemTarget): { shoppingListId: string | null; orderId: string | null } => {
-  const { listId, orderId } = targetVariables(target);
-  return { shoppingListId: listId, orderId };
-};
-
-/**
  * Changes of the lists and checklists, and lists added to shopping lists.
  * @returns {object} Mutations.
  */
@@ -412,13 +401,13 @@ export function useListMutations() {
     remove: useListMutation(async (id: string) => (await execute(DeleteList, { id })).deleteList),
     // On a list or an order (an order of a list: on its list too).
     addToShoppingList: useListMutation(
-      async ({ target, ...variables }: { target: ItemTarget; listId: string; multiplier: number }) => (await execute(AddListToShoppingList, { ...shoppingTargetVariables(target), ...variables })).addListToShoppingList,
+      async ({ target, ...variables }: { target: ItemTarget; listId: string; multiplier: number }) => (await execute(AddListToShoppingList, { ...targetVariables(target), ...variables })).addListToShoppingList,
     ),
-    removeFromShoppingList: useListMutation(async ({ target, listId }: { target: ItemTarget; listId: string }) => (await execute(RemoveListFromShoppingList, { ...shoppingTargetVariables(target), listId })).removeListFromShoppingList),
+    removeFromShoppingList: useListMutation(async ({ target, listId }: { target: ItemTarget; listId: string }) => (await execute(RemoveListFromShoppingList, { ...targetVariables(target), listId })).removeListFromShoppingList),
     setLinks: useListMutation(async ({ owner, links }: { owner: ListOwner; links: ListLinkInput[] }) => (await execute(SetListLinks, { ...ownerVariables(owner), links })).setListLinks),
     resetChecklist: useListMutation(async (id: string) => (await execute(ResetChecklist, { id })).resetChecklist),
     addToChecklist: useListMutation(async (variables: { id: string; listId: string; multiplier: number }) => (await execute(AddListToChecklist, variables)).addListToChecklist),
-    addChecklistItem: useListMutation(async (variables: { listId: string; input: ListItemInput }) => (await execute(AddChecklistItem, variables)).addChecklistItem),
+    addChecklistItem: useListMutation(async (variables: { checklistId: string; input: ListItemInput }) => (await execute(AddChecklistItem, variables)).addChecklistItem),
     updateChecklistItem: useListMutation(async (variables: { id: string; input: Partial<ListItemInput> }) => (await execute(UpdateChecklistItem, variables)).updateChecklistItem),
     setChecked: useListMutation(async (variables: { ids: string[]; checked: boolean }) => (await execute(SetChecklistItemsChecked, variables)).setChecklistItemsChecked),
     removeChecklistItem: useListMutation(async (id: string) => (await execute(DeleteChecklistItem, { id })).deleteChecklistItem),

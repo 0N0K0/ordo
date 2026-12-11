@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that gives the lists (« sheets » before) their names in the database: its own SQL (read from the
 // migration file, never copied here) run over lists, their items, links and shares, and the values stored that name
@@ -19,7 +19,7 @@ const BEFORE = [
   'CREATE INDEX "_SheetSavedCountdowns_B_index" ON "_SheetSavedCountdowns"("B")',
   'ALTER TABLE "_SheetSavedCountdowns" ADD CONSTRAINT "_SheetSavedCountdowns_A_fkey" FOREIGN KEY ("A") REFERENCES "SavedCountdown"("id") ON DELETE CASCADE ON UPDATE CASCADE',
   'ALTER TABLE "_SheetSavedCountdowns" ADD CONSTRAINT "_SheetSavedCountdowns_B_fkey" FOREIGN KEY ("B") REFERENCES "List"("id") ON DELETE CASCADE ON UPDATE CASCADE',
-  ...renamesUndone(LIST_RENAME_MIGRATION),
+  ...renamesUndone(LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION),
 ];
 
 /** A saved view of the items of a shopping list holding the column of the lists wherever a column id is kept. */

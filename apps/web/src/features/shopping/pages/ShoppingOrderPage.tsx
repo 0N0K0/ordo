@@ -44,7 +44,7 @@ export function ShoppingOrderPage() {
   if (isPending) return <TableSkeleton rows={4} />;
   if (!order) return <DetailNotFound what="Cette commande" feminine backTo={SHOPPING_ORDERS_PATH} backLabel="Commandes" />;
 
-  const list = lists?.find((item) => item.id === order.listId);
+  const list = lists?.find((item) => item.id === order.shoppingListId);
   // Archived (an order without list), or its list: read only.
   const archived = orderArchived(order, lists);
   // Its list closed (by hand or with its tasks) or archived: its items read only.
@@ -63,7 +63,7 @@ export function ShoppingOrderPage() {
   const removeAction = (rows: readonly ShoppingItem[], clear?: () => void): SelectionAction => {
     const named = rows.length === 1 ? `« ${rows[0].label} »` : countOf(rows.length, 'élément');
     const ids = new Set(rows.map((row) => row.id));
-    return order.listId
+    return order.shoppingListId
       ? removeItemsAction(
           rows,
           {
@@ -133,7 +133,7 @@ export function ShoppingOrderPage() {
         archived={archived}
         deliveries={order.deliveries}
         removeAction={removeAction}
-        empty={order.listId ? 'Aucun élément : choisissez ceux de la liste qu’elle commande (« Modifier la commande »), ou ajoutez des produits.' : 'La commande est vide : ajoutez ses produits ou d’autres éléments.'}
+        empty={order.shoppingListId ? 'Aucun élément : choisissez ceux de la liste qu’elle commande (« Modifier la commande »), ou ajoutez des produits.' : 'La commande est vide : ajoutez ses produits ou d’autres éléments.'}
       />
 
       <OrderDeliveries order={order} readOnly={archived} />

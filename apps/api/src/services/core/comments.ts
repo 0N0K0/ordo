@@ -46,7 +46,7 @@ const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
   SHOPPING_LIST: { model: 'shoppingList', lock: 'shoppingList' },
   SHOPPING_PRODUCT: { model: 'shoppingProduct', lock: 'shoppingProduct' },
   // Its list, or its order without list (an order of a list is never archived on its own).
-  SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'listId', also: { lock: 'shoppingOrder', via: 'orderId' } },
+  SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'shoppingListId', also: { lock: 'shoppingOrder', via: 'orderId' } },
   LIST_ITEM: { model: 'listItem', lock: 'list', via: 'listId' },
   DOCUMENT: { model: 'accountingDocument', lock: 'accountingDocument' },
   IMPORTED_DOCUMENT: { model: 'importedDocument', lock: 'importedDocument' },

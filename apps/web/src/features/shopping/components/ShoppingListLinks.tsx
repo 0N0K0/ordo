@@ -9,13 +9,13 @@ import { ShoppingProgressBadge } from './ShoppingProgressBadge';
 /**
  * Shopping lists of an item, read: each a link to its list, its progress and its total, the same in the panel of a task
  * and its read preview.
- * @param {{ lists: readonly ShoppingList[] }} props Lists.
+ * @param {{ shoppingLists: readonly ShoppingList[] }} props Shopping lists.
  * @returns {JSX.Element} Lists.
  */
-export function ShoppingListLinks({ lists }: { lists: readonly ShoppingList[] }) {
+export function ShoppingListLinks({ shoppingLists }: { shoppingLists: readonly ShoppingList[] }) {
   return (
     <>
-      {lists.map((list) => {
+      {shoppingLists.map((list) => {
         const total = shoppingTotal(list.items);
         return (
           <Group key={list.id} gap="xs" wrap="nowrap">

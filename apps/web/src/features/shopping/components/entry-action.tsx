@@ -6,14 +6,14 @@ import { toastCallbacks } from '../../../components/feedback/notify';
 import { openFormPanel } from '../../../components/panels/panels';
 import { EntryPicker } from '../../treasury/components/EntryPicker';
 
-/** Words of a list and of an order in the action that attaches them to an entry. */
+/** Words of a shopping list and of an order in the action that attaches them to an entry. */
 const PAYER_WORDS = {
-  list: { name: 'Liste d’achats', items: 'éléments achetés de la liste qui ne sont dans aucune commande (ceux d’une commande comptent pour elle)' },
+  shoppingList: { name: 'Liste d’achats', items: 'éléments achetés de la liste qui ne sont dans aucune commande (ceux d’une commande comptent pour elle)' },
   order: { name: 'Commande', items: 'éléments de la commande' },
 } as const;
 
 interface EntryActionOptions {
-  /** A list (its items in no order) or an order. */
+  /** A shopping list (its items in no order) or an order. */
   kind: keyof typeof PAYER_WORDS;
   /** The list or the order: its id and the entry paying it. */
   payer: { id: string; entryId: string | null };

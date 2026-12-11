@@ -31,10 +31,10 @@ export function useOrderColumns({ withList, now }: { withList: boolean; now: num
   return useMemo(() => {
     const stores = data?.shoppingStores ?? [];
     const storeName = (order: ShoppingOrder) => stores.find((store) => store.id === order.storeId)?.label ?? '';
-    const listName = (order: ShoppingOrder) => lists?.find((list) => list.id === order.listId)?.label ?? '';
+    const listName = (order: ShoppingOrder) => lists?.find((list) => list.id === order.shoppingListId)?.label ?? '';
     const columns: (DataColumn<ShoppingOrder> | null)[] = [
       { id: 'label', required: true, label: 'Commande', size: 240, locked: true, sortValue: (order) => order.label, text: (order) => order.label },
-      withList ? { id: 'list', label: 'Liste d’achats', size: 200, groupable: true, sortValue: (order) => listName(order) || null, text: listName } : null,
+      withList ? { id: 'shoppingList', label: 'Liste d’achats', size: 200, groupable: true, sortValue: (order) => listName(order) || null, text: listName } : null,
       {
         id: 'store',
         label: 'Magasin',

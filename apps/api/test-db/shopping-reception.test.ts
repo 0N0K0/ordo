@@ -67,15 +67,15 @@ async function trackedProduct(label: string, inStock: number): Promise<string> {
 /**
  * An order of a list with one delivery of some products of the list (each wanting its quantity by default).
  * @param {string[]} productIds Products.
- * @returns {Promise<{ listId: string, delivery: string, items: Map<string, string> }>} List, delivery, items by product.
+ * @returns {Promise<{ shoppingListId: string, delivery: string, items: Map<string, string> }>} List, delivery, items by product.
  */
-async function deliveredList(productIds: string[]): Promise<{ listId: string; delivery: string; items: Map<string, string> }> {
+async function deliveredList(productIds: string[]): Promise<{ shoppingListId: string; delivery: string; items: Map<string, string> }> {
   const list = await createShoppingList({ label: 'Drive', taskIds: [], missing: false });
-  await addProducts({ listId: list.id }, productIds);
-  const rows = await prisma.shoppingItem.findMany({ where: { listId: list.id }, select: { id: true, productId: true } });
+  await addProducts({ shoppingListId: list.id }, productIds);
+  const rows = await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id }, select: { id: true, productId: true } });
   const order = await createOrder(list.id, { ...ORDER, itemIds: rows.map((row) => row.id) });
   const delivery = await createDelivery(order.id, { ...DELIVERY, itemIds: rows.map((row) => row.id) });
-  return { listId: list.id, delivery: delivery.id, items: new Map(rows.map((row) => [row.productId!, row.id])) };
+  return { shoppingListId: list.id, delivery: delivery.id, items: new Map(rows.map((row) => [row.productId!, row.id])) };
 }
 
 /**
@@ -87,7 +87,7 @@ const stockOf = async (productId: string): Promise<number> => (await quantitiesI
 
 describe('réception élément par élément', () => {
   it('receives a delivery in part: the missing one stays to buy with its need, the others enter the stock', async () => {
-    const { milk, rice, delivery, listId, items } = await inWorkspace(async () => {
+    const { milk, rice, delivery, shoppingListId, items } = await inWorkspace(async () => {
       const milk = await trackedProduct('Lait', 0);
       const rice = await trackedProduct('Riz', 0);
       return { milk, rice, ...(await deliveredList([milk, rice])) };
@@ -100,7 +100,7 @@ describe('réception élément par élément', () => {
     expect(ticked).toEqual([riceItem]);
     const after = await inWorkspace(async () => ({
       milk: await prisma.shoppingItem.findUniqueOrThrow({ where: { id: milkItem } }),
-      toBuy: await itemsToBuy([listId]),
+      toBuy: await itemsToBuy([shoppingListId]),
       milkStock: await stockOf(milk),
       riceStock: await stockOf(rice),
     }));
@@ -131,8 +131,8 @@ describe('réception élément par élément', () => {
   it('refuses « Manquant » out of a delivery; leaving its delivery, or the delivery deleted, clears it', async () => {
     const { item, order } = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      const bread = await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
-      const loose = await addItem({ listId: list.id }, { ...ITEM, label: 'Sel', wanted: 1 });
+      const bread = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
+      const loose = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Sel', wanted: 1 });
       const order = await createOrder(list.id, { ...ORDER, itemIds: [bread.id, loose.id] });
       const delivery = await createDelivery(order.id, { ...DELIVERY, itemIds: [bread.id] });
       expect(await refusal(() => setItemMissing(loose.id, true))).toBe(MISSING_WITHOUT_DELIVERY);
@@ -162,7 +162,7 @@ describe('réception élément par élément', () => {
   });
 
   it('replaces a product by another: the other receives the stock, the need of the list is met', async () => {
-    const { milk, organic, delivery, listId, items } = await inWorkspace(async () => {
+    const { milk, organic, delivery, shoppingListId, items } = await inWorkspace(async () => {
       const milk = await trackedProduct('Lait', 0);
       const organic = await trackedProduct('Lait bio', 0);
       return { milk, organic, ...(await deliveredList([milk])) };
@@ -186,19 +186,19 @@ describe('réception élément par élément', () => {
     // milk's stock (what entered the other product's stock is not counted as milk): the stock covers the new item.
     const again = await inWorkspace(async () => {
       await addToStock({ productId: milk, locationId: null, quantity: 4, expiresAt: null });
-      const added = await addItem({ listId }, { ...ITEM, label: 'Lait', wanted: 4 });
+      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait', wanted: 4 });
       await prisma.shoppingItem.update({ where: { id: added.id }, data: { productId: milk } });
       return added.id;
     });
-    expect((await inWorkspace(() => itemsToBuy([listId]))).get(again)?.quantity).toBe(0);
+    expect((await inWorkspace(() => itemsToBuy([shoppingListId]))).get(again)?.quantity).toBe(0);
     // A new item of organic milk wanting 4: the replaced purchase claims the 4 it put in the organic stock, as an item
     // of it: still 4 to buy.
     const organicItem = await inWorkspace(async () => {
-      const added = await addItem({ listId }, { ...ITEM, label: 'Lait bio', wanted: 4 });
+      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait bio', wanted: 4 });
       await prisma.shoppingItem.update({ where: { id: added.id }, data: { productId: organic } });
       return added.id;
     });
-    expect((await inWorkspace(() => itemsToBuy([listId]))).get(organicItem)?.quantity).toBe(4);
+    expect((await inWorkspace(() => itemsToBuy([shoppingListId]))).get(organicItem)?.quantity).toBe(4);
     // Replaced, its unit does not change.
     expect(await refusal(() => updateItem(item, { unitId: litre }))).toBe(REPLACEMENT_UNIT_MESSAGE);
     // Unticked: the replacement goes, the stock of the other product is taken back; its date follows the items it
@@ -247,21 +247,21 @@ describe('suppressions autour d’un élément manquant', () => {
   /**
    * An item marked « Manquant » in a delivery of an order of a list, or of an order without list.
    * @param {boolean} withList Of an order of a list.
-   * @returns {Promise<{ listId: string | null, orderId: string, item: string }>} List, order and item.
+   * @returns {Promise<{ shoppingListId: string | null, orderId: string, item: string }>} List, order and item.
    */
-  const missingItem = async (withList: boolean): Promise<{ listId: string | null; orderId: string; item: string }> => {
+  const missingItem = async (withList: boolean): Promise<{ shoppingListId: string | null; orderId: string; item: string }> => {
     const list = withList ? await createShoppingList({ label: 'Drive', taskIds: [], missing: false }) : null;
-    const listed = list && (await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 }));
+    const listed = list && (await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 }));
     const order = await createOrder(list?.id ?? null, { ...ORDER, itemIds: listed ? [listed.id] : [] });
     const item = listed ?? (await addItem({ orderId: order.id }, { ...ITEM, label: 'Pain', wanted: 1 }));
     await createDelivery(order.id, { ...DELIVERY, itemIds: [item.id] });
     await setItemMissing(item.id, true);
-    return { listId: list?.id ?? null, orderId: order.id, item: item.id };
+    return { shoppingListId: list?.id ?? null, orderId: order.id, item: item.id };
   };
 
   it('deletes a list, an order without list, an order of a list, a workspace holding it', async () => {
     const ofList = await inWorkspace(() => missingItem(true));
-    await inWorkspace(() => deleteShoppingList(ofList.listId!));
+    await inWorkspace(() => deleteShoppingList(ofList.shoppingListId!));
     expect(await inWorkspace(() => prisma.shoppingItem.count({ where: { id: ofList.item } }))).toBe(0);
     const own = await inWorkspace(() => missingItem(false));
     await inWorkspace(() => deleteOrder(own.orderId));
@@ -281,26 +281,26 @@ describe('suppressions autour d’un élément manquant', () => {
 
 describe('retours', () => {
   it('sends a part back: it leaves the stock, the other items of the product keep what they had to buy', async () => {
-    const { milk, delivery, listId, items } = await inWorkspace(async () => {
+    const { milk, delivery, shoppingListId, items } = await inWorkspace(async () => {
       const milk = await trackedProduct('Lait', 0);
       return { milk, ...(await deliveredList([milk])) };
     });
     const item = items.get(milk)!;
     await inWorkspace(() => setDeliveryReceived(delivery, true));
     const other = await inWorkspace(async () => {
-      const added = await addItem({ listId }, { ...ITEM, label: 'Lait', wanted: 3 });
+      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait', wanted: 3 });
       await prisma.shoppingItem.update({ where: { id: added.id }, data: { productId: milk } });
       return added.id;
     });
     // 4 bought and in stock, all claimed by the purchase: the other wants 3, 3 to buy.
-    expect((await inWorkspace(() => itemsToBuy([listId]))).get(other)?.quantity).toBe(3);
+    expect((await inWorkspace(() => itemsToBuy([shoppingListId]))).get(other)?.quantity).toBe(3);
     expect(await refusal(() => setItemReturn(item, { quantity: 5 }))).toBe(RETURN_OVER_MESSAGE);
     await inWorkspace(() => setItemReturn(item, { quantity: 1 }));
     const after = await inWorkspace(async () => ({
       stock: await stockOf(milk),
       item: await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item } }),
       movements: await prisma.stockMovement.findMany({ where: { shoppingItemId: item, kind: 'RETURN' } }),
-      toBuy: await itemsToBuy([listId]),
+      toBuy: await itemsToBuy([shoppingListId]),
     }));
     expect(after.stock).toBe(3);
     expect(after.item.returnedAt).not.toBeNull();
@@ -328,7 +328,7 @@ describe('retours', () => {
       const archived = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-12', label: 'Ancien', amount: 3, categoryIds: [], methodId: null });
       await prisma.treasuryEntry.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
-      const bread = await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
+      const bread = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
       expect(await refusal(() => setItemReturn(bread.id, {}))).toBe(NOT_BOUGHT_MESSAGE);
       await setItemPurchased(bread.id, true);
       return { item: bread.id, entry: entry.id, archived: archived.id };
@@ -336,7 +336,7 @@ describe('retours', () => {
     // Bought without quantity: 1 at most is sent back.
     const loose = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Autres', taskIds: [], missing: false });
-      const salt = await addItem({ listId: list.id }, { ...ITEM, label: 'Sel', wanted: null });
+      const salt = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Sel', wanted: null });
       await setItemPurchased(salt.id, true);
       return salt.id;
     });
