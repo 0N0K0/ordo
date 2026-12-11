@@ -7,14 +7,11 @@ import {
   formatOptionalDay,
   isInvoiceLate,
   payableOn,
-  exceptionEnd,
   exceptionKey,
   exceptionOn,
   exceptionTakenRefusal,
   ruleExceptions,
-  SPLIT_OVER_AMOUNT,
   splitExceeds,
-  splitOverrun,
   AMOUNT_NOT_ZERO,
   expectedOccurrences,
   forecastOccurrences,
@@ -41,7 +38,6 @@ import {
   storedRepetition,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
-import { parisToday } from '../../today';
 import { lockEntries, lockEntryOfLine } from './treasury-locks';
 import type { SettingsListRows } from '../core/settings-lists';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
@@ -531,20 +527,14 @@ async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: r
   for (const [key, [from, to]] of wanted) if (!stands.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
 }
 
-/** Split of an entry as stored, before a change: what a change of its money is compared with. */
+/** An entry as stored, before a change: what the other amounts of its occurrences « modifiées » are compared with. */
 export interface StoredSplit {
   /** Signed amount. */
   amount: number;
-  lines: readonly { mode: TreasuryLineMode; value: number }[];
   /** Repetition of a forecast as stored, and its exceptions (none: not a repeated forecast). */
   recurrence: unknown;
   exceptions: unknown;
-  /** Days of its rule whose occurrence is realized in full (`fullyRealizedDays`). */
-  realized: readonly string[];
 }
-
-/** Lines of a split, by their money only (mode and value). */
-type SplitLines = readonly { mode: TreasuryLineMode; value: number }[];
 
 /** Refusal of the other amount of an occurrence « modifiée » of the other sign than its forecast. */
 export const EXCEPTION_AMOUNT_WAY = 'L’autre montant suit le sens de la prévision.';
@@ -566,85 +556,35 @@ const amountExceptions = (forecast: { status: string; recurrence: unknown; excep
     ? ruleExceptions(storedRepetition(forecast.recurrence, forecast.exceptions)).filter((exception) => exception.kind === 'MOVED' && typeof exception.amount === 'number')
     : [];
 
-/** What a check of the occurrences « modifiées » of a forecast compares and leaves out. */
-export interface OccurrencesCheck {
-  /** Exceptions new or of another amount (`exceptionAmountKey`): past their amount, refused; the others only when further past it than `before`. Optional. Default = none. */
-  changed?: ReadonlySet<string>;
-  /** Days of the rule realized in full (`fullyRealizedDays`): left out. Optional. Default = none. */
-  realized?: readonly string[];
-  /** Today: the exceptions over before it are left out. Optional. Default = today in Paris. */
-  today?: string;
-  /** Lines before the change. Optional. Default = none (any overrun refused). */
-  before?: SplitLines;
-}
-
-/**
- * Whether a split goes past the other amount of an occurrence « modifiée » of a repeated forecast still to come
- * (`splitOverrun`), neither over before today nor realized in full: an exception new or of another amount
- * (`changed`), as soon as it goes past it; another one, only when further past it than the lines before (`before`).
- * @param {SplitLines} lines Lines of the split.
- * @param {{ status: string, recurrence: unknown, exceptions: unknown }} forecast Entry, its repetition and exceptions (as given, or as stored).
- * @param {OccurrencesCheck} [check] What is compared and left out. Optional. Default = every occurrence still to come, strictly.
- * @returns {boolean} The split goes past one of them.
- */
-export function splitPastOccurrences(lines: SplitLines, forecast: { status: string; recurrence: unknown; exceptions: unknown }, check: OccurrencesCheck = {}): boolean {
-  if (!lines.length) return false;
-  const { changed = new Set<string>(), realized = [], today = parisToday(), before = [] } = check;
-  const done = new Set(realized);
-  return amountExceptions(forecast).some((exception) => {
-    if (exceptionEnd(exception) < today || (exceptionEnd(exception) === exception.date && done.has(exception.date))) return false;
-    const amount = exception.amount as number;
-    return splitOverrun(amount, lines) > splitOverrun(amount, changed.has(exceptionAmountKey(exception)) ? [] : before);
-  });
-}
-
 /**
  * Checks the other amounts of the occurrences « modifiées » of a repeated forecast, those new or of another amount
  * (all of them when its direction changes): never 0 (`AMOUNT_NOT_ZERO`), of the sign of the forecast
  * (`EXCEPTION_AMOUNT_WAY`).
  * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Entry, validated by its schema.
  * @param {StoredSplit | null} before The entry as stored. None: a new entry.
- * @returns {ReadonlySet<string>} Exceptions new or of another amount (`exceptionAmountKey`).
+ * @returns {void}
  */
-function assertExceptionAmounts(entry: ReturnType<typeof treasuryEntrySchema.parse>, before: StoredSplit | null): ReadonlySet<string> {
+function assertExceptionAmounts(entry: ReturnType<typeof treasuryEntrySchema.parse>, before: StoredSplit | null): void {
   const stored = new Set(before ? amountExceptions({ status: 'FORECAST', recurrence: before.recurrence, exceptions: before.exceptions }).map(exceptionAmountKey) : []);
   const turned = before !== null && Math.sign(before.amount) !== Math.sign(entry.amount);
   const changed = amountExceptions({ ...entry, exceptions: entry.exceptions ?? before?.exceptions }).filter((exception) => !stored.has(exceptionAmountKey(exception)));
   if (changed.some((exception) => exception.amount === 0)) throw fieldError('exceptions', AMOUNT_NOT_ZERO);
   const checked = turned ? amountExceptions({ ...entry, exceptions: entry.exceptions ?? before?.exceptions }) : changed;
   if (checked.some((exception) => Math.sign(exception.amount as number) !== Math.sign(entry.amount))) throw fieldError('exceptions', EXCEPTION_AMOUNT_WAY);
-  return new Set(changed.map(exceptionAmountKey));
-}
-
-/**
- * Checks the split of an entry does not go past its amount (`splitOverrun`), nor past the other amount of an
- * occurrence « modifiée » of a repeated forecast still to come (`splitPastOccurrences`). A new entry, or an amount
- * changed: any overrun refused. The same amount: only an overrun new or bigger than the stored one (a change of a
- * label, a category, a beneficiary, a day, a link of a line, or one lowering the overrun, is not refused).
- * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Entry, validated by its schema.
- * @param {StoredSplit | null} before The split as stored. None: a new entry.
- * @param {ReadonlySet<string>} changed Exceptions new or of another amount (`assertExceptionAmounts`).
- * @returns {void}
- */
-function assertSplitWithin(entry: ReturnType<typeof treasuryEntrySchema.parse>, before: StoredSplit | null, changed: ReadonlySet<string>): void {
-  const amountChanged = !before || Math.round(before.amount * 10_000) !== Math.round(entry.amount * 10_000);
-  const was = amountChanged ? 0 : splitOverrun(entry.amount, before.lines);
-  if (splitOverrun(entry.amount, entry.lines) > was) throw fieldError('lines', SPLIT_OVER_AMOUNT);
-  const forecast = { ...entry, exceptions: entry.exceptions ?? before?.exceptions };
-  if (splitPastOccurrences(entry.lines, forecast, { changed, realized: before?.realized, before: before?.lines })) throw fieldError('lines', SPLIT_OVER_AMOUNT);
 }
 
 /**
  * Validates an entry and the account, project and documents it points to. Money in settles invoices,
  * money out refunds credit notes. Archived items newly given are refused (see `assertNoNewArchived`). The entry is
  * always checked as a whole by its schema; what is read of the database to check a field is read only when the change
- * gives that field (or the amount, whose sign the payment method and the documents settled follow). Its split never
- * goes past its amount (`assertSplitWithin`: what changes its money only, compared with `before`).
+ * gives that field (or the amount, whose sign the payment method and the documents settled follow). Its split may go
+ * past its amount: never refused (shown as what goes past it). The other amounts of its occurrences « modifiées »
+ * new or changed are checked against `before` (`assertExceptionAmounts`).
  * @param {TreasuryEntryInput} input Entry.
  * @param {string | null} [id] Entry changed. Optional. Default = a new entry.
  * @param {EntryRefs | null} [previous] What the entry (or the forecast it realizes) pointed to. Optional. Default = nothing.
  * @param {EntryTouches} [touches] Fields the change gives. Optional. Default = every field (a new entry).
- * @param {StoredSplit | null} [before] Its split as stored (a change). Optional. Default = none (a new entry).
+ * @param {StoredSplit | null} [before] The entry as stored (a change). Optional. Default = none (a new entry).
  * @returns {Promise<ReturnType<typeof treasuryEntrySchema.parse>>} Entry.
  */
 async function parseEntry(input: TreasuryEntryInput, id: string | null = null, previous: EntryRefs | null = null, touches: EntryTouches = EVERY_FIELD, before: StoredSplit | null = null) {
@@ -680,7 +620,7 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
     if (id && lineIds.length && (await prisma.treasuryEntryLine.count({ where: { id: { in: lineIds }, entryId: id } }))) throw fieldError('linkedLineIds', OWN_ENTRY_LINK);
   }
   if (touches('lines')) await assertLines(entry.lines, id, previous);
-  assertSplitWithin(entry, before, assertExceptionAmounts(entry, before));
+  assertExceptionAmounts(entry, before);
   for (const allocation of touches('allocations', 'amount') ? entry.allocations : []) {
     const document = allocation.documentId
       ? await prisma.accountingDocument.findUnique({ where: { id: allocation.documentId }, select: { type: true, status: true } })
@@ -828,16 +768,15 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
 }
 
 /**
- * Split of an entry as stored: what a change of its money or of its lines is compared with (`assertSplitWithin`).
+ * An entry as stored: what a change of the other amounts of its occurrences « modifiées » is compared with
+ * (`assertExceptionAmounts`).
  * @param {StoredEntry} stored Entry as stored.
- * @returns {StoredSplit} Split.
+ * @returns {StoredSplit} Its amount, repetition and exceptions.
  */
 const storedSplitOf = (stored: StoredEntry): StoredSplit => ({
   amount: fromDecimal(stored.amount),
-  lines: stored.lines.map(forecastLine),
   recurrence: stored.recurrence,
   exceptions: stored.exceptions,
-  realized: fullyRealizedDays(stored),
 });
 
 /**
@@ -954,8 +893,8 @@ async function lockedEntry(target: { entryId: string } | { lineId: string }, wha
 
 /**
  * Checks the split of an entry once one of its lines is added, changed or removed, as a change of its split
- * (`parseEntry` with its lines given: the whole entry by its schema, the split never past its amount nor further past
- * it than before, `assertSplitWithin`; the new values of its lines only read, `assertLines`).
+ * (`parseEntry` with its lines given: the whole entry by its schema, the split may go past its amount; the new values
+ * of its lines only read, `assertLines`).
  * @param {StoredEntry} stored Entry as stored.
  * @param {(lines: TreasuryEntryLineInput[]) => TreasuryEntryLineInput[]} change Its lines once changed, from those stored.
  * @returns {Promise<{ entry: Awaited<ReturnType<typeof parseEntry>>, previous: TreasuryEntryInput }>} Entry checked, and as it was.
@@ -1037,8 +976,8 @@ export async function updateLine(lineId: string, changes: Partial<TreasuryEntryL
 }
 
 /**
- * Removes a line from the split of its entry, checked as a change of its split (`checkedSplit`: the lines left never
- * further past its amount); its documents and links go with it, the occurrence of a forecast it realized is expected
+ * Removes a line from the split of its entry, checked as a change of its split (`checkedSplit`: the lines left may
+ * go past its amount); its documents and links go with it, the occurrence of a forecast it realized is expected
  * again. In one transaction, its entry locked first (`lockedEntry`).
  * @param {string} lineId Line.
  * @returns {Promise<TreasuryEntry>} Its entry.
@@ -1115,19 +1054,6 @@ export const occurringForecast = (
   realized: realizedParts(forecast),
   lines: forecast.lines.map(forecastLine),
 });
-
-/**
- * Days of the rule of a forecast whose occurrence is realized in full (all its parts: nothing of it still expected,
- * `pendingParts`); an occurrence realized in part is not among them.
- * @param {Parameters<typeof occurringForecast>[0]} forecast Forecast, with its realizations (`REALIZATIONS`).
- * @returns {string[]} Days.
- */
-export function fullyRealizedDays(forecast: Parameters<typeof occurringForecast>[0]): string[] {
-  const read = occurringForecast(forecast);
-  return [...new Set(read.realized.map((part) => part.date))].filter(
-    (day) => pendingParts(changedAmountOn(read.rule, day) ?? read.amount, read.lines, read.realized.filter((part) => part.date === day)) === null,
-  );
-}
 
 /**
  * Fields of the actual entry realizing a forecast (its categories, context, project, links and lines apart): its
@@ -1251,8 +1177,8 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   refuseArchived(forecast);
   const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
   // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already): its parts
-  // still expected (a simple forecast: all of them, its parts realized having left it).
-  const pending = rule ? forecastOccurrences(occurringForecast(forecast), occurrence, occurrence)[0]?.pending : splitParts(fromDecimal(forecast.amount), forecast.lines.map(forecastLine));
+  // still expected (a simple forecast: all of them, its parts realized having left it; a line of 0 € is none).
+  const pending = rule ? forecastOccurrences(occurringForecast(forecast), occurrence, occurrence)[0]?.pending : pendingParts(fromDecimal(forecast.amount), forecast.lines.map(forecastLine), []);
   if (rule && (!pending || !expectedOccurrences(rule, formatDay(forecast.date), occurrence, occurrence, []).length)) throw fieldError('occurrence', NOT_EXPECTED);
   const expected = pending as PendingParts;
   const chosen = parts ?? { lineIds: forecast.lines.filter((_, index) => expected.lines[index] !== null).map((line) => line.id), rest: expected.rest !== 0 };
@@ -1348,7 +1274,8 @@ async function realizeParts(
   // What they leave of the amount given: to what the lines of the forecast leave when realized too (none left: still
   // expected); else not split.
   const gap = toCents(actual.amount) - sumOf(amounts, (cents) => cents);
-  // What the lines leave realized with nothing left for it: settled, carried by the last line realized (no line of 0 €).
+  // What the lines leave realized with nothing left for it: settled, carried by the last line realized (no line of its
+  // own for nothing).
   const restSettled = parts.rest && !gap;
   // The lines linked to what the lines of a simple forecast leave go with it, realized: to the line standing for it
   // (none: to the line settling it).
@@ -1360,7 +1287,7 @@ async function realizeParts(
   }));
   // Paid for less than these parts, what the forecast's lines leave not realized with them: the gap is one more line
   // of its label, without categories nor link (as what lines leave in a split, `movedLines`), so that the split is the
-  // amount paid and never goes past it (a new entry, or into an entry alike).
+  // amount paid, the parts kept as expected (a new entry, or into an entry alike).
   const short = !parts.rest && gap !== 0 && splitExceeds(actual.amount, realizedLines);
   const lines: SourceLine[] = [
     ...realizedLines,
