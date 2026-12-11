@@ -128,11 +128,29 @@ export function useStockColumns(): DataColumn<StockRow>[] {
   const { data: locations } = useStockLocations();
   const { data: shopping } = useShoppingData();
   const people = usePeople();
-  const places = categoryPaths(locations ?? []);
-  const categories = shopping?.shoppingCategories ?? [];
   // Changes at midnight on its own: the states of « Péremption ».
   const today = useToday();
   const comments = useCommentCounts('SHOPPING_PRODUCT', [...new Set(rows.map((row) => row.productId))]);
+  return stockColumns({ locations: locations ?? [], categories: shopping?.shoppingCategories ?? [], units: shopping?.shoppingUnits ?? [], people, today, comments });
+}
+
+/** What the columns of the stock read: the places, the categories and units, the people, today, the comments of the products. */
+export interface StockColumnsEnv {
+  locations: NonNullable<ReturnType<typeof useStockLocations>['data']>;
+  categories: NonNullable<ReturnType<typeof useShoppingData>['data']>['shoppingCategories'];
+  units: NonNullable<ReturnType<typeof useShoppingData>['data']>['shoppingUnits'];
+  people: ReturnType<typeof usePeople>;
+  today: string;
+  comments: Map<string, number>;
+}
+
+/**
+ * Columns of the table of the stock (see `useStockColumns`), from what they read.
+ * @param {StockColumnsEnv} env Places, categories, units, people, today, comments.
+ * @returns {DataColumn<StockRow>[]} Columns.
+ */
+export function stockColumns({ locations, categories, units, people, today, comments }: StockColumnsEnv): DataColumn<StockRow>[] {
+  const places = categoryPaths(locations);
   const whom = (row: StockRow) => [...row.memberIds.map((id) => people.members.get(id) ?? ''), ...row.relationIds.map((id) => people.relations.get(id) ?? '')].filter(Boolean);
   const value = (row: StockRow) => (row.lastPrice === null ? null : round2(row.lastPrice * row.quantity));
   return [
@@ -144,12 +162,12 @@ export function useStockColumns(): DataColumn<StockRow>[] {
       bulk: true,
       sortValue: (row) => placeOf(places, row.locationId) || null,
       text: (row) => placeOf(places, row.locationId),
-      filter: { kind: 'choice', value: (row) => row.locationId ?? null, options: withArchived(categoryOptions(locations ?? []), locations ?? []) },
+      filter: { kind: 'choice', value: (row) => row.locationId ?? null, options: withArchived(categoryOptions(locations), locations) },
       groupable: true,
     },
     categoryColumn<StockRow>(categories),
     quantityColumn<StockRow>({ size: 110, bulk: false, required: true }),
-    unitColumn<StockRow>(shopping?.shoppingUnits ?? [], { groupable: true }),
+    unitColumn<StockRow>(units, { groupable: true }),
     {
       id: 'expiry',
       label: 'Date de péremption',

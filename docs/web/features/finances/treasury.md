@@ -320,7 +320,7 @@ Internes : `LostOnMove` (« Perdus (une ligne n’en a pas) : » et la liste), `
 
 ### `hooks/use-budget-columns.ts`
 
-- `useBudgetColumns(budgets)` : colonnes des trois tableaux de l’onglet « Budgets » (`reportColumns` : bénéficiaire, contexte, catégories (`categoriesColumn`), montant du budget, réel, prévu, restant (chacun avec son total : une part compte dans un seul budget, celui de son ensemble exact de catégories), avancement ; `outsideColumns` : la clé, réel, prévu ; `definedColumns` : à partir de, montant, la clé, répétition, jusqu’à, commentaires ; les montants signés tels quels, par `amountColumn`, interne) et ce que leurs cellules lisent aussi (`paths`, `memberName`, `me`, `contextName`, `relationName`, `leftOf` (restant, signé comme le budget), `usedRatio` (part du budget utilisée, net), `whoKey`, `whoChoices`). Utilisé par `BudgetsPanel` et `TreasuryColumnDefaults`.
+- `useBudgetColumns(budgets)`, `budgetColumns(settings, budgetComments)` (les mêmes, sans hook : construites par le hook et par les tests) : colonnes des trois tableaux de l’onglet « Budgets » (`reportColumns` : bénéficiaire, contexte, catégories (`categoriesColumn`), montant du budget, réel, prévu, restant (chacun avec son total : une part compte dans un seul budget, celui de son ensemble exact de catégories), avancement ; `outsideColumns` : la clé, réel, prévu ; `definedColumns` : à partir de, montant, la clé, répétition, jusqu’à, commentaires ; les montants signés tels quels, par `amountColumn`, interne) et ce que leurs cellules lisent aussi (`paths`, `memberName`, `me`, `contextName`, `relationName`, `leftOf` (restant, signé comme le budget), `usedRatio` (part du budget utilisée, net), `whoKey`, `whoChoices`). Utilisé par `BudgetsPanel` et `TreasuryColumnDefaults`.
 - `KeyRow` : clé d’un budget ou d’une ligne du rapport (bénéficiaire, contexte, ensemble de catégories `categoryIds`).
 - `repeatLabel(every)` (répétition en mots, « Tous les 3 mois »…). Utilisé aussi par `BudgetsPanel` ; les mois des cellules sont écrits par `monthText` (`components/data-table/table/month-column`).
 
@@ -366,6 +366,10 @@ Définitions de listes de paramètres et créateurs à la volée. Les quatre lis
 Internes : `AccountExtra`, `MethodExtra`, `CounterpartyExtra`, `COUNTERPARTY_FORM_SCHEMA` (nom dans le champ libellé), `Creator`. Utilisés par `AccountsSettings`, `TreasuryItemForms`, `SettingsPanel`, `EntryForm`, `EntryLinesTable`, `BudgetsPanel`.
 
 ## lib
+
+### `lib/start-footers.ts`
+
+Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir [Tableau de données](../../components/data-table.md#les-vues-enregistrées)) : `AMOUNT_START_FOOTER` (« Somme » de « Montant » : `EntriesPanel`, le prévisionnel de `TreasuryPage`, `EntryLinesTable`, les budgets définis de `BudgetsPanel`), `BUDGET_REPORT_START_FOOTER` (« Montant du budget », « Montant réel », « Montant prévu », « Montant restant »), `BUDGET_OUTSIDE_START_FOOTER` (« Montant réel », « Montant prévu ») : budgets du mois et hors budget de `BudgetsPanel` ; `LOANS_START_FOOTER` (« Solde », « Sorti vers elle », « Reçu d’elle » : `LoansPanel`).
 
 ### `lib/receivables.ts`
 
@@ -418,6 +422,7 @@ Internes : `AccountExtra`, `MethodExtra`, `CounterpartyExtra`, `COUNTERPARTY_FOR
 | ------------------- | --------------------------------------------------------------------------------- |
 | `DIRECTION_LABELS`  | « Entrée » / « Sortie ».                                                          |
 | `DIRECTION_PLURALS` | « Entrées » / « Sorties » ; utilisé aussi par les tableaux de bord. |
+| `IN_OUT_NAMES` | Noms des entrées et des sorties d’une « Somme » de montants signés (`InOutNames`), ses parties dans les exports. Utilisé par `forecastColumns`, `entryColumns`, `lineColumns`. |
 | `DIRECTION_COLORS`  | Vert pour une entrée, orange pour une sortie.                                     |
 | `DIRECTION_OPTIONS` | Choix d’un contrôle segmenté (formulaire de mouvement).                           |
 | `signedAmount(typed, direction)` | Montant saisi relativement à un sens (l’autre montant d’une occurrence « modifiée »), gardé signé par lui, comme l’API le lit (`null` : aucun). Utilisé par `openForecastExceptions`. Testé par `apps/web/test/forecast-exception-amounts.test.ts`. |

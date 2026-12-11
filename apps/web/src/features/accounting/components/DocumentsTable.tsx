@@ -38,6 +38,7 @@ import { accountingQueryKey } from '../api';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { documentPath } from '../../../app/pages';
 import { taggedKey } from '../../../lib/tagged-key';
+import { DOCUMENTS_START_FOOTER } from '../lib/start-footers';
 
 type Row = DocumentRow;
 
@@ -172,7 +173,7 @@ export function DocumentsTable({ tableKey, projectId = null, title, documents, i
   ) as Row[];
   const columns = useDocumentColumns(rows, { showType, showClient });
   // Archived documents are hidden until « Afficher les archivés » is on.
-  const view = useDataView({ tableKey, getKey: rowKey, projectId, columns, rows, title, first, archived: (row) => row.document.archived });
+  const view = useDataView({ tableKey, getKey: rowKey, projectId, columns, rows, title, first, startFooter: DOCUMENTS_START_FOOTER, archived: (row) => row.document.archived });
 
   /**
    * Sets a status on documents of its scope (final ones of Ordo, imported ones); a "sent" one asks once when and how.

@@ -10,7 +10,7 @@ import { ViewTabs } from '../views/ViewTabs';
 import { SortPanel } from './SortPanel';
 import { DataColumnsPanel } from './ColumnsPanel';
 import { columnFilter, groupableColumns, tableFilterFields } from '../table/table-engine';
-import { downloadTableCsv, downloadTablePdf, type TableExport } from '../table/table-export';
+import { downloadTableCsv, downloadTablePdf, viewExport, type ExportRows, type TableExport } from '../table/table-export';
 import { TableOptions, TableToolbar, ToolbarFilter, ToolbarSort } from './TableToolbar';
 import type { DataView } from '../views/use-data-view';
 import { ActionButton } from '../../actions/ActionButton';
@@ -42,15 +42,15 @@ function ExportButtons<R>({ table, disabled = false }: { table: () => TableExpor
 }
 
 /**
- * CSV and PDF buttons of the exports of a table of saved views (what it shows: the current view, its groups).
- * @param {{ view: DataView<R>, subtitle?: string }} props Component props: view, what is exported (else the name of the view).
+ * CSV and PDF buttons of the exports of a table of saved views (what it shows: the current view, its groups, its totals).
+ * @param {{ view: DataView<R>, subtitle?: string, rows?: ExportRows<R> }} props Component props: view, what is exported (else the name of the view), keys and tree of the rows as the table shows them.
  * @returns {JSX.Element} Buttons.
  */
-function TableExportButtons<R>({ view, subtitle }: { view: DataView<R>; subtitle?: string }) {
+function TableExportButtons<R>({ view, subtitle, rows }: { view: DataView<R>; subtitle?: string; rows?: ExportRows<R> }) {
   return (
     <ExportButtons
       disabled={view.rows.length === 0}
-      table={() => ({ title: view.title, subtitle: subtitle ?? view.views.current?.label ?? '', columns: view.shown, groups: view.groups, grouped: Boolean(view.groupColumn) })}
+      table={() => viewExport(view, subtitle, rows)}
     />
   );
 }
@@ -81,6 +81,8 @@ export interface DataViewBarProps<R> {
   manualText?: string;
   /** Its rows show as a tree: the option to show them flat. Optional. Default = false. */
   tree?: boolean;
+  /** Keys and tree of its rows, as its table shows them (given by `DataTable`): its exports follow them. Optional. Default = the keys of the view, flat. */
+  exportRows?: ExportRows<R>;
 }
 
 /**
@@ -100,6 +102,7 @@ export function DataViewBar<R>({
   exports,
   manualText = 'Sans tri : l’ordre choisi à la main (glissez les lignes), sinon celui du tableau.',
   tree = false,
+  exportRows,
 }: DataViewBarProps<R>) {
   const { config, views } = view;
   const sortable = view.columns.filter((column) => column.sortValue);
@@ -159,7 +162,7 @@ export function DataViewBar<R>({
               columns={<DataColumnsPanel columns={view.columns} layout={view.layout} onLayoutChange={view.setLayout} defaultLayout={view.newViewLayout} />}
               exports={
                 <>
-                  <TableExportButtons view={view} />
+                  <TableExportButtons view={view} rows={exportRows} />
                   {exports}
                 </>
               }

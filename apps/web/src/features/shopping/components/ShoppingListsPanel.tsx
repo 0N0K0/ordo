@@ -29,6 +29,7 @@ import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShoppingProgressBadge } from './ShoppingProgressBadge';
+import { SHOPPING_LISTS_START_FOOTER } from '../lib/start-footers';
 
 /** A shopping list, one and many, in the counts of the selection (« 3 listes d’achats archivées »). */
 const LIST_WORDS: [string, string] = ['liste d’achats', 'listes d’achats'];
@@ -64,7 +65,7 @@ export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: stri
   const scoped = useMemo(() => (projectIds ? shoppingListsOfProjects(lists ?? [], context, projectIds) : (lists ?? [])), [lists, context, projectIds]);
   const { shown, toggle: archivedToggle } = useArchivedToggle(scoped);
   const rows = useMemo(() => [...shown].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [shown]);
-  const view = useDataView({ tableKey: 'shopping-lists', projectId: projectId ?? null, columns, rows, title: 'Listes d’achats', first: LIST_VIEWS, getKey: (list) => list.id });
+  const view = useDataView({ tableKey: 'shopping-lists', projectId: projectId ?? null, columns, rows, title: 'Listes d’achats', first: LIST_VIEWS, startFooter: SHOPPING_LISTS_START_FOOTER, getKey: (list) => list.id });
 
   /**
    * Saves lists, the closed and archived ones left as they are.

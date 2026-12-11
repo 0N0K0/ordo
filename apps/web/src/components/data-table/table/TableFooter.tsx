@@ -3,7 +3,7 @@ import { ActionsMenu } from '../../actions/ActionsMenu';
 import type { TableAggregate } from '@ordo/shared';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
-import { columnTotal, type ColumnTotal } from './column-total';
+import { footerTotals, TOTAL_LABELS } from './column-total';
 import { columnAlign, type ColumnAlign, type ShownColumn } from './data-table';
 
 /** Text alignment of a total under a column, as its cells. */
@@ -11,8 +11,6 @@ const TEXT_ALIGN: Record<ColumnAlign, 'left' | 'center' | 'right'> = { start: 'l
 
 /** Alignment of the parts of a total, as its column. */
 const STACK_ALIGN: Record<ColumnAlign, 'flex-start' | 'center' | 'flex-end'> = { start: 'flex-start', center: 'center', end: 'flex-end' };
-
-const LABELS: Record<TableAggregate, string> = { count: 'Compte', sum: 'Somme', avg: 'Moyenne', median: 'Médiane' };
 
 interface TableFooterProps<R> {
   shown: ShownColumn<R>[];
@@ -23,28 +21,6 @@ interface TableFooterProps<R> {
   /** Cells before and after the columns. */
   before: number;
   after: number;
-}
-
-/** Total under a column: its column, the total chosen, and the total over the rows (null: nothing under it). */
-interface FooterTotal<R> {
-  column: ShownColumn<R>;
-  chosen: TableAggregate | undefined;
-  total: ColumnTotal | null;
-}
-
-/**
- * Totals under the columns of a footer, each computed once: none under a column without values (selection,
- * handles…) or whose values do not add up (`noTotal`).
- * @param {ShownColumn<R>[]} shown Columns.
- * @param {R[]} rows Rows totalled.
- * @param {Record<string, TableAggregate>} totals Totals chosen.
- * @returns {FooterTotal<R>[]} Totals, in the order of the columns.
- */
-function footerTotals<R>(shown: ShownColumn<R>[], rows: R[], totals: Record<string, TableAggregate>): FooterTotal<R>[] {
-  return shown.map((column) => {
-    const chosen = totals[column.id];
-    return { column, chosen, total: (!column.sortValue && !column.text) || column.noTotal ? null : columnTotal(column, rows, chosen) };
-  });
 }
 
 /**
@@ -60,7 +36,7 @@ function TotalText<R>({ column, chosen, parts }: { column: ShownColumn<R>; chose
         <Text key={index} span size="sm" ff={column.numeric ? 'monospace' : undefined}>
           {index === 0 && (
             <Text span size="xs" c="dimmed">
-              {LABELS[chosen]}{' '}
+              {TOTAL_LABELS[chosen]}{' '}
             </Text>
           )}
           {part}
@@ -85,7 +61,7 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after }:
         {before > 0 && <Table.Th colSpan={before} />}
         {cells.map(({ column, chosen, total }) => {
           if (!total) return <Table.Th key={column.id} />;
-          const options = (['count', ...(total.numeric ? (['sum', 'avg', 'median'] as const) : [])] as TableAggregate[]).map((value) => ({ value, label: LABELS[value] }));
+          const options = (['count', ...(total.numeric ? (['sum', 'avg', 'median'] as const) : [])] as TableAggregate[]).map((value) => ({ value, label: TOTAL_LABELS[value] }));
           return (
             <Table.Th key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} fw={500}>
               <ActionsMenu

@@ -1,6 +1,6 @@
 import { aggregateValues, type TableAggregate } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
-import type { DataColumn } from './data-table';
+import type { DataColumn, ShownColumn, TotalPart } from './data-table';
 
 /** Total of a column without value to total. */
 export const NO_TOTAL = '—';
@@ -30,15 +30,15 @@ function totalValues<R>(column: DataColumn<R>, rows: readonly R[]): (number | st
 }
 
 /**
- * Totals of an amount column currency by currency, each written in its own: euros first, then the others by their
- * code; a currency without number left out.
+ * Totals of an amount column currency by currency, each written in its own and named by its code: euros first, then
+ * the others by their code; a currency without number left out.
  * @param {DataColumn<R>} column Column (with its `currency`).
  * @param {readonly R[]} rows Rows.
  * @param {readonly (number | string | null)[]} values Their values.
  * @param {Exclude<TableAggregate, 'count'>} chosen Total chosen.
- * @returns {string[]} « 1 200,00 € », « 300,00 $ », none without number.
+ * @returns {TotalPart[]} « 1 200,00 € » (EUR), « 300,00 $ » (USD), none without number.
  */
-function currencyTotals<R>(column: DataColumn<R> & { currency: (row: R) => string }, rows: readonly R[], values: readonly (number | string | null)[], chosen: Exclude<TableAggregate, 'count'>): string[] {
+function currencyTotals<R>(column: DataColumn<R> & { currency: (row: R) => string }, rows: readonly R[], values: readonly (number | string | null)[], chosen: Exclude<TableAggregate, 'count'>): TotalPart[] {
   const byCurrency = new Map<string, (number | string | null)[]>();
   rows.forEach((row, index) => {
     const currency = column.currency(row);
@@ -48,14 +48,16 @@ function currencyTotals<R>(column: DataColumn<R> & { currency: (row: R) => strin
     .sort(([a], [b]) => (a === EURO ? -1 : b === EURO ? 1 : a.localeCompare(b)))
     .flatMap(([currency, own]) => {
       const total = aggregateValues(chosen, own);
-      return total === null ? [] : [fmt.money(total, currency)];
+      return total === null ? [] : [{ value: total, text: fmt.money(total, currency), label: currency }];
     });
 }
 
 /** Total of a column: whether it has numbers, its parts (shown one under the other), and them on one line. */
 export interface ColumnTotal {
   numeric: boolean;
-  /** Parts of the total (one per currency, money in and money out…), in their order; « — » alone for none. */
+  /** Parts of the total (one per currency, money in and money out…), in their order; none without value. */
+  values: readonly TotalPart[];
+  /** Their texts, in their order; « — » alone for none. */
   parts: readonly string[];
   /** The parts on one line, separated by « · ». */
   text: string;
@@ -64,12 +66,12 @@ export interface ColumnTotal {
 /**
  * Total of a column from its parts: « — » alone without any.
  * @param {boolean} numeric The column has numbers.
- * @param {readonly string[]} parts Parts.
+ * @param {readonly TotalPart[]} values Parts.
  * @returns {ColumnTotal} Total.
  */
-const totalOf = (numeric: boolean, parts: readonly string[]): ColumnTotal => {
-  const kept = parts.length ? parts : [NO_TOTAL];
-  return { numeric, parts: kept, text: kept.join(' · ') };
+const totalOf = (numeric: boolean, values: readonly TotalPart[]): ColumnTotal => {
+  const parts = values.length ? values.map((part) => part.text) : [NO_TOTAL];
+  return { numeric, values, parts, text: parts.join(' · ') };
 };
 
 /**
@@ -77,26 +79,66 @@ const totalOf = (numeric: boolean, parts: readonly string[]): ColumnTotal => {
  * a sum, an average, a median of its total values (`totalValue`, else the values shown), « — » without number; a sum
  * written by the column itself in parts (`sumParts`: money in and money out apart); an amount column with a `currency`,
  * one total per currency (each in its own); else its `formatTotal`, else an amount in euros when its cells show euros,
- * else a number with 2 decimals. The one total of the footers of the tables and of their groups.
+ * else a number with 2 decimals. Each part keeps its number (the total, or its `exportTotal`: what an export writes). The
+ * one total of the footers of the tables and of their groups, shown and exported.
  * @param {DataColumn<R>} column Column.
  * @param {readonly R[]} rows Rows.
  * @param {TableAggregate | undefined} chosen Total chosen.
- * @returns {ColumnTotal} Whether the column has numbers, and the total written (« — » for none).
+ * @returns {ColumnTotal} Whether the column has numbers, and the total: its parts (none for none), written (« — » for none).
  */
 export function columnTotal<R>(column: DataColumn<R>, rows: readonly R[], chosen: TableAggregate | undefined): ColumnTotal {
   const shown = shownValues(column, rows);
   // Numbers as the cells show them: « Somme » stays offered on rows its total values leave out (quotes).
   const numeric = shown.some((value) => typeof value === 'number');
   if (!chosen) return totalOf(numeric, []);
-  if (chosen === 'count') return totalOf(numeric, [fmt.number(aggregateValues('count', shown) ?? 0, 0)]);
+  if (chosen === 'count') {
+    const count = aggregateValues('count', shown) ?? 0;
+    return totalOf(numeric, [{ value: count, text: fmt.number(count, 0) }]);
+  }
   if (chosen === 'sum' && column.sumParts) return totalOf(numeric, column.sumParts(rows));
   const values = totalValues(column, rows);
   const { currency } = column;
   if (currency) return totalOf(numeric, currencyTotals({ ...column, currency }, rows, values, chosen));
   const total = aggregateValues(chosen, values);
   if (total === null) return totalOf(numeric, []);
-  if (column.formatTotal) return totalOf(numeric, [column.formatTotal(total)]);
+  const value = column.exportTotal ? column.exportTotal.number(total) : total;
+  if (column.formatTotal) return totalOf(numeric, [{ value, text: column.formatTotal(total) }]);
   // Amounts (their cells show euros) as money, by default.
   const money = rows.some((row) => column.text?.(row).includes('€'));
-  return totalOf(numeric, [money ? fmt.money(total) : fmt.number(total, 2)]);
+  return totalOf(numeric, [{ value, text: money ? fmt.money(total) : fmt.number(total, 2) }]);
 }
+
+/** Names of the totals offered under a column. */
+export const TOTAL_LABELS: Record<TableAggregate, string> = { count: 'Compte', sum: 'Somme', avg: 'Moyenne', median: 'Médiane' };
+
+/** Total under a column: its column, the total chosen, and the total over the rows (null: nothing under it). */
+export interface FooterTotal<R> {
+  column: ShownColumn<R>;
+  chosen: TableAggregate | undefined;
+  total: ColumnTotal | null;
+}
+
+/**
+ * Totals under the columns of a footer, each computed once: none under a column without values (selection,
+ * handles…) or whose values do not add up (`noTotal`). Those of the footers of a table and of its groups, shown and
+ * exported.
+ * @param {readonly ShownColumn<R>[]} shown Columns.
+ * @param {readonly R[]} rows Rows totalled.
+ * @param {Record<string, TableAggregate>} totals Totals chosen.
+ * @returns {FooterTotal<R>[]} Totals, in the order of the columns.
+ */
+export function footerTotals<R>(shown: readonly ShownColumn<R>[], rows: readonly R[], totals: Record<string, TableAggregate>): FooterTotal<R>[] {
+  return shown.map((column) => {
+    const chosen = totals[column.id];
+    return { column, chosen, total: (!column.sortValue && !column.text) || column.noTotal ? null : columnTotal(column, rows, chosen) };
+  });
+}
+
+/**
+ * Whether a footer has a total chosen under one of these columns (one that adds up): what gives each group its footer.
+ * @param {readonly ShownColumn<R>[]} shown Columns.
+ * @param {Record<string, TableAggregate> | null} footer Totals chosen in the footer, null for no footer.
+ * @returns {boolean} A total is chosen.
+ */
+export const hasChosenTotal = <R>(shown: readonly ShownColumn<R>[], footer: Record<string, TableAggregate> | null): boolean =>
+  footer !== null && shown.some((column) => footer[column.id] && !column.noTotal);

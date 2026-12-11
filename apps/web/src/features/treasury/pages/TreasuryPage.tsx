@@ -69,6 +69,7 @@ import { TreasuryDashboard } from '../components/TreasuryDashboard';
 import { defaultProjectionPeriod } from '../lib/receivables';
 import { chosenAccountId, shownItems } from '../lib/account-balances';
 import { useShownAccounts } from '../hooks/use-shown-accounts';
+import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 
 /** No account yet. */
 const NO_ACCOUNTS: TreasuryAccount[] = [];
@@ -138,6 +139,7 @@ export function TreasuryPage() {
     columns,
     rows: (projection?.items ?? []).map((item, index) => ({ item, index })),
     title: 'Prévisionnel',
+    startFooter: AMOUNT_START_FOOTER,
     archived: (row) => row.item.archived || (forecastOf(row)?.archived ?? false),
   });
   /**

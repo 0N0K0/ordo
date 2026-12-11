@@ -38,6 +38,7 @@ import { RelationForm } from './TeamPanel';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
 import { usePointing, type PointableItem } from '../hooks/use-pointing';
 import { POINTED_STATES } from '../lib/pointing';
+import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
@@ -74,7 +75,7 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
   // Built once for the table, not at each render nor for each line.
   const columns = useMemo(() => lineColumns(env), [env]);
   const choices = useMemo(() => lineChoices(env.settings, perso), [env.settings, perso]);
-  const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns, rows, title: `Répartition de ${entry.label}` });
+  const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns, rows, title: `Répartition de ${entry.label}`, startFooter: AMOUNT_START_FOOTER });
   const lineSaves = useEntryLineMutations(entry.id);
   const { updateEntry } = useTreasuryMutations();
   const members = env.settings?.treasuryMembers ?? [];

@@ -14,6 +14,7 @@ import type { ForecastEntry, ProjectionItem, TreasuryEntry } from '../api';
 import { categoriesColumn } from './categories';
 import { contextColumn } from './contexts';
 import { forecastTotals } from './forecast-totals';
+import { IN_OUT_NAMES } from './direction';
 import { entryFieldColumns } from '../components/entry-columns';
 import type { AnyEntry } from './entry-env';
 import type { EntryEnv } from '../hooks/use-entry-env';
@@ -84,7 +85,7 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
       numeric: true,
       sortValue: ({ item }) => item.amount,
       // Its sum: money in and money out apart, linked ones offset as in the entries; its average, its median: signed.
-      sumParts: (rows) => inOutParts(forecastTotals(rows, entryOf)),
+      sumParts: (rows) => inOutParts(forecastTotals(rows, entryOf), IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),
       text: ({ item }) => signedText(item.amount),
       filter: { kind: 'number', value: ({ item }) => item.amount },
@@ -139,7 +140,7 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       numeric: true,
       sortValue: (entry) => entry.amount,
       // Its sum: money in and money out apart, linked ones offset; its average, its median: signed.
-      sumParts: (entries) => inOutParts(linkedEntryTotals(entries)),
+      sumParts: (entries) => inOutParts(linkedEntryTotals(entries), IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),
       text: (entry) => signedText(entry.amount),
       filter: { kind: 'number', value: (entry) => entry.amount },
@@ -234,7 +235,7 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       numeric: true,
       sortValue: (row) => row.amount,
       // Its sum: money in and money out apart; its average, its median: signed.
-      sumParts: inOutSum((row) => row.amount),
+      sumParts: inOutSum((row) => row.amount, IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),
       text: (row) => signedText(row.amount),
       filter: { kind: 'number', value: (row) => row.amount },

@@ -353,6 +353,18 @@ const RESTRICTED_SYNTAX = [
     message:
       'Les totaux d’un groupe vont dans son pied (GroupFooter de DataTable, option « Pied de tableau » ; argent : `sumParts` / `inOutSum` de la colonne), jamais dans son en-tête, qui ne donne que son nombre de lignes.',
   },
+  // A column of durations: one kind per unit, its totals written and exported the same everywhere.
+  {
+    selector: "Property[key.name='formatTotal'] Identifier[name='formatDuration']",
+    message:
+      'Colonne de durées : `...SECONDS_COLUMN` (en secondes) ou `...MINUTES_COLUMN` (en minutes) de components/data-table/table/data-table, qui écrivent leurs totaux (« 1 h 30 ») et les exportent en heures.',
+  },
+  // The footer new views of a table start with: one option of the table, for its first views and its blank ones.
+  {
+    selector: "Property[key.name='config'] > ObjectExpression > Property[key.name='footer']",
+    message:
+      'Pied des nouvelles vues d’un tableau : option `startFooter` de useDataView / useTableViews (une constante `…_START_FOOTER` du lib/ de la feature), jamais dans la config d’une première vue.',
+  },
   // The view a table opens by default, and its rows: one rule, wherever they are shown.
   {
     selector: "CallExpression[callee.property.name='find'] > ArrowFunctionExpression > MemberExpression.body[property.name='isDefault']",

@@ -3,6 +3,9 @@ import { inOutParts, inOutSum, inOutTotals } from '../src/components/money/money
 import { signedText } from '../src/components/money/signed-text';
 import * as fmt from '../src/lib/format';
 
+/** Names of the two parts. */
+const NAMES = { incoming: 'in', outgoing: 'out' };
+
 describe('inOutTotals: money in and out of signed amounts', () => {
   it('apart, both positive, rounded to the cent', () => {
     expect(inOutTotals([10.1, -3.33, 0.2, -0.004, 0])).toEqual({ incoming: 10.3, outgoing: 3.33 });
@@ -10,17 +13,22 @@ describe('inOutTotals: money in and out of signed amounts', () => {
   });
 });
 
-describe('inOutParts and inOutSum: « +X » then « −Y »', () => {
+describe('inOutParts and inOutSum: « +X » then « −Y », their numbers signed', () => {
   it('money in with « + », money out with « − »', () => {
-    expect(inOutParts({ incoming: 12, outgoing: 3.5 })).toEqual([signedText(12), signedText(-3.5)]);
+    expect(inOutParts({ incoming: 12, outgoing: 3.5 }, NAMES)).toEqual([
+      { value: 12, text: signedText(12), label: 'in' },
+      { value: -3.5, text: signedText(-3.5), label: 'out' },
+    ]);
   });
 
   it('of rows, by their signed amount', () => {
-    const sum = inOutSum((row: { amount: number }) => row.amount);
-    expect(sum([{ amount: 40 }, { amount: -15 }, { amount: -5 }])).toEqual([signedText(40), signedText(-20)]);
+    const sum = inOutSum((row: { amount: number }) => row.amount, NAMES);
+    expect(sum([{ amount: 40 }, { amount: -15 }, { amount: -5 }]).map((part) => part.text)).toEqual([signedText(40), signedText(-20)]);
   });
 
   it('nothing in nor out: two zeros without sign', () => {
-    expect(inOutParts({ incoming: 0, outgoing: 0 })).toEqual([fmt.money(0), fmt.money(0)]);
+    expect(inOutParts({ incoming: 0, outgoing: 0 }, NAMES).map((part) => part.text)).toEqual([fmt.money(0), fmt.money(0)]);
+    // Never « −0 » as the number of money out.
+    expect(Object.is(inOutParts({ incoming: 0, outgoing: 0 }, NAMES)[1].value, 0)).toBe(true);
   });
 });

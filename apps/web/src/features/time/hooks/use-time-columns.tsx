@@ -1,5 +1,5 @@
 import { entrySeconds, formatDuration, lineageOf, round2 } from '@ordo/shared';
-import { DURATION_COLUMN, TIME_COLUMN, type DataColumn } from '../../../components/data-table/table/data-table';
+import { SECONDS_COLUMN, TIME_COLUMN, type DataColumn } from '../../../components/data-table/table/data-table';
 import { monthColumn } from '../../../components/data-table/table/month-column';
 import type { TreeOption } from '../../../components/tree/tree-select';
 import { parisDay } from '../../../lib/dates';
@@ -47,7 +47,7 @@ export const billedText = (entry: TimeEntry): string => (entry.documentNumber ? 
  * @param {readonly TimeEntry[]} entries Times (their events offered by the filter).
  * @returns {DataColumn<TimeEntry>[]} Columns.
  */
-function timeColumns(context: TaskContext | null, comments: Map<string, number>, routines: TreeOption[], entries: readonly TimeEntry[]): DataColumn<TimeEntry>[] {
+export function timeColumns(context: TaskContext | null, comments: Map<string, number>, routines: TreeOption[], entries: readonly TimeEntry[]): DataColumn<TimeEntry>[] {
   const projectLabelOf = (entry: TimeEntry) => (entry.projectId ? (context?.projectLabel(entry.projectId) ?? '') : '');
   return [
     {
@@ -79,11 +79,10 @@ function timeColumns(context: TaskContext | null, comments: Map<string, number>,
       bulk: true,
       label: 'Durée',
       size: 100,
-      ...DURATION_COLUMN,
+      ...SECONDS_COLUMN,
       sortValue: (entry) => entrySeconds(entry),
       // A running timer counts once stopped.
       totalValue: (entry) => (entry.endedAt ? entrySeconds(entry) : null),
-      formatTotal: (seconds) => formatDuration(Math.round(seconds)),
       text: (entry) => (entry.endedAt ? formatDuration(entrySeconds(entry)) : TIMER_RUNNING),
       filter: { kind: 'number', value: (entry) => round2(entrySeconds(entry) / 3600) },
     },

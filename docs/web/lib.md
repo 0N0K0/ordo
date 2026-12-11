@@ -138,7 +138,7 @@ Les téléchargements qui appellent l’API (`fetchDownload`, `postExport`, `pos
 
 ### `pdf-table.ts`
 
-- `PdfTableRow` (interface) : ligne d’un tableau PDF, un titre de groupe ou une ligne de cellules, en retrait selon sa profondeur.
+- `PdfTableRow` (interface) : ligne d’un tableau PDF, un titre de groupe (en retrait selon sa profondeur), une ligne de cellules, ou les totaux d’un groupe ou du tableau (`total` : en gras sur fond grisé).
 - `PdfTable` (interface) : tableau que l’API met en PDF (`postTablePdf`) : titre, sous-titre, colonnes, lignes, alignement de chaque colonne. Calculé par `chartPdfTable` (tableaux de bord) et `shoppingPdfTable` (achats).
 
 ## Texte, liens, ensembles

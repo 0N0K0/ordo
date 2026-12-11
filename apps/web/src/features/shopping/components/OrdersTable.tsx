@@ -24,6 +24,7 @@ import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwit
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { OrderActionsMenu } from './OrderActions';
 import { OrderForm } from './OrderForm';
+import { ORDERS_START_FOOTER } from '../lib/start-footers';
 
 interface OrdersTableProps {
   /** List whose orders are shown (a new one is of it); none: every order (a new one without list). Optional. */
@@ -50,7 +51,7 @@ export function OrdersTable({ shoppingListId, readOnly = false }: OrdersTablePro
   const scoped = useMemo(() => (orders ?? []).filter((order) => !shoppingListId || order.shoppingListId === shoppingListId), [orders, shoppingListId]);
   // The archived orders (without list) hidden until asked.
   const { shown: rows, toggle: archivedToggle } = useArchivedToggle(scoped);
-  const view = useDataView({ tableKey: shoppingListId ? 'shopping-list-orders' : 'shopping-orders', columns, rows, title: 'Commandes', getKey: (order) => order.id });
+  const view = useDataView({ tableKey: shoppingListId ? 'shopping-list-orders' : 'shopping-orders', columns, rows, title: 'Commandes', startFooter: ORDERS_START_FOOTER, getKey: (order) => order.id });
   const stores = data?.shoppingStores ?? [];
   // Archived, or of an archived list: read only.
   const listArchived = (listOf: string | null) => orderArchived({ archived: false, shoppingListId: listOf }, lists);

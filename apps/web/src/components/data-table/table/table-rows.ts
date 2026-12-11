@@ -1,5 +1,5 @@
-import type { TreeGroup } from './data-table';
-import type { RowGroup } from './table-engine';
+import type { DataColumn, TreeGroup } from './data-table';
+import { columnFilter, LAST_RANK, NO_VALUE_LABEL, type RowGroup } from './table-engine';
 
 /** A heading of a group of the table, with its rows and its sub-groups. */
 export type GroupItem<R> = { kind: 'group'; id: string; level: number; color: string | null; group: RowGroup<R>; children: Item<R>[] };
@@ -110,6 +110,74 @@ export function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) =
     });
   }
   return roots;
+}
+
+/**
+ * Groups of a row in the tree of groups of a column: its `groupValue`, else the values of its choice filter.
+ * @param {DataColumn<R>} column Column grouped by (with a `groupTree`).
+ * @returns {(row: R) => readonly string[]} Groups of a row (none: the group without).
+ */
+function treeGroupsOf<R>(column: DataColumn<R>): (row: R) => readonly string[] {
+  const filter = columnFilter(column);
+  const { groupValue } = column;
+  return (row) => {
+    if (groupValue) return groupValue(row);
+    if (filter?.kind === 'choices') return filter.value(row);
+    if (filter?.kind === 'choice') {
+      const value = filter.value(row);
+      return value ? [value] : [];
+    }
+    return [];
+  };
+}
+
+/**
+ * Rows in the order chosen by hand (the keys of a view, by rank), those without rank after in their order; as they are
+ * without any rank.
+ * @param {readonly R[]} rows Rows.
+ * @param {ReadonlyMap<string, number>} rank Rank of the keys placed by hand.
+ * @param {(row: R) => string} getKey Key of a row.
+ * @returns {R[]} Rows.
+ */
+export function manualOrdered<R>(rows: readonly R[], rank: ReadonlyMap<string, number>, getKey: (row: R) => string): R[] {
+  if (!rank.size) return [...rows];
+  return rows
+    .map((row, index) => ({ row, index, at: rank.get(getKey(row)) ?? LAST_RANK }))
+    .sort((a, b) => a.at - b.at || a.index - b.index)
+    .map((item) => item.row);
+}
+
+/** Rows of a view in their groups: those kept, their groups, the column grouped by. */
+export interface ViewGroups<R> {
+  rows: readonly R[];
+  groups: readonly RowGroup<R>[];
+  groupColumn: DataColumn<R> | null;
+}
+
+/**
+ * Items of a view, as the table shows them and as it is exported: grouped by a column with a `groupTree`, its tree of
+ * groups (`groupTreeOf`); grouped by another column, its groups side by side; else its rows; the rows of each as a
+ * tree under their parent (`treeOf`).
+ * @param {ViewGroups<R>} view Rows, groups, column grouped by.
+ * @param {(row: R) => string} getKey Key of a row.
+ * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
+ * @param {(rows: readonly R[]) => R[]} [order] Order of the rows of a group (the manual order…). Optional. Default = theirs.
+ * @returns {Item<R>[]} Items.
+ */
+export function viewItems<R>(view: ViewGroups<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, order: (rows: readonly R[]) => R[] = (rows) => [...rows]): Item<R>[] {
+  const column = view.groupColumn;
+  if (column?.groupTree) return groupTreeOf(order(view.rows), { groups: column.groupTree, groupOf: treeGroupsOf(column), noneLabel: column.groupNoneLabel ?? NO_VALUE_LABEL }, getKey, parentKey);
+  if (column) {
+    return view.groups.map((group) => ({
+      kind: 'group',
+      id: `${GROUP_PREFIX}${group.key}`,
+      level: 0,
+      color: null,
+      group,
+      children: treeOf(order(group.rows), getKey, parentKey, 1),
+    }));
+  }
+  return treeOf(order(view.rows), getKey, parentKey);
 }
 
 /** A row shown by the table (a row of its row model): its id, its depth, its item, whether it is unfolded. */

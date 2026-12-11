@@ -175,11 +175,19 @@ describe('totals of a group footer: the footer of the table over the rows of the
   it('several currencies: one part each, the euro first', () => {
     const rows = [...GROUP, { amount: 30, quantity: 1, rate: null, currency: 'USD' }];
     expect(columnTotal(PRICED, rows, 'sum').parts).toEqual([fmt.money(150.25), fmt.money(30, 'USD')]);
+    expect(columnTotal(PRICED, rows, 'sum').values.map(({ value, label }) => ({ value, label }))).toEqual([
+      { value: 150.25, label: 'EUR' },
+      { value: 30, label: 'USD' },
+    ]);
   });
 
   it('a column writing its sum in parts (money in, money out): its parts for « Somme », its own total otherwise', () => {
-    const signed: DataColumn<Row> = { ...AMOUNT, sumParts: (rows) => [`in ${rows.length}`, 'out'], formatTotal: (total) => signedText(total) };
-    expect(columnTotal(signed, GROUP, 'sum')).toEqual({ numeric: true, parts: ['in 3', 'out'], text: 'in 3 · out' });
+    const values = (rows: readonly Row[]) => [
+      { value: rows.length, text: `in ${rows.length}`, label: 'in' },
+      { value: -1, text: 'out', label: 'out' },
+    ];
+    const signed: DataColumn<Row> = { ...AMOUNT, sumParts: values, formatTotal: (total) => signedText(total) };
+    expect(columnTotal(signed, GROUP, 'sum')).toEqual({ numeric: true, values: values(GROUP), parts: ['in 3', 'out'], text: 'in 3 · out' });
     expect(columnTotal(signed, GROUP, 'avg').text).toBe(signedText(75.125));
     expect(columnTotal({ ...AMOUNT, sumParts: () => [] }, GROUP, 'sum').text).toBe(NO_TOTAL);
   });

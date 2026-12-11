@@ -336,7 +336,7 @@ Utilisés par `ClientBillingSection` et `openContactForm`.
 
 ### `hooks/use-document-columns.tsx`
 
-- `useDocumentColumns(rows, { showType?, showClient? })` : colonnes d’un tableau de documents (numéro, type et client seulement là où ils varient, date, mois, échéance, mois d’échéance, projet, objet, statut, origine (`stateColumn`, interne `DOCUMENT_ORIGINS` : « Ordo » bleu, « Importé » `IMPORTED_LOOK`)…, commentaires des documents d’Ordo et importés) ; sans ligne (paramètres) : aucun client ni statut proposé. Utilisé par `DocumentsTable` et `AccountingColumnDefaults`.
+- `useDocumentColumns(rows, { showType?, showClient? })`, `documentColumns({ rows, projectLabels, projects })` (sans les commentaires ni le choix du type et du client, sans hook : construites par le hook et par les tests) : colonnes d’un tableau de documents (numéro, type et client seulement là où ils varient, date, mois, échéance, mois d’échéance, projet, objet, statut, origine (`stateColumn`, interne `DOCUMENT_ORIGINS` : « Ordo » bleu, « Importé » `IMPORTED_LOOK`)…, commentaires des documents d’Ordo et importés) ; sans ligne (paramètres) : aucun client ni statut proposé. Utilisé par `DocumentsTable` et `AccountingColumnDefaults`.
 - `DocumentRow` : ligne étiquetée `ordo` / `imported`.
 - `trackingText(row)` : statut en texte (« Brouillon » pour un brouillon). Aussi lu par `DocumentsTable`.
 - Interne : `documentColumns({ rows, projectLabels, projects })`.
@@ -358,6 +358,10 @@ Utilisés par `ClientBillingSection` et `openContactForm`.
 ### `hooks/use-billing-summary.ts`
 
 - `useBillingSummary(today, enabled?)` : `{ summary, isError }` : `billingSummary` des documents (`useAccountingDocuments`) et des importés (`useImportedDocuments`), `null` pendant le chargement ; `isError` quand l’une des deux lectures a échoué sans données d’avant (tuiles et cartes en `failed`) ; `enabled` à faux, rien n’est lu (accueil d’un espace PERSO). Utilisé par `HomePage` (accueil) et `AccountingDashboard`.
+
+### `lib/start-footers.ts`
+
+Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir [Tableau de données](../../components/data-table.md#les-vues-enregistrées)) : `DOCUMENTS_START_FOOTER` (« Somme » de « Total HT », « Total TTC », « Reste dû » : `DocumentsTable`, toutes ses vues), `OVERDUE_INVOICES_START_FOOTER` (« Reste dû » : `OverdueInvoicesPanel`), `RECURRING_INVOICES_START_FOOTER` (« Montant » : `AccountingPage`, factures récurrentes), `TIME_BILLING_START_FOOTER` (« Durée » : `TimeBillingForm`, temps à facturer). Seules les colonnes affichées dans une nouvelle vue gardent leur total (« Reste dû », masqué par défaut, seulement s’il est affiché dans « Colonnes des nouvelles vues »).
 
 ### `lib/billing-summary.ts`
 

@@ -44,7 +44,7 @@ Téléchargements de fichiers servis ou construits par l’API (le téléchargem
 
 - `fetchDownload(url, filename, fallback)` : télécharge un fichier servi par l'API (archive, relevé) ; erreur de l'API relancée en `GraphQLRequestError` (message et code du JSON `{ error, code }`, ou le texte), lue par `notifyFailure` comme une erreur GraphQL. Interne : `failure(response, fallback)`. Utilisé par `StatementForm`, `DocumentsZipForm`.
 - `postExport(path, body, filename, fallback?)` : télécharge un export construit par l'API à partir de ce qui est envoyé (PDF d'un tableau, de graphiques, de l'agenda) ; défaut « Le PDF n'a pas pu être créé. ». Utilisé par `api/calendar-pdf` (agenda), `downloadChartsPdf` (tableaux de bord).
-- `postTablePdf(table)` : PDF d'un tableau (`/api/exports/table.pdf`, `PdfTable` de `lib/pdf-table`) : titre, sous-titre, colonnes, lignes (groupes et lignes indentés), alignements. Utilisé par `table-export`, `downloadChartTablePdf` (tableaux de bord), `downloadShoppingPdf` (achats).
+- `postTablePdf(table)` : PDF d'un tableau (`/api/exports/table.pdf`, `PdfTable` de `lib/pdf-table`) : titre, sous-titre, colonnes, lignes (groupes et lignes indentés, totaux en gras sur fond grisé), alignements. Utilisé par `table-export`, `downloadChartTablePdf` (tableaux de bord), `downloadShoppingPdf` (achats).
 
 ### `archive.ts`
 

@@ -26,6 +26,7 @@ import { unarchived } from '../../../lib/archive';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { accountLabel } from '../../mail/lib/mail-format';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
+import { OVERDUE_INVOICES_START_FOOTER } from '../lib/start-footers';
 
 /** Invoices not reminded for that many days are offered for a new reminder. */
 const REMIND_AFTER_DAYS = 7;
@@ -59,7 +60,7 @@ export function OverdueInvoicesPanel() {
   const remindable = (invoices ?? []).filter((invoice) => invoice.billingEmail);
   const chosen = remindable.filter((invoice) => selected.has(invoice.id));
   const stale = remindable.filter((invoice) => (daysSinceReminder(invoice, today) ?? Infinity) >= REMIND_AFTER_DAYS);
-  const view = useDataView({ tableKey: 'overdue-invoices', columns: OVERDUE_COLUMNS, rows: invoices ?? [], title: 'Factures à relancer' });
+  const view = useDataView({ tableKey: 'overdue-invoices', columns: OVERDUE_COLUMNS, rows: invoices ?? [], title: 'Factures à relancer', startFooter: OVERDUE_INVOICES_START_FOOTER });
 
   /**
    * Adds or removes an invoice from the selection.

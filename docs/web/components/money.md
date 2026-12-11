@@ -23,8 +23,9 @@ La « Somme » d’une colonne de montants signés dans les pieds d’un tableau
 
 - `InOutTotals` (interface) — `incoming`, `outgoing` (entrées et sorties, toutes deux positives).
 - `inOutTotals(amounts)` — entrées et sorties de montants signés, à part, arrondies au centime. Utilisé par `inOutSum`, `forecastTotals` (`treasury`).
-- `inOutParts(totals)` — « +X » puis « −Y » (`signedText`), les deux parties d’un total, l’une sous l’autre au pied. Utilisé par `inOutSum` et `treasury` (mouvements et prévisionnel : mouvements liés compensés).
-- `inOutSum(amount)` — `sumParts` d’une colonne à un montant signé par ligne : ses entrées et ses sorties. Utilisé par `treasury` (répartition d’un mouvement).
+- `InOutNames` (interface) — `incoming`, `outgoing` : noms des deux parties dans les exports (« Entrées », « Sorties » : `IN_OUT_NAMES` de `treasury`).
+- `inOutParts(totals, names)` — « +X » puis « −Y » (`signedText`), les deux parties d’un total (`TotalPart`), l’une sous l’autre au pied, leurs nombres signés (X, −Y ; jamais −0) et nommés pour les exports. Utilisé par `inOutSum` et `treasury` (mouvements et prévisionnel : mouvements liés compensés).
+- `inOutSum(amount, names)` — `sumParts` d’une colonne à un montant signé par ligne : ses entrées et ses sorties. Utilisé par `treasury` (répartition d’un mouvement).
 
 Tests : `apps/web/test/money-totals.test.ts`.
 

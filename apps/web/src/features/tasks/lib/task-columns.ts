@@ -5,7 +5,6 @@ import { eventAssigneeKeys } from '../../beneficiaries/lib/relation-choices';
 import { personKey } from '../../../components/people/people-keys';
 import {
   DEFAULT_HIDDEN_COLUMNS,
-  formatDuration,
   ME,
   conditionReferences,
   readSlotCondition,
@@ -25,7 +24,7 @@ import {
   isTaskOverdue,
   printedDay,
 } from '@ordo/shared';
-import { BADGE_COLUMN, DURATION_COLUMN, LATE_GROUP_LABELS, WARNING_YES_ICONS, type ColumnChoice, type ColumnFilter, type DataColumn, type YesNoIcons, type YesNoLabels } from '../../../components/data-table/table/data-table';
+import { BADGE_COLUMN, LATE_GROUP_LABELS, SECONDS_COLUMN, WARNING_YES_ICONS, type ColumnChoice, type ColumnFilter, type DataColumn, type YesNoIcons, type YesNoLabels } from '../../../components/data-table/table/data-table';
 import { filterRows } from '../../../components/data-table/table/table-engine';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { GITHUB_STATE_BADGES } from '../../github/lib/task-github-state';
@@ -49,7 +48,7 @@ export const DOABLE_GROUP_LABELS = { yes: 'Maintenant', no: 'Plus tard' } as con
  * Kinds of the columns of the tasks that are not a text (their alignment): a badge or a button alone (status, priority,
  * type, alarms, chrono), a number, a duration; the dates and the yes / no come from their filter.
  */
-const COLUMN_KINDS: Partial<Record<TaskColumn, Pick<DataColumn<TaskTableRow>, 'numeric' | 'align'>>> = {
+const COLUMN_KINDS: Partial<Record<TaskColumn, Pick<DataColumn<TaskTableRow>, 'numeric' | 'align' | 'formatTotal' | 'exportTotal'>>> = {
   status: BADGE_COLUMN,
   priority: BADGE_COLUMN,
   type: BADGE_COLUMN,
@@ -57,7 +56,7 @@ const COLUMN_KINDS: Partial<Record<TaskColumn, Pick<DataColumn<TaskTableRow>, 'n
   timer: BADGE_COLUMN,
   effort: { numeric: true },
   comments: { numeric: true },
-  trackedTime: DURATION_COLUMN,
+  trackedTime: SECONDS_COLUMN,
 };
 
 /** Row of the task table: a task, or a calendar event listed with them (read only). */
@@ -351,7 +350,6 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
     // Several values (people, tags, sprints, linked tasks): one under the other where the table draws no cell of its own.
     values: isMultiColumn(id) ? (row: TaskTableRow) => (row.kind === 'task' ? taskValues(row.task, id, context) : eventValues(row.event, id, context)) : undefined,
     filter: filterOf(id),
-    formatTotal: id === 'trackedTime' ? (seconds) => formatDuration(Math.round(seconds)) : undefined,
     groupable: ['slots', 'hours', 'timer', 'subtasks', 'progress', 'alarms', 'shopping', 'comments'].includes(id) ? false : undefined,
     groupTree: id === 'project' ? context.projects.map((project) => ({ key: project.id, label: project.label, color: project.color ?? null, parentKey: project.parentId ?? null })) : undefined,
     groupValue: GROUP_VALUES[id],

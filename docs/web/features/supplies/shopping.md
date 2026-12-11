@@ -276,7 +276,7 @@ Interne : `WithRemove`.
 
 ### `hooks/use-order-columns.tsx`
 
-- `useOrderColumns({ withList, now })` : colonnes de la table des commandes : « Commande » (son nom), « Liste d’achats » (`withList`, colonne `shoppingList`), « Magasin », « Passée le », « Numéro » (masquée), « Livraisons » (l'état de chacune lu à `now`, plusieurs valeurs l'une sous l'autre, filtre par état), « Montant » (`paidAmountColumn`), « Total estimé » (masquée, `orderEstimate`), « Éléments ». Utilisé par `OrdersTable`.
+- `useOrderColumns({ withList, now })`, `orderColumns({ stores, lists, withList, now })` (les mêmes, sans hook : construites par le hook et par les tests) : colonnes de la table des commandes : « Commande » (son nom), « Liste d’achats » (`withList`, colonne `shoppingList`), « Magasin », « Passée le », « Numéro » (masquée), « Livraisons » (l'état de chacune lu à `now`, plusieurs valeurs l'une sous l'autre, filtre par état), « Montant » (`paidAmountColumn`), « Total estimé » (masquée, `orderEstimate`), « Éléments ». Utilisé par `OrdersTable`.
 - `orderDeliveryStates(order, now)` : états des livraisons d'une commande, chacun une fois, dans l'ordre des états (filtre de la colonne « Livraisons »).
 
 ### `hooks/use-shopping-columns.tsx`
@@ -285,7 +285,7 @@ Colonnes des tableaux des achats, chacune lue par son tableau et par `ShoppingSe
 
 | Export | Rôle |
 | --- | --- |
-| `useShoppingListColumns(lists)` | Colonnes de la table des listes (`shopping-lists`) : liste, tâches, projet, état (`stateColumn` : « En cours » bleu, « Clôturée » gris ; interne `LIST_STATES`), achats, restant, produits, total estimé, créée le, clôturée le, paiement (colonne `payment`, `stateColumn` de `PAYMENT_STATES` sur `payment`, lu par l'API : « Payée » vert, « Partiellement payée » orange, « À payer » gris ; `paymentOf`), montant (masquée, `paidAmountColumn`), catégories, magasins, libellés des produits, commentaires. |
+| `useShoppingListColumns(lists)`, `listColumns(env)` (sans les commentaires, sans hook : construites par le hook et par les tests) | Colonnes de la table des listes (`shopping-lists`) : liste, tâches, projet, état (`stateColumn` : « En cours » bleu, « Clôturée » gris ; interne `LIST_STATES`), achats, restant, produits, total estimé, créée le, clôturée le, paiement (colonne `payment`, `stateColumn` de `PAYMENT_STATES` sur `payment`, lu par l'API : « Payée » vert, « Partiellement payée » orange, « À payer » gris ; `paymentOf`), montant (masquée, `paidAmountColumn`), catégories, magasins, libellés des produits, commentaires. |
 | `itemSourceLists(items)` | Listes d'origine des éléments d'une liste d’achats ou d'une commande, chacune une fois (celles supprimées depuis laissées de côté : elles ne se retirent plus). Utilisé aussi par `ShoppingItemsTable` (`ListPicker`). La colonne « Listes » filtre par `sourcesFilter` (`features/lists/lib/list-sources.ts`). |
 | `useShoppingItemColumns(source)` | Colonnes des éléments d'une liste d’achats ou d'une commande (`source` : `{ items, deliveries, orders? }`, interne `ItemsSource`) : `itemColumns` (« Quantité » devenue « À acheter », hors lot, suivie de « Quantité voulue » : `WANTED_COLUMN`, interne) + `optionalColumn` + « Acheté », « En stock », « Commande » (masquée sans commande), « Livraison » (masquée sans livraison), « Manquant » (`booleanColumn` sur `MISSING_FROM_DELIVERY_STATES`, vide hors d'une livraison) et « Remplacé par » (masquées sans livraison), « Retour » (`returnText`, masquée sans élément renvoyé), « Listes », commentaires ; sans éléments (paramètres) : sans commandes, livraisons, listes ni commentaires. Utilisé par `ShoppingItemsTable` et `ShoppingSettings`. |
 | `useProductColumns(products)` | Colonnes des produits (`shopping-products`) : `itemColumns` + commentaires, « Dernier achat », « Renouvellement » (`stateColumn` sur `RENEWAL_STATES`), « Seuil de stock » (nombre, masquée), « Manque », « Suivi en stock », « Consommable », « Ajout auto au stock », « Emplacement en stock ». |
@@ -297,6 +297,10 @@ Colonnes des tableaux des achats, chacune lue par son tableau et par `ShoppingSe
 Internes : `ListEnv`, `projectsOf(list, context)`, `listColumns(env)`.
 
 ## lib
+
+### `lib/start-footers.ts`
+
+Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir [Tableau de données](../../components/data-table.md#les-vues-enregistrées)) : `ORDERS_START_FOOTER` (« Somme » de « Montant » et « Total estimé » : `OrdersTable`), `SHOPPING_LISTS_START_FOOTER` (« Total estimé » et « Montant » : `ShoppingListsPanel`). Seules les colonnes affichées dans une nouvelle vue gardent leur total (« Total estimé » des commandes et « Montant » des listes, masqués par défaut, seulement s’ils sont affichés dans « Colonnes des nouvelles vues »).
 
 ### `lib/shopping-format.ts`
 

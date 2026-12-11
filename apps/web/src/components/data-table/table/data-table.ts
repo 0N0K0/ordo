@@ -1,4 +1,4 @@
-import { mapById, sumOf } from '@ordo/shared';
+import { formatDuration, mapById, sumOf } from '@ordo/shared';
 import type { ColumnLayout, TableSort } from '@ordo/shared';
 import { collator } from '../../../lib/text';
 import { archivedIds } from '../../../lib/archive';
@@ -189,6 +189,17 @@ export const FAVORITE_STATES: YesNoStates = {
 /** Names of the values of a lateness column (late tasks, late forecasts). */
 export const LATE_GROUP_LABELS: YesNoLabels = { yes: 'En retard', no: 'Dans le délai' };
 
+/**
+ * One part of a total under a column: its number (what an export writes), its text (what the footer shows) and, among
+ * several, what it counts (a currency « EUR », « Entrées », « Sorties »).
+ */
+export interface TotalPart {
+  value: number;
+  text: string;
+  /** What the part counts among the parts of a total. Optional. Default = none (a total of one part). */
+  label?: string;
+}
+
 /** Column of a data table. */
 export interface DataColumn<R> {
   id: string;
@@ -214,6 +225,11 @@ export interface DataColumn<R> {
   /** Total of the column in the footer, written as its values (an amount, a duration…). Optional. Default = a number. */
   formatTotal?: (value: number) => string;
   /**
+   * How its sum, average or median is exported (a duration as hours, « h »). Optional. Default = the total itself, in
+   * the unit of its cells.
+   */
+  exportTotal?: ExportTotal;
+  /**
    * Value a row adds to the totals of the column, when it is not its sort value (a credit note counted negative, a quote
    * left out: null). Optional. Default = its sort value.
    */
@@ -224,11 +240,11 @@ export interface DataColumn<R> {
    */
   currency?: (row: R) => string;
   /**
-   * Its « Somme » over rows, written in parts shown one under the other, in place of the sum of its values: money in and
-   * money out apart (« +1 200,00 € » over « −300,00 € », `inOutSum`), linked money offset. Empty: « — ». Optional.
+   * Its « Somme » over rows, in parts shown one under the other, in place of the sum of its values: money in and money
+   * out apart (« +1 200,00 € » over « −300,00 € », `inOutSum`), linked money offset. Empty: « — ». Optional.
    * Default = the sum of its total values.
    */
-  sumParts?: (rows: readonly R[]) => readonly string[];
+  sumParts?: (rows: readonly R[]) => readonly TotalPart[];
   /**
    * Its values do not add up (a value counted in several rows): no total under it, in the footer nor in the groups.
    * Optional. Default = a total can be chosen.
@@ -302,6 +318,37 @@ export const STACKED_COLUMN = { align: 'start' } as const satisfies Pick<DataCol
 /** Kind of a column of durations (« 1 h 30 »): a number (filtered and totalled as one), centred. */
 // eslint-disable-next-line no-restricted-syntax -- the kinds of the columns.
 export const DURATION_COLUMN = { numeric: true, align: 'center' } as const satisfies Pick<DataColumn<unknown>, 'numeric' | 'align'>;
+
+/** Seconds in an hour. */
+const HOUR_SECONDS = 3600;
+
+/** How the sum, the average or the median of a column is exported: its number, and its unit when the cells show another. */
+export interface ExportTotal {
+  /** Number exported from the total. */
+  number: (value: number) => number;
+  /** Unit of that number (« h »), named in the line of the total. */
+  unit: string;
+}
+
+/**
+ * Kind of a column of durations counted in a unit (seconds, minutes): its totals written as a duration (« 1 h 30 », to
+ * the second) and exported in hours (1.5, « h »).
+ * @param {number} unitSeconds Seconds in the unit of its values.
+ * @returns {Pick<DataColumn<unknown>, 'numeric' | 'align' | 'formatTotal' | 'exportTotal'>} Kind.
+ */
+const durationTotals = (unitSeconds: number) =>
+  ({
+    ...DURATION_COLUMN,
+    // eslint-disable-next-line no-restricted-syntax -- the kinds themselves.
+    formatTotal: (value: number) => formatDuration(Math.round(value * unitSeconds)),
+    exportTotal: { number: (value: number) => (value * unitSeconds) / HOUR_SECONDS, unit: 'h' },
+  }) as const satisfies Pick<DataColumn<unknown>, 'numeric' | 'align' | 'formatTotal' | 'exportTotal'>;
+
+/** Kind of a column of durations in seconds (time spent): totals « 1 h 30 », exported in hours. */
+export const SECONDS_COLUMN = durationTotals(1);
+
+/** Kind of a column of durations in minutes (a travel): totals « 1 h 30 », exported in hours. */
+export const MINUTES_COLUMN = durationTotals(60);
 
 /**
  * Alignment of a column by the kind of its data: as it sets (its kind: a yes / no of `booleanColumn`, a month of
@@ -387,11 +434,11 @@ export function columnOrder<R>(columns: readonly DataColumn<R>[], layout: Column
 
 /**
  * Whether a column is hidden: hidden in the layout, or hidden by default until shown (then saved as shown).
- * @param {DataColumn<R>} column Column.
+ * @param {Pick<DataColumn<R>, 'id' | 'locked' | 'hiddenByDefault'>} column Column.
  * @param {ColumnLayout} layout Layout.
  * @returns {boolean} Hidden.
  */
-export function isHidden<R>(column: DataColumn<R>, layout: ColumnLayout): boolean {
+export function isHidden<R>(column: Pick<DataColumn<R>, 'id' | 'locked' | 'hiddenByDefault'>, layout: ColumnLayout): boolean {
   if (column.locked) return false;
   if (layout.hiddenColumns.includes(column.id)) return true;
   return Boolean(column.hiddenByDefault) && !layout.columnOrder.includes(column.id);

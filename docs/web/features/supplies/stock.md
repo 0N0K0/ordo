@@ -119,7 +119,7 @@ Colonnes des tableaux de l’inventaire, chacune lue par son tableau et par `Sto
 | --- | --- |
 | `useMovementColumns()` | « Date », « Mois », « Produit » (id `item`), « Emplacement » (chemin, filtre en arbre), « Mouvement » (`stateColumn`, dans l'ordre de `STOCK_MOVEMENT_KINDS` ; internes `MOVEMENT_KIND_COLORS` : achat vert, consommation bleu, comptage violet, perte rouge, correction gris, retour orange, et `MOVEMENT_KIND_STATES`), « Quantité », « Origine », « Description ». `MovementsTable`, `StockSettings`. |
 | `LOT_COLUMNS` | « Quantité », « Date de péremption », « Entré le ». `LotsTable`. |
-| `useStockColumns()` | Colonnes des lignes du stock (avec les commentaires de leur produit, `SHOPPING_PRODUCT`), dont « Péremption » (`stateColumn`, états `EXPIRY_STATES` lus à `useToday`). `StockTable`, `StockSettings`. |
+| `useStockColumns()`, `stockColumns(env)`, `StockColumnsEnv` | `stockColumns` : les mêmes colonnes, sans hook, depuis ce qu’elles lisent (emplacements, catégories, unités, personnes, jour, commentaires) : construites par `useStockColumns` et par les tests. — Colonnes des lignes du stock (avec les commentaires de leur produit, `SHOPPING_PRODUCT`), dont « Péremption » (`stateColumn`, états `EXPIRY_STATES` lus à `useToday`). `StockTable`, `StockSettings`. |
 | `PERISHABLE_STATES` | États de « Périssable » (colonne et bouton d'état) : « Périssable » / « Durable », triangle orange / coche bleue, « Marquer comme périssable » / « Marquer comme durable » (`YesNoStates`). Utilisé par `StockTable`. |
 | `useCountColumns()` | « Date », « Emplacement » (chemin ou « Tout le stock »), « Écarts notés », « Description ». `CountsTable`. |
 | `useCountFormColumns(counts)` | « Produit », « Emplacement », « Attendu », « Compté » (`counts` : quantité comptée de chaque ligne, par son `id`). `StockCountForm`. |
@@ -127,6 +127,10 @@ Colonnes des tableaux de l’inventaire, chacune lue par son tableau et par `Sto
 Interne : `placeOf(places, id)` (chemin d'un emplacement, ou rien).
 
 ## lib
+
+### `lib/start-footers.ts`
+
+Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir [Tableau de données](../../components/data-table.md#les-vues-enregistrées)) : `STOCK_START_FOOTER` (« Somme » de « Valeur » : `StockTable`) ; « Valeur » étant masquée par défaut, une nouvelle vue n’a de pied que si elle est affichée dans « Colonnes des nouvelles vues ».
 
 ### `lib/stock-format.ts`
 

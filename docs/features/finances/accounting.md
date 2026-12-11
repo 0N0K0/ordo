@@ -63,7 +63,7 @@ Onglet « Tableau de bord » : quatre tuiles (une, deux ou quatre colonnes selon
 
 Le même tableau (`DocumentsTable`) sert aux onglets par type, à « À envoyer », à l’onglet d’un projet et à la fiche d’un client. Documents d’Ordo et documents importés y sont mêlés, du plus récent au plus ancien.
 
-Vues créées la première fois : « Cette année » (ouverte d’abord), « L’année dernière », « Tous ». L’onglet « À envoyer » n’a qu’une vue « À envoyer ». Les vues se filtrent, se trient, se regroupent et s’exportent comme tous les tableaux (voir [Tableau de données](../../web/components/data-table.md)) ; avec « Pied de tableau », chaque groupe a son pied, sous ses lignes, avec les totaux choisis au pied du tableau (« Somme » de « Total HT », « Total TTC », « Reste dû »…). Totaux (pied et groupes) : un tableau d’un seul type additionne ses montants tels quels ; un tableau de plusieurs types (« À envoyer », un projet, un client) additionne ce qui est dû : les devis laissés de côté, les avoirs comptés en négatif ; des devises mêlées donnent un total par devise, l’un sous l’autre (« 1 200,00 € », « 300,00 $ »). « Compte » compte toutes les lignes, devis compris. Un groupe sans montant à additionner (que des devis dans un tableau mêlé) a « — » sous la colonne. « Reste dû » d’un devis ou d’un brouillon est vide. Recherche : « Rechercher (numéro, client, objet) ».
+Vues créées la première fois : « Cette année » (ouverte d’abord), « L’année dernière », « Tous ». L’onglet « À envoyer » n’a qu’une vue « À envoyer ». Les vues se filtrent, se trient, se regroupent et s’exportent comme tous les tableaux (voir [Tableau de données](../../web/components/data-table.md)) ; avec « Pied de tableau », chaque groupe a son pied, sous ses lignes, avec les totaux choisis au pied du tableau (« Somme » de « Total HT », « Total TTC », « Reste dû »…) ; une nouvelle vue (premières vues comprises) part avec le pied affiché et « Somme » sous « Total HT », « Total TTC » et « Reste dû » (celui-ci, masqué par défaut, seulement s’il est affiché dans « Colonnes des nouvelles vues »). Les vues déjà enregistrées gardent leur pied (sans pied : « Pied de tableau » dans « Options », puis un total sous la colonne). Totaux (pied et groupes) : un tableau d’un seul type additionne ses montants tels quels ; un tableau de plusieurs types (« À envoyer », un projet, un client) additionne ce qui est dû : les devis laissés de côté, les avoirs comptés en négatif ; des devises mêlées donnent un total par devise, l’un sous l’autre (« 1 200,00 € », « 300,00 $ »). « Compte » compte toutes les lignes, devis compris. Un groupe sans montant à additionner (que des devis dans un tableau mêlé) a « — » sous la colonne. « Reste dû » d’un devis ou d’un brouillon est vide. Recherche : « Rechercher (numéro, client, objet) ».
 
 Colonnes :
 
@@ -102,7 +102,7 @@ Actions sur une sélection : archiver / restaurer, « Dupliquer » (en brouillon
 
 ### Factures récurrentes (onglet « Récurrentes »)
 
-Tableau « Factures récurrentes » (au pied du tableau et de chaque groupe, « Somme » de « Montant » : la somme des montants d’une émission, un total par devise) :
+Tableau « Factures récurrentes » (au pied du tableau et de chaque groupe, « Somme » de « Montant » : la somme des montants d’une émission, un total par devise ; choisie d’office dans une nouvelle vue) :
 
 | Colonne        | Détail                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -230,7 +230,7 @@ Section « Conditions et mentions » :
 Bouton « Temps passé » (facture brouillon non archivée) : panneau « Facturer le temps passé ».
 
 - « Projet » (projets du client, archivés compris), « Période » (un seul champ, préremplie par la période de prestation, chaque bout facultatif).
-- Tableau des temps terminés non encore facturés : « Jour », « Temps » (tâches et description ; vide pour un temps qui n'a ni l'un ni l'autre), « Durée » ; cases à cocher.
+- Tableau des temps terminés non encore facturés : « Jour », « Temps » (tâches et description ; vide pour un temps qui n'a ni l'un ni l'autre), « Durée » (« Somme » au pied du tableau, choisie d’office : « Temps à facturer » n’a pas de barre de vues, son pied se règle en place) ; cases à cocher.
 - « Tarif du catalogue » (articles à l’heure ou à la journée), « Libellé des lignes » (« Prestation »), « Une ligne » : « En tout », « Par jour », « Par tâche », « Par temps » ; « Facturé à » : « L’heure » / « La journée » ; prix HT ; « Heures par jour » (7) ou « Arrondir au quart d’heure supérieur » ; « TVA ».
 - Résumé « N temps, durée → N lignes, montant HT » ; « Ajouter les lignes ». La période de prestation est complétée si elle était vide ; les lignes, le temps et la période sont enregistrés ensemble ; toast « N lignes ajoutées. ».
 - États vides : « Choisissez le projet dont le temps est facturé. », « Aucun temps à facturer sur ce projet … : tout le temps terminé est déjà facturé. ».
@@ -287,7 +287,7 @@ Onglet « À relancer » : les factures et acomptes d’Ordo **à relancer** : e
 
 - Colonnes : « Facture » (lien, client), « Client » (masquée), « Envoi » (date, moyen, badge « Envoyée il y a N jours » orange, rouge au-delà de 45 jours ; « Échéance … », ou « Payable à réception, le … » sans échéance), « Reste dû », « Dernière relance » (date, ancienneté, nombre ; « Jamais »), « Destinataire » (« Aucune adresse » en rouge).
 - Cases à cocher (désactivées sans adresse), « Non relancées depuis 7 jours (N) » sélectionne celles-là, choix de la boîte d’envoi (s’il y en a plusieurs), « Relancer (N) ».
-- Résumé : « N factures en retard, … à encaisser. » ; au pied du tableau et de chaque groupe, « Somme » de « Reste dû » (un total par devise).
+- Résumé : « N factures en retard, … à encaisser. » ; au pied du tableau et de chaque groupe, « Somme » de « Reste dû » (un total par devise), choisie d’office dans une nouvelle vue.
 - Confirmation : « N mails partiront depuis …, un par facture, avec la facture en PDF et le reste dû. Chaque relance sera notée sur sa facture. » ; toasts « N relances envoyées. » et une erreur par facture non relancée ; les factures en échec restent sélectionnées.
 - Sans boîte mail : « Aucune boîte mail : ajoutez-en une dans les boîtes mail pour envoyer les relances. »
 - État vide : « Aucune facture à relancer : celles envoyées et en retard de plus de 15 jours sont réglées. »

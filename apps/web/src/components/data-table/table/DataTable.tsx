@@ -23,13 +23,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 
 import { ColumnHeaderMenu, type ColumnMove } from '../toolbar/ColumnHeaderMenu';
 import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_WIDTH, MIN_WIDTH, toggleSort, withOrder, withVisibility, type ColumnAlign, type ShownColumn } from './data-table';
-import { columnFilter, LAST_RANK, NO_VALUE_LABEL } from './table-engine';
 import { DataViewBar, type DataViewBarProps } from '../toolbar/DataViewBar';
 import { GroupHeaderRow } from './GroupHeaderRow';
 import { NoMatch } from './NoMatch';
-import { bodyLayout, GROUP_PREFIX, groupTreeOf, hasSubRows, NO_GROUP, treeOf, type GroupItem, type Item, type RowItem } from './table-rows';
+import { bodyLayout, GROUP_PREFIX, hasSubRows, manualOrdered, NO_GROUP, viewItems, type GroupItem, type Item, type RowItem } from './table-rows';
 import { ROW_ACTIONS_WIDTH } from '../cells/RowActions';
 import { GroupFooter, TableFooter } from './TableFooter';
+import { hasChosenTotal } from './column-total';
 import classes from './DataTable.module.css';
 import { AllRowsCheck, ROW_CHECK_WIDTH, RowCheck } from './RowCheck';
 import { SelectionBar, type SelectionAction } from '../selection/SelectionBar';
@@ -286,16 +286,10 @@ export function DataTable<R>({
   const rank = useMemo(() => new Map((view.config?.manualOrder ?? []).map((key, index) => [key, index])), [view.config?.manualOrder]);
   /**
    * Rows in the order chosen by hand (without sort and without own saving), else as they are.
-   * @param {R[]} rows Rows.
+   * @param {readonly R[]} rows Rows.
    * @returns {R[]} Rows.
    */
-  const inOrder = (rows: R[]) =>
-    manual && viewOrder && rank.size
-      ? rows
-          .map((row, index) => ({ row, index, at: rank.get(getKey(row)) ?? LAST_RANK }))
-          .sort((a, b) => a.at - b.at || a.index - b.index)
-          .map((item) => item.row)
-      : rows;
+  const inOrder = (rows: readonly R[]): R[] => (manual && viewOrder ? manualOrdered(rows, rank, getKey) : [...rows]);
   // Check boxes of the rows, to act on several (a table without its own leading cell).
   const checks = view.rowSelection;
   const bulkTable = useMemo(() => ({ selection: view.selection, keyOf: getKey as (row: unknown) => string, rows: view.rows as readonly unknown[] }), [view.selection, getKey, view.rows]);
@@ -306,36 +300,11 @@ export function DataTable<R>({
   const span = shown.length + 1 + before;
   const sensors = useDragSensors('sortable');
 
-  const items = useMemo((): Item<R>[] => {
-    const tree = view.groupColumn?.groupTree;
-    if (view.groupColumn && tree) {
-      // Grouped by a column of a tree of groups: its values as that tree.
-      const filter = columnFilter(view.groupColumn);
-      const groupValue = view.groupColumn.groupValue;
-      const groupOf = (row: R): readonly string[] => {
-        if (groupValue) return groupValue(row);
-        if (filter?.kind === 'choices') return filter.value(row);
-        if (filter?.kind === 'choice') {
-          const value = filter.value(row);
-          return value ? [value] : [];
-        }
-        return [];
-      };
-      return groupTreeOf(inOrder(view.rows), { groups: tree, groupOf, noneLabel: view.groupColumn.groupNoneLabel ?? NO_VALUE_LABEL }, getKey, treeKey);
-    }
-    if (view.groupColumn) {
-      return view.groups.map((group) => ({
-        kind: 'group',
-        id: `${GROUP_PREFIX}${group.key}`,
-        level: 0,
-        color: null,
-        group,
-        children: treeOf(inOrder(group.rows), getKey, treeKey, 1),
-      }));
-    }
-    return treeOf(inOrder(view.rows), getKey, treeKey);
+  const items = useMemo(
+    (): Item<R>[] => viewItems(view, getKey, treeKey, inOrder),
     // inOrder reads the manual order (rank) and the sort: both in its deps through them.
-  }, [view.rows, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow]); // eslint-disable-line react-hooks/exhaustive-deps
+    [view.rows, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const columns = useMemo(() => {
     const helper = createColumnHelper<typeof features, Item<R>>();
@@ -519,7 +488,7 @@ export function DataTable<R>({
     details: (data) => details?.(data),
     add: (group) => addRow?.(group),
     // A footer under each group once a total is chosen in the footer of the table.
-    footer: footer !== null && shown.some((column) => footer[column.id] && !column.noTotal),
+    footer: hasChosenTotal(shown, footer),
     // The end of the table adds one without group: not grouped, or grouped as a tree without the group without shown.
     endAdd: !view.groupColumn || Boolean(view.groupColumn.groupTree && !visibleRows.some((row) => row.id === `${GROUP_PREFIX}${NO_GROUP}`)),
   });
@@ -812,7 +781,7 @@ export function DataTable<R>({
     // Its cells save their edits on its selection (useBulkTable).
     <BulkTableContext.Provider value={bulkTable}>
       <Stack gap="sm">
-        {toolbar && <DataViewBar view={view} tree={Boolean(parentKey)} {...bar} />}
+        {toolbar && <DataViewBar view={view} tree={Boolean(parentKey)} exportRows={{ getKey, parentKey: treeKey, viewOrder }} {...bar} />}
         {content()}
         {selectionActions && checked.length > 0 && <SelectionBar label={selectionLabel(checked.length)} actions={selectionActions(checked, clear)} onClear={clear} selectionKey={checked.map(getKey).sort().join(' ')} />}
       </Stack>
