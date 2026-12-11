@@ -7,7 +7,7 @@ import {
   type ProductStockInput,
   productStockSchema,
   roundQuantity,
-  newSheetMultiplierSchema,
+  newListMultiplierSchema,
   type ShoppingRenewal,
   type StockAddInput,
   stockAddSchema,
@@ -27,7 +27,7 @@ import {
   sumOf,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
-import { partsOf, type SheetPart } from './sheet-parts';
+import { partsOf, type ListPart } from './list-parts';
 import { assertItemBuyable, holderItems } from './holders';
 import { quantitiesInStock } from './stock-quantities';
 import { prisma } from '../../db';
@@ -283,7 +283,7 @@ interface MoveSource {
   shoppingItemId?: string | null;
   /** Added by hand from an item of a shopping list (kept when it is unticked). */
   manual?: boolean;
-  sheetId?: string | null;
+  listId?: string | null;
   checklistItemId?: string | null;
   countId?: string | null;
 }
@@ -662,7 +662,7 @@ export async function productsMissing<P extends { id: string; renewal: ShoppingR
   return products.map((product) => isMissing(product, inStock.get(product.id) ?? 0));
 }
 
-// Sheets and checklists ------------------------------------------------------------------------------------------
+// Lists and checklists ------------------------------------------------------------------------------------------
 
 /**
  * Takes a quantity of a product out of the stock, at every place (the lots that expire first first); nothing from an
@@ -679,21 +679,21 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
 }
 
 /**
- * Uses a sheet (times a multiplier): its items used up that are products, the sheets it contains unfolded (their
+ * Uses a list (times a multiplier): its items used up that are products, the lists it contains unfolded (their
  * multipliers multiplied down the tree) and the quantities of a product added, take their quantities out of the stock.
- * @param {string} sheetId Sheet.
+ * @param {string} listId List.
  * @param {number} multiplier Times.
  * @returns {Promise<{ taken: number, short: string[] }>} Products taken, and those short of stock (by the label of their first item).
  */
-export async function useSheet(sheetId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
-  const times = parseInput(newSheetMultiplierSchema, multiplier);
-  refuseArchived(await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, select: { archivedAt: true } }), 'Liste'));
-  const wanted = usedProducts(await partsOf([{ sheetId, multiplier: times }]));
+export async function useList(listId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
+  const times = parseInput(newListMultiplierSchema, multiplier);
+  refuseArchived(await orNotFound(prisma.list.findUnique({ where: { id: listId }, select: { archivedAt: true } }), 'Liste'));
+  const wanted = usedProducts(await partsOf([{ listId, multiplier: times }]));
   return prisma.$transaction(async (tx) => {
     let taken = 0;
     const short: string[] = [];
     for (const [productId, { label, quantity }] of wanted) {
-      const done = await consumeProduct(tx, productId, quantity, { kind: 'CONSUMPTION', sheetId });
+      const done = await consumeProduct(tx, productId, quantity, { kind: 'CONSUMPTION', listId });
       if (done > 0) taken += 1;
       if (done < quantity) short.push(label);
     }
@@ -702,12 +702,12 @@ export async function useSheet(sheetId: string, multiplier: number): Promise<{ t
 }
 
 /**
- * What using unfolded items of sheets takes from the stock: the items used up that are products with a quantity, the
+ * What using unfolded items of lists takes from the stock: the items used up that are products with a quantity, the
  * quantities of a product added, in the order of their first item.
- * @param {readonly SheetPart[]} parts Items of the sheets, unfolded and multiplied.
+ * @param {readonly ListPart[]} parts Items of the lists, unfolded and multiplied.
  * @returns {Map<string, { label: string, quantity: number }>} Quantity of each product, with the label of its first item.
  */
-export function usedProducts(parts: readonly SheetPart[]): Map<string, { label: string; quantity: number }> {
+export function usedProducts(parts: readonly ListPart[]): Map<string, { label: string; quantity: number }> {
   const wanted = new Map<string, { label: string; quantity: number }>();
   for (const part of parts) {
     if (!part.consumable || !part.productId || part.quantity === null) continue;

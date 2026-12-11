@@ -32,7 +32,7 @@ export * from './core/geo';
 export * from './core/links';
 export * from './core/documents';
 export * from './shopping/shopping';
-export * from './shopping/sheets';
+export * from './shopping/lists';
 export * from './shopping/stock';
 export * from './shopping/orders';
 export * from './routines/routines';

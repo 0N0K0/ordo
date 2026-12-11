@@ -13,7 +13,7 @@ Types (déduits des requêtes générées) :
 | `StockLocation` | Emplacement (`StockLocationsQuery`).                                                                   |
 | `StockLine`     | Ligne du stock : un produit à un emplacement (`productId`, `locationId`), son `id` (`produit:emplacement`), sa quantité et ses lots (`StockLinesQuery`). |
 | `StockLot`      | Lot d'un produit à un emplacement.                                                                     |
-| `StockMovement` | Mouvement (`StockMovementsQuery`), avec `productLabel`, `locationId`, `source`, `shoppingListId`, `sheetId`, `countId`. |
+| `StockMovement` | Mouvement (`StockMovementsQuery`), avec `productLabel`, `locationId`, `source`, `shoppingListId`, `listId`, `countId`. |
 | `StockCount`    | Comptage (`StockCountsQuery`), avec `lines`.                                                           |
 
 Constantes et documents :

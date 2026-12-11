@@ -1,6 +1,6 @@
 # Règles métier — Commentaires
 
-Règles des commentaires markdown, ceux des tâches (synchronisables avec GitHub) comme ceux de tous les autres éléments : une seule table `Comment`, une cible par commentaire. Sources : `apps/api/src/services/core/comments.ts`, `apps/api/src/services/core/occurrence-rows.ts` (le moteur du déplacement des lignes par occurrence, `remapRows` : ordre, collisions, et la confirmation des pertes), `apps/api/src/services/calendar/occurrence-rows.ts` (les lignes d’un évènement ou d’une routine, chaque sorte lue, déplacée et supprimée par son domaine, `OccurrenceRowStore` : commentaires dans `core/comments.ts`, liens des temps dans `tasks/time-entries.ts`, listes à cocher dans `shopping/sheets.ts`, liens avec des évènements dans ce fichier), `apps/api/src/graphql/modules/comments.ts`, `apps/api/src/graphql/modules/github.ts` (`Comment.githubAuthor`), `apps/api/src/services/routines/conversion.ts` (transformation tâche ↔ routine), `packages/shared/src/tasks/tasks.ts` (`commentBodySchema`), `apps/api/src/services/github/sync.ts` et `links.ts`.
+Règles des commentaires markdown, ceux des tâches (synchronisables avec GitHub) comme ceux de tous les autres éléments : une seule table `Comment`, une cible par commentaire. Sources : `apps/api/src/services/core/comments.ts`, `apps/api/src/services/core/occurrence-rows.ts` (le moteur du déplacement des lignes par occurrence, `remapRows` : ordre, collisions, et la confirmation des pertes), `apps/api/src/services/calendar/occurrence-rows.ts` (les lignes d’un évènement ou d’une routine, chaque sorte lue, déplacée et supprimée par son domaine, `OccurrenceRowStore` : commentaires dans `core/comments.ts`, liens des temps dans `tasks/time-entries.ts`, listes à cocher dans `shopping/lists.ts`, liens avec des évènements dans ce fichier), `apps/api/src/graphql/modules/comments.ts`, `apps/api/src/graphql/modules/github.ts` (`Comment.githubAuthor`), `apps/api/src/services/routines/conversion.ts` (transformation tâche ↔ routine), `packages/shared/src/tasks/tasks.ts` (`commentBodySchema`), `apps/api/src/services/github/sync.ts` et `links.ts`.
 
 Voir aussi : [Tâches](../activities/tasks.md), [Archivage](archiving.md), [GitHub](github.md), [Mails](../resources/mail.md), [Erreurs](errors.md).
 
@@ -35,7 +35,7 @@ Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_targ
 | `SHOPPING_LIST`     | `shoppingListId`     | la liste                              |
 | `SHOPPING_PRODUCT`  | `shoppingProductId`  | le produit                            |
 | `SHOPPING_ITEM`     | `shoppingItemId`     | la liste de l’élément (`listId`), sinon sa commande (`orderId`, une commande sans liste) |
-| `SHEET_ITEM`        | `sheetItemId`        | la liste de l’élément (`sheetId`)     |
+| `LIST_ITEM`        | `listItemId`        | la liste de l’élément (`listId`)     |
 | `DOCUMENT`          | `documentId`         | le document de facturation            |
 | `IMPORTED_DOCUMENT` | `importedDocumentId` | le document importé                   |
 | `CATALOG_ITEM`      | `catalogItemId`      | l’article du catalogue                |

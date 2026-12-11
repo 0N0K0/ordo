@@ -52,7 +52,7 @@ const pickInherited = (task: EffectiveTask) => ({
 /**
  * Turns a task into a routine, in one transaction: a new routine, the task deleted. It keeps the label,
  * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition, « Durée » (that of its
- * one moment) and reminders « À HH:MM »; its times, sheets and checklist move to the routine; its comments go to the first occurrence; its one-off events become events
+ * one moment) and reminders « À HH:MM »; its times, lists and checklist move to the routine; its comments go to the first occurrence; its one-off events become events
  * of that day of the routine. Its « Échéance » (as it goes: its own, its parent's, its milestone's or its first sprint's) is the due day of the first
  * occurrence (none: its « Ouverture », else today), its « Ouverture » the routine's « Ouverture » when it differs. It
  * repeats every day (chosen afterwards in its panel). A closed task (« Fermée », cancelled included) ticks that first
@@ -185,7 +185,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
       });
       if (ticked) await tx.routineCheck.createMany({ data: Array.from({ length: ticked }, (_, slot) => ({ routineId: routine.id, date: firstDate, slot, doneAt: task.closedAt ?? undefined })) });
       await moveComments({ taskId: id }, 'ROUTINE', routine.id, firstDate, tx);
-      await tx.sheetLink.updateMany({ where: { taskId: id }, data: { taskId: null, routineId: routine.id } });
+      await tx.listLink.updateMany({ where: { taskId: id }, data: { taskId: null, routineId: routine.id } });
       const [checklist] = task.checklists;
       if (checklist) await tx.checklist.update({ where: { id: checklist.id }, data: { taskId: null, routineId: routine.id, occurrenceDate: firstDate } });
       // A one-off event: the routine of that day done during it.
@@ -201,7 +201,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
 /**
  * Turns a routine into a task, in one transaction: a new task, the routine deleted. It keeps the label,
  * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition, « Durée » (of its
- * moment when it has only one) and reminders « À HH:MM »; its times and sheets move to the task; the comments, checklist and events of its current occurrence (else the next, else the
+ * moment when it has only one) and reminders « À HH:MM »; its times and lists move to the task; the comments, checklist and events of its current occurrence (else the next, else the
  * first) go to the task, its « Échéance » that occurrence's due day and its « Ouverture » its first day when it
  * differs; it gets the first status « À faire » (not archived; none without any). Refused for an archived routine or
  * one with sub-routines. What it loses (repetition, ticks, reminders « avant », links with routines, categories, time
@@ -310,7 +310,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       },
     });
     if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null, tx);
-    await tx.sheetLink.updateMany({ where: { routineId: id }, data: { routineId: null, taskId: task.id } });
+    await tx.listLink.updateMany({ where: { routineId: id }, data: { routineId: null, taskId: task.id } });
     if (checklist) await tx.checklist.update({ where: { id: checklist.id }, data: { routineId: null, occurrenceDate: null, taskId: task.id } });
     await tx.routine.delete({ where: { id } });
     return task.id;

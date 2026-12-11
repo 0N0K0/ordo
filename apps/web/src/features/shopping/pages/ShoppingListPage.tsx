@@ -13,8 +13,8 @@ import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useShoppingLists, useShoppingMutations, type ShoppingItem } from '../api';
 import { useShoppingOrders } from '../api/orders';
 import { shoppingTotal } from '../lib/export';
-import { ListActionsMenu } from '../components/ListActions';
-import { listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
+import { ShoppingListActionsMenu } from '../components/ShoppingListActions';
+import { shoppingListClosed, shoppingListTasks, shoppingProgress } from '../lib/shopping-format';
 import { ShoppingDetail } from '../components/ShoppingDetail';
 import { PaidEntry } from '../components/PaidEntry';
 import { ShoppingItemsTable } from '../components/ShoppingItemsTable';
@@ -28,7 +28,7 @@ import { SubSection } from '../../../components/page/SubSection';
 
 /**
  * Page of a shopping list: its items (grouped by category at first, as its view says), ticked as bought (their products
- * follow), products, sheets or other items added, each put in one of its orders and in a delivery of it, the estimated
+ * follow), products, lists or other items added, each put in one of its orders and in a delivery of it, the estimated
  * total; its tasks and the treasury entry paying its items in no order; its orders (each with its store, its deliveries and the treasury entry paying it); copy, export,
  * store mode, closing, archive and deletion. Closed or archived, its items are read only; archived, nothing of it is
  * added to the stock, its orders are read only too.
@@ -51,9 +51,9 @@ export function ShoppingListPage() {
     return <DetailNotFound what="Cette liste d’achats" feminine backTo={SHOPPING_LISTS_PATH} backLabel="Listes d’achats" />;
   }
 
-  const tasks = listTasks(list, context);
+  const tasks = shoppingListTasks(list, context);
   // Closed (by hand or with its tasks) or archived: read only.
-  const closed = listClosed(list, context) || list.archived;
+  const closed = shoppingListClosed(list, context) || list.archived;
   const orders = (allOrders ?? []).filter((order) => order.listId === list.id);
   const deliveries = orders.flatMap((order) => order.deliveries);
   const total = shoppingTotal(list.items);
@@ -124,7 +124,7 @@ export function ShoppingListPage() {
             <ActionButton priority="secondary" icon={<ShoppingCartIcon aria-hidden />} disabled={list.items.length === 0 || list.archived} onClick={() => setStoreMode(true)}>
               Mode collecte
             </ActionButton>
-            <ListActionsMenu list={list} grouping={grouping} onDeleted={() => navigate(SHOPPING_LISTS_PATH)} header />
+            <ShoppingListActionsMenu list={list} grouping={grouping} onDeleted={() => navigate(SHOPPING_LISTS_PATH)} header />
           </>
         )}
       />

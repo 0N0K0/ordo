@@ -1,4 +1,4 @@
-import { type ListPayment, listPayment, returnedInFull, shoppingShares } from '@ordo/shared';
+import { type ShoppingListPayment, shoppingListPayment, returnedInFull, shoppingShares } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound } from '../../graphql/errors';
@@ -6,15 +6,15 @@ import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
 import { fromDecimal } from '../core/decimal';
 import { lockEntries } from '../treasury/treasury-locks';
 import { appendShareLines } from '../treasury/treasury-shares';
+import { lockHolderItems } from './holders';
 import { itemsToBuy } from './list-stock';
 import { ORDER_NAME, orderName } from './orders';
 import { peopleIds, withPeople } from './people';
-import { lockListItems } from './sheet-parts';
 
 // Links of the shopping to the treasury entries: the entry paying a shopping list (its items bought in no order: in a
 // store) or an order (its items); the entry refunding a return is written by `purchases.ts`, the links moved by
 // `entry-moves.ts`. An item counts for one payer only: its order when it is in one, else its list (an item bought in
-// no order of a list paid never goes into an order: `assertNotPaidWithList`).
+// no order of a list paid never goes into an order: `assertNotPaidWithShoppingList`).
 
 /** What a treasury entry pays: a shopping list (its items bought in no order) or an order (its items). */
 export type Payer = { listId: string } | { orderId: string };
@@ -86,7 +86,7 @@ export const ATTACHED_ELSEWHERE = 'Détachez d’abord du mouvement actuel.';
  * (`appendShareLines` of the treasury: amounts, or percentages when they cost more than the entry; never past its
  * amount): for a list, its items bought in no order (those of an order count for the order); for an order, its items
  * (not bought yet: what they are to buy now). Refused when it is attached to another entry already (detached first).
- * Detaching leaves the lines. In one transaction: the items of its holder locked first (`lockListItems`: an item put in
+ * Detaching leaves the lines. In one transaction: the items of its holder locked first (`lockHolderItems`: an item put in
  * an order, or taken out of one, and another attachment of it wait), then the entry (`lockEntries`: a save of its split
  * at the same time waits, its lines read as saved), then the list or order read again (its link) and its items: the
  * order of the locks of every write of the shopping (the holder, then the entries).
@@ -101,7 +101,7 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
   }
   const holderId = await holderOf(payer);
   await inTransaction(async () => {
-    await lockListItems(prisma, holderId);
+    await lockHolderItems(prisma, holderId);
     await lockEntries([entryId]);
     // Read under the locks: attached at the same time to another entry, the second one is refused.
     const found = await payerOf(payer);
@@ -132,12 +132,12 @@ export const entryShared = (payer: { entry: { shoppingLists: { id: string }[]; s
   payer.entry !== null && payer.entry.shoppingLists.length + payer.entry.shoppingOrders.length > 1;
 
 /**
- * How much of some shopping lists is paid (`listPayment` of `@ordo/shared`, the one rule): their items read with
+ * How much of some shopping lists is paid (`shoppingListPayment` of `@ordo/shared`, the one rule): their items read with
  * what they are to buy now (0: nothing to pay), the lists and orders attached to an entry.
  * @param {readonly string[]} listIds Lists.
- * @returns {Promise<Map<string, ListPayment | null>>} Payment of each list.
+ * @returns {Promise<Map<string, ShoppingListPayment | null>>} Payment of each list.
  */
-export async function listPayments(listIds: readonly string[]): Promise<Map<string, ListPayment | null>> {
+export async function shoppingListPayments(listIds: readonly string[]): Promise<Map<string, ShoppingListPayment | null>> {
   const ids = [...new Set(listIds)];
   const lists = await prisma.shoppingList.findMany({
     where: { id: { in: ids } },
@@ -152,7 +152,7 @@ export async function listPayments(listIds: readonly string[]): Promise<Map<stri
   return new Map(
     lists.map((list) => [
       list.id,
-      listPayment(
+      shoppingListPayment(
         list.items.map((item) => ({
           orderId: item.orderId,
           bought: item.purchasedAt !== null,

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { createList, createProduct, createUnit, deleteProduct, deleteUnit, setItemPurchased, unitUsage, updateUnit } from '../src/services/shopping/shopping';
+import { createShoppingList, createProduct, createUnit, deleteProduct, deleteUnit, setItemPurchased, unitUsage, updateUnit } from '../src/services/shopping/shopping';
 import { addPurchase, addToStock, deleteStockLine, moveStock, recordCount, relocateStock } from '../src/services/shopping/stock';
 import { fromDecimal } from '../src/services/core/decimal';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -71,8 +71,8 @@ describe('unités', () => {
       await prisma.shoppingProduct.create({ data: { label: 'Thé', unitId: unit.id } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
       await prisma.shoppingItem.create({ data: { listId: list.id, holderId: list.id, label: 'Thé', unitId: unit.id } });
-      const sheet = await prisma.sheet.create({ data: { label: 'Valise' } });
-      await prisma.sheetItem.create({ data: { sheetId: sheet.id, label: 'Thé', unitId: unit.id } });
+      const suitcase = await prisma.list.create({ data: { label: 'Valise' } });
+      await prisma.listItem.create({ data: { listId: suitcase.id, label: 'Thé', unitId: unit.id } });
       const checklist = await prisma.checklist.create({ data: {} });
       await prisma.checklistItem.create({ data: { listId: checklist.id, label: 'Thé', unitId: unit.id } });
     });
@@ -85,7 +85,7 @@ describe('unités', () => {
           await Promise.all([
             prisma.shoppingProduct.findMany({ select: { unit: { select: { label: true } } } }),
             prisma.shoppingItem.findMany({ select: { unit: { select: { label: true } } } }),
-            prisma.sheetItem.findMany({ select: { unit: { select: { label: true } } } }),
+            prisma.listItem.findMany({ select: { unit: { select: { label: true } } } }),
             prisma.checklistItem.findMany({ select: { unit: { select: { label: true } } } }),
           ])
         ).flatMap((rows) => rows.map((row) => row.unit?.label ?? null)),
@@ -131,7 +131,7 @@ describe('stock par produit', () => {
       // Followed in stock: never marked by hand.
       expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } })).missing).toBe(false);
       await addToStock({ productId: product.id, locationId: null, quantity: 3, expiresAt: null });
-      const listed = async () => (await prisma.shoppingItem.findMany({ where: { listId: (await createList({ label: 'Semaine', taskIds: [], missing: true })).id } })).map((item) => item.label);
+      const listed = async () => (await prisma.shoppingItem.findMany({ where: { listId: (await createShoppingList({ label: 'Semaine', taskIds: [], missing: true })).id } })).map((item) => item.label);
       expect(await listed()).toEqual([]);
       await moveStock({ productId: product.id, locationId: null, kind: 'CONSUMPTION', quantity: 1.5, lotId: null, expiresAt: null, note: null });
       expect(await listed()).toEqual(['Café']);

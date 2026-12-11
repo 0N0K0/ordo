@@ -146,7 +146,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 ### Listes — « Paramètres des listes »
 
-Pages `/sheets` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories de listes » (plusieurs par liste), puis « Catégories » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/sheets.md).
+Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories de listes » (plusieurs par liste), puis « Catégories » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/lists.md).
 
 ### Inventaire — « Paramètres de l’inventaire »
 
@@ -200,7 +200,7 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | `tasks` | Paramètres des tâches ; projet, onglet « Tâches » |
 | `routines` | Paramètres des routines ; projet, onglet « Routines » |
 | `shopping-products` (« Produits »), `shopping-lists` (« Listes d’achats »), `shopping-list` (« Une liste d’achats ») | Paramètres des achats ; projet, onglet « Achats » |
-| `sheets` (« Listes »), `sheet-items` (« Une liste »), `checklist` (« Listes à cocher ») | Paramètres des listes ; projet, onglet « Listes » |
+| `lists` (« Listes »), `list-items` (« Une liste »), `checklist` (« Listes à cocher ») | Paramètres des listes ; projet, onglet « Listes » |
 | `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |
 | `work-schedules` (créneaux et éphémérides) | Paramètres de l’agenda, onglet « Paramètres » |

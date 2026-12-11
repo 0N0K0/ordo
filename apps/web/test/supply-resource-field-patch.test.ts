@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { githubLinkTouchedKeys } from '../src/features/github/lib/touched-keys';
 import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../src/features/mail/lib/touched-keys';
-import { sheetTouchedKeys } from '../src/features/sheets/lib/touched-keys';
-import { itemTouchedKeys, listTouchedKeys, orderTouchedKeys } from '../src/features/shopping/lib/touched-keys';
+import { listTouchedKeys } from '../src/features/lists/lib/touched-keys';
+import { itemTouchedKeys, shoppingListTouchedKeys, orderTouchedKeys } from '../src/features/shopping/lib/touched-keys';
 import { conservationKeeper, conservationPatch } from '../src/features/shopping/lib/conservation';
-import { expectedDeliveriesKey, mailQueryKey, mailSearchResultsKey, sheetKey, sheetListsKey, shoppingDataKey, shoppingListsKey, shoppingOrdersKey, tasksQueryKey } from '../src/api/query-keys';
+import { expectedDeliveriesKey, mailQueryKey, mailSearchResultsKey, listKey, allListsKey, shoppingDataKey, shoppingListsKey, shoppingOrdersKey, tasksQueryKey } from '../src/api/query-keys';
 
 describe('queries a field of a supply or a resource reloads, its item written from the answer', () => {
   it('an item of a list: its note nothing; its date, the products (the date of its product); its label, the deliveries shown', () => {
@@ -15,8 +15,8 @@ describe('queries a field of a supply or a resource reloads, its item written fr
   });
 
   it('a list: its label, the deliveries shown (the name of its orders); its tasks, the lists of each task', () => {
-    expect(listTouchedKeys({ label: 'Marché' })).toEqual([expectedDeliveriesKey]);
-    expect(listTouchedKeys({ taskIds: ['task'] })).toEqual([shoppingListsKey]);
+    expect(shoppingListTouchedKeys({ label: 'Marché' })).toEqual([expectedDeliveriesKey]);
+    expect(shoppingListTouchedKeys({ taskIds: ['task'] })).toEqual([shoppingListsKey]);
   });
 
   it('an order or a delivery: every field, the deliveries shown; the items it takes, the lists and the orders; its store, the orders', () => {
@@ -27,10 +27,10 @@ describe('queries a field of a supply or a resource reloads, its item written fr
     expect(orderTouchedKeys({ storeId: 'store' })).toEqual([shoppingOrdersKey, expectedDeliveriesKey]);
   });
 
-  it('a sheet: its note and portions nothing; its name, the lists and pages of sheets (lines that contain it); its project, the lists of sheets', () => {
-    expect(sheetTouchedKeys({ note: null, portions: 4 })).toEqual([]);
-    expect(sheetTouchedKeys({ label: 'Crêpes', note: null })).toEqual([sheetListsKey, sheetKey]);
-    expect(sheetTouchedKeys({ projectId: 'project' })).toEqual([sheetListsKey]);
+  it('a list: its note and portions nothing; its name, the lists and pages of lists (lines that contain it); its project, the lists of lists', () => {
+    expect(listTouchedKeys({ note: null, portions: 4 })).toEqual([]);
+    expect(listTouchedKeys({ label: 'Crêpes', note: null })).toEqual([allListsKey, listKey]);
+    expect(listTouchedKeys({ projectId: 'project' })).toEqual([allListsKey]);
   });
 
   it('a mail account: its label nothing; its connection, every mail view', () => {

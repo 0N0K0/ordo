@@ -5,7 +5,7 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
 import { PeopleField } from './PeopleField';
-import { listClosed, sheetSourceText } from '../lib/shopping-format';
+import { shoppingListClosed, listSourceText } from '../lib/shopping-format';
 import { conservationKeeper } from '../lib/conservation';
 import { useState } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
@@ -47,7 +47,7 @@ type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 
   expiresAt: string | null;
   /** Product: its usual quantity. */
   quantity: number | null;
-  /** Item of a list: its quantity wanted, typed by hand, wanted in all the stock included (its sheets add their needs; what it is to buy is read). */
+  /** Item of a list: its quantity wanted, typed by hand, wanted in all the stock included (its lists add their needs; what it is to buy is read). */
   wanted: number | null;
   unitPrice: number | null;
   url: string;
@@ -185,7 +185,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
     target.kind === 'product' ? target.product && (data?.shoppingProducts.find((product) => product.id === target.product?.id) ?? target.product) : target.item && (cachedListItem ?? target.item);
 
   // An archived product, an item of a closed or archived list (elsewhere too, the panel open): read only (its comments too).
-  const readOnly = target.kind === 'product' ? Boolean((current as ShoppingProduct | undefined)?.archived) : Boolean(cachedList && (listClosed(cachedList, context) || cachedList.archived));
+  const readOnly = target.kind === 'product' ? Boolean((current as ShoppingProduct | undefined)?.archived) : Boolean(cachedList && (shoppingListClosed(cachedList, context) || cachedList.archived));
   // Its storage mode and date, kept when it is made not perishable, sent again when it is made perishable again.
   const [keepConservation] = useState(() => conservationKeeper({ storageId: edited?.storageId ?? null, expiresAt: edited?.expiresAt ?? null }));
   const { form, saving, fieldProps, commit } = useFieldSave(base, {
@@ -229,11 +229,11 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
         notes={
           target.kind === 'item' &&
           target.item &&
-          target.item.sheetSources.length > 0 && (
+          target.item.listSources.length > 0 && (
             <Text size="xs" c="dimmed">
-              Vient {plural(target.item.sheetSources.length, 'de la liste', 'des listes')}{' '}
-              <Anchor component={Link} to={PAGES.sheets.path} size="xs">
-                {target.item.sheetSources.map((source) => sheetSourceText(source, target.item?.unit ?? null)).join(', ')}
+              Vient {plural(target.item.listSources.length, 'de la liste', 'des listes')}{' '}
+              <Anchor component={Link} to={PAGES.lists.path} size="xs">
+                {target.item.listSources.map((source) => listSourceText(source, target.item?.unit ?? null)).join(', ')}
               </Anchor>
               .
             </Text>

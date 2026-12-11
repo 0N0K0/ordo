@@ -1,6 +1,6 @@
-import { sourcesFilter } from '../../sheets/lib/sheet-sources';
+import { sourcesFilter } from '../../lists/lib/list-sources';
 import { useMemo } from 'react';
-import { LIST_PAYMENT_LABELS, type ListPayment, SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
+import { SHOPPING_LIST_PAYMENT_LABELS, type ShoppingListPayment, SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
 import { ShoppingCartIcon } from '@phosphor-icons/react';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
@@ -22,7 +22,7 @@ import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
 import { consumableColumn, quantityColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
-import { leftToBuy, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
+import { leftToBuy, shoppingListClosed, shoppingListTasks, shoppingProgress } from '../lib/shopping-format';
 import { usePeople } from './use-people';
 
 type ShoppingItem = ShoppingList['items'][number];
@@ -47,19 +47,19 @@ const LIST_STATES: ColumnState<'OPEN' | 'CLOSED'>[] = [
   { id: 'CLOSED', label: 'Clôturée', color: 'gray' },
 ];
 
-/** Payment of a list (`payment`, read by the API: `listPayment`): paid green, partly paid orange, to pay gray. */
-export const PAYMENT_STATES: ColumnState<ListPayment | 'NONE'>[] = [
-  { id: 'PAID', label: LIST_PAYMENT_LABELS.PAID, color: FEEDBACK_COLORS.success },
-  { id: 'PARTIAL', label: LIST_PAYMENT_LABELS.PARTIAL, color: FEEDBACK_COLORS.warning },
-  { id: 'NONE', label: LIST_PAYMENT_LABELS.NONE, color: 'gray' },
+/** Payment of a list (`payment`, read by the API: `shoppingListPayment`): paid green, partly paid orange, to pay gray. */
+export const PAYMENT_STATES: ColumnState<ShoppingListPayment | 'NONE'>[] = [
+  { id: 'PAID', label: SHOPPING_LIST_PAYMENT_LABELS.PAID, color: FEEDBACK_COLORS.success },
+  { id: 'PARTIAL', label: SHOPPING_LIST_PAYMENT_LABELS.PARTIAL, color: FEEDBACK_COLORS.warning },
+  { id: 'NONE', label: SHOPPING_LIST_PAYMENT_LABELS.NONE, color: 'gray' },
 ];
 
 /**
  * Payment of a list as its state: paid, partly paid, or to pay.
- * @param {{ payment?: ListPayment | null }} list List.
- * @returns {ListPayment | 'NONE'} State.
+ * @param {{ payment?: ShoppingListPayment | null }} list List.
+ * @returns {ShoppingListPayment | 'NONE'} State.
  */
-export const paymentOf = (list: { payment?: ListPayment | null }): ListPayment | 'NONE' => list.payment ?? 'NONE';
+export const paymentOf = (list: { payment?: ShoppingListPayment | null }): ShoppingListPayment | 'NONE' => list.payment ?? 'NONE';
 
 /** States of « Acheté » of an item of a list, on its state buttons. */
 export const BOUGHT_STATES: YesNoStates = {
@@ -101,7 +101,7 @@ interface ListEnv {
  * @param {TaskContext | null} context Task context.
  * @returns {string[]} Project ids.
  */
-const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new Set(listTasks(list, context).flatMap((task) => (task.projectId ? [task.projectId] : [])))];
+const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new Set(shoppingListTasks(list, context).flatMap((task) => (task.projectId ? [task.projectId] : [])))];
 
 /**
  * Columns of the lists: shown, sorted, filtered, grouped, exported as on every table.
@@ -118,7 +118,7 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
   const projectNames = (list: ShoppingList) => projectsOf(list, context).map((id) => context?.projectLabel(id) ?? '');
   const categoryNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.categoryId ? [categoryPath.get(item.categoryId) ?? ''] : [])))];
   const storeNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.storeId ? [env.stores.find((store) => store.id === item.storeId)?.label ?? ''] : [])))];
-  const listState = (list: ShoppingList) => (listClosed(list, context) ? 'CLOSED' : 'OPEN');
+  const listState = (list: ShoppingList) => (shoppingListClosed(list, context) ? 'CLOSED' : 'OPEN');
   return [
     { id: 'label', required: true, label: 'Liste d’achats', size: 260, locked: true, bulk: true, sortValue: (list) => list.label, text: (list) => list.label },
     {
@@ -206,7 +206,7 @@ function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
       text: (list) => (list.closedAt ? fmt.day(list.closedAt) : ''),
       filter: { kind: 'date', value: (list) => (list.closedAt ? parisDay(list.closedAt) : null) },
     },
-    stateColumn<ShoppingList, ListPayment | 'NONE'>({ id: 'payment', label: 'Paiement', size: 160, hiddenByDefault: true, groupable: true, states: PAYMENT_STATES, value: paymentOf }),
+    stateColumn<ShoppingList, ShoppingListPayment | 'NONE'>({ id: 'payment', label: 'Paiement', size: 160, hiddenByDefault: true, groupable: true, states: PAYMENT_STATES, value: paymentOf }),
     // The entry paying its items in no order (those of its orders: in their table).
     paidAmountColumn<ShoppingList>({ hiddenByDefault: true }),
     {
@@ -263,17 +263,17 @@ export function useShoppingListColumns(lists: readonly ShoppingList[] | undefine
 }
 
 /**
- * Sheets the items of a list come from, each once (those deleted since left out: they cannot be taken out).
+ * Lists the items of a list come from, each once (those deleted since left out: they cannot be taken out).
  * @param {ShoppingItem[]} items Items.
- * @returns {{ sheetId: string, label: string }[]} Sheets.
+ * @returns {{ listId: string, label: string }[]} Lists.
  */
-export const listSheets = (items: readonly ShoppingItem[]) => [
-  ...new Map(items.flatMap((item) => item.sheetSources.flatMap((source) => (source.sheetId ? [[source.sheetId, { sheetId: source.sheetId, label: source.label }] as const] : [])))).values(),
+export const itemSourceLists = (items: readonly ShoppingItem[]) => [
+  ...new Map(items.flatMap((item) => item.listSources.flatMap((source) => (source.listId ? [[source.listId, { listId: source.listId, label: source.label }] as const] : [])))).values(),
 ];
 
 /**
  * « Quantité voulue » of the items of a list: the quantity typed (by hand), edited in place and in bulk, next to « À
- * acheter » (the quantity to buy, read: what is wanted in all, the needs of the sheets added, less the stock).
+ * acheter » (the quantity to buy, read: what is wanted in all, the needs of the lists added, less the stock).
  */
 const WANTED_COLUMN: DataColumn<ShoppingItem> = {
   ...quantityColumn<ShoppingItem>({ size: 120 }),
@@ -306,7 +306,7 @@ interface ItemsSource {
 
 /**
  * Columns of the table of the items of a shopping list or of an order: on their pages, and in the settings (no items:
- * their orders, deliveries, sheets and comments left out).
+ * their orders, deliveries, lists and comments left out).
  * @param {ItemsSource | undefined} source Items, their deliveries and orders.
  * @returns {DataColumn<ShoppingItem>[]} Columns.
  */
@@ -398,12 +398,12 @@ export function useShoppingItemColumns(source: ItemsSource | undefined): DataCol
         filter: { kind: 'date', value: (item) => (item.returnedAt ? parisDay(item.returnedAt) : null) },
       },
       {
-        id: 'sheets',
+        id: 'lists',
         label: 'Listes',
         size: 180,
-        sortValue: (item) => item.sheetSources.map((source) => source.label).join(', ') || null,
-        text: (item) => item.sheetSources.map((source) => source.label).join(', '),
-        filter: sourcesFilter(source?.items ?? [], (item) => item.sheetSources),
+        sortValue: (item) => item.listSources.map((source) => source.label).join(', ') || null,
+        text: (item) => item.listSources.map((source) => source.label).join(', '),
+        filter: sourcesFilter(source?.items ?? [], (item) => item.listSources),
       },
       commentColumn<ShoppingItem>(
         itemComments,

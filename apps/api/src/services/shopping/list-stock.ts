@@ -4,22 +4,22 @@ import type { Prisma } from '../../generated/prisma/client';
 import { fromDecimal } from '../core/decimal';
 import { BY_POSITION_ONLY } from '../core/ordering';
 import { quantitiesInStock } from './stock-quantities';
-import { SOURCES_ORDER } from './sheet-parts';
+import { SOURCES_ORDER } from './list-parts';
 
 // Quantities to buy of the items of the shopping lists, computed when they are read (as the computed « Manque » of
-// the stock), never stored: what is wanted (by hand, and by the sheets added) less the stock of a product followed in
+// the stock), never stored: what is wanted (by hand, and by the lists added) less the stock of a product followed in
 // stock. Only an item bought keeps a quantity: what was bought.
 
-/** What an item not bought yet is to buy, as read: its quantity, whether the stock covers it, what each of its sheets adds. */
+/** What an item not bought yet is to buy, as read: its quantity, whether the stock covers it, what each of its lists adds. */
 export interface ItemToBuy {
   quantity: number | null;
   covered: boolean;
-  /** What each of its sheets adds, by source (its row). */
+  /** What each of its lists adds, by source (its row). */
   shares: Map<string, number | null>;
 }
 
 /**
- * What an item wants in all: the quantity typed by hand and what each of its sheets asks for (none: no quantity).
+ * What an item wants in all: the quantity typed by hand and what each of its lists asks for (none: no quantity).
  * @param {{ wanted: Prisma.Decimal | null, sources: readonly { needed: Prisma.Decimal | null }[] }} item Item with its sources.
  * @returns {number | null} Quantity wanted in all.
  */
@@ -33,7 +33,7 @@ export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: read
  * what was bought and did not enter the stock, never more than they want: a purchase never covers its own need and
  * another one, and what entered beyond it is free for the others; a purchase replaced by another product claims its
  * share of the stock of that product, as one of its items, and nothing of its own), then what the others want, in their order (the
- * quantity wanted, then what the sheets ask for). The others are to buy for what they want. Read in a few queries for all the lists (items with their sheets,
+ * quantity wanted, then what the lists ask for). The others are to buy for what they want. Read in a few queries for all the lists (items with their lists,
  * the purchases in stock, the products, their stock). Each holder counts the whole stock: a list, or an order without
  * list (`holderId` of its items).
  * @param {readonly string[]} holderIds Holders (lists, orders without list).

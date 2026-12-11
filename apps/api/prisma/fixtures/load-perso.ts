@@ -6,9 +6,9 @@ import { BY_POSITION } from '../../src/services/core/ordering';
 import { createChart, createDashboard } from '../../src/services/dashboards/dashboards';
 import { addFiles, addLink, createFolder } from '../../src/services/library/library';
 import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
-import { addItem, createCategory as createShoppingCategory, createList, createProduct, setItemPurchased, setListClosed, shoppingStorages, shoppingStores } from '../../src/services/shopping/shopping';
-import { addSheetItem, addSheetProducts, checklist, createSheet, setChecklistItemsChecked, setSheetLinks, sheetCategories } from '../../src/services/shopping/sheets';
-import { addToStock, createLocation, moveStock, recordCount, setProductStock, useSheet } from '../../src/services/shopping/stock';
+import { addItem, createCategory as createShoppingCategory, createShoppingList, createProduct, setItemPurchased, setShoppingListClosed, shoppingStorages, shoppingStores } from '../../src/services/shopping/shopping';
+import { addListItem, addListProducts, checklist, createList, setChecklistItemsChecked, setListLinks, listCategories } from '../../src/services/shopping/lists';
+import { addToStock, createLocation, moveStock, recordCount, setProductStock, useList } from '../../src/services/shopping/stock';
 import { createView } from '../../src/services/tasks/task-views';
 import { setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
 import { asItem, calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
@@ -49,7 +49,7 @@ async function seedAgenda(refs: Refs): Promise<void> {
 }
 
 /**
- * Shopping of the household: stores, storage modes, the products (two occasional ones, a stock threshold) and the sheets that group them, and lists: this Saturday's, made
+ * Shopping of the household: stores, storage modes, the products (two occasional ones, a stock threshold) and the lists that group them, and lists: this Saturday's, made
  * from the missing products; the party's, attached to its task; last Saturday's, bought and attached to its payment.
  * @param {Refs} refs References.
  * @param {Map<string, string>} entries Movements of the story by key.
@@ -85,7 +85,7 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
   const [lea, tom] = [idOf(refs.people, 'lea', 'personne'), idOf(refs.people, 'tom', 'personne')];
   const products = new Map<string, { id: string; categoryId: string; unitId: string | null }>();
   const grouped = new Map<string, string[]>();
-  for (const [sheet, item, missing] of [
+  for (const [list, item, missing] of [
     [usual, article('Fruits de saison', fresh, market, { quantity: 2, unit: 'kg', unitPrice: 3.5 }), true],
     [usual, article('Lait', fresh, supermarket, { quantity: 6, unit: 'L', unitPrice: 1.1, perishable: true, storageId: fridge, expiresAt: addDays(today, 6) }), true],
     [usual, article('Poisson pané', fresh, supermarket, { quantity: 1, unitPrice: 4.2, perishable: true, storageId: freezer, expiresAt: addDays(today, 90), memberIds: [tom] }), false],
@@ -102,30 +102,30 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
     const renewal = ['Farine', 'Sucre'].includes(item.label) ? 'OCCASIONAL' : 'REGULAR';
     const product = await createProduct({ ...(await withUnitId(item)), renewal, missing, stockThreshold: item.label === 'Lait' ? 2 : null });
     products.set(product.label, { id: product.id, categoryId: item.categoryId, unitId: product.unitId });
-    grouped.set(sheet, [...(grouped.get(sheet) ?? []), product.id]);
+    grouped.set(list, [...(grouped.get(list) ?? []), product.id]);
   }
   for (const [label, ids] of grouped) {
-    const sheet = await createSheet({ label, note: null, projectId: null, categoryIds: [] });
-    await addSheetProducts(sheet.id, ids);
+    const list = await createList({ label, note: null, projectId: null, categoryIds: [] });
+    await addListProducts(list.id, ids);
   }
-  const saturday = await createList({ label: 'Courses du samedi', taskIds: [], missing: true });
+  const saturday = await createShoppingList({ label: 'Courses du samedi', taskIds: [], missing: true });
   for (const item of (await prisma.shoppingItem.findMany({ where: { listId: saturday.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
-  const party = await createList({ label: 'Anniversaire de Tom', taskIds: [idOf(refs.tasks, 'party', 'tâche')], missing: false });
+  const party = await createShoppingList({ label: 'Anniversaire de Tom', taskIds: [idOf(refs.tasks, 'party', 'tâche')], missing: false });
   await addItem({ listId: party.id }, asItem(await withUnitId(article('Gâteau', grocery, supermarket, { quantity: 1, unitPrice: 18, note: 'Au chocolat, sans noix.' }))));
   await addItem({ listId: party.id }, asItem(await withUnitId(article('Bougies', grocery, supermarket, { quantity: 1, unitPrice: 2.5 }))));
   // Last Saturday's: its items bought, the list closed and attached to the movement of the same amount.
-  const last = await createList({ label: 'Courses de samedi dernier', taskIds: [], missing: false });
+  const last = await createShoppingList({ label: 'Courses de samedi dernier', taskIds: [], missing: false });
   for (const item of LAST_GROCERIES) await addItem({ listId: last.id }, asItem(await withUnitId(article(item.label, ['Pâtes'].includes(item.label) ? grocery : fresh, item.label === 'Lait' ? supermarket : market, { quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice }))));
   for (const item of await prisma.shoppingItem.findMany({ where: { listId: last.id } })) await setItemPurchased(item.id, true);
-  await setListClosed(last.id, true);
+  await setShoppingListClosed(last.id, true);
   // Bought in a store, paid on the spot: the list itself is paid by the entry.
   await attachEntry({ listId: last.id }, idOf(entries, 'last-groceries', 'mouvement'));
   return products;
 }
 
 /**
- * Sheets and stock of the household, their days told by the story (never after now): a recipe of crêpes made of the
- * products, used once last Sunday; the suitcase for the Ardèche, the sheet of the task « Préparer les valises », its
+ * Lists and stock of the household, their days told by the story (never after now): a recipe of crêpes made of the
+ * products, used once last Sunday; the suitcase for the Ardèche, the list of the task « Préparer les valises », its
  * checklist begun; the kitchen's places (cupboard, fridge, freezer), its stock started three weeks ago (eggs that
  * expire in two days), the cupboard counted last Monday (pasta and flour short of what was expected), last Saturday's
  * milk and pasta put in.
@@ -135,7 +135,7 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
  * @param {Date} now Now.
  * @returns {Promise<void>}
  */
-async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string; categoryId: string; unitId: string | null }>, today: string, now: Date): Promise<void> {
+async function seedListsAndStock(refs: Refs, products: Map<string, { id: string; categoryId: string; unitId: string | null }>, today: string, now: Date): Promise<void> {
   const w = weekDay(today);
   /**
    * Runs a step of the stock, its movements (and inventory) dated as the story tells it.
@@ -209,10 +209,10 @@ async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string
     }
   });
 
-  // --- Sheets -----------------------------------------------------------------------------------------------------
-  const recipes = (await sheetCategories.create({ label: 'Recettes', color: '#fd7e14' })).id;
-  const luggage = (await sheetCategories.create({ label: 'Bagages', color: '#fab005' })).id;
-  const crepes = await createSheet({ label: 'Crêpes', note: 'Pour 4 personnes. Laisser reposer la pâte une heure.', projectId: null, categoryIds: [recipes] });
+  // --- Lists -----------------------------------------------------------------------------------------------------
+  const recipes = (await listCategories.create({ label: 'Recettes', color: '#fd7e14' })).id;
+  const luggage = (await listCategories.create({ label: 'Bagages', color: '#fab005' })).id;
+  const crepes = await createList({ label: 'Crêpes', note: 'Pour 4 personnes. Laisser reposer la pâte une heure.', projectId: null, categoryIds: [recipes] });
   for (const [label, quantity] of [
     ['Farine', 0.25],
     ['Œufs', 4],
@@ -220,11 +220,11 @@ async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string
     ['Sucre', 0.05],
   ] as const) {
     const { id, categoryId, unitId } = idOf(products, label, 'produit');
-    await addSheetItem(crepes.id, { productId: id, label, categoryId, quantity, unitId, note: null, consumable: true, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
+    await addListItem(crepes.id, { productId: id, label, categoryId, quantity, unitId, note: null, consumable: true, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
   }
   // Made last Sunday: the ingredients taken from the stock.
-  await datedAt(parisAt(w(-1, 7), 16), () => useSheet(crepes.id, 1));
-  const suitcase = await createSheet({ label: 'Valise Ardèche', note: 'Une semaine au gîte.', projectId: idOf(refs.projects, 'ardeche', 'projet'), categoryIds: [luggage] });
+  await datedAt(parisAt(w(-1, 7), 16), () => useList(crepes.id, 1));
+  const suitcase = await createList({ label: 'Valise Ardèche', note: 'Une semaine au gîte.', projectId: idOf(refs.projects, 'ardeche', 'projet'), categoryIds: [luggage] });
   for (const [label, quantity] of [
     ['Maillots de bain', 3],
     ['Crème solaire', 1],
@@ -233,10 +233,10 @@ async function seedSheetsAndStock(refs: Refs, products: Map<string, { id: string
     ['Chargeurs', 2],
     ['Trousse à pharmacie', 1],
   ] as const) {
-    await addSheetItem(suitcase.id, { productId: null, label, categoryId: null, quantity, unitId: null, note: null, consumable: false, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
+    await addListItem(suitcase.id, { productId: null, label, categoryId: null, quantity, unitId: null, note: null, consumable: false, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
   }
   const taskId = idOf(refs.tasks, 'bags', 'tâche');
-  await setSheetLinks({ taskId }, [{ sheetId: suitcase.id, multiplier: 1 }]);
+  await setListLinks({ taskId }, [{ listId: suitcase.id, multiplier: 1 }]);
   const list = await checklist({ taskId });
   if (list) {
     const items = await prisma.checklistItem.findMany({ where: { listId: list.id }, orderBy: BY_POSITION });
@@ -267,7 +267,7 @@ export async function loadPerso(
   await subscribe(proCalendarId);
   await subscribeScheduleKind(proWorkspaceId, null);
   const entries = await loadTreasury(perso, refs, await loadTreasurySettings(perso), today);
-  await seedSheetsAndStock(refs, await seedShopping(refs, entries, today), today, now);
+  await seedListsAndStock(refs, await seedShopping(refs, entries, today), today, now);
 
   // --- Library ---------------------------------------------------------------------------------------------
   const health = await createFolder('Santé', null);

@@ -183,7 +183,7 @@ type Documents = {
     "\n  mutation UpdateComment($id: ID!, $body: String!) {\n    updateComment(id: $id, body: $body) {\n      id\n    }\n  }\n": typeof types.UpdateCommentDocument,
     "\n  mutation DeleteComment($id: ID!) {\n    deleteComment(id: $id)\n  }\n": typeof types.DeleteCommentDocument,
     "\n  fragment DeadTimeFields on DeadTime {\n    label\n    minutes\n    ringtone\n  }\n": typeof types.DeadTimeFieldsFragmentDoc,
-    "\n  fragment CountdownFields on Countdown {\n    id\n    label\n    durationSeconds\n    endsAt\n    remainingSeconds\n    ringtone\n    workspaceId\n    taskId\n    routineId\n    eventId\n    sheetId\n    occurrenceDate\n    subject\n    path\n    linkLabel\n    createdAt\n  }\n": typeof types.CountdownFieldsFragmentDoc,
+    "\n  fragment CountdownFields on Countdown {\n    id\n    label\n    durationSeconds\n    endsAt\n    remainingSeconds\n    ringtone\n    workspaceId\n    taskId\n    routineId\n    eventId\n    listId\n    occurrenceDate\n    subject\n    path\n    linkLabel\n    createdAt\n  }\n": typeof types.CountdownFieldsFragmentDoc,
     "\n  query Countdowns {\n    countdowns {\n      ...CountdownFields\n    }\n  }\n": typeof types.CountdownsDocument,
     "\n  mutation StartCountdown($input: CountdownInput!) {\n    startCountdown(input: $input) {\n      ...CountdownFields\n    }\n  }\n": typeof types.StartCountdownDocument,
     "\n  mutation SetCountdownPaused($id: ID!, $paused: Boolean!) {\n    setCountdownPaused(id: $id, paused: $paused) {\n      id\n    }\n  }\n": typeof types.SetCountdownPausedDocument,
@@ -245,6 +245,34 @@ type Documents = {
     "\n  mutation ReorderDocumentFolder($id: ID!, $parentId: ID, $index: Int!) {\n    reorderDocumentFolder(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.ReorderDocumentFolderDocument,
     "\n  mutation ReorderLibraryDocument($id: ID!, $folderId: ID, $index: Int!) {\n    reorderLibraryDocument(id: $id, folderId: $folderId, index: $index)\n  }\n": typeof types.ReorderLibraryDocumentDocument,
     "\n  mutation DeleteLibraryDocuments($ids: [ID!]!) {\n    deleteLibraryDocuments(ids: $ids)\n  }\n": typeof types.DeleteLibraryDocumentsDocument,
+    "\n  query Lists($projectId: ID) {\n    lists(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": typeof types.ListsDocument,
+    "\n  query List($id: ID!) {\n    list(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": typeof types.ListDocument,
+    "\n  query ListCategories {\n    listCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n": typeof types.ListCategoriesDocument,
+    "\n  query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      listId\n      multiplier\n    }\n  }\n": typeof types.ListLinksDocument,
+    "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          listId\n          label\n          quantity\n        }\n      }\n    }\n  }\n": typeof types.ChecklistDocument,
+    "\n  mutation CreateList($input: ListInput!) {\n    createList(input: $input)\n  }\n": typeof types.CreateListDocument,
+    "\n  mutation UpdateList($id: ID!, $input: ListPatch!) {\n    updateList(id: $id, input: $input) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n": typeof types.UpdateListDocument,
+    "\n  mutation AddListItem($listId: ID!, $input: ListItemInput!) {\n    addListItem(listId: $listId, input: $input)\n  }\n": typeof types.AddListItemDocument,
+    "\n  mutation AddListProducts($listId: ID!, $productIds: [ID!]!) {\n    addListProducts(listId: $listId, productIds: $productIds)\n  }\n": typeof types.AddListProductsDocument,
+    "\n  mutation AddListChild($listId: ID!, $childListId: ID!, $multiplier: Float!) {\n    addListChild(listId: $listId, childListId: $childListId, multiplier: $multiplier)\n  }\n": typeof types.AddListChildDocument,
+    "\n  mutation SetListChildMultiplier($id: ID!, $multiplier: Float!) {\n    setListChildMultiplier(id: $id, multiplier: $multiplier)\n  }\n": typeof types.SetListChildMultiplierDocument,
+    "\n  mutation UpdateListItem($id: ID!, $input: ListItemPatch!) {\n    updateListItem(id: $id, input: $input)\n  }\n": typeof types.UpdateListItemDocument,
+    "\n  mutation DeleteListItems($ids: [ID!]!) {\n    deleteListItems(ids: $ids)\n  }\n": typeof types.DeleteListItemsDocument,
+    "\n  mutation UseList($id: ID!, $multiplier: Float!) {\n    useList(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": typeof types.UseListDocument,
+    "\n  mutation CreateListCategory($input: LabelColorInput!) {\n    createListCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateListCategoryDocument,
+    "\n  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {\n    updateListCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateListCategoryDocument,
+    "\n  mutation DeleteListCategory($id: ID!) {\n    deleteListCategory(id: $id)\n  }\n": typeof types.DeleteListCategoryDocument,
+    "\n  mutation DuplicateList($id: ID!) {\n    duplicateList(id: $id)\n  }\n": typeof types.DuplicateListDocument,
+    "\n  mutation DeleteList($id: ID!) {\n    deleteList(id: $id)\n  }\n": typeof types.DeleteListDocument,
+    "\n  mutation AddListToShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!, $multiplier: Float!) {\n    addListToShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n": typeof types.AddListToShoppingListDocument,
+    "\n  mutation RemoveListFromShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!) {\n    removeListFromShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId)\n  }\n": typeof types.RemoveListFromShoppingListDocument,
+    "\n  mutation SetListLinks($routineId: ID, $eventId: ID, $taskId: ID, $links: [ListLinkInput!]!) {\n    setListLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId, links: $links)\n  }\n": typeof types.SetListLinksDocument,
+    "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n": typeof types.ResetChecklistDocument,
+    "\n  mutation AddListToChecklist($id: ID!, $listId: ID!, $multiplier: Float!) {\n    addListToChecklist(id: $id, listId: $listId, multiplier: $multiplier)\n  }\n": typeof types.AddListToChecklistDocument,
+    "\n  mutation AddChecklistItem($listId: ID!, $input: ListItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n": typeof types.AddChecklistItemDocument,
+    "\n  mutation UpdateChecklistItem($id: ID!, $input: ListItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": typeof types.UpdateChecklistItemDocument,
+    "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": typeof types.SetChecklistItemsCheckedDocument,
+    "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": typeof types.DeleteChecklistItemDocument,
     "\n  fragment MailAccountFields on MailAccount {\n    id\n    archived\n    label\n    email\n    displayName\n    imapHost\n    imapPort\n    imapSecure\n    imapUser\n    smtpHost\n    smtpPort\n    smtpSecure\n    smtpUser\n    saveSent\n    signature\n  }\n": typeof types.MailAccountFieldsFragmentDoc,
     "\n  fragment MailViewFields on MailView {\n    accountId\n    folder\n    uid\n    labelIds\n    done\n    messageId\n    inReplyTo\n    references\n    subject\n    from {\n      name\n      address\n    }\n    to {\n      name\n      address\n    }\n    cc {\n      name\n      address\n    }\n    replyTo {\n      name\n      address\n    }\n    date\n    html\n    text\n    attachments {\n      index\n      filename\n      contentType\n      size\n      inline\n    }\n    linkedProjectIds\n  }\n": typeof types.MailViewFieldsFragmentDoc,
     "\n  fragment LinkedMailFields on LinkedMail {\n    id\n    projectId\n    accountId\n    messageId\n    inReplyTo\n    references\n    subject\n    from {\n      name\n      address\n    }\n    to {\n      name\n      address\n    }\n    cc {\n      name\n      address\n    }\n    date\n    html\n    text\n    sent\n    attachments {\n      id\n      filename\n      size\n      inline\n      url\n    }\n  }\n": typeof types.LinkedMailFieldsFragmentDoc,
@@ -322,7 +350,7 @@ type Documents = {
     "\n  mutation SetProjectFavorite($id: ID!, $favorite: Boolean!) {\n    setProjectFavorite(id: $id, favorite: $favorite) {\n      ...ProjectFields\n    }\n  }\n": typeof types.SetProjectFavoriteDocument,
     "\n  mutation SetProjectArchived($id: ID!, $archived: Boolean!) {\n    setProjectArchived(id: $id, archived: $archived) {\n      ...ProjectFields\n    }\n  }\n": typeof types.SetProjectArchivedDocument,
     "\n  mutation DeleteProject($id: ID!) {\n    deleteProject(id: $id)\n  }\n": typeof types.DeleteProjectDocument,
-    "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    sheets\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n": typeof types.ProjectLossesFieldsFragmentDoc,
+    "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    lists\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n": typeof types.ProjectLossesFieldsFragmentDoc,
     "\n  query ProjectDeletionLosses($id: ID!) {\n    projectDeletionLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": typeof types.ProjectDeletionLossesDocument,
     "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": typeof types.ClientProjectsLossesDocument,
     "\n  query ClientDocumentCount($id: ID!) {\n    client(id: $id) {\n      id\n      documentCount\n    }\n  }\n": typeof types.ClientDocumentCountDocument,
@@ -356,36 +384,8 @@ type Documents = {
     "\n  mutation DeleteRoutineOccurrence($id: ID!, $date: Date!, $scope: CalendarEventScope!) {\n    deleteRoutineOccurrence(id: $id, date: $date, scope: $scope) {\n      comments {\n        body\n        createdAt\n        updatedAt\n      }\n    }\n  }\n": typeof types.DeleteRoutineOccurrenceDocument,
     "\n  mutation RemoveRoutineException($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {\n    removeRoutineException(id: $id, from: $from, comments: $comments, undo: $undo, to: $to)\n  }\n": typeof types.RemoveRoutineExceptionDocument,
     "\n  query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {\n    routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {\n      routineId\n      date\n      dueDate\n      ruleDueDate\n      startDate\n      lastDate\n      lateFrom\n      shownDate\n      movedFrom\n      cancelled\n      reason\n      archived\n      slots {\n        index\n        fromTime\n        dueTime\n        optional\n        done\n        doneAt\n        windows\n        possible\n        endDays\n        endTime\n        duration\n        at\n      }\n    }\n  }\n": typeof types.RoutineOccurrencesDocument,
-    "\n  query Sheets($projectId: ID) {\n    sheets(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childSheetId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": typeof types.SheetsDocument,
-    "\n  query Sheet($id: ID!) {\n    sheet(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childSheetId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": typeof types.SheetDocument,
-    "\n  query SheetCategories {\n    sheetCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n": typeof types.SheetCategoriesDocument,
-    "\n  query SheetLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    sheetLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      sheetId\n      multiplier\n    }\n  }\n": typeof types.SheetLinksDocument,
-    "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          sheetId\n          label\n          quantity\n        }\n      }\n    }\n  }\n": typeof types.ChecklistDocument,
-    "\n  mutation CreateSheet($input: SheetInput!) {\n    createSheet(input: $input)\n  }\n": typeof types.CreateSheetDocument,
-    "\n  mutation UpdateSheet($id: ID!, $input: SheetPatch!) {\n    updateSheet(id: $id, input: $input) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n": typeof types.UpdateSheetDocument,
-    "\n  mutation AddSheetItem($sheetId: ID!, $input: SheetItemInput!) {\n    addSheetItem(sheetId: $sheetId, input: $input)\n  }\n": typeof types.AddSheetItemDocument,
-    "\n  mutation AddSheetProducts($sheetId: ID!, $productIds: [ID!]!) {\n    addSheetProducts(sheetId: $sheetId, productIds: $productIds)\n  }\n": typeof types.AddSheetProductsDocument,
-    "\n  mutation AddSheetChild($sheetId: ID!, $childSheetId: ID!, $multiplier: Float!) {\n    addSheetChild(sheetId: $sheetId, childSheetId: $childSheetId, multiplier: $multiplier)\n  }\n": typeof types.AddSheetChildDocument,
-    "\n  mutation SetSheetChildMultiplier($id: ID!, $multiplier: Float!) {\n    setSheetChildMultiplier(id: $id, multiplier: $multiplier)\n  }\n": typeof types.SetSheetChildMultiplierDocument,
-    "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n": typeof types.UpdateSheetItemDocument,
-    "\n  mutation DeleteSheetItems($ids: [ID!]!) {\n    deleteSheetItems(ids: $ids)\n  }\n": typeof types.DeleteSheetItemsDocument,
-    "\n  mutation UseSheet($id: ID!, $multiplier: Float!) {\n    useSheet(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": typeof types.UseSheetDocument,
-    "\n  mutation CreateSheetCategory($input: LabelColorInput!) {\n    createSheetCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateSheetCategoryDocument,
-    "\n  mutation UpdateSheetCategory($id: ID!, $input: LabelColorPatch!) {\n    updateSheetCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateSheetCategoryDocument,
-    "\n  mutation DeleteSheetCategory($id: ID!) {\n    deleteSheetCategory(id: $id)\n  }\n": typeof types.DeleteSheetCategoryDocument,
-    "\n  mutation DuplicateSheet($id: ID!) {\n    duplicateSheet(id: $id)\n  }\n": typeof types.DuplicateSheetDocument,
-    "\n  mutation DeleteSheet($id: ID!) {\n    deleteSheet(id: $id)\n  }\n": typeof types.DeleteSheetDocument,
-    "\n  mutation AddSheetToShoppingList($listId: ID, $orderId: ID, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n": typeof types.AddSheetToShoppingListDocument,
-    "\n  mutation RemoveSheetFromShoppingList($listId: ID, $orderId: ID, $sheetId: ID!) {\n    removeSheetFromShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId)\n  }\n": typeof types.RemoveSheetFromShoppingListDocument,
-    "\n  mutation SetSheetLinks($routineId: ID, $eventId: ID, $taskId: ID, $links: [SheetLinkInput!]!) {\n    setSheetLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId, links: $links)\n  }\n": typeof types.SetSheetLinksDocument,
-    "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n": typeof types.ResetChecklistDocument,
-    "\n  mutation AddSheetToChecklist($id: ID!, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToChecklist(id: $id, sheetId: $sheetId, multiplier: $multiplier)\n  }\n": typeof types.AddSheetToChecklistDocument,
-    "\n  mutation AddChecklistItem($listId: ID!, $input: SheetItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n": typeof types.AddChecklistItemDocument,
-    "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": typeof types.UpdateChecklistItemDocument,
-    "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": typeof types.SetChecklistItemsCheckedDocument,
-    "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": typeof types.DeleteChecklistItemDocument,
     "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n": typeof types.ShoppingProductFieldsFragmentDoc,
-    "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    sheetSources {\n      id\n      sheetId\n      label\n      quantity\n      needed\n    }\n    covered\n    wanted\n    position\n    memberIds\n    relationIds\n  }\n": typeof types.ShoppingItemFieldsFragmentDoc,
+    "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    listSources {\n      id\n      listId\n      label\n      quantity\n      needed\n    }\n    covered\n    wanted\n    position\n    memberIds\n    relationIds\n  }\n": typeof types.ShoppingItemFieldsFragmentDoc,
     "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": typeof types.ShoppingDataDocument,
     "\n  query ShoppingLists($taskId: ID) {\n    shoppingLists(taskId: $taskId) {\n      id\n      archived\n      label\n      taskIds\n      closed\n      closedAt\n      createdAt\n      entryId\n      entry {\n        ...ShoppingPaidEntryFields\n      }\n      entryShared\n      payment\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": typeof types.ShoppingListsDocument,
     "\n  mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {\n    createShoppingCategory(input: $input)\n  }\n": typeof types.CreateShoppingCategoryDocument,
@@ -406,7 +406,7 @@ type Documents = {
     "\n  mutation UpdateShoppingProduct($id: ID!, $input: ShoppingProductPatch!) {\n    updateShoppingProduct(id: $id, input: $input) {\n      ...ShoppingProductFields\n    }\n  }\n": typeof types.UpdateShoppingProductDocument,
     "\n  mutation SetShoppingProductsMissing($ids: [ID!]!, $missing: Boolean!) {\n    setShoppingProductsMissing(ids: $ids, missing: $missing)\n  }\n": typeof types.SetShoppingProductsMissingDocument,
     "\n  mutation DeleteShoppingProduct($id: ID!) {\n    deleteShoppingProduct(id: $id)\n  }\n": typeof types.DeleteShoppingProductDocument,
-    "\n  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $sheetIds: [ID!]) {\n    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, sheetIds: $sheetIds) {\n      id\n      sheets {\n        added\n        covered\n      }\n    }\n  }\n": typeof types.CreateShoppingListDocument,
+    "\n  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!]) {\n    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds) {\n      id\n      lists {\n        added\n        covered\n      }\n    }\n  }\n": typeof types.CreateShoppingListDocument,
     "\n  mutation UpdateShoppingList($id: ID!, $label: String, $taskIds: [ID!]) {\n    updateShoppingList(id: $id, label: $label, taskIds: $taskIds) {\n      id\n      label\n      taskIds\n      closed\n    }\n  }\n": typeof types.UpdateShoppingListDocument,
     "\n  mutation SetShoppingListClosed($id: ID!, $closed: Boolean!) {\n    setShoppingListClosed(id: $id, closed: $closed)\n  }\n": typeof types.SetShoppingListClosedDocument,
     "\n  mutation DuplicateShoppingList($id: ID!) {\n    duplicateShoppingList(id: $id)\n  }\n": typeof types.DuplicateShoppingListDocument,
@@ -440,7 +440,7 @@ type Documents = {
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": typeof types.StockLocationsDocument,
     "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": typeof types.StockLinesDocument,
     "\n  query ExpiringLots($days: Int!) {\n    expiringLots(days: $days) {\n      id\n      locationId\n      quantity\n      expiresAt\n      product {\n        id\n        label\n        unit\n      }\n    }\n  }\n": typeof types.ExpiringLotsDocument,
-    "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": typeof types.StockMovementsDocument,
+    "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      listId\n      countId\n    }\n  }\n": typeof types.StockMovementsDocument,
     "\n  query StockCounts {\n    stockCounts {\n      id\n      date\n      locationId\n      note\n      lines\n    }\n  }\n": typeof types.StockCountsDocument,
     "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n": typeof types.ProductStockDocument,
     "\n  mutation CreateStockLocation($input: StockLocationInput!) {\n    createStockLocation(input: $input)\n  }\n": typeof types.CreateStockLocationDocument,
@@ -744,7 +744,7 @@ const documents: Documents = {
     "\n  mutation UpdateComment($id: ID!, $body: String!) {\n    updateComment(id: $id, body: $body) {\n      id\n    }\n  }\n": types.UpdateCommentDocument,
     "\n  mutation DeleteComment($id: ID!) {\n    deleteComment(id: $id)\n  }\n": types.DeleteCommentDocument,
     "\n  fragment DeadTimeFields on DeadTime {\n    label\n    minutes\n    ringtone\n  }\n": types.DeadTimeFieldsFragmentDoc,
-    "\n  fragment CountdownFields on Countdown {\n    id\n    label\n    durationSeconds\n    endsAt\n    remainingSeconds\n    ringtone\n    workspaceId\n    taskId\n    routineId\n    eventId\n    sheetId\n    occurrenceDate\n    subject\n    path\n    linkLabel\n    createdAt\n  }\n": types.CountdownFieldsFragmentDoc,
+    "\n  fragment CountdownFields on Countdown {\n    id\n    label\n    durationSeconds\n    endsAt\n    remainingSeconds\n    ringtone\n    workspaceId\n    taskId\n    routineId\n    eventId\n    listId\n    occurrenceDate\n    subject\n    path\n    linkLabel\n    createdAt\n  }\n": types.CountdownFieldsFragmentDoc,
     "\n  query Countdowns {\n    countdowns {\n      ...CountdownFields\n    }\n  }\n": types.CountdownsDocument,
     "\n  mutation StartCountdown($input: CountdownInput!) {\n    startCountdown(input: $input) {\n      ...CountdownFields\n    }\n  }\n": types.StartCountdownDocument,
     "\n  mutation SetCountdownPaused($id: ID!, $paused: Boolean!) {\n    setCountdownPaused(id: $id, paused: $paused) {\n      id\n    }\n  }\n": types.SetCountdownPausedDocument,
@@ -806,6 +806,34 @@ const documents: Documents = {
     "\n  mutation ReorderDocumentFolder($id: ID!, $parentId: ID, $index: Int!) {\n    reorderDocumentFolder(id: $id, parentId: $parentId, index: $index)\n  }\n": types.ReorderDocumentFolderDocument,
     "\n  mutation ReorderLibraryDocument($id: ID!, $folderId: ID, $index: Int!) {\n    reorderLibraryDocument(id: $id, folderId: $folderId, index: $index)\n  }\n": types.ReorderLibraryDocumentDocument,
     "\n  mutation DeleteLibraryDocuments($ids: [ID!]!) {\n    deleteLibraryDocuments(ids: $ids)\n  }\n": types.DeleteLibraryDocumentsDocument,
+    "\n  query Lists($projectId: ID) {\n    lists(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": types.ListsDocument,
+    "\n  query List($id: ID!) {\n    list(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": types.ListDocument,
+    "\n  query ListCategories {\n    listCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n": types.ListCategoriesDocument,
+    "\n  query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      listId\n      multiplier\n    }\n  }\n": types.ListLinksDocument,
+    "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          listId\n          label\n          quantity\n        }\n      }\n    }\n  }\n": types.ChecklistDocument,
+    "\n  mutation CreateList($input: ListInput!) {\n    createList(input: $input)\n  }\n": types.CreateListDocument,
+    "\n  mutation UpdateList($id: ID!, $input: ListPatch!) {\n    updateList(id: $id, input: $input) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n": types.UpdateListDocument,
+    "\n  mutation AddListItem($listId: ID!, $input: ListItemInput!) {\n    addListItem(listId: $listId, input: $input)\n  }\n": types.AddListItemDocument,
+    "\n  mutation AddListProducts($listId: ID!, $productIds: [ID!]!) {\n    addListProducts(listId: $listId, productIds: $productIds)\n  }\n": types.AddListProductsDocument,
+    "\n  mutation AddListChild($listId: ID!, $childListId: ID!, $multiplier: Float!) {\n    addListChild(listId: $listId, childListId: $childListId, multiplier: $multiplier)\n  }\n": types.AddListChildDocument,
+    "\n  mutation SetListChildMultiplier($id: ID!, $multiplier: Float!) {\n    setListChildMultiplier(id: $id, multiplier: $multiplier)\n  }\n": types.SetListChildMultiplierDocument,
+    "\n  mutation UpdateListItem($id: ID!, $input: ListItemPatch!) {\n    updateListItem(id: $id, input: $input)\n  }\n": types.UpdateListItemDocument,
+    "\n  mutation DeleteListItems($ids: [ID!]!) {\n    deleteListItems(ids: $ids)\n  }\n": types.DeleteListItemsDocument,
+    "\n  mutation UseList($id: ID!, $multiplier: Float!) {\n    useList(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": types.UseListDocument,
+    "\n  mutation CreateListCategory($input: LabelColorInput!) {\n    createListCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateListCategoryDocument,
+    "\n  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {\n    updateListCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateListCategoryDocument,
+    "\n  mutation DeleteListCategory($id: ID!) {\n    deleteListCategory(id: $id)\n  }\n": types.DeleteListCategoryDocument,
+    "\n  mutation DuplicateList($id: ID!) {\n    duplicateList(id: $id)\n  }\n": types.DuplicateListDocument,
+    "\n  mutation DeleteList($id: ID!) {\n    deleteList(id: $id)\n  }\n": types.DeleteListDocument,
+    "\n  mutation AddListToShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!, $multiplier: Float!) {\n    addListToShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n": types.AddListToShoppingListDocument,
+    "\n  mutation RemoveListFromShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!) {\n    removeListFromShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId)\n  }\n": types.RemoveListFromShoppingListDocument,
+    "\n  mutation SetListLinks($routineId: ID, $eventId: ID, $taskId: ID, $links: [ListLinkInput!]!) {\n    setListLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId, links: $links)\n  }\n": types.SetListLinksDocument,
+    "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n": types.ResetChecklistDocument,
+    "\n  mutation AddListToChecklist($id: ID!, $listId: ID!, $multiplier: Float!) {\n    addListToChecklist(id: $id, listId: $listId, multiplier: $multiplier)\n  }\n": types.AddListToChecklistDocument,
+    "\n  mutation AddChecklistItem($listId: ID!, $input: ListItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n": types.AddChecklistItemDocument,
+    "\n  mutation UpdateChecklistItem($id: ID!, $input: ListItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": types.UpdateChecklistItemDocument,
+    "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": types.SetChecklistItemsCheckedDocument,
+    "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": types.DeleteChecklistItemDocument,
     "\n  fragment MailAccountFields on MailAccount {\n    id\n    archived\n    label\n    email\n    displayName\n    imapHost\n    imapPort\n    imapSecure\n    imapUser\n    smtpHost\n    smtpPort\n    smtpSecure\n    smtpUser\n    saveSent\n    signature\n  }\n": types.MailAccountFieldsFragmentDoc,
     "\n  fragment MailViewFields on MailView {\n    accountId\n    folder\n    uid\n    labelIds\n    done\n    messageId\n    inReplyTo\n    references\n    subject\n    from {\n      name\n      address\n    }\n    to {\n      name\n      address\n    }\n    cc {\n      name\n      address\n    }\n    replyTo {\n      name\n      address\n    }\n    date\n    html\n    text\n    attachments {\n      index\n      filename\n      contentType\n      size\n      inline\n    }\n    linkedProjectIds\n  }\n": types.MailViewFieldsFragmentDoc,
     "\n  fragment LinkedMailFields on LinkedMail {\n    id\n    projectId\n    accountId\n    messageId\n    inReplyTo\n    references\n    subject\n    from {\n      name\n      address\n    }\n    to {\n      name\n      address\n    }\n    cc {\n      name\n      address\n    }\n    date\n    html\n    text\n    sent\n    attachments {\n      id\n      filename\n      size\n      inline\n      url\n    }\n  }\n": types.LinkedMailFieldsFragmentDoc,
@@ -883,7 +911,7 @@ const documents: Documents = {
     "\n  mutation SetProjectFavorite($id: ID!, $favorite: Boolean!) {\n    setProjectFavorite(id: $id, favorite: $favorite) {\n      ...ProjectFields\n    }\n  }\n": types.SetProjectFavoriteDocument,
     "\n  mutation SetProjectArchived($id: ID!, $archived: Boolean!) {\n    setProjectArchived(id: $id, archived: $archived) {\n      ...ProjectFields\n    }\n  }\n": types.SetProjectArchivedDocument,
     "\n  mutation DeleteProject($id: ID!) {\n    deleteProject(id: $id)\n  }\n": types.DeleteProjectDocument,
-    "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    sheets\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n": types.ProjectLossesFieldsFragmentDoc,
+    "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    lists\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n": types.ProjectLossesFieldsFragmentDoc,
     "\n  query ProjectDeletionLosses($id: ID!) {\n    projectDeletionLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": types.ProjectDeletionLossesDocument,
     "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": types.ClientProjectsLossesDocument,
     "\n  query ClientDocumentCount($id: ID!) {\n    client(id: $id) {\n      id\n      documentCount\n    }\n  }\n": types.ClientDocumentCountDocument,
@@ -917,36 +945,8 @@ const documents: Documents = {
     "\n  mutation DeleteRoutineOccurrence($id: ID!, $date: Date!, $scope: CalendarEventScope!) {\n    deleteRoutineOccurrence(id: $id, date: $date, scope: $scope) {\n      comments {\n        body\n        createdAt\n        updatedAt\n      }\n    }\n  }\n": types.DeleteRoutineOccurrenceDocument,
     "\n  mutation RemoveRoutineException($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {\n    removeRoutineException(id: $id, from: $from, comments: $comments, undo: $undo, to: $to)\n  }\n": types.RemoveRoutineExceptionDocument,
     "\n  query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {\n    routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {\n      routineId\n      date\n      dueDate\n      ruleDueDate\n      startDate\n      lastDate\n      lateFrom\n      shownDate\n      movedFrom\n      cancelled\n      reason\n      archived\n      slots {\n        index\n        fromTime\n        dueTime\n        optional\n        done\n        doneAt\n        windows\n        possible\n        endDays\n        endTime\n        duration\n        at\n      }\n    }\n  }\n": types.RoutineOccurrencesDocument,
-    "\n  query Sheets($projectId: ID) {\n    sheets(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childSheetId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": types.SheetsDocument,
-    "\n  query Sheet($id: ID!) {\n    sheet(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childSheetId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": types.SheetDocument,
-    "\n  query SheetCategories {\n    sheetCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n": types.SheetCategoriesDocument,
-    "\n  query SheetLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    sheetLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      sheetId\n      multiplier\n    }\n  }\n": types.SheetLinksDocument,
-    "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          sheetId\n          label\n          quantity\n        }\n      }\n    }\n  }\n": types.ChecklistDocument,
-    "\n  mutation CreateSheet($input: SheetInput!) {\n    createSheet(input: $input)\n  }\n": types.CreateSheetDocument,
-    "\n  mutation UpdateSheet($id: ID!, $input: SheetPatch!) {\n    updateSheet(id: $id, input: $input) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n": types.UpdateSheetDocument,
-    "\n  mutation AddSheetItem($sheetId: ID!, $input: SheetItemInput!) {\n    addSheetItem(sheetId: $sheetId, input: $input)\n  }\n": types.AddSheetItemDocument,
-    "\n  mutation AddSheetProducts($sheetId: ID!, $productIds: [ID!]!) {\n    addSheetProducts(sheetId: $sheetId, productIds: $productIds)\n  }\n": types.AddSheetProductsDocument,
-    "\n  mutation AddSheetChild($sheetId: ID!, $childSheetId: ID!, $multiplier: Float!) {\n    addSheetChild(sheetId: $sheetId, childSheetId: $childSheetId, multiplier: $multiplier)\n  }\n": types.AddSheetChildDocument,
-    "\n  mutation SetSheetChildMultiplier($id: ID!, $multiplier: Float!) {\n    setSheetChildMultiplier(id: $id, multiplier: $multiplier)\n  }\n": types.SetSheetChildMultiplierDocument,
-    "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n": types.UpdateSheetItemDocument,
-    "\n  mutation DeleteSheetItems($ids: [ID!]!) {\n    deleteSheetItems(ids: $ids)\n  }\n": types.DeleteSheetItemsDocument,
-    "\n  mutation UseSheet($id: ID!, $multiplier: Float!) {\n    useSheet(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": types.UseSheetDocument,
-    "\n  mutation CreateSheetCategory($input: LabelColorInput!) {\n    createSheetCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateSheetCategoryDocument,
-    "\n  mutation UpdateSheetCategory($id: ID!, $input: LabelColorPatch!) {\n    updateSheetCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateSheetCategoryDocument,
-    "\n  mutation DeleteSheetCategory($id: ID!) {\n    deleteSheetCategory(id: $id)\n  }\n": types.DeleteSheetCategoryDocument,
-    "\n  mutation DuplicateSheet($id: ID!) {\n    duplicateSheet(id: $id)\n  }\n": types.DuplicateSheetDocument,
-    "\n  mutation DeleteSheet($id: ID!) {\n    deleteSheet(id: $id)\n  }\n": types.DeleteSheetDocument,
-    "\n  mutation AddSheetToShoppingList($listId: ID, $orderId: ID, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n": types.AddSheetToShoppingListDocument,
-    "\n  mutation RemoveSheetFromShoppingList($listId: ID, $orderId: ID, $sheetId: ID!) {\n    removeSheetFromShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId)\n  }\n": types.RemoveSheetFromShoppingListDocument,
-    "\n  mutation SetSheetLinks($routineId: ID, $eventId: ID, $taskId: ID, $links: [SheetLinkInput!]!) {\n    setSheetLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId, links: $links)\n  }\n": types.SetSheetLinksDocument,
-    "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n": types.ResetChecklistDocument,
-    "\n  mutation AddSheetToChecklist($id: ID!, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToChecklist(id: $id, sheetId: $sheetId, multiplier: $multiplier)\n  }\n": types.AddSheetToChecklistDocument,
-    "\n  mutation AddChecklistItem($listId: ID!, $input: SheetItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n": types.AddChecklistItemDocument,
-    "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": types.UpdateChecklistItemDocument,
-    "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": types.SetChecklistItemsCheckedDocument,
-    "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": types.DeleteChecklistItemDocument,
     "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n": types.ShoppingProductFieldsFragmentDoc,
-    "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    sheetSources {\n      id\n      sheetId\n      label\n      quantity\n      needed\n    }\n    covered\n    wanted\n    position\n    memberIds\n    relationIds\n  }\n": types.ShoppingItemFieldsFragmentDoc,
+    "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    listSources {\n      id\n      listId\n      label\n      quantity\n      needed\n    }\n    covered\n    wanted\n    position\n    memberIds\n    relationIds\n  }\n": types.ShoppingItemFieldsFragmentDoc,
     "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": types.ShoppingDataDocument,
     "\n  query ShoppingLists($taskId: ID) {\n    shoppingLists(taskId: $taskId) {\n      id\n      archived\n      label\n      taskIds\n      closed\n      closedAt\n      createdAt\n      entryId\n      entry {\n        ...ShoppingPaidEntryFields\n      }\n      entryShared\n      payment\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": types.ShoppingListsDocument,
     "\n  mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {\n    createShoppingCategory(input: $input)\n  }\n": types.CreateShoppingCategoryDocument,
@@ -967,7 +967,7 @@ const documents: Documents = {
     "\n  mutation UpdateShoppingProduct($id: ID!, $input: ShoppingProductPatch!) {\n    updateShoppingProduct(id: $id, input: $input) {\n      ...ShoppingProductFields\n    }\n  }\n": types.UpdateShoppingProductDocument,
     "\n  mutation SetShoppingProductsMissing($ids: [ID!]!, $missing: Boolean!) {\n    setShoppingProductsMissing(ids: $ids, missing: $missing)\n  }\n": types.SetShoppingProductsMissingDocument,
     "\n  mutation DeleteShoppingProduct($id: ID!) {\n    deleteShoppingProduct(id: $id)\n  }\n": types.DeleteShoppingProductDocument,
-    "\n  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $sheetIds: [ID!]) {\n    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, sheetIds: $sheetIds) {\n      id\n      sheets {\n        added\n        covered\n      }\n    }\n  }\n": types.CreateShoppingListDocument,
+    "\n  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!]) {\n    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds) {\n      id\n      lists {\n        added\n        covered\n      }\n    }\n  }\n": types.CreateShoppingListDocument,
     "\n  mutation UpdateShoppingList($id: ID!, $label: String, $taskIds: [ID!]) {\n    updateShoppingList(id: $id, label: $label, taskIds: $taskIds) {\n      id\n      label\n      taskIds\n      closed\n    }\n  }\n": types.UpdateShoppingListDocument,
     "\n  mutation SetShoppingListClosed($id: ID!, $closed: Boolean!) {\n    setShoppingListClosed(id: $id, closed: $closed)\n  }\n": types.SetShoppingListClosedDocument,
     "\n  mutation DuplicateShoppingList($id: ID!) {\n    duplicateShoppingList(id: $id)\n  }\n": types.DuplicateShoppingListDocument,
@@ -1001,7 +1001,7 @@ const documents: Documents = {
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": types.StockLocationsDocument,
     "\n  query StockLines {\n    stockLines {\n      id\n      productId\n      locationId\n      quantity\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": types.StockLinesDocument,
     "\n  query ExpiringLots($days: Int!) {\n    expiringLots(days: $days) {\n      id\n      locationId\n      quantity\n      expiresAt\n      product {\n        id\n        label\n        unit\n      }\n    }\n  }\n": types.ExpiringLotsDocument,
-    "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": types.StockMovementsDocument,
+    "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      listId\n      countId\n    }\n  }\n": types.StockMovementsDocument,
     "\n  query StockCounts {\n    stockCounts {\n      id\n      date\n      locationId\n      note\n      lines\n    }\n  }\n": types.StockCountsDocument,
     "\n  query ProductStock {\n    productStock {\n      productId\n      quantity\n      history\n    }\n  }\n": types.ProductStockDocument,
     "\n  mutation CreateStockLocation($input: StockLocationInput!) {\n    createStockLocation(input: $input)\n  }\n": types.CreateStockLocationDocument,
@@ -1812,7 +1812,7 @@ export function graphql(source: "\n  fragment DeadTimeFields on DeadTime {\n    
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment CountdownFields on Countdown {\n    id\n    label\n    durationSeconds\n    endsAt\n    remainingSeconds\n    ringtone\n    workspaceId\n    taskId\n    routineId\n    eventId\n    sheetId\n    occurrenceDate\n    subject\n    path\n    linkLabel\n    createdAt\n  }\n"): typeof import('./graphql').CountdownFieldsFragmentDoc;
+export function graphql(source: "\n  fragment CountdownFields on Countdown {\n    id\n    label\n    durationSeconds\n    endsAt\n    remainingSeconds\n    ringtone\n    workspaceId\n    taskId\n    routineId\n    eventId\n    listId\n    occurrenceDate\n    subject\n    path\n    linkLabel\n    createdAt\n  }\n"): typeof import('./graphql').CountdownFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2057,6 +2057,118 @@ export function graphql(source: "\n  mutation ReorderLibraryDocument($id: ID!, $
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteLibraryDocuments($ids: [ID!]!) {\n    deleteLibraryDocuments(ids: $ids)\n  }\n"): typeof import('./graphql').DeleteLibraryDocumentsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Lists($projectId: ID) {\n    lists(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n"): typeof import('./graphql').ListsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query List($id: ID!) {\n    list(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n"): typeof import('./graphql').ListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ListCategories {\n    listCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n"): typeof import('./graphql').ListCategoriesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      listId\n      multiplier\n    }\n  }\n"): typeof import('./graphql').ListLinksDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          listId\n          label\n          quantity\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').ChecklistDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateList($input: ListInput!) {\n    createList(input: $input)\n  }\n"): typeof import('./graphql').CreateListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateList($id: ID!, $input: ListPatch!) {\n    updateList(id: $id, input: $input) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n"): typeof import('./graphql').UpdateListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddListItem($listId: ID!, $input: ListItemInput!) {\n    addListItem(listId: $listId, input: $input)\n  }\n"): typeof import('./graphql').AddListItemDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddListProducts($listId: ID!, $productIds: [ID!]!) {\n    addListProducts(listId: $listId, productIds: $productIds)\n  }\n"): typeof import('./graphql').AddListProductsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddListChild($listId: ID!, $childListId: ID!, $multiplier: Float!) {\n    addListChild(listId: $listId, childListId: $childListId, multiplier: $multiplier)\n  }\n"): typeof import('./graphql').AddListChildDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetListChildMultiplier($id: ID!, $multiplier: Float!) {\n    setListChildMultiplier(id: $id, multiplier: $multiplier)\n  }\n"): typeof import('./graphql').SetListChildMultiplierDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateListItem($id: ID!, $input: ListItemPatch!) {\n    updateListItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateListItemDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteListItems($ids: [ID!]!) {\n    deleteListItems(ids: $ids)\n  }\n"): typeof import('./graphql').DeleteListItemsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UseList($id: ID!, $multiplier: Float!) {\n    useList(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n"): typeof import('./graphql').UseListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateListCategory($input: LabelColorInput!) {\n    createListCategory(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateListCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {\n    updateListCategory(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateListCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteListCategory($id: ID!) {\n    deleteListCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteListCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DuplicateList($id: ID!) {\n    duplicateList(id: $id)\n  }\n"): typeof import('./graphql').DuplicateListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteList($id: ID!) {\n    deleteList(id: $id)\n  }\n"): typeof import('./graphql').DeleteListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddListToShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!, $multiplier: Float!) {\n    addListToShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n"): typeof import('./graphql').AddListToShoppingListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RemoveListFromShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!) {\n    removeListFromShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId)\n  }\n"): typeof import('./graphql').RemoveListFromShoppingListDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetListLinks($routineId: ID, $eventId: ID, $taskId: ID, $links: [ListLinkInput!]!) {\n    setListLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId, links: $links)\n  }\n"): typeof import('./graphql').SetListLinksDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n"): typeof import('./graphql').ResetChecklistDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddListToChecklist($id: ID!, $listId: ID!, $multiplier: Float!) {\n    addListToChecklist(id: $id, listId: $listId, multiplier: $multiplier)\n  }\n"): typeof import('./graphql').AddListToChecklistDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddChecklistItem($listId: ID!, $input: ListItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n"): typeof import('./graphql').AddChecklistItemDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateChecklistItem($id: ID!, $input: ListItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateChecklistItemDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n"): typeof import('./graphql').SetChecklistItemsCheckedDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n"): typeof import('./graphql').DeleteChecklistItemDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2368,7 +2480,7 @@ export function graphql(source: "\n  mutation DeleteProject($id: ID!) {\n    del
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    sheets\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n"): typeof import('./graphql').ProjectLossesFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    lists\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n"): typeof import('./graphql').ProjectLossesFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2504,123 +2616,11 @@ export function graphql(source: "\n  query RoutineOccurrences($from: Date!, $to:
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Sheets($projectId: ID) {\n    sheets(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childSheetId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n"): typeof import('./graphql').SheetsDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  query Sheet($id: ID!) {\n    sheet(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childSheetId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n"): typeof import('./graphql').SheetDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  query SheetCategories {\n    sheetCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n"): typeof import('./graphql').SheetCategoriesDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  query SheetLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    sheetLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      sheetId\n      multiplier\n    }\n  }\n"): typeof import('./graphql').SheetLinksDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          sheetId\n          label\n          quantity\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').ChecklistDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateSheet($input: SheetInput!) {\n    createSheet(input: $input)\n  }\n"): typeof import('./graphql').CreateSheetDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateSheet($id: ID!, $input: SheetPatch!) {\n    updateSheet(id: $id, input: $input) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n"): typeof import('./graphql').UpdateSheetDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddSheetItem($sheetId: ID!, $input: SheetItemInput!) {\n    addSheetItem(sheetId: $sheetId, input: $input)\n  }\n"): typeof import('./graphql').AddSheetItemDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddSheetProducts($sheetId: ID!, $productIds: [ID!]!) {\n    addSheetProducts(sheetId: $sheetId, productIds: $productIds)\n  }\n"): typeof import('./graphql').AddSheetProductsDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddSheetChild($sheetId: ID!, $childSheetId: ID!, $multiplier: Float!) {\n    addSheetChild(sheetId: $sheetId, childSheetId: $childSheetId, multiplier: $multiplier)\n  }\n"): typeof import('./graphql').AddSheetChildDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation SetSheetChildMultiplier($id: ID!, $multiplier: Float!) {\n    setSheetChildMultiplier(id: $id, multiplier: $multiplier)\n  }\n"): typeof import('./graphql').SetSheetChildMultiplierDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateSheetItemDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteSheetItems($ids: [ID!]!) {\n    deleteSheetItems(ids: $ids)\n  }\n"): typeof import('./graphql').DeleteSheetItemsDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UseSheet($id: ID!, $multiplier: Float!) {\n    useSheet(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n"): typeof import('./graphql').UseSheetDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateSheetCategory($input: LabelColorInput!) {\n    createSheetCategory(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateSheetCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateSheetCategory($id: ID!, $input: LabelColorPatch!) {\n    updateSheetCategory(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateSheetCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteSheetCategory($id: ID!) {\n    deleteSheetCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteSheetCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DuplicateSheet($id: ID!) {\n    duplicateSheet(id: $id)\n  }\n"): typeof import('./graphql').DuplicateSheetDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteSheet($id: ID!) {\n    deleteSheet(id: $id)\n  }\n"): typeof import('./graphql').DeleteSheetDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddSheetToShoppingList($listId: ID, $orderId: ID, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n"): typeof import('./graphql').AddSheetToShoppingListDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation RemoveSheetFromShoppingList($listId: ID, $orderId: ID, $sheetId: ID!) {\n    removeSheetFromShoppingList(listId: $listId, orderId: $orderId, sheetId: $sheetId)\n  }\n"): typeof import('./graphql').RemoveSheetFromShoppingListDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation SetSheetLinks($routineId: ID, $eventId: ID, $taskId: ID, $links: [SheetLinkInput!]!) {\n    setSheetLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId, links: $links)\n  }\n"): typeof import('./graphql').SetSheetLinksDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n"): typeof import('./graphql').ResetChecklistDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddSheetToChecklist($id: ID!, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToChecklist(id: $id, sheetId: $sheetId, multiplier: $multiplier)\n  }\n"): typeof import('./graphql').AddSheetToChecklistDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation AddChecklistItem($listId: ID!, $input: SheetItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n"): typeof import('./graphql').AddChecklistItemDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateChecklistItemDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n"): typeof import('./graphql').SetChecklistItemsCheckedDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n"): typeof import('./graphql').DeleteChecklistItemDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n"): typeof import('./graphql').ShoppingProductFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    sheetSources {\n      id\n      sheetId\n      label\n      quantity\n      needed\n    }\n    covered\n    wanted\n    position\n    memberIds\n    relationIds\n  }\n"): typeof import('./graphql').ShoppingItemFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    listId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    listSources {\n      id\n      listId\n      label\n      quantity\n      needed\n    }\n    covered\n    wanted\n    position\n    memberIds\n    relationIds\n  }\n"): typeof import('./graphql').ShoppingItemFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2704,7 +2704,7 @@ export function graphql(source: "\n  mutation DeleteShoppingProduct($id: ID!) {\
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $sheetIds: [ID!]) {\n    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, sheetIds: $sheetIds) {\n      id\n      sheets {\n        added\n        covered\n      }\n    }\n  }\n"): typeof import('./graphql').CreateShoppingListDocument;
+export function graphql(source: "\n  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!]) {\n    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds) {\n      id\n      lists {\n        added\n        covered\n      }\n    }\n  }\n"): typeof import('./graphql').CreateShoppingListDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2840,7 +2840,7 @@ export function graphql(source: "\n  query ExpiringLots($days: Int!) {\n    expi
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n"): typeof import('./graphql').StockMovementsDocument;
+export function graphql(source: "\n  query StockMovements($productId: ID) {\n    stockMovements(productId: $productId) {\n      id\n      productId\n      productLabel\n      locationId\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      listId\n      countId\n    }\n  }\n"): typeof import('./graphql').StockMovementsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

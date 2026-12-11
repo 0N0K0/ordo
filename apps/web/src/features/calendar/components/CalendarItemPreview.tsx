@@ -67,7 +67,7 @@ function EditActions({ onEdit, onClose }: { onEdit: () => void; onClose: () => v
 
 /**
  * Read preview of an occurrence of an event of the workspace: « Annulé », « Reporté », « Archivé », its lines grouped as
- * its form (its documents, sheets as links), its description, its comments when it has some (read only), « Modifier ».
+ * its form (its documents, lists as links), its description, its comments when it has some (read only), « Modifier ».
  * @param {{ target: Extract<PreviewTarget, { kind: 'event' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Event, columns, task context, footer.
  * @returns {JSX.Element} Preview.
  */
@@ -77,7 +77,7 @@ function EventPreview({ target, columns, context, actions }: { target: Extract<P
   const { data: routines } = useRoutinesData();
   const archived = isArchivedOccurrence(occurrence, archivedIds(calendars?.calendars ?? []));
   const routineLabel = (id: string) => routines?.routines.find((routine) => routine.id === id)?.label;
-  const resources = usePreviewResources({ documents: occurrence, sheets: { eventId: occurrence.eventId } });
+  const resources = usePreviewResources({ documents: occurrence, lists: { eventId: occurrence.eventId } });
   const { data: comments } = useComments('EVENT', occurrence.eventId, occurrence.occurrenceDate ?? null);
   return (
     <ItemPreview
@@ -102,7 +102,7 @@ function EventPreview({ target, columns, context, actions }: { target: Extract<P
 /**
  * Read preview of an occurrence of a routine: its state button (« Faite le », its time changed, unticked; not on a
  * cancelled occurrence nor one of an archived routine), « Annulée » with its reason, « Archivée », its lines grouped as
- * the routine form (its repetition in words, its documents and sheets), its description, the comments of the occurrence
+ * the routine form (its repetition in words, its documents and lists), its description, the comments of the occurrence
  * when it has some (read only), « Modifier ».
  * @param {{ target: Extract<PreviewTarget, { kind: 'routine' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Occurrence, columns, task context, footer.
  * @returns {JSX.Element} Preview.
@@ -113,7 +113,7 @@ function RoutinePreview({ target, columns, context, actions }: { target: Extract
   const routine = cachedRoutine ?? occurrence.routine;
   const archived = Boolean(occurrence.archived) || routine.archived;
   const { names } = useSlotChoices();
-  const resources = usePreviewResources({ documents: routine, sheets: { routineId: routine.id } });
+  const resources = usePreviewResources({ documents: routine, lists: { routineId: routine.id } });
   const { data: comments } = useComments('ROUTINE', routine.id, occurrence.date);
   return (
     <ItemPreview
@@ -135,14 +135,14 @@ function RoutinePreview({ target, columns, context, actions }: { target: Extract
 
 /**
  * Read preview of a task, read from the tasks loaded (its state changed here shows at once): its state button (closed
- * as done or reopened, as in its rows), its number, « Archivée », its lines grouped as its panel (its documents, sheets and
+ * as done or reopened, as in its rows), its number, « Archivée », its lines grouped as its panel (its documents, lists and
  * shopping lists), its description, its comments when it has some (read only), « Modifier ».
  * @param {{ target: Extract<PreviewTarget, { kind: 'task' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Task, columns, task context, footer.
  * @returns {JSX.Element} Preview.
  */
 function TaskPreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'task' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
   const task = context?.taskById.get(target.task.id) ?? target.task;
-  const resources = usePreviewResources({ documents: task, sheets: { taskId: task.id }, taskId: task.id });
+  const resources = usePreviewResources({ documents: task, lists: { taskId: task.id }, taskId: task.id });
   const { data: comments } = useComments('TASK', task.id);
   return (
     <ItemPreview

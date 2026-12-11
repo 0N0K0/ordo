@@ -13,7 +13,7 @@ import { ItemBadge } from '../../../components/items/ItemBadge';
 import { TaskSettings } from '../../tasks/components/TaskSettings';
 import { RoutineSettings } from '../../routines/components/RoutineSettings';
 import { ShoppingSettings } from '../../shopping/components/ShoppingSettings';
-import { SheetsSettings } from '../../sheets/components/SheetsSettings';
+import { ListsSettings } from '../../lists/components/ListsSettings';
 import { TimeSettings } from '../../time/components/TimeSettings';
 import { DocumentStatusSettings } from '../../accounting/components/DocumentStatusSettings';
 import { CompanySettings } from '../../accounting/components/CompanySettings';
@@ -22,7 +22,7 @@ import { MailSettings } from '../../mail/components/MailSettings';
 import { SettingsScopeNote } from '../../../components/settings/SettingsScopeNote';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { Anchor, Breadcrumbs, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
-import { SheetsTable } from '../../sheets/components/SheetsTable';
+import { ListsTable } from '../../lists/components/ListsTable';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import {
   ArrowsClockwiseIcon,
@@ -53,7 +53,7 @@ import { ProjectResourcesPanel } from '../../accounting/components/ProjectResour
 import { ProjectMailsPanel } from '../../mail/components/ProjectMailsPanel';
 import { ProjectTimePanel } from '../../time/components/ProjectTimePanel';
 import { RoutinesPanel } from '../../routines/components/RoutinesPanel';
-import { ListsPanel } from '../../shopping/components/ListsPanel';
+import { ShoppingListsPanel } from '../../shopping/components/ShoppingListsPanel';
 import { TaskBoard } from '../../tasks/components/TaskBoard';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useProjectTree, type Project } from '../api';
@@ -78,7 +78,7 @@ function formatDate(date: string | null): string {
 }
 
 /** Tabs of a project page. */
-const PROJECT_TABS = ['overview', 'tasks', 'routines', 'shopping', 'sheets', 'time', 'billing', 'mail', 'resources'] as const;
+const PROJECT_TABS = ['overview', 'tasks', 'routines', 'shopping', 'lists', 'time', 'billing', 'mail', 'resources'] as const;
 type ProjectTab = (typeof PROJECT_TABS)[number];
 
 /** Label and icon of each tab of a project page (also those of the settings of a tab). */
@@ -87,7 +87,7 @@ const TAB_LOOK: Record<ProjectTab, { label: string; icon: ReactNode }> = {
   tasks: { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden /> },
   routines: { label: 'Routines', icon: <ArrowsClockwiseIcon aria-hidden /> },
   shopping: { label: 'Achats', icon: <BasketIcon aria-hidden /> },
-  sheets: { label: 'Listes', icon: <ClipboardTextIcon aria-hidden /> },
+  lists: { label: 'Listes', icon: <ClipboardTextIcon aria-hidden /> },
   time: { label: 'Temps', icon: <ClockIcon aria-hidden /> },
   billing: { label: 'Facturation', icon: <ReceiptIcon aria-hidden /> },
   mail: { label: 'Mails', icon: <EnvelopeSimpleIcon aria-hidden /> },
@@ -102,7 +102,7 @@ const TAB_SETTINGS = {
   tasks: { section: 'taskSettings', render: () => <TaskSettings /> },
   routines: { section: 'routineSettings', render: () => <RoutineSettings /> },
   shopping: { section: 'shoppingSettings', render: () => <ShoppingSettings /> },
-  sheets: { section: 'sheetSettings', render: () => <SheetsSettings /> },
+  lists: { section: 'listSettings', render: () => <ListsSettings /> },
   time: { section: 'timeSettings', render: () => <TimeSettings /> },
   billing: {
     section: 'billingSettings',
@@ -125,6 +125,8 @@ const PROJECT_SECTIONS = ['contributors', 'github', 'project'] as const;
 type ProjectSection = (typeof TASK_SECTIONS)[number] | (typeof PROJECT_SECTIONS)[number];
 /** Former tabs of the project page that were settings (links, bookmarks): they open their section. */
 const LEGACY_SECTIONS = ['taskSettings', ...TASK_SECTIONS, ...PROJECT_SECTIONS] as const;
+/** Former names of tabs (links, bookmarks): they open the tab under its name. */
+const MOVED_TABS = { sheets: { tab: 'lists' } };
 /** Former tabs whose section is shown from the tasks tab only: they open that tab too. */
 const TASKS_TAB_SECTIONS: readonly string[] = ['taskSettings', ...TASK_SECTIONS];
 type SettingsSection = ProjectSection | TabSettings['section'];
@@ -239,7 +241,7 @@ export function ProjectPage() {
   // The former tabs of the settings (links, bookmarks) open their section.
   // The dashboards are in the overview; no billing in a personal workspace.
   const visibleTabs = perso ? PROJECT_TABS.filter((item) => item !== 'billing') : PROJECT_TABS;
-  const [tab, setTab, asked] = usePageTab(visibleTabs);
+  const [tab, setTab, asked] = usePageTab(visibleTabs, 'overview', MOVED_TABS);
   const requested = asked ?? 'overview';
   const legacy = (LEGACY_SECTIONS as readonly string[]).includes(requested);
   // The settings of the tab shown, then those of the project; the panel opens on the first one.
@@ -373,10 +375,10 @@ export function ProjectPage() {
           <RoutinesPanel key={project.id} projectId={project.archived ? undefined : project.id} projectIds={tree} />
         </PageTabs.Panel>
         <PageTabs.Panel value="shopping">
-          <ListsPanel key={project.id} projectId={project.id} projectIds={tree} />
+          <ShoppingListsPanel key={project.id} projectId={project.id} projectIds={tree} />
         </PageTabs.Panel>
-        <PageTabs.Panel value="sheets">
-          <SheetsTable key={project.id} projectId={project.id} />
+        <PageTabs.Panel value="lists">
+          <ListsTable key={project.id} projectId={project.id} />
         </PageTabs.Panel>
         <PageTabs.Panel value="time">
           <ProjectTimePanel projectId={project.id} />

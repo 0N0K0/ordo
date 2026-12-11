@@ -4,7 +4,7 @@ Règles appliquées par l'API et le code partagé aux routines : validation, cal
 
 ## Modèle
 
-Tables Prisma : `Routine`, `RoutineCategory` (arbre), `RoutineDependency` (« A dépend de B »), `RoutineRelation` (« relative à », symétrique, stockée une seule fois avec `routineAId < routineBId`), `RoutineCheck` (un moment d'une occurrence coché). Les listes et listes à cocher d'une routine sont décrites dans [Règles des listes](../supplies/sheets.md).
+Tables Prisma : `Routine`, `RoutineCategory` (arbre), `RoutineDependency` (« A dépend de B »), `RoutineRelation` (« relative à », symétrique, stockée une seule fois avec `routineAId < routineBId`), `RoutineCheck` (un moment d'une occurrence coché). Les listes et listes à cocher d'une routine sont décrites dans [Règles des listes](../supplies/lists.md).
 
 Champs d'une routine qui comptent pour les occurrences :
 

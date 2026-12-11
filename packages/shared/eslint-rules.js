@@ -199,7 +199,7 @@ export const GLOSSARY_RULES = [
     // written once in the constants of packages/shared/src/people/cards.ts.
     selector:
       'Literal[value=/\\bfiches?\\b/i], TemplateElement[value.raw=/\\bfiches?\\b/i], JSXText[value=/\\bfiches?\\b/i]',
-    message: '« Liste », pas « fiche » (glossaire : Sheet) ; la fiche d’une personne, d’un client ou d’une société : CARD, OPEN_PERSON_CARD, COMPANY_CARD (@ordo/shared).',
+    message: '« Liste », pas « fiche » (glossaire : List) ; la fiche d’une personne, d’un client ou d’une société : CARD, OPEN_PERSON_CARD, COMPANY_CARD (@ordo/shared).',
   },
   {
     selector: 'Literal[value=/[Ll]istes? de courses/], TemplateElement[value.raw=/[Ll]istes? de courses/], JSXText[value=/[Ll]istes? de courses/]',

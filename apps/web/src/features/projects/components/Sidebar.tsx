@@ -108,7 +108,7 @@ const MENU_GROUPS: MenuGroup[] = [
   {
     label: 'Économat',
     icon: <PackageIcon aria-hidden />,
-    links: [pageLink('shopping'), pageLink('sheets'), pageLink('stock')],
+    links: [pageLink('shopping'), pageLink('lists'), pageLink('stock')],
   },
   {
     label: 'Finances',

@@ -6,7 +6,7 @@ Tous les fichiers de `apps/web/src/features/countdowns/` : les minuteurs de l’
 
 ### `api/index.ts`
 
-Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les fragments des tâches et des routines), `CountdownFields` (dont `eventId`, `sheetId`) et `SavedCountdownFields` ; requêtes `Countdowns`, `SavedCountdowns` ; mutations `StartCountdown`, `SetCountdownPaused`, `ExtendCountdown`, `RingCountdown`, `CancelCountdown`, `CreateSavedCountdown`, `UpdateSavedCountdown`, `DeleteSavedCountdown`, `SetSavedCountdownLinks`. Les fragments des tâches, des routines, d’une liste et des occurrences d’évènement prennent `savedCountdownIds`.
+Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les fragments des tâches et des routines), `CountdownFields` (dont `eventId`, `listId`) et `SavedCountdownFields` ; requêtes `Countdowns`, `SavedCountdowns` ; mutations `StartCountdown`, `SetCountdownPaused`, `ExtendCountdown`, `RingCountdown`, `CancelCountdown`, `CreateSavedCountdown`, `UpdateSavedCountdown`, `DeleteSavedCountdown`, `SetSavedCountdownLinks`. Les fragments des tâches, des routines, d’une liste et des occurrences d’évènement prennent `savedCountdownIds`.
 
 | Export                         | Rôle                                                                                                                         | Utilisé par                                    |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
@@ -15,7 +15,7 @@ Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les frag
 | `useCountdowns()`              | Minuteurs pas encore sonnés, la fin la plus proche d’abord ; relus chaque minute et au retour du focus                        | `CountdownList`, `CountdownWidget`, `DeadTimesField`, `useCountdownRinger`, `useRingSources` (alarmes) |
 | `sendCountdownRung(id)`        | La fin d’un minuteur a sonné (`ringCountdown`) ; renvoie s’il a été noté sonné                                                 | `useCountdownRinger`                           |
 | `useCountdownMutations()`      | `{ start, setPaused({ id, paused }), extend({ id, minutes }), cancel(id) }`, qui relisent les minuteurs                        | `CountdownForm`, `CountdownControls`, `useStartSavedCountdown` |
-| `SavedCountdown`, `SavedCountdownTarget` (types) | Un minuteur enregistré ; l’élément qui en cite (`TASK`, `ROUTINE`, `EVENT`, `SHEET`)                         | ici, les éléments                              |
+| `SavedCountdown`, `SavedCountdownTarget` (types) | Un minuteur enregistré ; l’élément qui en cite (`TASK`, `ROUTINE`, `EVENT`, `LIST`)                         | ici, les éléments                              |
 | `savedCountdownsQueryKey`, `useSavedCountdowns()` | Clé `['savedCountdowns']` ; les minuteurs enregistrés de l’espace, dans leur ordre (archivés compris)        | `CountdownForm`, `CountdownList`, `SavedCountdownsField`, `SavedCountdownsSettings`, `useItemLaunchers` |
 | `useSavedCountdownMutations()` | `{ create, update({ id, input }), remove({ id }) }` (la suppression relit tout : les éléments le perdent)                       | `useSavedCountdownItems`, `SavedCountdownsSettings` |
 | `useSetSavedCountdownLinks(invalidate)` | Les minuteurs enregistrés d’un élément (`setSavedCountdownLinks`), puis les requêtes données relues                  | `SavedCountdownsField`                                              |
@@ -49,7 +49,7 @@ Interne : `useCountdownMutation`.
 
 ### `components/SavedCountdownsField.tsx`
 
-- `SavedCountdownsField({ target, id, value, invalidate, readOnly?, description?, onSaved? })` : champ « Minuteurs » d’une tâche (`TaskPanel`), d’une routine (`RoutineForm`), d’un évènement (`EventForm`, toute la série) et d’une liste (`SheetPage`) : `BatchMultiSelect` des minuteurs enregistrés (`listSelectProps`, les archivés non proposés sauf ceux déjà là, `timerLabel`), enregistré dès qu’il change (`useSetSavedCountdownLinks`), montré aussitôt et remis comme il était sur un échec ; « Enregistrez d’abord l’élément. » sans `id`.
+- `SavedCountdownsField({ target, id, value, invalidate, readOnly?, description?, onSaved? })` : champ « Minuteurs » d’une tâche (`TaskPanel`), d’une routine (`RoutineForm`), d’un évènement (`EventForm`, toute la série) et d’une liste (`ListPage`) : `BatchMultiSelect` des minuteurs enregistrés (`listSelectProps`, les archivés non proposés sauf ceux déjà là, `timerLabel`), enregistré dès qu’il change (`useSetSavedCountdownLinks`), montré aussitôt et remis comme il était sur un échec ; « Enregistrez d’abord l’élément. » sans `id`.
 
 ### `components/SavedCountdownsSettings.tsx`
 
@@ -63,7 +63,7 @@ Interne : `useCountdownMutation`.
 - `linkedSavedCountdowns(all, ids)` : les minuteurs enregistrés d’un élément, dans l’ordre de la liste, sans les archivés.
 - `useStartSavedCountdown()` : lance un minuteur enregistré aussitôt (nom, durée, sonnerie), seul ou pour un élément ; toast « Minuteur lancé : 9 min. ». Utilisé aussi par `SavedCountdownsSettings`.
 - `useItemLaunchers()` : les lanceurs d’un élément (libellé `timerLabel`, action) : les temps morts ouvrent le formulaire, les minuteurs enregistrés démarrent aussitôt. Utilisé par `useCountdownMenuEntries`.
-- `useCountdownMenuEntries()` : entrées du menu « … » d’un élément, sections « Temps morts » et « Minuteurs », « Lancer « … » » ; rien sans eux. Utilisé par `useTaskActions`, `useRoutineOccurrenceMenu`, `RoutineForm`, `useEventMenu`, `SheetPage`.
+- `useCountdownMenuEntries()` : entrées du menu « … » d’un élément, sections « Temps morts » et « Minuteurs », « Lancer « … » » ; rien sans eux. Utilisé par `useTaskActions`, `useRoutineOccurrenceMenu`, `RoutineForm`, `useEventMenu`, `ListPage`.
 - `SavedCountdownExtra` (type), `useSavedCountdownItems()` : la liste et le formulaire des minuteurs enregistrés (`SettingsItemKind` : « Libellé », « Durée » tapée enregistrée en la quittant, « Sonnerie » `RingtoneSelect` ; `savedCountdownFormSchema`, minutes par `parseDuration`).
 
 ### `hooks/use-countdown-ringer.ts`
@@ -77,7 +77,7 @@ Interne : `useCountdownMutation`.
 ### `lib/countdowns.ts`
 
 - `COUNTDOWN_DEFAULT_NAME` (« Minuteur »), `countdownName(countdown)` : réexportés de `@ordo/shared`.
-- `CountdownItem` (type) : élément pour lequel un minuteur est lancé (temps mort, minuteur enregistré), tel que le minuteur le garde (`taskId`, `routineId`, `eventId` ou `sheetId`, `occurrenceDate` d’une routine ou d’un évènement qui se répète, `subject`, `path`, `linkLabel`, `workspaceId`).
+- `CountdownItem` (type) : élément pour lequel un minuteur est lancé (temps mort, minuteur enregistré), tel que le minuteur le garde (`taskId`, `routineId`, `eventId` ou `listId`, `occurrenceDate` d’une routine ou d’un évènement qui se répète, `subject`, `path`, `linkLabel`, `workspaceId`).
 - `timerLabel(timer)` : « Lave-linge (1 h 30) », d’un temps mort ou d’un minuteur enregistré.
 - `countdownStartedMessage(seconds)` : « Minuteur lancé : 10 min. ».
 - `countdownItemInput(item, workspaceId)` : ce que le minuteur lancé garde de l’élément.
@@ -88,7 +88,7 @@ Interne : `useCountdownMutation`.
 - `features/tasks/lib/task-countdowns.ts` : `taskCountdownItem(task, context)` (lien vers la tâche, `alarmTarget`).
 - `features/routines/lib/routine-countdowns.ts` : `routineCountdownItem(routine, occurrenceDate)` (lien « Voir les routines », `routinesRingPage` partagé).
 - `features/calendar/lib/event-countdowns.ts` : `eventCountdownItem(event, occurrenceDate)` (lien « Voir l’agenda », `calendarRingPage` partagé).
-- `features/sheets/lib/sheet-countdowns.ts` : `sheetCountdownItem(sheet)` (lien « Ouvrir la liste », `sheetPath`).
+- `features/lists/lib/list-countdowns.ts` : `listCountdownItem(list)` (lien « Ouvrir la liste », `listPath`).
 - `lib/alarm-sound.ts` : `previewRingtone` (« Écouter » de `RingtoneSelect`).
 ## `components/`
 

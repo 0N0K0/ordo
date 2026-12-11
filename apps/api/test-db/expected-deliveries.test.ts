@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { expectedDeliveriesWhere, type ExpectedDeliveriesQuery } from '../src/services/shopping/expected-deliveries';
 import { createDelivery, createOrder, setDeliveryReceived } from '../src/services/shopping/orders';
-import { createList } from '../src/services/shopping/shopping';
+import { createShoppingList } from '../src/services/shopping/shopping';
 import { addToStock, expiringLotsWhere, LOTS_ORDER } from '../src/services/shopping/stock';
 import { setArchived } from '../src/services/workspaces/archive';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -118,7 +118,7 @@ describe('livraisons d’une période', () => {
   it('not those of an archived order, nor of an order of an archived list, unless asked', async () => {
     const own = await deliveries([['seule', '2026-12-11T10:00:00.000Z', '2026-12-11T11:00:00.000Z']]);
     const listId = await inWorkspace(async () => {
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const order = await createOrder(list.id, ORDER);
       await createDelivery(order.id, { ...DELIVERY, label: 'de liste', windowFrom: '2026-12-11T10:00:00.000Z', windowTo: '2026-12-11T11:00:00.000Z' });
       return list.id;

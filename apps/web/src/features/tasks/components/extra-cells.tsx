@@ -11,7 +11,7 @@ import { Link } from 'react-router';
 import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 import { toastCallbacks } from '../../../components/feedback/notify';
 import { useShoppingMutations, type ShoppingList } from '../../shopping/api';
-import { openNewList } from '../../shopping/components/open-new-list';
+import { openNewShoppingList } from '../../shopping/components/open-new-shopping-list';
 import { SlotConditionBuilder } from '../../calendar/components/SlotConditionBuilder';
 import { useSlotRules } from '../../calendar/hooks/use-slot-rules';
 import { runningOn, useRunningTimers } from '../../time/api';
@@ -131,7 +131,7 @@ export function AlarmsCell({ task, count }: { task: Task; count: number }) {
  * @returns {JSX.Element} Cell.
  */
 export function ShoppingCell({ task, lists }: { task: Task; lists: ShoppingList[] }) {
-  const { updateList } = useShoppingMutations();
+  const { updateShoppingList } = useShoppingMutations();
   // On a selection, the list goes to each selected task.
   const { targets } = useCellEdit(task, 'shopping');
   const own = lists.filter((list) => list.taskIds.includes(task.id));
@@ -154,13 +154,13 @@ export function ShoppingCell({ task, lists }: { task: Task; lists: ShoppingList[
             </IconAction>
           }
           items={[
-            { label: 'Nouvelle liste d’achats', icon: <PlusIcon aria-hidden />, onClick: () => openNewList({ taskIds: targets, projectIds: task.projectId ? new Set([task.projectId]) : undefined }) },
+            { label: 'Nouvelle liste d’achats', icon: <PlusIcon aria-hidden />, onClick: () => openNewShoppingList({ taskIds: targets, projectIds: task.projectId ? new Set([task.projectId]) : undefined }) },
             { section: 'Rattacher une liste d’achats' },
             ...free.map((list) => ({
               label: list.label,
               icon: <BasketIcon aria-hidden />,
               onClick: () =>
-                updateList.mutate(
+                updateShoppingList.mutate(
                   { id: list.id, taskIds: [...new Set([...list.taskIds, ...targets])] },
                   toastCallbacks(targets.length > 1 ? `Liste d’achats rattachée aux ${targets.length} tâches.` : 'Liste d’achats rattachée à la tâche.'),
                 ),

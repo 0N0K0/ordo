@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { ATTACHED_ELSEWHERE, attachEntry, ENTRY_SHARED, entryShared, listPayments } from '../src/services/shopping/entry-links';
+import { ATTACHED_ELSEWHERE, attachEntry, ENTRY_SHARED, entryShared, shoppingListPayments } from '../src/services/shopping/entry-links';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { addToStock } from '../src/services/shopping/stock';
 import { moveEntryLinks } from '../src/services/shopping/entry-moves';
 import { BOUGHT_IN_ORDER, BOUGHT_IN_PAID_ORDER, PAID_WITH_LIST } from '../src/services/shopping/holders';
 import { createOrder, deleteOrder, updateOrder } from '../src/services/shopping/orders';
-import { addItem, addProducts, createList, duplicateItem, setItemPurchased } from '../src/services/shopping/shopping';
-import { addSheetItem, addSheetToShoppingList, createSheet, removeSheetFromShoppingList } from '../src/services/shopping/sheets';
-import { SOURCES_ORDER } from '../src/services/shopping/sheet-parts';
+import { addItem, addProducts, createShoppingList, duplicateItem, setItemPurchased } from '../src/services/shopping/shopping';
+import { addListItem, addListToShoppingList, createList, removeListFromShoppingList } from '../src/services/shopping/lists';
+import { SOURCES_ORDER } from '../src/services/shopping/list-parts';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { fromDecimal } from '../src/services/core/decimal';
 import { addComment } from '../src/services/core/comments';
@@ -20,8 +20,8 @@ import { freezeAt, freshWorkspace } from './database';
 
 // What pays the shopping (`docs/business-rules/supplies/shopping.md`, « Rattachement à un mouvement de trésorerie »): a
 // list pays its items bought in no order, an order its items, each item counted once (an item paid with its list never
-// goes into an order); and the sheets added to an order
-// (« Ajouter une liste à une commande », `docs/business-rules/supplies/sheets.md`).
+// goes into an order); and the lists added to an order
+// (« Ajouter une liste à une commande », `docs/business-rules/supplies/lists.md`).
 
 let workspace: WorkspaceScope;
 
@@ -61,7 +61,7 @@ async function entryOf(label: string, amount: number): Promise<string> {
  */
 async function listWithOrder() {
   const member = await prisma.contributor.findFirstOrThrow({ select: { id: true } });
-  const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+  const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
   const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 2, unitPrice: 1.5, memberIds: [member.id] });
   const bread = await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1, unitPrice: 2, memberIds: [member.id] });
   const jam = await addItem({ listId: list.id }, { ...ITEM, label: 'Confiture', wanted: 1, unitPrice: 4, memberIds: [member.id] });
@@ -138,7 +138,7 @@ describe('liste et commande payées', () => {
 
   it('nothing to split (no item bought in no order): the entry stays as it is, its links and categories kept', async () => {
     const after = await inWorkspace(async () => {
-      const list = await createList({ label: 'Vide', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Vide', taskIds: [], missing: false });
       await addItem({ listId: list.id }, { ...ITEM, label: 'Confiture', wanted: 1, unitPrice: 4 });
       const category = await prisma.treasuryCategory.create({ data: { label: 'Alimentation' } });
       const { id: accountId } = await createAccount({ label: 'Compte vide', openingBalance: 0, openingDate: '2026-10-01' });
@@ -232,7 +232,7 @@ describe('liste et commande payées', () => {
   it('paid: « Partiellement payée » while an item that counts has no payer, « Payée » once each has one', async () => {
     const states = await inWorkspace(async () => {
       const { list, order, jam } = await listWithOrder();
-      const read = async () => (await listPayments([list])).get(list) ?? null;
+      const read = async () => (await shoppingListPayments([list])).get(list) ?? null;
       const before = await read();
       await attachEntry({ listId: list }, await entryOf('Marché', -10));
       // The bread paid in the store; the milk (its order not paid) and the jam (not bought) without payer.
@@ -246,19 +246,19 @@ describe('liste et commande payées', () => {
 
   it('paid: an item not bought with nothing wanted does not count', async () => {
     const state = await inWorkspace(async () => {
-      const list = await createList({ label: 'Marché', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Marché', taskIds: [], missing: false });
       const bread = await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1, unitPrice: 2 });
       await addItem({ listId: list.id }, { ...ITEM, label: 'Sel', wanted: 0 });
       await setItemPurchased(bread.id, true);
       await attachEntry({ listId: list.id }, await entryOf('Marché', -2));
-      return (await listPayments([list.id])).get(list.id);
+      return (await shoppingListPayments([list.id])).get(list.id);
     });
     expect(state).toBe('PAID');
   });
 
   it('the same product in two orders: each item wants its own quantity, sharing the stock in their order', async () => {
     const toBuy = await inWorkspace(async () => {
-      const list = await createList({ label: 'Habits', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Habits', taskIds: [], missing: false });
       const product = await prisma.shoppingProduct.create({ data: { label: 'Pantalon', quantity: 2, stockTracked: true } });
       await addToStock({ productId: product.id, locationId: null, quantity: 1, expiresAt: null });
       const first = await createOrder(list.id, { ...ORDER, number: '1' });
@@ -295,28 +295,28 @@ describe('liste et commande payées', () => {
 });
 
 /**
- * Products milk (1), bread (1) and coffee (1), and a sheet « Petit-déjeuner » asking for 2 milk, 1 bread, 1 coffee and
+ * Products milk (1), bread (1) and coffee (1), and a list « Petit-déjeuner » asking for 2 milk, 1 bread, 1 coffee and
  * 3 croissants (an item of its own).
- * @returns {Promise<{ milk: string, bread: string, coffee: string, sheet: string }>} Products and sheet.
+ * @returns {Promise<{ milk: string, bread: string, coffee: string, list: string }>} Products and list.
  */
 async function breakfast() {
   const milk = (await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } })).id;
   const bread = (await prisma.shoppingProduct.create({ data: { label: 'Pain', quantity: 1 } })).id;
   const coffee = (await prisma.shoppingProduct.create({ data: { label: 'Café', quantity: 1 } })).id;
-  const sheet = (await createSheet({ label: 'Petit-déjeuner', note: null, projectId: null, categoryIds: [] })).id;
+  const list = (await createList({ label: 'Petit-déjeuner', note: null, projectId: null, categoryIds: [] })).id;
   for (const [productId, label, quantity] of [
     [milk, 'Lait', 2],
     [bread, 'Pain', 1],
     [coffee, 'Café', 1],
     [null, 'Croissants', 3],
   ] as const) {
-    await addSheetItem(sheet, { productId, label, categoryId: null, quantity, unitId: null, note: null });
+    await addListItem(list, { productId, label, categoryId: null, quantity, unitId: null, note: null });
   }
-  return { milk, bread, coffee, sheet };
+  return { milk, bread, coffee, list };
 }
 
 /**
- * Items of a holder as read: label, order (as a name given), what the sheets ask for.
+ * Items of a holder as read: label, order (as a name given), what the lists ask for.
  * @param {string} holderId Holder (a list, or an order without list).
  * @param {Record<string, string>} names Name of each order.
  * @returns {Promise<[string, string | null, (number | null)[]][]>} Items.
@@ -332,15 +332,15 @@ const itemsOf = (holderId: string, names: Record<string, string>) =>
 
 describe('liste ajoutée à une commande', () => {
   it('of a list: its lines go on the list and into the order; one in no order is put in it, one of another order untouched (a new one made); taken out, from the order only', async () => {
-    const { list, order, other, sheet, result } = await inWorkspace(async () => {
+    const { list, order, other, added, result } = await inWorkspace(async () => {
       const products = await breakfast();
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ listId: list.id }, [products.milk, products.bread]);
       const bread = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: products.bread } });
       const other = await createOrder(list.id, { ...ORDER, itemIds: [bread.id] });
       const order = await createOrder(list.id, ORDER);
-      const result = await addSheetToShoppingList({ orderId: order.id }, products.sheet, 1);
-      return { list: list.id, order: order.id, other: other.id, sheet: products.sheet, result };
+      const result = await addListToShoppingList({ orderId: order.id }, products.list, 1);
+      return { list: list.id, order: order.id, other: other.id, added: products.list, result };
     });
     const names = { [order]: 'commande', [other]: 'autre' };
     // The bread of another order untouched: a new bread made in this order (the same product from two stores).
@@ -352,7 +352,7 @@ describe('liste ajoutée à une commande', () => {
       ['Café', 'commande', [1]],
       ['Croissants', 'commande', [3]],
     ]);
-    await inWorkspace(() => removeSheetFromShoppingList({ orderId: order }, sheet));
+    await inWorkspace(() => removeListFromShoppingList({ orderId: order }, added));
     // Milk stays in the order (wanted by hand), its share back on the list in a new item; the bread, coffee and
     // croissants it alone brought leave the order with their share and stay on the list.
     expect(await itemsOf(list, names)).toEqual([
@@ -367,25 +367,25 @@ describe('liste ajoutée à une commande', () => {
 
   it('taken out of an order: an item it alone brought gives its share to the item of the list not bought yet in no order of the same product, deleted, or kept with its comments', async () => {
     /**
-     * A list, an order with the sheet, then croissants added to the list by hand, and the sheet taken out of the order.
+     * A list, an order with the list, then croissants added to the list by hand, and the list taken out of the order.
      * @param {boolean} commented The croissants of the order have a comment.
      * @returns {Promise<[string, string | null, (number | null)[]][]>} Items of the list after.
      */
     const run = async (commented: boolean) => {
       const { list, order } = await inWorkspace(async () => {
         const products = await breakfast();
-        const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+        const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
         const order = await createOrder(list.id, ORDER);
-        await addSheetToShoppingList({ orderId: order.id }, products.sheet, 1);
+        await addListToShoppingList({ orderId: order.id }, products.list, 1);
         await addItem({ listId: list.id }, { ...ITEM, label: 'croissants', wanted: 2 });
         const ordered = await prisma.shoppingItem.findFirstOrThrow({ where: { orderId: order.id, label: 'Croissants' } });
         if (commented) await addComment('SHOPPING_ITEM', ordered.id, 'Au beurre.');
-        await removeSheetFromShoppingList({ orderId: order.id }, products.sheet);
+        await removeListFromShoppingList({ orderId: order.id }, products.list);
         return { list: list.id, order: order.id };
       });
       return itemsOf(list, { [order]: 'commande' });
     };
-    // The croissants by hand take the share of the sheet; those of the order go (milk, bread, coffee: back on the list).
+    // The croissants by hand take the share of the list; those of the order go (milk, bread, coffee: back on the list).
     expect(await run(false)).toEqual([
       ['Lait', null, [2]],
       ['Pain', null, [1]],
@@ -405,16 +405,16 @@ describe('liste ajoutée à une commande', () => {
   it('taken out of an order: two of its items of one product give their shares to the same item of the list, summed', async () => {
     const { list, order } = await inWorkspace(async () => {
       const products = await breakfast();
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const order = await createOrder(list.id, ORDER);
-      await addSheetToShoppingList({ orderId: order.id }, products.sheet, 1);
+      await addListToShoppingList({ orderId: order.id }, products.list, 1);
       const ordered = await prisma.shoppingItem.findFirstOrThrow({ where: { orderId: order.id, label: 'Croissants' } });
-      // A second croissants item of the order with a share of the same sheet (another date), nothing wanted by hand.
+      // A second croissants item of the order with a share of the same list (another date), nothing wanted by hand.
       const copy = await duplicateItem(ordered.id);
       await prisma.shoppingItem.update({ where: { id: copy.id }, data: { wanted: null } });
-      await prisma.shoppingItemSource.create({ data: { itemId: copy.id, sheetId: products.sheet, label: 'Petit-déjeuner', needed: 2, position: 0 } });
+      await prisma.shoppingItemSource.create({ data: { itemId: copy.id, listId: products.list, label: 'Petit-déjeuner', needed: 2, position: 0 } });
       await addItem({ listId: list.id }, { ...ITEM, label: 'croissants', wanted: 1 });
-      await removeSheetFromShoppingList({ orderId: order.id }, products.sheet);
+      await removeListFromShoppingList({ orderId: order.id }, products.list);
       return { list: list.id, order: order.id };
     });
     expect((await itemsOf(list, { [order]: 'commande' })).filter(([label]) => label.toLowerCase() === 'croissants')).toEqual([['croissants', null, [5]]]);
@@ -439,7 +439,7 @@ describe('liste ajoutée à une commande', () => {
       const products = await breakfast();
       const order = await createOrder(null, ORDER);
       await addProducts({ orderId: order.id }, [products.milk]);
-      await addSheetToShoppingList({ orderId: order.id }, products.sheet, 2);
+      await addListToShoppingList({ orderId: order.id }, products.list, 2);
       return { order: order.id, items: await prisma.shoppingItem.findMany({ where: { orderId: order.id }, select: { listId: true, holderId: true } }) };
     });
     expect(items.every((item) => item.listId === null && item.holderId === order)).toBe(true);
@@ -451,16 +451,16 @@ describe('liste ajoutée à une commande', () => {
     ]);
   });
 
-  it('two sheets added at once to an order and to its list: summed one after the other under the lock of the list', async () => {
+  it('two lists added at once to an order and to its list: summed one after the other under the lock of the list', async () => {
     const { list, order } = await inWorkspace(async () => {
       const products = await breakfast();
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const order = await createOrder(list.id, ORDER);
-      await Promise.all([addSheetToShoppingList({ orderId: order.id }, products.sheet, 1), addSheetToShoppingList({ listId: list.id }, products.sheet, 1)]);
+      await Promise.all([addListToShoppingList({ orderId: order.id }, products.list, 1), addListToShoppingList({ listId: list.id }, products.list, 1)]);
       return { list: list.id, order: order.id };
     });
     // Each line once on the list, its share doubled, in the order whichever came first (made in it, or put in it from
-    // the list when the order's sheet comes second).
+    // the list when the order's list comes second).
     const items = await itemsOf(list, { [order]: 'commande' });
     expect(items.map(([label, , needs]) => [label, needs])).toEqual([
       ['Lait', [4]],

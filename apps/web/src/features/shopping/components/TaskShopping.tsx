@@ -7,20 +7,20 @@ import { toastCallbacks } from '../../../components/feedback/notify';
 import type { Task } from '../../tasks/api';
 import { useShoppingLists, useShoppingMutations } from '../api';
 import { ShoppingListLinks } from './ShoppingListLinks';
-import { openNewList } from './open-new-list';
+import { openNewShoppingList } from './open-new-shopping-list';
 
 import { unarchived } from '../../../lib/archive';
 import { taskShoppingLists } from '../lib/shopping-format';
 
 /**
- * Shopping lists of a task: their progress and total, a new list (from the missing products, or sheets),
+ * Shopping lists of a task: their progress and total, a new list (from the missing products, or lists),
  * or an open list attached to it too (a list can be for several tasks).
  * @param {{ task: Task }} props Component props.
  * @returns {JSX.Element} Section.
  */
 export function TaskShopping({ task }: { task: Task }) {
   const { data: lists } = useShoppingLists();
-  const { updateList } = useShoppingMutations();
+  const { updateShoppingList } = useShoppingMutations();
   // The archived lists are hidden.
   const own = taskShoppingLists(lists ?? [], task.id);
   const free = unarchived(lists ?? []).filter((list) => !list.taskIds.includes(task.id) && !list.closed);
@@ -31,7 +31,7 @@ export function TaskShopping({ task }: { task: Task }) {
       gap="xs"
       action={
         !task.archived && (
-          <ActionButton priority="secondary" size="compact-xs" icon={<PlusIcon aria-hidden />} onClick={() => openNewList({ taskIds: [task.id] })}>
+          <ActionButton priority="secondary" size="compact-xs" icon={<PlusIcon aria-hidden />} onClick={() => openNewShoppingList({ taskIds: [task.id] })}>
             Nouvelle liste d’achats
           </ActionButton>
         )
@@ -51,7 +51,7 @@ export function TaskShopping({ task }: { task: Task }) {
           value={null}
           onChange={(id) => {
             const list = free.find((item) => item.id === id);
-            if (list) updateList.mutate({ id: list.id, taskIds: [...list.taskIds, task.id] }, toastCallbacks('Liste d’achats rattachée à la tâche.'));
+            if (list) updateShoppingList.mutate({ id: list.id, taskIds: [...list.taskIds, task.id] }, toastCallbacks('Liste d’achats rattachée à la tâche.'));
           }}
           aria-label="Rattacher une liste d’achats existante"
         />

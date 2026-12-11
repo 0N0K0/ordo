@@ -36,6 +36,39 @@ export function statementsOf(sql: string): string[] {
   return statements.filter((statement) => statement && statement !== 'BEGIN' && statement !== 'COMMIT');
 }
 
+/**
+ * SQL of a migration, read from its file.
+ * @param {string} folder Folder of the migration (`prisma/migrations/<folder>/migration.sql`).
+ * @returns {string} SQL.
+ */
+const migrationSql = (folder: string): string => readFileSync(fileURLToPath(new URL(`../prisma/migrations/${folder}/migration.sql`, import.meta.url)), 'utf8');
+
+/** A rename statement and the statement that undoes it. */
+const RENAMES: readonly [RegExp, string][] = [
+  [/^ALTER TABLE "(\w+)" RENAME TO "(\w+)"$/, 'ALTER TABLE "$2" RENAME TO "$1"'],
+  [/^ALTER TABLE "(\w+)" RENAME (COLUMN|CONSTRAINT) "(\w+)" TO "(\w+)"$/, 'ALTER TABLE "$1" RENAME $2 "$4" TO "$3"'],
+  [/^ALTER INDEX "(\w+)" RENAME TO "(\w+)"$/, 'ALTER INDEX "$2" RENAME TO "$1"'],
+];
+
+/** Folder of the migration that gave the lists their names (« sheets » before): tables, columns, keys, indexes, checks. */
+export const LIST_RENAME_MIGRATION = '20261211120000_sheet_renamed_list';
+
+/**
+ * The renames of a later migration undone, its last one first: its tables, columns, constraints and indexes take
+ * their names of before it again (its other statements left out), for the test of an older migration whose SQL uses
+ * those names.
+ * @param {string} folder Folder of the later migration.
+ * @returns {string[]} Statements, to run first among those of before the migration tested.
+ */
+export function renamesUndone(folder: string): string[] {
+  return statementsOf(migrationSql(folder))
+    .flatMap((statement) => {
+      const rename = RENAMES.find(([pattern]) => pattern.test(statement));
+      return rename ? [statement.replace(rename[0], rename[1])] : [];
+    })
+    .reverse();
+}
+
 /** Thrown to roll the transaction back once the rows are read. */
 class RolledBack extends Error {}
 
@@ -53,7 +86,7 @@ export async function migratedRows<A>(
   write: (tx: Prisma.TransactionClient) => Promise<void>,
   read: (tx: Prisma.TransactionClient) => Promise<A>,
 ): Promise<A> {
-  const migration = readFileSync(fileURLToPath(new URL(`../prisma/migrations/${folder}/migration.sql`, import.meta.url)), 'utf8');
+  const migration = migrationSql(folder);
   let after: { rows: A } | null = null;
   await unscopedPrisma
     .$transaction(

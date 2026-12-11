@@ -4,7 +4,7 @@ Briques des réglages : la liste de réglages (plate ou en arbre) utilisée par 
 
 ## Principes
 
-- Une seule liste de réglages pour toutes les listes (`SettingsList`) : statuts, priorités, étiquettes et types de tâches, catégories (projets, routines, achats, listes, trésorerie, agenda), magasins, unités, rangements, emplacements de stock, lieux, comptes, contextes, contreparties, moyens de paiement, calendriers, statuts de documents, étiquettes de mail, types de créneaux, minuteurs enregistrés. Chaque liste est un `SettingsListKind` côté GraphQL (`CALENDAR`, `CALENDAR_CATEGORY`, `DOCUMENT_STATUS`, `MAIL_LABEL`, `PLACE`, `PROJECT_CATEGORY`, `PROJECT_STATUS`, `ROUTINE_CATEGORY`, `SAVED_COUNTDOWN`, `SCHEDULE_TYPE`, `SHEET_CATEGORY`, `SHOPPING_CATEGORY`, `SHOPPING_STORAGE`, `SHOPPING_STORE`, `SHOPPING_UNIT`, `STOCK_LOCATION`, `TASK_AUTOMATION`, `TASK_PRIORITY`, `TASK_STATUS`, `TASK_TAG`, `TASK_TYPE`, `TREASURY_ACCOUNT`, `TREASURY_CATEGORY`, `TREASURY_COUNTERPARTY`, `TREASURY_PAYMENT_METHOD`).
+- Une seule liste de réglages pour toutes les listes (`SettingsList`) : statuts, priorités, étiquettes et types de tâches, catégories (projets, routines, achats, listes, trésorerie, agenda), magasins, unités, rangements, emplacements de stock, lieux, comptes, contextes, contreparties, moyens de paiement, calendriers, statuts de documents, étiquettes de mail, types de créneaux, minuteurs enregistrés. Chaque liste est un `SettingsListKind` côté GraphQL (`CALENDAR`, `CALENDAR_CATEGORY`, `DOCUMENT_STATUS`, `MAIL_LABEL`, `PLACE`, `PROJECT_CATEGORY`, `PROJECT_STATUS`, `ROUTINE_CATEGORY`, `SAVED_COUNTDOWN`, `SCHEDULE_TYPE`, `LIST_CATEGORY`, `SHOPPING_CATEGORY`, `SHOPPING_STORAGE`, `SHOPPING_STORE`, `SHOPPING_UNIT`, `STOCK_LOCATION`, `TASK_AUTOMATION`, `TASK_PRIORITY`, `TASK_STATUS`, `TASK_TAG`, `TASK_TYPE`, `TREASURY_ACCOUNT`, `TREASURY_CATEGORY`, `TREASURY_COUNTERPARTY`, `TREASURY_PAYMENT_METHOD`).
 - Chaque élément a un libellé, une couleur (selon la liste), une image (avatar ; sans image : ses initiales sur sa couleur), un état archivé et, en arbre, un parent.
 - Les formulaires s’ouvrent dans le panneau latéral (`openFormPanel`), jamais dans une modale ; les modales servent aux confirmations (règle du projet).
 - Archiver / restaurer se fait avec annulation (toast « Annuler ») ; supprimer demande une confirmation qui explique les risques.
@@ -26,7 +26,7 @@ Règles métier côté API : [Nommage](../../business-rules/cross-cutting/naming
 | `treeItemInput(values)`              | Input d’un élément d’arbre : `label`, `color` (`null` si vide : hérite du parent), `parentId`. Une règle eslint impose ce helper. Utilisé par `calendar`, `routines`, `stock`, `treasury`.                                         |
 | `changedInput(input, saved)` | Champs d’une entrée qui diffèrent de ceux de l’élément tel qu’enregistré (`sameValue`) : ce qu’un enregistrement champ par champ envoie. Utilisé par `itemMutations` et `DefaultScheduleKind` (`ScheduleSettings`, affichage des créneaux sans type). |
 | `itemMutations(mutations, toInput?)` | `{ create(values) → id, update(id, changes, saved) }` à partir des mutations `create` / `update` d’une liste (son `update` prend un patch : champs omis inchangés) ; par défaut n’envoie que `label` et `color`. `update` n’envoie que les champs de son entrée qui diffèrent de ceux de l’élément tel qu’enregistré (`toInput` des valeurs enregistrées `saved` avec les champs changés, comparé à celui de `saved`, `changedInput`). Pour un `SettingsItemKind` (formulaire, création rapide) ; aussi les lieux (`PlacesManager`). |
-| `listMutations(mutations, toInput?)` | Idem plus `remove(id)` : les props d’une `SettingsList`. Utilisé par `accounting`, `calendar`, `mail`, `projects`, `sheets`, `shopping`, `tasks`. Toutes les listes prennent un patch : seuls les champs changés sont envoyés. |
+| `listMutations(mutations, toInput?)` | Idem plus `remove(id)` : les props d’une `SettingsList`. Utilisé par `accounting`, `calendar`, `mail`, `projects`, `lists`, `shopping`, `tasks`. Toutes les listes prennent un patch : seuls les champs changés sont envoyés. |
 
 ## `SettingsItemForm.tsx`
 
@@ -89,7 +89,7 @@ Comportement :
 - Déplacer : l’index reçu est parmi les frères affichés ; il est converti en index parmi tous les frères (les archivés cachés gardent leur place). Rien ne va sous un élément archivé.
 - Les lignes archivées portent `ArchivedBadge` et sont verrouillées (pas de poignée).
 
-Utilisé par les réglages de `accounting`, `calendar`, `geo`, `mail`, `projects`, `routines`, `sheets`, `shopping`, `stock`, `tasks`, `treasury`, et la colonne « Minuteurs » d’`alarms` (`SavedCountdownsSettings plain`).
+Utilisé par les réglages de `accounting`, `calendar`, `geo`, `mail`, `projects`, `routines`, `lists`, `shopping`, `stock`, `tasks`, `treasury`, et la colonne « Minuteurs » d’`alarms` (`SavedCountdownsSettings plain`).
 
 ## `create-settings-item.tsx`
 

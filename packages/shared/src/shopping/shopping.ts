@@ -11,15 +11,15 @@ export const shoppingLinkSchema = z
   .transform((value) => value || null)
   .nullable();
 
-/** Quantity of a product (sheet, stock or shopping item): 0 or more. */
-/** Largest quantity of a product, an item, a sheet item or a stock line. */
+/** Quantity of a product (list, stock or shopping item): 0 or more. */
+/** Largest quantity of a product, an item, a list item or a stock line. */
 export const QUANTITY_MAX = 999_999;
 
 export const quantitySchema = z.number({ error: 'Nombre attendu.' }).min(0, 'Quantité positive attendue.').max(QUANTITY_MAX, 'Quantité trop grande.');
-/** Unit of a product (sheet, stock or shopping item): may be left empty (null). */
-/** Unit of quantity of a line (a product, an item of a list, of a sheet, of a checklist, of the stock): its id; none: no unit. */
+/** Unit of a product (list, stock or shopping item): may be left empty (null). */
+/** Unit of quantity of a line (a product, an item of a list, of a list, of a checklist, of the stock): its id; none: no unit. */
 export const unitIdSchema = z.string().nullable().default(null);
-/** Note of a product (sheet, stock or shopping item, markdown): may be left empty (null). */
+/** Note of a product (list, stock or shopping item, markdown): may be left empty (null). */
 export const itemNoteSchema = markdownSchema;
 const priceSchema = z.number({ error: 'Montant attendu.' }).min(0, 'Le prix ne peut pas être négatif.').max(9_999_999, 'Prix trop grand.').nullable();
 
@@ -31,7 +31,7 @@ export const shoppingUnitSchema = labelFormSchema.pick({ label: true });
 export type ShoppingUnitInput = z.input<typeof shoppingUnitSchema>;
 
 /** Category of products, in a tree. */
-/** Most members, and most relations, an article is for (a product, an item of a list, of a sheet, of the stock). */
+/** Most members, and most relations, an article is for (a product, an item of a list, of a list, of the stock). */
 export const BENEFICIARIES_MAX = 50;
 
 /** Members or relations an article is for: `BENEFICIARIES_MAX` at most. */
@@ -113,7 +113,7 @@ export function productMissing(product: { renewal: ShoppingRenewal; stockTracked
 }
 
 /**
- * Item of a list: its fields, its quantity wanted (typed by hand, wanted in all the stock included; its sheets add their
+ * Item of a list: its fields, its quantity wanted (typed by hand, wanted in all the stock included; its lists add their
  * needs to it; what it is to buy is read, never given), and whether it is optional (bought if possible, the list done
  * without it).
  */
@@ -167,7 +167,7 @@ export function shoppingShares(items: readonly { quantity: number | null; unitPr
 export const DEFAULT_SHOPPING_UNITS = ['pièce', 'kg', 'g', 'L', 'cl', 'boîte', 'paquet', 'bouteille', 'sachet', 'lot', 'rouleau', 'carton', 'paire'] as const;
 
 /**
- * Key of what a product line holds, the same in the sheets, the shopping lists and the stock: its product, or else its
+ * Key of what a product line holds, the same in the lists, the shopping lists and the stock: its product, or else its
  * label (case, accents and spaces aside, as `sameName`) and unit. Two lines of the same key are the same product (summed, stored together).
  * @param {{ productId?: string | null, label: string, unitId?: string | null }} item Item.
  * @returns {string} Key.

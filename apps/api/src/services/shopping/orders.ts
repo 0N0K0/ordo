@@ -17,16 +17,15 @@ import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { nextPositionIn } from '../core/ordering';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { itemsToBuy } from './list-stock';
-import { assertNotBackToPaidList, assertNotOutOfPaidOrder, assertNotPaidWithList, OUT_OF_DELIVERY } from './holders';
+import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockHolderItems, OUT_OF_DELIVERY } from './holders';
 import { assertActiveRefs } from './refs';
-import { lockListItems } from './sheet-parts';
-import { findOpenList } from './shopping';
+import { findOpenShoppingList } from './shopping';
 import { writePurchased } from './purchases';
 
 // Orders: placed with a store, of some items of a shopping list or of items of their own (no list), paid by a treasury
 // entry (`attachEntry` of `entry-links.ts`), brought by their deliveries. An order of a list follows it: read only while the list is archived; an order
 // without list is archived on its own. The writes of the items of an order (and of its deliveries) take the lock of
-// their holder first (`lockListItems`: its list, else the order), then read what they change.
+// their holder first (`lockHolderItems`: its list, else the order), then read what they change.
 
 /** What the name of an order is made of: its store, its number, its list, its day. */
 export const ORDER_NAME = { number: true, date: true, store: { select: { label: true } }, list: { select: { label: true } } } as const;
@@ -40,7 +39,6 @@ type NamedOrder = { number: string | null; date: Date; store: { label: string } 
  * @returns {string} Name.
  */
 export const orderName = (order: NamedOrder): string => shoppingOrderLabel({ store: order.store?.label, number: order.number, list: order.list?.label, date: order.date });
-
 
 /** Message refusing to archive an order of a list on its own. */
 export const ORDER_OF_LIST_ARCHIVED = 'Une commande d’une liste d’achats suit sa liste : archivez la liste d’achats.';
@@ -90,7 +88,7 @@ async function deletableOrder(id: string): Promise<ShoppingOrder> {
 async function underOrderLock<T>(id: string, work: (order: ShoppingOrder) => Promise<T>, check: (id: string) => Promise<ShoppingOrder> = writableOrder): Promise<T> {
   const { holderId } = await check(id);
   return inTransaction(async () => {
-    await lockListItems(prisma, holderId);
+    await lockHolderItems(prisma, holderId);
     return work(await findOrNotFound(prisma.shoppingOrder, id, 'Commande'));
   });
 }
@@ -132,8 +130,8 @@ async function assignOrderItems(order: { id: string; listId: string | null }, it
     return;
   }
   if (ids.length && (await prisma.shoppingItem.count({ where: { id: { in: ids }, listId: order.listId } })) !== ids.length) throw notFound('Élément');
-  await assertNotPaidWithList(ids);
-  await assertNotBackToPaidList({ orderId: order.id, id: { notIn: ids } });
+  await assertNotPaidWithShoppingList(ids);
+  await assertNotBackToPaidShoppingList({ orderId: order.id, id: { notIn: ids } });
   // Bought with a paid order: never out of it (back to the list, or into this one from another).
   await assertNotOutOfPaidOrder({ OR: [{ orderId: order.id, id: { notIn: ids } }, { id: { in: ids }, orderId: { not: order.id } }] });
   await prisma.shoppingItem.updateMany({ where: { orderId: order.id, id: { notIn: ids } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
@@ -149,14 +147,14 @@ async function assignOrderItems(order: { id: string; listId: string | null }, it
  */
 export async function createOrder(listId: string | null, input: ShoppingOrderInput): Promise<ShoppingOrder> {
   const data = parseInput(shoppingOrderSchema, input);
-  if (listId) await findOpenList(listId);
+  if (listId) await findOpenShoppingList(listId);
   await assertStore(data.storeId);
   // Its holder: its list, else itself (its id given here, so that the row holds it at once; no cuid generator on the
   // server without a new dependency: a UUID, as the other ids made by the API).
   const id = randomUUID();
   const holderId = listId ?? id;
   return inTransaction(async () => {
-    await lockListItems(prisma, holderId);
+    await lockHolderItems(prisma, holderId);
     const order = await prisma.shoppingOrder.create({ data: { ...orderColumns(data), id, listId, holderId } });
     await assignOrderItems(order, data.itemIds);
     return order;
@@ -191,7 +189,7 @@ export async function updateOrder(id: string, changes: Partial<ShoppingOrderInpu
 export async function deleteOrder(id: string): Promise<void> {
   await underOrderLock(id, async () => {
     // Bought with it, they cannot go back to a list paid by an entry.
-    await assertNotBackToPaidList({ orderId: id, listId: { not: null } });
+    await assertNotBackToPaidShoppingList({ orderId: id, listId: { not: null } });
     await assertNotOutOfPaidOrder({ orderId: id });
     // The items of its list leave it first: its key would take them with it (`ShoppingItem_orderId_holderId_fkey`).
     await prisma.shoppingItem.updateMany({ where: { orderId: id, listId: { not: null } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
@@ -307,7 +305,7 @@ export async function setDeliveryReceived(id: string, received: boolean): Promis
   const { holderId: holder } = await writableOrder(found.orderId);
   const now = new Date();
   return inTransaction(async () => {
-    await lockListItems(prisma, holder);
+    await lockHolderItems(prisma, holder);
     // Read under the lock: received once only.
     const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
     await prisma.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });

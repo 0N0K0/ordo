@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { formatOptionalDay, sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { addSheetToChecklist, deleteChecklistItem, duplicateSheet, resetChecklist, setChecklistItemsChecked, updateChecklistItem } from '../src/services/shopping/sheets';
+import { addListToChecklist, deleteChecklistItem, duplicateList, resetChecklist, setChecklistItemsChecked, updateChecklistItem } from '../src/services/shopping/lists';
 import { setLotExpiry } from '../src/services/shopping/stock';
 import { setDeliveryReceived } from '../src/services/shopping/orders';
 import { fromDecimal } from '../src/services/core/decimal';
@@ -10,10 +10,10 @@ import { parisAt, projectFactory, taskFactory } from '../prisma/fixtures/factori
 import { setProjectArchived } from '../src/services/projects/projects';
 import { freezeAt, freshWorkspace } from './database';
 
-// Checklists and the stock (`docs/business-rules/supplies/sheets.md`, `stock.md`): what a ticked item took out of the
-// stock is given back when the list is made again, the item removed or changed; a sheet added to a ticked line takes
+// Checklists and the stock (`docs/business-rules/supplies/lists.md`, `stock.md`): what a ticked item took out of the
+// stock is given back when the list is made again, the item removed or changed; a list added to a ticked line takes
 // the complement out; a take-back gives back to the lot of its date; a delivery received buys as a ticked item does;
-// a copy of a sheet keeps its archived project.
+// a copy of a list keeps its archived project.
 
 let workspace: WorkspaceScope;
 
@@ -80,15 +80,15 @@ describe('liste à cocher et stock', () => {
     expect(await stocked()).toBe(10);
   });
 
-  it('takes the complement out when a sheet adds to a ticked line', async () => {
-    const { productId, listId, itemId } = await setUp();
+  it('takes the complement out when a list adds to a ticked line', async () => {
+    const { productId, listId: checklistId, itemId } = await setUp();
     await inWorkspace(() => setChecklistItemsChecked([itemId], true));
-    const sheetId = await inWorkspace(async () => {
-      const sheet = await prisma.sheet.create({ data: { label: 'Lampe' } });
-      await prisma.sheetItem.create({ data: { sheetId: sheet.id, label: 'Piles', productId, quantity: 1, consumable: true, position: 0 } });
-      return sheet.id;
+    const listId = await inWorkspace(async () => {
+      const list = await prisma.list.create({ data: { label: 'Lampe' } });
+      await prisma.listItem.create({ data: { listId: list.id, label: 'Piles', productId, quantity: 1, consumable: true, position: 0 } });
+      return list.id;
     });
-    await inWorkspace(() => addSheetToChecklist(listId, sheetId, 1));
+    await inWorkspace(() => addListToChecklist(checklistId, listId, 1));
     expect(await stocked()).toBe(7);
   });
 });
@@ -141,11 +141,11 @@ describe('copie d’une liste', () => {
     const id = await inWorkspace(async () => {
       const project = await projectFactory.create({ label: 'Vacances' });
       await setProjectArchived(project.id, true);
-      const category = await prisma.sheetCategory.create({ data: { label: 'Valises', color: '#fab005', archivedAt: new Date() } });
-      return (await prisma.sheet.create({ data: { label: 'Valise', projectId: project.id, categories: { connect: { id: category.id } }, items: { create: { label: 'Lampe', position: 0 } } } })).id;
+      const category = await prisma.listCategory.create({ data: { label: 'Valises', color: '#fab005', archivedAt: new Date() } });
+      return (await prisma.list.create({ data: { label: 'Valise', projectId: project.id, categories: { connect: { id: category.id } }, items: { create: { label: 'Lampe', position: 0 } } } })).id;
     });
-    const copy = await inWorkspace(() => duplicateSheet(id));
-    const stored = await inWorkspace(() => prisma.sheet.findUniqueOrThrow({ where: { id: copy.id }, include: { categories: true, items: true } }));
+    const copy = await inWorkspace(() => duplicateList(id));
+    const stored = await inWorkspace(() => prisma.list.findUniqueOrThrow({ where: { id: copy.id }, include: { categories: true, items: true } }));
     expect({ project: stored.projectId !== null, categories: stored.categories.length, items: stored.items.length }).toEqual({ project: true, categories: 1, items: 1 });
   });
 });

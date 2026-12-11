@@ -1,16 +1,16 @@
 import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
-import { LIST_PAYMENTS, SHOPPING_RENEWALS } from '@ordo/shared';
+import { SHOPPING_LIST_PAYMENTS, SHOPPING_RENEWALS } from '@ordo/shared';
 import { MISSING_SELECT, productsMissing } from '../../services/shopping/stock';
 import { ProductStockPatch, productStockPatch } from './stock';
-import { createListFrom, type SheetsAdded } from '../../services/shopping/sheets';
+import { createShoppingListFrom, type ListsAdded } from '../../services/shopping/lists';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
 import { LABEL_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
-import { SheetsAddedRef, SheetSourceRef } from './sheets';
-import { readSources, SOURCES_ORDER } from '../../services/shopping/sheet-parts';
+import { ListsAddedRef, ListSourceRef } from './lists';
+import { readSources, SOURCES_ORDER } from '../../services/shopping/list-parts';
 import { itemsToBuy, type ItemToBuy } from '../../services/shopping/list-stock';
 import { batchedBy } from '../batch';
 import { fromDecimal } from '../../services/core/decimal';
@@ -18,16 +18,16 @@ import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, pur
 import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
 import { itemTarget } from '../item-target';
-import { attachEntry, ENTRY_SHARED, entryShared, listPayments } from '../../services/shopping/entry-links';
+import { attachEntry, ENTRY_SHARED, entryShared, shoppingListPayments } from '../../services/shopping/entry-links';
 
 treeItemObject('ShoppingCategory', { description: 'Category of the shopping products, in a tree: it files the products of the workspace.', positionDescription: 'Manual order among its siblings.' });
 
 labelObject('ShoppingStorage', { description: 'Storage mode of perishable products (fresh, frozen…).' });
 
-labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.', withColor: false });
+labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (shopping, stock, lists, checklists) (« kg », « boîte »…); they keep it as text.', withColor: false });
 
 const UsageRef = builder.objectRef<shopping.ShoppingUsage>('ShoppingUsage').implement({
-  description: 'Rows in a unit or a category: products, items of shopping lists, of the stock, of sheets and of checklists.',
+  description: 'Rows in a unit or a category: products, items of shopping lists, of the stock, of lists and of checklists.',
   fields: (t) => ({ id: t.exposeID('id', { description: 'The unit or the category.' }), count: t.exposeInt('count') }),
 });
 
@@ -76,7 +76,7 @@ builder.prismaObject('ShoppingProduct', {
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     stockTracked: t.exposeBoolean('stockTracked', { description: 'Followed in the stock.' }),
-    consumable: t.exposeBoolean('consumable', { description: 'Used up (taken from the stock by sheets and checklists).' }),
+    consumable: t.exposeBoolean('consumable', { description: 'Used up (taken from the stock by lists and checklists).' }),
     autoStock: t.exposeBoolean('autoStock', { description: 'Added to the stock by itself once bought (else proposed).' }),
     stockLocationId: t.exposeID('stockLocationId', { nullable: true, description: 'Place it goes to in the stock.' }),
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
@@ -99,15 +99,15 @@ builder.prismaObject('ShoppingProduct', {
   }),
 });
 
-/** Payment of a shopping list (`listPayment`): « Payée » (`PAID`), « Partiellement payée » (`PARTIAL`); none: to pay. */
+/** Payment of a shopping list (`shoppingListPayment`): « Payée » (`PAID`), « Partiellement payée » (`PARTIAL`); none: to pay. */
 const PaymentEnum = builder.enumType('ShoppingListPayment', {
-  values: LIST_PAYMENTS,
+  values: SHOPPING_LIST_PAYMENTS,
   description: 'How much of a list is paid: all of it (« Payée »), part of it (« Partiellement payée »).',
 });
 
 /** How much of the lists of a request is paid, read for all of them at once. */
 const paymentOf = batchedBy(async (lists: { id: string }[]) => {
-  const payments = await listPayments(lists.map((list) => list.id));
+  const payments = await shoppingListPayments(lists.map((list) => list.id));
   return lists.map((list) => payments.get(list.id) ?? null);
 });
 
@@ -128,7 +128,7 @@ builder.prismaObject('ShoppingItem', {
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
     quantity: t.float({
       nullable: true,
-      description: 'To buy: what it wants in all (`wanted`, and what its sheets ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.',
+      description: 'To buy: what it wants in all (`wanted`, and what its lists ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.',
       select: { holderId: true, purchasedAt: true, quantity: true },
       resolve: async (item, _args, ctx) => (item.purchasedAt ? fromDecimal(item.quantity) : ((await toBuyOf(ctx, item))?.quantity ?? null)),
     }),
@@ -136,7 +136,7 @@ builder.prismaObject('ShoppingItem', {
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     wanted: t.float({
       nullable: true,
-      description: 'Quantity typed by hand, wanted in all, the stock included; its sheets add their needs to it (`wanted` of its input).',
+      description: 'Quantity typed by hand, wanted in all, the stock included; its lists add their needs to it (`wanted` of its input).',
       resolve: (item) => fromDecimal(item.wanted),
     }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true }),
@@ -152,14 +152,14 @@ builder.prismaObject('ShoppingItem', {
     returnedQuantity: t.float({ nullable: true, description: 'Quantity sent back (none: all of it, when sent back).', resolve: (item) => fromDecimal(item.returnedQuantity) }),
     refundEntryId: t.exposeID('refundEntryId', { nullable: true, description: 'Treasury entry of its refund.' }),
     refundEntry: t.relation('refundEntry', { nullable: true, description: 'Treasury entry of its refund.' }),
-    sheetSources: t.field({
-      type: [SheetSourceRef],
-      description: 'Sheets it comes from, each with what it asks for (`needed`); none: added by hand.',
+    listSources: t.field({
+      type: [ListSourceRef],
+      description: 'Lists it comes from, each with what it asks for (`needed`); none: added by hand.',
       select: { sources: SOURCES_ORDER },
       resolve: (item) => readSources(item.sources),
     }),
     covered: t.boolean({
-      description: 'Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its sheets), read now.',
+      description: 'Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its lists), read now.',
       select: { holderId: true, purchasedAt: true },
       resolve: async (item, _args, ctx) => !item.purchasedAt && Boolean((await toBuyOf(ctx, item))?.covered),
     }),
@@ -182,7 +182,7 @@ builder.prismaObject('ShoppingList', {
     payment: t.field({
       type: PaymentEnum,
       nullable: true,
-      description: 'How much of it is paid (`listPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).',
+      description: 'How much of it is paid (`shoppingListPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).',
       select: { id: true },
       resolve: (list, _args, ctx) => paymentOf(ctx, list),
     }),
@@ -231,7 +231,7 @@ const shoppingItemFields = <R extends boolean>(t: InputFields, required: R) => {
   const { quantity: _quantity, ...fields } = shoppingFields(t, required);
   return {
     ...fields,
-    wanted: t.float({ description: 'Quantity wanted, typed by hand: what is wanted in all, its sheets apart (its quantity to buy is counted from it).' }),
+    wanted: t.float({ description: 'Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).' }),
     optional: t.boolean({ description: 'Not needed: bought if possible.' }),
   };
 };
@@ -254,7 +254,7 @@ const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
 });
 
 /**
- * Fields of a product or an item input with omitted optional fields as null (an empty id too, as in the sheets and the
+ * Fields of a product or an item input with omitted optional fields as null (an empty id too, as in the lists and the
  * stock).
  * @param {I} input GraphQL input.
  * @returns {object} Service fields.
@@ -308,12 +308,12 @@ builder.queryFields((t) => ({
   }),
   shoppingUnitUsage: t.field({
     type: [UsageRef],
-    description: 'Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).',
+    description: 'Rows in each unit (products, items of shopping lists, of the stock, of lists and of checklists, archived ones included).',
     resolve: () => shopping.unitUsage(),
   }),
   shoppingCategoryUsage: t.field({
     type: [UsageRef],
-    description: 'Rows in each category (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).',
+    description: 'Rows in each category (products, items of shopping lists, of the stock, of lists and of checklists, archived ones included).',
     resolve: () => shopping.categoryUsage(),
   }),
   shoppingStorages: t.prismaField({
@@ -334,11 +334,11 @@ builder.queryFields((t) => ({
   }),
 }));
 
-/** A list just created: its id, and what its sheets added. */
-const NewShoppingListRef = builder.objectRef<{ id: string; sheets: SheetsAdded }>('NewShoppingList').implement({
+/** A list just created: its id, and what its lists added. */
+const NewShoppingListRef = builder.objectRef<{ id: string; lists: ListsAdded }>('NewShoppingList').implement({
   fields: (t) => ({
     id: t.exposeID('id'),
-    sheets: t.field({ type: SheetsAddedRef, description: 'What its sheets added, and what the stock covers.', resolve: (created) => created.sheets }),
+    lists: t.field({ type: ListsAddedRef, description: 'What its lists added, and what the stock covers.', resolve: (created) => created.lists }),
   }),
 });
 
@@ -387,26 +387,26 @@ builder.mutationFields((t) => ({
   }),
   createShoppingList: t.field({
     type: NewShoppingListRef,
-    description: 'Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
-    args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), sheetIds: t.arg.idList() },
-    resolve: async (_root, { label, taskIds, missing, sheetIds }) => {
-      const { list, ...sheets } = await createListFrom({ label, taskIds, missing, sheetIds: sheetIds ?? [] });
-      return { id: list.id, sheets };
+    description: 'Creates a shopping list: empty, with the missing products (missing) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
+    args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), listIds: t.arg.idList() },
+    resolve: async (_root, { label, taskIds, missing, listIds }) => {
+      const { list: shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [] });
+      return { id: shoppingList.id, lists: added };
     },
   }),
   updateShoppingList: t.prismaField({
     type: 'ShoppingList',
     description: 'Renames a list and / or changes its tasks (omitted: unchanged); gives it back as saved.',
     args: { id: t.arg.id({ required: true }), label: t.arg.string(), taskIds: t.arg.idList() },
-    resolve: (query, _root, { id, label, taskIds }) => reloaded(prisma.shoppingList, query, shopping.updateList(id, { label: label ?? undefined, taskIds: taskIds ?? undefined })),
+    resolve: (query, _root, { id, label, taskIds }) => reloaded(prisma.shoppingList, query, shopping.updateShoppingList(id, { label: label ?? undefined, taskIds: taskIds ?? undefined })),
   }),
   setShoppingListClosed: t.boolean({
     args: { id: t.arg.id({ required: true }), closed: t.arg.boolean({ required: true }) },
-    resolve: (_root, { id, closed }) => done(shopping.setListClosed(id, closed)),
+    resolve: (_root, { id, closed }) => done(shopping.setShoppingListClosed(id, closed)),
   }),
   duplicateShoppingList: t.id({
     args: { id: t.arg.id({ required: true }) },
-    resolve: async (_root, { id }) => (await shopping.duplicateList(id)).id,
+    resolve: async (_root, { id }) => (await shopping.duplicateShoppingList(id)).id,
   }),
   attachShoppingListEntry: t.boolean({
     description: 'Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).',
@@ -415,7 +415,7 @@ builder.mutationFields((t) => ({
   }),
   deleteShoppingList: t.boolean({
     args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(shopping.deleteList(id)),
+    resolve: (_root, { id }) => done(shopping.deleteShoppingList(id)),
   }),
   addShoppingItem: t.id({
     description: 'Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).',

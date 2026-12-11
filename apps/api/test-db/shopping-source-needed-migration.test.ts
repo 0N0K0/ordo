@@ -3,7 +3,7 @@ import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { freshWorkspace } from './database';
 import { migratedRows } from './migration-run';
 
-// The migration that gives each share of a sheet in a shopping item what the sheet asks for (its quantity dropped),
+// The migration that gives each share of a list in a shopping item what the list asks for (its quantity dropped),
 // each item its quantity wanted by hand, and empties the quantity of the items not bought yet (read from what they
 // want, the stock left given to the first of each product): run over rows written as they were before it, in one
 // transaction rolled back (the columns of before made again for the test only; nothing stays).
@@ -20,17 +20,17 @@ const numberOf = (value: unknown): number | null => (value === null ? null : Num
 
 /** Items not bought yet of the test and the quantity they had to buy before the migration. */
 const TO_BUY_BEFORE: Record<string, number | null> = {
-  // Flour (followed in stock, no unit; 5 in stock, 2 of them from a purchase): came from a sheet only, first.
-  't-sheet-only': 2,
-  // 4, 1 of them from a sheet.
+  // Flour (followed in stock, no unit; 5 in stock, 2 of them from a purchase): came from a list only, first.
+  't-list-only': 2,
+  // 4, 1 of them from a list.
   't-hand': 4,
   // In kilograms, not the unit of the flour: not counted against its stock.
   't-other-unit': 5,
   // Salt, not followed in stock.
   't-salt': 7,
-  // Lowered by hand under its sheet (3 asked).
+  // Lowered by hand under its list (3 asked).
   't-lowered': 1,
-  // Emptied by hand, its sheet asking for 2.
+  // Emptied by hand, its list asking for 2.
   't-emptied': null,
 };
 
@@ -53,7 +53,7 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
         await run(`INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-list', 'Courses', now(), $1)`);
         await run(
           `INSERT INTO "ShoppingItem" ("id", "listId", "holderId", "productId", "label", "quantity", "unitId", "purchasedAt", "position", "workspaceId") VALUES
-           ('t-sheet-only', 't-list', 't-list', 't-flour', 'Farine', 2, NULL, NULL, 0, $1),
+           ('t-list-only', 't-list', 't-list', 't-flour', 'Farine', 2, NULL, NULL, 0, $1),
            ('t-hand', 't-list', 't-list', 't-flour', 'Farine', 4, NULL, NULL, 1, $1),
            ('t-bought-in', 't-list', 't-list', 't-flour', 'Farine', 2, NULL, now(), 2, $1),
            ('t-bought-out', 't-list', 't-list', 't-flour', 'Farine', 1, NULL, now(), 3, $1),
@@ -64,7 +64,7 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
         );
         await run(
           `INSERT INTO "ShoppingItemSource" ("id", "itemId", "label", "quantity", "position", "workspaceId") VALUES
-           ('t-a', 't-sheet-only', 'Crêpes', 2, 0, $1), ('t-b', 't-hand', 'Crêpes', 1, 0, $1), ('t-c', 't-lowered', 'Gâteau', 3, 0, $1), ('t-d', 't-emptied', 'Gâteau', 2, 0, $1)`,
+           ('t-a', 't-list-only', 'Crêpes', 2, 0, $1), ('t-b', 't-hand', 'Crêpes', 1, 0, $1), ('t-c', 't-lowered', 'Gâteau', 3, 0, $1), ('t-d', 't-emptied', 'Gâteau', 2, 0, $1)`,
         );
         // The first purchase entered the stock (2), the other did not.
         await run(`INSERT INTO "StockMovement" ("id", "productId", "kind", "quantity", "shoppingItemId", "workspaceId") VALUES ('t-move', 't-flour', 'PURCHASE', 2, 't-bought-in', $1)`);
@@ -90,7 +90,7 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
     // The 3 of stock left (5, less the 2 the purchase in stock claims) go to the first item that wants flour; the items
     // bought keep what was bought; those not bought yet keep no quantity.
     expect(after.items).toEqual([
-      ['t-sheet-only', 3, null],
+      ['t-list-only', 3, null],
       ['t-hand', 3, null],
       ['t-bought-in', 2, 2],
       ['t-bought-out', 1, 1],
@@ -99,7 +99,7 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
       ['t-lowered', null, null],
       ['t-emptied', null, null],
     ]);
-    // A sheet of an item lowered under it asks for what is left of it; of an item emptied, nothing.
+    // A list of an item lowered under it asks for what is left of it; of an item emptied, nothing.
     expect(after.needs).toEqual([
       ['t-a', 2],
       ['t-b', 1],

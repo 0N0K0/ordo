@@ -20,7 +20,7 @@ const NONE: ProjectLosses = {
   routines: 0,
   events: 0,
   alarms: 0,
-  sheets: 0,
+  lists: 0,
   documents: 0,
   treasuryEntries: 0,
   scheduledMails: 0,
@@ -48,7 +48,7 @@ describe('projectLossItems', () => {
   });
 
   it('says « son » before a feminine word that elides', () => {
-    expect(projectLossItems({ ...NONE, alarms: 1, sheets: 1 }, false).kept).toEqual(['son alarme', 'sa liste']);
+    expect(projectLossItems({ ...NONE, alarms: 1, lists: 1 }, false).kept).toEqual(['son alarme', 'sa liste']);
   });
 
   it('says « leur » for several projects', () => {

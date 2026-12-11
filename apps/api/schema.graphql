@@ -382,6 +382,8 @@ enum ArchivableKind {
   DASHBOARD
   DOCUMENT_STATUS
   IMPORTED_DOCUMENT
+  LIST
+  LIST_CATEGORY
   MAIL_ACCOUNT
   MAIL_LABEL
   MILESTONE
@@ -392,8 +394,6 @@ enum ArchivableKind {
   ROUTINE_CATEGORY
   SAVED_COUNTDOWN
   SCHEDULE_TYPE
-  SHEET
-  SHEET_CATEGORY
   SHOPPING_CATEGORY
   SHOPPING_LIST
   SHOPPING_ORDER
@@ -983,7 +983,7 @@ input CatalogItemPatch {
 }
 
 """
-Checklist made of the sheets of a routine or an event (one per occurrence) or of a task.
+Checklist made of the lists of a routine or an event (one per occurrence) or of a task.
 """
 type Checklist {
   createdAt: DateTime!
@@ -1009,7 +1009,7 @@ type ChecklistItem {
   position: Int!
   productId: ID
   quantity: Float
-  sources: [SheetSource!]!
+  sources: [ListSource!]!
 
   """Label of its unit (none: no unit)."""
   unit: String
@@ -1188,11 +1188,11 @@ enum CommentTarget {
   EVENT
   IMPORTED_DOCUMENT
   LIBRARY_DOCUMENT
+  LIST_ITEM
   MAIL
   RELATION
   ROUTINE
   SCHEDULE
-  SHEET_ITEM
   SHOPPING_ITEM
   SHOPPING_LIST
   SHOPPING_PRODUCT
@@ -1386,6 +1386,9 @@ type Countdown {
   label: String
   linkLabel: String
 
+  """List it was launched for."""
+  listId: String
+
   """Occurrence of that routine or recurring event."""
   occurrenceDate: Date
 
@@ -1400,9 +1403,6 @@ type Countdown {
 
   """Routine it was launched for."""
   routineId: String
-
-  """Sheet it was launched for."""
-  sheetId: String
 
   """Name of its item."""
   subject: String
@@ -1422,6 +1422,9 @@ input CountdownInput {
   label: String
   linkLabel: String
 
+  """List it is launched for."""
+  listId: ID
+
   """Occurrence of that routine or recurring event."""
   occurrenceDate: Date
 
@@ -1436,9 +1439,6 @@ input CountdownInput {
 
   """Duration, 1 minute to 24 hours."""
   seconds: Int!
-
-  """Sheet it is launched for."""
-  sheetId: ID
 
   """Name of its item."""
   subject: String
@@ -2209,6 +2209,215 @@ type LinkedMailAttachment {
   url: String!
 }
 
+"""
+List: products and items used together (a recipe, a suitcase…), added to shopping lists or made a checklist of.
+"""
+type List {
+  """Archived: hidden by default, read only."""
+  archived: Boolean!
+  categoryIds: [ID!]!
+
+  """Color of its avatar (none: gray)."""
+  color: String
+
+  """Lines of other lists that contain it."""
+  containedBy: Int!
+  createdAt: DateTime!
+
+  """Image shown as its avatar (none: its initials on its color)."""
+  iconUrl: String
+  id: ID!
+  items: [ListItem!]!
+  label: String!
+  note: String
+
+  """Portions it is made for (none: no portions)."""
+  portions: Int
+  position: Int!
+  projectId: ID
+
+  """Saved timers launched from it."""
+  savedCountdownIds: [ID!]!
+  updatedAt: DateTime!
+
+  """Routines, events and tasks it is attached to."""
+  usedBy: Int!
+}
+
+"""Category of the lists (flat, set in the settings)."""
+type ListCategory {
+  """Archived: hidden by default, read only."""
+  archived: Boolean!
+  color: String!
+
+  """Image shown as its avatar (none: its initials on its color)."""
+  iconUrl: String
+  id: ID!
+  label: String!
+  position: Int!
+}
+
+input ListInput {
+  categoryIds: [ID!]!
+  color: String
+  icon: File
+  label: String!
+  note: String
+  portions: Int
+  projectId: ID
+}
+
+"""
+Item of a list: a product of the workspace, a label of its own, or another list times a multiplier.
+"""
+type ListItem {
+  categoryId: ID
+
+  """List it contains (its items unfolded wherever the list is used)."""
+  childListId: ID
+
+  """Used up when the list is used (taken from the stock)."""
+  consumable: Boolean!
+  id: ID!
+
+  """
+  Its own label, the name of its product when it was chosen, or the name of the list it contains.
+  """
+  label: String!
+  memberIds: [ID!]!
+
+  """Times the list it contains is taken."""
+  multiplier: Float
+  note: String
+
+  """Not needed: bought if possible."""
+  optional: Boolean!
+  perishable: Boolean!
+  position: Int!
+  productId: ID
+  quantity: Float
+  relationIds: [ID!]!
+  storageId: ID
+  storeId: ID
+
+  """Label of its unit (none: no unit)."""
+  unit: String
+  unitId: ID
+  url: String
+}
+
+input ListItemInput {
+  categoryId: ID
+  consumable: Boolean
+  id: ID
+  label: String!
+  memberIds: [ID!]
+  note: String
+  optional: Boolean
+  perishable: Boolean
+  productId: ID
+  quantity: Float
+  relationIds: [ID!]
+  storageId: ID
+  storeId: ID
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
+  url: String
+}
+
+"""
+Changes of an item of a list or of a checklist (omitted fields unchanged; a null optional field: none).
+"""
+input ListItemPatch {
+  categoryId: ID
+  consumable: Boolean
+  label: String
+  memberIds: [ID!]
+  note: String
+  optional: Boolean
+  perishable: Boolean
+  productId: ID
+  quantity: Float
+  relationIds: [ID!]
+  storageId: ID
+  storeId: ID
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
+  url: String
+}
+
+"""List of a routine, an event or a task, times a multiplier."""
+type ListLink {
+  eventId: ID
+  id: ID!
+  listId: ID!
+  multiplier: Float!
+  routineId: ID
+  taskId: ID
+}
+
+input ListLinkInput {
+  listId: ID!
+  multiplier: Float!
+}
+
+"""
+Changes of a list (omitted fields unchanged; a null color, note, portions or project: none).
+"""
+input ListPatch {
+  categoryIds: [ID!]
+  color: String
+
+  """Replaces the current image."""
+  icon: File
+  label: String
+  note: String
+  portions: Int
+  projectId: ID
+  removeIcon: Boolean
+}
+
+"""Share of a list in an item of a shopping list or of a checklist."""
+type ListSource {
+  id: ID!
+
+  """Label of the list when it was added."""
+  label: String!
+
+  """List added (none once it is deleted)."""
+  listId: ID
+
+  """
+  What the list asks for, before the stock (shopping list; none in a checklist).
+  """
+  needed: Float
+
+  """
+  Quantity it brings to an item of a checklist (none on a shopping list: see `needed`).
+  """
+  quantity: Float
+}
+
+type ListUse {
+  """Items short of stock (what there was was taken)."""
+  short: [String!]!
+
+  """Items taken from the stock."""
+  taken: Int!
+}
+
+type ListsAdded {
+  """
+  Shares of the lists added that add something to buy (or have no quantity).
+  """
+  added: Int!
+
+  """Shares of the lists added that the stock covers (they add 0)."""
+  covered: Int!
+}
+
 """What a deletion takes with it, for its confirmation."""
 type LostOnDelete {
   """
@@ -2535,7 +2744,7 @@ input MilestoneUpdateInput {
 type Mutation {
   acceptQuote(date: Date!, file: File, id: ID!): Boolean!
   addAccountingAttachments(files: [File!]!, id: ID!): Boolean!
-  addChecklistItem(input: SheetItemInput!, listId: ID!): ID!
+  addChecklistItem(input: ListItemInput!, listId: ID!): ID!
   addComment(
     body: String!
     id: String!
@@ -2552,21 +2761,21 @@ type Mutation {
   addDocumentReminder(id: ID!, note: String): Boolean!
   addLibraryFiles(files: [File!]!, folderId: ID): [ID!]!
   addLibraryLink(folderId: ID, note: String, title: String!, url: String!): ID!
+
+  """Puts a list inside a list, times a multiplier (a loop is refused)."""
+  addListChild(childListId: ID!, listId: ID!, multiplier: Float!): ID!
+  addListItem(input: ListItemInput!, listId: ID!): ID!
+
+  """Adds products of the workspace to a list; returns the number added."""
+  addListProducts(listId: ID!, productIds: [ID!]!): Int!
+  addListToChecklist(id: ID!, listId: ID!, multiplier: Float!): Boolean!
+
+  """
+  Adds a list (times a multiplier) to a shopping list or an order (one of them; an order of a list: on its list and into the order), summed with their items; a product followed in stock brings only what the stock lacks.
+  """
+  addListToShoppingList(listId: ID!, multiplier: Float!, orderId: ID, shoppingListId: ID): ListsAdded!
   addProjectFiles(files: [File!]!, projectId: ID!): Boolean!
   addProjectLink(label: String!, note: String, projectId: ID!, url: String!): Boolean!
-
-  """Puts a sheet inside a sheet, times a multiplier (a loop is refused)."""
-  addSheetChild(childSheetId: ID!, multiplier: Float!, sheetId: ID!): ID!
-  addSheetItem(input: SheetItemInput!, sheetId: ID!): ID!
-
-  """Adds products of the workspace to a sheet; returns the number added."""
-  addSheetProducts(productIds: [ID!]!, sheetId: ID!): Int!
-  addSheetToChecklist(id: ID!, multiplier: Float!, sheetId: ID!): Boolean!
-
-  """
-  Adds a sheet (times a multiplier) to a shopping list or an order (one of them; an order of a list: on its list and into the order), summed with their items; a product followed in stock brings only what the stock lacks.
-  """
-  addSheetToShoppingList(listId: ID, multiplier: Float!, orderId: ID, sheetId: ID!): SheetsAdded!
 
   """
   Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).
@@ -2806,6 +3015,8 @@ type Mutation {
   """Invoice or deposit invoice from a quote, credit note from an invoice."""
   createDocumentFrom(depositPercent: Float, issueDate: Date!, sourceId: ID!, type: AccountingDocumentType!): ID!
   createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): ID!
+  createList(input: ListInput!): ID!
+  createListCategory(input: LabelColorInput!): ListCategory!
   createMailAccount(input: MailAccountInput!): MailAccount!
 
   """Creates a folder (under another one, or at the top); returns its path."""
@@ -2829,15 +3040,13 @@ type Mutation {
   createRoutineCategory(input: RoutineCategoryInput!): ID!
   createSavedCountdown(input: SavedCountdownInput!): SavedCountdown!
   createScheduleType(input: ScheduleTypeInput!): ScheduleType!
-  createSheet(input: SheetInput!): ID!
-  createSheetCategory(input: LabelColorInput!): SheetCategory!
   createShoppingCategory(input: ShoppingCategoryInput!): ID!
   createShoppingDelivery(input: ShoppingDeliveryInput!, orderId: ID!): ID!
 
   """
-  Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added; a product followed in stock brings only what the stock lacks).
+  Creates a shopping list: empty, with the missing products (missing) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).
   """
-  createShoppingList(label: String!, missing: Boolean!, sheetIds: [ID!], taskIds: [ID!]!): NewShoppingList!
+  createShoppingList(label: String!, listIds: [ID!], missing: Boolean!, taskIds: [ID!]!): NewShoppingList!
 
   """
   Places an order: of some items of a list (listId), or of items of its own (none: added afterwards).
@@ -2934,6 +3143,9 @@ type Mutation {
   deleteDocumentStatus(id: ID!): Boolean!
   deleteImportedDocument(id: ID!): Boolean!
   deleteLibraryDocuments(ids: [ID!]!): Boolean!
+  deleteList(id: ID!): Boolean!
+  deleteListCategory(id: ID!): Boolean!
+  deleteListItems(ids: [ID!]!): Boolean!
   deleteMailAccount(id: ID!): Boolean!
 
   """Deletes a draft for good."""
@@ -2979,9 +3191,6 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
   ): Boolean!
-  deleteSheet(id: ID!): Boolean!
-  deleteSheetCategory(id: ID!): Boolean!
-  deleteSheetItems(ids: [ID!]!): Boolean!
   deleteShoppingCategory(id: ID!): Boolean!
   deleteShoppingDelivery(id: ID!): Boolean!
   deleteShoppingItem(id: ID!): Boolean!
@@ -3048,7 +3257,7 @@ type Mutation {
   deleteWorkspace(id: ID!): Boolean!
   duplicateAccountingDocument(id: ID!, issueDate: Date!): ID!
   duplicateDashboardChart(id: ID!): ID!
-  duplicateSheet(id: ID!): ID!
+  duplicateList(id: ID!): ID!
 
   """
   Adds the same item again to its list, not bought, without date (the same product bought with another date).
@@ -3313,6 +3522,11 @@ type Mutation {
   removeAccountingAttachment(attachmentId: ID!): Boolean!
   removeGithubToken: Boolean!
 
+  """
+  Takes a list out of a shopping list (all its items) or out of an order (its items only; one of them).
+  """
+  removeListFromShoppingList(listId: ID!, orderId: ID, shoppingListId: ID): Boolean!
+
   """Removes a device of the user: it receives no more push notifications."""
   removePushSubscription(id: ID!): Boolean!
 
@@ -3335,11 +3549,6 @@ type Mutation {
     """
     undo: Boolean
   ): Boolean!
-
-  """
-  Takes a sheet out of a shopping list (all its items) or out of an order (its items only; one of them).
-  """
-  removeSheetFromShoppingList(listId: ID, orderId: ID, sheetId: ID!): Boolean!
   removeSignedQuote(id: ID!): Boolean!
   removeTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
   removeTaskRelation(otherId: ID!, taskId: ID!): Boolean!
@@ -3392,7 +3601,7 @@ type Mutation {
   requestPasswordReset(identifier: String!): Boolean!
 
   """
-  Makes a checklist again from the sheets of its owner (ticks and changes lost).
+  Makes a checklist again from the lists of its owner (ticks and changes lost).
   """
   resetChecklist(id: ID!): Boolean!
   resetPassword(password: String!, token: String!): Boolean!
@@ -3544,6 +3753,12 @@ type Mutation {
   Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out), each a set; omitted: unchanged, empty: none.
   """
   setInvoiceTreasuryCategories(creditNoteCategoryIds: [ID!], invoiceCategoryIds: [ID!]): Boolean!
+
+  """Changes how many times a line of a list takes the list it contains."""
+  setListChildMultiplier(id: ID!, multiplier: Float!): Boolean!
+
+  """Sets the lists of a routine, an event or a task (one of them)."""
+  setListLinks(eventId: ID, links: [ListLinkInput!]!, routineId: ID, taskId: ID): Boolean!
   setMailSeen(accountId: ID!, folder: String!, seen: Boolean!, uids: [Int!]!): Boolean!
   setMailSignature(id: ID!, signature: String!): MailAccount!
 
@@ -3577,7 +3792,7 @@ type Mutation {
   ): Date!
 
   """
-  Sets the saved timers of a task, a routine, an event (its whole series) or a sheet, in place of the current ones (20 at most); refused on an archived item; an archived saved timer is not newly chosen.
+  Sets the saved timers of a task, a routine, an event (its whole series) or a list, in place of the current ones (20 at most); refused on an archived item; an archived saved timer is not newly chosen.
   """
   setSavedCountdownLinks(id: ID!, savedCountdownIds: [ID!]!, target: SavedCountdownTarget!): Boolean!
 
@@ -3615,12 +3830,6 @@ type Mutation {
   Changes the color and / or the image of an item of a settings list; gives the URL of its image.
   """
   setSettingsItemLook(id: ID!, input: SettingsItemLookInput!, kind: SettingsListKind!): String
-
-  """Changes how many times a line of a sheet takes the sheet it contains."""
-  setSheetChildMultiplier(id: ID!, multiplier: Float!): Boolean!
-
-  """Sets the sheets of a routine, an event or a task (one of them)."""
-  setSheetLinks(eventId: ID, links: [SheetLinkInput!]!, routineId: ID, taskId: ID): Boolean!
 
   """
   Marks a delivery received (its items ticked as bought, received as planned; those missing left out) or not; returns the items ticked now.
@@ -3851,7 +4060,7 @@ type Mutation {
   """
   Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.
   """
-  updateChecklistItem(id: ID!, input: SheetItemPatch!): Boolean!
+  updateChecklistItem(id: ID!, input: ListItemPatch!): Boolean!
   updateClient(id: ID!, input: ClientUpdateInput!): Client!
 
   """
@@ -3897,6 +4106,15 @@ type Mutation {
   """
   updateImportedDocument(file: File, id: ID!, input: ImportedDocumentPatch!): ImportedDocument!
   updateLibraryDocument(file: File, id: ID!, note: String, title: String!, url: String): Boolean!
+
+  """
+  Changes some fields of a list, checked as the whole list; gives it back as saved.
+  """
+  updateList(id: ID!, input: ListPatch!): List!
+  updateListCategory(id: ID!, input: LabelColorPatch!): ListCategory!
+
+  """Changes some fields of an item of a list, checked as the whole item."""
+  updateListItem(id: ID!, input: ListItemPatch!): Boolean!
 
   """
   Changes some settings of an account, checked as the whole account; gives it back as saved.
@@ -3971,15 +4189,6 @@ type Mutation {
     id: ID!
     input: ScheduleTypePatch!
   ): ScheduleType!
-
-  """
-  Changes some fields of a sheet, checked as the whole sheet; gives it back as saved.
-  """
-  updateSheet(id: ID!, input: SheetPatch!): Sheet!
-  updateSheetCategory(id: ID!, input: LabelColorPatch!): SheetCategory!
-
-  """Changes some fields of an item of a sheet, checked as the whole item."""
-  updateSheetItem(id: ID!, input: SheetItemPatch!): Boolean!
 
   """Changes some fields of a category, checked as the whole category."""
   updateShoppingCategory(id: ID!, input: ShoppingCategoryPatch!): Boolean!
@@ -4117,9 +4326,9 @@ type Mutation {
   uploadAttachment(file: File!): Attachment!
 
   """
-  Uses a sheet (times a multiplier): its items used up that are products are taken from the stock.
+  Uses a list (times a multiplier): its items used up that are products are taken from the stock.
   """
-  useSheet(id: ID!, multiplier: Float!): SheetUse!
+  useList(id: ID!, multiplier: Float!): ListUse!
 }
 
 """
@@ -4170,8 +4379,8 @@ input MyDaySettingsPatch {
 type NewShoppingList {
   id: ID!
 
-  """What its sheets added, and what the stock covers."""
-  sheets: SheetsAdded!
+  """What its lists added, and what the stock covers."""
+  lists: ListsAdded!
 }
 
 """Kind of notification a workspace can give while another one is open."""
@@ -4326,6 +4535,9 @@ type ProjectLosses {
   """Other times of the projects, kept without project."""
   keptTimes: Int!
 
+  """Lists kept without project."""
+  lists: Int!
+
   """Mail copies deleted with the projects."""
   mails: Int!
 
@@ -4340,9 +4552,6 @@ type ProjectLosses {
 
   """Scheduled mails kept without project."""
   scheduledMails: Int!
-
-  """Sheets kept without project."""
-  sheets: Int!
 
   """Sprints deleted with the projects."""
   sprints: Int!
@@ -4493,7 +4702,7 @@ type Query {
   catalogItems: [CatalogItem!]!
 
   """
-  Checklist of a routine or an event occurrence, or of a task: made of its sheets the first time it is asked (none without sheets).
+  Checklist of a routine or an event occurrence, or of a task: made of its lists the first time it is asked (none without lists).
   """
   checklist(eventId: ID, occurrenceDate: Date, routineId: ID, taskId: ID): Checklist
   client(id: ID!): Client
@@ -4624,6 +4833,16 @@ type Query {
 
   """Every document of the library (content of the files left out)."""
   libraryDocuments: [LibraryDocument!]!
+  list(id: ID!): List
+
+  """Categories of the lists, in their order."""
+  listCategories: [ListCategory!]!
+
+  """Lists of a routine, an event or a task, in their order."""
+  listLinks(eventId: ID, routineId: ID, taskId: ID): [ListLink!]!
+
+  """Lists, in their order: all, or those of a project."""
+  lists(projectId: ID): [List!]!
 
   """
   What a deletion of tasks, routines, occurrences of a routine, an event (occurrences) or a calendar takes with it: the times without project, not billed, left with nothing attached, and the comments, started checklists and links between routines and events of the tasks, routines, events and occurrences deleted.
@@ -4797,22 +5016,12 @@ type Query {
   Addresses and places matching a text (3 characters at least), the closest to `near` first.
   """
   searchAddresses(near: GeoPointInput, text: String!): [AddressSuggestion!]!
-  sheet(id: ID!): Sheet
-
-  """Categories of the sheets, in their order."""
-  sheetCategories: [SheetCategory!]!
-
-  """Sheets of a routine, an event or a task, in their order."""
-  sheetLinks(eventId: ID, routineId: ID, taskId: ID): [SheetLink!]!
-
-  """Sheets, in their order: all, or those of a project."""
-  sheets(projectId: ID): [Sheet!]!
 
   """Categories of the shopping products (a tree)."""
   shoppingCategories: [ShoppingCategory!]!
 
   """
-  Rows in each category (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).
+  Rows in each category (products, items of shopping lists, of the stock, of lists and of checklists, archived ones included).
   """
   shoppingCategoryUsage: [ShoppingUsage!]!
 
@@ -4832,7 +5041,7 @@ type Query {
   shoppingStores: [ShoppingStore!]!
 
   """
-  Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).
+  Rows in each unit (products, items of shopping lists, of the stock, of lists and of checklists, archived ones included).
   """
   shoppingUnitUsage: [ShoppingUsage!]!
 
@@ -5931,8 +6140,8 @@ input SavedCountdownPatch {
 """Item saved timers are linked to."""
 enum SavedCountdownTarget {
   EVENT
+  LIST
   ROUTINE
-  SHEET
   TASK
 }
 
@@ -6094,6 +6303,7 @@ enum SettingsListKind {
   CALENDAR
   CALENDAR_CATEGORY
   DOCUMENT_STATUS
+  LIST_CATEGORY
   MAIL_LABEL
   PLACE
   PROJECT_CATEGORY
@@ -6101,7 +6311,6 @@ enum SettingsListKind {
   ROUTINE_CATEGORY
   SAVED_COUNTDOWN
   SCHEDULE_TYPE
-  SHEET_CATEGORY
   SHOPPING_CATEGORY
   SHOPPING_STORAGE
   SHOPPING_STORE
@@ -6116,215 +6325,6 @@ enum SettingsListKind {
   TREASURY_CATEGORY
   TREASURY_COUNTERPARTY
   TREASURY_PAYMENT_METHOD
-}
-
-"""
-Sheet: products and items used together (a recipe, a suitcase…), added to shopping lists or made a checklist of.
-"""
-type Sheet {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  categoryIds: [ID!]!
-
-  """Color of its avatar (none: gray)."""
-  color: String
-
-  """Lines of other sheets that contain it."""
-  containedBy: Int!
-  createdAt: DateTime!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  items: [SheetItem!]!
-  label: String!
-  note: String
-
-  """Portions it is made for (none: no portions)."""
-  portions: Int
-  position: Int!
-  projectId: ID
-
-  """Saved timers launched from it."""
-  savedCountdownIds: [ID!]!
-  updatedAt: DateTime!
-
-  """Routines, events and tasks it is attached to."""
-  usedBy: Int!
-}
-
-"""Category of the sheets (flat, set in the settings)."""
-type SheetCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  position: Int!
-}
-
-input SheetInput {
-  categoryIds: [ID!]!
-  color: String
-  icon: File
-  label: String!
-  note: String
-  portions: Int
-  projectId: ID
-}
-
-"""
-Item of a sheet: a product of the workspace, a label of its own, or another sheet times a multiplier.
-"""
-type SheetItem {
-  categoryId: ID
-
-  """Sheet it contains (its items unfolded wherever the sheet is used)."""
-  childSheetId: ID
-
-  """Used up when the sheet is used (taken from the stock)."""
-  consumable: Boolean!
-  id: ID!
-
-  """
-  Its own label, the name of its product when it was chosen, or the name of the sheet it contains.
-  """
-  label: String!
-  memberIds: [ID!]!
-
-  """Times the sheet it contains is taken."""
-  multiplier: Float
-  note: String
-
-  """Not needed: bought if possible."""
-  optional: Boolean!
-  perishable: Boolean!
-  position: Int!
-  productId: ID
-  quantity: Float
-  relationIds: [ID!]!
-  storageId: ID
-  storeId: ID
-
-  """Label of its unit (none: no unit)."""
-  unit: String
-  unitId: ID
-  url: String
-}
-
-input SheetItemInput {
-  categoryId: ID
-  consumable: Boolean
-  id: ID
-  label: String!
-  memberIds: [ID!]
-  note: String
-  optional: Boolean
-  perishable: Boolean
-  productId: ID
-  quantity: Float
-  relationIds: [ID!]
-  storageId: ID
-  storeId: ID
-
-  """Unit of its quantity (none: no unit)."""
-  unitId: ID
-  url: String
-}
-
-"""
-Changes of an item of a sheet or of a checklist (omitted fields unchanged; a null optional field: none).
-"""
-input SheetItemPatch {
-  categoryId: ID
-  consumable: Boolean
-  label: String
-  memberIds: [ID!]
-  note: String
-  optional: Boolean
-  perishable: Boolean
-  productId: ID
-  quantity: Float
-  relationIds: [ID!]
-  storageId: ID
-  storeId: ID
-
-  """Unit of its quantity (none: no unit)."""
-  unitId: ID
-  url: String
-}
-
-"""Sheet of a routine, an event or a task, times a multiplier."""
-type SheetLink {
-  eventId: ID
-  id: ID!
-  multiplier: Float!
-  routineId: ID
-  sheetId: ID!
-  taskId: ID
-}
-
-input SheetLinkInput {
-  multiplier: Float!
-  sheetId: ID!
-}
-
-"""
-Changes of a sheet (omitted fields unchanged; a null color, note, portions or project: none).
-"""
-input SheetPatch {
-  categoryIds: [ID!]
-  color: String
-
-  """Replaces the current image."""
-  icon: File
-  label: String
-  note: String
-  portions: Int
-  projectId: ID
-  removeIcon: Boolean
-}
-
-"""Share of a sheet in an item of a shopping list or of a checklist."""
-type SheetSource {
-  id: ID!
-
-  """Label of the sheet when it was added."""
-  label: String!
-
-  """
-  What the sheet asks for, before the stock (shopping list; none in a checklist).
-  """
-  needed: Float
-
-  """
-  Quantity it brings to an item of a checklist (none on a shopping list: see `needed`).
-  """
-  quantity: Float
-
-  """Sheet added (none once it is deleted)."""
-  sheetId: ID
-}
-
-type SheetUse {
-  """Items short of stock (what there was was taken)."""
-  short: [String!]!
-
-  """Items taken from the stock."""
-  taken: Int!
-}
-
-type SheetsAdded {
-  """
-  Shares of the sheets added that add something to buy (or have no quantity).
-  """
-  added: Int!
-
-  """Shares of the sheets added that the stock covers (they add 0)."""
-  covered: Int!
 }
 
 """
@@ -6427,7 +6427,7 @@ type ShoppingItem {
   categoryId: ID
 
   """
-  Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its sheets), read now.
+  Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its lists), read now.
   """
   covered: Boolean!
 
@@ -6439,6 +6439,11 @@ type ShoppingItem {
 
   """Shopping list it is on (none: an item of an order only)."""
   listId: ID
+
+  """
+  Lists it comes from, each with what it asks for (`needed`); none: added by hand.
+  """
+  listSources: [ListSource!]!
   memberIds: [ID!]!
 
   """« Manquant »: its delivery did not bring it; not bought, to buy again."""
@@ -6456,7 +6461,7 @@ type ShoppingItem {
   purchasedAt: DateTime
 
   """
-  To buy: what it wants in all (`wanted`, and what its sheets ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.
+  To buy: what it wants in all (`wanted`, and what its lists ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.
   """
   quantity: Float
 
@@ -6477,11 +6482,6 @@ type ShoppingItem {
 
   """Quantity sent back (none: all of it, when sent back)."""
   returnedQuantity: Float
-
-  """
-  Sheets it comes from, each with what it asks for (`needed`); none: added by hand.
-  """
-  sheetSources: [SheetSource!]!
   storageId: ID
   storeId: ID
 
@@ -6492,7 +6492,7 @@ type ShoppingItem {
   url: String
 
   """
-  Quantity typed by hand, wanted in all, the stock included; its sheets add their needs to it (`wanted` of its input).
+  Quantity typed by hand, wanted in all, the stock included; its lists add their needs to it (`wanted` of its input).
   """
   wanted: Float
 }
@@ -6517,7 +6517,7 @@ input ShoppingItemInput {
   url: String
 
   """
-  Quantity wanted, typed by hand: what is wanted in all, its sheets apart (its quantity to buy is counted from it).
+  Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).
   """
   wanted: Float
 }
@@ -6545,7 +6545,7 @@ input ShoppingItemPatch {
   url: String
 
   """
-  Quantity wanted, typed by hand: what is wanted in all, its sheets apart (its quantity to buy is counted from it).
+  Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).
   """
   wanted: Float
 }
@@ -6577,7 +6577,7 @@ type ShoppingList {
   label: String!
 
   """
-  How much of it is paid (`listPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).
+  How much of it is paid (`shoppingListPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).
   """
   payment: ShoppingListPayment
   taskIds: [ID!]!
@@ -6670,7 +6670,7 @@ type ShoppingProduct {
   autoStock: Boolean!
   categoryId: ID
 
-  """Used up (taken from the stock by sheets and checklists)."""
+  """Used up (taken from the stock by lists and checklists)."""
   consumable: Boolean!
 
   """
@@ -6816,7 +6816,7 @@ type ShoppingStore {
 }
 
 """
-Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.
+Unit of quantity of the products and items (shopping, stock, lists, checklists) (« kg », « boîte »…); they keep it as text.
 """
 type ShoppingUnit {
   """Archived: hidden by default, read only."""
@@ -6830,7 +6830,7 @@ type ShoppingUnit {
 }
 
 """
-Rows in a unit or a category: products, items of shopping lists, of the stock, of sheets and of checklists.
+Rows in a unit or a category: products, items of shopping lists, of the stock, of lists and of checklists.
 """
 type ShoppingUsage {
   count: Int!
@@ -6976,6 +6976,7 @@ type StockMovement {
   date: DateTime!
   id: ID!
   kind: StockMovementKind!
+  listId: ID
 
   """Place it was made at."""
   locationId: ID
@@ -6984,11 +6985,10 @@ type StockMovement {
   productId: ID!
   productLabel: String!
   quantity: Float!
-  sheetId: ID
   shoppingListId: ID
 
   """
-  What it comes from: the shopping list (or the order without list), the sheet, the checklist, the count.
+  What it comes from: the shopping list (or the order without list), the list, the checklist, the count.
   """
   source: String
 }

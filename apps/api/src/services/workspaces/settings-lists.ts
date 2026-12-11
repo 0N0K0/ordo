@@ -8,7 +8,7 @@ import { MAIL_LABEL_ROWS } from '../mail/organize';
 import { PROJECT_CATEGORY_ROWS } from '../projects/project-categories';
 import { PROJECT_STATUS_ROWS } from '../projects/project-statuses';
 import { ROUTINE_CATEGORY_ROWS } from '../routines/routines';
-import { SHEET_CATEGORY_ROWS } from '../shopping/sheets';
+import { LIST_CATEGORY_ROWS } from '../shopping/lists';
 import { SHOPPING_CATEGORY_ROWS, SHOPPING_STORAGE_ROWS, SHOPPING_STORE_ROWS, SHOPPING_UNIT_ROWS } from '../shopping/shopping';
 import { STOCK_LOCATION_ROWS } from '../shopping/stock';
 import { SAVED_COUNTDOWN_ROWS } from '../tasks/saved-countdowns';
@@ -26,7 +26,7 @@ const SETTINGS_LIST_WRITES: SettingsListWrites = {
   TASK_TYPE: TASK_TYPE_ROWS,
   TASK_TAG: TASK_TAG_ROWS,
   DOCUMENT_STATUS: DOCUMENT_STATUS_ROWS,
-  SHEET_CATEGORY: SHEET_CATEGORY_ROWS,
+  LIST_CATEGORY: LIST_CATEGORY_ROWS,
   SHOPPING_STORE: SHOPPING_STORE_ROWS,
   SHOPPING_UNIT: SHOPPING_UNIT_ROWS,
   SHOPPING_STORAGE: SHOPPING_STORAGE_ROWS,

@@ -7,7 +7,7 @@ import * as fmt from '../../../lib/format';
 import { useStockMovements } from '../api';
 import { useMovementColumns } from '../hooks/use-stock-columns';
 import { SignedAmount } from '../../../components/money/SignedAmount';
-import { sheetPath, shoppingListPath } from '../../../app/pages';
+import { listPath, shoppingListPath } from '../../../app/pages';
 
 /**
  * Movements of the stock (all, or those of a product at every place), latest first, in a table like every other.
@@ -28,8 +28,8 @@ export function MovementsTable({ productId = null }: { productId?: string | null
       cells={(movement) => ({
         quantity: <SignedAmount value={movement.quantity} format={(quantity) => fmt.quantity({ quantity: quantity })} />,
         source:
-          movement.shoppingListId || movement.sheetId ? (
-            <Anchor component={Link} to={movement.shoppingListId ? shoppingListPath(movement.shoppingListId) : sheetPath(movement.sheetId ?? '')} size="sm">
+          movement.shoppingListId || movement.listId ? (
+            <Anchor component={Link} to={movement.shoppingListId ? shoppingListPath(movement.shoppingListId) : listPath(movement.listId ?? '')} size="sm">
               {movement.source}
             </Anchor>
           ) : (

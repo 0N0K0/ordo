@@ -12,7 +12,7 @@ import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EditableNumber, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { DataTable, type RowMove } from '../../../components/data-table/table/DataTable';
-import { groupingOfColumn, moveToGroup, placeInGroup, sheetSourceText, type ShoppingFields, type ShoppingRowPatch } from '../lib/shopping-format';
+import { groupingOfColumn, moveToGroup, placeInGroup, listSourceText, type ShoppingFields, type ShoppingRowPatch } from '../lib/shopping-format';
 import classes from './Shopping.module.css';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import type { DataView } from '../../../components/data-table/views/use-data-view';
@@ -272,12 +272,12 @@ export function ShoppingTable<T extends ShoppingFields>({
       optional: 'optional' in item && (
         <StateButton {...OPTIONAL_STATES} value={Boolean(item.optional)} label={cellLabelOf('optional', item, 'Facultatif')} readOnly={readOnly} onChange={(optional) => save('optional', { optional })} />
       ),
-      // Sheets an item of a list comes from, with what each asks for (products have none).
-      sheets: 'sheetSources' in item && Array.isArray(item.sheetSources) && (
+      // Lists an item of a list comes from, with what each asks for (products have none).
+      lists: 'listSources' in item && Array.isArray(item.listSources) && (
         <StackedValues>
-          {(item.sheetSources as { id: string; label: string; quantity: number | null; needed?: number | null }[]).map((source) => (
+          {(item.listSources as { id: string; label: string; quantity: number | null; needed?: number | null }[]).map((source) => (
             <Text key={source.id} size="sm" truncate>
-              {sheetSourceText(source, item.unit ?? null)}
+              {listSourceText(source, item.unit ?? null)}
             </Text>
           ))}
         </StackedValues>

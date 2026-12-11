@@ -121,7 +121,7 @@ Table des comptages, les plus récents d'abord : « Date », « Emplacement » (
 
 ## Lien avec les listes et les listes à cocher
 
-- « Utiliser » une liste (avec un multiplicateur) retire du stock les quantités de ses éléments consommables liés à un produit ; l'API renvoie ceux qui manquaient. Voir [Listes](sheets.md).
+- « Utiliser » une liste (avec un multiplicateur) retire du stock les quantités de ses éléments consommables liés à un produit ; l'API renvoie ceux qui manquaient. Voir [Listes](lists.md).
 - Cocher un élément consommable d'une liste à cocher retire sa quantité du stock ; décocher la rend.
 
 ## Tâches de fond

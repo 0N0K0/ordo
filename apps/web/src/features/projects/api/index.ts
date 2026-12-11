@@ -188,7 +188,7 @@ graphql(`
     routines
     events
     alarms
-    sheets
+    lists
     documents
     treasuryEntries
     scheduledMails

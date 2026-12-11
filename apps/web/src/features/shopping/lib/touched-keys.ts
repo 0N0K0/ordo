@@ -23,7 +23,7 @@ export function itemTouchedKeys(input: Partial<ShoppingItemInput>): QueryKey[] {
  * @param {{ label?: string, taskIds?: string[] }} changes Label and / or tasks sent.
  * @returns {QueryKey[]} Keys.
  */
-export function listTouchedKeys({ label, taskIds }: { label?: string; taskIds?: string[] }): QueryKey[] {
+export function shoppingListTouchedKeys({ label, taskIds }: { label?: string; taskIds?: string[] }): QueryKey[] {
   return touchedKeys({ label, taskIds }, { label: [expectedDeliveriesKey], taskIds: [shoppingListsKey] }, []);
 }
 

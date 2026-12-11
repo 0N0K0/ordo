@@ -29,7 +29,7 @@ const PROJECT_LOSSES: [keyof projects.ProjectLosses, string][] = [
   ['routines', 'Routines kept without project.'],
   ['events', 'Calendar events kept without project.'],
   ['alarms', 'Alarms kept without project.'],
-  ['sheets', 'Sheets kept without project.'],
+  ['lists', 'Lists kept without project.'],
   ['documents', 'Accounting documents (imported ones included) kept without project.'],
   ['treasuryEntries', 'Treasury entries (by the entry or one of its lines) kept without project.'],
   ['scheduledMails', 'Scheduled mails kept without project.'],

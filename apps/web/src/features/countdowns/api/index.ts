@@ -34,7 +34,7 @@ graphql(`
     taskId
     routineId
     eventId
-    sheetId
+    listId
     occurrenceDate
     subject
     path
@@ -165,7 +165,7 @@ export function useSavedCountdownMutations() {
 }
 
 /**
- * Sets the saved timers of a task, a routine, an event (its whole series) or a sheet, in place of the current ones;
+ * Sets the saved timers of a task, a routine, an event (its whole series) or a list, in place of the current ones;
  * the queries of the item given are reloaded.
  * @param {readonly QueryKey[]} invalidate Queries showing the item.
  * @returns {UseMutationResult} Mutation state.

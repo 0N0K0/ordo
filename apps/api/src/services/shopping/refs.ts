@@ -2,7 +2,7 @@ import { prisma } from '../../db';
 import { type ActiveOptions, activeIds, assertNoneArchived, assertNotArchived, type ChosenOptions } from '../core/archive';
 import { assertExists } from '../core/lookup';
 
-/** Settings items and product an item of a list or of a sheet, or a stock item, points to. */
+/** Settings items and product an item of a list or of a list, or a stock item, points to. */
 export interface ShoppingRefs {
   categoryId?: string | null;
   storeId?: string | null;

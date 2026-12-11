@@ -86,7 +86,7 @@ Avatar, libellé, badge « Archivé », fil d’Ariane (client ou « Sans client
 | « Tâches »      | tâches du projet et de ses sous-projets ; création dans ce projet s’il est actif ; vide : « Aucune tâche dans ce projet. » ([Tâches](../activities/tasks.md))                                |
 | « Routines »    | routines du projet et de ses sous-projets ([Routines](../activities/routines.md))                                                                                                            |
 | « Achats »      | listes d’achats du projet et de ses sous-projets ([Achats](../supplies/shopping.md))                                                                                                         |
-| « Listes »      | listes du projet ([Listes](../supplies/sheets.md))                                                                                                                                           |
+| « Listes »      | listes du projet ([Listes](../supplies/lists.md))                                                                                                                                           |
 | « Temps »       | temps passé ([Temps](../activities/time.md))                                                                                                                                                 |
 | « Facturation » | PRO seulement ([Facturation](../finances/accounting.md))                                                                                                                                     |
 | « Mails »       | mails liés ([Mails](../resources/mail.md))                                                                                                                                                   |

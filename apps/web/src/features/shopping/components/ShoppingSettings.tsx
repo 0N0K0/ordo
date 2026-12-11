@@ -16,7 +16,7 @@ const NO_PRODUCTS: readonly ShoppingProduct[] = [];
 /**
  * Settings of the shopping: the categories (a tree), the stores, the units and the storage modes, then the columns of
  * new views of its tables (products, lists, a list). In the settings of
- * the shopping pages and in the shopping tab of a project (the categories and the units also in those of the sheets
+ * the shopping pages and in the shopping tab of a project (the categories and the units also in those of the lists
  * and of the stock).
  * @returns {JSX.Element} Settings.
  */

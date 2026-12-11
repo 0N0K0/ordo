@@ -38,7 +38,7 @@ export interface ShoppingFields {
 }
 
 /**
- * Products offered to add to a list or a sheet, or to choose for an item: those not archived, and the
+ * Products offered to add to a list or a list, or to choose for an item: those not archived, and the
  * one already chosen.
  * @param {{ shoppingProducts: readonly T[] } | undefined} data Shopping data.
  * @param {string | null} [keep] Product already chosen, kept. Optional. Default = none.
@@ -53,7 +53,7 @@ type CoverFields = { purchasedAt?: unknown; covered?: boolean | null };
 
 /**
  * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, nothing to
- * buy while something is wanted (its quantity wanted, or what one of its sheets asks for). Shown greyed with « déjà en
+ * buy while something is wanted (its quantity wanted, or what one of its lists asks for). Shown greyed with « déjà en
  * stock », its « Acheté » disabled, left out of what is to buy.
  * @param {CoverFields} item Item.
  * @returns {boolean} Covered by the stock.
@@ -325,7 +325,7 @@ export function taskOptions(context: TaskContext | null, chosen: string[]) {
  * @param {TaskContext | null} context Task context.
  * @returns {TaskContext['tasks']} Tasks.
  */
-export function listTasks(list: { taskIds: string[] }, context: TaskContext | null) {
+export function shoppingListTasks(list: { taskIds: string[] }, context: TaskContext | null) {
   return list.taskIds.flatMap((id) => {
     const task = context?.taskById.get(id);
     return task ? [task] : [];
@@ -339,9 +339,9 @@ export function listTasks(list: { taskIds: string[] }, context: TaskContext | nu
  * @param {TaskContext | null} context Task context.
  * @returns {boolean} Closed.
  */
-export function listClosed(list: { closed: boolean; closedAt: string | null; taskIds: string[] }, context: TaskContext | null): boolean {
+export function shoppingListClosed(list: { closed: boolean; closedAt: string | null; taskIds: string[] }, context: TaskContext | null): boolean {
   if (list.closedAt) return true;
-  const tasks = listTasks(list, context);
+  const tasks = shoppingListTasks(list, context);
   if (!context || tasks.length < list.taskIds.length) return list.closed;
   return tasks.length > 0 && tasks.every((task) => task.closed);
 }
@@ -353,17 +353,17 @@ export function listClosed(list: { closed: boolean; closedAt: string | null; tas
  * @param {ReadonlySet<string>} projectIds Projects.
  * @returns {T[]} Lists of the projects.
  */
-export function listsOfProjects<T extends { taskIds: string[] }>(lists: T[], context: TaskContext | null, projectIds: ReadonlySet<string>): T[] {
-  return lists.filter((list) => listTasks(list, context).some((task) => task.projectId !== null && projectIds.has(task.projectId)));
+export function shoppingListsOfProjects<T extends { taskIds: string[] }>(lists: T[], context: TaskContext | null, projectIds: ReadonlySet<string>): T[] {
+  return lists.filter((list) => shoppingListTasks(list, context).some((task) => task.projectId !== null && projectIds.has(task.projectId)));
 }
 
 /**
- * « Crêpes · 2 kg » : a sheet an item comes from and what it asks for (on a shopping list, before the stock; else its share).
+ * « Crêpes · 2 kg » : a list an item comes from and what it asks for (on a shopping list, before the stock; else its share).
  * @param {{ label: string, quantity: number | null, needed?: number | null }} source Source.
  * @param {string | null} [unit] Unit of the item. Optional. Default = none.
  * @returns {string} Text.
  */
-export function sheetSourceText(source: { label: string; quantity: number | null; needed?: number | null }, unit: string | null = null): string {
+export function listSourceText(source: { label: string; quantity: number | null; needed?: number | null }, unit: string | null = null): string {
   const asked = source.needed ?? source.quantity;
   return asked !== null ? `${source.label} · ${fmt.quantity({ quantity: asked, unit })}` : source.label;
 }
@@ -400,17 +400,17 @@ export function stockLossText(products: readonly StockLossProduct[], { quantitie
   return ` ${countOf(stocked.length, 'produit')} ${plural(stocked.length, 'a', 'ont')} du stock ou un historique de stock : ${plural(stocked.length, 'ses', 'leurs')} lots et l’historique de ${plural(stocked.length, 'son', 'leur')} stock seront supprimés.`;
 }
 
-/** What the stock changes to the sheets added to a shopping list, said where they are chosen. */
+/** What the stock changes to the lists added to a shopping list, said where they are chosen. */
 export const STOCK_LACK_NOTE = 'Un produit suivi en stock n’ajoute que ce qui manque au stock.';
 
 /**
- * Toast once sheets are added to a shopping list or an order: what was done, then, when the stock covered some of
+ * Toast once lists are added to a shopping list or an order: what was done, then, when the stock covered some of
  * their items, how many were added and how many are already in stock (« Liste ajoutée : 2 éléments ajoutés, 3 déjà en
  * stock. »).
  * @param {string} done What was done, without its full stop (« Liste ajoutée »).
- * @param {{ added: number, covered: number }} result Items of the sheets added, and those the stock covers.
+ * @param {{ added: number, covered: number }} result Items of the lists added, and those the stock covers.
  * @returns {string} Message.
  */
-export function sheetsAddedMessage(done: string, { added, covered }: { added: number; covered: number }): string {
+export function listsAddedMessage(done: string, { added, covered }: { added: number; covered: number }): string {
   return covered ? `${done} : ${countOf(added, 'élément')} ${plural(added, 'ajouté')}, ${covered} déjà en stock.` : `${done}.`;
 }

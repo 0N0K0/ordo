@@ -4,14 +4,14 @@ import {
   addItem,
   addProducts,
   createCategory,
-  createList,
+  createShoppingList,
   createProduct,
   shoppingStorages,
   shoppingStores,
   setItemPurchased,
-  setListClosed,
+  setShoppingListClosed,
 } from '../../src/services/shopping/shopping';
-import { addSheetProducts, createSheet } from '../../src/services/shopping/sheets';
+import { addListProducts, createList } from '../../src/services/shopping/lists';
 import { createEntry } from '../../src/services/treasury/treasury';
 import { asItem, EMPTY_ARTICLE, EMPTY_ENTRY, paidOrder, treasuryCategoryIds, withUnitId } from './factories';
 import { idOf, type Refs } from './load-workspace';
@@ -25,7 +25,7 @@ type Article = Partial<Omit<ShoppingProductInput, 'unitId' | 'renewal' | 'missin
 /**
  * Shopping of the agency: stores, storage modes, categories (with sub-categories), the products
  * (missing ones, an occasional one, a stock threshold, perishable ones with a storage mode and a date, prices, people
- * they are for), the sheets that group them (kitchen, supplies, upkeep), and lists: the week's, made from the missing
+ * they are for), the lists that group them (kitchen, supplies, upkeep), and lists: the week's, made from the missing
  * products and partly bought; the material of the trade fair,
  * attached to its task; the office supplies, bought and attached to their payment. After the people, the tasks and the
  * treasury (account, categories).
@@ -77,7 +77,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
     });
   const perishable = (storage: string, days: number) => ({ perishable: true, storageId: storages.get(storage) ?? null, expiresAt: addDays(today, days) });
 
-  // --- Products, by the sheet that groups them -----------------------------------------
+  // --- Products, by the list that groups them -----------------------------------------
   const [kitchen, supplies, upkeep] = ['Cuisine du bureau', 'Fournitures', 'Entretien'];
   const products: [string, Article, string, string | null, boolean][] = [
     [kitchen, { label: 'Café en grains', quantity: 1, unit: 'kg', unitPrice: 18.9 }, 'Boissons', 'Biocoop', true],
@@ -96,38 +96,38 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
     [upkeep, { label: 'Sacs poubelle', quantity: 1, unit: 'rouleau', unitPrice: 4.2 }, 'Ménage', 'Carrefour', true],
   ];
   const grouped = new Map<string, string[]>();
-  for (const [sheet, item, categoryLabel, storeLabel, missing] of products) {
+  for (const [list, item, categoryLabel, storeLabel, missing] of products) {
     // A cable is bought when a list asks for it; the coffee is missing under half a kilo.
     const renewal = item.label === 'Câble USB-C' ? 'OCCASIONAL' : 'REGULAR';
     const product = await createProduct({ ...(await article(item, categoryLabel, storeLabel)), renewal, missing, stockThreshold: item.label === 'Café en grains' ? 0.5 : null });
-    grouped.set(sheet, [...(grouped.get(sheet) ?? []), product.id]);
+    grouped.set(list, [...(grouped.get(list) ?? []), product.id]);
   }
   const supplyIds = grouped.get(supplies) ?? [];
   for (const [label, ids] of grouped) {
-    const sheet = await createSheet({ label, note: null, projectId: null, categoryIds: [] });
-    await addSheetProducts(sheet.id, ids);
+    const list = await createList({ label, note: null, projectId: null, categoryIds: [] });
+    await addListProducts(list.id, ids);
   }
 
   // --- Lists ----------------------------------------------------------------------------------------
   // The week's: the missing products, a few of them bought.
-  const week = await createList({ label: 'Courses de la semaine', taskIds: [], missing: true });
+  const week = await createShoppingList({ label: 'Courses de la semaine', taskIds: [], missing: true });
   for (const item of (await prisma.shoppingItem.findMany({ where: { listId: week.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
 
   // The trade fair's, attached to the task that prepares the stand.
-  const fair = await createList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], missing: false });
+  const fair = await createShoppingList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], missing: false });
   await addItem({ listId: fair.id }, asItem(await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne')));
   await addItem({ listId: fair.id }, asItem(await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne')));
   await addItem({ listId: fair.id }, asItem(await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour')));
 
   // Done four weeks ago: the office supplies, bought and paid with a movement of the treasury of their total.
   const supplyProducts = await prisma.shoppingProduct.findMany({ where: { id: { in: supplyIds } }, select: { id: true, quantity: true, unitPrice: true } });
-  const done = await createList({ label: 'Fournitures de bureau', taskIds: [], missing: false });
+  const done = await createShoppingList({ label: 'Fournitures de bureau', taskIds: [], missing: false });
   await addProducts(
     { listId: done.id },
     supplyProducts.map(({ id }) => id),
   );
   for (const item of await prisma.shoppingItem.findMany({ where: { listId: done.id } })) await setItemPurchased(item.id, true);
-  await setListClosed(done.id, true);
+  await setShoppingListClosed(done.id, true);
   const account = await prisma.treasuryAccount.findFirst({ where: { label: 'Compte courant pro' } });
   if (account) {
     const entry = await createEntry({
@@ -144,5 +144,5 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   }
 
   // An empty list, not attached yet.
-  await createList({ label: 'Goûter du vendredi', taskIds: [], missing: false });
+  await createShoppingList({ label: 'Goûter du vendredi', taskIds: [], missing: false });
 }

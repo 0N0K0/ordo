@@ -15,7 +15,7 @@ import { reloaded } from '../reload';
 import { commentsLostOnDelete } from '../../services/core/comments';
 import type { OccurrenceLoss } from '../../services/core/occurrence-rows';
 import { routineLinksLostOnDelete } from '../../services/calendar/occurrence-rows';
-import { startedChecklistsLost } from '../../services/shopping/sheets';
+import { startedChecklistsLost } from '../../services/shopping/lists';
 
 const LostOnDeleteRef = builder.objectRef<OccurrenceLoss>('LostOnDelete').implement({
   description: 'What a deletion takes with it, for its confirmation.',

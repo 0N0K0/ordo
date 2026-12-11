@@ -75,7 +75,7 @@ import { PARIS } from '../../today';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { Prisma, type CalendarEvent, type CalendarEventException } from '../../generated/prisma/client';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
-import { copiedEventSheetLinks } from '../shopping/sheets';
+import { copiedEventListLinks } from '../shopping/lists';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { z } from 'zod';
 import { runInWorkspace } from '../../workspace-context';
@@ -1470,7 +1470,7 @@ interface SeriesTarget extends MovedSeries {
 /**
  * Creates the events of new series of an event changed (a cut, or the series its weekdays changing week apart make):
  * its fields changed, each on its rule and from its first day, cancelled if the event was (`calledOff` kept), with its
- * saved timers and its sheets.
+ * saved timers and its lists.
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {CalendarEvent} event Event before the change.
  * @param {Awaited<ReturnType<typeof parseEvent>>} fields Its fields once changed.
@@ -1499,8 +1499,8 @@ async function createSeries(
           ...eventRelations(fields),
           // The new series keeps the saved timers of the event.
           savedCountdowns: await linkedSavedCountdowns('EVENT', event.id, tx),
-          // And its sheets: the checklists of its occurrences to come.
-          sheetLinks: await copiedEventSheetLinks(event.id, tx),
+          // And its lists: the checklists of its occurrences to come.
+          listLinks: await copiedEventListLinks(event.id, tx),
         },
       }),
     );
@@ -2324,7 +2324,7 @@ async function calledOffEvent(id: string, scope: EventScope, occurrenceDate: str
 /**
  * Postpones an event (one occurrence of a recurring one): it is cancelled and kept struck through, and a new
  * one-off event, linked to it, takes the new date, with the comments, times and checklist of the occurrence, and the
- * saved timers and sheets of the event.
+ * saved timers and lists of the event.
  * @param {string} id Event id.
  * @param {string | null | undefined} occurrenceDate Occurrence. Optional for a one-off event.
  * @param {CalendarEventInput} input New event (its dates, label…).
@@ -2345,8 +2345,8 @@ export async function postponeCalendarEvent(id: string, occurrenceDate: string |
       postponedFromDate: parseOptionalDay(occurrence?.date ?? null),
       ...eventRelations(fields),
       savedCountdowns: await linkedSavedCountdowns('EVENT', id),
-      // And its sheets, as a new series of a cut: the checklist of the occurrence follows it below.
-      sheetLinks: await copiedEventSheetLinks(id),
+      // And its lists, as a new series of a cut: the checklist of the occurrence follows it below.
+      listLinks: await copiedEventListLinks(id),
     },
   });
   // Its routine links before it is postponed (by its identity: not those of another occurrence on its days) go with it.

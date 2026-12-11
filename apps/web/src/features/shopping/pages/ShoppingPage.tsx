@@ -6,7 +6,7 @@ import { BasketIcon, ListChecksIcon, TruckIcon } from '@phosphor-icons/react';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import { ShoppingProducts } from '../components/ShoppingProducts';
 import { ShoppingPageSettings } from '../components/ShoppingSettings';
-import { ListsPanel } from '../components/ListsPanel';
+import { ShoppingListsPanel } from '../components/ShoppingListsPanel';
 import { OrdersTable } from '../components/OrdersTable';
 
 /** Tabs of the shopping page. */
@@ -41,7 +41,7 @@ export function ShoppingPage() {
           <ShoppingProducts />
         </PageTabs.Panel>
         <PageTabs.Panel value="lists">
-          <ListsPanel />
+          <ShoppingListsPanel />
         </PageTabs.Panel>
         <PageTabs.Panel value="orders">
           <OrdersTable />

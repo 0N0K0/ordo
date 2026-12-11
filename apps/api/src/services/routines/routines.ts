@@ -2105,7 +2105,7 @@ const ROUTINE_TREE_ROWS: TreeItemRows = {
 
 /**
  * Deletes routines: each with its sub-routines, or alone (its sub-routines then go one level up). Their ticks,
- * dependencies, relations, sheets and checklists go with them; their tracked time stays (without them), but the times
+ * dependencies, relations, lists and checklists go with them; their tracked time stays (without them), but the times
  * they leave with nothing attached (no project, task, other routine or event; not billed) are deleted with them.
  * Ids missing are skipped.
  * @param {string[]} ids Routine ids.

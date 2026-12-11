@@ -267,8 +267,8 @@ export async function ensureMeContributor(user: { id: string; username: string }
   await prisma.contributor.create({ data: { name: user.username, handle, userId: user.id } });
 }
 
-/** Links of a relation to the rows it is in or for (its events, what it is a beneficiary of, its products, shopping and sheet items). */
-const RELATION_USES = ['events', 'beneficiaryOfTasks', 'beneficiaryOfRoutines', 'beneficiaryOfEvents', 'shoppingProducts', 'shoppingItems', 'sheetItems'] as const;
+/** Links of a relation to the rows it is in or for (its events, what it is a beneficiary of, its products, shopping and list items). */
+const RELATION_USES = ['events', 'beneficiaryOfTasks', 'beneficiaryOfRoutines', 'beneficiaryOfEvents', 'shoppingProducts', 'shoppingItems', 'listItems'] as const;
 
 /** Rows a relation is in or for, handed over to its contributor. */
 export type RelationUses = Record<(typeof RELATION_USES)[number], { id: string }[]>;

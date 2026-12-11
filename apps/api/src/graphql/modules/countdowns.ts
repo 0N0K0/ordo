@@ -23,7 +23,7 @@ builder.prismaObject('Countdown', {
     taskId: t.exposeString('taskId', { nullable: true, description: 'Task it was launched for (a dead time, a saved timer).' }),
     routineId: t.exposeString('routineId', { nullable: true, description: 'Routine it was launched for.' }),
     eventId: t.exposeString('eventId', { nullable: true, description: 'Event it was launched for.' }),
-    sheetId: t.exposeString('sheetId', { nullable: true, description: 'Sheet it was launched for.' }),
+    listId: t.exposeString('listId', { nullable: true, description: 'List it was launched for.' }),
     occurrenceDate: t.expose('occurrenceDate', { type: 'Date', nullable: true, description: 'Occurrence of that routine or recurring event.' }),
     subject: t.exposeString('subject', { nullable: true, description: 'Name of its item.' }),
     path: t.exposeString('path', { nullable: true, description: 'Page of the app its ring links to.' }),
@@ -41,7 +41,7 @@ const CountdownInput = builder.inputType('CountdownInput', {
     taskId: t.id({ description: 'Task it is launched for (a dead time, a saved timer).' }),
     routineId: t.id({ description: 'Routine it is launched for.' }),
     eventId: t.id({ description: 'Event it is launched for.' }),
-    sheetId: t.id({ description: 'Sheet it is launched for.' }),
+    listId: t.id({ description: 'List it is launched for.' }),
     occurrenceDate: t.field({ type: 'Date', description: 'Occurrence of that routine or recurring event.' }),
     subject: t.string({ description: 'Name of its item.' }),
     path: t.string({ description: 'Page of the app its ring links to.' }),
@@ -101,9 +101,9 @@ builder.prismaObjectFields('SavedCountdown', (t) => ({
   ringtone: t.exposeString('ringtone', { nullable: true, description: 'Ringtone at its end; null: the one of the settings.' }),
 }));
 
-// The tasks, routines and sheets list the saved timers launched from them (the occurrences of the events too).
-for (const type of ['Task', 'Routine', 'Sheet'] as const) {
-  builder.prismaObjectField(type as 'Sheet', 'savedCountdownIds', (t) => t.idList(relationIds('savedCountdowns', 'Saved timers launched from it.')));
+// The tasks, routines and lists list the saved timers launched from them (the occurrences of the events too).
+for (const type of ['Task', 'Routine', 'List'] as const) {
+  builder.prismaObjectField(type as 'List', 'savedCountdownIds', (t) => t.idList(relationIds('savedCountdowns', 'Saved timers launched from it.')));
 }
 
 const SavedCountdownInput = builder.inputType('SavedCountdownInput', {
@@ -138,7 +138,7 @@ labelMutations('SavedCountdown', saved.savedCountdowns, { create: SavedCountdown
 builder.mutationFields((t) => ({
   setSavedCountdownLinks: t.boolean({
     description:
-      'Sets the saved timers of a task, a routine, an event (its whole series) or a sheet, in place of the current ones (20 at most); refused on an archived item; an archived saved timer is not newly chosen.',
+      'Sets the saved timers of a task, a routine, an event (its whole series) or a list, in place of the current ones (20 at most); refused on an archived item; an archived saved timer is not newly chosen.',
     args: { target: t.arg({ type: SavedCountdownTargetEnum, required: true }), id: t.arg.id({ required: true }), savedCountdownIds: t.arg.idList({ required: true }) },
     resolve: (_root, { target, id, savedCountdownIds }) => done(saved.setSavedCountdownLinks(target, id, savedCountdownIds)),
   }),

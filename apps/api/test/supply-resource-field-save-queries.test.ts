@@ -3,8 +3,8 @@ import { updateChart } from '../src/services/dashboards/dashboards';
 import { updateGithubLink } from '../src/services/github/links-admin';
 import { updateMailAccount } from '../src/services/mail/accounts';
 import { updateSearch } from '../src/services/mail/searches';
-import { updateChecklistItem, updateSheet, updateSheetItem } from '../src/services/shopping/sheets';
-import { updateItem, updateList, updateProduct } from '../src/services/shopping/shopping';
+import { updateChecklistItem, updateList, updateListItem } from '../src/services/shopping/lists';
+import { updateItem, updateShoppingList, updateProduct } from '../src/services/shopping/shopping';
 import { relocateStock, setProductStock } from '../src/services/shopping/stock';
 import { updateDelivery, updateOrder } from '../src/services/shopping/orders';
 import { updateRingSettings } from '../src/services/tasks/alarm-rings';
@@ -38,9 +38,9 @@ const BOUGHT = {
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
   shoppingProduct: { ...BOUGHT, id: 'product', renewal: 'REGULAR', missing: true, stockThreshold: null, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null },
-  sheetItem: {
-    id: 'sheet-item',
-    sheetId: 'sheet',
+  listItem: {
+    id: 'list-item',
+    listId: 'list',
     productId: 'product',
     label: 'Lait',
     categoryId: 'category',
@@ -63,7 +63,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
   shoppingOrder: { id: 'order', listId: 'list', holderId: 'list', archivedAt: null, storeId: 'shop', date: new Date('2026-12-10T00:00:00Z'), number: null, url: null, entryId: null },
   shoppingDelivery: { id: 'delivery', orderId: 'order', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
-  sheet: { id: 'sheet', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
+  list: { id: 'list', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
   mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, position: 0 },
   mailAccount: {
     id: 'account',
@@ -217,7 +217,7 @@ describe('save of one field of a supply or a resource: the queries it sends, the
   });
 
   it('a list label: its tasks neither read nor set again', async () => {
-    const { queries, written } = await saveOf('shoppingList', () => updateList('list', { label: 'Marché' }));
+    const { queries, written } = await saveOf('shoppingList', () => updateShoppingList('list', { label: 'Marché' }));
     expect(queries).not.toContain('task.findMany');
     expect(written).toEqual(['label']);
   });
@@ -235,17 +235,17 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['number']);
   });
 
-  it('a sheet note: its project and its categories not checked, the note only written', async () => {
-    const { queries, written } = await saveOf('sheet', () => updateSheet('sheet', { note: 'Pour 6.' }));
-    expect(queries).toEqual(['sheet.findUnique', 'sheet.update']);
+  it('a list note: its project and its categories not checked, the note only written', async () => {
+    const { queries, written } = await saveOf('list', () => updateList('list', { note: 'Pour 6.' }));
+    expect(queries).toEqual(['list.findUnique', 'list.update']);
     expect(written).toEqual(['note']);
   });
 
-  it('a sheet color: written alone, its image untouched; an invalid one refused', async () => {
-    const { queries, written } = await saveOf('sheet', () => updateSheet('sheet', { color: '#40c057' }));
-    expect(queries).toEqual(['sheet.findUnique', 'sheet.update']);
+  it('a list color: written alone, its image untouched; an invalid one refused', async () => {
+    const { queries, written } = await saveOf('list', () => updateList('list', { color: '#40c057' }));
+    expect(queries).toEqual(['list.findUnique', 'list.update']);
     expect(written).toEqual(['color']);
-    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateSheet('sheet', { color: 'vert' }))).rejects.toThrow('Certains champs sont invalides.');
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateList('list', { color: 'vert' }))).rejects.toThrow('Certains champs sont invalides.');
   });
 
   it('a search folder label: its criteria not written again; a criterion: the criteria only', async () => {
@@ -319,14 +319,14 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: true, autoStock: true, missing: false });
   });
 
-  it('a sheet item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {
-    const { queries, written } = await saveOf('sheetItem', () => updateSheetItem('sheet-item', { note: 'Entier' }));
+  it('a list item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {
+    const { queries, written } = await saveOf('listItem', () => updateListItem('list-item', { note: 'Entier' }));
     expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
     expect(written).toEqual(['note']);
   });
 
-  it('a sheet item made not perishable: its storage mode taken away with it', async () => {
-    expect((await saveOf('sheetItem', () => updateSheetItem('sheet-item', { perishable: false }))).written.sort()).toEqual(['perishable', 'storageId']);
+  it('a list item made not perishable: its storage mode taken away with it', async () => {
+    expect((await saveOf('listItem', () => updateListItem('list-item', { perishable: false }))).written.sort()).toEqual(['perishable', 'storageId']);
   });
 
   it('a ticked checklist item note: the note only, the stock left as it is', async () => {

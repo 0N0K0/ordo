@@ -14,7 +14,7 @@ import {
   type OccurrenceOwner,
   type OccurrenceRowStore,
 } from '../core/occurrence-rows';
-import { CHECKLIST_OCCURRENCE_ROWS, deleteGoneChecklists, startedChecklistsLost } from '../shopping/sheets';
+import { CHECKLIST_OCCURRENCE_ROWS, deleteGoneChecklists, startedChecklistsLost } from '../shopping/lists';
 import { releaseSubjectTime, TIME_LINK_OCCURRENCE_ROWS, timeLeftEmpty } from '../tasks/time-entries';
 
 /** The links of a routine with events as rows kept per occurrence of the routine (by its day), one per event. */

@@ -5,7 +5,7 @@ import { currentWorkspaceId } from '../../src/workspace-context';
 
 /**
  * Empties the current workspace before its fixtures: every business row goes (task rules, saved and running timers,
- * sheets and checklists, stock, products, shopping units, comments of mails included), with the rings of its alarms and reminders (`AlarmRing`: a
+ * lists and checklists, stock, products, shopping units, comments of mails included), with the rings of its alarms and reminders (`AlarmRing`: a
  * ring still repeating would ring again for an item gone); the account, the "Moi"
  * contributors (and their icons), the mail accounts (their credentials), the company profile and the tracking statuses
  * stay.
@@ -26,8 +26,8 @@ export async function purgeWorkspace(): Promise<void> {
     'taskAutomation',
     'savedCountdown',
     'checklist',
-    'sheet',
-    'sheetCategory',
+    'list',
+    'listCategory',
     'stockCount',
     'stockMovement',
     'stockLot',

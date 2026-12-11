@@ -52,10 +52,10 @@ builder.prismaObject('StockMovement', {
     note: t.exposeString('note', { nullable: true }),
     source: t.string({
       nullable: true,
-      description: 'What it comes from: the shopping list (or the order without list), the sheet, the checklist, the count.',
+      description: 'What it comes from: the shopping list (or the order without list), the list, the checklist, the count.',
       select: {
         shoppingItem: { select: { list: { select: { label: true } }, order: { select: { number: true, date: true, store: { select: { label: true } } } } } },
-        sheet: { select: { label: true } },
+        list: { select: { label: true } },
         checklistItem: { select: { label: true } },
         count: { select: { date: true } },
       },
@@ -64,8 +64,8 @@ builder.prismaObject('StockMovement', {
           ? movement.shoppingItem.list
             ? `Liste d’achats « ${movement.shoppingItem.list.label} »`
             : shoppingOrderLabel({ store: movement.shoppingItem.order?.store?.label, number: movement.shoppingItem.order?.number, date: movement.shoppingItem.order?.date })
-          : movement.sheet
-            ? `Liste « ${movement.sheet.label} »`
+          : movement.list
+            ? `Liste « ${movement.list.label} »`
             : movement.checklistItem
               ? 'Liste à cocher'
               : movement.count
@@ -73,7 +73,7 @@ builder.prismaObject('StockMovement', {
                 : null,
     }),
     shoppingListId: t.id({ nullable: true, select: { shoppingItem: { select: { listId: true } } }, resolve: (movement) => movement.shoppingItem?.listId ?? null }),
-    sheetId: t.exposeID('sheetId', { nullable: true }),
+    listId: t.exposeID('listId', { nullable: true }),
     countId: t.exposeID('countId', { nullable: true }),
   }),
 });

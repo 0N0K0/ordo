@@ -2,10 +2,21 @@ import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 import { assertNotArchived } from '../core/archive';
+import { LOCKS, lockUntilCommit } from '../core/locks';
 
 // The holder of an item (`holderId`): its shopping list, else its order without list. The items of a holder are
 // counted together (the stock they share, their positions, the date of a product) and written one at a time
-// (`lockListItems`).
+// (`lockHolderItems`).
+
+/**
+ * Takes the lock of the items of a holder (`holderId`: the shopping list of the items, or their order when they have no
+ * list) until the end of the current transaction (`LOCKS.shoppingListItems`): the lists added or taken out (which count
+ * the items again), the writes of its items, of its orders' items and deliveries wait for each other.
+ * @param {Pick<Prisma.TransactionClient, '$executeRaw'>} client Client of the transaction.
+ * @param {string} holderId Holder: a shopping list, or an order without list.
+ * @returns {Promise<void>}
+ */
+export const lockHolderItems = (client: Pick<Prisma.TransactionClient, '$executeRaw'>, holderId: string): Promise<void> => lockUntilCommit(client, LOCKS.shoppingListItems, holderId);
 
 /**
  * Items counted together with an item, the same filter everywhere (stock, positions, the date of a product): those of
@@ -41,7 +52,7 @@ export const PAID_WITH_LIST_ITEMS = { orderId: null, purchasedAt: { not: null },
  * @param {readonly string[]} itemIds Items put in an order.
  * @returns {Promise<void>}
  */
-export async function assertNotPaidWithList(itemIds: readonly string[]): Promise<void> {
+export async function assertNotPaidWithShoppingList(itemIds: readonly string[]): Promise<void> {
   if (!itemIds.length) return;
   if (await prisma.shoppingItem.count({ where: { id: { in: [...itemIds] }, ...PAID_WITH_LIST_ITEMS } })) throw clientError('BAD_USER_INPUT', PAID_WITH_LIST);
 }
@@ -56,7 +67,7 @@ export const BOUGHT_IN_ORDER = 'Élément acheté avec la commande : il ne peut 
  * @param {Prisma.ShoppingItemWhereInput} leaving Items leaving their order.
  * @returns {Promise<void>}
  */
-export async function assertNotBackToPaidList(leaving: Prisma.ShoppingItemWhereInput): Promise<void> {
+export async function assertNotBackToPaidShoppingList(leaving: Prisma.ShoppingItemWhereInput): Promise<void> {
   if (await prisma.shoppingItem.count({ where: { AND: [leaving, { purchasedAt: { not: null }, list: { entryId: { not: null } } }] } })) throw clientError('BAD_USER_INPUT', BOUGHT_IN_ORDER);
 }
 

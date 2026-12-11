@@ -6,8 +6,7 @@ import { assertActive } from '../core/archive';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { findOrNotFound } from '../core/lookup';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { assertItemBuyable } from './holders';
-import { lockListItems } from './sheet-parts';
+import { assertItemBuyable, lockHolderItems } from './holders';
 import { productPurchaseEffects, purchaseEffects, restockPurchase, returnStock } from './stock';
 
 // What was bought of an item, once bought (on its list, or received with its delivery): ticked or unticked, missing
@@ -61,7 +60,7 @@ async function underItemLock<T>(id: string, work: (item: ShoppingItem) => Promis
   const item = await findOrNotFound(prisma.shoppingItem, id, 'Élément');
   await assertItemBuyable(item);
   return inTransaction(async () => {
-    await lockListItems(prisma, item.holderId);
+    await lockHolderItems(prisma, item.holderId);
     return work(await findOrNotFound(prisma.shoppingItem, id, 'Élément'));
   });
 }

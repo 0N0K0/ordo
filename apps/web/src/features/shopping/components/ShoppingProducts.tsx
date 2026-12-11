@@ -19,7 +19,7 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingProduct } from '../api';
 import { stockKey } from '../../../api/query-keys';
-import { openNewList } from './open-new-list';
+import { openNewShoppingList } from './open-new-shopping-list';
 import { openShoppingForm } from './open-shopping-form';
 import { blankInput } from '../lib/shopping-format';
 import { ShoppingTable, type ShoppingToggle } from './ShoppingTable';
@@ -113,7 +113,7 @@ export function ShoppingProducts() {
               <ActionButton priority="secondary" icon={<PlusIcon aria-hidden />} onClick={() => openShoppingForm({ kind: 'product' })}>
                 Nouveau produit
               </ActionButton>
-              <ActionButton icon={<ListPlusIcon aria-hidden />} disabled={missing.length === 0} onClick={() => openNewList({ missing: true })}>
+              <ActionButton icon={<ListPlusIcon aria-hidden />} disabled={missing.length === 0} onClick={() => openNewShoppingList({ missing: true })}>
                 Générer une liste ({missing.length})
               </ActionButton>
             </Group>

@@ -28,7 +28,7 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produ
   - tableau des tâches : colonne « Achats » (listes de la tâche, lien vers une liste existante ou nouvelle liste) ;
   - page d'un projet : onglet des listes d'achats du projet (listes rattachées à une tâche du projet ou d'un sous-projet) ;
   - accueil : carte « Achats » (produits manquants, listes ouvertes et ce qu'il reste à acheter) ;
-  - page d'une liste : « Ajouter à une liste d’achats… » (voir [Listes](sheets.md#page-dune-liste)).
+  - page d'une liste : « Ajouter à une liste d’achats… » (voir [Listes](lists.md#page-dune-liste)).
 
 ## Page « Achats » (`/shopping`)
 
@@ -81,7 +81,7 @@ Un élément venu de listes affiche sous l'en-tête « Vient de la liste … » 
 
 ### Onglet « Listes d’achats »
 
-Table des listes (`ListsPanel`) :
+Table des listes (`ShoppingListsPanel`) :
 
 - Vues créées la première fois : « En cours », « Clôturées ». Recherche « Rechercher (liste, produit) ». Sans tri : les plus récentes d'abord.
 - Colonnes : « Liste d’achats » (modifiable sur place, lien « Ouvrir la liste », badges « Archivée » et « Payée » / « Partiellement payée »), « Tâches » (modifiables sur place), « Achats » (badge « achetés / requis », vert quand tout est acheté), « Total estimé » (dans l’en-tête de chaque groupe aussi, quand la colonne est affichée : « Total estimé X »), « Créée le », commentaires ; masquées par défaut : « Projet », « État » (pastille centrée « En cours » en bleu / « Clôturée » en gris), « Restant », « Produits », « Clôturée le », « Paiement » (pastille centrée « Payée » en vert, « Partiellement payée » en orange, « À payer » en gris ; groupes et filtre de ces trois valeurs), « Montant » (celui du mouvement qui paie seul ses éléments achetés sans commande, dans l’en-tête de chaque groupe aussi ; « partagé » quand il paie aussi une autre liste ou commande, hors des totaux), « Catégories », « Magasins », « Libellés des produits » (leurs valeurs l’une sous l’autre, comme « Projet » ; jointes par « , » à l’export).
@@ -93,7 +93,7 @@ Table des listes (`ListsPanel`) :
 
 ### Nouvelle liste
 
-Panneau « Nouvelle liste d’achats » (`NewListForm`) :
+Panneau « Nouvelle liste d’achats » (`NewShoppingListForm`) :
 
 - « Libellé » (requis, 250 caractères ; proposé « Achats du … » ou « Consommables du … »).
 - « Tâches » (multi-sélection des tâches ouvertes ; requis depuis un projet : « Choisissez une tâche du projet : la liste y apparaît par ses tâches. »).
@@ -147,7 +147,7 @@ Panneau « Ajouter des produits » (`ProductPicker`) : recherche, « Manquants s
 
 ### Actions d'une liste
 
-Menu de la liste (page et table des listes, `ListActionsMenu`) :
+Menu de la liste (page et table des listes, `ShoppingListActionsMenu`) :
 
 - « Rattacher à un mouvement » / « Détacher du mouvement » : une liste achetée en magasin, payée par un mouvement ; le même panneau que pour une commande (voir [Page d'une commande](#page-dune-commande-shoppingordersid)), explication « Chaque personne concernée par des éléments achetés de la liste qui ne sont dans aucune commande (ceux d’une commande comptent pour elle) reçoit une ligne de répartition sur le mouvement … ». Une liste déjà rattachée à un autre mouvement : « Détachez d’abord du mouvement actuel. ». Explication complète : « … Ce qui ne concerne personne reste non réparti ; un mouvement pas encore réparti qui a des catégories, un contexte ou un projet les garde sur une ligne à son libellé, pour ce que ces lignes laissent. ». Une fois rattachée, ses éléments achetés sans commande sont payés avec elle : les mettre dans une commande (cellule « Commande », « Éléments commandés ») est refusé, « Élément déjà payé avec la liste d’achats. » ; leur produit ajouté à une commande y fait un nouvel élément, eux restent sur la liste ; un élément acheté dans une de ses commandes n'en sort plus (retiré de la commande, la commande supprimée) : « Élément acheté avec la commande : il ne peut pas revenir sur la liste d’achats payée. ». Un élément acheté dans une commande rattachée à un mouvement ne la quitte plus, et la commande ne se supprime plus : « Élément acheté avec une commande payée : il ne peut plus la quitter. ». Toasts « Liste d’achats rattachée : la répartition a été ajoutée au mouvement. », « Liste détachée du mouvement (sa répartition reste). ».
 - « Renommer, changer de tâche » : panneau « Modifier la liste d’achats » (« Libellé », « Tâches » — les tâches de la liste restent proposées même closes), chaque champ enregistré dès qu'il change (le libellé en le quittant), « Enregistrement… » / « Enregistré », sans bouton.
@@ -166,7 +166,7 @@ Menu de la liste (page et table des listes, `ListActionsMenu`) :
 | En cours                                               | —                  | Tout est modifiable.                                                                                       |
 | Clôturée (à la main ou avec ses tâches toutes fermées) | Badge « Clôturée » | Éléments en lecture seule (ajout, modification, retrait masqués ; l'API les refuse) ; reste utilisable en mode collecte. |
 | Archivée                                               | Badge « Archivée » | Lecture seule (l'API refuse les changements) ; masquée par défaut dans la table.                           |
-| Payée / Partiellement payée                            | Badge vert / orange | Lu de l'API (`listPayment`) : chaque élément qui compte a un payeur (acheté sans commande, la liste rattachée à un mouvement ; ou dans une commande rattachée à un mouvement) : « Payée » ; certains seulement : « Partiellement payée » ; aucun : rien. Ne comptent pas : un élément pas acheté à 0 à acheter (déjà en stock, ou rien de voulu) ou facultatif, un élément renvoyé en entier ; sans élément qui compte, payée dès que la liste ou l'une de ses commandes est rattachée. |
+| Payée / Partiellement payée                            | Badge vert / orange | Lu de l'API (`shoppingListPayment`) : chaque élément qui compte a un payeur (acheté sans commande, la liste rattachée à un mouvement ; ou dans une commande rattachée à un mouvement) : « Payée » ; certains seulement : « Partiellement payée » ; aucun : rien. Ne comptent pas : un élément pas acheté à 0 à acheter (déjà en stock, ou rien de voulu) ou facultatif, un élément renvoyé en entier ; sans élément qui compte, payée dès que la liste ou l'une de ses commandes est rattachée. |
 
 ## Mode collecte
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that makes the products those of the workspace and each base list (« référence ») a sheet: its own SQL (read
 // from the migration file, never copied here) run over base lists and products written as they were before it, in one
@@ -10,8 +10,12 @@ import { migratedRows } from './migration-run';
 /** Folder of the migration tested. */
 const MIGRATION = '20261210120000_shopping_products';
 
-/** The tables and columns of before the migration, made again (the products of every workspace in one base list each). */
+/**
+ * The tables and columns of before the migration, made again (the products of every workspace in one base list each).
+ * The names of the lists of before their rename given back first.
+ */
 const BEFORE = [
+  ...renamesUndone(LIST_RENAME_MIGRATION),
   // The check of « Manque » by hand of the migrations that follow (the stock by product).
   'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_manual_missing_check"',
   'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_stockThreshold_check"',

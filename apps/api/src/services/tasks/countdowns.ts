@@ -71,7 +71,7 @@ export async function startCountdown(userId: string, input: CountdownInput): Pro
       taskId: data.taskId ?? null,
       routineId: data.routineId ?? null,
       eventId: data.eventId ?? null,
-      sheetId: data.sheetId ?? null,
+      listId: data.listId ?? null,
       occurrenceDate: parseOptionalDay(data.occurrenceDate ?? null),
       subject: data.subject ?? null,
       path: data.path ?? null,

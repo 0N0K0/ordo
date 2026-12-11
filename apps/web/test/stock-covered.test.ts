@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leftToBuy, sheetsAddedMessage, sheetSourceText, shoppingProgress, stockCovered } from '../src/features/shopping/lib/shopping-format';
+import { leftToBuy, listsAddedMessage, listSourceText, shoppingProgress, stockCovered } from '../src/features/shopping/lib/shopping-format';
 
 /** A line the stock covers, a line to buy, a line bought, a line at 0 the API does not tell covered. */
 const ITEMS = [
@@ -19,14 +19,14 @@ describe('éléments déjà en stock', () => {
     expect(shoppingProgress(ITEMS)).toEqual({ bought: 1, total: 3 });
   });
 
-  it('says how many items the stock covers once sheets are added', () => {
-    expect(sheetsAddedMessage('Liste ajoutée', { added: 2, covered: 3 })).toBe('Liste ajoutée : 2 éléments ajoutés, 3 déjà en stock.');
-    expect(sheetsAddedMessage('Liste ajoutée', { added: 2, covered: 0 })).toBe('Liste ajoutée.');
+  it('says how many items the stock covers once lists are added', () => {
+    expect(listsAddedMessage('Liste ajoutée', { added: 2, covered: 3 })).toBe('Liste ajoutée : 2 éléments ajoutés, 3 déjà en stock.');
+    expect(listsAddedMessage('Liste ajoutée', { added: 2, covered: 0 })).toBe('Liste ajoutée.');
   });
 
-  it('shows what each sheet asks for, in the unit of the item', () => {
-    expect(sheetSourceText({ label: 'Crêpes', quantity: 0, needed: 2 }, 'kg')).toBe('Crêpes · 2 kg');
-    expect(sheetSourceText({ label: 'Pique-nique', quantity: 1.5 })).toBe('Pique-nique · 1,5');
-    expect(sheetSourceText({ label: 'Valise', quantity: null, needed: null })).toBe('Valise');
+  it('shows what each list asks for, in the unit of the item', () => {
+    expect(listSourceText({ label: 'Crêpes', quantity: 0, needed: 2 }, 'kg')).toBe('Crêpes · 2 kg');
+    expect(listSourceText({ label: 'Pique-nique', quantity: 1.5 })).toBe('Pique-nique · 1,5');
+    expect(listSourceText({ label: 'Valise', quantity: null, needed: null })).toBe('Valise');
   });
 });

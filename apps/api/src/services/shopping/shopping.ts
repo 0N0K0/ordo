@@ -27,8 +27,8 @@ import { inTransaction, prisma } from '../../db';
 import { MANUAL_MISSING, productsMissing, productStockColumns, syncExpiry, withoutEmptyCounts } from './stock';
 import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
-import { COVERED_MESSAGE, lockListItems, SOURCES_ORDER } from './sheet-parts';
-import { assertItemBuyable, holderItems } from './holders';
+import { COVERED_MESSAGE, SOURCES_ORDER } from './list-parts';
+import { assertItemBuyable, holderItems, lockHolderItems } from './holders';
 import { itemToBuy, wantedInAll } from './list-stock';
 import { quantitiesInStock } from './stock-quantities';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
@@ -336,7 +336,7 @@ export const SHOPPING_UNIT_ROWS: LabelRows<ShoppingUnit> = {
 };
 
 /**
- * Units of quantity: products, items of shopping lists, of sheets and of checklists point to them
+ * Units of quantity: products, items of shopping lists, of lists and of checklists point to them
  * (`unitId`): renamed, they show the new label; deleted, they are left without unit (`onDelete: SetNull`).
  */
 const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', SHOPPING_UNIT_ROWS, { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' }, { schema: shoppingUnitSchema });
@@ -355,20 +355,20 @@ export interface ShoppingUsage {
 const usageOf = (rows: { id: string; _count: Record<string, number> }[]): ShoppingUsage[] => rows.map(({ id, _count }) => ({ id, count: sumOf(Object.values(_count), (count) => count) }));
 
 /**
- * Rows in each unit: products, items of shopping lists, of sheets and of checklists (archived ones included).
+ * Rows in each unit: products, items of shopping lists, of lists and of checklists (archived ones included).
  * @returns {Promise<ShoppingUsage[]>} Count of each unit.
  */
 export async function unitUsage(): Promise<ShoppingUsage[]> {
-  return usageOf(await prisma.shoppingUnit.findMany({ select: { id: true, _count: { select: { products: true, shoppingItems: true, sheetItems: true, checklistItems: true } } } }));
+  return usageOf(await prisma.shoppingUnit.findMany({ select: { id: true, _count: { select: { products: true, shoppingItems: true, listItems: true, checklistItems: true } } } }));
 }
 
 /**
- * Rows in each category, everywhere a category is given: products, items of shopping lists, of sheets and of
+ * Rows in each category, everywhere a category is given: products, items of shopping lists, of lists and of
  * checklists (archived ones included).
  * @returns {Promise<ShoppingUsage[]>} Count of each category.
  */
 export async function categoryUsage(): Promise<ShoppingUsage[]> {
-  return usageOf(await prisma.shoppingCategory.findMany({ select: { id: true, _count: { select: { products: true, items: true, sheetItems: true, checklistItems: true } } } }));
+  return usageOf(await prisma.shoppingCategory.findMany({ select: { id: true, _count: { select: { products: true, items: true, listItems: true, checklistItems: true } } } }));
 }
 
 /**
@@ -436,20 +436,11 @@ export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, pr
 export const tasksClosed = (tasks: { closedAt: Date | null }[]): boolean => tasks.length > 0 && tasks.every((task) => task.closedAt !== null);
 
 /**
- * Loads a list or throws NOT_FOUND.
- * @param {string} id List id.
- * @returns {Promise<ShoppingList>} List.
- */
-export function findList(id: string): Promise<ShoppingList> {
-  return findOrNotFound(prisma.shoppingList, id, 'Liste d’achats');
-}
-
-/**
  * Loads a list that can be changed: NOT_FOUND, or BAD_USER_INPUT when it is archived (read only).
  * @param {string} id List id.
  * @returns {Promise<ShoppingList>} List.
  */
-export function findOpenList(id: string): Promise<ShoppingList> {
+export function findOpenShoppingList(id: string): Promise<ShoppingList> {
   return findActive(prisma.shoppingList, id, 'Liste d’achats');
 }
 
@@ -461,18 +452,18 @@ export const CLOSED_LIST_MESSAGE = 'Liste d’achats clôturée : rouvrez-la, ou
  * @param {string} id List id.
  * @returns {Promise<{ closedAt: Date | null }[]>} Tasks.
  */
-const listTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { closedAt: true } });
+const shoppingListTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { closedAt: true } });
 
 /**
- * Loads a list whose items can be changed (added, changed, duplicated, made a product, removed, a sheet added or
+ * Loads a list whose items can be changed (added, changed, duplicated, made a product, removed, a list added or
  * taken out): NOT_FOUND, BAD_USER_INPUT « Élément archivé… » when it is archived, or « Liste clôturée… » when it is
  * closed (by hand, or with its tasks all closed). Ticking its items stays allowed on a closed list (the store mode).
  * @param {string} id List id.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function findEditableList(id: string): Promise<ShoppingList> {
-  const list = await findOpenList(id);
-  if (list.closedAt || tasksClosed(await listTasks(id))) throw clientError('BAD_USER_INPUT', CLOSED_LIST_MESSAGE);
+export async function findEditableShoppingList(id: string): Promise<ShoppingList> {
+  const list = await findOpenShoppingList(id);
+  if (list.closedAt || tasksClosed(await shoppingListTasks(id))) throw clientError('BAD_USER_INPUT', CLOSED_LIST_MESSAGE);
   return list;
 }
 
@@ -483,7 +474,7 @@ export async function findEditableList(id: string): Promise<ShoppingList> {
  * @returns {Promise<void>}
  */
 const assertItemEditable = async (item: { listId: string | null; orderId: string | null }): Promise<void> => {
-  if (item.listId) await findEditableList(item.listId);
+  if (item.listId) await findEditableShoppingList(item.listId);
   else await assertNotArchived('SHOPPING_ORDER', item.orderId);
 };
 
@@ -499,22 +490,22 @@ export interface ItemPlace {
  * @param {string} listId List.
  * @returns {ItemPlace} List, no order, the list as holder.
  */
-export const listPlace = (listId: string): ItemPlace => ({ listId, orderId: null, holderId: listId });
+export const shoppingListPlace = (listId: string): ItemPlace => ({ listId, orderId: null, holderId: listId });
 
 /**
  * List, order and holder of the items added to a target, checked: a list whose items can be changed
- * (`findEditableList`); an order (« Commande introuvable. »), whose list's items can be changed when it has one, not
+ * (`findEditableShoppingList`); an order (« Commande introuvable. »), whose list's items can be changed when it has one, not
  * archived when it has none.
  * @param {ItemTarget} target List or order.
  * @returns {Promise<ItemPlace>} List, order and holder of the items.
  */
 export async function editablePlace(target: ItemTarget): Promise<ItemPlace> {
   if (target.listId !== undefined) {
-    await findEditableList(target.listId);
-    return listPlace(target.listId);
+    await findEditableShoppingList(target.listId);
+    return shoppingListPlace(target.listId);
   }
   const order = await findOrNotFound(prisma.shoppingOrder, target.orderId, 'Commande');
-  if (order.listId) await findEditableList(order.listId);
+  if (order.listId) await findEditableShoppingList(order.listId);
   else refuseArchived(order);
   return { listId: order.listId, orderId: order.id, holderId: order.holderId };
 }
@@ -547,7 +538,7 @@ async function assertTasks(taskIds: string[], current: string[] = []): Promise<s
  * @param {{ label: string, taskIds: string[], missing: boolean }} input List, and whether it takes the missing products.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function createList({ label, taskIds, missing }: { label: string; taskIds: string[]; missing: boolean }): Promise<ShoppingList> {
+export async function createShoppingList({ label, taskIds, missing }: { label: string; taskIds: string[]; missing: boolean }): Promise<ShoppingList> {
   const tasks = connectIds(await assertTasks(taskIds));
   const data = { label: parseInput(shoppingListLabelSchema, label), tasks: { connect: tasks } };
   // The archived products are not offered anymore.
@@ -563,7 +554,7 @@ export async function createList({ label, taskIds, missing }: { label: string; t
     product.quantity === null ? null : toDecimal(Math.min(QUANTITY_MAX, roundQuantity(Number(product.quantity) + (product.stockTracked ? Math.max(0, inStock.get(product.id) ?? 0) : 0))));
   return inTransaction(async () => {
     const list = await prisma.shoppingList.create({ data });
-    await createItems(listPlace(list.id), products.map((product, position) => copyOf(product, product.id, position, wanted(product))));
+    await createItems(shoppingListPlace(list.id), products.map((product, position) => copyOf(product, product.id, position, wanted(product))));
     return list;
   });
 }
@@ -575,8 +566,8 @@ export async function createList({ label, taskIds, missing }: { label: string; t
  * @param {{ label?: string, taskIds?: string[] }} changes Label and / or tasks.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function updateList(id: string, { label, taskIds }: { label?: string; taskIds?: string[] }): Promise<ShoppingList> {
-  await findOpenList(id);
+export async function updateShoppingList(id: string, { label, taskIds }: { label?: string; taskIds?: string[] }): Promise<ShoppingList> {
+  await findOpenShoppingList(id);
   const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
   const tasks =
     taskIds === undefined
@@ -596,9 +587,9 @@ export async function updateList(id: string, { label, taskIds }: { label?: strin
  * @param {boolean} closed Target state.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function setListClosed(id: string, closed: boolean): Promise<ShoppingList> {
-  const list = await findOpenList(id);
-  const tasks = await listTasks(id);
+export async function setShoppingListClosed(id: string, closed: boolean): Promise<ShoppingList> {
+  const list = await findOpenShoppingList(id);
+  const tasks = await shoppingListTasks(id);
   if (!closed && tasksClosed(tasks)) {
     throw clientError('BAD_USER_INPUT', tasks.length > 1 ? 'Les tâches de cette liste d’achats sont fermées : rouvrez-en une.' : 'La tâche de cette liste d’achats est fermée : rouvrez la tâche.');
   }
@@ -610,14 +601,14 @@ export async function setListClosed(id: string, closed: boolean): Promise<Shoppi
  * @param {string} id List id.
  * @returns {Promise<ShoppingList>} Copy.
  */
-export async function duplicateList(id: string): Promise<ShoppingList> {
+export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
   const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
   refuseArchived(list);
   return inTransaction(async () => {
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
-    // Each wants what the original wanted in all (by hand and by its sheets), without its sheets.
+    // Each wants what the original wanted in all (by hand and by its lists), without its lists.
     await createItems(
-      listPlace(copy.id),
+      shoppingListPlace(copy.id),
       list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(wantedInAll(item)))),
     );
     return copy;
@@ -629,7 +620,7 @@ export async function duplicateList(id: string): Promise<ShoppingList> {
  * @param {string} id List id.
  * @returns {Promise<void>}
  */
-export async function deleteList(id: string): Promise<void> {
+export async function deleteShoppingList(id: string): Promise<void> {
   await deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste d’achats');
 }
 
@@ -677,7 +668,7 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: ids } }, include: withPeople, orderBy: { label: 'asc' } });
   return inTransaction(async () => {
     // Those already in it read under the lock: two adds at once add a product once.
-    await lockListItems(prisma, place.holderId);
+    await lockHolderItems(prisma, place.holderId);
     // Not bought yet: an item bought is never reused (one paid with its list among them).
     const there = await prisma.shoppingItem.findMany({ where: { ...holderItems(place.holderId), productId: { in: ids }, purchasedAt: null }, select: { id: true, productId: true, orderId: true } });
     // Already there: in the order (an order of a list), else anywhere among the items of the list (or of the order).
@@ -712,7 +703,7 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
   const found = await findItem(id);
   return inTransaction(async () => {
     // Read under the lock: bought or not, as it is now.
-    await lockListItems(prisma, found.holderId);
+    await lockHolderItems(prisma, found.holderId);
     const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
     await assertItemEditable(current);
     const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), wanted: fromDecimal(current.wanted), optional: current.optional }, changes);
@@ -747,7 +738,7 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
   await assertItemBuyable(item);
   const now = new Date();
   return inTransaction(async () => {
-    await lockListItems(prisma, item.holderId);
+    await lockHolderItems(prisma, item.holderId);
     // Read again under the lock: bought, it keeps what it is to buy now; unticked, nothing (read from what it wants).
     const current = await findItem(id);
     if (purchased && current.purchasedAt) return current;
@@ -767,7 +758,7 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
 export async function duplicateItem(id: string): Promise<ShoppingItem> {
   const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
   await assertItemEditable(item);
-  // It wants what the item wants in all (by hand and by its sheets), without its sheets.
+  // It wants what the item wants in all (by hand and by its lists), without its lists.
   return prisma.shoppingItem.create({
     data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(wantedInAll(item))), listId: item.listId, orderId: item.orderId, holderId: item.holderId },
   });
@@ -806,14 +797,14 @@ export async function ensureDefaultShoppingUnits(): Promise<void> {
   if (!(await prisma.shoppingUnit.count())) await prisma.shoppingUnit.createMany({ data: DEFAULT_SHOPPING_UNITS.map((label, position) => ({ label, position })) });
 }
 
-/** Writes of the archive of the elements of the shopping (lists, orders without list, products, stock, sheets and their settings) archived through the generic mutation (`setArchived`). */
+/** Writes of the archive of the elements of the shopping (lists, orders without list, products, stock, lists and their settings) archived through the generic mutation (`setArchived`). */
 export const SHOPPING_ARCHIVE_WRITES = {
   SHOPPING_LIST: (ids, archivedAt) => prisma.shoppingList.updateMany(archivedRows(ids, archivedAt)),
   // An order without list only: one of a list follows its list (`assertOrdersArchivable`).
   SHOPPING_ORDER: (ids, archivedAt) => prisma.shoppingOrder.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_PRODUCT: (ids, archivedAt) => prisma.shoppingProduct.updateMany(archivedRows(ids, archivedAt)),
-  SHEET: (ids, archivedAt) => prisma.sheet.updateMany(archivedRows(ids, archivedAt)),
-  SHEET_CATEGORY: (ids, archivedAt) => prisma.sheetCategory.updateMany(archivedRows(ids, archivedAt)),
+  LIST: (ids, archivedAt) => prisma.list.updateMany(archivedRows(ids, archivedAt)),
+  LIST_CATEGORY: (ids, archivedAt) => prisma.listCategory.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_STORE: (ids, archivedAt) => prisma.shoppingStore.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_UNIT: (ids, archivedAt) => prisma.shoppingUnit.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_STORAGE: (ids, archivedAt) => prisma.shoppingStorage.updateMany(archivedRows(ids, archivedAt)),

@@ -2,14 +2,14 @@ import type { InputFields } from './builder';
 
 /** Which product fields an input requires. */
 interface ProductRequirements<People extends boolean, Perishable extends boolean> {
-  /** Members and relations it is for: required (stock, shopping) or not (sheets). */
+  /** Members and relations it is for: required (stock, shopping) or not (lists). */
   people: People;
   /** Perishable flag: required (stock) or not. */
   perishable: Perishable;
 }
 
 /**
- * Fields every product input has (sheet item, shopping product and item, stock item): its category, quantity, unit,
+ * Fields every product input has (list item, shopping product and item, stock item): its category, quantity, unit,
  * note, whom it is for and whether it perishes. Its name (`label` or `name`) and its own fields are added by each input.
  * @param {InputFields} t Field builder.
  * @param {ProductRequirements} required Fields required.
@@ -28,7 +28,7 @@ export function productInputFields<People extends boolean, Perishable extends bo
 }
 
 /**
- * Fields of a product bought (sheet item, shopping product and item): its store, its link and where it is kept.
+ * Fields of a product bought (list item, shopping product and item): its store, its link and where it is kept.
  * @param {InputFields} t Field builder.
  * @returns {object} Fields.
  */

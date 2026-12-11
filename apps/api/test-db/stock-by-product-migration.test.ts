@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
 
 // The migration that makes the stock that of the products: its own SQL (read from the migration file, never copied
 // here) run over items of the stock (« articles »), their lots, movements and comments written as they were before it,
@@ -15,8 +15,12 @@ const MIGRATION = '20261210140000_stock_by_product';
 const COMMENT_TARGETS_BEFORE = `"routineId", "eventId", "scheduleId", "timeEntryId", "shoppingListId", "shoppingProductId", "shoppingItemId", "sheetItemId", "stockItemId", "documentId",
   "importedDocumentId", "catalogItemId", "treasuryEntryId", "budgetId", "relationId", "libraryDocumentId", "mailHeaderId", "taskId"`;
 
-/** The tables and columns of before the migration, made again (the stock of every workspace emptied first). */
+/**
+ * The tables and columns of before the migration, made again (the stock of every workspace emptied first). The names
+ * of the lists of before their rename given back first.
+ */
 const BEFORE = [
+  ...renamesUndone(LIST_RENAME_MIGRATION),
   'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_manual_missing_check"',
   `ALTER TABLE "ShoppingProduct" ADD CONSTRAINT "ShoppingProduct_occasional_not_missing_check" CHECK ("renewal" = 'REGULAR' OR NOT "missing")`,
   'DELETE FROM "StockMovement"',

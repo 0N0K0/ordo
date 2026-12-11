@@ -16,7 +16,7 @@ export interface LookupOptions {
   field?: string;
 }
 
-/** Model delegate able to find one whole record by id (`prisma.task`, `tx.sheet`…). */
+/** Model delegate able to find one whole record by id (`prisma.task`, `tx.list`…). */
 export interface FindRecordDelegate<T> {
   findUnique(args: { where: { id: string } }): PromiseLike<T | null>;
 }

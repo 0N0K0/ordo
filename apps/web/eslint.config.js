@@ -8,7 +8,7 @@ import { INHERITANCE_RULES, ISSUE_RULES, GLOSSARY_RULES, PARIS_TIME_RULES, planR
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const DETAIL_PANELS =
-  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|OrderForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
+  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|OrderForm|ShoppingListForm|ListFields|ListLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -937,12 +937,12 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector:
-      'TemplateElement[value.raw=/^\\/(accounting|sheets|shopping)\\//], Literal[value=/^\\/(accounting|sheets|shopping)\\/./], TemplateElement[value.raw=/^\\/(time|shopping)\\?/], Literal[value=/^\\/(time|shopping)\\?/]',
-    message: 'Utiliser documentPath, sheetPath, shoppingListPath, SHOPPING_LISTS_PATH, timePath (app/pages).',
+      'TemplateElement[value.raw=/^\\/(accounting|lists|shopping)\\//], Literal[value=/^\\/(accounting|lists|shopping)\\/./], TemplateElement[value.raw=/^\\/(time|shopping)\\?/], Literal[value=/^\\/(time|shopping)\\?/]',
+    message: 'Utiliser documentPath, listPath, shoppingListPath, SHOPPING_LISTS_PATH, timePath (app/pages).',
   },
   {
     selector:
-      "Literal[value=/^\\/(tasks|routines|calendar|time|alarms|shopping|sheets|stock|accounting|treasury|mail|documents|dashboards|settings|account)$/]:not(Property[key.name='path'] > Literal)",
+      "Literal[value=/^\\/(tasks|routines|calendar|time|alarms|shopping|lists|stock|accounting|treasury|mail|documents|dashboards|settings|account)$/]:not(Property[key.name='path'] > Literal)",
     message: 'Utiliser PAGES.x.path (app/pages) : une adresse par page.',
   },
   {

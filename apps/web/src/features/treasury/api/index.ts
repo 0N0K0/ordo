@@ -1,4 +1,4 @@
-import { sheetsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
+import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -977,7 +977,7 @@ export function useTreasuryTeamMutations() {
     // A relation made a member: gives the member; its events, beneficiaries and people of the supplies go to it too.
     relationToMember: useInvalidatingMutation(
       async (id: string) => withLossConfirmation(async (confirmLoss) => (await execute(TurnRelationIntoMember, { id, confirmLoss })).turnTreasuryRelationIntoMember),
-      { invalidate: [...people.invalidate, calendarQueryKey, shoppingKey, stockKey, sheetsKey] },
+      { invalidate: [...people.invalidate, calendarQueryKey, shoppingKey, stockKey, listsKey] },
     ),
     saveContext: useInvalidatingMutation(async (variables: { id: string | null; input: { label: string; color: string } }) => (await execute(SaveContext, variables)).saveTreasuryContext, {
       invalidate: [treasuryKey, calendarQueryKey],

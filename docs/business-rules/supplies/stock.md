@@ -131,10 +131,10 @@ Un élément renvoyé (voir [Retours](shopping.md#retours)) sort du stock la qua
 
 ## Listes et listes à cocher
 
-Voir aussi [Listes](sheets.md).
+Voir aussi [Listes](lists.md).
 
 - Sortie d'un produit (`consumeProduct`) : prend sur ses lots de tous ses emplacements, ceux qui périment le plus tôt d'abord, comme une sortie (chaque mouvement à l'emplacement de son lot) ; partielle si le stock manque ; rien d'un produit archivé.
-- Utiliser une liste (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; liste archivée refusée (« Liste introuvable. » si absente). La liste est dépliée (les listes qu'elle contient, leurs multiplicateurs multipliés, voir [Listes](sheets.md#utiliser-une-liste-stock)) ; les éléments consommables, liés à un produit et avec une quantité sont additionnés par produit, et chaque produit sort sa quantité (mouvement « Consommation » lié à la liste). Renvoie le nombre de produits sortis et les libellés de ceux qui manquaient (`short`).
+- Utiliser une liste (`useList(listId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; liste archivée refusée (« Liste introuvable. » si absente). La liste est dépliée (les listes qu'elle contient, leurs multiplicateurs multipliés, voir [Listes](lists.md#utiliser-une-liste-stock)) ; les éléments consommables, liés à un produit et avec une quantité sont additionnés par produit, et chaque produit sort sa quantité (mouvement « Consommation » lié à la liste). Renvoie le nombre de produits sortis et les libellés de ceux qui manquaient (`short`).
 - Liste à cocher (`syncChecklistStock`) : élément consommable, lié à un produit, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché, retiré, liste refaite, ou modifié coché (produit, quantité, consommable) : ce qu'il avait sorti est repris comme un achat décoché (`releaseChecklistStock`), quoi qu'il soit devenu.
 
 ## Commentaires et archivage

@@ -23,13 +23,13 @@ import { useProductStock } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingOrder } from '../api';
 import { useOrderMutations, useReceptionMutations, type ShoppingDelivery } from '../api/orders';
-import { BOUGHT_STATES, listSheets, MISSING_FROM_DELIVERY_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
-import { SheetPicker } from '../../sheets/components/SheetPicker';
-import { removalFrom, type SheetRemoval } from '../../sheets/lib/sheet-removal';
-import { useSheetMutations } from '../../sheets/api';
+import { BOUGHT_STATES, itemSourceLists, MISSING_FROM_DELIVERY_STATES, useShoppingItemColumns } from '../hooks/use-shopping-columns';
+import { ListPicker } from '../../lists/components/ListPicker';
+import { removalFrom, type ListRemoval } from '../../lists/lib/list-removal';
+import { useListMutations } from '../../lists/api';
 import { deliveryName } from '../lib/delivery-format';
 import { regrouped } from '../lib/order-format';
-import { blankInput, groupingOfColumn, sheetsAddedMessage, shoppingProgress, STOCK_LACK_NOTE, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
+import { blankInput, groupingOfColumn, listsAddedMessage, shoppingProgress, STOCK_LACK_NOTE, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
 import { openShoppingForm } from './open-shopping-form';
 import { ProductPicker } from './ProductPicker';
 import { ReturnForm } from './ReturnForm';
@@ -70,8 +70,8 @@ interface ShoppingItemsTableProps {
 
 /**
  * Table of the items of a list or of an order, the same on both pages, with its bar: each field changed in place, ticked
- * as bought (their products follow; a product followed in stock is proposed for the stock), products, sheets or other
- * items added (a sheet added to an order of a list goes on the list too, its sheets taken out of the order only), the order and the delivery of each chosen in place (in bulk too), put in the stock, removed. Received item by
+ * as bought (their products follow; a product followed in stock is proposed for the stock), products, lists or other
+ * items added (a list added to an order of a list goes on the list too, its lists taken out of the order only), the order and the delivery of each chosen in place (in bulk too), put in the stock, removed. Received item by
  * item: bought, its quantity received and the product received instead of its own (« Remplacé par ») changed in place;
  * in a delivery and not bought, « Manquant » (not brought: to buy again) a state button; sent back (« Renvoyer… », its
  * return changed, or its purchase restored: « Rétablir l’achat ») from its menu.
@@ -81,7 +81,7 @@ interface ShoppingItemsTableProps {
 export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, readOnly, archived, deliveries, orders, actions, removeAction, empty }: ShoppingItemsTableProps) {
   const { data } = useShoppingData();
   const mutations = useShoppingMutations();
-  const sheetMutations = useSheetMutations();
+  const listMutations = useListMutations();
   const { updateOrder, updateDelivery } = useOrderMutations();
   const reception = useReceptionMutations();
   const inStock = useProductStock();
@@ -115,25 +115,25 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
    * @returns {void}
    */
   const pickProducts = () => openFormPanel('Ajouter des produits', (close) => <ProductPicker target={target} items={items} elsewhere={elsewhere} onDone={close} />);
-  // Taken out of an order of a list, the share of a sheet goes back to the list; elsewhere it goes.
-  const sheetRemoval: SheetRemoval = !target.orderId
+  // Taken out of an order of a list, the share of a list goes back to the list; elsewhere it goes.
+  const listRemoval: ListRemoval = !target.orderId
     ? removalFrom('la liste d’achats')
     : elsewhere
       ? { the: 'la commande', risk: (label) => `La part de « ${label} » quittera la commande : elle revient sur la liste d’achats, dans aucune commande.` }
       : removalFrom('la commande');
   /**
-   * Opens the picker of the sheets: added to the target, or taken out of it (those its items come from).
+   * Opens the picker of the lists: added to the target, or taken out of it (those its items come from).
    * @returns {void}
    */
-  const pickSheet = () =>
+  const pickList = () =>
     openFormPanel('Ajouter une liste', (close) => (
-      <SheetPicker
-        present={listSheets(items)}
-        onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ target, sheetId, multiplier })}
-        added={(result) => sheetsAddedMessage('Liste ajoutée', result)}
+      <ListPicker
+        present={itemSourceLists(items)}
+        onAdd={(listId, multiplier) => listMutations.addToShoppingList.mutateAsync({ target, listId, multiplier })}
+        added={(result) => listsAddedMessage('Liste ajoutée', result)}
         note={STOCK_LACK_NOTE}
-        onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ target, sheetId })}
-        from={sheetRemoval}
+        onRemove={(listId) => listMutations.removeFromShoppingList.mutateAsync({ target, listId })}
+        from={listRemoval}
         onDone={close}
       />
     ));
@@ -154,7 +154,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 menu={[
                   { label: 'Depuis les produits…', icon: <ListPlusIcon aria-hidden />, disabled: offered.length === 0, onClick: pickProducts },
                   { label: 'Autre élément…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', to: target }) },
-                  { label: 'Depuis une liste…', icon: <ClipboardTextIcon aria-hidden />, onClick: pickSheet },
+                  { label: 'Depuis une liste…', icon: <ClipboardTextIcon aria-hidden />, onClick: pickList },
                 ]}
               >
                 Ajouter un produit

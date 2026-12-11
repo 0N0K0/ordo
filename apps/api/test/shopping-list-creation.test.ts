@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLOSED_TASKS_SHEETS_MESSAGE, createListFrom } from '../src/services/shopping/sheets';
+import { CLOSED_TASKS_LISTS_MESSAGE, createShoppingListFrom } from '../src/services/shopping/lists';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
 
-/** Rows of the test: two sheets, an open task and a closed one. */
+/** Rows of the test: two lists, an open task and a closed one. */
 const ROWS = {
-  sheet: [
+  list: [
     { id: 'recipe', label: 'Crêpes', archivedAt: null, items: [] },
     { id: 'week', label: 'Semaine', archivedAt: null, items: [] },
   ],
@@ -71,21 +71,21 @@ describe('liste d’achats faite de listes', () => {
     fake.transactions = 0;
   });
 
-  it('makes the list and adds its sheets in one transaction', async () => {
-    await run(() => createListFrom({ label: 'Courses', taskIds: ['open'], missing: false, sheetIds: ['recipe', 'week'] }));
+  it('makes the list and adds its lists in one transaction', async () => {
+    await run(() => createShoppingListFrom({ label: 'Courses', taskIds: ['open'], missing: false, listIds: ['recipe', 'week'] }));
     expect(fake.transactions).toBe(1);
     expect(created).toContain('shoppingList:true');
     expect(created.filter((row) => row.endsWith(':false'))).toEqual([]);
   });
 
-  it('refuses sheets on a list whose tasks are all closed, before writing anything', async () => {
-    await expect(run(() => createListFrom({ label: 'Courses', taskIds: ['closed'], missing: true, sheetIds: ['recipe'] }))).rejects.toThrow(CLOSED_TASKS_SHEETS_MESSAGE);
+  it('refuses lists on a list whose tasks are all closed, before writing anything', async () => {
+    await expect(run(() => createShoppingListFrom({ label: 'Courses', taskIds: ['closed'], missing: true, listIds: ['recipe'] }))).rejects.toThrow(CLOSED_TASKS_LISTS_MESSAGE);
     expect(writes()).toEqual([]);
     expect(fake.transactions).toBe(0);
   });
 
-  it('makes a list of closed tasks without sheets (the missing products only)', async () => {
-    await run(() => createListFrom({ label: 'Courses', taskIds: ['closed'], missing: true, sheetIds: [] }));
+  it('makes a list of closed tasks without lists (the missing products only)', async () => {
+    await run(() => createShoppingListFrom({ label: 'Courses', taskIds: ['closed'], missing: true, listIds: [] }));
     expect(writes()).toContain('shoppingList.create');
   });
 });

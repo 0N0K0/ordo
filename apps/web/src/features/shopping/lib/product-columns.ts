@@ -8,7 +8,7 @@ import { booleanColumn } from '../../../components/data-table/table/boolean-colu
 type ColumnOptions<T> = Partial<DataColumn<T>>;
 
 /**
- * « Quantité » column of products (shopping items, stock items, sheet and checklist items): numeric, « 1,5 ».
+ * « Quantité » column of products (shopping items, stock items, list and checklist items): numeric, « 1,5 ».
  * @param {ColumnOptions<T>} [options] What the table changes. Optional.
  * @returns {DataColumn<T>} Column.
  */

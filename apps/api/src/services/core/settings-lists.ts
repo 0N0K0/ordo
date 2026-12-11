@@ -18,7 +18,7 @@ export const SETTINGS_LISTS = {
   TASK_TYPE: 'taskType',
   TASK_TAG: 'taskTag',
   DOCUMENT_STATUS: 'documentStatus',
-  SHEET_CATEGORY: 'sheetCategory',
+  LIST_CATEGORY: 'listCategory',
   SHOPPING_STORE: 'shoppingStore',
   SHOPPING_UNIT: 'shoppingUnit',
   SHOPPING_STORAGE: 'shoppingStorage',

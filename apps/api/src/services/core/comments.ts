@@ -17,7 +17,7 @@ export const COMMENT_TARGETS = {
   SHOPPING_LIST: 'shoppingListId',
   SHOPPING_PRODUCT: 'shoppingProductId',
   SHOPPING_ITEM: 'shoppingItemId',
-  SHEET_ITEM: 'sheetItemId',
+  LIST_ITEM: 'listItemId',
   DOCUMENT: 'documentId',
   IMPORTED_DOCUMENT: 'importedDocumentId',
   CATALOG_ITEM: 'catalogItemId',
@@ -47,7 +47,7 @@ const TARGET_MODELS: Record<Exclude<CommentTarget, 'MAIL'>, TargetModel> = {
   SHOPPING_PRODUCT: { model: 'shoppingProduct', lock: 'shoppingProduct' },
   // Its list, or its order without list (an order of a list is never archived on its own).
   SHOPPING_ITEM: { model: 'shoppingItem', lock: 'shoppingList', via: 'listId', also: { lock: 'shoppingOrder', via: 'orderId' } },
-  SHEET_ITEM: { model: 'sheetItem', lock: 'sheet', via: 'sheetId' },
+  LIST_ITEM: { model: 'listItem', lock: 'list', via: 'listId' },
   DOCUMENT: { model: 'accountingDocument', lock: 'accountingDocument' },
   IMPORTED_DOCUMENT: { model: 'importedDocument', lock: 'importedDocument' },
   CATALOG_ITEM: { model: 'catalogItem', lock: 'catalogItem' },
@@ -70,7 +70,7 @@ interface FindDelegate {
 export const onOccurrences = (target: CommentTarget): boolean => target !== 'MAIL' && TARGET_MODELS[target].occurrences !== undefined;
 
 /**
- * Checks that the item a comment goes on exists and is not archived, nor in an archived element (an item of a sheet or
+ * Checks that the item a comment goes on exists and is not archived, nor in an archived element (an item of a list or
  * of a shopping list): an archived element is read only, its comments too. For a routine or a recurring event, the
  * occurrence is required (its day); a one-off event and the other items take none.
  * @param {CommentTarget} target Kind of item.

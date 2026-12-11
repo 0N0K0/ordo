@@ -6,7 +6,7 @@ import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
 import { setArchived } from '../src/services/workspaces/archive';
 import { createDelivery, createOrder, deleteDelivery, deleteOrder, ORDER_OF_LIST_ARCHIVED, setDeliveryReceived, updateDelivery, updateOrder } from '../src/services/shopping/orders';
 import { attachEntry, ENTRY_SHARED, entryShared } from '../src/services/shopping/entry-links';
-import { addItem, addProducts, createList, deleteList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
+import { addItem, addProducts, createShoppingList, deleteShoppingList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
 import { addToStock } from '../src/services/shopping/stock';
 import { createAccount } from '../src/services/treasury/treasury';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -53,7 +53,7 @@ const refusal = (write: () => Promise<unknown>): Promise<string> =>
 describe('commande d’une liste', () => {
   it('takes items of its list; one taken by another order leaves its delivery; deleted, they stay on the list', async () => {
     const { first, second, milk, bread, parcel } = await inWorkspace(async () => {
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 2 });
       const bread = await addItem({ listId: list.id }, { ...ITEM, label: 'Pain', wanted: 1 });
       const first = await createOrder(list.id, { ...ORDER, itemIds: [milk.id, bread.id] });
@@ -72,8 +72,8 @@ describe('commande d’une liste', () => {
 
   it('refuses an item of another list, and a change while its list is archived', async () => {
     const { order, other } = await inWorkspace(async () => {
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
-      const elsewhere = await createList({ label: 'Autre', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
+      const elsewhere = await createShoppingList({ label: 'Autre', taskIds: [], missing: false });
       const other = await addItem({ listId: elsewhere.id }, { ...ITEM, label: 'Riz', wanted: 1 });
       return { order: await createOrder(list.id, ORDER), other: other.id };
     });
@@ -107,7 +107,7 @@ describe('commande sans liste', () => {
     const { order, item, ofList } = await inWorkspace(async () => {
       const order = await createOrder(null, ORDER);
       const item = await addItem({ orderId: order.id }, { ...ITEM, label: 'Café', wanted: 1 });
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       return { order, item, ofList: await createOrder(list.id, ORDER) };
     });
     await inWorkspace(() => setArchived('SHOPPING_ORDER', [order.id], true));
@@ -127,8 +127,8 @@ describe('commande sans liste', () => {
 describe('intégrité des commandes dans la base', () => {
   it('refuses an item on no list and in no order, of another list, in a delivery of another order', async () => {
     const { list, other, otherOrder, parcel, item } = await inWorkspace(async () => {
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
-      const other = await createList({ label: 'Autre', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
+      const other = await createShoppingList({ label: 'Autre', taskIds: [], missing: false });
       const item = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
       const order = await createOrder(list.id, { ...ORDER, itemIds: [item.id] });
       const second = await createOrder(list.id, ORDER);
@@ -147,7 +147,7 @@ describe('intégrité des commandes dans la base', () => {
 
   it('deletes what goes with a delivery, an order with or without list, a list', async () => {
     const ids = await inWorkspace(async () => {
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
       const ofList = await createOrder(list.id, { ...ORDER, itemIds: [milk.id] });
       const parcel = await createDelivery(ofList.id, { ...DELIVERY, itemIds: [milk.id] });
@@ -168,14 +168,14 @@ describe('intégrité des commandes dans la base', () => {
     expect(await item(ids.milk)).toEqual({ orderId: null, deliveryId: null });
     // A list: its items and orders with it.
     const again = await inWorkspace(async () => (await createOrder(ids.list, { ...ORDER, itemIds: [ids.milk] })).id);
-    await inWorkspace(() => deleteList(ids.list));
+    await inWorkspace(() => deleteShoppingList(ids.list));
     expect(await item(ids.milk)).toBeNull();
     expect(await inWorkspace(() => prisma.shoppingOrder.count({ where: { id: { in: [again, ids.ofList] } } }))).toBe(0);
   });
 
   it('keeps an item in a delivery of its own order when it is moved to another order at the same time', async () => {
     const { item, parcel } = await inWorkspace(async () => {
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const milk = await addItem({ listId: list.id }, { ...ITEM, label: 'Lait', wanted: 1 });
       const first = await createOrder(list.id, { ...ORDER, itemIds: [milk.id] });
       const second = await createOrder(list.id, ORDER);
@@ -222,7 +222,7 @@ describe('ajout de produits à une commande d’une liste', () => {
     const { added, list, milk, bread, order, other } = await inWorkspace(async () => {
       const milkProduct = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
       const breadProduct = await prisma.shoppingProduct.create({ data: { label: 'Pain', quantity: 1 } });
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ listId: list.id }, [milkProduct.id, breadProduct.id]);
       const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: milkProduct.id } });
       const bread = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: breadProduct.id } });
@@ -246,7 +246,7 @@ describe('ajout d’un produit déjà acheté', () => {
   it('reuses the item of it not bought yet; once bought, a new item is made (several items of a product at one place)', async () => {
     const counts = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
-      const list = await createList({ label: 'Courses', taskIds: [], missing: false });
+      const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ listId: list.id }, [product.id]);
       const again = await addProducts({ listId: list.id }, [product.id]);
       const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { listId: list.id, productId: product.id } });

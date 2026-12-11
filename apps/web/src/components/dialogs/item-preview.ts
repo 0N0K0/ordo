@@ -5,7 +5,7 @@ import type { YesNoIcons, YesNoLabels } from '../data-table/table/data-table';
 /**
  * A line of the read preview of an item: the name of a field and its values, one under the other (« Assignés » : Alice,
  * Bob); no name for a yes / no, told by its square read icon and the name of its value (« Occupé(e) », « Libre »);
- * links of the item opened in a new tab; or what a reading component of the item draws (its documents, its sheets…).
+ * links of the item opened in a new tab; or what a reading component of the item draws (its documents, its lists…).
  */
 export interface PreviewLine {
   /** Name of the field; null: the values say it alone (a yes / no by the name of its value). */
@@ -15,7 +15,7 @@ export interface PreviewLine {
   links?: readonly ItemLink[];
   /** A yes / no: its square read icon (`YesNoIcon`) before the name of its value. Optional. */
   yesNo?: { value: boolean; labels?: YesNoLabels; icons?: YesNoIcons };
-  /** What a reading component draws (documents as badges, sheets, shopping lists), given only when it has something. Optional. */
+  /** What a reading component draws (documents as badges, lists, shopping lists), given only when it has something. Optional. */
   content?: ReactNode;
 }
 
@@ -49,7 +49,7 @@ export function shownPreviewGroups(groups: readonly PreviewGroup[]): PreviewGrou
 }
 
 /**
- * Groups with lines added at the end of one of them (what reading components draw: documents, sheets, shopping lists);
+ * Groups with lines added at the end of one of them (what reading components draw: documents, lists, shopping lists);
  * a group not found is added with them.
  * @param {readonly PreviewGroup[]} groups Groups.
  * @param {string} title Title of the group.

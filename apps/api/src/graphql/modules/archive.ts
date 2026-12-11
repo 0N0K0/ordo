@@ -43,7 +43,7 @@ const TYPES = [
   'ShoppingList',
   'ShoppingOrder',
   'ShoppingProduct',
-  'Sheet',
+  'List',
   'Contributor',
   'ClientContact',
   'MailAccount',
@@ -62,7 +62,7 @@ const TYPES = [
 ] as const;
 
 for (const type of TYPES) {
-  builder.prismaObjectField(type as 'Sheet', 'archived', (t) => t.boolean({ description: ARCHIVED_DESCRIPTION, select: { archivedAt: true }, resolve: (item) => item.archivedAt !== null }));
+  builder.prismaObjectField(type as 'List', 'archived', (t) => t.boolean({ description: ARCHIVED_DESCRIPTION, select: { archivedAt: true }, resolve: (item) => item.archivedAt !== null }));
 }
 
 builder.mutationFields((t) => ({

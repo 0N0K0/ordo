@@ -12,7 +12,7 @@ import { isRingtone, RING_KEY_MAX, RING_LATE_MS, type RingtoneId } from './ringi
  * settings); several run at once, for the user, in every workspace, kept by the API (a reload, another tab or device,
  * the push notifications follow it). A dead time is a wait of an item (« Lave-linge, 1 h 30 ») a timer is
  * launched for: it is not time spent. A saved timer (« minuteur enregistré », a settings list of the workspace: « Œufs
- * durs », « Lessive ») is started again in one click, alone or from a task, a routine, an event or a sheet it is linked to.
+ * durs », « Lessive ») is started again in one click, alone or from a task, a routine, an event or a list it is linked to.
  */
 
 /** Durations offered to start a timer at once, in minutes. */
@@ -88,11 +88,11 @@ export const countdownInputSchema = z.object({
   ringtone: optionalRingtone,
   /** Workspace of its item (its link opens it there); none: the one open. */
   workspaceId: z.string().nullish(),
-  /** Item it is launched for: a task, a routine and its occurrence, an event (and its occurrence when recurring), a sheet. */
+  /** Item it is launched for: a task, a routine and its occurrence, an event (and its occurrence when recurring), a list. */
   taskId: z.string().nullish(),
   routineId: z.string().nullish(),
   eventId: z.string().nullish(),
-  sheetId: z.string().nullish(),
+  listId: z.string().nullish(),
   occurrenceDate: daySchema().nullish(),
   /** Name of its item, shown with it (the timer is the user's, in every workspace: no relation). */
   subject: shortTextSchema.nullish(),
@@ -110,7 +110,7 @@ export type SavedCountdownInput = z.input<typeof savedCountdownSchema>;
 export const savedCountdownFormSchema = labelFormSchema.extend({ duration: durationTextSchema, ringtone: z.string().nullable() });
 
 /** Items a saved timer is linked to (each lists the saved timers it launches). */
-export const SAVED_COUNTDOWN_TARGETS = ['TASK', 'ROUTINE', 'EVENT', 'SHEET'] as const;
+export const SAVED_COUNTDOWN_TARGETS = ['TASK', 'ROUTINE', 'EVENT', 'LIST'] as const;
 export type SavedCountdownTarget = (typeof SAVED_COUNTDOWN_TARGETS)[number];
 
 /** Most saved timers linked to an item. */

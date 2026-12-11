@@ -5,8 +5,8 @@ import { useShoppingCategoryItems } from '../hooks/use-settings-items';
 /**
  * Categories of the products, as a tree (they file the products): add a category or a sub-category, edit (name,
  * color — the one of its parent by default —, image, parent), delete, put one under another by drag and drop. Each
- * one counts the rows in it, everywhere (`useCategoryUsage`: products, items of lists, of sheets, of checklists and
- * articles of the stock). In the settings of the shopping, of the sheets and of the stock.
+ * one counts the rows in it, everywhere (`useCategoryUsage`: products, items of lists, of lists, of checklists and
+ * articles of the stock). In the settings of the shopping, of the lists and of the stock.
  * @returns {JSX.Element} Manager.
  */
 export function ShoppingCategories() {

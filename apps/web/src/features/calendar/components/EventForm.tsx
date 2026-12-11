@@ -38,8 +38,8 @@ import { BeneficiariesSelect } from '../../beneficiaries/components/Beneficiarie
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { EventRepetition } from './EventRepetition';
 import { Comments } from '../../comments/components/Comments';
-import { SheetsSection } from '../../sheets/components/SheetsSection';
-import { useSheetLinks } from '../../sheets/api';
+import { ListsSection } from '../../lists/components/ListsSection';
+import { useListLinks } from '../../lists/api';
 import { useCalendarCategoryItems } from '../hooks/use-settings-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -120,7 +120,7 @@ interface SaveTarget {
  * description, « Relations » (tasks, routines of its days) and the comments of the occurrence; on the right
  * « Classement » (calendar, categories), « Parties prenantes », « Dates et heures » (its repetition, whole day, period,
  * right in the panel, the warning outside working hours, the time tracked), « Lieu » (travel times, when to leave),
- * « Alarmes » and « Ressources » (links, documents, sheets). Postponed: cancelled, and a new event linked to it takes the new date. A new event is
+ * « Alarmes » and « Ressources » (links, documents, lists). Postponed: cancelled, and a new event linked to it takes the new date. A new event is
  * a form with « Créer l’évènement »; an existing one saves each field as soon as it changes (texts on leaving them,
  * its days, hours and repetition once chosen, a number of its repetition once left: `useFieldSave`), for the occurrences chosen when it opened (`scope`): one occurrence alone changes only its own
  * fields (label, description, place, links, days and hours, travel times, routines of its days), the others are those
@@ -343,9 +343,9 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   // (the whole series), « Supprimer », then « Lancer » its saved timers; archived: restored or deleted only.
   const menu = useEventMenu(occurrence, { fields: values, target, readOnly, savedCountdownIds, onDuplicated, onDone });
 
-  // « Ressources » counted from the query its sheets section runs (the same one: loaded once).
-  const sheetOwner = occurrence && !readOnly ? { eventId: target.eventId } : null;
-  const { data: sheetLinks } = useSheetLinks(sheetOwner);
+  // « Ressources » counted from the query its lists section runs (the same one: loaded once).
+  const listOwner = occurrence && !readOnly ? { eventId: target.eventId } : null;
+  const { data: listLinks } = useListLinks(listOwner);
   // What each folded group shows after its title.
   const summaries = {
     ranking: [...summaryLabels(calendars, [values.calendarId ?? defaultCalendarId]), ...summaryLabels(categories ?? [], values.categoryIds)],
@@ -356,7 +356,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
       occurrence && occurrence.trackedSeconds > 0 && formatDuration(occurrence.trackedSeconds),
     ],
     place: [values.location],
-    resources: (values.links?.length ?? 0) + (values.libraryDocumentIds?.length ?? 0) + (values.projectResourceIds?.length ?? 0) + (sheetOwner ? (sheetLinks?.length ?? 0) : 0),
+    resources: (values.links?.length ?? 0) + (values.libraryDocumentIds?.length ?? 0) + (values.projectResourceIds?.length ?? 0) + (listOwner ? (listLinks?.length ?? 0) : 0),
     alarms: alarmSummary(readReminders(values.reminders), 'event', savedCountdownIds.length),
   };
   return (
@@ -641,7 +641,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                   onChange={(documents) => form.setValues({ ...documents })}
                 />,
               )}
-              {occurrence && !readOnly && <SheetsSection owner={{ eventId: target.eventId }} occurrenceDate={target.occurrenceDate ?? values.startDate} label={values.label || 'l’évènement'} />}
+              {occurrence && !readOnly && <ListsSection owner={{ eventId: target.eventId }} occurrenceDate={target.occurrenceDate ?? values.startDate} label={values.label || 'l’évènement'} />}
             </PanelGroup>
           </>
         }

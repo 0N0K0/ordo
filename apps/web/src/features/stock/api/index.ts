@@ -82,7 +82,7 @@ const StockMovementsDocument = graphql(`
       note
       source
       shoppingListId
-      sheetId
+      listId
       countId
     }
   }

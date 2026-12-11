@@ -55,7 +55,7 @@ const database = () =>
           beneficiaryOfEvents: [],
           shoppingProducts: [],
           shoppingItems: [{ id: 'flowers' }],
-          sheetItems: [],
+          listItems: [],
         },
         { id: 'old', name: 'Ancienne', note: null, contributorId: null, archivedAt: new Date('2026-01-01'), ...DETAILS },
       ],

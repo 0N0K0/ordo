@@ -39,7 +39,7 @@ const MAIN = {
   SHOPPING_LIST: 'shoppingList',
   SHOPPING_ORDER: 'shoppingOrder',
   SHOPPING_PRODUCT: 'shoppingProduct',
-  SHEET: 'sheet',
+  LIST: 'list',
   CONTRIBUTOR: 'contributor',
   CLIENT_CONTACT: 'clientContact',
   MAIL_ACCOUNT: 'mailAccount',
@@ -190,7 +190,7 @@ export interface ChosenOptions {
  * Refuses an archived element (BAD_USER_INPUT « Élément archivé… »): a change of it, or a value newly chosen in a
  * form (with `field`, the error shows under the field; the values in `keep` stay valid). Nothing is
  * checked without id nor for an element that does not exist (its own lookup tells it).
- * @param {ArchivableKind | ArchivableModel} target Kind or Prisma model of the element (« SHEET », « sheet »…).
+ * @param {ArchivableKind | ArchivableModel} target Kind or Prisma model of the element (« LIST », « list »…).
  * @param {string | null | undefined} id Element. Optional.
  * @param {ChosenOptions} [options] Values kept and field of a chosen value. Optional.
  * @returns {Promise<void>}
@@ -281,7 +281,7 @@ export function refuseForeignArchived(record: { archivedAt: Date | null }, what:
 
 /**
  * Whole record that can be changed, found by id: NOT_FOUND « X introuvable. », or BAD_USER_INPUT « Élément archivé… » when it is archived (read only).
- * @param {FindRecordDelegate<T>} model Model delegate (`prisma.sheet`…).
+ * @param {FindRecordDelegate<T>} model Model delegate (`prisma.list`…).
  * @param {string} id Record id.
  * @param {string} what Human-readable name of the record ("Liste", "Liste d’achats"…).
  * @returns {Promise<T>} Record.

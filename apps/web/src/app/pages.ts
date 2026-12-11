@@ -39,7 +39,7 @@ export const PAGES = {
   time: { path: '/time', label: 'Chronos', icon: TimerIcon },
   alarms: { path: APP_PATHS.alarms, label: 'Alarmes', icon: AlarmIcon },
   shopping: { path: '/shopping', label: 'Achats', icon: BasketIcon },
-  sheets: { path: '/sheets', label: 'Listes', icon: ClipboardTextIcon },
+  lists: { path: '/lists', label: 'Listes', icon: ClipboardTextIcon },
   stock: { path: '/stock', label: 'Inventaire', icon: ArchiveIcon },
   accounting: { path: '/accounting', label: 'Facturation', icon: ReceiptIcon },
   treasury: { path: '/treasury', label: 'Trésorerie', icon: BankIcon },
@@ -142,12 +142,24 @@ export const mailPath = (account: string, folder: string, uid?: number): string 
 export const documentPath = (id: string, imported = false): string => `/accounting/${imported ? 'imported/' : ''}${id}`;
 
 /**
- * Page of a sheet.
- * @param {string} id Sheet.
+ * Page of a list.
+ * @param {string} id List.
  * @returns {string} Path.
  */
-// eslint-disable-next-line no-restricted-syntax -- the address of a sheet.
-export const sheetPath = (id: string): string => `/sheets/${id}`;
+// eslint-disable-next-line no-restricted-syntax -- the address of a list.
+export const listPath = (id: string): string => `/lists/${id}`;
+
+/** Old address of the lists and of each list (`/sheets/…`): sent to theirs (`MovedPage`), for the links saved before. */
+export const OLD_LISTS_ROUTE = '/sheets/*';
+
+/**
+ * New address of a page that moved, from its old one: its new address, then the rest of the old path, the query and
+ * the anchor as they were.
+ * @param {string} to New address of the page (`PAGES.x.path`).
+ * @param {{ rest?: string, search: string, hash: string }} from Rest of the old path (after the moved part), query (`?…`) and anchor (`#…`).
+ * @returns {string} New address.
+ */
+export const movedPath = (to: string, { rest, search, hash }: { rest?: string; search: string; hash: string }): string => [to, rest].filter(Boolean).join('/') + search + hash;
 
 /**
  * Page of a shopping list.

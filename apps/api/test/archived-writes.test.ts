@@ -7,9 +7,9 @@ import { createChart, deleteDashboard, renameDashboard, updateChart } from '../s
 import { createCalendarEvent } from '../src/services/calendar/calendar-events';
 import { setClientFavorite } from '../src/services/projects/clients';
 import { setProjectFavorite } from '../src/services/projects/projects';
-import { addSheetProducts, setSheetLinks } from '../src/services/shopping/sheets';
+import { addListProducts, setListLinks } from '../src/services/shopping/lists';
 import { OCCASIONAL_MISSING_MESSAGE, setProductsMissing } from '../src/services/shopping/shopping';
-import { addPurchase, setProductStock, useSheet } from '../src/services/shopping/stock';
+import { addPurchase, setProductStock, useList } from '../src/services/shopping/stock';
 import { createAlarm, patchAlarm } from '../src/services/tasks/alarms';
 import { deleteMilestone } from '../src/services/tasks/milestones';
 import { deleteSprint } from '../src/services/tasks/sprints';
@@ -60,13 +60,13 @@ const baseRows = (): Rows => ({
     { id: 'archived-item', list: LOCKED },
     { id: 'item', list: OPEN },
   ],
-  sheet: [
-    { id: 'sheet', archivedAt: null },
-    { id: 'other-sheet', archivedAt: null },
+  list: [
+    { id: 'list', archivedAt: null },
+    { id: 'other-list', archivedAt: null },
   ],
   routine: [{ id: 'routine', archivedAt: null }],
   // A multiplier stored before the floor of 0,25.
-  sheetLink: [{ routineId: 'routine', sheetId: 'sheet', multiplier: { toNumber: () => 0.1 } }],
+  listLink: [{ routineId: 'routine', listId: 'list', multiplier: { toNumber: () => 0.1 } }],
   stockLocation: [],
   dashboard: [
     { id: 'project-board', projectId: 'old-project', archivedAt: null, project: LOCKED },
@@ -203,10 +203,10 @@ describe('writes on archived elements and on elements of archived parents', () =
     expect(entry).toMatchObject({ clientId: 'old-client', projectId: 'old-project' });
   });
 
-  it('an archived product: « Manquant », stock settings, sheet, comments refused', async () => {
+  it('an archived product: « Manquant », stock settings, list, comments refused', async () => {
     await expect(run(() => setProductsMissing(['locked'], true))).rejects.toThrow(REFUSED);
     await expect(run(() => setProductStock('locked', { stockTracked: true, consumable: true, autoStock: false, stockLocationId: null }))).rejects.toThrow(REFUSED);
-    await expect(run(() => addSheetProducts('sheet', ['locked']))).rejects.toThrow(REFUSED);
+    await expect(run(() => addListProducts('list', ['locked']))).rejects.toThrow(REFUSED);
     await expect(run(() => addComment('SHOPPING_PRODUCT', 'locked', 'Bio'))).rejects.toThrow(REFUSED);
   });
 
@@ -274,24 +274,24 @@ describe('writes on archived elements and on elements of archived parents', () =
   });
 });
 
-describe('multipliers of sheets: 0,25 at least when new or changed', () => {
+describe('multipliers of lists: 0,25 at least when new or changed', () => {
   beforeEach(() => {
     rows = baseRows();
     counter.reset();
   });
 
-  it('a multiplier stored below 0,25 kept unchanged: the sheets of the item still saved', async () => {
-    await run(() => setSheetLinks({ routineId: 'routine' }, [{ sheetId: 'sheet', multiplier: 0.1 }, { sheetId: 'other-sheet', multiplier: 2 }]));
-    expect(written('sheetLink', 'createMany')).toBeDefined();
+  it('a multiplier stored below 0,25 kept unchanged: the lists of the item still saved', async () => {
+    await run(() => setListLinks({ routineId: 'routine' }, [{ listId: 'list', multiplier: 0.1 }, { listId: 'other-list', multiplier: 2 }]));
+    expect(written('listLink', 'createMany')).toBeDefined();
   });
 
-  it('a multiplier below 0,25 changed, or given to a sheet newly attached: refused under its field', async () => {
-    await expect(run(() => setSheetLinks({ routineId: 'routine' }, [{ sheetId: 'sheet', multiplier: 0.2 }]))).rejects.toThrow('0,25 au moins.');
-    await expect(run(() => setSheetLinks({ routineId: 'routine' }, [{ sheetId: 'sheet', multiplier: 0.1 }, { sheetId: 'other-sheet', multiplier: 0.1 }]))).rejects.toThrow('0,25 au moins.');
+  it('a multiplier below 0,25 changed, or given to a list newly attached: refused under its field', async () => {
+    await expect(run(() => setListLinks({ routineId: 'routine' }, [{ listId: 'list', multiplier: 0.2 }]))).rejects.toThrow('0,25 au moins.');
+    await expect(run(() => setListLinks({ routineId: 'routine' }, [{ listId: 'list', multiplier: 0.1 }, { listId: 'other-list', multiplier: 0.1 }]))).rejects.toThrow('0,25 au moins.');
   });
 
-  it('a sheet used below 0,25: refused', async () => {
-    const error = await run(() => useSheet('sheet', 0.1)).catch((caught: unknown) => caught);
+  it('a list used below 0,25: refused', async () => {
+    const error = await run(() => useList('list', 0.1)).catch((caught: unknown) => caught);
     // The schema refuses it: its message among those of the fields.
     expect(JSON.stringify((error as { extensions?: unknown }).extensions)).toContain('0,25 au moins.');
   });

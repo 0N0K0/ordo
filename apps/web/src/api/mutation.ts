@@ -252,7 +252,7 @@ export function touchedKeys<C extends object>(changes: C, byField: { readonly [K
 /**
  * Writes an item as saved (the answer of its save) in every list of the queries of a key (the key and those it
  * prefixes) that holds it: the lists of a period, of a project, of a filter… (a query whose data is no list is left
- * as it is). An answer with some fields of the item only (`merged`: its lists hold more, the items of a sheet) is
+ * as it is). An answer with some fields of the item only (`merged`: its lists hold more, the items of a list) is
  * merged into the item held.
  * @param {QueryClient} queryClient Query client.
  * @param {QueryKey} queryKey Queries (a prefix).
