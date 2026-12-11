@@ -435,12 +435,16 @@ const CORE_WRITES_OWN_TABLES = {
 
 // A notion is written by the services of its domain, the other domains call them: the people (a contributor by
 // services/people, a client by services/projects, a contact of a client by services/accounting, a relation by
-// services/treasury), a workspace by services/workspaces, the units, lists, orders and items of the shopping by services/shopping (the
-// links of the lists and orders to the treasury entries moved by `moveEntryLinks`), the
-// accounting documents and the imported documents by services/accounting, the settlements and the lines of split by services/treasury
-// (those of a shopping list or order by `appendShareLines`), the GitHub comment deletions pending by services/github.
+// services/treasury), the user by services/account (its ring settings by `setRingSettings`), a workspace by
+// services/workspaces, the tasks by services/tasks, the routines by services/routines, the events by services/calendar,
+// the units, lists, orders, items and products of the shopping and the list items by services/shopping (the links of the
+// lists and orders to the treasury entries moved by `moveEntryLinks`; a relation become a member replaced by its
+// contributor through `setTeamMember`, each domain writing its rows), the accounting documents and the imported
+// documents by services/accounting, the settlements and the lines of split by services/treasury (those of a shopping
+// list or order by `appendShareLines`), the GitHub comment deletions pending by services/github.
 const DOMAIN_WRITERS = {
   contributor: 'people',
+  user: 'account',
   client: 'projects',
   clientContact: 'accounting',
   treasuryRelation: 'treasury',
@@ -458,23 +462,21 @@ const DOMAIN_WRITERS = {
   calendarEventRoutine: 'calendar',
   listLink: 'shopping',
   checklist: 'shopping',
+  task: 'tasks',
+  routine: 'routines',
+  calendarEvent: 'calendar',
+  shoppingProduct: 'shopping',
+  listItem: 'shopping',
 };
 
 // services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through
 // the services of their domain (services/tasks: task-github.ts, task-labels.ts, milestones.ts, sprints.ts;
-// services/core/comments.ts).
+// services/core/comments.ts); the tasks themselves are in `DOMAIN_WRITERS`.
 const GITHUB_WRITES_THROUGH = {
-  task: 'tasks',
   taskTag: 'tasks',
   milestone: 'tasks',
   sprint: 'tasks',
   comment: 'core/comments.ts',
-};
-
-// services/routines turns a task into a routine and back: it writes the task through services/tasks
-// (converted-tasks.ts).
-const ROUTINES_WRITE_THROUGH = {
-  task: 'tasks',
 };
 
 /** Domains that write one of the models of `DOMAIN_WRITERS`. */
@@ -500,6 +502,12 @@ const NESTED_WRITERS = {
   eventLinks: 'calendar',
   listLinks: 'shopping',
   checklists: 'shopping',
+  beneficiaryOfTasks: 'tasks',
+  beneficiaryOfRoutines: 'routines',
+  beneficiaryOfEvents: 'calendar',
+  shoppingProducts: 'shopping',
+  shoppingItems: 'shopping',
+  listItems: 'shopping',
 };
 
 /**
@@ -600,11 +608,6 @@ export default defineConfig([
     // services/github writes the tasks, their tags, milestones, sprints and comments through their domain.
     files: ['src/services/github/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf('github'), ...writesRefused(GITHUB_WRITES_THROUGH)] },
-  },
-  {
-    // services/routines writes the tasks through their domain.
-    files: ['src/services/routines/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), ...writesRefused(ROUTINES_WRITE_THROUGH)] },
   },
   {
     // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,

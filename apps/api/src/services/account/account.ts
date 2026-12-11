@@ -1,4 +1,4 @@
-import { emailSchema, identifierSchema, usernameSchema } from '@ordo/shared';
+import { emailSchema, identifierSchema, usernameSchema, type RingSettings } from '@ordo/shared';
 import { strongPasswordSchema } from '@ordo/shared/password-strength';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { forEachWorkspace } from '../workspaces/jobs';
 import { ensureMeContributor } from '../people/contributors';
 import { inTransaction, prisma } from '../../db';
 import { LOCKS, lockUntilCommit } from '../core/locks';
+import { toJson } from '../core/json';
 import { env } from '../../env';
 import { type Prisma, type User } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, parseField, parseInput } from '../../graphql/errors';
@@ -305,4 +306,15 @@ export async function confirmEmailChange(token: string): Promise<void> {
     throw clientError('CONFLICT', 'Cette adresse est déjà utilisée.');
   }
   sendInBackground(emailChangedNoticeMail(user.email, email));
+}
+
+/**
+ * Writes the settings of the rings of the alarms and reminders of a user (every workspace), once checked by its caller
+ * (`updateRingSettings`).
+ * @param {string} userId User.
+ * @param {RingSettings} settings Settings, all of them.
+ * @returns {Promise<User>} User.
+ */
+export function setRingSettings(userId: string, settings: RingSettings): Promise<User> {
+  return prisma.user.update({ where: { id: userId }, data: { ringSettings: toJson(settings) } });
 }

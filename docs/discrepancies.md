@@ -62,11 +62,7 @@ Aucun pour l’instant.
 
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
-- **Utilisateur** (`services/account/account.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`).
-- **Tâche** (`services/tasks`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
 - **Commentaire** (`services/core/comments.ts`) : `services/treasury/treasury-moves.ts` (commentaires des mouvements passés au mouvement qui les prend).
-- **Routine** (`services/routines`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition et celles de ses cas), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
-- **Évènement, produit et élément de courses, élément de liste** (`services/calendar`, `services/shopping`) : `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : leurs assignés et bénéficiaires, la relation remplacée par son contributeur).
 - **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
 - **Fiche société** (`services/accounting/company.ts`) : `services/treasury/treasury-settings.ts`.
 - **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`.
@@ -74,7 +70,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 
-- **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`). _Gardé : traité sur la branche des données des routines._
+- **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`, qui appelle `replaceTaskSlotConditionReference` et `replaceRoutineSlotConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`, `services/tasks/tasks.ts`, `services/routines/routines.ts`). _Gardé : traité sur la branche des données des routines._
 - **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`) ; une relation transformée en membre (`relationToMember`, `services/treasury/treasury-team.ts`) y reste citée par son identifiant, qui n’existe plus.
 - **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`). _Gardé : traité sur la branche des données des routines._

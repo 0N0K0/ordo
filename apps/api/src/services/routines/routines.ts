@@ -1,5 +1,6 @@
 import {
   atInWindow,
+  conditionWithReference,
   routineFieldsGiven,
   DAY_MINUTES,
   timeToMinutes,
@@ -128,14 +129,14 @@ import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ord
 import { Prisma, type Routine, type RoutineCategory } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { scheduleRule } from '../calendar/work-schedules';
-import { assertConditionSchedules, hasUnavailableSlots, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
+import { assertConditionSchedules, citesReference, conditionReplaced, hasUnavailableSlots, type ConditionReference, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
 import type { PeopleChangeSettler } from '../calendar/birthdays';
 import { assertProjectContributors, followProject } from '../people/contributors';
 import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
-import { connectIds, idsChanged, orderedPair } from '../core/relations';
+import { connectIds, idsChanged, orderedPair, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -3441,6 +3442,52 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
   await prisma.routine.update({ where: { id }, data: await ownExceptionsData(await findRoutine(id), saved.exceptions, true) });
   await dropComments();
   return { comments: [] };
+}
+
+/**
+ * Gives the routines a relation is a beneficiary of its contributor instead (a relation become a member), in the
+ * transaction of its caller; each keeps its time of last change.
+ * @param {string} relationId Relation replaced.
+ * @param {string} contributorId Its contributor.
+ * @returns {Promise<void>}
+ */
+export async function replaceRelationInRoutines(relationId: string, contributorId: string): Promise<void> {
+  await replaceLinkedRow(
+    { field: 'beneficiaryRelations', id: relationId },
+    { field: 'beneficiaries', id: contributorId },
+    { rows: (where) => prisma.routine.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.routine.update({ where: { id }, data }) },
+  );
+}
+
+/**
+ * Stored cases of a routine with a reference replaced in their conditions (`conditionWithReference`), to write;
+ * undefined when they do not cite it (left as they are).
+ * @param {unknown} cases Stored cases.
+ * @param {ConditionReference} reference Reference replaced and the one given instead.
+ * @returns {Prisma.InputJsonValue | undefined} Cases to write, or nothing.
+ */
+function casesReplaced(cases: unknown, reference: ConditionReference): Prisma.InputJsonValue | undefined {
+  if (!citesReference(cases, reference)) return undefined;
+  return toJson(
+    Array.isArray(cases)
+      ? cases.map((item: unknown) => (item && typeof item === 'object' ? { ...item, condition: conditionWithReference((item as { condition?: unknown }).condition ?? null, reference.from, reference.to) } : item))
+      : cases,
+  );
+}
+
+/**
+ * Replaces a reference among the schedules of the slot conditions of the routines of the workspace, theirs and those
+ * of their cases, by another (`replaceConditionReference`): only the routines citing it are written.
+ * @param {ConditionReference} reference Reference replaced and the one given instead.
+ * @returns {Promise<void>}
+ */
+export async function replaceRoutineSlotConditionReference(reference: ConditionReference): Promise<void> {
+  const routines = await prisma.routine.findMany({ select: { id: true, slotCondition: true, cases: true } });
+  for (const routine of routines) {
+    const slotCondition = conditionReplaced(routine.slotCondition, reference);
+    const cases = casesReplaced(routine.cases, reference);
+    if (slotCondition !== undefined || cases !== undefined) await prisma.routine.update({ where: { id: routine.id }, data: { slotCondition, cases } });
+  }
 }
 
 /** Writes of the archive of the elements of the routines (their categories) archived through the generic mutation (`setArchived`). */

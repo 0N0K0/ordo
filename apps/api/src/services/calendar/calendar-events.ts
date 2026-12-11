@@ -83,7 +83,7 @@ import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../people/contributors';
 import { assertAllExist } from '../core/lookup';
 import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
-import { connectIds } from '../core/relations';
+import { connectIds, replaceLinkedRow } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { loadProjectRootOf } from '../projects/project-tree';
 import { releaseSubjectTime, type GoneOccurrences } from '../tasks/time-entries';
@@ -2363,4 +2363,22 @@ export async function postponeCalendarEvent(id: string, occurrenceDate: string |
   // Postponed into another project: its contributors follow.
   await followProject(event.projectId, created.projectId, fields.contributorIds);
   return created;
+}
+
+/** Reads and writes of the events whose people are replaced (`replaceLinkedRow`). */
+const EVENT_LINKED_ROWS = {
+  rows: (where: Prisma.CalendarEventWhereInput) => prisma.calendarEvent.findMany({ where, select: { id: true, updatedAt: true } }),
+  write: (id: string, data: Prisma.CalendarEventUpdateInput) => prisma.calendarEvent.update({ where: { id }, data }),
+};
+
+/**
+ * Gives the events a relation takes part in, and those it is a beneficiary of, its contributor instead (a relation
+ * become a member), in the transaction of its caller; each event keeps its time of last change.
+ * @param {string} relationId Relation replaced.
+ * @param {string} contributorId Its contributor.
+ * @returns {Promise<void>}
+ */
+export async function replaceRelationInEvents(relationId: string, contributorId: string): Promise<void> {
+  await replaceLinkedRow({ field: 'relations', id: relationId }, { field: 'contributors', id: contributorId }, EVENT_LINKED_ROWS);
+  await replaceLinkedRow({ field: 'beneficiaryRelations', id: relationId }, { field: 'beneficiaries', id: contributorId }, EVENT_LINKED_ROWS);
 }

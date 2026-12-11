@@ -12,14 +12,14 @@ import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
-import { connectIds, orderedPair } from '../core/relations';
+import { connectIds, orderedPair, replaceLinkedRow } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
 import { toJson } from '../core/json';
 import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
-import { assertConditionSchedules } from '../calendar/slot-conditions';
+import { assertConditionSchedules, conditionReplaced, type ConditionReference } from '../calendar/slot-conditions';
 import { assertHoursApart, taskHoursData } from './task-hours';
 import { adoptedTaskFields, assertHoursNotBoundByParent, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, inheritEqualTaskValues, tasksOffParentProject } from './task-inheritance';
 import { undoOnFailure } from '../core/undo';
@@ -1230,6 +1230,35 @@ export const bulkDeleteTasks = automated(async function bulkDeleteTasks(ids: str
     }),
   ).catch((error: unknown) => rethrowTimeout(error, DELETE_TIMEOUT_ERROR));
 });
+
+/**
+ * Gives the tasks a relation is a beneficiary of its contributor instead (a relation become a member), in the
+ * transaction of its caller; each keeps its time of last change.
+ * @param {string} relationId Relation replaced.
+ * @param {string} contributorId Its contributor.
+ * @returns {Promise<void>}
+ */
+export async function replaceRelationInTasks(relationId: string, contributorId: string): Promise<void> {
+  await replaceLinkedRow(
+    { field: 'beneficiaryRelations', id: relationId },
+    { field: 'beneficiaries', id: contributorId },
+    { rows: (where) => prisma.task.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.task.update({ where: { id }, data }) },
+  );
+}
+
+/**
+ * Replaces a reference among the schedules of the slot conditions of the tasks of the workspace by another
+ * (`replaceConditionReference`): only the conditions citing it are written.
+ * @param {ConditionReference} reference Reference replaced and the one given instead.
+ * @returns {Promise<void>}
+ */
+export async function replaceTaskSlotConditionReference(reference: ConditionReference): Promise<void> {
+  const tasks = await prisma.task.findMany({ where: { slotCondition: { not: Prisma.DbNull } }, select: { id: true, slotCondition: true } });
+  for (const task of tasks) {
+    const slotCondition = conditionReplaced(task.slotCondition, reference);
+    if (slotCondition !== undefined) await prisma.task.update({ where: { id: task.id }, data: { slotCondition } });
+  }
+}
 
 // The actions of the automations go through the same writes (same checks).
 registerTaskAutomationWrites({
