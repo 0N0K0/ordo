@@ -68,8 +68,8 @@ Requête et mutations des commandes et de leurs livraisons.
 
 ### `pages/ShoppingPage.tsx`
 
-- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `products` (« Produits », `ShoppingProducts`), `lists` (« Listes d’achats », `ShoppingListsPanel` de `components/ShoppingListsPanel.tsx`) et `orders` (« Commandes », `OrdersTable`) via `usePageTab(SHOPPING_TABS)`.
-- Interne : `SHOPPING_TABS`.
+- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `lists` (« Listes d’achats », `ShoppingListsPanel` de `components/ShoppingListsPanel.tsx`, par défaut) et `orders` (« Commandes », `OrdersTable`) via `usePageTab(SHOPPING_TABS, 'lists', SHOPPING_MOVED_TABS)` ; l’ancien onglet `products` mène à l’onglet « Produits » de l’inventaire (`/stock?tab=products`, `MovedTab` à `path`).
+- Internes : `SHOPPING_TABS`, `SHOPPING_MOVED_TABS`.
 
 ### `pages/ShoppingListPage.tsx`
 
@@ -89,7 +89,7 @@ Requête et mutations des commandes et de leurs livraisons.
 
 ### `components/ShoppingProducts.tsx`
 
-- `ShoppingProducts()` : onglet « Produits » : les produits de l'espace dans `ShoppingTable` (vue `shopping-products`, vues `PRODUCT_VIEWS` groupées par catégorie : « Tous », « Manquants »), colonnes `useProductColumns(products)` ; renouvellement changé sur place (`ChipChoiceCell` sur `RENEWAL_STATES`) et seuil de stock (`EditableNumber`, `shoppingProductSchema.shape.stockThreshold`) par `updateProduct` en lot ; réglages de stock modifiés via `setProductStock` en lot ; bascule `MISSING_TOGGLE` (`applies` : rien sur un produit occasionnel ; `shownOnly` : sur un produit suivi en stock, le manque selon son stock en icône carrée, sans bouton ; seuls les produits `canBeMissing` changés en lot) ; boutons « Nouveau produit », « Générer une liste (N) » (`openNewShoppingList({ missing: true })`) ; actions de ligne (« Modifier », archiver, « Supprimer ») et de sélection (« Supprimer », archiver) ; « Tout décocher » ; états vides. Utilisé par `ShoppingPage`.
+- `ShoppingProducts()` : onglet « Produits » : les produits de l'espace dans `ShoppingTable` (vue `shopping-products`, vues `PRODUCT_VIEWS` groupées par catégorie : « Tous », « Manquants »), colonnes `useProductColumns(products)` ; renouvellement changé sur place (`ChipChoiceCell` sur `RENEWAL_STATES`) et seuil de stock (`EditableNumber`, `shoppingProductSchema.shape.stockThreshold`) par `updateProduct` en lot ; réglages de stock modifiés via `setProductStock` en lot ; bascule `MISSING_TOGGLE` (`applies` : rien sur un produit occasionnel ; `shownOnly` : sur un produit suivi en stock, le manque selon son stock en icône carrée, sans bouton ; seuls les produits `canBeMissing` changés en lot) ; boutons « Nouveau produit », « Générer une liste (N) » (`openNewShoppingList({ missing: true })`) ; actions de ligne (« Modifier », archiver, « Supprimer ») et de sélection (« Supprimer », archiver) ; « Tout décocher » ; états vides. Utilisé par `StockPage` (onglet « Produits » de l’inventaire).
 - Internes : `PRODUCT_VIEWS`, `confirmDelete(product, onConfirm)`, `MISSING_TOGGLE(save)`.
 
 ### `components/ShoppingTable.tsx`
@@ -228,7 +228,8 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingSettings.tsx`
 
-- `ShoppingSettings()` : paramètres des achats : `ShoppingCategories`, `SettingsList` des magasins, `ShoppingUnits`, `SettingsList` des modes de conservation, puis en dernier les `ColumnDefaults` des tableaux `shopping-products` (« Produits »), `shopping-lists` (« Listes d’achats ») et `shopping-list` (« Une liste d’achats »). Interne : `NO_PRODUCTS`. Utilisé par `ShoppingPageSettings` et l’onglet « Achats » des paramètres d’un projet.
+- `ShoppingSettings()` : paramètres des achats : `ShoppingCategories`, `SettingsList` des magasins, `ShoppingUnits`, `SettingsList` des modes de conservation, puis en dernier `ProductColumnDefaults`, et les `ColumnDefaults` des tableaux `shopping-lists` (« Listes d’achats ») et `shopping-list` (« Une liste d’achats »). Interne : `NO_PRODUCTS`. Utilisé par `ShoppingPageSettings` et l’onglet « Achats » des paramètres d’un projet.
+- `ProductColumnDefaults()` : `ColumnDefaults` du tableau `shopping-products` (« Produits », colonnes `useProductColumns`). Utilisé par `ShoppingSettings` et `StockSettings` (paramètres de l’inventaire).
 - `ShoppingPageSettings()` : `ShoppingSettings` dans la barre latérale (`PageSettings` « Paramètres des achats »). Utilisé par `ShoppingPage` et `ShoppingListPage`.
 
 ### `components/ShoppingCategories.tsx`

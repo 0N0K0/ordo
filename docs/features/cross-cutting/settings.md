@@ -142,7 +142,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
 | « Unités »                | Unités de quantité (aussi dans les paramètres des listes et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, listes et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
-| « Colonnes des nouvelles vues : … » | En dernier : « Produits », « Listes d’achats », « Une liste d’achats ». |
+| « Colonnes des nouvelles vues : … » | En dernier : « Produits » (aussi dans les paramètres de l’inventaire), « Listes d’achats », « Une liste d’achats ». |
 
 ### Listes — « Paramètres des listes »
 
@@ -150,7 +150,7 @@ Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet 
 
 ### Inventaire — « Paramètres de l’inventaire »
 
-Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un produit », « Mouvements », « Historique d’un produit », « Comptages », « Compter ». Voir [Inventaire](../supplies/stock.md).
+Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Lots d’un produit », « Mouvements », « Historique d’un produit », « Comptages », « Compter ». Voir [Inventaire](../supplies/stock.md).
 
 ### Chronos — « Paramètres des chronos »
 
@@ -199,7 +199,7 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | --- | --- |
 | `tasks` | Paramètres des tâches ; projet, onglet « Tâches » |
 | `routines` | Paramètres des routines ; projet, onglet « Routines » |
-| `shopping-products` (« Produits »), `shopping-lists` (« Listes d’achats »), `shopping-list` (« Une liste d’achats ») | Paramètres des achats ; projet, onglet « Achats » |
+| `shopping-products` (« Produits »), `shopping-lists` (« Listes d’achats »), `shopping-list` (« Une liste d’achats ») | Paramètres des achats ; projet, onglet « Achats » ; `shopping-products` aussi dans les paramètres de l’inventaire |
 | `lists` (« Listes »), `list-items` (« Une liste »), `checklist` (« Listes à cocher ») | Paramètres des listes ; projet, onglet « Listes » |
 | `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |

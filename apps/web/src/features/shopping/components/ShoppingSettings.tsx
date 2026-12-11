@@ -10,8 +10,18 @@ import { ShoppingUnits } from './ShoppingUnits';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { useProductColumns, useShoppingItemColumns, useShoppingListColumns } from '../hooks/use-shopping-columns';
 
-/** No product: the columns  without their comments counted. */
+/** No product: the columns without their comments counted. */
 const NO_PRODUCTS: readonly ShoppingProduct[] = [];
+
+/**
+ * Columns of new views of the products table (« Produits », on the inventory page): in the shopping settings and in
+ * those of the inventory.
+ * @returns {JSX.Element} Setting.
+ */
+export function ProductColumnDefaults() {
+  const columns = useProductColumns(NO_PRODUCTS);
+  return <ColumnDefaults tableKey="shopping-products" columns={columns} label="Produits" />;
+}
 
 /**
  * Settings of the shopping: the categories (a tree), the stores, the units and the storage modes, then the columns of
@@ -27,7 +37,6 @@ export function ShoppingSettings() {
   const stores = useStoreItems();
   const storages = useStorageItems();
   const rows = [...(data?.shoppingProducts ?? []), ...(lists ?? []).flatMap((list) => list.items)];
-  const productColumns = useProductColumns(NO_PRODUCTS);
   const listColumns = useShoppingListColumns(lists);
   const itemColumns = useShoppingItemColumns(undefined);
   return (
@@ -53,7 +62,7 @@ export function ShoppingSettings() {
         usage={countBy(rows, (row) => row.storageId)}
       />
       {/* Last: the columns of new views (long lists). */}
-      <ColumnDefaults tableKey="shopping-products" columns={productColumns} label="Produits" />
+      <ProductColumnDefaults />
       <ColumnDefaults tableKey="shopping-lists" columns={listColumns} label="Listes d’achats" />
       <ColumnDefaults tableKey="shopping-list" columns={itemColumns} label="Une liste d’achats" />
     </Stack>

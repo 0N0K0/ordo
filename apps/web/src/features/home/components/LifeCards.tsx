@@ -20,7 +20,7 @@ import { CardFigure, SummaryCard } from '../../../components/cards/SummaryCard';
 import { CardList, CardRow } from '../../../components/cards/CardList';
 import { leftToBuy } from '../../shopping/lib/shopping-format';
 import { LateBadge } from '../../../components/feedback/LateBadge';
-import { shoppingListPath, PAGES } from '../../../app/pages';
+import { shoppingListPath, PAGES, STOCK_PRODUCTS_PATH } from '../../../app/pages';
 import { WaitingIcon } from '../../../components/feedback/WaitingIcon';
 import { unarchived } from '../../../lib/archive';
 import { viewList, viewNote, type ViewItem } from '../lib/home-data';
@@ -132,7 +132,7 @@ export function ShoppingCard() {
   return (
     <SummaryCard title="Achats" icon={<BasketIcon aria-hidden />} to={PAGES.shopping.path} loading={!data || !shoppingLists}>
       <Group gap="xl">
-        <CardFigure label="Produits manquants" value={missing} color={missing ? 'orange' : undefined} />
+        <CardFigure label="Produits manquants" value={missing} color={missing ? 'orange' : undefined} to={STOCK_PRODUCTS_PATH} />
         <CardFigure label="Listes d’achats en cours" value={open.length} />
       </Group>
       {open.length === 0 ? (

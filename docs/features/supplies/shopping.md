@@ -1,6 +1,6 @@
 # Achats
 
-Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produits, les listes d'achats, le mode collecte, les commandes et leurs livraisons, et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
+Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produits (leur onglet est sur la page « Inventaire », voir [Inventaire](stock.md#onglet--produits-) ; leur formulaire est ici), les listes d'achats, le mode collecte, les commandes et leurs livraisons, et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
 
 ## Vocabulaire
 
@@ -32,29 +32,12 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produ
 
 ## Page « Achats » (`/shopping`)
 
-En-tête « Achats », paramètres dans la barre latérale (« Paramètres des achats », voir plus bas), trois onglets (paramètre d'URL `tab`) :
+En-tête « Achats », paramètres dans la barre latérale (« Paramètres des achats », voir plus bas), deux onglets (paramètre d'URL `tab`) :
 
-- « Produits » (`tab=products`, par défaut) : les produits de l’espace ;
-- « Listes d’achats » (`tab=lists`, adresse `SHOPPING_LISTS_PATH`) ;
+- « Listes d’achats » (`lists`, par défaut, adresse `SHOPPING_LISTS_PATH`) ;
 - « Commandes » (`tab=orders`, adresse `SHOPPING_ORDERS_PATH`) : toutes les commandes (voir [Commandes](#commandes)).
 
-### Onglet « Produits »
-
-Les produits de l'espace, rangés par l'arbre des catégories des achats, dans le tableau commun (`ShoppingTable`, la table de données de l'app) :
-
-- Vues créées la première fois, groupées par catégorie : « Tous », « Manquants » (filtre « Manque » vrai). Recherche « Rechercher un produit ». Sans tri : l'ordre choisi à la main, sinon les produits par libellé (texte « Sans tri : l’ordre choisi à la main (glissez les produits), sinon par libellé. »).
-- Regroupement : seulement celui de la vue, comme tout tableau (« Grouper par » des options, ou le menu d'en-tête d'une colonne) ; il se change ou se retire et s'enregistre dans la vue. « Catégorie » groupe en arbre des catégories (« Sans catégorie » pour les produits sans) ; « Magasin », « Conservation » et « Bénéficiaires » dans l'ordre de leurs paramètres, avec « Sans magasin », « Non périssable ou sans mode », « Personne en particulier » ; « Renouvellement » par « À renouveler régulièrement » / « Occasionnel ». Un produit pour plusieurs personnes apparaît sous chacune. Les groupes sans produit ne s'affichent pas.
-- Résumé de chaque groupe : « N manquants sur M ».
-- Bouton d’état en tête de ligne « Manque » (chariot blanc sur rond bleu « Manque », rond gris vide « Pourvu » ; la colonne, en lecture seule, montre les mêmes en carré) : un clic marque manquant ou non (infobulle « Marquer comme manquant (sur la prochaine liste des produits en manque) » / « Marquer comme pourvu »). Modifiable en lot (sélection de cellules). Un produit occasionnel n'a pas ce bouton (cellule vide) ; un produit suivi en stock montre son manque selon son stock, en carré, sans bouton ; tous deux sont laissés de côté par une modification en lot. « Suivi en stock », « Consommable » et « Ajout auto au stock » (colonnes masquées) sont aussi des boutons d’état.
-- Colonnes (affichables, triables, filtrables, groupables, exportables comme toute table) : « Libellé » (modifiable sur place, description en gris dessous), « Catégorie », « Magasin », « Quantité », « Unité », « Prix unitaire estimé » (total en pied), « Conservation » (« Non périssable », « Périssable » ou un mode), « Date de péremption » (rouge une fois dépassée), « Bénéficiaires », « Lien vers le produit », commentaires, « Dernier achat » (date · prix), « Renouvellement » (pastille centrée « À renouveler régulièrement » en bleu / « Occasionnel » en gris, changée sur place par un choix, en lot aussi), et masquées par défaut : « Seuil de stock » (nombre, avec l'unité du produit, modifiable sur place ; vide : aucun), « Manque » (oui / non « Manquants » / « Pourvus »), « Suivi en stock » (« Suivis en stock » / « Non suivis en stock »), « Consommable » (« Consommable » / « Permanent »), « Ajout auto au stock » (« Ajoutés automatiquement au stock » / « Non ajoutés automatiquement au stock » ; modifiable seulement si le produit est suivi en stock), « Emplacement en stock ».
-- Toutes les cellules sont modifiables sur place et en lot ; groupé par catégorie, magasin, conservation ou bénéficiaires, glisser une ligne sur un autre groupe (l'en-tête ou une ligne d'un groupe affiché) change sa catégorie, son magasin, son mode de conservation ou sa personne. Les groupes vides n'apparaissent pas pendant le glisser : pour mettre un produit dans une catégorie (un magasin…) qui n'a encore rien, on change sa cellule « Catégorie » (ou le champ du formulaire). Groupé par une autre colonne, le glisser ne change pas de valeur. Quand la vue n'a pas de tri, glisser une ligne la place aussi à la main (dans son groupe, dans un autre ou sans regroupement) : cet ordre est enregistré dans la vue (`manualOrder`, comme les tableaux sans enregistrement propre ; les produits et éléments n'ont pas de mutation d'ordre côté API).
-- Ligne d'ajout au bout de chaque groupe et du tableau (non groupé, ou groupé en arbre sans groupe « Sans catégorie » affiché) : taper un nom puis Entrée crée un produit à renouveler régulièrement, coché « Manque », dans ce groupe quand le tableau est groupé par catégorie, magasin, conservation ou bénéficiaires.
-- Boutons : « Afficher les archivés », « Nouveau produit », « Générer une liste (N) » (N = produits en manque non archivés ; ouvre « Nouvelle liste d’achats » avec « Reprendre les produits en manque » coché).
-- Actions d'une ligne : « Modifier » (formulaire), « Archiver » / « Restaurer », « Supprimer » (confirmation « Supprimer le produit » : « « X » sera supprimé définitivement, avec son historique d’achat. Ses lots (N en stock) et l’historique de son stock seront supprimés. Les listes d’achats et les listes déjà faites gardent leurs éléments. » ; la phrase du stock seulement pour un produit suivi en stock, qui en a ou qui a un historique de stock ; en sélection : « N produits ont du stock ou un historique de stock : leurs lots et l’historique de leur stock seront supprimés. » ; « Supprimer » attend que le stock soit lu (désactivé jusque-là), toast « Produit supprimé. »).
-- Actions de la sélection : « Supprimer » (confirmation « Supprimer les produits »), « Archiver ».
-- Sous le tableau, quand des produits manquent : « Cocher un produit comme acheté sur une liste le retire des manquants. » et « Tout décocher » (plus aucun manquant).
-- Produit archivé : ligne grisée en lecture seule, badge « Archivé », absent des listes d’achats faites des produits en manque et des choix (listes d’achats, listes, stock) ; il reste supprimable.
-- Aucun produit : « Aucun produit : ajoutez ce que vous achetez, rangé par catégorie. » ; tous les produits archivés et masqués : « Aucun produit affiché : les produits archivés sont masqués. ».
+Les produits de l’espace sont dans l’onglet « Produits » de l’[Inventaire](stock.md#onglet--produits-) ; l’ancienne adresse `/shopping?tab=products` y mène (`/stock?tab=products`, les autres paramètres gardés).
 
 ### Formulaire d'un produit ou d'un élément
 
@@ -98,7 +81,7 @@ Panneau « Nouvelle liste d’achats » (`NewShoppingListForm`) :
 
 - « Libellé » (requis, 250 caractères ; proposé « Achats du … » ou « Consommables du … »).
 - « Tâches » (multi-sélection des tâches ouvertes ; requis depuis un projet : « Choisissez une tâche du projet : la liste y apparaît par ses tâches. »).
-- « Reprendre les produits en manque (N produits) » : une case, désactivée sans produit en manque (non archivé) ; cochée d'avance depuis « Générer une liste » de l’onglet « Produits ».
+- « Reprendre les produits en manque (N produits) » : une case, désactivée sans produit en manque (non archivé) ; cochée d'avance depuis « Générer une liste » de l’onglet « Produits » de l’inventaire.
 - « Listes » (multi-sélection des listes non archivées, chacune avec son avatar, « Leurs éléments s’ajoutent une fois chacune, quantités additionnées par produit. Un produit suivi en stock n’ajoute que ce qui manque au stock. ») : chaque liste est ajoutée une fois, comme « Depuis une liste… » ; les listes choisies se partagent le stock ; une ligne couverte reste à 0, « déjà en stock ».
 - « D'autres produits pourront être ajoutés ensuite. »
 - « Créer » : toast « Liste d’achats créée. » (quand le stock couvre une part des listes : « Liste d’achats créée : 5 éléments ajoutés, 3 déjà en stock. ») puis ouverture de la liste d’achats.
@@ -225,7 +208,7 @@ Barre latérale « Paramètres des achats » (pages `/shopping`, `/shopping/:id`
 - « Unités » : nom et image, sans couleur ; usage en nombre d’éléments qui l’ont, partout (produits, listes d’achats, stock, listes, listes à cocher) ; « Renommer une unité la renomme partout : achats, stock, listes et listes à cocher. » ; un nouvel espace commence avec « pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire ».
 - « Modes de conservation » : « Comment se conservent les produits périssables : frais, congélation, à l'abri de la lumière… ».
 - Chaque liste : ajout, modification, archivage, suppression, ordre manuel (voir [Paramètres](../cross-cutting/settings.md)).
-- En dernier, « Colonnes des nouvelles vues » des tableaux « Produits », « Listes d’achats » et « Une liste d’achats » : colonnes et ordre avec lesquels démarrent leurs nouvelles vues ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
+- En dernier, « Colonnes des nouvelles vues » des tableaux « Produits » (aussi dans les paramètres de l’inventaire), « Listes d’achats » et « Une liste d’achats » : colonnes et ordre avec lesquels démarrent leurs nouvelles vues ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
 
 ## Ce qui se passe automatiquement
 

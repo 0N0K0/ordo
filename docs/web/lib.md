@@ -27,6 +27,7 @@ Calcul pur des formulaires ; le retour d’une mutation de formulaire (toast, er
 ### `params-request.ts`
 
 - `paramsRequest(params, keys)`, `ParamsRequest` (type) : la demande que font des paramètres de l'adresse (`/alarms?edit=…`) : leurs valeurs (null : absent) et une clé qui la distingue d'une autre (la même demande, la même clé), dès qu'un au moins est donné ; aucune sinon. Utilisé par `useParamsRequest`.
+- `changedParams(current, changes, only?)`, `ParamChanges` (type) : paramètres d'une adresse une fois changés (une valeur en pose un ; `null`, `undefined` ou vide le retire), les autres gardés ou retirés (`only`), sans toucher à `current`. Utilisé par `useSetParams` et `movedTabPath`. Testé par `apps/web/test/params-request.test.ts`.
 
 ## Archivage (`archive.ts`)
 

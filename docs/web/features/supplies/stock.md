@@ -41,10 +41,10 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `pages/StockPage.tsx`
 
-- `StockPage()` : page `/stock` (route dans `app/router.tsx`) : `PageHeader` « Inventaire », onglets `stock` (`StockTable`), `movements` (`MovementsTable`), `counts` (`CountsTable`) via `usePageTab(STOCK_TABS)` (un changement d'onglet ne garde que `tab` : `{ only: true }`), et `StockSettings`.
+- `StockPage()` : page `/stock` (route dans `app/router.tsx`) : `PageHeader` « Inventaire », onglets `stock` (`StockTable`), `products` (« Produits », `ShoppingProducts` des achats), `movements` (`MovementsTable`), `counts` (`CountsTable`) via `usePageTab(STOCK_TABS)` (un changement d'onglet ne garde que `tab` : `{ only: true }`), et `StockSettings`.
 - Internes :
   - `CountsTable()` : table des comptages (`useDataView` clé `stock-counts`, colonnes `useCountColumns`) ; état vide ;
-  - `StockSettings()` : « Paramètres de l'inventaire » (`PageSettings`) avec `StockLocations` (usage = nombre de lignes du stock par emplacement, `countBy` sur `useStockRows`), puis `ShoppingCategories` et `ShoppingUnits` (ceux des achats), puis en dernier les `ColumnDefaults` des tableaux `stock`, `stock-lots` (« Lots d’un produit »), `stock-movements`, `stock-item-movements` (« Historique d’un produit »), `stock-counts`, `stock-count` (« Comptage ») ; interne `NO_COUNTS` ;
+  - `StockSettings()` : « Paramètres de l'inventaire » (`PageSettings`) avec `StockLocations` (usage = nombre de lignes du stock par emplacement, `countBy` sur `useStockRows`), puis `ShoppingCategories` et `ShoppingUnits` (ceux des achats), puis en dernier les `ColumnDefaults` des tableaux `stock`, `shopping-products` (`ProductColumnDefaults` des achats), `stock-lots` (« Lots d’un produit »), `stock-movements`, `stock-item-movements` (« Historique d’un produit »), `stock-counts`, `stock-count` (« Comptage ») ; interne `NO_COUNTS` ;
   - `STOCK_TABS`.
 
 ## components

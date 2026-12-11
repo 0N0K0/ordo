@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { paramsRequest } from '../lib/params-request';
-
-/** Changes of URL parameters: a value sets one, null (or undefined) removes it. */
-type ParamChanges = Record<string, string | null | undefined>;
+import { changedParams, paramsRequest, type ParamChanges } from '../lib/params-request';
 
 /**
  * Changes some URL parameters, keeping the others (or none), replacing the history entry (or adding one).
@@ -13,17 +10,7 @@ export function useSetParams() {
   const [, setParams] = useSearchParams();
   return useCallback(
     (changes: ParamChanges, { only = false, push = false }: { only?: boolean; push?: boolean } = {}) =>
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(only ? undefined : current);
-          for (const [key, value] of Object.entries(changes)) {
-            if (value === null || value === undefined || value === '') next.delete(key);
-            else next.set(key, value);
-          }
-          return next;
-        },
-        { replace: !push },
-      ),
+      setParams((current) => changedParams(current, changes, only), { replace: !push }),
     [setParams],
   );
 }

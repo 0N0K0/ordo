@@ -64,12 +64,12 @@ export function SummaryCard({ title, icon, to, linkLabel = 'Tout voir', loading,
 }
 
 /**
- * Small figure of a card.
- * @param {{ label: string, value: ReactNode, color?: string }} props Component props.
+ * Small figure of a card, a link to the page that lists what it counts when given.
+ * @param {{ label: string, value: ReactNode, color?: string, to?: string }} props Component props.
  * @returns {JSX.Element} Figure.
  */
-export function CardFigure({ label, value, color }: { label: string; value: ReactNode; color?: string }) {
-  return (
+export function CardFigure({ label, value, color, to }: { label: string; value: ReactNode; color?: string; to?: string }) {
+  const figure = (
     <Stack gap={0} miw={0}>
       <Text size="xs" c="dimmed" truncate>
         {label}
@@ -78,5 +78,12 @@ export function CardFigure({ label, value, color }: { label: string; value: Reac
         {value}
       </Text>
     </Stack>
+  );
+  return to ? (
+    <Anchor component={Link} to={to} underline="hover" c="inherit" miw={0}>
+      {figure}
+    </Anchor>
+  ) : (
+    figure
   );
 }
