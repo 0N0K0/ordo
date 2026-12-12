@@ -27,6 +27,16 @@ const ContributorsDocument = graphql(`
     }
   }
 `);
+const PendingCommentDeletionsDocument = graphql(`
+  query GithubPendingCommentDeletions {
+    githubPendingCommentDeletions {
+      count
+      oldestAt
+      lastError
+      attempts
+    }
+  }
+`);
 const BoardDocument = graphql(`
   query GithubBoard($url: String!) {
     githubBoard(url: $url) {
@@ -171,6 +181,14 @@ export function useGithubLogin() {
  */
 export function useGithubContributors() {
   return useQuery({ queryKey: [...githubKey, 'contributors'], queryFn: async () => (await execute(ContributorsDocument)).githubContributors });
+}
+
+/**
+ * Pending GitHub comment deletions of the workspace (null when none); refreshed by every GitHub mutation, a sync included.
+ * @returns {UseQueryResult} Query state.
+ */
+export function useGithubPendingCommentDeletions() {
+  return useQuery({ queryKey: [...githubKey, 'pendingCommentDeletions'], queryFn: async () => (await execute(PendingCommentDeletionsDocument)).githubPendingCommentDeletions });
 }
 
 /**

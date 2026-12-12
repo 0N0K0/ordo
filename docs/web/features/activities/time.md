@@ -41,7 +41,7 @@ Internes : `useTimeMutation` (mutation invalidante), `warnOutOfSlots(queryClient
 
 ### `components/TimeLog.tsx`
 
-- `TimeLog({ entries, context, projectId, emptyMessage, onEdit, onDuplicate, onDelete, actions? })` : tableau des temps (`DataTable`, `tableKey: 'time-log'`, vues `TIME_VIEWS` « Cette semaine », « Ce mois-ci », « Tous »), groupé par jour avec totaux, édition en place et en masse (`bulkSaver`, `bulkCellLabels`), total et non facturé dans la barre, suppression des temps sélectionnés (sauf facturés), menu « Modifier » / « Dupliquer » (`duplicateRowsAction` avec `onDuplicate`) / « Supprimer ». Utilisé par `TimePage` et `ProjectTimePanel`.
+- `TimeLog({ entries, context, projectId, emptyMessage, onEdit, onDuplicate, onDelete, actions? })` : tableau des temps (`DataTable`, `tableKey: 'time-log'`, vues `TIME_VIEWS` « Cette semaine », « Ce mois-ci », « Tous »), groupé par jour (totaux au pied du tableau et de chaque groupe), édition en place et en masse (`bulkSaver`, `bulkCellLabels`), total et non facturé dans la barre, suppression des temps sélectionnés (sauf facturés), menu « Modifier » / « Dupliquer » (`duplicateRowsAction` avec `onDuplicate`) / « Supprimer ». Utilisé par `TimePage` et `ProjectTimePanel`.
   - Interne `editable(entry)` : terminé et pas sur une facture validée.
 - Colonnes : `useTimeColumns(entries, context)` (`hooks/use-time-columns.tsx`).
 - Internes du fichier : `finishedSeconds(entries)` (somme des temps terminés), `TIME_VIEWS`. La cellule « Projet » ne se vide que si le temps garde une routine, une tâche ou un évènement (`hasSubject`).
@@ -148,7 +148,7 @@ Ses styles (`TimerWidget.module.css`) sont devenus ceux de `RunningPill` (`compo
 
 ### `hooks/use-time-columns.tsx`
 
-- `useTimeColumns(entries, context)` : colonnes du tableau des temps (« Date », « Mois », « Heure de début », « Heure de fin », « Durée », « Projet », « Routines », « Tâches », « Évènements », « Facture », « Commentaires » ; routines et évènements en filtre `choices`, groupables), avec les routines proposées par le filtre et les commentaires des temps (sans temps : aucun compté). Utilisé par `TimeLog` et `TimeSettings`.
+- `useTimeColumns(entries, context)`, `timeColumns(context, comments, routines, entries)` (les mêmes, sans hook : construites par le hook et par les tests) : colonnes du tableau des temps (« Date », « Mois », « Heure de début », « Heure de fin », « Durée », « Projet », « Routines », « Tâches », « Évènements », « Facture », « Commentaires » ; routines et évènements en filtre `choices`, groupables ; « Durée » totalisée sans les chronos en cours, `totalValue`), avec les routines proposées par le filtre et les commentaires des temps (sans temps : aucun compté). Utilisé par `TimeLog` et `TimeSettings`.
 - `labelsText(items)` (libellés des routines ou évènements d’un temps, joints pour le texte, le tri et l’export ; les cellules les montrent l’un sous l’autre), `billedText(entry)` (« Facturé : F-… » ou « Brouillon », aussi lu par les cellules de `TimeLog`).
 - Internes : `events(entries)` (évènements des temps, options du filtre), `timeColumns(context, comments, routines, entries)`.
 
@@ -169,6 +169,10 @@ Ses styles (`TimerWidget.module.css`) sont devenus ceux de `RunningPill` (`compo
 - `useTimeEntryDialogs(context, defaultProjectId?)` : `{ openForm(entry?), duplicate, confirmDelete(entry) }` : formulaire d’un temps dans le panneau (« Ajouter un temps », ou « Temps » pour un temps existant), « Dupliquer » (`DuplicateOptions` de `duplicateRowsAction` : copie enregistrée tout de suite, jamais facturée, durée ramenée de `DURATION_MIN_SECONDS` à `DURATION_MAX_SECONDS`, début reculé quand la copie finirait après maintenant, puis son formulaire ouvert via `cachedItem`) et confirmation de suppression. Utilisé par `TimePage`, `ProjectTimePanel`, l’agenda.
 
 ## lib/
+
+### `lib/start-footers.ts`
+
+Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir [Tableau de données](../../components/data-table.md#les-vues-enregistrées)) : `TIME_LOG_START_FOOTER` (« Somme » de « Durée » : `TimeLog`).
 
 ### `lib/entry-subject.ts`
 

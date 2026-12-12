@@ -43,7 +43,7 @@ import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwit
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { CategoryCell, UnitCell } from '../../shopping/components/shopping-cells';
 import { FoldHeading } from '../../../components/actions/FoldHeading';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
+import { STOCK_START_FOOTER } from '../lib/start-footers';
 
 /** Change of a row: fields of its product, or its place (its stock moved there). */
 type Change = Partial<ShoppingProductInput> & { locationId?: string | null };
@@ -77,7 +77,7 @@ export function StockTable() {
   const today = parisToday();
   const categories = shopping?.shoppingCategories ?? [];
   const columns = useStockColumns();
-  const view = useDataView({ tableKey: 'stock', getKey: (row) => row.id, columns, rows: [...rows], title: 'Inventaire' });
+  const view = useDataView({ tableKey: 'stock', getKey: (row) => row.id, columns, rows: [...rows], title: 'Inventaire', startFooter: STOCK_START_FOOTER });
   // The rows of archived products are left as they are; the place moves the stock of the row, the rest is its product's.
   const cellLabelOf = bulkCellLabels(view, (row) => row.label);
   const bulk = bulkSaver<StockRow, Change>(view, (row, { locationId, ...change }) => {
@@ -113,7 +113,6 @@ export function StockTable() {
     <DataTable
       framed
       view={view}
-      groupSummary={moneyGroupSummary(view, ['value'])}
       selectionLabel={(count) => selectedLabel(count)}
       isArchived={(row) => row.archived}
       readOnly={(row) => row.archived}

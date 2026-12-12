@@ -1,7 +1,7 @@
 import { beneficiaryKeys } from '../../beneficiaries/hooks/use-beneficiaries';
 import { ROUTINE_REPETITIONS, conditionReferences, formatDuration, occurrenceKey, readSlotCondition, type RoutineCase, type RoutineState } from '@ordo/shared';
 import { categoryGroups, categoryOptions, categoryPaths, categoryTree } from '../../../components/tree/category-tree';
-import { BADGE_COLUMN, DURATION_COLUMN, multiValues, TIME_COLUMN, WARNING_YES_ICONS, withArchived, type DataColumn, DONE_STATES } from '../../../components/data-table/table/data-table';
+import { BADGE_COLUMN, MINUTES_COLUMN, multiValues, SECONDS_COLUMN, TIME_COLUMN, WARNING_YES_ICONS, withArchived, type DataColumn, DONE_STATES } from '../../../components/data-table/table/data-table';
 import * as fmt from '../../../lib/format';
 import { commentColumn } from '../../comments/components/comment-column';
 import type { Routine } from '../api';
@@ -144,7 +144,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       id: 'travelBefore',
       label: 'Trajet aller',
       size: 110,
-      ...DURATION_COLUMN,
+      ...MINUTES_COLUMN,
       hiddenByDefault: true,
       bulk: true,
       sortValue: (routine) => routine.travelBefore || null,
@@ -155,7 +155,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       id: 'travelAfter',
       label: 'Trajet retour',
       size: 110,
-      ...DURATION_COLUMN,
+      ...MINUTES_COLUMN,
       hiddenByDefault: true,
       bulk: true,
       sortValue: (routine) => routine.travelAfter || null,
@@ -186,12 +186,11 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       // Time spent, as for the tasks (« Chrono » is their timer); never empty.
       label: 'Temps passé',
       size: 120,
-      ...DURATION_COLUMN,
+      ...SECONDS_COLUMN,
       required: true,
       sortValue: (routine) => routine.trackedSeconds,
       text: (routine) => (routine.trackedSeconds ? formatDuration(routine.trackedSeconds) : ''),
       filter: { kind: 'number', value: (routine) => routine.trackedSeconds / 3600 },
-      formatTotal: (seconds) => formatDuration(Math.round(seconds)),
     },
     {
       id: 'lastDoneAt',

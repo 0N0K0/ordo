@@ -1,7 +1,9 @@
+import { linkedEntryTotals } from '@ordo/shared';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { LATE_GROUP_LABELS, multiValues, WARNING_YES_ICONS, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { monthColumn } from '../../../components/data-table/table/month-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
+import { inOutParts, inOutSum } from '../../../components/money/money-totals';
 import { signedText } from '../../../components/money/signed-text';
 import { memberOrRelationKey, personKey, ME_KEY } from '../../../components/people/people-keys';
 import { meName, personName, type RelationWords } from '../../../components/people/people-options';
@@ -11,6 +13,8 @@ import { commentColumn } from '../../comments/components/comment-column';
 import type { ForecastEntry, ProjectionItem, TreasuryEntry } from '../api';
 import { categoriesColumn } from './categories';
 import { contextColumn } from './contexts';
+import { forecastTotals } from './forecast-totals';
+import { IN_OUT_NAMES } from './direction';
 import { entryFieldColumns } from '../components/entry-columns';
 import type { AnyEntry } from './entry-env';
 import type { EntryEnv } from '../hooks/use-entry-env';
@@ -80,7 +84,8 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
       size: 130,
       numeric: true,
       sortValue: ({ item }) => item.amount,
-      // The total: money in less money out, signed.
+      // Its sum: money in and money out apart, linked ones offset as in the entries; its average, its median: signed.
+      sumParts: (rows) => inOutParts(forecastTotals(rows, entryOf), IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),
       text: ({ item }) => signedText(item.amount),
       filter: { kind: 'number', value: ({ item }) => item.amount },
@@ -134,7 +139,8 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       size: 130,
       numeric: true,
       sortValue: (entry) => entry.amount,
-      // The total: money in less money out, signed.
+      // Its sum: money in and money out apart, linked ones offset; its average, its median: signed.
+      sumParts: (entries) => inOutParts(linkedEntryTotals(entries), IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),
       text: (entry) => signedText(entry.amount),
       filter: { kind: 'number', value: (entry) => entry.amount },
@@ -228,7 +234,8 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       required: true,
       numeric: true,
       sortValue: (row) => row.amount,
-      // The total: money in less money out, signed.
+      // Its sum: money in and money out apart; its average, its median: signed.
+      sumParts: inOutSum((row) => row.amount, IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),
       text: (row) => signedText(row.amount),
       filter: { kind: 'number', value: (row) => row.amount },

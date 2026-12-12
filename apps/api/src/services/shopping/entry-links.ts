@@ -83,9 +83,9 @@ export const ATTACHED_ELSEWHERE = 'Détachez d’abord du mouvement actuel.';
 /**
  * Attaches a shopping list or an order to the treasury entry paying it, or detaches it. Attaching adds to the entry
  * one line of split by person its items are for (an item for several people split evenly), named after it
- * (`appendShareLines` of the treasury: amounts, or percentages when they cost more than the entry; never past its
- * amount): for a list, its items bought in no order (those of an order count for the order); for an order, its items
- * (not bought yet: what they are to buy now). Refused when it is attached to another entry already (detached first).
+ * (`appendShareLines` of the treasury, in amounts; they may take its split past its amount, never refused): for a
+ * list, its items bought in no order (those of an order count for the order); for an order, its items (not bought
+ * yet: what they are to buy now). Refused when it is attached to another entry already (detached first).
  * Detaching leaves the lines. In one transaction: the items of its holder locked first (`lockHolderItems`: an item put in
  * an order, or taken out of one, and another attachment of it wait), then the entry (`lockEntries`: a save of its split
  * at the same time waits, its lines read as saved), then the list or order read again (its link) and its items: the
@@ -110,11 +110,11 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
     const items = await prisma.shoppingItem.findMany({ where: found.items, include: withPeople });
     // Not bought yet (an order's): what it is to buy now (counted with the items of its holder).
     const toBuy = items.some((item) => !item.purchasedAt) ? await itemsToBuy([found.holderId]) : new Map<string, never>();
-    const { members, relations, total } = shoppingShares(
+    const { members, relations } = shoppingShares(
       items.map((item) => ({ quantity: item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null), unitPrice: fromDecimal(item.unitPrice), ...peopleIds(item) })),
     );
     const shares = [...[...members].map(([memberId, cents]) => ({ memberId, relationId: null, cents })), ...[...relations].map(([relationId, cents]) => ({ memberId: null, relationId, cents }))];
-    await appendShareLines(entryId, found.label, shares, total);
+    await appendShareLines(entryId, found.label, shares);
     await found.link(entryId);
   });
 }

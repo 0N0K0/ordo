@@ -23,6 +23,7 @@ import { vatRateOptions } from '../lib/labels';
 import { BILLING_COLUMNS } from './accounting-columns';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { unarchived } from '../../../lib/archive';
+import { TIME_BILLING_START_FOOTER } from '../lib/start-footers';
 
 interface TimeBillingFormProps {
   /** Project of the invoice, preselected. */
@@ -77,7 +78,7 @@ export function TimeBillingForm({ projectId: initialProject, projects, excludeId
   const lines = timeLines(selected, { grouping, unit, hoursPerDay, unitPrice, vatRate, label: lineLabel.trim() || 'Prestation', roundQuarter });
   const total = sumOf(lines, (line) => toCents(line.quantity * line.unitPrice));
   const days = selected.map((entry) => entry.day).sort();
-  const view = useDataView({ tableKey: 'time-billing', columns: BILLING_COLUMNS, rows: billable, title: 'Temps à facturer', getKey: (entry) => entry.id });
+  const view = useDataView({ tableKey: 'time-billing', columns: BILLING_COLUMNS, rows: billable, title: 'Temps à facturer', startFooter: TIME_BILLING_START_FOOTER, getKey: (entry) => entry.id });
 
   return (
     <Stack gap="sm">

@@ -169,8 +169,8 @@ export const movedPath = (to: string, { rest, search, hash }: { rest?: string; s
 // eslint-disable-next-line no-restricted-syntax -- the address of a shopping list.
 export const shoppingListPath = (id: string): string => `/shopping/${id}`;
 
-/** The lists tab of the shopping page. */
-export const SHOPPING_LISTS_PATH = `${PAGES.shopping.path}?tab=lists`;
+/** The lists tab of the shopping page (its first tab, left out of the address). */
+export const SHOPPING_LISTS_PATH = PAGES.shopping.path;
 
 /**
  * Page of an order.
@@ -179,6 +179,9 @@ export const SHOPPING_LISTS_PATH = `${PAGES.shopping.path}?tab=lists`;
  */
 // eslint-disable-next-line no-restricted-syntax -- the address of an order.
 export const shoppingOrderPath = (id: string): string => `/shopping/orders/${id}`;
+
+/** The products tab of the inventory page. */
+export const STOCK_PRODUCTS_PATH = `${PAGES.stock.path}?tab=products`;
 
 /** The orders tab of the shopping page. */
 export const SHOPPING_ORDERS_PATH = `${PAGES.shopping.path}?tab=orders`;

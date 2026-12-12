@@ -3737,6 +3737,11 @@ export type GithubContributorsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type GithubContributorsQuery = { githubContributors: Array<{ id: string, name: string, githubLogin: string | null }> };
 
+export type GithubPendingCommentDeletionsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type GithubPendingCommentDeletionsQuery = { githubPendingCommentDeletions: { count: number, oldestAt: string, lastError: string | null, attempts: number } | null };
+
 export type GithubBoardQueryVariables = Exact<{
   url: string;
 }>;
@@ -10251,6 +10256,16 @@ export const GithubContributorsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<GithubContributorsQuery, GithubContributorsQueryVariables>;
+export const GithubPendingCommentDeletionsDocument = new TypedDocumentString(`
+    query GithubPendingCommentDeletions {
+  githubPendingCommentDeletions {
+    count
+    oldestAt
+    lastError
+    attempts
+  }
+}
+    `) as unknown as TypedDocumentString<GithubPendingCommentDeletionsQuery, GithubPendingCommentDeletionsQueryVariables>;
 export const GithubBoardDocument = new TypedDocumentString(`
     query GithubBoard($url: String!) {
   githubBoard(url: $url) {

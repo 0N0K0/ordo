@@ -108,7 +108,7 @@ const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new 
  * @param {ListEnv} env Tasks, categories and stores.
  * @returns {DataColumn<ShoppingList>[]} Columns.
  */
-function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
+export function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
   const { context } = env;
   const categoryPath = categoryPaths(env.categories);
   const taskLabel = (id: string) => {

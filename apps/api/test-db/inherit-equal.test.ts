@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LABEL_COLOR } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { patchRoutine } from '../src/services/routines/routines';
+import { convertRoutineToTask, convertTaskToRoutine } from '../src/services/routines/conversion';
+import { copySubRoutines, patchRoutine } from '../src/services/routines/routines';
+import { createMilestone } from '../src/services/tasks/milestones';
+import { effectiveTaskOf, githubDeadline, inheritEqualTaskValues, loadTaskInheritance, settleEqualTaskValues } from '../src/services/tasks/task-inheritance';
 import { taskPriorities } from '../src/services/tasks/task-labels';
-import { moveTask, updateTask } from '../src/services/tasks/tasks';
+import { duplicateTask, moveTask, updateTask } from '../src/services/tasks/tasks';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { parisAt, routineFactory, rule, taskFactory } from '../prisma/fixtures/factories';
+import { parisAt, projectFactory, routineFactory, rule, taskFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
 // A value of a sub-task or a sub-routine equal to its parent's is inherited (`docs/business-rules/activities/tasks.md`,
@@ -113,5 +116,155 @@ describe('valeur égale à celle du parent', () => {
     });
     await inWorkspace(() => updateTask(child.id, { location: 'Paris' }));
     expect(await taskInherits(child.id)).toContain('HOURS');
+  });
+});
+
+/**
+ * Two priorities of the workspace.
+ * @returns {Promise<[{ id: string }, { id: string }]>} « Haute » and « Basse ».
+ */
+const twoPriorities = () => inWorkspace(() => Promise.all([taskPriorities.create({ label: 'Haute', color: DEFAULT_LABEL_COLOR }), taskPriorities.create({ label: 'Basse', color: DEFAULT_LABEL_COLOR })]));
+
+/**
+ * A sub-task whose own priority is its parent's, written as data from before the rule (not inherited).
+ * @param {string} parentId Parent.
+ * @param {string} priorityId Priority of the parent.
+ * @param {string} otherId Another priority (given at its creation).
+ * @returns {Promise<string>} Sub-task.
+ */
+async function equalSubTask(parentId: string, priorityId: string, otherId: string): Promise<string> {
+  const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId, priorityId: otherId, inheritedFields: [] }));
+  await inWorkspace(() => prisma.task.update({ where: { id: child.id }, data: { priorityId } }));
+  expect(await taskInherits(child.id)).not.toContain('PRIORITY');
+  return child.id;
+}
+
+describe('valeur égale à celle du parent : copies', () => {
+  it('a copy of a sub-task under the same parent inherits a value equal to its parent’s; its source stays as it is', async () => {
+    const [high, low] = await twoPriorities();
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', priorityId: high.id }));
+    const childId = await equalSubTask(parent.id, high.id, low.id);
+    const copy = await inWorkspace(() => duplicateTask(childId, false));
+    expect(copy.parentId).toBe(parent.id);
+    expect(await taskInherits(copy.id)).toContain('PRIORITY');
+    expect(await taskInherits(childId)).not.toContain('PRIORITY');
+  });
+
+  it('the copies of sub-tasks inherit a value equal to the copy of their parent', async () => {
+    const [high, low] = await twoPriorities();
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', priorityId: high.id }));
+    await equalSubTask(parent.id, high.id, low.id);
+    const copy = await inWorkspace(() => duplicateTask(parent.id, true));
+    const [copiedChild] = await inWorkspace(() => prisma.task.findMany({ where: { parentId: copy.id } }));
+    expect(copiedChild.inheritedFields).toContain('PRIORITY');
+  });
+
+  it('the copies of sub-routines inherit a value equal to their parent’s', async () => {
+    const parent = await inWorkspace(() => routineFactory.create({ label: 'Jardin', location: 'Potager' }));
+    const child = await inWorkspace(() => routineFactory.create({ label: 'Arroser', parentId: parent.id, location: 'Serre', inheritedFields: [] }));
+    await inWorkspace(() => prisma.routine.update({ where: { id: child.id }, data: { location: 'Potager' } }));
+    const copy = await inWorkspace(() => routineFactory.create({ label: 'Jardin bis', location: 'Potager' }));
+    await inWorkspace(() => copySubRoutines(parent.id, copy.id));
+    const [copiedChild] = await inWorkspace(() => prisma.routine.findMany({ where: { parentId: copy.id } }));
+    expect(copiedChild.inheritedFields).toContain('LOCATION');
+  });
+});
+
+describe('valeur égale à celle du parent : synchronisation GitHub', () => {
+  it('a priority received equal to its parent’s is inherited, GitHub receiving the same value', async () => {
+    const [high, low] = await twoPriorities();
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', priorityId: high.id }));
+    const childId = await equalSubTask(parent.id, high.id, low.id);
+    const before = effectiveTaskOf(await inWorkspace(loadTaskInheritance), childId)!;
+    await inWorkspace(async () => settleEqualTaskValues([childId], await loadTaskInheritance(), { sameGithubValues: true }));
+    expect(await taskInherits(childId)).toContain('PRIORITY');
+    expect(effectiveTaskOf(await inWorkspace(loadTaskInheritance), childId)!.priorityId).toBe(before.priorityId);
+  });
+
+  it('an « Échéance » received equal only to its milestone’s stays its own: GitHub keeps it (no value sent back)', async () => {
+    const project = await inWorkspace(() => projectFactory.create({ label: 'Salon' }));
+    const milestone = await inWorkspace(() => createMilestone({ projectId: project.id, label: 'Ouverture', dueDate: '2026-11-20' }));
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Stands', projectId: project.id, milestoneId: milestone.id }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id }));
+    // Received from GitHub: its own.
+    await inWorkspace(() => prisma.task.update({ where: { id: child.id }, data: { deadline: new Date('2026-11-20'), inheritedFields: (child.inheritedFields as string[]).filter((field) => field !== 'DEADLINE') as typeof child.inheritedFields } }));
+    const sent = async () => {
+      const context = await inWorkspace(loadTaskInheritance);
+      return githubDeadline(context, effectiveTaskOf(context, child.id)!);
+    };
+    expect(await sent()).toBe('2026-11-20');
+    await inWorkspace(async () => settleEqualTaskValues([child.id], await loadTaskInheritance(), { sameGithubValues: true }));
+    expect(await taskInherits(child.id)).not.toContain('DEADLINE');
+    expect(await sent()).toBe('2026-11-20');
+    // Saved in Ordo, the same value is inherited (GitHub then receives none: the milestone's date).
+    await inWorkspace(() => inheritEqualTaskValues([child.id]));
+    expect(await taskInherits(child.id)).toContain('DEADLINE');
+    expect(await sent()).toBeNull();
+  });
+
+  it('an « Échéance » received equal to its parent’s typed one is inherited, GitHub receiving the same', async () => {
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', deadline: '2026-11-20' }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id, deadline: '2026-11-21', inheritedFields: [] }));
+    await inWorkspace(() => prisma.task.update({ where: { id: child.id }, data: { deadline: new Date('2026-11-20') } }));
+    await inWorkspace(async () => settleEqualTaskValues([child.id], await loadTaskInheritance(), { sameGithubValues: true }));
+    expect(await taskInherits(child.id)).toContain('DEADLINE');
+    const context = await inWorkspace(loadTaskInheritance);
+    expect(githubDeadline(context, effectiveTaskOf(context, child.id)!)).toBe('2026-11-20');
+  });
+});
+
+describe('valeur égale à celle du parent : valeur reçue de GitHub par le parent', () => {
+  it('its direct sub-task inherits a value now equal; the context given back is the inheritance as written', async () => {
+    const [high, low] = await twoPriorities();
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', priorityId: high.id }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id, priorityId: low.id, inheritedFields: [] }));
+    // Received from GitHub by the parent.
+    await inWorkspace(() => prisma.task.update({ where: { id: parent.id }, data: { priorityId: low.id } }));
+    const loaded = await inWorkspace(loadTaskInheritance);
+    const settled = await inWorkspace(() => settleEqualTaskValues([parent.id], loaded, { sameGithubValues: true }));
+    expect([...settled.changed]).toEqual([child.id]);
+    expect(settled.context).not.toBe(loaded);
+    expect(settled.context.tasks.get(child.id)!.inheritedFields).toContain('PRIORITY');
+    expect(await taskInherits(child.id)).toContain('PRIORITY');
+    // Nothing more to write: the same context.
+    const again = await inWorkspace(() => settleEqualTaskValues([parent.id], settled.context, { sameGithubValues: true }));
+    expect(again.changed.size).toBe(0);
+    expect(again.context).toBe(settled.context);
+  });
+
+  it('its direct sub-task keeps an « Échéance » equal only to the milestone’s now followed by its parent', async () => {
+    const project = await inWorkspace(() => projectFactory.create({ label: 'Salon' }));
+    const milestone = await inWorkspace(() => createMilestone({ projectId: project.id, label: 'Ouverture', dueDate: '2026-11-20' }));
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Stands', projectId: project.id, milestoneId: milestone.id, deadline: '2026-11-18' }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id, deadline: '2026-11-20', inheritedFields: [] }));
+    expect(await taskInherits(child.id)).not.toContain('DEADLINE');
+    // The parent's « Échéance » emptied on GitHub: it goes by its milestone's, the date of its sub-task.
+    await inWorkspace(() => prisma.task.update({ where: { id: parent.id }, data: { deadline: null } }));
+    const settled = await inWorkspace(async () => settleEqualTaskValues([parent.id], await loadTaskInheritance(), { sameGithubValues: true }));
+    expect(settled.changed.has(child.id)).toBe(false);
+    expect(await taskInherits(child.id)).not.toContain('DEADLINE');
+    expect(githubDeadline(settled.context, effectiveTaskOf(settled.context, child.id)!)).toBe('2026-11-20');
+    // Saved in Ordo instead, it is inherited.
+    await inWorkspace(() => inheritEqualTaskValues([parent.id]));
+    expect(await taskInherits(child.id)).toContain('DEADLINE');
+  });
+});
+
+describe('valeur égale à celle du parent : transformations', () => {
+  it('a sub-task made a routine has no parent: the routine has the values it followed, all its own', async () => {
+    const [high] = await twoPriorities();
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', priorityId: high.id }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id }));
+    expect(await taskInherits(child.id)).toContain('PRIORITY');
+    const routineId = await inWorkspace(() => convertTaskToRoutine(child.id, true));
+    const routine = await inWorkspace(() => prisma.routine.findUniqueOrThrow({ where: { id: routineId } }));
+    expect(routine).toMatchObject({ parentId: null, inheritedFields: [], priorityId: high.id });
+  });
+
+  it('a sub-routine made a task has no parent: the task has the values it followed, all its own', async () => {
+    const parent = await inWorkspace(() => routineFactory.create({ label: 'Jardin', location: 'Potager' }));
+    const child = await inWorkspace(() => routineFactory.create({ label: 'Arroser', parentId: parent.id, inheritedFields: ['LOCATION'] }));
+    const taskId = await inWorkspace(() => convertRoutineToTask(child.id, true));
+    expect(await inWorkspace(() => prisma.task.findUniqueOrThrow({ where: { id: taskId } }))).toMatchObject({ parentId: null, inheritedFields: [], location: 'Potager' });
   });
 });

@@ -18,3 +18,22 @@ export function paramsRequest<K extends string>(params: URLSearchParams, keys: r
   if (values.every((value) => value === null)) return null;
   return { values: Object.fromEntries(keys.map((key, index) => [key, values[index]])) as Record<K, string | null>, key: JSON.stringify(values) };
 }
+
+/** Changes of parameters of an address: a value sets one, null (or undefined, or empty) removes it. */
+export type ParamChanges = Record<string, string | null | undefined>;
+
+/**
+ * Parameters of an address once changed: those changed set or removed, the others kept (or dropped, `only`).
+ * @param {URLSearchParams} current Parameters of the address.
+ * @param {ParamChanges} changes Changes.
+ * @param {boolean} [only] Whether the other parameters are dropped. Optional. Default = false.
+ * @returns {URLSearchParams} New parameters (`current` left as it is).
+ */
+export function changedParams(current: URLSearchParams, changes: ParamChanges, only = false): URLSearchParams {
+  const next = new URLSearchParams(only ? undefined : current);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null || value === undefined || value === '') next.delete(key);
+    else next.set(key, value);
+  }
+  return next;
+}

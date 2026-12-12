@@ -242,7 +242,6 @@ export async function memberToRelation(contributorId: string, settle: PeopleChan
 export async function relationToMember(id: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<Contributor> {
   const relation = await findActive(prisma.treasuryRelation, id, 'Relation');
   const details = movedPersonDetails(relation);
-  const one = { select: { id: true } } as const;
   return inTransaction(async () => {
     let contributorId = relation.contributorId;
     if (!contributorId) {
@@ -254,15 +253,11 @@ export async function relationToMember(id: string, settle: PeopleChangeSettler =
     const after = await settle(
       peopleChanges([personChange('relation', id, null), personChange('contributor', contributorId, { member: true, birthDate: relation.birthDate, birthdayReminders: relation.birthdayReminders })]),
     );
-    const uses = await prisma.treasuryRelation.findUniqueOrThrow({
-      where: { id },
-      select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, listItems: one },
-    });
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId, loan: false } });
     await prisma.treasuryBudget.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId } });
+    // The rows of the relation given to its contributor instead, before it is deleted.
+    const member = await setTeamMember(contributorId, true, { details: details.moved, replacing: id });
     await prisma.treasuryRelation.delete({ where: { id } });
-    // The rows of the relation connected to its contributor instead.
-    const member = await setTeamMember(contributorId, true, { details: details.moved, uses });
     await after();
     return member;
   });

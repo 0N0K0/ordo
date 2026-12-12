@@ -20,6 +20,7 @@ import type { ColumnMenuExtras } from '../toolbar/ColumnHeaderMenu';
 import { parisToday } from '../../../lib/dates';
 import { useSavedViews, viewParam, type SavedViewsState } from './use-saved-views';
 import { useTableColumnDefaults } from './api';
+import { startViewConfig, type FooterColumn, type StartFooter } from './start-footers';
 import { shownColumns, type DataColumn, type ShownColumn } from '../table/data-table';
 import { isGroupable, tableFilterFields, viewRows, type RowGroup } from '../table/table-engine';
 import { withMonthChoices } from '../table/month-column';
@@ -79,6 +80,11 @@ interface DataViewOptions<R> {
   title: string;
   /** Views made the first time the table is shown, the first one opened. Optional. Default = « Toutes ». */
   first?: readonly FirstTableView[];
+  /**
+   * Footer its new views start with (the « Somme » of its amounts and durations: a constant of the feature), under the
+   * columns they show. Ignored with `views` (read before, made by `useTableViews` with its own). Optional. Default = no footer.
+   */
+  startFooter?: StartFooter;
   /** Key of a row (that of the table): needed to edit cells in bulk. Optional. */
   getKey?: (row: R) => string;
   /** Cells of their own (out of the columns: a toggle before them…) also edited in bulk, with their name. Optional. */
@@ -162,24 +168,44 @@ export function parseTableViewConfig(config: unknown, tableKey: string): TableVi
 /**
  * Saved views of a table (tabs, unsaved changes, default one), the first ones made once: what a table reads before its
  * rows when they depend on its view (the events listed with the tasks). Every new view starts with the columns chosen
- * for the table in the workspace (« Colonnes des nouvelles vues »), read before any view is made.
- * @param {{ tableKey: string, projectId?: string | null, first?: readonly FirstTableView[], ready?: boolean }} options Table, project of the views, first views, whether it makes them.
+ * for the table in the workspace (« Colonnes des nouvelles vues »), read before any view is made, and with the footer
+ * the table starts with (`startFooter`: the « Somme » of its amounts and durations, declared by its feature).
+ * @param {{ tableKey: string, projectId?: string | null, first?: readonly FirstTableView[], startFooter?: { totals: StartFooter, columns: readonly FooterColumn[] }, ready?: boolean }} options Table, project of the views, first views, footer of its new views (and the columns of the table: only those a new view shows keep their total), whether it makes them.
  * @returns {SavedViewsState<TableViewConfig>} Views.
  */
-export function useTableViews({ tableKey, projectId = null, first, ready = true }: { tableKey: string; projectId?: string | null; first?: readonly FirstTableView[]; ready?: boolean }) {
+export function useTableViews({
+  tableKey,
+  projectId = null,
+  first,
+  startFooter,
+  ready = true,
+}: {
+  tableKey: string;
+  projectId?: string | null;
+  first?: readonly FirstTableView[];
+  startFooter?: { totals: StartFooter; columns: readonly FooterColumn[] };
+  ready?: boolean;
+}) {
   const { data: defaults, isPending: defaultsPending } = useTableColumnDefaults(tableKey);
   const firstKey = JSON.stringify(first ?? null);
+  // What the footer reads of the columns, stable while they do not change.
+  const footerKey = JSON.stringify(
+    startFooter ? { totals: startFooter.totals, columns: startFooter.columns.map(({ id, locked, hiddenByDefault, noTotal }) => ({ id, locked, hiddenByDefault, noTotal })) } : null,
+  );
   const defaultsKey = JSON.stringify(defaults ?? {});
-  // A new view: what the table starts with, then its own.
-  const blank = useCallback(() => newTableViewConfig(JSON.parse(defaultsKey) as TableColumnDefaults), [defaultsKey]);
+  // A new view: what the table starts with (its columns in the workspace, its footer), then its own.
+  const blank = useCallback(() => {
+    const footer = JSON.parse(footerKey) as { totals: StartFooter; columns: FooterColumn[] } | null;
+    return startViewConfig(footer?.columns ?? [], JSON.parse(defaultsKey) as TableColumnDefaults, footer?.totals);
+  }, [defaultsKey, footerKey]);
   // Stable while the first views do not change: the hook makes them once.
   const firstViews = useCallback(
     () =>
-      ((JSON.parse(firstKey) as FirstTableView[] | null) ?? [{ label: 'Toutes' }]).map((view) => ({
-        label: view.label,
-        config: newTableViewConfig(JSON.parse(defaultsKey) as TableColumnDefaults, view.config),
-      })),
-    [firstKey, defaultsKey],
+      ((JSON.parse(firstKey) as FirstTableView[] | null) ?? [{ label: 'Toutes' }]).map((view) => {
+        const footer = JSON.parse(footerKey) as { totals: StartFooter; columns: FooterColumn[] } | null;
+        return { label: view.label, config: startViewConfig(footer?.columns ?? [], JSON.parse(defaultsKey) as TableColumnDefaults, footer?.totals, view.config) };
+      }),
+    [firstKey, defaultsKey, footerKey],
   );
   const parse = useCallback((config: unknown) => parseTableViewConfig(config, tableKey), [tableKey]);
   return useSavedViews<TableViewConfig>({ projectId, kind: 'TABLE', tableKey, parse, blank, first: firstViews, ready: ready && !defaultsPending, param: viewParam(tableKey) });
@@ -204,6 +230,7 @@ export function useDataView<R>({
   rows,
   title,
   first,
+  startFooter,
   getKey,
   bulkColumns = [],
   archived,
@@ -214,7 +241,7 @@ export function useDataView<R>({
   // A filter on a month chooses among the months of the rows.
   const columns = useMemo(() => withMonthChoices(ownColumns, rows), [ownColumns, rows]);
   // Its own views, unless read before by the table (useTableViews).
-  const own = useTableViews({ tableKey, projectId, first, ready: !given });
+  const own = useTableViews({ tableKey, projectId, first, startFooter: startFooter && { totals: startFooter, columns: ownColumns }, ready: !given });
   const views = given ?? own;
   const { config } = views;
   const layout = viewColumnLayout(config);

@@ -58,4 +58,16 @@ describe('parts of an occurrence of a split forecast', () => {
     const lowered = { ...forecast([{ date: '2026-11-05', part: 'LINE', lineId: null, expected: -80000 }]), amount: -100, rule: null, date: '2026-11-05', lines: [{ id: 'charges', mode: 'AMOUNT' as const, value: -100 }] };
     expect(pendingParts(-100, lowered.lines, lowered.realized)).toEqual({ lines: [-10000], rest: 0 });
   });
+
+  it('a line of 0 €: no part expected, it never keeps an occurrence pending', () => {
+    const lines = [...LINES, { id: 'zero', mode: 'AMOUNT' as const, value: 0 }];
+    expect(pendingParts(-900, lines, [])).toEqual({ lines: [-80000, -9000, null], rest: -1000 });
+    const realized = [
+      { part: 'LINE' as const, lineId: 'rent', expected: null },
+      { part: 'LINE' as const, lineId: 'charges', expected: null },
+      { part: 'REST' as const, lineId: null, expected: null },
+    ];
+    expect(pendingParts(-900, lines, realized)).toBeNull();
+    expect(pendingParts(-100, [{ id: 'zero', mode: 'AMOUNT', value: 0 }, { id: 'all', mode: 'AMOUNT', value: -100 }], [{ part: 'LINE', lineId: 'all', expected: null }])).toBeNull();
+  });
 });

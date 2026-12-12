@@ -136,6 +136,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOw
           removeItemsAction(rows, clear),
         ]}
         bar={{ searchLabel: 'Rechercher (élément, description)' }}
+        empty={<EmptyState icon={<ClipboardTextIcon aria-hidden />} message="Aucun élément : tapez-en un ci-dessous, ou ajoutez une liste." />}
         getKey={(item) => item.id}
         isDone={(item) => Boolean(item.checkedAt)}
         cells={(item) => ({

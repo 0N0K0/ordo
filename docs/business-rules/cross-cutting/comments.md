@@ -92,11 +92,11 @@ Source : `placeLegacyComments` (`services/core/comments.ts`), `placeLegacyRoutin
 
 ## Commentaires de tâche et GitHub
 
-Source : `services/github/sync.ts` (`syncComments`, qui écrit par `writeSyncedComment`, `addSyncedComment` et `deleteSyncedComment` de `services/core/comments.ts`), `forgetGithubComment` (`services/github/links.ts`, appelé par la mutation `deleteComment` avec le commentaire supprimé que rend `deleteComment` de `services/core/comments.ts`).
+Source : `services/github/sync.ts` (`syncComments`, qui écrit par `writeSyncedComment`, `addSyncedComment` et `deleteSyncedComment` de `services/core/comments.ts`), `deleteCommentWithGithub` (`services/github/comment-deletions.ts`, appelé par la mutation `deleteComment` : `deleteComment` de `services/core/comments.ts` et la suppression GitHub à faire, dans une transaction).
 
 - Pour une tâche liée à une issue GitHub, les commentaires sont synchronisés dans les deux sens : un nouveau commentaire de chaque côté est copié de l’autre ; un commentaire modifié est fusionné à trois voies contre son dernier corps synchronisé (`githubBody`), la modification la plus récente gagnant un conflit ; un commentaire supprimé d’un côté est supprimé de l’autre.
 - `githubAuthor` : auteur sur GitHub, enregistré pour tout commentaire synchronisé, le compte connecté compris (un commentaire publié depuis Ordo : le compte qui l’a publié) ; l’API ne le rend que quand ce n’est pas le compte connecté (ou le dernier connu, jeton oublié) (ses propres commentaires et ceux écrits dans Ordo n’affichent pas d’auteur). Voir [GitHub](github.md#commentaires-issues).
-- Supprimer un commentaire de tâche synchronisé supprime aussi le commentaire de l’issue, une fois supprimé dans Ordo (en tâche de fond ; un échec est seulement journalisé : « Commentaire GitHub non supprimé. », et le commentaire resté sur l’issue revient dans Ordo à la synchronisation suivante).
+- Supprimer un commentaire de tâche synchronisé supprime aussi le commentaire de l’issue : sa suppression sur GitHub est inscrite avec la suppression dans Ordo, tentée en arrière-plan, puis de nouveau à chaque synchronisation jusqu’à ce que GitHub l’ait supprimé ; entre-temps, le commentaire resté sur l’issue ne revient jamais dans Ordo. Voir [GitHub](github.md#commentaires-issues).
 - Détails dans [GitHub](github.md).
 
 ## Duplication et suppression de tâche

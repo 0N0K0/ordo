@@ -25,6 +25,7 @@ import { hasSubject } from '../lib/time-subjects';
 import { billedText, useTimeColumns } from '../hooks/use-time-columns';
 import { TimerRunningBadge } from './TimerStop';
 import { documentPath } from '../../../app/pages';
+import { TIME_LOG_START_FOOTER } from '../lib/start-footers';
 
 /**
  * Seconds of the finished times (a running timer counts once stopped).
@@ -92,6 +93,7 @@ export function TimeLog({ entries, context, projectId, emptyMessage, onEdit, onD
     rows: entries ?? [],
     title: 'Temps passé',
     first: TIME_VIEWS,
+    startFooter: TIME_LOG_START_FOOTER,
   });
   const cellLabelOf = bulkCellLabels(view, (entry: TimeEntry) => `temps du ${fmt.day(entry.startedAt)} à ${fmt.time(entry.startedAt)}`);
   const bulk = bulkSaver(view, saveOne);
@@ -134,7 +136,6 @@ export function TimeLog({ entries, context, projectId, emptyMessage, onEdit, onD
       highlightOnHover
       stickyHeader
       getKey={(entry) => entry.id}
-      groupSummary={(rows) => formatDuration(finishedSeconds(rows))}
       cells={(entry) => {
         const tasks = context ? entry.taskIds.map((id) => context.taskById.get(id)).filter((task) => task !== undefined) : [];
         return {

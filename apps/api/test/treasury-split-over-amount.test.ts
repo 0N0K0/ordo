@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AMOUNT_NOT_ZERO, DEFAULT_RECURRENCE, SPLIT_OVER_AMOUNT } from '@ordo/shared';
+import { AMOUNT_NOT_ZERO, DEFAULT_RECURRENCE } from '@ordo/shared';
 import { attachEntry } from '../src/services/shopping/entry-links';
 import { createEntry, EXCEPTION_AMOUNT_WAY, realizeForecast, updateEntry } from '../src/services/treasury/treasury';
 import { moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
@@ -142,57 +142,47 @@ async function refusal(save: () => Promise<unknown>): Promise<string> {
 /** A line of a split as sent, in amount. */
 const sentLine = (value: number) => ({ label: null, mode: 'AMOUNT' as const, value, memberId: null, contextId: null });
 
-describe('a split never goes past the amount of its entry', () => {
+/**
+ * Lines created by the last save, as written: label, mode and value.
+ * @returns {[string | null, string, number][]} Lines.
+ */
+const createdLines = (): [string | null, string, number][] =>
+  counter.queries
+    .filter((query) => query.model === 'treasuryEntryLine' && query.operation === 'create')
+    .map((query) => {
+      const data = (query.args as { data: { label: string | null; mode: string; value: { toNumber: () => number } } }).data;
+      return [data.label, data.mode, Number(data.value)];
+    });
+
+describe('a split may go past the amount of its entry: never refused', () => {
   beforeEach(() => {
     for (const key of Object.keys(ROWS)) delete ROWS[key];
     ROWS.treasuryAccount = { id: 'account', archivedAt: null };
     counter.reset();
   });
 
-  it('a new entry: refused when its lines go past it, accepted when only their total stays within it', async () => {
+  it('a new entry whose lines go past it: saved', async () => {
     const entry = { accountId: 'account', status: 'ACTUAL' as const, date: '2026-11-02', valueDate: null, label: 'Courses', amount: -100, methodId: null, clientId: null, counterpartyId: null, projectId: null, note: null, url: null, recurrence: null, allocations: [], linkedEntryIds: [], libraryDocumentIds: [], projectResourceIds: [] };
-    expect(await refusal(() => createEntry({ ...entry, lines: [sentLine(-120)] }))).toContain(SPLIT_OVER_AMOUNT);
-    await expect(inPerso(() => createEntry({ ...entry, lines: [sentLine(-120), sentLine(20)] }))).resolves.toBeTruthy();
+    await expect(inPerso(() => createEntry({ ...entry, lines: [sentLine(-120)] }))).resolves.toBeTruthy();
+    await expect(inPerso(() => createEntry({ ...entry, status: 'FORECAST', lines: [sentLine(-80), sentLine(-70)] }))).resolves.toBeTruthy();
   });
 
-  it('a change of its lines or its amount: refused past it; a stored split past it stays until then', async () => {
+  it('a change of its lines or its amount taking it past, or further past, its amount: saved', async () => {
     ROWS.treasuryEntry = storedEntry({ lines: [storedLine('line-1', -80, 0)] });
-    expect(await refusal(() => updateEntry('entry', { lines: [sentLine(-110)] }))).toContain(SPLIT_OVER_AMOUNT);
-    expect(await refusal(() => updateEntry('entry', { amount: -50 }))).toContain(SPLIT_OVER_AMOUNT);
+    await expect(inPerso(() => updateEntry('entry', { lines: [sentLine(-110)] }))).resolves.toBeTruthy();
+    await expect(inPerso(() => updateEntry('entry', { amount: -50 }))).resolves.toBeTruthy();
     ROWS.treasuryEntry = storedEntry({ lines: [storedLine('line-1', -150, 0)] });
-    await expect(inPerso(() => updateEntry('entry', { label: 'Courses du mois' }))).resolves.toBeTruthy();
-    // Its amount unchanged: a label or a day given to its line, or its overrun lowered, is not refused; raised, it is.
-    await expect(inPerso(() => updateEntry('entry', { lines: [{ ...sentLine(-150), label: 'Glace', date: '2026-11-01' }] }))).resolves.toBeTruthy();
-    await expect(inPerso(() => updateEntry('entry', { lines: [sentLine(-140)] }))).resolves.toBeTruthy();
-    expect(await refusal(() => updateEntry('entry', { lines: [sentLine(-160)] }))).toContain(SPLIT_OVER_AMOUNT);
-    // Its amount changed: any overrun refused.
-    expect(await refusal(() => updateEntry('entry', { amount: -110 }))).toContain(SPLIT_OVER_AMOUNT);
+    await expect(inPerso(() => updateEntry('entry', { lines: [sentLine(-160)] }))).resolves.toBeTruthy();
+    await expect(inPerso(() => updateEntry('entry', { amount: -110 }))).resolves.toBeTruthy();
   });
 
-  it('a repeated forecast: each occurrence « modifiée » still to come, refused when new, a stored one only when the change takes it further', async () => {
+  it('a repeated forecast: its lines past the other amount of an occurrence « modifiée » still to come: saved', async () => {
     const lowered = { date: '2030-12-05', kind: 'MOVED' as const, amount: -50 };
     const forecast = { status: 'FORECAST', date: new Date('2026-01-05T00:00:00Z'), recurrence: MONTHLY };
     ROWS.treasuryEntry = storedEntry({ ...forecast, lines: [storedLine('line-1', -80, 0)] });
-    expect(await refusal(() => updateEntry('entry', { exceptions: [lowered] }))).toContain(SPLIT_OVER_AMOUNT);
-    await expect(inPerso(() => updateEntry('entry', { exceptions: [{ ...lowered, amount: -90 }] }))).resolves.toBeTruthy();
-    // Stored past it: kept with another exception, its lines lowering the overrun accepted, raising it refused.
+    await expect(inPerso(() => updateEntry('entry', { exceptions: [lowered] }))).resolves.toBeTruthy();
     ROWS.treasuryEntry = storedEntry({ ...forecast, exceptions: [lowered], lines: [storedLine('line-1', -80, 0)] });
-    await expect(inPerso(() => updateEntry('entry', { exceptions: [lowered, { date: '2031-01-05', kind: 'NONE' }] }))).resolves.toBeTruthy();
-    await expect(inPerso(() => updateEntry('entry', { lines: [sentLine(-70)] }))).resolves.toBeTruthy();
-    expect(await refusal(() => updateEntry('entry', { lines: [sentLine(-90)] }))).toContain(SPLIT_OVER_AMOUNT);
-  });
-
-  it('a repeated forecast: an old occurrence « modifiée » (March, over) or one realized in full is left out, one realized in part is not', async () => {
-    const march = { date: '2026-03-05', kind: 'MOVED' as const, amount: -50 };
-    const realizedDay = { date: '2030-06-05', kind: 'MOVED' as const, amount: -50 };
-    const forecast = { status: 'FORECAST', date: new Date('2026-01-05T00:00:00Z'), recurrence: MONTHLY, exceptions: [march, realizedDay] };
-    const realization = { realizedDate: new Date('2030-06-05T00:00:00Z'), realizedPart: 'WHOLE', realizedLineId: null, realizedExpected: null, realizedWithRest: false };
-    ROWS.treasuryEntry = storedEntry({ ...forecast, lines: [storedLine('line-1', -80, 0)], realizations: [realization] });
     await expect(inPerso(() => updateEntry('entry', { lines: [sentLine(-90)] }))).resolves.toBeTruthy();
-    await expect(inPerso(() => updateEntry('entry', { exceptions: [{ ...march, amount: -40 }, realizedDay] }))).resolves.toBeTruthy();
-    // Its line realized, what its lines leave still expected: realized in part, checked.
-    ROWS.treasuryEntry = storedEntry({ ...forecast, lines: [storedLine('line-1', -80, 0)], lineRealizations: [{ ...realization, realizedPart: 'LINE', realizedLineId: 'line-1', realizedExpected: decimal(-80) }] });
-    expect(await refusal(() => updateEntry('entry', { lines: [sentLine(-90)] }))).toContain(SPLIT_OVER_AMOUNT);
   });
 
   it('a repeated forecast: the other amount of an occurrence « modifiée » has its sign', async () => {
@@ -222,30 +212,49 @@ describe('a split never goes past the amount of its entry', () => {
     ]);
   });
 
+  it('a split forecast with a line of 0 €: realized in full without it, the forecast deleted', async () => {
+    ROWS.treasuryEntry = storedEntry({ status: 'FORECAST', amount: decimal(-900), label: 'Loyer + charges', lines: [storedLine('rent', -800, 0), storedLine('zero', 0, 1), storedLine('charges', -100, 2)] });
+    counter.reset();
+    await inPerso(() => realizeForecast('entry', '2026-11-02', { date: '2026-11-03', amount: -900 }));
+    const created = counter.queries.find((query) => query.model === 'treasuryEntry' && query.operation === 'create');
+    const lines = (created?.args as { data: { lines: { create: { value: { toNumber: () => number } }[] } } }).data.lines.create;
+    expect(lines.map((line) => Number(line.value))).toEqual([-800, -100]);
+    expect(counter.queries.some((query) => query.model === 'treasuryEntry' && query.operation === 'delete')).toBe(true);
+  });
+
+  it('an entry not split yet, with categories, given lines leaving nothing: its own line written at 0, keeping them', async () => {
+    ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), categories: [{ id: 'food' }] }), storedEntry({ id: 'moved', amount: decimal(-100), label: 'Glace' })];
+    await inPerso(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }));
+    const created = createdLines();
+    expect(created[0]).toEqual(['Courses', 'AMOUNT', 0]);
+    const own = counter.queries.find((query) => query.model === 'treasuryEntryLine' && query.operation === 'create');
+    expect((own?.args as { data: { categories: unknown } }).data.categories).toEqual({ connect: [{ id: 'food' }] });
+  });
+
   it('a statement import realizing a split forecast for less than its lines is not refused', async () => {
     ROWS.treasuryEntry = storedEntry({ status: 'FORECAST', amount: decimal(-900), label: 'Loyer + charges', lines: [storedLine('rent', -800, 0), storedLine('charges', -100, 1)] });
     await expect(inPerso(() => importStatement({ accountId: 'account', mapping: null, rows: [{ date: '2026-11-03', label: 'PRLV LOYER', amount: -850, forecastId: 'entry' }] }))).resolves.toEqual({ created: 0, realized: 1 });
   });
 
-  it('entries put into a split: refused when the split of the target would go past its amount', async () => {
+  it('entries put into a split: saved when they take it past its amount, or further past it', async () => {
     ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), lines: [storedLine('line-1', -60, 0)] }), storedEntry({ id: 'moved', amount: decimal(-50), label: 'Glace' })];
-    expect(await refusal(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }))).toContain(SPLIT_OVER_AMOUNT);
-  });
-
-  it('entries put into a split already past its amount: only what comes in is checked', async () => {
-    ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), lines: [storedLine('line-1', -120, 0)] }), storedEntry({ id: 'moved', amount: decimal(5), label: 'Avoir' })];
     await expect(inPerso(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }))).resolves.toBeTruthy();
     ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), lines: [storedLine('line-1', -120, 0)] }), storedEntry({ id: 'moved', amount: decimal(-5), label: 'Glace' })];
-    expect(await refusal(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }))).toContain(SPLIT_OVER_AMOUNT);
+    await expect(inPerso(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }))).resolves.toBeTruthy();
   });
 
-  it('a shopping list or order attached: refused when its lines and those of the entry would go past its amount', async () => {
+  it('a shopping list or order attached costing more than what the entry leaves: its lines added in amounts, past it', async () => {
     ROWS.treasuryEntry = storedEntry({ amount: decimal(-100), lines: [storedLine('line-1', -80, 0)] });
     ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null };
     ROWS.shoppingOrder = { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, store: null, shoppingList: { label: 'Courses' } };
     // Its items as read under the lock of their holder: 30 € bought for one person.
     ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ id: 'member' }], relations: [] };
-    expect(await refusal(() => attachEntry({ orderId: 'order' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
-    expect(await refusal(() => attachEntry({ shoppingListId: 'list' }, 'entry'))).toContain(SPLIT_OVER_AMOUNT);
+    await inPerso(() => attachEntry({ shoppingListId: 'list' }, 'entry'));
+    expect(createdLines()).toEqual([['Courses', 'AMOUNT', -30]]);
+    // Costing more than the entry itself: still in amounts, not in percentages.
+    ROWS.treasuryEntry = storedEntry({ amount: decimal(-20) });
+    counter.reset();
+    await inPerso(() => attachEntry({ orderId: 'order' }, 'entry'));
+    expect(createdLines().map(([, mode, value]) => [mode, value])).toEqual([['AMOUNT', -30]]);
   });
 });

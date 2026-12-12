@@ -27,6 +27,7 @@ Calcul pur des formulaires ; le retour d’une mutation de formulaire (toast, er
 ### `params-request.ts`
 
 - `paramsRequest(params, keys)`, `ParamsRequest` (type) : la demande que font des paramètres de l'adresse (`/alarms?edit=…`) : leurs valeurs (null : absent) et une clé qui la distingue d'une autre (la même demande, la même clé), dès qu'un au moins est donné ; aucune sinon. Utilisé par `useParamsRequest`.
+- `changedParams(current, changes, only?)`, `ParamChanges` (type) : paramètres d'une adresse une fois changés (une valeur en pose un ; `null`, `undefined` ou vide le retire), les autres gardés ou retirés (`only`), sans toucher à `current`. Utilisé par `useSetParams` et `movedTabPath`. Testé par `apps/web/test/params-request.test.ts`.
 
 ## Archivage (`archive.ts`)
 
@@ -138,7 +139,7 @@ Les téléchargements qui appellent l’API (`fetchDownload`, `postExport`, `pos
 
 ### `pdf-table.ts`
 
-- `PdfTableRow` (interface) : ligne d’un tableau PDF, un titre de groupe ou une ligne de cellules, en retrait selon sa profondeur.
+- `PdfTableRow` (interface) : ligne d’un tableau PDF, un titre de groupe (en retrait selon sa profondeur), une ligne de cellules, ou les totaux d’un groupe ou du tableau (`total` : en gras sur fond grisé).
 - `PdfTable` (interface) : tableau que l’API met en PDF (`postTablePdf`) : titre, sous-titre, colonnes, lignes, alignement de chaque colonne. Calculé par `chartPdfTable` (tableaux de bord) et `shoppingPdfTable` (achats).
 
 ## Texte, liens, ensembles

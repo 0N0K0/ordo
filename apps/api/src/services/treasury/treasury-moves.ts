@@ -9,9 +9,7 @@ import {
   parseDay,
   parseOptionalDay,
   SETTLED_OVER_AMOUNT,
-  SPLIT_OVER_AMOUNT,
   splitAmounts,
-  splitOverrun,
   splitTargetKind,
   storedRepetition,
   sumOf,
@@ -469,24 +467,14 @@ async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = 
 }
 
 /**
- * Refusal of a split, under its field when there is one.
- * @param {string | null} field Field.
- * @param {string} message Message.
- * @returns {Error} Error.
- */
-const splitRefusal = (field: string | null, message: string): Error => (field ? fieldError(field, message) : clientError('BAD_USER_INPUT', message));
-
-/**
  * What is left of a target not split yet once lines come into it, as a line of its own: its label, its categories,
- * context and project, the amount its new lines leave; refused when nothing is left (they would have no line).
+ * context and project, the amount its new lines leave (nothing left: 0, the line kept for them).
  * @param {Target} target Entry.
  * @param {readonly MovedLine[]} lines Lines coming into it.
- * @param {string | null} field Field of the refusal (none: the whole save).
  * @returns {MovedLine} Line.
  */
-function ownLine(target: Target, lines: readonly MovedLine[], field: string | null): MovedLine {
+function ownLine(target: Target, lines: readonly MovedLine[]): MovedLine {
   const { remainder } = splitAmounts(fromDecimal(target.amount), lines);
-  if (!remainder) throw splitRefusal(field, `Le reste de « ${target.label} » serait nul : ses catégories, son contexte ou son projet n’auraient plus de ligne. Retirez-les d’abord.`);
   return {
     from: [],
     label: target.label,
@@ -532,7 +520,7 @@ function joinedNote(note: string | null, sources: readonly SourceEntry[]): strin
  */
 async function appendToSplit(target: Target, sources: readonly SourceEntry[]): Promise<void> {
   const lines = sources.flatMap((source) => movedLines(source, { date: formatDay(target.date), amount: fromDecimal(target.amount) }));
-  await appendLines(target, lines, { note: joinedNote(target.note, sources), moved: sources.map((source) => source.id), field: 'targetId' });
+  await appendLines(target, lines, { note: joinedNote(target.note, sources), moved: sources.map((source) => source.id) });
 }
 
 /** How lines are appended to a split (`appendLines`). */
@@ -541,37 +529,30 @@ export interface AppendOptions {
   note: string | null;
   /** Entries the lines come from (their links to each other dropped). Optional. Default = none. */
   moved?: readonly string[];
-  /** Field the refusals go under (none: the whole save). */
-  field: string | null;
-  /** Other refusal of the split once the lines are in it (stored lines, then all of them): true refuses it past its amount. Optional. Default = none. */
-  exceeds?: (stored: SplitLines, all: SplitLines) => boolean;
 }
-
-/** Lines of a split as the checks of its amount read them. */
-type SplitLines = { mode: TreasuryLineMode; value: number }[];
 
 /**
  * Appends lines to the split of an entry (locked by the caller, read with `TARGET`), in the transaction of the caller:
  * after its own lines, the links redirected (`resolvedLinks`). A target not split yet with categories, a context or a
- * project of its own keeps them on what is left of it, a line of its label first (`ownLine`); its documents and links
+ * project of its own keeps them on what is left of it, a line of its label first (`ownLine`, at 0 when nothing is left); its documents and links
  * go to its first line (`withOwnParts`), but the lines linked to it, which stay on it (linked to what its lines leave)
- * when it gets no line of its own. At most `TREASURY_LINES_MAX` lines; the new lines never take its split past its
- * amount, nor further past it when it was already (`splitOverrun`, and the caller's own check, `exceeds`). The one
+ * when it gets no line of its own. At most `TREASURY_LINES_MAX` lines; the new lines may take its split past its
+ * amount (never refused). The one
  * write of new lines into a split: entries moved, a forecast realized, the lines of a shopping list or order. No line:
  * nothing written.
  * @param {Target} target Entry.
  * @param {MovedLine[]} incoming Lines, in order.
- * @param {AppendOptions} options Its description after, entries moved, field of the refusals, other check.
+ * @param {AppendOptions} options Its description after, entries moved.
  * @returns {Promise<void>}
  */
-export async function appendLines(target: Target, incoming: MovedLine[], { note, moved = [], field, exceeds }: AppendOptions): Promise<void> {
+export async function appendLines(target: Target, incoming: MovedLine[], { note, moved = [] }: AppendOptions): Promise<void> {
   // Nothing coming in: the entry stays as it is (its documents, links, categories, context and project too).
   if (!incoming.length) return;
   const split = target.lines.length > 0;
   let lines = incoming;
   // Not split yet, with categories, a context or a project of its own: they stay on what is left of it, a line.
   const own = !split && (target.categories.length > 0 || target.contextId !== null || target.projectId !== null);
-  if (own) lines = [ownLine(target, lines, field), ...lines];
+  if (own) lines = [ownLine(target, lines), ...lines];
   if (!split) {
     lines = withOwnParts(lines, {
       libraryDocumentIds: idsOf(target.libraryDocuments),
@@ -582,10 +563,6 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
     });
   }
   if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
-  // Only what comes in is checked: a split stored past its amount takes lines that do not take it further.
-  const stored = target.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }));
-  const all = [...stored, ...lines.map((line) => ({ mode: line.mode, value: line.value }))];
-  if (splitOverrun(fromDecimal(target.amount), all) > splitOverrun(fromDecimal(target.amount), stored) || exceeds?.(stored, all)) throw splitRefusal(field, SPLIT_OVER_AMOUNT);
   const start = Math.max(-1, ...target.lines.map((line) => line.position)) + 1;
   const ids: string[] = [];
   for (const [index, line] of lines.entries()) {

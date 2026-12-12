@@ -43,3 +43,38 @@ export function idsChanged(before: readonly string[], after: readonly string[]):
   // eslint-disable-next-line no-restricted-syntax -- idsChanged itself.
   return was.size !== now.size || [...now].some((id) => !was.has(id));
 }
+
+/** A row linked through a many-to-many relation of other rows: the name of the relation and the row's id. */
+export interface LinkedRow<F extends string> {
+  /** Relation of the rows (`beneficiaryRelations`). */
+  field: F;
+  /** Row linked. */
+  id: string;
+}
+
+/** Links of one row replaced, and its time of last change kept (when it has one). */
+export type LinkedRowWrite<F extends string, T extends string> = Record<T, { connect: { id: string } }> & Record<F, { disconnect: { id: string } }> & { updatedAt?: Date };
+
+/** Reads and writes of the rows of a domain whose links are replaced, given by that domain. */
+export interface LinkedRowStore<F extends string, T extends string> {
+  /** Rows linked to the row replaced: their id, and their time of last change when they have one. */
+  rows: (where: Record<F, { some: { id: string } }>) => Promise<{ id: string; updatedAt?: Date }[]>;
+  /** Writes the links of one row. */
+  write: (id: string, data: LinkedRowWrite<F, T>) => Promise<unknown>;
+}
+
+/**
+ * Replaces, in the rows linked to a row, that row by another (a relation become a member: the rows it is a beneficiary
+ * of get its contributor instead), one row after another: the other one connected, the replaced one disconnected (a
+ * row linked to both keeps the other one once). A person replaced is no change of the row: its time of last change
+ * (`updatedAt`, read with it) is written back as it was.
+ * @param {LinkedRow<F>} from Row replaced, with the relation it is linked through.
+ * @param {LinkedRow<T>} to Row given instead, with the relation it is linked through.
+ * @param {LinkedRowStore<F, T>} store Reads and writes of the rows, by their domain.
+ * @returns {Promise<void>}
+ */
+export async function replaceLinkedRow<F extends string, T extends string>(from: LinkedRow<F>, to: LinkedRow<T>, store: LinkedRowStore<F, T>): Promise<void> {
+  const rows = await store.rows({ [from.field]: { some: { id: from.id } } } as Record<F, { some: { id: string } }>);
+  const links = { [to.field]: { connect: { id: to.id } }, [from.field]: { disconnect: { id: from.id } } } as LinkedRowWrite<F, T>;
+  for (const row of rows) await store.write(row.id, row.updatedAt ? { ...links, updatedAt: row.updatedAt } : links);
+}

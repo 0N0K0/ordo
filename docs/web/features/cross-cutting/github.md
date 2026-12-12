@@ -1,6 +1,6 @@
 # Code web : GitHub
 
-Tous les fichiers de `apps/web/src/features/github/` : API GitHub, paramètres de connexion, panneau GitHub d’un projet, badge et états GitHub d’une tâche et texte du résumé de synchronisation. Fonctionnalités : [GitHub](../../../features/cross-cutting/github.md) ; règles : [Règles GitHub](../../../business-rules/cross-cutting/github.md).
+Tous les fichiers de `apps/web/src/features/github/` : API GitHub, paramètres de connexion, panneau GitHub d’un projet, badge et états GitHub d’une tâche, texte du résumé de synchronisation et des suppressions de commentaires en attente. Fonctionnalités : [GitHub](../../../features/cross-cutting/github.md) ; règles : [Règles GitHub](../../../business-rules/cross-cutting/github.md).
 
 ## `api/`
 
@@ -13,6 +13,7 @@ Tous les fichiers de `apps/web/src/features/github/` : API GitHub, paramètres d
 | `LinkValues`               | Réglages d’une liaison = `GithubLinkInput` de `@ordo/shared`.                                                          | `ProjectGithubPanel`                         |
 | `useGithubLogin()`         | Login du compte connecté, ou `null`.                                                                                   | `GithubSettings`, `ProjectGithubPanel`       |
 | `useGithubContributors()`  | Contributeurs (non archivés) avec leur login GitHub.                                                                   | `GithubSettings`                             |
+| `useGithubPendingCommentDeletions()` | Suppressions de commentaires en attente sur GitHub de l’espace (`count`, `oldestAt`, `lastError`, `attempts`), `null` sans aucune ; sous `githubKey` : rechargées par chaque mutation GitHub, une synchronisation comprise. | `GithubSettings` |
 | `useGithubBoard(url)`      | Tableau d’une adresse, chargé quand `url` est donné, sans nouvel essai.                                                | `ProjectGithubPanel` (`EditLink` et liaison) |
 | `useGithubLink(projectId)` | Liaison d’un projet.                                                                                                   | `ProjectGithubPanel`                         |
 | `useGithubMutations()`     | `{ setToken, removeToken, saveLink, updateLink, unlink, sync, setLogin }` ; `updateLink` (`{ projectId, input }` : les réglages changés, `updateGithubLink`) écrit la liaison rendue dans le cache et ne recharge que ce que ses réglages changent (`githubLinkTouchedKeys`). | `GithubSettings`, `ProjectGithubPanel`       |
@@ -24,7 +25,7 @@ Internes : `githubKey = ['github']`, documents GraphQL, `useGithubMutation` (inv
 
 ### `components/GithubSettings.tsx`
 
-`GithubSettings()` : onglet « GitHub » de `SettingsPage` : section « Connexion » (`PasswordInput` du jeton, « Connecter » / « Remplacer », « Déconnecter » avec `confirmDestructive`, toast `notifySuccess`), section « Contributeurs sur GitHub » (table des logins). Squelette `FormSkeleton` au chargement. Interne : `LoginField({ id, login })` (champ « @ » enregistré au `blur`, erreur affichée sous le champ).
+`GithubSettings()` : onglet « GitHub » de `SettingsPage` : section « Connexion » (`PasswordInput` du jeton, « Connecter » / « Remplacer », « Déconnecter » avec `confirmDestructive`, toast `notifySuccess`, puis les suppressions de commentaires en attente : `PendingDeletionsNotice`), section « Contributeurs sur GitHub » (table des logins). Squelette `FormSkeleton` au chargement. Internes : `LoginField({ id, login })` (champ « @ » enregistré au `blur`, erreur affichée sous le champ) ; `PendingDeletionsNotice({ pending })` (`NoticeAlert` d’information, d’avertissement quand l’une a échoué, textes de `pendingDeletionsText` ; rien sans suppression en attente).
 
 ### `components/ProjectGithubPanel.tsx`
 
@@ -63,3 +64,8 @@ Internes :
 
 - `SyncSummary` : compteurs d’une synchronisation (`pulledNew`, `pushedNew`, `pulled`, `pushed`, `unlinked`, `sprints`, `sprintsPushed`, `sprintsSkipped`, `sprintsBlocked`, `sprintsUnpaired`, `renumbered`, `comments`, `failed`), tous facultatifs.
 - `syncSummaryText(summary)` : la phrase du résumé, la même dans le toast et sous la liaison (`countOf`, `plural`). Utilisé par `ProjectGithubPanel`.
+
+### `lib/pending-deletions.ts`
+
+- `PendingDeletions` : suppressions de commentaires en attente sur GitHub telles que l’API les rend (`count`, `oldestAt`, `lastError`, `attempts`).
+- `pendingDeletionsText(pending)` : leurs mots (`title`, `since`, `error` nul sans échec ; `countOf`, `fmt.dateTime`). Logique pure, testée sans navigateur. Utilisé par `GithubSettings`.

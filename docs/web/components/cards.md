@@ -5,7 +5,7 @@ Cartes condensées et leurs listes, sur l’accueil et partout où une synthèse
 ## `SummaryCard.tsx`
 
 - `SummaryCard({ title, icon, to?, linkLabel = 'Tout voir', loading?, failed?, note?, children })` : carte (titre, icône, lien vers la page complète, note sous le titre, squelette `ListSkeleton` ; `failed` : `ErrorAlert` « Chargement impossible. » à la place du contenu) ; dans une grille triable, affiche la poignée lue par `useGridHandle` (`components/dnd/grid-handle`). Utilisé par toutes les cartes de l’accueil (`WorkCards`, `LifeCards`, `FinanceCards`, `ChronoCard`, `MailCard`) et par `ExpiringLotsCard` (`features/stock`).
-- `CardFigure({ label, value, color? })` : petit chiffre d’une carte. Utilisé par `TasksCard`… (`WorkCards`, `LifeCards`, `FinanceCards`).
+- `CardFigure({ label, value, color?, to? })` : petit chiffre d’une carte ; `to` : un lien vers la page qui liste ce qu’il compte (« Produits manquants » de `ShoppingCard`). Utilisé par `TasksCard`… (`WorkCards`, `LifeCards`, `FinanceCards`).
 
 ## `CardList.tsx` (+ `CardList.module.css`)
 

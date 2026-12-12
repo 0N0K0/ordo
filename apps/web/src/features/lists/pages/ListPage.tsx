@@ -396,7 +396,6 @@ export function ListPage() {
           <EmptyState
             icon={<ClipboardTextIcon aria-hidden />}
             message={locked ? 'Aucun élément.' : 'Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits.'}
-            action={addRow(null)}
           />
         }
         addRow={locked ? undefined : addRow}

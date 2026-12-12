@@ -49,7 +49,7 @@ import { meName, relationNoun } from '../../../components/people/people-options'
 import { dateRangeProps, followBounds, formRange } from '../../../components/inputs/date-range';
 import { DIRECTION_PLURALS } from '../lib/direction';
 import { CountInput } from '../../../components/inputs/CountInput';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
+import { AMOUNT_START_FOOTER, BUDGET_OUTSIDE_START_FOOTER, BUDGET_REPORT_START_FOOTER } from '../lib/start-footers';
 
 /** Repetitions of a budget: that month only, every X months, or every year (12 months). */
 const REPEAT_MODES = [
@@ -422,12 +422,14 @@ export function BudgetsPanel() {
     title: `Budgets de ${monthLabel(month)}`,
     rows: budgeted,
     columns: reportColumns,
+    startFooter: BUDGET_REPORT_START_FOOTER,
   });
   const outsideView = useDataView({
     tableKey: 'treasury-budget-outside',
     title: `Hors budget de ${monthLabel(month)}`,
     rows: outside,
     columns: outsideColumns,
+    startFooter: BUDGET_OUTSIDE_START_FOOTER,
   });
   const definedView = useDataView({
     tableKey: 'treasury-budgets',
@@ -436,6 +438,7 @@ export function BudgetsPanel() {
     rows: data?.treasuryBudgets ?? [],
     archived: (budget) => budget.archived,
     columns: definedColumns,
+    startFooter: AMOUNT_START_FOOTER,
   });
 
   // Archived budgets are read only.
@@ -455,7 +458,6 @@ export function BudgetsPanel() {
           <DataTable
             view={reportView}
             verticalSpacing={6}
-            groupSummary={moneyGroupSummary(reportView, ['budget'])}
             getKey={budgetKeyOf}
             cells={(row) => {
               const left = leftOf(row);
@@ -507,7 +509,6 @@ export function BudgetsPanel() {
           <DataTable
             view={outsideView}
             verticalSpacing={6}
-            groupSummary={moneyGroupSummary(outsideView, ['actual', 'forecast'])}
             getKey={budgetKeyOf}
             cells={(row) => ({
               ...keyContent(row),
@@ -551,7 +552,6 @@ export function BudgetsPanel() {
       <SettingsSection title="Budgets définis">
         <DataTable
           view={definedView}
-          groupSummary={moneyGroupSummary(definedView, ['amount'])}
           // Its skeleton while the budgets load, not « Aucun budget. ».
           loading={isPending && !data}
           bar={{

@@ -1,6 +1,6 @@
 import { afterCommit, prisma } from '../../db';
 import type { GithubProjectLink } from '../../generated/prisma/client';
-import { deleteIssueComment, deleteItem, updateContent } from './board';
+import { deleteItem, updateContent } from './board';
 import { githubToken } from './client';
 import { goneIssueCloseReason, lineageOf, mapById, type TaskCloseReason } from '@ordo/shared';
 
@@ -125,12 +125,3 @@ export async function githubItemsLeaving(ids: string[], projectId: string | null
   return { ids: leaving.map((item) => item.id), remove: () => removeItems(leaving, true) };
 }
 
-/**
- * Deletes on GitHub, in the background, the comment an Ordo comment deleted was synchronized with (a task's comment).
- * @param {{ githubCommentId: string | null }} comment Comment deleted (none synchronized: nothing to do).
- * @returns {void}
- */
-export function forgetGithubComment({ githubCommentId }: { githubCommentId: string | null }): void {
-  if (!githubCommentId) return;
-  void (async () => deleteIssueComment(await githubToken(), githubCommentId))().catch((error: unknown) => console.warn('Commentaire GitHub non supprimé.', error));
-}

@@ -893,18 +893,35 @@ export async function setListLinks(owner: OwnerIds, links: ListLinkInput[]): Pro
 }
 
 /**
- * Lists of an event, as a new event made of it keeps them (the series a change of the event splits it into): same
- * lists, multipliers and order; the checklists made stay with their occurrences.
- * @param {string} eventId Event.
+ * Gives a new event made of an event (a series a change of the event splits it into, a postponement) the lists of that
+ * event: same lists, multipliers and order; the checklists made stay with their occurrences. Run once the new event is
+ * written, in the same transaction.
+ * @param {string} fromEventId Event whose lists are copied.
+ * @param {string} toEventId New event.
  * @param {Pick<typeof prisma, 'listLink'> | Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the scoped client.
- * @returns {Promise<{ create: { listId: string, multiplier: Prisma.Decimal, position: number }[] }>} Relation of the new event.
+ * @returns {Promise<void>}
  */
-export async function copiedEventListLinks(
-  eventId: string,
-  client: Pick<typeof prisma, 'listLink'> | Prisma.TransactionClient = prisma,
-): Promise<{ create: { listId: string; multiplier: Prisma.Decimal; position: number }[] }> {
-  const links = await client.listLink.findMany({ where: { eventId }, orderBy: BY_POSITION_ONLY, select: { listId: true, multiplier: true, position: true } });
-  return { create: links };
+export async function copyEventListLinks(fromEventId: string, toEventId: string, client: Pick<typeof prisma, 'listLink'> | Prisma.TransactionClient = prisma): Promise<void> {
+  const links = await client.listLink.findMany({ where: { eventId: fromEventId }, orderBy: BY_POSITION_ONLY, select: { listId: true, multiplier: true, position: true } });
+  if (links.length) await client.listLink.createMany({ data: links.map((link) => ({ ...link, eventId: toEventId })) });
+}
+
+/** A task or a routine, as what its lists leave when it becomes a routine or a task. */
+export type ConvertedListOwner = { taskId: string } | { routineId: string };
+
+/**
+ * Moves the lists of a task made a routine, or of a routine made a task, to the item it becomes: its list links (same
+ * lists, multipliers and order) and the checklist it keeps, on the occurrence it goes to. Run inside the transaction
+ * of the conversion (`inTransaction`).
+ * @param {ConvertedListOwner} from Item converted.
+ * @param {ConvertedListOwner} to Item it becomes.
+ * @param {{ id: string, occurrenceDate: Date | null }} [checklist] Checklist kept, and its occurrence (null: a task). Optional. Default = none.
+ * @returns {Promise<void>}
+ */
+export async function moveConvertedLists(from: ConvertedListOwner, to: ConvertedListOwner, checklist?: { id: string; occurrenceDate: Date | null }): Promise<void> {
+  const off = 'taskId' in from ? { taskId: null } : { routineId: null };
+  await prisma.listLink.updateMany({ where: from, data: { ...off, ...to } });
+  if (checklist) await prisma.checklist.update({ where: { id: checklist.id }, data: { ...off, ...to, occurrenceDate: checklist.occurrenceDate } });
 }
 
 // Checklists -----------------------------------------------------------------------------------------------------

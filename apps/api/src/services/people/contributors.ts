@@ -12,6 +12,10 @@ import { connectIds } from '../core/relations';
 import { NO_PEOPLE_SETTLER, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { contributorLink } from './contributor-links';
 import { automated } from '../tasks/task-automation-engine';
+import { replaceRelationInTasks } from '../tasks/tasks';
+import { replaceRelationInRoutines } from '../routines/routines';
+import { replaceRelationInEvents } from '../calendar/calendar-events';
+import { replaceRelationInShopping } from '../shopping/people';
 import type { ContributorLinkInput } from '@ordo/shared';
 
 /**
@@ -267,23 +271,26 @@ export async function ensureMeContributor(user: { id: string; username: string }
   await prisma.contributor.create({ data: { name: user.username, handle, userId: user.id } });
 }
 
-/** Links of a relation to the rows it is in or for (its events, what it is a beneficiary of, its products, shopping and list items). */
-const RELATION_USES = ['events', 'beneficiaryOfTasks', 'beneficiaryOfRoutines', 'beneficiaryOfEvents', 'shoppingProducts', 'shoppingItems', 'listItems'] as const;
-
-/** Rows a relation is in or for, handed over to its contributor. */
-export type RelationUses = Record<(typeof RELATION_USES)[number], { id: string }[]>;
-
 /**
  * Makes a contributor a member of the team or household, or not, once its caller checked the change (treasury): with
- * the details it takes or loses (`details`), and the rows of a relation it takes over (`uses`, connected to it).
+ * the details it takes or loses (`details`), and the rows of a relation it takes over (`replacing`: the events the
+ * relation takes part in, the tasks, routines and events it is a beneficiary of, the shopping products and items and
+ * the list items it is for, each written by its domain), in one transaction (that of its caller when it has one).
  * @param {string} id Contributor.
  * @param {boolean} member Member of the team or household.
- * @param {{ details?: PersonDetailsData, uses?: RelationUses }} [changes] Details written and rows taken over. Optional. Default = none.
+ * @param {{ details?: PersonDetailsData, replacing?: string }} [changes] Details written and relation whose rows it takes over. Optional. Default = none.
  * @returns {Promise<Contributor>} Contributor.
  */
-export function setTeamMember(id: string, member: boolean, { details, uses }: { details?: PersonDetailsData; uses?: RelationUses } = {}): Promise<Contributor> {
-  const connected = uses ? Object.fromEntries(RELATION_USES.map((key) => [key, { connect: uses[key].map((row) => ({ id: row.id })) }])) : {};
-  return prisma.contributor.update({ where: { id }, data: { teamMember: member, ...details, ...connected } });
+export function setTeamMember(id: string, member: boolean, { details, replacing }: { details?: PersonDetailsData; replacing?: string } = {}): Promise<Contributor> {
+  return inTransaction(async () => {
+    if (replacing) {
+      await replaceRelationInEvents(replacing, id);
+      await replaceRelationInTasks(replacing, id);
+      await replaceRelationInRoutines(replacing, id);
+      await replaceRelationInShopping(replacing, id);
+    }
+    return prisma.contributor.update({ where: { id }, data: { teamMember: member, ...details } });
+  });
 }
 
 /**

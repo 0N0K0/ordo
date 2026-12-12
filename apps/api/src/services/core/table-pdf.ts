@@ -4,18 +4,19 @@ import { z } from 'zod';
 import { parseInput } from '../../graphql/errors';
 
 /** Table printed as a PDF: the rows and columns the user sees, already formatted. */
-const tablePdfSchema = reportHeadingSchema.extend({
+export const tablePdfSchema = reportHeadingSchema.extend({
   columns: z.array(z.string().max(PRINTED_LABEL_MAX)).min(1).max(30),
   rows: z
     .array(
       z.object({
-        /** Group heading, task (square marker), event (dot), or plain row of data. */
-        kind: z.enum(['group', 'task', 'event', 'row']),
+        /** Group heading, task (square marker), event (dot), plain row of data, or totals of a group or of the table. */
+        kind: z.enum(['group', 'task', 'event', 'row', 'total']),
         depth: z.number().int().min(0).max(20).default(0),
         cells: z.array(z.string().max(PRINTED_CELL_MAX)).max(30),
       }),
     )
-    .max(10_000),
+    // Every line printed counts: rows of data, headings and totals of groups, total of the table.
+    .max(10_000, 'Le tableau dépasse 10 000 lignes.'),
   /** Alignment of each column (numbers to the right); left when omitted. */
   align: z
     .array(z.enum(['left', 'right']))
@@ -66,9 +67,10 @@ function columnWidths(doc: PdfDoc, table: z.infer<typeof tablePdfSchema>, pageWi
 }
 
 /**
- * PDF (A4 landscape) of a table: title, subtitle, header repeated on each page, group rows, tasks with a square
- * marker and events with a round one in the first column, indented by level, or plain rows of data (columns
- * aligned as asked); in the template shared by every export (logo, date, page numbers).
+ * PDF (A4 landscape) of a table: title, subtitle, header repeated on each page, group rows (indented by level), tasks
+ * with a square marker and events with a round one in the first column, indented by level, plain rows of data, or
+ * rows of totals in bold on a shaded band (columns aligned as asked); in the template shared by every export (logo,
+ * date, page numbers).
  * @param {TablePdfInput} input Table.
  * @param {() => Promise<ReportIssuer>} issuer Reads the issuer of the report (`reportIssuer` of the company), once the table is checked.
  * @returns {Promise<ReportFile>} PDF and its file name.
@@ -115,21 +117,25 @@ export async function tablePdf(input: TablePdfInput, issuer: () => Promise<Repor
     if (row.kind === 'group') {
       doc.font('bold').fontSize(FONT_SIZE + 0.5);
       const label = row.cells[0] ?? '';
-      const height = doc.heightOfString(label, { width: pageWidth - 2 * PAD }) + 2 * PAD;
+      const height = doc.heightOfString(label, { width: pageWidth - 2 * PAD - row.depth * INDENT }) + 2 * PAD;
       ensure(height + 14);
       doc.rect(REPORT_MARGIN, y, pageWidth, height).fill(COLORS.group);
-      doc.fillColor(COLORS.text).text(label, REPORT_MARGIN + PAD, y + PAD, { width: pageWidth - 2 * PAD });
+      doc.fillColor(COLORS.text).text(label, REPORT_MARGIN + PAD + row.depth * INDENT, y + PAD, { width: pageWidth - 2 * PAD - row.depth * INDENT });
       y += height;
       continue;
     }
-    doc.font('regular').fontSize(FONT_SIZE);
-    const plain = row.kind === 'row';
+    // Totals in bold, as the footers of the table.
+    const font = row.kind === 'total' ? 'bold' : 'regular';
+    doc.font(font).fontSize(FONT_SIZE);
+    const plain = row.kind === 'row' || row.kind === 'total';
     const indent = row.depth * INDENT + (plain ? 0 : MARKER);
     const cellWidth = (index: number) => Math.max(10, widths[index] - 2 * PAD - (index === 0 ? indent : 0));
     const height = Math.max(...table.columns.map((_, index) => doc.heightOfString(row.cells[index] ?? '', { width: cellWidth(index) }))) + 2 * PAD;
     ensure(height);
+    // Shaded apart from the header: the band of its group.
+    if (row.kind === 'total') doc.rect(REPORT_MARGIN, y, pageWidth, height).fill(COLORS.group);
     // The header repeated on a new page leaves the bold font.
-    doc.font('regular').fontSize(FONT_SIZE);
+    doc.font(font).fontSize(FONT_SIZE);
     // Marker: square for a task, dot for an event.
     const markerX = REPORT_MARGIN + PAD + row.depth * INDENT;
     const markerY = y + PAD + FONT_SIZE / 2;

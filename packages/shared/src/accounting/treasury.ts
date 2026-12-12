@@ -161,7 +161,6 @@ const treasuryEntryLineSchema = z
     linkedEntryIds: z.array(z.string()).max(50, '50 liens maximum.').default([]),
   })
   .superRefine((line, context) => {
-    if (line.value === 0) context.addIssue({ code: 'custom', path: ['value'], message: 'La valeur ne peut pas être nulle.' });
     if (line.memberId && line.relationId) context.addIssue({ code: 'custom', path: ['memberId'], message: 'Un membre ou une relation, pas les deux.' });
     if (line.loan && !line.relationId) context.addIssue({ code: 'custom', path: ['loan'], message: 'Un prêt se fait avec une relation.' });
     const limit = line.mode === 'PERCENT' ? 1000 : 99_999_999;
@@ -191,12 +190,10 @@ export function splitAmounts(entryAmount: number, lines: readonly { mode: Treasu
   return { amounts, remainder: total - sumOf(amounts, (value) => value) };
 }
 
-/** Refusal of a split going past the amount of its entry (or of an occurrence « modifiée » of a forecast). */
-export const SPLIT_OVER_AMOUNT = 'La répartition dépasse le montant du mouvement.';
-
 /**
  * How far the lines of an amount go past it, in cents (0: within it): what they leave (« non réparti ») of the other
- * sign than the amount. Only their total counts (a line the other way is allowed: −100 € split into −120 € and +20 €).
+ * sign than the amount. Allowed, never refused: shown beside the « non réparti », and what a realization paid for less
+ * than its parts makes up with a line of the gap. Only their total counts (a line the other way is allowed: −100 € split into −120 € and +20 €).
  * Counted twice, each line rounded to the cent (`splitAmounts`) and the lines in percent together, rounded once: past
  * it only when both are (5 € + 25,04 % + 25,04 % of 10 €, or 2 × 50 % of 10,01 €, are not), by the smaller. No lines,
  * or an amount of 0: within it only when they leave nothing.
@@ -370,8 +367,9 @@ export function splitParts(amount: number, lines: readonly { mode: TreasuryLineM
  * Parts of an occurrence of a forecast still expected: its amount split by its lines (`splitAmounts`: percentages of
  * that amount, a « modifiée » one included), less the parts realized that day: all of it (`WHOLE`: none left), a line,
  * what the lines leave. A line realized and deleted since: what it expected then is not expected again (no longer a
- * line, its amount would fall in what the lines leave), what they leave going toward 0, never past it (`withoutGone`). A forecast without lines is one part, what its (no) lines
- * leave. Null: nothing left (realized).
+ * line, its amount would fall in what the lines leave), what they leave going toward 0, never past it (`withoutGone`). A line
+ * of 0 € (a value of 0, or a percentage rounded to no cent) is no part expected: it never keeps an occurrence pending.
+ * A forecast without lines is one part, what its (no) lines leave. Null: nothing left (realized).
  * @param {number} amount Signed amount of the occurrence.
  * @param {readonly ForecastLine[]} lines Lines of the forecast.
  * @param {readonly Pick<RealizedPart, 'part' | 'lineId' | 'expected'>[]} realized Parts realized that day.
@@ -386,7 +384,7 @@ export function pendingParts(amount: number, lines: readonly ForecastLine[], rea
     (item) => item.expected ?? 0,
   );
   const whole = splitParts(amount, lines);
-  const pending = { lines: lines.map((line, index) => (done.has(line.id) ? null : whole.lines[index])), rest: realized.some((item) => item.part === 'REST') ? 0 : withoutGone(whole.rest, gone) };
+  const pending = { lines: lines.map((line, index) => (done.has(line.id) || whole.lines[index] === 0 ? null : whole.lines[index])), rest: realized.some((item) => item.part === 'REST') ? 0 : withoutGone(whole.rest, gone) };
   return pending.rest !== 0 || pending.lines.some((cents) => cents !== null) ? pending : null;
 }
 

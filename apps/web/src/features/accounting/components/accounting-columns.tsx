@@ -1,5 +1,5 @@
 import { formatDuration, storedRepetition, UNIT_LABELS } from '@ordo/shared';
-import { DURATION_COLUMN, STACKED_COLUMN, type DataColumn } from '../../../components/data-table/table/data-table';
+import { SECONDS_COLUMN, STACKED_COLUMN, type DataColumn } from '../../../components/data-table/table/data-table';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
 import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
@@ -113,10 +113,9 @@ export const BILLING_COLUMNS: DataColumn<BillableTime>[] = [
     required: true,
     label: 'Durée',
     size: 100,
-    ...DURATION_COLUMN,
+    ...SECONDS_COLUMN,
     sortValue: (entry) => entry.seconds,
     text: (entry) => formatDuration(entry.seconds),
-    formatTotal: (seconds) => formatDuration(Math.round(seconds)),
   },
 ];
 

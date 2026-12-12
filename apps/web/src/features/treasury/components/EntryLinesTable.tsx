@@ -4,7 +4,7 @@ import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '.
 import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import { TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { SPLIT_OVER_AMOUNT, splitAmounts, splitExceeds, type TreasuryLineMode, fromCents } from '@ordo/shared';
+import { splitAmounts, splitOverrun, type TreasuryLineMode, fromCents } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
@@ -19,15 +19,15 @@ import { entryLinks, lineLinked, remainderLinks, type AnyEntry } from '../lib/en
 import { type EntryEnv } from '../hooks/use-entry-env';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { entryValues, linesChange, type EntryValues } from '../lib/entry-values';
-import { equalShares, linkKey, newSplitLine, shortLink, valueInMode, type LineValues } from '../lib/lines';
+import { equalShares, linkKey, newSplitLine, shortLink, splitOverText, valueInMode, type LineValues } from '../lib/lines';
 import { entryPatch, lineListChanges, linePatch, linePayload } from '../lib/entry-patch';
 import { lineChoices } from '../lib/line-choices';
 import { useEntryLineMutations, useTreasuryMutations } from '../api';
+import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
 import { onMutationError } from '../../../components/feedback/notify';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { AddRowButton } from '../../../components/data-table/cells/AddRowField';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
@@ -38,7 +38,7 @@ import { RelationForm } from './TeamPanel';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
 import { usePointing, type PointableItem } from '../hooks/use-pointing';
 import { POINTED_STATES } from '../lib/pointing';
-import { inOutGroupSummary } from '../../../components/money/money-totals';
+import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
@@ -52,8 +52,8 @@ const ME = ME_KEY;
  * changed only, one after the other (`useEntryLineMutations`); its first lines (they split it: its categories, context,
  * project, documents and links go to its first line), equal shares (they replace its lines) and the unlinking of what
  * its lines leave save the entry, in the same queue; what the lines leave
- * (« Non réparti ») is told in its toolbar (in the error colour, with the refusal, when the split goes past the amount:
- * `splitExceeds`), with the lines of other entries linked to it (« Non réparti lié à : »,
+ * (« Non réparti ») is told in its toolbar (in the warning colour, with how much, when the split goes past the amount:
+ * `splitOverrun`; never refused), with the lines of other entries linked to it (« Non réparti lié à : »,
  * each unlinked from its cross). An entry that is not split yet shows how to start.
  * @param {{ entry: AnyEntry, env: EntryEnv }} props Component props.
  * @returns {JSX.Element} Table.
@@ -75,15 +75,15 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
   // Built once for the table, not at each render nor for each line.
   const columns = useMemo(() => lineColumns(env), [env]);
   const choices = useMemo(() => lineChoices(env.settings, perso), [env.settings, perso]);
-  const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns, rows, title: `Répartition de ${entry.label}` });
+  const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns, rows, title: `Répartition de ${entry.label}`, startFooter: AMOUNT_START_FOOTER });
   const lineSaves = useEntryLineMutations(entry.id);
   const { updateEntry } = useTreasuryMutations();
   const members = env.settings?.treasuryMembers ?? [];
   const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
-  // What is left to split, in the direction of the entry (cents): what a new line takes.
-  const left = remainder * sign;
-  // A split stored past its amount (refused at its next change of amount or lines): told with its « Non réparti ».
-  const over = splitExceeds(entry.amount, entry.lines);
+  // What is left to split, in the direction of the entry (cents): what a new line takes (nothing left: 0).
+  const left = Math.max(0, remainder * sign);
+  // How far the split goes past its amount (cents; allowed): told with its « Non réparti », as information.
+  const over = splitOverrun(entry.amount, entry.lines);
   // Lines of other entries linked to what its lines leave (split), unlinked here.
   const linkedToRemainder = remainderLinks(entry);
 
@@ -112,8 +112,8 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
   const linkedOf = (line: LineValues | null, splitChanged = false) => lineLinked(entry, line, splitChanged);
 
   /**
-   * Adds a line: what is not split yet, for me, without context (the user chooses it); the first one splits the
-   * entry (saved with it), the others are saved alone.
+   * Adds a line: what is not split yet (nothing left: 0), for me, without context (the user chooses it); the first
+   * one splits the entry (saved with it), the others are saved alone.
    * @returns {void}
    */
   const addLine = () => {
@@ -151,8 +151,6 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
     });
   };
 
-  // A line takes what is left: nothing left, nothing to add (a line of no value is refused).
-  const addHint = left > 0 ? undefined : 'Tout le montant est réparti : réduisez une ligne pour en ajouter une.';
   const equalSharesButton = members.length > 1 && (
     <ActionButton priority="tertiary" icon={<UsersThreeIcon aria-hidden />} onClick={splitEqually}>
       Parts égales entre les membres
@@ -205,19 +203,18 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
     <DataTable
       view={view}
       verticalSpacing={4}
-      groupSummary={inOutGroupSummary((row) => row.amount)}
       bar={{
         searchLabel: 'Rechercher (libellé, bénéficiaire, catégorie)',
         tools: (
           <>
             {equalSharesButton}
             {remainder !== 0 && (
-              <Text size="sm" c={over ? 'var(--mantine-color-error)' : 'dimmed'}>
+              <Text size="sm" c={over > 0 ? FEEDBACK_COLORS.warning : 'dimmed'}>
                 Non réparti :{' '}
-                <Text span inherit fw={600} ff="monospace" c={over ? 'var(--mantine-color-error)' : 'var(--mantine-color-text)'}>
+                <Text span inherit fw={600} ff="monospace" c={over > 0 ? FEEDBACK_COLORS.warning : 'var(--mantine-color-text)'}>
                   {signedText(remainder, fmt.moneyCents)}
                 </Text>
-                {over && ` — ${SPLIT_OVER_AMOUNT}`}
+                {over > 0 && ` — ${splitOverText(over)}`}
               </Text>
             )}
             {linkedToRemainder.length > 0 && (
@@ -248,17 +245,10 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
         <EmptyState
           compact
           message="Ce mouvement n’est pas réparti. Répartissez-le par bénéficiaire, catégorie et contexte, en euros ou en pourcentage : une valeur positive va dans son sens, une négative en sens inverse (remboursement inclus dans un achat…). Ce qui reste est « non réparti »."
-          action={
-            <Group gap="xs">
-              <AddItemButton onClick={addLine} disabled={left <= 0}>
-                Ajouter une ligne
-              </AddItemButton>
-              {equalSharesButton}
-            </Group>
-          }
+          action={equalSharesButton}
         />
       }
-      addRow={(group) => (group === null ? <AddRowButton label="Ajouter une ligne" onClick={addLine} disabled={left <= 0} title={addHint} /> : null)}
+      addRow={(group) => (group === null ? <AddRowButton label="Ajouter une ligne" onClick={addLine} /> : null)}
       actions={(row) => (
         <RowActions
           name={row.line.label ?? `Ligne ${row.index + 1}`}

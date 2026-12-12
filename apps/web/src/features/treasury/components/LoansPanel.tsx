@@ -17,7 +17,7 @@ import { archivedIds } from '../../../lib/archive';
 import { relationWords } from '../../../components/people/people-options';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { loanColumns, type LoanRow } from '../lib/treasury-columns';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
+import { LOANS_START_FOOTER } from '../lib/start-footers';
 
 /**
  * Balance of a relation, told: soldé, it owes you, you owe it.
@@ -74,7 +74,7 @@ export function LoansPanel() {
       ];
     });
   }, [loans, settings, words.noun, words.feminine]);
-  const view = useDataView({ tableKey: 'treasury-loans', columns, rows, title: 'Prêts', getKey: (row) => row.key });
+  const view = useDataView({ tableKey: 'treasury-loans', columns, rows, title: 'Prêts', startFooter: LOANS_START_FOOTER, getKey: (row) => row.key });
   const relations = (loans ?? []).map((item) => item.balance);
   const owedToMe = sumOf(
     relations.filter((balance) => balance > 0),
@@ -100,7 +100,6 @@ export function LoansPanel() {
       <DataTable
         view={view}
         getKey={(row) => row.key}
-        groupSummary={moneyGroupSummary(view, ['balance', 'out', 'in'])}
         loading={isPending}
         framed
         verticalSpacing={4}

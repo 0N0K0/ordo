@@ -29,6 +29,20 @@ export const repeatLabel = (every: number | null) => (!every ? 'Ce mois seulemen
  */
 export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
   const { data: settings } = useTreasurySettings();
+  const budgetComments = useCommentCounts(
+    'BUDGET',
+    budgets.map((budget) => budget.id),
+  );
+  return budgetColumns(settings, budgetComments);
+}
+
+/**
+ * Columns of the budgets (see `useBudgetColumns`), from the settings of the treasury and the comments of the budgets.
+ * @param {ReturnType<typeof useTreasurySettings>['data']} settings Settings of the treasury (none while they load).
+ * @param {Map<string, number>} budgetComments Comments of the budgets.
+ * @returns {object} Columns of each table, and what their cells read.
+ */
+export function budgetColumns(settings: ReturnType<typeof useTreasurySettings>['data'], budgetComments: Map<string, number>) {
   const categories = settings?.treasuryCategories ?? [];
   const paths = categoryPaths(categories);
   const memberName = new Map((settings?.treasuryMembers ?? []).map((member) => [member.id, personName(member)]));
@@ -122,10 +136,6 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
     amountColumn<BudgetReportRow>('actual', 'Montant réel', (row) => row.actual),
     amountColumn<BudgetReportRow>('forecast', 'Montant prévu', (row) => row.forecast),
   ];
-  const budgetComments = useCommentCounts(
-    'BUDGET',
-    budgets.map((budget) => budget.id),
-  );
   const definedColumns: DataColumn<TreasuryBudget>[] = [
     {
       id: 'month',
