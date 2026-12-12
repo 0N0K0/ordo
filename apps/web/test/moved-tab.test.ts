@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movedTabParams, shownTab } from '../src/components/tabs/use-url-tab';
+import { movedTabParams, movedTabPath, shownTab } from '../src/components/tabs/use-url-tab';
 
 /** Tabs of the test. */
 const TABS = ['overview', 'tasks', 'lists'] as const;
@@ -20,5 +20,14 @@ describe('ancien onglet déplacé', () => {
     expect(shownTab('tasks', TABS, 'overview')).toBe('tasks');
     expect(shownTab('nope', TABS, 'overview')).toBe('overview');
     expect(shownTab(null, TABS, 'overview')).toBe('overview');
+  });
+
+  it('sends a tab moved to another page to that page, its tab always written, the other parameters kept', () => {
+    const toStock = { path: '/elsewhere', tab: 'products' };
+    expect(shownTab('products', ['lists', 'orders'], 'lists', toStock)).toBe('lists');
+    expect(movedTabParams('tab', toStock, 'products')).toEqual({ tab: 'products' });
+    expect(movedTabPath('tab', toStock, new URLSearchParams('tab=products&view=v1'))).toBe('/elsewhere?tab=products&view=v1');
+    expect(movedTabPath('tab', { ...toStock, only: true }, new URLSearchParams('tab=products&view=v1'))).toBe('/elsewhere?tab=products');
+    expect(movedTabPath('tab', { path: '/elsewhere' }, new URLSearchParams('tab=products'))).toBe('/elsewhere');
   });
 });

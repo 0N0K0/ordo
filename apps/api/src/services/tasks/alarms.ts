@@ -250,6 +250,16 @@ export async function markAlarmFired(id: string, at: Date): Promise<void> {
 }
 
 /**
+ * Takes its alarms off a task about to go (a task made a routine): they stay, without it, as they stay without their
+ * project.
+ * @param {string} taskId Task.
+ * @returns {Promise<void>}
+ */
+export async function releaseTaskAlarms(taskId: string): Promise<void> {
+  await prisma.alarm.updateMany({ where: { taskId }, data: { taskId: null } });
+}
+
+/**
  * Deletes an alarm.
  * @param {string} id Alarm id.
  * @returns {Promise<void>}

@@ -157,7 +157,7 @@ Globaux pour l’utilisateur, valables dans tous les espaces (`ringSettingsSchem
 | `ringtone`      | Une sonnerie de la banque                               | `carillon`   | « Sonnerie inconnue. »                        |
 | `outside`       | Booléen : sonner hors de l’app (notifications push aux appareils de l’utilisateur) | non | —                                 |
 
-Mutation `updateRingSettings(input)` (champ GraphQL `User.ringSettings`) : les réglages changés seulement (`RingSettingsPatch`), vérifiés avec ceux enregistrés (les défauts pour ce qui n’a jamais été choisi) ; ils tiennent dans une colonne, écrite avec le changement ; rend l’utilisateur.
+Mutation `updateRingSettings(input)` (champ GraphQL `User.ringSettings`) : les réglages changés seulement (`RingSettingsPatch`), vérifiés avec ceux enregistrés (les défauts pour ce qui n’a jamais été choisi) ; ils tiennent dans une colonne de l’utilisateur, écrite avec le changement par le compte (`setRingSettings`, `apps/api/src/services/account/account.ts`) ; rend l’utilisateur.
 
 ### État d’une sonnerie (`AlarmRing`)
 

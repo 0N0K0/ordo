@@ -7,7 +7,7 @@ import { FoldHeading } from '../../actions/FoldHeading';
 interface GroupHeaderRowProps {
   label: string;
   count: number;
-  /** What the group tells of its rows (a total…), after its count. Optional. */
+  /** What the group tells of the state of its rows (the purchases done), after its count; never a total (in its footer). Optional. */
   summary?: ReactNode;
   /** Number of cells of a row. */
   span: number;

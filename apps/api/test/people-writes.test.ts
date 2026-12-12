@@ -166,11 +166,47 @@ describe('member of the team or household', () => {
     expect(writesOf(counter.queries, 'contributor')).toEqual([{ operation: 'update', args: { where: { id: 'paul' }, data: { birthDate: '1990-05-04', emails: [{ label: '', address: 'paul@example.org' }] } } }]);
   });
 
-  it('a relation becoming a member hands over the rows it is in or for, connected to its contributor (those links only)', async () => {
-    const uses = { events: [{ id: 'lunch' }], beneficiaryOfTasks: [{ id: 'gift' }], beneficiaryOfRoutines: [], beneficiaryOfEvents: [], shoppingProducts: [], shoppingItems: [{ id: 'flowers' }], listItems: [] };
-    await setTeamMember('paul', true, { details: { birthDate: '1950-03-02' }, uses: { ...uses, name: 'Mamie' } as typeof uses });
-    const connected = Object.fromEntries(Object.entries(uses).map(([key, rows]) => [key, { connect: rows }]));
-    expect(writesOf(counter.queries, 'contributor')).toEqual([{ operation: 'update', args: { where: { id: 'paul' }, data: { teamMember: true, birthDate: '1950-03-02', ...connected } } }]);
+  it('a relation becoming a member: each domain gives the rows the relation is in or for its contributor instead', async () => {
+    // A person replaced is no change of the row: its time of last change, when it has one, written back as it was.
+    const changed = new Date('2026-01-02T03:04:05Z');
+    useDatabase({
+      ...ROWS,
+      task: { id: 'gift', updatedAt: changed },
+      routine: { id: 'call', updatedAt: changed },
+      calendarEvent: { id: 'lunch', updatedAt: changed },
+      shoppingProduct: { id: 'tea', updatedAt: changed },
+      shoppingItem: { id: 'flowers' },
+      listItem: { id: 'cake' },
+    });
+    await setTeamMember('paul', true, { details: { birthDate: '1950-03-02' }, replacing: 'mamie' });
+    /**
+     * Rows looked for by the relation and written with the contributor instead, through two relations of a model.
+     * @param {string} relations Relation of the relations.
+     * @param {string} contributors Relation of the contributors.
+     * @param {string} id Row found.
+     * @param {boolean} [dated] The model has a time of last change. Optional. Default = true.
+     * @returns {object} Query and write expected.
+     */
+    const replaced = (relations: string, contributors: string, id: string, dated = true) => ({
+      found: { where: { [relations]: { some: { id: 'mamie' } } }, select: { id: true, ...(dated && { updatedAt: true }) } },
+      written: {
+        operation: 'update',
+        args: { where: { id }, data: { [contributors]: { connect: { id: 'paul' } }, [relations]: { disconnect: { id: 'mamie' } }, ...(dated && { updatedAt: changed }) } },
+      },
+    });
+    const expected = {
+      task: [replaced('beneficiaryRelations', 'beneficiaries', 'gift')],
+      routine: [replaced('beneficiaryRelations', 'beneficiaries', 'call')],
+      calendarEvent: [replaced('relations', 'contributors', 'lunch'), replaced('beneficiaryRelations', 'beneficiaries', 'lunch')],
+      shoppingProduct: [replaced('relations', 'members', 'tea')],
+      shoppingItem: [replaced('relations', 'members', 'flowers', false)],
+      listItem: [replaced('relations', 'members', 'cake', false)],
+    };
+    for (const [model, rows] of Object.entries(expected)) {
+      expect(counter.queries.filter((query) => query.model === model && query.operation === 'findMany').map((query) => query.args)).toEqual(rows.map((row) => row.found));
+      expect(writesOf(counter.queries, model)).toEqual(rows.map((row) => row.written));
+    }
+    expect(writesOf(counter.queries, 'contributor')).toEqual([{ operation: 'update', args: { where: { id: 'paul' }, data: { teamMember: true, birthDate: '1950-03-02' } } }]);
   });
 });
 

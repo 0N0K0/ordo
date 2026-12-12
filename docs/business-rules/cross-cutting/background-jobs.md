@@ -1,6 +1,6 @@
 # Tâches de fond
 
-Tâches lancées par l'API à intervalles réguliers, tâches périodiques du navigateur, et conditions de leur exécution sur l'hébergement. Sources : `apps/api/src/index.ts`, `apps/api/src/services/workspaces/workspaces.ts` (`schedulePerWorkspace`, `forEachWorkspace`), `apps/api/src/services/tasks/time-entries.ts` (`scheduleTimerCap`), `apps/api/src/services/mail/scheduled.ts`, `apps/api/src/services/mail/linked.ts`, `apps/api/src/services/github/sync.ts`, `apps/api/src/services/tasks/outside-rings.ts`, `docs/deployment.md`.
+Tâches lancées par l'API à intervalles réguliers, tâches périodiques du navigateur, et conditions de leur exécution sur l'hébergement. Sources : `apps/api/src/index.ts`, `apps/api/src/services/workspaces/workspaces.ts` (`schedulePerWorkspace`, `forEachWorkspace`), `apps/api/src/services/tasks/time-entries.ts` (`scheduleTimerCap`), `apps/api/src/services/mail/scheduled.ts`, `apps/api/src/services/mail/linked.ts`, `apps/api/src/services/github/sync.ts`, `apps/api/src/services/github/comment-deletions.ts`, `apps/api/src/services/tasks/outside-rings.ts`, `docs/deployment.md`.
 
 Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/mail.md), [Comptabilité](../finances/accounting.md), [GitHub](github.md), [Alarmes](../activities/alarms.md).
 
@@ -38,7 +38,7 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/
 
 ### Synchronisation GitHub (`scheduleGithubSync`)
 
-- Dans chaque espace qui a une connexion GitHub, synchronise chaque lien de projet activé ; un échec est journalisé et gardé sur le lien (`lastSyncError`, `lastSyncAt`), le résumé du dernier passage aussi (`lastSyncSummary`). Une synchronisation déjà en cours pour un projet est refusée (« Une synchronisation de ce projet est déjà en cours. ») : le passage suivant la reprendra. Détails : [GitHub](github.md).
+- Dans chaque espace qui a une connexion GitHub, supprime d’abord sur GitHub les commentaires supprimés dans Ordo qui y sont encore (`deletePendingGithubComments`, une fois par passage et par espace, les synchronisations des liens ne le refont pas : un échec reste sur sa ligne, `GithubPendingCommentDeletion.attempts` et `lastError`, essayé de nouveau à chaque passage sans jamais être abandonné, journalisé à son premier échec et quand son message change), puis synchronise chaque lien de projet activé ; un échec est journalisé et gardé sur le lien (`lastSyncError`, `lastSyncAt`), le résumé du dernier passage aussi (`lastSyncSummary`). Une synchronisation déjà en cours pour un projet est refusée (« Une synchronisation de ce projet est déjà en cours. ») : le passage suivant la reprendra. Détails : [GitHub](github.md).
 
 ### Sonneries hors de l'app (`scheduleOutsideRings`)
 

@@ -78,6 +78,6 @@ describe('columnTotal: totals of the documents', () => {
   it('rows whose total values are all left out: « Somme » still offered (numbers shown), written « — »', () => {
     const rows = [QUOTE, INVOICE];
     const total = columnTotal(totalColumn(rows), [QUOTE, QUOTE], 'sum');
-    expect(total).toEqual({ numeric: true, text: '—' });
+    expect(total).toEqual({ numeric: true, values: [], parts: ['—'], text: '—' });
   });
 });

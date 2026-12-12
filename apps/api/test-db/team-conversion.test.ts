@@ -132,6 +132,80 @@ describe('transformer une relation en membre', () => {
     });
   });
 
+  it('gives every row the relation is in or for its contributor instead, each domain in the same transaction', async () => {
+    await run(async () => {
+      const mamie = await saveRelation(null, { name: 'Mamie', note: null, contributorId: null });
+      const relation = { connect: [{ id: mamie.id }] };
+      const task = await taskFactory.create({ label: 'Cadeau de Mamie' });
+      await prisma.task.update({ where: { id: task.id }, data: { beneficiaryRelations: relation } });
+      const routine = await routineFactory.create({ label: 'Appeler Mamie', recurrence: rule({ frequency: 'DAILY' }) });
+      await prisma.routine.update({ where: { id: routine.id }, data: { beneficiaryRelations: relation } });
+      const lunch = await calendarEventFactory.create({ label: 'Déjeuner avec Mamie' });
+      await prisma.calendarEvent.update({ where: { id: lunch.id }, data: { relations: relation } });
+      const party = await calendarEventFactory.create({ label: 'Anniversaire de Mamie' });
+      await prisma.calendarEvent.update({ where: { id: party.id }, data: { beneficiaryRelations: relation } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Thé', relations: relation } });
+      const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
+      const item = await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Fleurs', relations: relation } });
+      const suitcase = await prisma.list.create({ data: { label: 'Valise' } });
+      const listItem = await prisma.listItem.create({ data: { listId: suitcase.id, label: 'Gâteau', relations: relation } });
+      const before = await Promise.all([
+        prisma.task.findUniqueOrThrow({ where: { id: task.id } }),
+        prisma.routine.findUniqueOrThrow({ where: { id: routine.id } }),
+        prisma.calendarEvent.findUniqueOrThrow({ where: { id: lunch.id } }),
+        prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } }),
+      ]);
+      const member = await relationToMember(mamie.id);
+      // A person replaced is no change of the row: its time of last change kept.
+      const after = await Promise.all([
+        prisma.task.findUniqueOrThrow({ where: { id: task.id } }),
+        prisma.routine.findUniqueOrThrow({ where: { id: routine.id } }),
+        prisma.calendarEvent.findUniqueOrThrow({ where: { id: lunch.id } }),
+        prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } }),
+      ]);
+      expect(after.map((row) => row.updatedAt)).toEqual(before.map((row) => row.updatedAt));
+      const people = { select: { id: true } } as const;
+      const only = [{ id: member.id }];
+      expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      expect(await prisma.routine.findUniqueOrThrow({ where: { id: routine.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      // Taking part stays taking part, being a beneficiary stays being one.
+      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: lunch.id }, select: { contributors: people, beneficiaries: people } })).toEqual({ contributors: only, beneficiaries: [] });
+      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: party.id }, select: { contributors: people, beneficiaries: people } })).toEqual({ contributors: [], beneficiaries: only });
+      expect(await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { members: people } })).toEqual({ members: only });
+      expect(await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item.id }, select: { members: people } })).toEqual({ members: only });
+      expect(await prisma.listItem.findUniqueOrThrow({ where: { id: listItem.id }, select: { members: people } })).toEqual({ members: only });
+    });
+  });
+
+  it('leaves the contributor once on every row that had both it and the relation', async () => {
+    await run(async () => {
+      const paul = await addMember({ name: 'Paul' });
+      const relation = await memberToRelation(paul.id);
+      const both = { members: { connect: [{ id: paul.id }] }, relations: { connect: [{ id: relation.id }] } };
+      const routine = await routineFactory.create({ label: 'Appeler Paul', recurrence: rule({ frequency: 'DAILY' }) });
+      await prisma.routine.update({ where: { id: routine.id }, data: { beneficiaries: both.members, beneficiaryRelations: both.relations } });
+      const party = await calendarEventFactory.create({ label: 'Anniversaire de Paul' });
+      await prisma.calendarEvent.update({ where: { id: party.id }, data: { beneficiaries: both.members, beneficiaryRelations: both.relations } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Thé', ...both } });
+      const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
+      const item = await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Fleurs', ...both } });
+      const suitcase = await prisma.list.create({ data: { label: 'Valise' } });
+      const listItem = await prisma.listItem.create({ data: { listId: suitcase.id, label: 'Gâteau', ...both } });
+      await relationToMember(relation.id);
+      const people = { select: { id: true } } as const;
+      const only = [{ id: paul.id }];
+      expect(await prisma.routine.findUniqueOrThrow({ where: { id: routine.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: party.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      for (const saved of [
+        await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { members: people, relations: people } }),
+        await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item.id }, select: { members: people, relations: people } }),
+        await prisma.listItem.findUniqueOrThrow({ where: { id: listItem.id }, select: { members: people, relations: people } }),
+      ]) {
+        expect(saved).toEqual({ members: only, relations: [] });
+      }
+    });
+  });
+
   it('refuses an archived relation (restored first), nothing changed', async () => {
     await run(async () => {
       const mamie = await saveRelation(null, { name: 'Mamie', note: null, contributorId: null });
@@ -153,6 +227,22 @@ describe('transformer une relation en membre', () => {
       expect(JSON.stringify(saved.slotCondition)).toContain(`birthday:contributor:${member.id}`);
       expect(JSON.stringify(saved.slotCondition)).not.toContain(`birthday:relation:${mamie.id}`);
       expect((await birthdays()).map((birthday) => birthday.id)).toEqual([`contributor:${member.id}`]);
+    });
+  });
+
+  it('makes the conditions of the tasks and of the cases of the routines citing its birthday cite the member’s', async () => {
+    await run(async () => {
+      const mamie = await saveRelation(null, { name: 'Mamie', note: null, contributorId: null, birthDate: '1950-11-12' });
+      const onBirthday = { type: 'group' as const, id: 'g', combinator: 'and' as const, children: [{ type: 'condition' as const, id: 'c', field: 'schedules' as const, operator: 'in' as const, value: [`birthday:relation:${mamie.id}`] }] };
+      const task = await taskFactory.create({ label: 'Gâteau pour Mamie', slotCondition: onBirthday });
+      const routine = await routineFactory.create({ label: 'Fleurs pour Mamie', recurrence: rule({ frequency: 'DAILY' }) });
+      // A case citing the birthday, as stored.
+      await prisma.routine.update({ where: { id: routine.id }, data: { cases: [{ start: null, rule: rule({ frequency: 'DAILY' }), condition: onBirthday }] } });
+      const member = await relationToMember(mamie.id, peopleSettler(true));
+      for (const stored of [(await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).slotCondition, (await prisma.routine.findUniqueOrThrow({ where: { id: routine.id } })).cases]) {
+        expect(JSON.stringify(stored)).toContain(`birthday:contributor:${member.id}`);
+        expect(JSON.stringify(stored)).not.toContain(`birthday:relation:${mamie.id}`);
+      }
     });
   });
 });

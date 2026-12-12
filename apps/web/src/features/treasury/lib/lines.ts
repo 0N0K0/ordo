@@ -82,6 +82,14 @@ export function newSplitLine(fields: Partial<LineValues>): LineValues {
 export const REMAINDER_LABEL = 'Non réparti';
 
 /**
+ * How far the lines of a split go past the amount of their entry, as told beside its « Non réparti » (allowed, never
+ * refused).
+ * @param {number} cents Cents past it (`splitOverrun`, positive).
+ * @returns {string} « dépasse de 12,00 € ».
+ */
+export const splitOverText = (cents: number) => `dépasse de ${fmt.moneyCents(cents)}`;
+
+/**
  * Link to an entry, as shown: an entry without lines as a whole; a split one by what its lines leave (« Mouvement ›
  * Non réparti », of that amount).
  * @param {{ id: string, date: string, label: string, amount: number, remainder?: number | null }} linked Entry linked; `remainder`: what the lines of a split one leave (signed).

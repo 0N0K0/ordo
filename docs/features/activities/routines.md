@@ -43,7 +43,7 @@ Le regroupement par catégories suit l'arbre des catégories (une sous-catégori
 | `dueTime`                     | « Avant »                           | visible              | Heure limite, même règle.                                                                                                                                                  |
 | `opensOn`                     | « Ouverture »                     | masquée              | Jour dès lequel chaque occurrence peut être faite (« Le 15 du mois »…) ; vide pour une routine à cas.                                                                      |
 | `location`                    | « Lieu »                            | masquée              | Adresse choisie sur place (avec son point), ou texte libre enregistré en quittant la cellule ; texte vidé : aucun lieu ; plusieurs zones d’un lieu enregistré l’une sous l’autre.                                                       |
-| `travelBefore`, `travelAfter` | « Trajet aller », « Trajet retour » | masquées             | Minutes.                                                                                                                                                                   |
+| `travelBefore`, `travelAfter` | « Trajet aller », « Trajet retour » | masquées             | Minutes ; leur total au pied s’écrit en durée (« 1 h 30 ») et s’exporte en heures.                                                                                                |
 | `alarms`                      | « Rappels »                         | masquée              | Cloche avec le nombre de rappels, choisis sur place.                                                                                                                       |
 | `slots`                       | « Créneaux »                          | masquée              | Créneaux et types de créneaux de l'agenda nommés par sa condition (et ceux de ses cas).                                                                                                        |
 | `trackedTime`                 | « Temps passé »                     | visible              | Bouton chrono (démarre ou arrête le chronomètre sur la routine ; les autres chronos continuent) et temps chronométré ; total en pied.                           |
@@ -147,7 +147,7 @@ Suppression : dialogue de confirmation « Supprimer la routine » (« Supprimer 
 
 ### État vide
 
-« Aucune routine pour le moment. Une routine est une tâche qui revient : laver le linge, arroser les plantes… », et le bouton « Nouvelle routine ».
+« Aucune routine pour le moment. Une routine est une tâche qui revient : laver le linge, arroser les plantes… », et le bouton « Nouvelle routine » ; la ligne d’ajout du tableau reste en dessous (sans regroupement ou groupé par catégorie).
 
 ## Formulaire d'une routine
 

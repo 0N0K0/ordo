@@ -66,7 +66,7 @@ Vue `list-items`. Chaque cellule se modifie sur place, et sur une sélection de 
 - « Une liste » : panneau « Ajouter une liste », « Liste » (avec son avatar ; ni les archivées, ni la liste elle-même, ni celles qui la contiennent, même par d'autres) et « Fois » (multiplicateur tel quel, même quand la liste a des portions), texte « Ses éléments comptent dans cette liste, multipliés : la changer change cette liste ; les listes d’achats et listes à cocher déjà faites gardent leur copie. » ; toast « Liste ajoutée. ». La ligne d'une liste contenue montre son avatar et son nom, lien vers sa page, et son multiplicateur dans la colonne « Quantité » (« 2 fois », modifiable sur place, 0,25 à 999) ; ses autres cellules sont vides et une modification en masse la laisse de côté ; elle se retire comme un élément. Un ajout qui fermerait une boucle est refusé (« Ce lien créerait une boucle. »).
 - Menu d'un élément : « Commentaires » (panneau), « Retirer » (confirmation : « « … » sera retiré de la liste, avec ses commentaires. Les listes d’achats et listes à cocher déjà faites le gardent. »).
 - Sélection : « Retirer » (« 3 éléments seront retirés de la liste. »).
-- État vide : « Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits. » (« Aucun élément. » si archivée).
+- État vide : « Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits. » (« Aucun élément. » si archivée), avec sous lui la ligne d’ajout du tableau (pas archivée).
 
 ## Utiliser une liste
 
@@ -108,7 +108,7 @@ Une liste à cocher par occurrence de routine ou d'évènement, une par tâche. 
 - « Ajouter une liste » : même panneau que pour les listes d'achats (sans retrait), éléments additionnés à ceux de la liste d’achats.
 - « Refaire depuis les listes » (confirmation : « La liste à cocher sera refaite à partir des listes : ce qui est coché, ajouté ou modifié dans cette liste à cocher sera perdu. », toast « Liste à cocher refaite. »).
 - Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À faire », rond vert coché « Fait », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme fait » / « Marquer comme à faire » ; groupes « Faits » / « À faire »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément d’un produit est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Listes » (les listes attachées ou ajoutées d'où vient l'élément, une liste supprimée depuis par son nom ; filtre, regroupement). Les lignes faites sont marquées comme telles.
-- Ligne d'ajout « Ajouter un élément dans … » (élément consommable par défaut, valeur du groupe reprise).
+- Ligne d'ajout « Ajouter un élément dans … » (élément consommable par défaut, valeur du groupe reprise) ; la liste à cocher vide garde la sienne, sous « Aucun élément : tapez-en un ci-dessous, ou ajoutez une liste. ».
 - « Retirer » un élément (menu) ou une sélection, avec confirmation « Retirer l’élément » / « Retirer les éléments » : « « X » sera retiré de la liste à cocher, avec sa coche ; ce qu’il avait sorti du stock y sera rendu. » (« 3 éléments seront retirés… avec leurs coches ; ce qu’ils avaient sorti… ») ; toast « Élément retiré. » / « 3 éléments retirés. ».
 - Sans liste attachée : « Aucune liste : ajoutez-en pour faire la liste à cocher. » et le champ des listes.
 

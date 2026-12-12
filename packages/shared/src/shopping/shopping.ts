@@ -138,19 +138,16 @@ export function shoppingCost({ quantity, unitPrice }: { quantity: number | null;
  * Share of each person in the cost of items: an item for several people is split evenly; an item for nobody is
  * left out.
  * @param {readonly { quantity: number | null, unitPrice: number | null, memberIds: readonly string[], relationIds: readonly string[] }[]} items Items.
- * @returns {{ members: Map<string, number>, relations: Map<string, number>, total: number }} Shares in cents, and the total in cents.
+ * @returns {{ members: Map<string, number>, relations: Map<string, number> }} Shares in cents.
  */
 export function shoppingShares(items: readonly { quantity: number | null; unitPrice: number | null; memberIds: readonly string[]; relationIds: readonly string[] }[]): {
   members: Map<string, number>;
   relations: Map<string, number>;
-  total: number;
 } {
   const members = new Map<string, number>();
   const relations = new Map<string, number>();
-  let total = 0;
   for (const item of items) {
     const cents = toCents(shoppingCost(item) ?? 0);
-    total += cents;
     const people = item.memberIds.length + item.relationIds.length;
     if (!cents || !people) continue;
     // Cents left by an uneven split go to the first people.
@@ -160,7 +157,7 @@ export function shoppingShares(items: readonly { quantity: number | null; unitPr
     for (const id of item.memberIds) members.set(id, (members.get(id) ?? 0) + share());
     for (const id of item.relationIds) relations.set(id, (relations.get(id) ?? 0) + share());
   }
-  return { members, relations, total };
+  return { members, relations };
 }
 
 /** Units of quantity a new workspace starts with (then set in the shopping settings). */

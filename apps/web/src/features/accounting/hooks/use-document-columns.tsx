@@ -33,7 +33,7 @@ export const trackingText = (row: Row) => (row.kind === 'ordo' && row.document.s
  * @param {{ rows: readonly Row[], projectLabels: Map<string, string>, projects: TreeOption[] }} env Rows (their clients and statuses offered by the filters), labels of the projects, projects as their tree.
  * @returns {DataColumn<Row>[]} Columns.
  */
-function documentColumns({ rows, projectLabels, projects }: { rows: readonly Row[]; projectLabels: Map<string, string>; projects: TreeOption[] }): DataColumn<Row>[] {
+export function documentColumns({ rows, projectLabels, projects }: { rows: readonly Row[]; projectLabels: Map<string, string>; projects: TreeOption[] }): DataColumn<Row>[] {
   const clients = new Map(rows.flatMap((row) => (row.document.clientId ? [[row.document.clientId, row.document.clientName ?? ''] as const] : [])));
   const statuses = new Map(rows.map((row) => [trackingText(row), trackingText(row)] as const).filter(([name]) => name));
   const projectOf = (row: Row) => (row.document.projectId ? (projectLabels.get(row.document.projectId) ?? '') : '');

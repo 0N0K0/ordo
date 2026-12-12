@@ -51,7 +51,7 @@ import { selectedLabel } from '../../../components/data-table/selection/selectio
 import * as fmt from '../../../lib/format';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
-import { moneyGroupSummary } from '../../../components/money/money-totals';
+import { RECURRING_INVOICES_START_FOOTER } from '../lib/start-footers';
 
 /** Tabs of the settings sidebar. */
 const SETTINGS_TABS = ['zip', 'statuses', 'company', 'columns'] as const;
@@ -87,6 +87,7 @@ function RecurringList() {
     columns: RECURRING_COLUMNS,
     rows: recurring ?? [],
     title: 'Factures récurrentes',
+    startFooter: RECURRING_INVOICES_START_FOOTER,
     archived: (item) => item.archived,
   });
   // An archived one is read only: left out of the changes of several rows.
@@ -98,7 +99,6 @@ function RecurringList() {
     <DataTable
       framed
       view={view}
-      groupSummary={moneyGroupSummary(view, ['amount'])}
       selectionLabel={(count) => selectedLabel(count, ['facture récurrente', 'factures récurrentes'])}
       isArchived={(item) => item.archived}
       selectionActions={(rows, clear) => [archiveItemsAction(rows, setArchived, { noun: 'facture récurrente', many: 'factures récurrentes', feminine: true, clear }), deleteRecurring(rows, clear)]}

@@ -15,6 +15,7 @@ Route `/settings?tab=github`. Composant `GithubSettings`.
 - Champ « Jeton » (« Remplacer le jeton » une fois connecté), texte d’exemple « ghp_… ou github_pat_… ».
 - Bouton « Connecter » / « Remplacer » : le jeton est vérifié auprès de GitHub ; toast « GitHub connecté : @login. » ; une erreur s’affiche sous le champ.
 - Bouton « Déconnecter » : confirmation « Déconnecter GitHub » — « Le jeton sera oublié et les synchronisations s’arrêteront. Les liens entre projets et tableaux sont conservés : ils reprendront avec un nouveau jeton. ». Toast « GitHub déconnecté. ». Le login est gardé comme dernier compte connu : ses commentaires restent sans « @login sur GitHub ».
+- Suppressions de commentaires en attente (commentaires de tâches supprimés dans Ordo, pas encore sur GitHub), rien quand il n’y en a aucune : information « N suppressions de commentaires en attente sur GitHub » — « Depuis le <date et heure de la plus ancienne> : elles sont réessayées à chaque synchronisation. » (« elle est réessayée » pour une seule) ; quand l’une a échoué, avertissement (orange) avec en plus « Dernière erreur (N essais en échec) : <message> ». Rechargé après chaque synchronisation lancée à la main (« Synchroniser » d’un projet) ; pas de bouton pour réessayer ici. Règles : [Commentaires (issues)](../../business-rules/cross-cutting/github.md).
 
 ### « Contributeurs sur GitHub »
 

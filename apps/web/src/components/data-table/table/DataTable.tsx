@@ -22,13 +22,14 @@ import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type 
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import { ColumnHeaderMenu, type ColumnMove } from '../toolbar/ColumnHeaderMenu';
-import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_WIDTH, MIN_WIDTH, toggleSort, withOrder, withVisibility, type ColumnAlign, type ShownColumn, type TreeGroup } from './data-table';
-import { columnFilter, LAST_RANK, NO_VALUE_LABEL } from './table-engine';
+import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_WIDTH, MIN_WIDTH, toggleSort, withOrder, withVisibility, type ColumnAlign, type ShownColumn } from './data-table';
 import { DataViewBar, type DataViewBarProps } from '../toolbar/DataViewBar';
 import { GroupHeaderRow } from './GroupHeaderRow';
 import { NoMatch } from './NoMatch';
+import { bodyLayout, GROUP_PREFIX, hasSubRows, manualOrdered, NO_GROUP, viewItems, type GroupItem, type Item, type RowItem } from './table-rows';
 import { ROW_ACTIONS_WIDTH } from '../cells/RowActions';
 import { GroupFooter, TableFooter } from './TableFooter';
+import { hasChosenTotal } from './column-total';
 import classes from './DataTable.module.css';
 import { AllRowsCheck, ROW_CHECK_WIDTH, RowCheck } from './RowCheck';
 import { SelectionBar, type SelectionAction } from '../selection/SelectionBar';
@@ -78,13 +79,16 @@ interface DataTableProps<R> extends Omit<TableProps, 'children'> {
   leading?: LeadingCell<R>;
   /** Props of a row (click, style…). Optional. */
   rowProps?: (row: R) => TableTrProps;
-  /** What a group heading tells of its rows (a total…), after its count. Optional. */
+  /**
+   * What a group heading tells of the state of its rows, after its count (the purchases done of a list), never a total:
+   * the totals of a group are in its footer, under its rows. Optional.
+   */
   groupSummary?: (rows: R[]) => ReactNode;
   /** Tabs and toolbar of the views (search, filters, sorts, options), minus the view. Optional. */
   bar?: Omit<DataViewBarProps<R>, 'view'>;
   /** Table in a bordered paper (under its toolbar). Optional. Default = false. */
   framed?: boolean;
-  /** Shown under the toolbar instead of the table when the table has no row at all. Optional. */
+  /** Shown under the toolbar when the table has no row at all: instead of the table, or above its add row when it has one. Optional. */
   empty?: ReactNode;
   /** Content unfolded under a row, across the table (its details); nothing for none. Optional. */
   details?: (row: R) => ReactNode;
@@ -145,25 +149,6 @@ const VIRTUAL_FROM = 150;
 /** Height of a row before it is measured. */
 const ROW_ESTIMATE = 37;
 
-/** A row of the table: a heading of a group, or a row of data (with its sub-rows). */
-type Item<R> =
-  | { kind: 'group'; id: string; level: number; color: string | null; group: RowGroup<R>; own: R[]; children: Item<R>[] }
-  | { kind: 'row'; id: string; key: string; level: number; row: R; children: Item<R>[] };
-
-/** Tree of groups the rows are put in when the view groups them by a column with a `groupTree`. */
-interface GroupTree<R> {
-  groups: readonly TreeGroup[];
-  /** Groups of a row (several: shown in each; none: the group without, last). */
-  groupOf: (row: R) => readonly string[];
-  /** Name of the group without. */
-  noneLabel: string;
-}
-
-/** Key of the group without. */
-const NO_GROUP = '';
-/** Between the group and the key of a row in the id of its row (a row may be in several groups). */
-const ROW_SEPARATOR = '\u0000';
-
 const features = tableFeatures({ columnSizingFeature, columnResizingFeature, rowExpandingFeature, expandedRowModel: createExpandedRowModel() });
 
 /** Column of the cells before the columns (drag handle, check box, leading cell) and of the row actions. */
@@ -173,8 +158,6 @@ const LEADING_COLUMN = '__leading';
 const ACTIONS_COLUMN = '__actions';
 /** Drag ids of the columns (the rows have theirs). */
 const COLUMN_PREFIX = 'col:';
-/** Prefix of the group rows. */
-const GROUP_PREFIX = 'g:';
 /** Width of the drag handle (and of its room when there is none). */
 const HANDLE_WIDTH = 26;
 
@@ -221,94 +204,6 @@ function getProjection(items: DragItem[], activeId: string, overId: string, offs
     const max = previous ? previous.depth + 1 : 0;
     return { min: Math.min(next?.depth ?? 0, max), max };
   });
-}
-
-/**
- * Whether a row of data, in its groups, has sub-rows (a group heading alone does not count).
- * @param {Item<R>[]} items Items.
- * @returns {boolean} A row has sub-rows.
- */
-const hasSubRows = <R,>(items: Item<R>[]): boolean => items.some((item) => (item.kind === 'row' && item.children.length > 0) || (item.kind === 'group' && hasSubRows(item.children)));
-
-/**
- * Rows as a tree: each under its parent when its parent is shown, at the top otherwise; their order kept.
- * @param {R[]} rows Rows, in order.
- * @param {(row: R) => string} getKey Key of a row.
- * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
- * @param {number} [level] Groups it is in. Optional. Default = 0.
- * @param {string} [prefix] Start of the ids of its rows (a row in several groups has an id in each). Optional. Default = ''.
- * @returns {Item<R>[]} Items.
- */
-function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, level = 0, prefix = ''): Item<R>[] {
-  const items = rows.map((row): Extract<Item<R>, { kind: 'row' }> => ({ kind: 'row', id: `${prefix}${getKey(row)}`, key: getKey(row), level, row, children: [] }));
-  if (!parentKey) return items;
-  const byKey = new Map(items.map((item) => [item.key, item]));
-  const roots: Item<R>[] = [];
-  for (const item of items) {
-    const parent = parentKey(item.row);
-    const holder = parent !== null && parent !== item.key ? byKey.get(parent) : undefined;
-    if (holder) holder.children.push(item);
-    else roots.push(item);
-  }
-  return roots;
-}
-
-/**
- * Rows in a tree of groups: each group with its own rows (as a tree) then its sub-groups, the group without last; the
- * groups without rows always left out (also while a row is dragged: a row is dropped on a group that has some).
- * @param {R[]} rows Rows, in order.
- * @param {GroupTree<R>} tree Groups.
- * @param {(row: R) => string} getKey Key of a row.
- * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
- * @returns {Item<R>[]} Items.
- */
-function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined): Item<R>[] {
-  const known = new Set(tree.groups.map((group) => group.key));
-  const byGroup = new Map<string, R[]>();
-  for (const row of rows) {
-    const keys = tree.groupOf(row).filter((key) => known.has(key));
-    for (const at of keys.length ? keys : [NO_GROUP]) byGroup.set(at, [...(byGroup.get(at) ?? []), row]);
-  }
-  const children = new Map<string | null, TreeGroup[]>();
-  for (const group of tree.groups) {
-    const parent = group.parentKey !== null && known.has(group.parentKey) ? group.parentKey : null;
-    children.set(parent, [...(children.get(parent) ?? []), group]);
-  }
-  /**
-   * Item of a group, with its rows and sub-groups; null when empty (and not shown).
-   * @param {TreeGroup} group Group.
-   * @param {number} level Its depth.
-   * @returns {Item<R> | null} Item.
-   */
-  const make = (group: TreeGroup, level: number): Item<R> | null => {
-    const own = byGroup.get(group.key) ?? [];
-    const subs = (children.get(group.key) ?? []).flatMap((child) => make(child, level + 1) ?? []);
-    const all = [...own, ...subs.flatMap((sub) => (sub.kind === 'group' ? sub.group.rows : []))];
-    if (!all.length) return null;
-    return {
-      kind: 'group',
-      id: `${GROUP_PREFIX}${group.key}`,
-      level,
-      color: group.color ?? null,
-      own,
-      group: { key: group.key, label: group.label, rows: all },
-      children: [...treeOf(own, getKey, parentKey, level + 1, `${group.key}${ROW_SEPARATOR}`), ...subs],
-    };
-  };
-  const roots = (children.get(null) ?? []).flatMap((group) => make(group, 0) ?? []);
-  const none = byGroup.get(NO_GROUP) ?? [];
-  if (none.length) {
-    roots.push({
-      kind: 'group',
-      id: `${GROUP_PREFIX}${NO_GROUP}`,
-      level: 0,
-      color: null,
-      own: none,
-      group: { key: NO_GROUP, label: tree.noneLabel, rows: none },
-      children: treeOf(none, getKey, parentKey, 1, `${NO_GROUP}${ROW_SEPARATOR}`),
-    });
-  }
-  return roots;
 }
 
 /**
@@ -391,16 +286,10 @@ export function DataTable<R>({
   const rank = useMemo(() => new Map((view.config?.manualOrder ?? []).map((key, index) => [key, index])), [view.config?.manualOrder]);
   /**
    * Rows in the order chosen by hand (without sort and without own saving), else as they are.
-   * @param {R[]} rows Rows.
+   * @param {readonly R[]} rows Rows.
    * @returns {R[]} Rows.
    */
-  const inOrder = (rows: R[]) =>
-    manual && viewOrder && rank.size
-      ? rows
-          .map((row, index) => ({ row, index, at: rank.get(getKey(row)) ?? LAST_RANK }))
-          .sort((a, b) => a.at - b.at || a.index - b.index)
-          .map((item) => item.row)
-      : rows;
+  const inOrder = (rows: readonly R[]): R[] => (manual && viewOrder ? manualOrdered(rows, rank, getKey) : [...rows]);
   // Check boxes of the rows, to act on several (a table without its own leading cell).
   const checks = view.rowSelection;
   const bulkTable = useMemo(() => ({ selection: view.selection, keyOf: getKey as (row: unknown) => string, rows: view.rows as readonly unknown[] }), [view.selection, getKey, view.rows]);
@@ -411,37 +300,11 @@ export function DataTable<R>({
   const span = shown.length + 1 + before;
   const sensors = useDragSensors('sortable');
 
-  const items = useMemo((): Item<R>[] => {
-    const tree = view.groupColumn?.groupTree;
-    if (view.groupColumn && tree) {
-      // Grouped by a column of a tree of groups: its values as that tree.
-      const filter = columnFilter(view.groupColumn);
-      const groupValue = view.groupColumn.groupValue;
-      const groupOf = (row: R): readonly string[] => {
-        if (groupValue) return groupValue(row);
-        if (filter?.kind === 'choices') return filter.value(row);
-        if (filter?.kind === 'choice') {
-          const value = filter.value(row);
-          return value ? [value] : [];
-        }
-        return [];
-      };
-      return groupTreeOf(inOrder(view.rows), { groups: tree, groupOf, noneLabel: view.groupColumn.groupNoneLabel ?? NO_VALUE_LABEL }, getKey, treeKey);
-    }
-    if (view.groupColumn) {
-      return view.groups.map((group) => ({
-        kind: 'group',
-        id: `${GROUP_PREFIX}${group.key}`,
-        level: 0,
-        color: null,
-        group,
-        own: group.rows,
-        children: treeOf(inOrder(group.rows), getKey, treeKey, 1),
-      }));
-    }
-    return treeOf(inOrder(view.rows), getKey, treeKey);
+  const items = useMemo(
+    (): Item<R>[] => viewItems(view, getKey, treeKey, inOrder),
     // inOrder reads the manual order (rank) and the sort: both in its deps through them.
-  }, [view.rows, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow]); // eslint-disable-line react-hooks/exhaustive-deps
+    [view.rows, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const columns = useMemo(() => {
     const helper = createColumnHelper<typeof features, Item<R>>();
@@ -490,7 +353,7 @@ export function DataTable<R>({
     parentId: row.parentId && !row.parentId.startsWith(GROUP_PREFIX) ? row.parentId : null,
   }));
   // Key of the data of each row shown (a row in several groups has a row in each).
-  const keyOfId = new Map(dataRows.map((row) => [row.id, (row.original as Extract<Item<R>, { kind: 'row' }>).key]));
+  const keyOfId = new Map(dataRows.map((row) => [row.id, (row.original as RowItem<R>).key]));
   /**
    * Key of the data of a row shown.
    * @param {string} id Row id.
@@ -603,11 +466,10 @@ export function DataTable<R>({
   /**
    * Row adding one, across the table.
    * @param {RowGroup<R> | null} group Group it adds to (null: the table).
-   * @returns {Entry | null} Row.
+   * @param {ReactNode} content Its content.
+   * @returns {Entry} Row.
    */
-  const addRowOf = (group: RowGroup<R> | null): Entry | null => {
-    const content = addRow?.(group);
-    if (!content) return null;
+  const addRowOf = (group: RowGroup<R> | null, content: ReactNode): Entry => {
     const key = taggedKey('add', group?.key ?? '');
     return {
       key,
@@ -620,65 +482,81 @@ export function DataTable<R>({
     };
   };
 
-  const entries: Entry[] = [];
-  // Groups open (unfolded), the innermost last: each ends with its add row and its totals.
-  const open: { item: Extract<Item<R>, { kind: 'group' }>; depth: number }[] = [];
+  const footer = view.config?.footer ?? null;
+  const slots = bodyLayout<R, (typeof visibleRows)[number], ReactNode>(visibleRows, {
+    skip: (id) => draggedAlong.has(id),
+    details: (data) => details?.(data),
+    add: (group) => addRow?.(group),
+    // A footer under each group once a total is chosen in the footer of the table.
+    footer: hasChosenTotal(shown, footer),
+    // The end of the table adds one without group: not grouped, or grouped as a tree without the group without shown.
+    endAdd: !view.groupColumn || Boolean(view.groupColumn.groupTree && !visibleRows.some((row) => row.id === `${GROUP_PREFIX}${NO_GROUP}`)),
+  });
   /**
-   * Closes a group: its add row and the totals of its own rows.
-   * @param {Extract<Item<R>, { kind: 'group' }>} item Group.
-   * @returns {void}
+   * Heading of a group.
+   * @param {(typeof visibleRows)[number]} row Its row.
+   * @param {GroupItem<R>} item Its group.
+   * @returns {Entry} Row.
    */
-  const closeGroup = (item: Extract<Item<R>, { kind: 'group' }>) => {
-    const group = item.group;
-    const add = addRowOf(group);
-    if (add) entries.push(add);
-    const footer = view.config?.footer;
-    if (footer && shown.some((column) => footer[column.id])) {
-      const key = taggedKey('footer', group.key);
-      entries.push({ key, render: (attrs) => <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.own} totals={footer} label={group.label} before={before} after={1} /> });
-    }
+  const groupEntry = (row: (typeof visibleRows)[number], item: GroupItem<R>): Entry => ({
+    key: row.id,
+    render: (attrs) => (
+      <GroupHeading
+        key={row.id}
+        id={row.id}
+        droppable={rowDrag && Boolean(onMoveRow)}
+        attrs={attrs}
+        label={item.group.label}
+        color={item.color}
+        depth={item.level}
+        count={item.group.rows.length}
+        summary={groupSummary?.(item.group.rows)}
+        span={span}
+        collapsed={!row.getIsExpanded()}
+        onToggle={row.getToggleExpandedHandler()}
+      />
+    ),
+  });
+  /**
+   * Footer of a group: the totals chosen, over every row of the group (those of its sub-groups too).
+   * @param {GroupItem<R>} item Its group.
+   * @returns {Entry} Row.
+   */
+  const footerEntry = (item: GroupItem<R>): Entry => {
+    const key = taggedKey('footer', item.id);
+    return { key, render: (attrs) => <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} /> };
   };
   /**
-   * Closes the groups open at a depth or deeper.
-   * @param {number} depth Depth.
-   * @returns {void}
+   * Details unfolded under a row, across the table.
+   * @param {(typeof visibleRows)[number]} row Its row.
+   * @param {ReactNode} content Its details.
+   * @returns {Entry} Row.
    */
-  const closeTo = (depth: number) => {
-    while (open.length && open[open.length - 1].depth >= depth) closeGroup(open.pop()!.item);
+  const detailsEntry = (row: (typeof visibleRows)[number], content: ReactNode): Entry => {
+    const detailsKey = taggedKey('details', row.id);
+    return {
+      key: detailsKey,
+      render: (attrs) => (
+        <Table.Tr key={detailsKey} {...attrs} className={classes.details}>
+          <Table.Td colSpan={span} className={classes.detailsCell}>
+            {content}
+          </Table.Td>
+        </Table.Tr>
+      ),
+    };
   };
-  for (const row of visibleRows) {
-    const item = row.original;
-    closeTo(row.depth);
-    if (item.kind === 'group') {
-      const expandedGroup = row.getIsExpanded();
-      entries.push({
-        key: row.id,
-        render: (attrs) => (
-          <GroupHeading
-            key={row.id}
-            id={row.id}
-            droppable={rowDrag && Boolean(onMoveRow)}
-            attrs={attrs}
-            label={item.group.label}
-            color={item.color}
-            depth={item.level}
-            count={item.group.rows.length}
-            summary={groupSummary?.(item.group.rows)}
-            span={span}
-            collapsed={!expandedGroup}
-            onToggle={row.getToggleExpandedHandler()}
-          />
-        ),
-      });
-      if (expandedGroup) open.push({ item, depth: row.depth });
-      continue;
-    }
-    if (draggedAlong.has(row.id)) continue;
+  /**
+   * Row of data.
+   * @param {(typeof visibleRows)[number]} row Its row.
+   * @param {RowItem<R>} item Its data.
+   * @returns {Entry} Row.
+   */
+  const rowEntry = (row: (typeof visibleRows)[number], item: RowItem<R>): Entry => {
     const data = item.row;
     const key = item.key;
     const locked = readOnly?.(data) ?? false;
     const depth = row.id === drag?.activeId && projection ? projection.depth : row.depth - levelOf(row);
-    entries.push({
+    return {
       key: row.id,
       render: (attrs) => {
         const content = cells(data);
@@ -750,28 +628,15 @@ export function DataTable<R>({
           </DataRow>
         );
       },
-    });
-    const unfolded = details?.(data);
-    if (unfolded) {
-      const detailsKey = taggedKey('details', row.id);
-      entries.push({
-        key: detailsKey,
-        render: (attrs) => (
-          <Table.Tr key={detailsKey} {...attrs} className={classes.details}>
-            <Table.Td colSpan={span} className={classes.detailsCell}>
-              {unfolded}
-            </Table.Td>
-          </Table.Tr>
-        ),
-      });
-    }
-  }
-  closeTo(0);
-  // The end of the table adds one without group: not grouped, or grouped as a tree without the group without shown.
-  if (!view.groupColumn || (view.groupColumn.groupTree && !visibleRows.some((row) => row.id === `${GROUP_PREFIX}${NO_GROUP}`))) {
-    const add = addRowOf(null);
-    if (add) entries.push(add);
-  }
+    };
+  };
+  const entries: Entry[] = slots.map((slot) => {
+    if (slot.kind === 'group') return groupEntry(slot.row, slot.item);
+    if (slot.kind === 'row') return rowEntry(slot.row, slot.item);
+    if (slot.kind === 'details') return detailsEntry(slot.row, slot.content);
+    if (slot.kind === 'add') return addRowOf(slot.group, slot.content);
+    return footerEntry(slot.item);
+  });
 
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
   const tableElement = (
@@ -889,20 +754,32 @@ export function DataTable<R>({
   );
 
   /**
-   * Content under the toolbar: loading, empty, nothing kept, or the table.
+   * Content under the toolbar: loading, empty (with the add row of the table, when it has one), nothing kept, or the table.
    * @returns {ReactNode} Content.
    */
   const content = () => {
     if (!view.config || loading) return <TableSkeleton />;
-    if (empty !== undefined && view.total === 0) return empty;
-    if (view.rows.length === 0) return <NoMatch view={view} />;
-    return framed ? (
+    const table = framed ? (
       <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
         {tableElement}
       </Paper>
     ) : (
       tableElement
     );
+    if (view.total === 0) {
+      const none = empty ?? <NoMatch view={view} />;
+      // No row at all: its add row stays offered, under the empty state, as when it has rows.
+      return slots.some((slot) => slot.kind === 'add') ? (
+        <Stack gap="sm">
+          {none}
+          {table}
+        </Stack>
+      ) : (
+        none
+      );
+    }
+    if (view.rows.length === 0) return <NoMatch view={view} />;
+    return table;
   };
 
   // Rows checked, for the actions of the bar.
@@ -916,7 +793,7 @@ export function DataTable<R>({
     // Its cells save their edits on its selection (useBulkTable).
     <BulkTableContext.Provider value={bulkTable}>
       <Stack gap="sm">
-        {toolbar && <DataViewBar view={view} tree={Boolean(parentKey)} {...bar} />}
+        {toolbar && <DataViewBar view={view} tree={Boolean(parentKey)} exportRows={{ getKey, parentKey: treeKey, viewOrder }} {...bar} />}
         {content()}
         {selectionActions && checked.length > 0 && <SelectionBar label={selectionLabel(checked.length)} actions={selectionActions(checked, clear)} onClear={clear} selectionKey={checked.map(getKey).sort().join(' ')} />}
       </Stack>

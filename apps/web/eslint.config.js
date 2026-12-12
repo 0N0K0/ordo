@@ -347,11 +347,23 @@ const RESTRICTED_SYNTAX = [
     message:
       'Alignement d’une colonne : par son type (columnAlign, components/data-table/table/data-table) — `...BADGE_COLUMN`, `...TIME_COLUMN`, `...DURATION_COLUMN`, `...STACKED_COLUMN`, booleanColumn, monthColumn ; jamais écrit table par table.',
   },
-  // The total of money of a group of a table: one brick, wherever a table has amounts.
+  // The totals of a group of a table are in its footer, under its rows, as those of the table: never in its heading.
   {
-    selector: "JSXAttribute[name.name='groupSummary'] CallExpression:matches([callee.name='signedText'], [callee.property.name=/^money/])",
+    selector: "JSXAttribute[name.name='groupSummary']",
     message:
-      'Total d’argent d’un groupe : inOutGroupSummary / inOutSummary (entrées et sorties) ou moneyGroupSummary (colonnes de montants) de components/money/money-totals, jamais écrit tableau par tableau.',
+      'Les totaux d’un groupe vont dans son pied (GroupFooter de DataTable, option « Pied de tableau » ; argent : `sumParts` / `inOutSum` de la colonne), jamais dans son en-tête, qui ne donne que son nombre de lignes.',
+  },
+  // A column of durations: one kind per unit, its totals written and exported the same everywhere.
+  {
+    selector: "Property[key.name='formatTotal'] Identifier[name='formatDuration']",
+    message:
+      'Colonne de durées : `...SECONDS_COLUMN` (en secondes) ou `...MINUTES_COLUMN` (en minutes) de components/data-table/table/data-table, qui écrivent leurs totaux (« 1 h 30 ») et les exportent en heures.',
+  },
+  // The footer new views of a table start with: one option of the table, for its first views and its blank ones.
+  {
+    selector: "Property[key.name='config'] > ObjectExpression > Property[key.name='footer']",
+    message:
+      'Pied des nouvelles vues d’un tableau : option `startFooter` de useDataView / useTableViews (une constante `…_START_FOOTER` du lib/ de la feature), jamais dans la config d’une première vue.',
   },
   // The view a table opens by default, and its rows: one rule, wherever they are shown.
   {

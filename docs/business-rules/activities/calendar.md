@@ -127,7 +127,7 @@ Report (`postponeCalendarEvent`) :
 
 - crée un évènement unique (répétition et « Horaires » supprimés : les heures données) avec les champs donnés, lié par `postponedFromId` et `postponedFromDate` (l’occurrence d’origine) ;
 - puis annule l’occurrence d’origine (`THIS`) ;
-- les commentaires et les temps de l’occurrence d’origine passent au report, comme ses liens de routines (ceux envoyés, sur les nouveaux jours ; ceux de l’occurrence d’origine lui sont retirés, par son identité comme pour une suppression `THIS` (`goneRoutineLinks` : pas ceux d’une autre occurrence affichée sur ses jours)) , comme sa liste à cocher ; le report garde les minuteurs enregistrés et les listes de l’évènement (mêmes multiplicateurs, même ordre, `copiedEventListLinks`), comme la nouvelle série d’une coupure.
+- les commentaires et les temps de l’occurrence d’origine passent au report, comme ses liens de routines (ceux envoyés, sur les nouveaux jours ; ceux de l’occurrence d’origine lui sont retirés, par son identité comme pour une suppression `THIS` (`goneRoutineLinks` : pas ceux d’une autre occurrence affichée sur ses jours)) , comme sa liste à cocher ; le report garde les minuteurs enregistrés et les listes de l’évènement (mêmes multiplicateurs, même ordre, `copyEventListLinks`), comme la nouvelle série d’une coupure.
 - Supprimer l’évènement d’origine remet le lien du report à vide (`onDelete: SetNull`).
 
 ### Occurrences (`eventOccurrences`, `toOccurrence`)

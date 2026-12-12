@@ -69,8 +69,10 @@ interface ShoppingTableProps<T extends ShoppingFields> {
   done?: (row: T) => boolean;
   /** Row shown greyed, not struck through (covered by the stock). Optional. */
   muted?: (row: T) => boolean;
-  /** Row added at the end of each group and of the table. Optional. */
+  /** Row added at the end of each group and of the table (still offered under `empty` when there is no row). Optional. */
   add?: ShoppingAdd;
+  /** Shown when there is no row at all (with the add row under it). Optional. */
+  empty?: ReactNode;
   /** Saved views of the table: the rows it keeps, sorted, its columns, its grouping (as on every table). */
   view: DataView<T>;
   /** Actions on the rows checked that the columns cannot do, in a bar under the table. Optional. */
@@ -93,6 +95,7 @@ export function ShoppingTable<T extends ShoppingFields>({
   label,
   summary,
   add,
+  empty,
   view,
   selectionActions,
   selectionLabel,
@@ -296,6 +299,7 @@ export function ShoppingTable<T extends ShoppingFields>({
       verticalSpacing={2}
       aria-label={label}
       className={classes.table}
+      // eslint-disable-next-line no-restricted-syntax -- the progress of the purchases of a group (« 3 / 5 »), not a total.
       groupSummary={summary}
       onMoveRow={tableReadOnly ? undefined : handleMove}
       orderInView
@@ -320,6 +324,7 @@ export function ShoppingTable<T extends ShoppingFields>({
             />
           ),
       }}
+      empty={empty}
       cells={cells}
       actions={(item) => (
         <Group gap={2} wrap="nowrap" justify="flex-end">

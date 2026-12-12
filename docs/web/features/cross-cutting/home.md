@@ -23,7 +23,7 @@ Les cartes et leurs listes sont les briques communes de [Cartes de synthèse](..
 ### `components/LifeCards.tsx`
 
 - `RoutinesCard({ today })` : « Routines » : vue par défaut de la page des routines (`useDefaultTableView('routines')`, colonnes `useRoutineColumns`, `useViewRows` sans les archivées, `viewList`), lien `viewPath` ; sans vue, « Routines du jour » : routines `due` ou `late` (`currentRoutineState` : une routine due l'est même quand ses créneaux ou ses assignés ne le permettent pas à cet instant), triées ; note `viewNote` ; « Reporter au lendemain » seulement avec `movableOccurrence` ; `RoutineDoneToggles`, `WaitingIcon` (`waitingFor`), `LateBadge`, horaires du prochain moment à faire (`scheduleOf`, `windowText`, `windowOf` : aussi pour le tri ; relus chaque minute, `useNow`), « Reporter au lendemain » (`usePostponeRoutine`).
-- `ShoppingCard()` : « Achats » : produits manquants (`useShoppingData`), listes ouvertes (`useShoppingLists`, `leftToBuy`).
+- `ShoppingCard()` : « Achats » : produits manquants (`useShoppingData`, chiffre-lien vers `STOCK_PRODUCTS_PATH`), listes ouvertes (`useShoppingLists`, `leftToBuy`).
 
 ### `components/FinanceCards.tsx`
 

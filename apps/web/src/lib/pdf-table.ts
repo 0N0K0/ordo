@@ -1,6 +1,6 @@
-/** Row of a PDF table: a heading of a group, or a row of cells, indented by its depth. */
+/** Row of a PDF table: a heading of a group (indented by its depth), a row of cells, or the totals of a group or of the table (bold, shaded). */
 export interface PdfTableRow {
-  kind: 'group' | 'row';
+  kind: 'group' | 'row' | 'total';
   depth: number;
   cells: string[];
 }

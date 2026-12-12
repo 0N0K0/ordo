@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SPLIT_OVER_AMOUNT } from '@ordo/shared';
 import { addLine, realizeForecast, removeLine, updateEntry, updateLine } from '../src/services/treasury/treasury';
 import { lockEntries } from '../src/services/treasury/treasury-locks';
 import { moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
@@ -218,7 +217,6 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   it('each rule of a line, checked as the whole line: refused', async () => {
     expect(await refusal(() => updateLine('line-3', { relationId: 'granny' }))).toContain('Un membre ou une relation, pas les deux.');
     expect(await refusal(() => updateLine('line-3', { loan: true }))).toContain('Un prêt se fait avec une relation.');
-    expect(await refusal(() => updateLine('line-3', { value: 0 }))).toContain('La valeur ne peut pas être nulle.');
     expect(await refusal(() => updateLine('line-3', { categoryIds: ['old'] }))).toContain('lines.3.categoryIds');
     expect(await refusal(() => updateLine('line-3', { memberId: 'nobody' }))).toContain('Membre introuvable');
     expect(await refusal(() => updateLine('line-3', { linkedLineIds: ['line-3'] }))).toContain('Une ligne ne se lie pas à elle-même.');
@@ -239,29 +237,41 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
     expect(await refusal(() => addLine('entry', { label: null, mode: 'AMOUNT', value: -5, memberId: null, contextId: null }))).toContain('Mouvement introuvable');
   });
 
-  it('its value: refused past the amount of the entry; a split stored past it kept, lowered accepted, raised refused', async () => {
-    expect(await refusal(() => updateLine('line-3', { value: -11 }))).toContain(SPLIT_OVER_AMOUNT);
-    await expect(saveOf(() => updateLine('line-3', { value: -5 }))).resolves.toBeTruthy();
+  it('its value past the amount of the entry, or further past it: saved, that line alone', async () => {
+    const { queries } = await saveOf(() => updateLine('line-3', { value: -11 }));
+    expect(queries).toEqual([...LOCKED, 'treasuryEntryLine.update']);
     ROWS.treasuryEntry = storedEntry(tenLines(9, { value: -30 }));
     await expect(saveOf(() => updateLine('line-3', { label: 'Pain' }))).resolves.toBeTruthy();
-    await expect(saveOf(() => updateLine('line-9', { value: -25 }))).resolves.toBeTruthy();
-    expect(await refusal(() => updateLine('line-9', { value: -35 }))).toContain(SPLIT_OVER_AMOUNT);
+    await expect(saveOf(() => updateLine('line-9', { value: -35 }))).resolves.toBeTruthy();
   });
 
-  it('a line added: refused when it takes the split past the amount; else created after the others, alone', async () => {
-    expect(await refusal(() => addLine('entry', { label: null, mode: 'AMOUNT', value: -5, memberId: null, contextId: null }))).toContain(SPLIT_OVER_AMOUNT);
+  it('a line added: created after the others, alone, even when it takes the split past the amount', async () => {
+    const past = await saveOf(() => addLine('entry', { label: null, mode: 'AMOUNT', value: -5, memberId: null, contextId: null }));
+    expect(past.queries).toEqual([...LOCKED, 'treasuryEntryLine.create']);
     ROWS.treasuryEntry = storedEntry(tenLines().filter((line) => line.id !== 'line-9'));
     const { queries, writes } = await saveOf(() => addLine('entry', { id: 'ignored', label: 'Pain', mode: 'AMOUNT', value: -5, memberId: null, contextId: null }));
     expect(queries).toEqual([...LOCKED, 'treasuryEntryLine.create']);
     expect((writes[0].args as { data: { position: number; entryId: string } }).data).toMatchObject({ entryId: 'entry', position: 9, label: 'Pain' });
   });
 
-  it('a line removed: deleted alone; refused when the lines left go further past the amount', async () => {
+  it('a line of 0 added to a split fully split: saved at 0, then its value changed', async () => {
+    // −100 € = 10 lines of −10 €: nothing left to split.
+    const added = await saveOf(() => addLine('entry', { label: null, mode: 'AMOUNT', value: 0, memberId: null, contextId: null }));
+    expect(added.queries).toEqual([...LOCKED, 'treasuryEntryLine.create']);
+    expect(Number((added.writes[0].args as { data: { value: unknown } }).data.value)).toBe(0);
+    ROWS.treasuryEntry = storedEntry([...tenLines(), storedLine('zero', 0, 10)]);
+    const filled = await saveOf(() => updateLine('zero', { value: -4 }));
+    expect(filled.queries).toEqual([...LOCKED, 'treasuryEntryLine.update']);
+    // Back to 0: saved too.
+    await expect(saveOf(() => updateLine('line-3', { value: 0 }))).resolves.toBeTruthy();
+  });
+
+  it('a line removed: deleted alone, even when the lines left go past the amount', async () => {
     const { queries } = await saveOf(() => removeLine('line-3'));
     expect(queries).toEqual([...LOCKED, 'treasuryEntryLine.delete']);
     // −100 € = −120 € + 20 €: without the 20 €, the split goes past it.
     ROWS.treasuryEntry = storedEntry([storedLine('big', -120, 0), storedLine('back', 20, 1)]);
-    expect(await refusal(() => removeLine('back'))).toContain(SPLIT_OVER_AMOUNT);
+    expect((await saveOf(() => removeLine('back'))).queries).toEqual([...LOCKED, 'treasuryEntryLine.delete']);
   });
 
   it('a link to another line of the entry: one write, from that line (the link is one row, seen from both lines)', async () => {

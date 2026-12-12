@@ -6,14 +6,6 @@
 
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
-## Valeur égale à celle du parent
-
-- **Chemins sans la règle « valeur égale à celle du parent = héritée »** : la copie d’une tâche (`duplicateTask`, `apps/api/src/services/tasks/tasks.ts` : les copies gardent la liste des champs hérités de leur source), la synchronisation GitHub (`apps/api/src/services/github/sync.ts`, écritures directes), l’import de tâches (`services/tasks/task-import.ts`, par `createTask` : appliquée) et les transformations tâche ↔ routine (`services/routines/conversion.ts`) n’appellent pas `inheritEqualTaskValues` / `inheritEqualRoutineValues` ; une sous-tâche dont seules les sous-tâches changent d’héritage n’est pas renvoyée à jour dans la réponse de sa modification (le cache web des sous-tâches attend une relecture). Voir [Tâches](business-rules/activities/tasks.md#héritage).
-
-## Routines changées ensemble
-
-- **Sous-routines à projet propre comptées comme déplacées :** quand le projet d’une routine change, ses sous-routines qui en héritent le suivent en gardant leurs liens avec toutes les routines de son arborescence de parentes (`followInheritedProject`, `subtreeIds`), y compris les sous-routines qui ont leur propre projet et ne bougent pas : un lien d’une sous-routine qui suit vers l’une d’elles, d’une autre arborescence de projets, n’est pas coupé (`apps/api/src/services/routines/routines.ts`). Voir [Routines](business-rules/activities/routines.md#héritage).
-
 ## Formulaires de données hors de la disposition commune
 
 Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui la suivent les panneaux d'une tâche, d'une routine, d'un évènement, d'un produit ou d'un élément des achats (`ShoppingForm`), d'une commande (`OrderForm`) et d'une livraison (`DeliveryForm`) ; les formulaires qui n'ont pas à la suivre sont dits dans [Panneaux](web/components/panels.md#detaillayouttsx). Ne la suivent pas encore, par domaine (à reprendre avec chaque chantier) :
@@ -27,8 +19,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 - **Coupure au milieu d'une occurrence de plusieurs jours :** « Celle-ci et les suivantes » sur un créneau d'un autre jour que le premier d'une occurrence mensuelle ou annuelle de plusieurs jours (le 15 pendant 3 jours, une plage le 2e jour, déplacée du 16 au 17) : la partie d'avant garde cette occurrence et la suite la recommence, une plage s'y montre deux fois. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
 
 ## Comportements à confirmer
-
-- **Commentaire supprimé qui revient de GitHub :** supprimer un commentaire de tâche synchronisé le supprime dans Ordo puis, en tâche de fond, sur l’issue ; si la suppression sur GitHub échoue (jeton absent, réseau), le commentaire resté sur l’issue est recréé dans Ordo à la synchronisation suivante (`forgetGithubComment`, `services/github/links.ts` ; `syncComments`, `services/github/sync.ts`).
 
 - **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
 
@@ -56,7 +46,6 @@ Aucun pour l’instant.
 
 Écarts aux [règles d’expérience utilisateur](ux.md), relevés sans audit complet :
 
-- **Pied de groupe absent :** la doc du tableau commun dit que « chaque groupe répète les totaux » sous l’option « Pied de tableau » (`GroupFooter`, [Tableau de données](web/components/data-table.md#pied-et-totaux)), mais tous les tableaux groupés n’ont pas cette ligne sous leurs groupes ; la trésorerie met ses totaux d’entrées et de sorties dans l’en-tête des groupes à la place (`groupSummary` et `inOutSummary`, `features/treasury/pages/TreasuryPage.tsx`, `features/treasury/components/EntriesPanel.tsx`).
 - Formulaires très simples (minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.
 - **Actions qui défilent avec le contenu :** le pied d’un formulaire et la barre d’un tableau restent visibles ([UX](ux.md#toujours-visible-replié-au-besoin)), sauf : « Enregistrer » d’un document de la bibliothèque, au-dessus de ses commentaires, et ses trois ajouts dans l’en-tête de la page au lieu de la barre de son tableau (`features/library/components/LibraryForms.tsx`, `features/library/pages/LibraryPage.tsx` : la bibliothèque est à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
 
@@ -73,23 +62,15 @@ Aucun pour l’instant.
 
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
-- **Utilisateur** (`services/account/account.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`).
-- **Tâche** (`services/tasks`) : `services/routines/conversion.ts`, `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
 - **Commentaire** (`services/core/comments.ts`) : `services/treasury/treasury-moves.ts` (commentaires des mouvements passés au mouvement qui les prend).
-- **Alarme** (`services/tasks/alarms.ts`) : `services/routines/conversion.ts`.
-- **Routine** (`services/routines`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition et celles de ses cas), `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : ses bénéficiaires).
-- **Évènement, produit et élément de courses, élément de liste** (`services/calendar`, `services/shopping`) : `services/people/contributors.ts` (`setTeamMember`, appelé par `relationToMember` : leurs assignés et bénéficiaires, la relation remplacée par son contributeur).
 - **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
-- **Lien d’un évènement à une routine** (`services/calendar`) : `services/routines/conversion.ts`.
-- **Lien de liste, liste à cocher** (`services/shopping/lists.ts`) : `services/routines/conversion.ts`.
 - **Fiche société** (`services/accounting/company.ts`) : `services/treasury/treasury-settings.ts`.
 - **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`.
-- **Ligne d’un mouvement** (`services/treasury/treasury.ts`) : `services/shopping/shopping.ts`.
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 
-- **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`). _Gardé : traité sur la branche des données des routines._
+- **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`, qui appelle `replaceTaskSlotConditionReference` et `replaceRoutineSlotConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`, `services/tasks/tasks.ts`, `services/routines/routines.ts`). _Gardé : traité sur la branche des données des routines._
 - **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`) ; une relation transformée en membre (`relationToMember`, `services/treasury/treasury-team.ts`) y reste citée par son identifiant, qui n’existe plus.
 - **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`). _Gardé : traité sur la branche des données des routines._

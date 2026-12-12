@@ -7,14 +7,14 @@ Onglets de page, onglets des réglages, barre d’onglets triables (vues des tab
 - L’onglet affiché est gardé dans l’adresse (`?tab=`, `?section=`, ou un paramètre propre) : un lien ou un rechargement rouvre le même onglet.
 - L’onglet par défaut (le premier, sauf indication) n’apparaît pas dans l’adresse : le choisir retire le paramètre.
 - Un onglet inconnu dans l’adresse affiche l’onglet par défaut, jamais une page vide. Une règle eslint impose `usePageTab(tabs, fallback)` pour les onglets de page.
-- Les anciens onglets (`MovedTab`) sont redirigés : vers l’onglet qu’ils sont devenus (affiché tout de suite, sans montrer d’abord l’onglet par défaut, l’adresse suivant), et / ou ailleurs (le paramètre retiré et d’autres paramètres posés à la place).
+- Les anciens onglets (`MovedTab`) sont redirigés : vers l’onglet qu’ils sont devenus (affiché tout de suite, sans montrer d’abord l’onglet par défaut, l’adresse suivant), vers un onglet d’une autre page (son adresse, l’entrée d’historique remplacée, les autres paramètres gardés), et / ou ailleurs (le paramètre retiré et d’autres paramètres posés à la place).
 
 ## `use-url-tab.ts`
 
 - `UrlTabChange` (type) — changement d’onglet : `(tab | null, changes?, { only? })` ; `null` revient à l’onglet par défaut, `changes` modifie d’autres paramètres en même temps (`null` en retire un), `only` supprime tous les autres paramètres.
-- `MovedTab` (interface) — ancien onglet déplacé : `tab?` (l’onglet qu’il est devenu), `changes?` (paramètres posés à sa place), `only?`.
-- `shownTab(asked, tabs, fallback, redirect?)` — onglet affiché : celui demandé s’il est connu, l’onglet devenu pour un ancien, sinon `fallback`. `movedTabParams(param, redirect, fallback)` — paramètres posés à la place d’un ancien onglet (son onglet devenu, retiré si c’est `fallback`). Testés par `apps/web/test/moved-tab.test.ts`.
-- `useUrlTab(param, tabs, fallback?, moved?)` — le hook de base : renvoie `[onglet affiché, changement, onglet demandé brut]`. La redirection d’un ancien onglet se fait dans un `useEffect`. S’appuie sur `useSetParams` (`hooks/use-search-params`, voir [hooks](../hooks.md#use-search-paramsts)). Utilisé par les trois hooks ci-dessous.
+- `MovedTab` (interface) — ancien onglet déplacé : `tab?` (l’onglet qu’il est devenu), `path?` (l’adresse d’une autre page : `tab` est alors un onglet de cette page, toujours écrit dans l’adresse), `changes?` (paramètres posés à sa place), `only?`.
+- `shownTab(asked, tabs, fallback, redirect?)` — onglet affiché : celui demandé s’il est connu, l’onglet devenu pour un ancien, sinon `fallback`. `movedTabParams(param, redirect, fallback)` — paramètres posés à la place d’un ancien onglet (son onglet devenu, retiré si c’est `fallback` ; toujours écrit pour une autre page). `movedTabPath(param, redirect, current)` — adresse de l’autre page d’un onglet déplacé (`/stock?tab=products`), les paramètres de l’adresse gardés sauf `only` (`changedParams`, `lib/params-request`). Testés par `apps/web/test/moved-tab.test.ts`.
+- `useUrlTab(param, tabs, fallback?, moved?)` — le hook de base : renvoie `[onglet affiché, changement, onglet demandé brut]`. La redirection d’un ancien onglet se fait dans un `useEffect` (`navigate` avec `replace` vers une autre page). Ancien onglet vers une autre page : `products` des achats vers l’inventaire. S’appuie sur `useSetParams` (`hooks/use-search-params`, voir [hooks](../hooks.md#use-search-paramsts)). Utilisé par les trois hooks ci-dessous.
 - `knownTab` (interne) — l’onglet demandé s’il est connu, sinon le défaut.
 
 ## `use-page-tab.ts`

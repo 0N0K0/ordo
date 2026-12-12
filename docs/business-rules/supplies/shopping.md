@@ -210,14 +210,13 @@ Source : `apps/api/src/services/shopping/orders.ts`, `apps/api/src/graphql/modul
 - Calcul sur les éléments qu'il paie : ceux de la liste achetés et dans aucune commande (ceux pas encore achetés n'ont rien coûté), ou tous ceux de la commande (`shoppingShares`, `packages/shared/src/shopping/shopping.ts`) :
   - coût d'un élément = quantité (à acheter, lue ; achetée, une fois acheté ; 1 sans quantité) × prix unitaire de l'élément, arrondi au centime (`shoppingCost`) ; sans prix, 0 ; un retour ne change pas la répartition déjà ajoutée (son remboursement est un mouvement à part) ;
   - un élément pour plusieurs personnes est partagé à parts égales ; les centimes restants vont aux premières personnes (membres puis relations) ;
-  - un élément pour personne n'est pas réparti (mais compte dans le total).
+  - un élément pour personne n'est pas réparti.
 - Une ligne de répartition par personne, ajoutée par la trésorerie (`appendShareLines` de `services/treasury/treasury-shares.ts`, dans la transaction du rattachement : le mouvement relu, puis les lignes ajoutées comme celles des mouvements mis dans une répartition, `appendLines`) après les lignes existantes, libellée du nom de la liste, ou de celui de la commande (`shoppingOrderLabel`, 250 caractères au plus, comme une ligne) :
-  - en montant si le total de ces éléments ≤ |montant du mouvement| : valeur = part en euros, du signe du mouvement (négatif pour un mouvement à 0) ;
-  - en pourcentage sinon : part / total × 100, arrondi à 4 décimales.
+  - en montant : valeur = part en euros, du signe du mouvement (négatif pour un mouvement à 0), même quand ces éléments coûtent plus que le mouvement ou que ce qu’il reste à répartir.
 - Aucun élément à répartir (rien d'acheté sans commande, une commande vide) : le mouvement ne change pas (ni lignes, ni pièces, ni liens, ni catégories), seul le lien est écrit.
-- Un mouvement pas encore réparti, avec des catégories, un contexte ou un projet, les garde sur ce que les nouvelles lignes laissent, une ligne à son libellé en premier ; ses pièces et ses liens vont à sa première ligne (comme [Mettre dans une répartition](../finances/treasury.md)) ; rien ne reste : refusé, « Le reste de « X » serait nul : … ».
+- Un mouvement pas encore réparti, avec des catégories, un contexte ou un projet, les garde sur ce que les nouvelles lignes laissent, une ligne à son libellé en premier ; ses pièces et ses liens vont à sa première ligne (comme [Mettre dans une répartition](../finances/treasury.md)) ; rien ne reste : cette ligne est écrite à 0, avec eux.
 - Plus de 500 lignes au total (`TREASURY_LINES_MAX`) : « 500 lignes maximum. » (`TOO_MANY_LINES`).
-- Les nouvelles lignes ne font pas dépasser la répartition du montant du mouvement (ni de l’autre montant d’une occurrence « modifiée » encore à venir d’une prévision répétée), ni ne la font dépasser davantage si elle le dépassait déjà : « La répartition dépasse le montant du mouvement. » (`splitOverrun`, `splitPastOccurrences`, voir [Lignes de répartition](../finances/treasury.md#lignes-de-répartition)).
+- Les nouvelles lignes peuvent faire dépasser la répartition du montant du mouvement : jamais refusé, le dépassement est affiché (voir [Lignes de répartition](../finances/treasury.md#lignes-de-répartition)).
 - Voir aussi [Trésorerie](../finances/treasury.md).
 
 ### Livraisons

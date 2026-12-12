@@ -63,6 +63,7 @@ model Workspace {
   sprints                   Sprint[]
   githubConnections         GithubConnection[]
   githubProjectLinks        GithubProjectLink[]
+  githubPendingCommentDeletions GithubPendingCommentDeletion[]
   dashboards                Dashboard[]
   dashboardCharts           DashboardChart[]
   documentFolders           DocumentFolder[]
@@ -1217,6 +1218,24 @@ model GithubProjectLink {
   workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
+}
+
+/// Comment of a GitHub issue to delete there: its task's comment was deleted in Ordo, and GitHub has not deleted it yet.
+/// No link to the task nor to the comment (both may be gone): GitHub deletes a comment by its node id alone.
+model GithubPendingCommentDeletion {
+  id              String    @id @default(cuid())
+  /// Node id of the comment on GitHub (once per workspace).
+  githubCommentId String
+  /// Failed deletions so far, never negative (the check "GithubPendingCommentDeletion_attempts_check" of the
+  /// migrations); and the message of the last one (null: never failed yet).
+  attempts        Int       @default(0)
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId     String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, githubCommentId])
 }
 
 /// Dashboard of charts: global (no project), of a project tree, or of the treasury or accounting page.

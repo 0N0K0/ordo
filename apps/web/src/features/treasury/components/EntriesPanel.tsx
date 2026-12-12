@@ -1,4 +1,3 @@
-import { inOutSummary } from '../../../components/money/money-totals';
 import { toggledIn } from '../../../lib/sets';
 import { openFormPanel } from '../../../components/panels/panels';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -41,6 +40,7 @@ import { compensationEntry } from './open-compensation';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { entryPointable, usePointing } from '../hooks/use-pointing';
 import { POINTED_STATES } from '../lib/pointing';
+import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 
 interface EntriesPanelProps {
   accounts: TreasuryAccount[];
@@ -85,7 +85,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
   const columns = useMemo(() => entryTableColumns(env, entryComments), [env, entryComments]);
   // Every entry is loaded once: those of the account chosen are kept here (an entry moved to another account leaves at once).
   const loaded = useMemo(() => (entries ?? []).filter((entry) => entry.status === 'ACTUAL' && (!accountId || entry.accountId === accountId)), [entries, accountId]);
-  const view = useDataView({ tableKey: 'treasury-entries', getKey: (entry) => entry.id, columns, rows: loaded, title: 'Mouvements', first: ENTRY_VIEWS, archived: (entry) => entry.archived });
+  const view = useDataView({ tableKey: 'treasury-entries', getKey: (entry) => entry.id, columns, rows: loaded, title: 'Mouvements', first: ENTRY_VIEWS, startFooter: AMOUNT_START_FOOTER, archived: (entry) => entry.archived });
   // A change made on the bulk selection of a column saves each entry it fits (none: left as it is; archived ones are read only).
   const cellLabelOf = bulkCellLabels(view, (entry) => entry.label);
   const bulk = bulkSaver<TreasuryEntry, Partial<EntryValues>>(view, (entry, change) => !entry.archived && Object.keys(change).length > 0 && saveEntry(entry, change));
@@ -155,8 +155,6 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
             </>
           ),
         }}
-        // Money in and out of each group, linked ones offset.
-        groupSummary={(rows) => inOutSummary(linkedEntryTotals(rows))}
         isArchived={(entry) => entry.archived}
         cells={(entry) =>
           entry.archived

@@ -1,5 +1,6 @@
 import {
   atInWindow,
+  conditionWithReference,
   routineFieldsGiven,
   DAY_MINUTES,
   timeToMinutes,
@@ -128,14 +129,14 @@ import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ord
 import { Prisma, type Routine, type RoutineCategory } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { scheduleRule } from '../calendar/work-schedules';
-import { assertConditionSchedules, hasUnavailableSlots, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
+import { assertConditionSchedules, citesReference, conditionReplaced, hasUnavailableSlots, type ConditionReference, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
 import type { PeopleChangeSettler } from '../calendar/birthdays';
 import { assertProjectContributors, followProject } from '../people/contributors';
 import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
-import { connectIds, idsChanged, orderedPair } from '../core/relations';
+import { connectIds, idsChanged, orderedPair, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -1197,7 +1198,8 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
 /**
  * Copies the sub-routines of a routine under another one (its copy), their own sub-routines too, in their order; a
  * dependency on a routine copied with them points to its copy, and a former link out of the project tree of a
- * sub-routine is not copied (the copy is made without it rather than refused).
+ * sub-routine is not copied (the copy is made without it rather than refused). The copies inherit what their sources
+ * inherit, and a value equal to the one they would inherit (`inheritEqualRoutineValues`).
  * @param {string} fromId Routine copied.
  * @param {string} toId Its copy.
  * @returns {Promise<number>} Sub-routines copied.
@@ -1226,6 +1228,8 @@ export async function copySubRoutines(fromId: string, toId: string): Promise<num
       await patchRoutine(copyId, { requiredIds: requiredIds.map((id) => copies.get(id) ?? id), relatedIds: relatedIds.map((id) => copies.get(id) ?? id) });
     }
   }
+  // A value of a copy equal to its parent's: that field inherited.
+  await inheritEqualRoutineValues([...copies.values()].filter((id) => id !== toId));
   return copies.size - 1;
 }
 
@@ -1504,14 +1508,15 @@ async function projectFollowers(id: string): Promise<string[]> {
 /**
  * After a routine changed project: its sub-routines inheriting the project get the same treatment as a routine moved
  * to it: their own assignees attached to it, their links out of its project tree cut (those moved
- * along keep theirs), theirs in turn; archived ones (read only) just follow (`syncInheritedRoutineProjects`).
+ * along, `projectFollowers`, keep theirs; a sub-routine with a project of its own does not move), theirs in turn; archived ones (read only) just follow (`syncInheritedRoutineProjects`).
  * @param {string} id Routine whose project changed.
  * @param {readonly string[]} movedWith Routines moved along with it.
  * @returns {Promise<number>} Links removed because they left the project tree.
  */
 async function followInheritedProject(id: string, movedWith: readonly string[]): Promise<number> {
   const children = await prisma.routine.findMany({ where: { parentId: id, archivedAt: null, inheritedFields: { has: 'PROJECT' } }, orderBy: BY_POSITION, select: { id: true } });
-  const moved = [...new Set([...movedWith, ...(await subtreeIds('routine', id))])];
+  // Moved together: it and its sub-routines following it; those with a project of their own stay behind.
+  const moved = [...new Set([...movedWith, id, ...(await projectFollowers(id))])];
   let dropped = 0;
   for (const child of children) dropped += await updateRoutine(child.id, await inputOf(child.id), { movedWith: moved });
   await syncInheritedRoutineProjects();
@@ -3437,6 +3442,52 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
   await prisma.routine.update({ where: { id }, data: await ownExceptionsData(await findRoutine(id), saved.exceptions, true) });
   await dropComments();
   return { comments: [] };
+}
+
+/**
+ * Gives the routines a relation is a beneficiary of its contributor instead (a relation become a member), in the
+ * transaction of its caller; each keeps its time of last change.
+ * @param {string} relationId Relation replaced.
+ * @param {string} contributorId Its contributor.
+ * @returns {Promise<void>}
+ */
+export async function replaceRelationInRoutines(relationId: string, contributorId: string): Promise<void> {
+  await replaceLinkedRow(
+    { field: 'beneficiaryRelations', id: relationId },
+    { field: 'beneficiaries', id: contributorId },
+    { rows: (where) => prisma.routine.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.routine.update({ where: { id }, data }) },
+  );
+}
+
+/**
+ * Stored cases of a routine with a reference replaced in their conditions (`conditionWithReference`), to write;
+ * undefined when they do not cite it (left as they are).
+ * @param {unknown} cases Stored cases.
+ * @param {ConditionReference} reference Reference replaced and the one given instead.
+ * @returns {Prisma.InputJsonValue | undefined} Cases to write, or nothing.
+ */
+function casesReplaced(cases: unknown, reference: ConditionReference): Prisma.InputJsonValue | undefined {
+  if (!citesReference(cases, reference)) return undefined;
+  return toJson(
+    Array.isArray(cases)
+      ? cases.map((item: unknown) => (item && typeof item === 'object' ? { ...item, condition: conditionWithReference((item as { condition?: unknown }).condition ?? null, reference.from, reference.to) } : item))
+      : cases,
+  );
+}
+
+/**
+ * Replaces a reference among the schedules of the slot conditions of the routines of the workspace, theirs and those
+ * of their cases, by another (`replaceConditionReference`): only the routines citing it are written.
+ * @param {ConditionReference} reference Reference replaced and the one given instead.
+ * @returns {Promise<void>}
+ */
+export async function replaceRoutineSlotConditionReference(reference: ConditionReference): Promise<void> {
+  const routines = await prisma.routine.findMany({ select: { id: true, slotCondition: true, cases: true } });
+  for (const routine of routines) {
+    const slotCondition = conditionReplaced(routine.slotCondition, reference);
+    const cases = casesReplaced(routine.cases, reference);
+    if (slotCondition !== undefined || cases !== undefined) await prisma.routine.update({ where: { id: routine.id }, data: { slotCondition, cases } });
+  }
 }
 
 /** Writes of the archive of the elements of the routines (their categories) archived through the generic mutation (`setArchived`). */

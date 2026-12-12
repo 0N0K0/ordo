@@ -40,6 +40,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Étiquette | `TaskTag` | Étiquette d’une tâche (plusieurs), synchronisée avec les labels GitHub. | « tag », « label » |
 | Jalon | `Milestone` | Étape datée d’un projet. | — |
 | Sprint | `Sprint` | Période où sont planifiées des tâches. | « itération » (le mot de GitHub) |
+| Suppression de commentaire en attente sur GitHub | `GithubPendingCommentDeletion` (`githubPendingCommentDeletions`) | Commentaire de tâche supprimé dans Ordo et pas encore sur GitHub, réessayé à chaque synchronisation. | — |
 | Ouverture / Échéance | `minDate` (`opensOn` d’une routine) / `deadline` | Jour dès lequel une tâche ou une occurrence peut être faite / jour où elle doit l’être. | « À partir du » |
 | Bloque / Dépend de | `TaskBlock` (`blocks` / `blockedBy`) | Les deux sens d’un même lien : une tâche en bloque une autre, qui dépend d’elle. | — |
 | Relative à | `TaskRelation` | Lien entre deux tâches, sans ordre. | — |
@@ -75,7 +76,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 
 | Interface | Code | Définition | À ne pas employer |
 | --- | --- | --- | --- |
-| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » des achats) ; « À renouveler régulièrement » (manquant : selon son stock s’il est suivi en stock, marqué à la main sinon) ou « Occasionnel » (jamais en manque) ; tout ce qui est en stock est un produit. | « article », « référence », « catalogue » (c’est celui de la facturation) |
+| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » de l’inventaire) ; « À renouveler régulièrement » (manquant : selon son stock s’il est suivi en stock, marqué à la main sinon) ou « Occasionnel » (jamais en manque) ; tout ce qui est en stock est un produit. | « article », « référence », « catalogue » (c’est celui de la facturation) |
 | Renouvellement | `renewal` (`REGULAR`, `OCCASIONAL`) | « À renouveler régulièrement » ou « Occasionnel ». | — |
 | Seuil de stock | `stockThreshold` | Quantité en stock d’un produit, tous emplacements confondus, sous laquelle il manque. | — |
 | Liste d’achats | `ShoppingList` | Liste d’éléments à acheter ; achetée en magasin, payée par un mouvement de trésorerie (ses éléments achetés qui ne sont dans aucune commande) ; « Payée » quand chacun de ses éléments qui comptent a un payeur, « Partiellement payée » quand certains seulement (`shoppingListPayment`). Un produit peut y avoir plusieurs éléments au même endroit (une autre date, après un achat, revenu d'une commande, plusieurs commandes) ; un ajout reprend son élément pas encore acheté. | « liste de courses » ; « liste » seule là où une liste (réutilisable) peut se lire aussi ; « Payée » pour une liste dont une seule commande est payée |

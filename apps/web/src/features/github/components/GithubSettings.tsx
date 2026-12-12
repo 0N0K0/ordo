@@ -5,7 +5,9 @@ import { Anchor, Badge, Group, PasswordInput, Table, Text, TextInput } from '@ma
 import { GithubLogoIcon, PlugsIcon, KeyIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { formFailureMessage, notifySuccess } from '../../../components/feedback/notify';
-import { useGithubContributors, useGithubLogin, useGithubMutations } from '../api';
+import { useGithubContributors, useGithubLogin, useGithubMutations, useGithubPendingCommentDeletions } from '../api';
+import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
+import { pendingDeletionsText, type PendingDeletions } from '../lib/pending-deletions';
 import { SettingsGrid } from '../../../components/settings/SettingsGrid';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
@@ -38,13 +40,30 @@ function LoginField({ id, login }: { id: string; login: string | null }) {
 }
 
 /**
- * GitHub settings: the personal access token the boards are synchronized with, and the GitHub login of each
- * contributor (assignees go through it).
+ * Pending GitHub comment deletions of the workspace: how many and since when (information), with the last error and
+ * its number of tries once one failed (warning: tried again at every sync).
+ * @param {{ pending: PendingDeletions }} props Pending deletions.
+ * @returns {JSX.Element} Notice.
+ */
+function PendingDeletionsNotice({ pending }: { pending: PendingDeletions }) {
+  const { title, since, error } = pendingDeletionsText(pending);
+  return (
+    <NoticeAlert kind={error ? 'warning' : 'info'} title={title} mt="sm">
+      <Text size="sm">{since}</Text>
+      {error && <Text size="sm">{error}</Text>}
+    </NoticeAlert>
+  );
+}
+
+/**
+ * GitHub settings: the personal access token the boards are synchronized with (and the comment deletions still pending
+ * on GitHub), and the GitHub login of each contributor (assignees go through it).
  * @returns {JSX.Element} Settings.
  */
 export function GithubSettings() {
   const { data: login, isPending } = useGithubLogin();
   const { data: contributors } = useGithubContributors();
+  const { data: pending } = useGithubPendingCommentDeletions();
   const { setToken, removeToken } = useGithubMutations();
   const [token, setTokenValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +142,7 @@ export function GithubSettings() {
             )}
           </Group>
         </form>
+        {pending && <PendingDeletionsNotice pending={pending} />}
       </SettingsSection>
 
       <SettingsSection

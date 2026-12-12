@@ -12,14 +12,14 @@ import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
-import { connectIds, orderedPair } from '../core/relations';
+import { connectIds, orderedPair, replaceLinkedRow } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
 import { toJson } from '../core/json';
 import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
-import { assertConditionSchedules } from '../calendar/slot-conditions';
+import { assertConditionSchedules, conditionReplaced, type ConditionReference } from '../calendar/slot-conditions';
 import { assertHoursApart, taskHoursData } from './task-hours';
 import { adoptedTaskFields, assertHoursNotBoundByParent, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, inheritEqualTaskValues, tasksOffParentProject } from './task-inheritance';
 import { undoOnFailure } from '../core/undo';
@@ -628,9 +628,10 @@ const CLONED_LINKS = {
 /**
  * Duplicates a task not archived (every field, slot condition, assignees and links, but not comments), with the same label, optionally
  * with its sub-tasks not archived (their labels kept). A former link out of its project tree (kept until it moves) is not copied.
+ * The copies inherit what their sources inherit, and a value equal to the one they would inherit (`inheritEqualTaskValues`).
  * @param {string} id Task id.
  * @param {boolean} includeSubtasks Whether to copy the sub-tree too.
- * @returns {Promise<Task>} Copy of the task.
+ * @returns {Promise<Task>} Copy of the task, as created (its inherited list before the values equal to its parent's).
  */
 export const duplicateTask = automated(async function duplicateTask(id: string, includeSubtasks: boolean): Promise<Task> {
   const include = {
@@ -648,7 +649,8 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
   const rootOf = await loadRootOf();
   const inTree = inProjectTree(rootOf, source.projectId, projectOf);
 
-  return prisma.$transaction(async (tx) => {
+  const copies: string[] = [];
+  const clone = await prisma.$transaction(async (tx) => {
     let position = await nextPositionIn('task', {}, tx);
 
     /**
@@ -679,7 +681,8 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
           label,
           ...copiedTaskValues(task),
           parentId,
-          // The copy inherits what its source inherits (from the same parent, or from the copy of its parent).
+          // The copy inherits what its source inherits (from the same parent, or from the copy of its parent); a value
+          // equal to the one it would inherit is inherited once all are copied.
           inheritedFields: task.inheritedFields,
           milestoneId: task.milestoneId,
           sprints: { connect: task.sprints },
@@ -696,6 +699,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
       });
 
     const clone = await copy(source.label, source, source.parentId);
+    copies.push(clone.id);
     // Former links out of its project tree (kept until it moves) are not copied: the copy obeys the rule.
     const blocking = source.blocking.map((link) => link.blockedId).filter(inTree);
     const blockedBy = source.blockedBy.map((link) => link.blockerId).filter(inTree);
@@ -719,12 +723,17 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
         });
         for (const child of children) {
           const childClone = await copy(child.label, child, cloneId);
+          copies.push(childClone.id);
           queue.push({ sourceId: child.id, cloneId: childClone.id });
         }
       }
     }
     return clone;
   });
+  // A value of a copy equal to its parent's (the parent of its source, or the copy of it): that field inherited (its
+  // inherited list read again by the caller).
+  await inheritEqualTaskValues(copies);
+  return clone;
 });
 
 /**
@@ -1221,6 +1230,35 @@ export const bulkDeleteTasks = automated(async function bulkDeleteTasks(ids: str
     }),
   ).catch((error: unknown) => rethrowTimeout(error, DELETE_TIMEOUT_ERROR));
 });
+
+/**
+ * Gives the tasks a relation is a beneficiary of its contributor instead (a relation become a member), in the
+ * transaction of its caller; each keeps its time of last change.
+ * @param {string} relationId Relation replaced.
+ * @param {string} contributorId Its contributor.
+ * @returns {Promise<void>}
+ */
+export async function replaceRelationInTasks(relationId: string, contributorId: string): Promise<void> {
+  await replaceLinkedRow(
+    { field: 'beneficiaryRelations', id: relationId },
+    { field: 'beneficiaries', id: contributorId },
+    { rows: (where) => prisma.task.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.task.update({ where: { id }, data }) },
+  );
+}
+
+/**
+ * Replaces a reference among the schedules of the slot conditions of the tasks of the workspace by another
+ * (`replaceConditionReference`): only the conditions citing it are written.
+ * @param {ConditionReference} reference Reference replaced and the one given instead.
+ * @returns {Promise<void>}
+ */
+export async function replaceTaskSlotConditionReference(reference: ConditionReference): Promise<void> {
+  const tasks = await prisma.task.findMany({ where: { slotCondition: { not: Prisma.DbNull } }, select: { id: true, slotCondition: true } });
+  for (const task of tasks) {
+    const slotCondition = conditionReplaced(task.slotCondition, reference);
+    if (slotCondition !== undefined) await prisma.task.update({ where: { id: task.id }, data: { slotCondition } });
+  }
+}
 
 // The actions of the automations go through the same writes (same checks).
 registerTaskAutomationWrites({
