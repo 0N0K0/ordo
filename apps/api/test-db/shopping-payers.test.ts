@@ -165,7 +165,7 @@ describe('liste et commande payées', () => {
     const refusals = await inWorkspace(async () => {
       const { list, order, milk, bread, jam } = await listWithOrder();
       await attachEntry({ shoppingListId: list }, await entryOf('Marché', -10));
-      const product = await prisma.shoppingProduct.create({ data: { label: 'Beurre', quantity: 1 } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Beurre' } });
       await addProducts({ shoppingListId: list }, [product.id]);
       const butter = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list, productId: product.id } });
       await setItemPurchased(butter.id, true);
@@ -259,7 +259,7 @@ describe('liste et commande payées', () => {
   it('the same product in two orders: each item wants its own quantity, sharing the stock in their order', async () => {
     const toBuy = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Habits', taskIds: [], missing: false });
-      const product = await prisma.shoppingProduct.create({ data: { label: 'Pantalon', quantity: 2, stockTracked: true } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Pantalon', stockTracked: true } });
       await addToStock({ productId: product.id, locationId: null, quantity: 1, expiresAt: null });
       const first = await createOrder(list.id, { ...ORDER, number: '1' });
       const second = await createOrder(list.id, { ...ORDER, number: '2' });
@@ -300,9 +300,9 @@ describe('liste et commande payées', () => {
  * @returns {Promise<{ milk: string, bread: string, coffee: string, list: string }>} Products and list.
  */
 async function breakfast() {
-  const milk = (await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } })).id;
-  const bread = (await prisma.shoppingProduct.create({ data: { label: 'Pain', quantity: 1 } })).id;
-  const coffee = (await prisma.shoppingProduct.create({ data: { label: 'Café', quantity: 1 } })).id;
+  const milk = (await prisma.shoppingProduct.create({ data: { label: 'Lait' } })).id;
+  const bread = (await prisma.shoppingProduct.create({ data: { label: 'Pain' } })).id;
+  const coffee = (await prisma.shoppingProduct.create({ data: { label: 'Café' } })).id;
   const list = (await createList({ label: 'Petit-déjeuner', note: null, projectId: null, categoryIds: [] })).id;
   for (const [productId, label, quantity] of [
     [milk, 'Lait', 2],

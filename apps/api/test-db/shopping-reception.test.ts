@@ -59,7 +59,7 @@ const refusal = (write: () => Promise<unknown>): Promise<string> =>
  * @returns {Promise<string>} Product.
  */
 async function trackedProduct(label: string, inStock: number): Promise<string> {
-  const product = await prisma.shoppingProduct.create({ data: { label, stockTracked: true, autoStock: true, quantity: 4 } });
+  const product = await prisma.shoppingProduct.create({ data: { label, stockTracked: true, autoStock: true } });
   if (inStock) await addToStock({ productId: product.id, locationId: null, quantity: inStock, expiresAt: null });
   return product.id;
 }

@@ -86,8 +86,8 @@ describe('commande d’une liste', () => {
 describe('commande sans liste', () => {
   it('takes its products directly, counts them against the stock, receives them, and goes with them', async () => {
     const { order, ticked, rice, salt } = await inWorkspace(async () => {
-      const riceProduct = await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true, quantity: 2 } });
-      const saltProduct = await prisma.shoppingProduct.create({ data: { label: 'Sel', quantity: 1 } });
+      const riceProduct = await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true } });
+      const saltProduct = await prisma.shoppingProduct.create({ data: { label: 'Sel' } });
       await addToStock({ productId: riceProduct.id, locationId: null, quantity: 5, expiresAt: null });
       const order = await createOrder(null, ORDER);
       expect(await addProducts({ orderId: order.id }, [riceProduct.id, saltProduct.id])).toBe(2);
@@ -220,8 +220,8 @@ describe('montant d’une commande', () => {
 describe('ajout de produits à une commande d’une liste', () => {
   it('puts in the order a product of the list in no order; one of another order stays there, a new item made in this one (two stores)', async () => {
     const { added, list, milk, bread, order, other } = await inWorkspace(async () => {
-      const milkProduct = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
-      const breadProduct = await prisma.shoppingProduct.create({ data: { label: 'Pain', quantity: 1 } });
+      const milkProduct = await prisma.shoppingProduct.create({ data: { label: 'Lait' } });
+      const breadProduct = await prisma.shoppingProduct.create({ data: { label: 'Pain' } });
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ shoppingListId: list.id }, [milkProduct.id, breadProduct.id]);
       const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list.id, productId: milkProduct.id } });
@@ -245,7 +245,7 @@ describe('ajout de produits à une commande d’une liste', () => {
 describe('ajout d’un produit déjà acheté', () => {
   it('reuses the item of it not bought yet; once bought, a new item is made (several items of a product at one place)', async () => {
     const counts = await inWorkspace(async () => {
-      const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', quantity: 1 } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Lait' } });
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ shoppingListId: list.id }, [product.id]);
       const again = await addProducts({ shoppingListId: list.id }, [product.id]);
