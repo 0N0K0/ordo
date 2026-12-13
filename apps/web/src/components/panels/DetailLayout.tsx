@@ -112,7 +112,7 @@ export function DetailLayout({ status, title, focusTitle = false, menu, project,
 
 /**
  * Fields of a folded group: kept mounted (their saves go on) but not drawn again while folded, the panel redrawing on
- * each key typed elsewhere (its label); unfolded, they are drawn again with the values of the form.
+ * each key typed in another field (the label, for example); unfolded, they are drawn again with the values of the form.
  * @param {{ folded: boolean, children: ReactNode }} props Folded, and the fields.
  * @returns {JSX.Element} Fields.
  */
