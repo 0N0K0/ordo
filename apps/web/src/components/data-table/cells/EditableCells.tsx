@@ -1,5 +1,6 @@
 import { IconAction } from '../../actions/IconAction';
-import { Anchor, Popover, Group, NumberInput, Text, TextInput, type ComboboxItem, type ComboboxLikeRenderOptionInput, type OptionsFilter } from '@mantine/core';
+import { Anchor, Popover, Group, Text, TextInput, type ComboboxItem, type ComboboxLikeRenderOptionInput, type OptionsFilter } from '@mantine/core';
+import { NumberField } from '../../inputs/NumberField';
 import { TimePicker } from '@mantine/dates';
 import { DateField } from '../../inputs/DateField';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
@@ -160,7 +161,7 @@ export function EditableNumber({
     if (next !== value || saveUnchanged) onSave(next);
   };
 
-  const Field = amount ? AmountInput : NumberInput;
+  const Field = amount ? AmountInput : NumberField;
   const unit = suffix ?? (amount ? currencySymbol() : undefined);
   return (
     <Field

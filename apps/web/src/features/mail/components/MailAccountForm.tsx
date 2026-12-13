@@ -1,6 +1,7 @@
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { PlugsConnectedIcon } from '@phosphor-icons/react';
-import { Checkbox, Fieldset, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Switch, TextInput } from '@mantine/core';
+import { Checkbox, Fieldset, PasswordInput, Select, SimpleGrid, Stack, Switch, TextInput } from '@mantine/core';
+import { NumberField } from '../../../components/inputs/NumberField';
 import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, type MailAccountFormValues } from '@ordo/shared';
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -119,7 +120,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
    * @param {boolean} [checkbox=false] A switch. Optional. Default = false.
    * @returns {object} Input props.
    */
-  const connectionProps = (field: (typeof CONNECTION)[number], checkbox = false) => {
+  const connectionProps = (field: (typeof CONNECTION)[number], checkbox = false): ReturnType<typeof form.getInputProps> => {
     const props = form.getInputProps(field, checkbox ? { type: 'checkbox' } : undefined);
     if (checkbox) return { ...props, onChange: (event: ChangeEvent<HTMLInputElement>) => (base.setFieldValue(field, event.currentTarget.checked), saveConnection()) };
     return { ...props, onBlur: () => saveConnection() };
@@ -207,7 +208,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
               <TextInput label="Serveur" required placeholder="imap.exemple.fr" {...connectionProps('imapHost')} />
-              <NumberInput label="Port" required min={1} max={65535} {...connectionProps('imapPort')} />
+              <NumberField label="Port" required min={1} max={65535} {...connectionProps('imapPort')} />
               <Switch mt={{ sm: 32 }} label="SSL/TLS" {...connectionProps('imapSecure', true)} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
@@ -227,7 +228,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
               <TextInput label="Serveur" required placeholder="smtp.exemple.fr" {...connectionProps('smtpHost')} />
-              <NumberInput label="Port" required min={1} max={65535} {...connectionProps('smtpPort')} />
+              <NumberField label="Port" required min={1} max={65535} {...connectionProps('smtpPort')} />
               <Switch mt={{ sm: 32 }} label="SSL/TLS" description="Désactivé : STARTTLS (port 587)" {...connectionProps('smtpSecure', true)} />
             </SimpleGrid>
             <Checkbox

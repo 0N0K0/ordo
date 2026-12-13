@@ -137,6 +137,12 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `toCents(value)`, `fromCents(cents)` | Conversion unités ↔ centimes (arrondi au centime) : montants de la facturation, de la trésorerie, des achats. |
 | `round2(value)`                      | Arrondi à 2 décimales (au centime) ; eslint refuse `Math.round(x * 100) / 100` écrit à la main (`SMALL_BRICK_RULES`). |
 
+## `calculation.ts` — calculs tapés dans un champ de nombre
+
+| Export                                  | Rôle |
+| --------------------------------------- | ---- |
+| `evaluateCalculation(text, decimals?)`  | Résultat d’un calcul simple tapé dans un champ de nombre : nombres (virgule ou point décimal, espaces entre groupes de trois chiffres : « 1 000,5 »), les quatre opérations `+ - * /` (multiplication et division d’abord), parenthèses, signe moins devant un nombre ou une parenthèse, espaces partout entre eux. Calculé exactement en fractions (0,1 + 0,2 = 0,3), jamais évalué comme du code ; arrondi à `decimals` décimales (une moitié loin de zéro) quand il est donné. `null` : pas un calcul (vide, `3 +`, `2 ** 3`, une lettre, une parenthèse non fermée) ou une division par zéro. Utilisé par `settleCalculation` (web, `components/inputs/number-format`). |
+
 ## `text.ts` — textes, noms, fichiers, accords
 
 | Export                                          | Rôle                                                                                                                                                                                                                   |

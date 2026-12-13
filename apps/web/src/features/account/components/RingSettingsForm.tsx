@@ -1,4 +1,5 @@
-import { NumberInput, SimpleGrid, Stack, Switch } from '@mantine/core';
+import { SimpleGrid, Stack, Switch } from '@mantine/core';
+import { NumberField } from '../../../components/inputs/NumberField';
 import { REPEAT_MINUTES_MAX, RING_MINUTES_MAX, ringSettingsSchema, type RingSettings } from '@ordo/shared';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
@@ -33,8 +34,8 @@ export function RingSettingsForm({ settings }: { settings: RingSettings }) {
       <Stack gap="md">
         <SaveStatus saving={saving} />
         <SimpleGrid type="container" cols={{ base: 1, '560px': 2 }} spacing="md">
-          <NumberInput label="Durée de la sonnerie" suffix=" min" min={1} max={RING_MINUTES_MAX} allowDecimal={false} required {...form.getInputProps('ringMinutes')} />
-          <NumberInput
+          <NumberField label="Durée de la sonnerie" suffix=" min" min={1} max={RING_MINUTES_MAX} allowDecimal={false} required {...form.getInputProps('ringMinutes')} />
+          <NumberField
             label="Répéter toutes les"
             description="Jusqu’à « Arrêter » ; 0 : pas de répétition."
             suffix=" min"

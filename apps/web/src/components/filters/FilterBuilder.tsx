@@ -1,5 +1,6 @@
 import { AddItemButton } from '../actions/AddItemButton';
-import { Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Group, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { NumberField } from '../inputs/NumberField';
 import { DateField } from '../inputs/DateField';
 import { DATE_PERIOD_LABELS, MAX_FILTER_DEPTH, VALUELESS_OPERATORS, type FilterConditionOf, type FilterFieldKind, type FilterGroupOf, type FilterOperator } from '@ordo/shared';
 import type { ComponentProps, KeyboardEvent } from 'react';
@@ -62,7 +63,7 @@ function DaysInput({ days, onChange }: { days: number; onChange: (days: number) 
     if (count !== days) onChange(count);
   });
   return (
-    <NumberInput
+    <NumberField
       size="xs"
       aria-label="Nombre de jours"
       min={1}
@@ -194,7 +195,7 @@ function NumberValue({ value, onChange }: { value: number | null; onChange: (val
     if (number !== value) onChange(number);
   });
   return (
-    <NumberInput
+    <NumberField
       size="xs"
       aria-label="Valeur"
       {...FRENCH_NUMBER_FORMAT}

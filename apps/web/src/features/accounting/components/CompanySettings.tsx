@@ -1,6 +1,7 @@
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { FormSkeleton } from '../../../components/feedback/Skeletons';
-import { Autocomplete, Avatar, Fieldset, FileButton, Group, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { Autocomplete, Avatar, Fieldset, FileButton, Group, Select, SimpleGrid, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { NumberField } from '../../../components/inputs/NumberField';
 import { companyProfileSchema, DOCUMENT_PREFIXES, documentNumber, LATE_INTEREST_PRESETS, PAYMENT_METHOD_PRESETS, PAYMENT_TERMS_PRESETS, type CompanyProfileInput } from '@ordo/shared';
 import { UploadSimpleIcon, FloppyDiskIcon, TrashIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
@@ -192,8 +193,8 @@ function CompanyForm({ profile }: { profile: CompanyProfile }) {
               Reprises dans chaque nouveau document, où elles restent modifiables.
             </Text>
             <SimpleGrid type="container" cols={{ base: 1, '560px': 3 }} spacing="sm">
-              <NumberInput label="Échéance des factures" description="Si les conditions ne la donnent pas." suffix=" jours" min={0} max={365} {...form.getInputProps('paymentDays')} />
-              <NumberInput label="Validité des devis" suffix=" jours" min={1} max={365} {...form.getInputProps('quoteValidityDays')} />
+              <NumberField label="Échéance des factures" description="Si les conditions ne la donnent pas." suffix=" jours" min={0} max={365} {...form.getInputProps('paymentDays')} />
+              <NumberField label="Validité des devis" suffix=" jours" min={1} max={365} {...form.getInputProps('quoteValidityDays')} />
               <TextInput label="Libellé de la référence client" placeholder="Référence dossier, bon de commande…" {...form.getInputProps('referenceLabel')} />
             </SimpleGrid>
             <SimpleGrid type="container" cols={{ base: 1, '560px': 3 }} spacing="sm">
@@ -275,7 +276,7 @@ function NumberingSettings() {
                     {DOCUMENT_TYPE_LABELS[sequence.type]} ({DOCUMENT_PREFIXES[sequence.type]})
                   </Table.Td>
                   <Table.Td>
-                    <NumberInput
+                    <NumberField
                       aria-label={`Prochain numéro — ${DOCUMENT_TYPE_LABELS[sequence.type]}`}
                       w={120}
                       min={sequence.minimum}

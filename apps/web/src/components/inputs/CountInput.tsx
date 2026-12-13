@@ -1,4 +1,5 @@
-import { NumberInput, type NumberInputProps } from '@mantine/core';
+import { type NumberInputProps } from '@mantine/core';
+import { NumberField } from './NumberField';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { countLeft } from './number-format';
 
@@ -22,7 +23,7 @@ interface CountInputProps extends Omit<NumberInputProps, 'value' | 'onChange' | 
  * the field is used (empty, out of the bounds); a whole number within them is passed on at each keystroke; once the
  * field is left, the number is rounded and brought within its bounds (empty: `fallback`), then passed on. The one brick
  * of a bounded number: nothing typed is changed in its `onChange`.
- * @param {CountInputProps} props Component props (and NumberInput props).
+ * @param {CountInputProps} props Component props (and NumberField props).
  * @returns {JSX.Element} Field.
  */
 export function CountInput({ value, onChange, min, max, fallback = min, unbounded = false, onBlur, onKeyDown, ...props }: CountInputProps) {
@@ -46,7 +47,7 @@ export function CountInput({ value, onChange, min, max, fallback = min, unbounde
     return true;
   };
   return (
-    <NumberInput
+    <NumberField
       allowDecimal={false}
       {...props}
       min={min}

@@ -25,7 +25,7 @@ interface AmountInputProps extends NumberInputProps {
 /**
  * Amount field: typed with up to 4 decimals (a unit price of 1,879 €) and kept as typed while it is used (« 12, »),
  * shown rounded to 2 out of the field (« 1,88 € »), French separators, followed by the symbol of its currency.
- * @param {AmountInputProps} props NumberInput props, and the currency.
+ * @param {AmountInputProps} props NumberField props, and the currency.
  * @returns {JSX.Element} Field.
  */
 export function AmountInput({ value, onFocus, onBlur, currency = 'EUR', suffix, ...props }: AmountInputProps) {

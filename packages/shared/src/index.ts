@@ -62,6 +62,7 @@ export * from './calendar/typical-weeks';
 export * from './tables/aggregates';
 export * from './core/text';
 export * from './core/numbers';
+export * from './core/calculation';
 export * from './core/tree';
 export * from './core/collections';
 export * from './dates/periods';
