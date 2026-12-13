@@ -7,10 +7,12 @@
 -- claim of it (what each wants in all less what was sent back and what was bought without entering the stock, never
 -- more than it wants) covering what the items not bought yet want in all, in their order (their place, then their id);
 -- otherwise what it wants in all. An item with a quantity typed by hand gets that quantity typed; an item without
--- one whose computed quantity would change (from now on the stock covers what the lists ask for, a purchase claiming
--- what its lists ask for, or its quantity typed by hand when it is more) gets it typed too; the others keep the
--- computed one. An item typed whose stock covered it all is typed 0: nothing to buy, never ticked bought. The items
--- bought keep what was bought and their quantity typed by hand.
+-- one whose computed quantity would change (from now on the stock covers what the lists ask for) gets it typed too;
+-- the others keep the computed one. An item typed whose stock covered it all is typed 0: nothing to buy, never ticked
+-- bought. The items bought keep what was bought and their quantity typed by hand, and what they claim of the stock:
+-- a purchase with a quantity typed by hand now claims what it took of the stock when bought (`stockTaken`, new) plus
+-- what it typed; an item bought with a quantity typed gets what its lists ask for as stock taken (so far it claimed
+-- its quantity typed plus what its lists ask for).
 --
 -- The saved views and the column defaults of the items of a list (`shopping-list`) and of an order (`shopping-order`)
 -- lose « Quantité voulue » (`wanted`), merged into « Quantité » (`quantity`): in its place where « Quantité » is not
@@ -29,6 +31,14 @@
 
 BEGIN;
 
+-- What a purchase took of the stock when it was bought; a purchase with a quantity typed by hand claims it plus what it
+-- typed. An item bought with a quantity typed by hand took what its lists ask for: its claim stays what it was (its
+-- quantity typed plus what its lists ask for).
+ALTER TABLE "ShoppingItem" ADD COLUMN "stockTaken" DECIMAL(12,3);
+UPDATE "ShoppingItem" i
+SET "stockTaken" = COALESCE((SELECT sum(s."needed") FROM "ShoppingItemSource" s WHERE s."itemId" = i."id"), 0)
+WHERE i."purchasedAt" IS NOT NULL AND i."wanted" IS NOT NULL;
+
 -- What each item not bought yet is to buy today (`old`), and what its computed quantity would be from now on (`new`).
 WITH "items" AS (
   SELECT i."id", i."holderId", i."position", i."purchasedAt", i."wanted", i."quantity", i."returnedAt", i."returnedQuantity",
@@ -37,16 +47,15 @@ WITH "items" AS (
     (SELECT sum(s."needed") FROM "ShoppingItemSource" s WHERE s."itemId" = i."id") AS "needs"
   FROM "ShoppingItem" i
 ), "wants" AS (
-  -- What each wants in all: so far its quantity typed by hand plus what its lists ask for; from now on what its lists
-  -- ask for, or its quantity typed by hand when it is more.
-  SELECT x.*, COALESCE(x."wanted", 0) + COALESCE(x."needs", 0) AS "inAll",
-    CASE WHEN x."wanted" IS NULL THEN COALESCE(x."needs", 0) ELSE GREATEST(x."wanted", COALESCE(x."needs", 0)) END AS "claimed"
+  -- What each wants in all: its quantity typed by hand plus what its lists ask for (a purchase claims the same from
+  -- now on: what it took of the stock, set above, plus what it typed).
+  SELECT x.*, COALESCE(x."wanted", 0) + COALESCE(x."needs", 0) AS "inAll"
   FROM "items" x
 ), "counted" AS (
   SELECT w.* FROM "wants" w JOIN "ShoppingProduct" p ON p."id" = w."countedId"
   WHERE p."stockTracked" AND w."unitId" IS NOT DISTINCT FROM p."unitId"
 ), "bought" AS (
-  SELECT c."holderId", c."countedId", c."inAll", c."claimed", COALESCE(c."quantity", 1) AS "bought",
+  SELECT c."holderId", c."countedId", c."inAll", COALESCE(c."quantity", 1) AS "bought",
     CASE WHEN c."returnedAt" IS NULL THEN 0 WHEN c."returnedQuantity" IS NULL THEN COALESCE(c."quantity", 1) ELSE c."returnedQuantity" END AS "sentBack",
     COALESCE((SELECT sum(m."quantity") FROM "StockMovement" m WHERE m."shoppingItemId" = c."id" AND m."productId" = c."countedId" AND m."kind" IN ('PURCHASE', 'RETURN')), 0) AS "entered"
   FROM "counted" c WHERE c."purchasedAt" IS NOT NULL
@@ -54,24 +63,21 @@ WITH "items" AS (
   -- What a purchase claims of the stock: what it wants in all less what was sent back and what was kept without
   -- entering the stock.
   SELECT b."holderId", b."countedId",
-    GREATEST(0, GREATEST(0, b."inAll" - b."sentBack") - GREATEST(0, GREATEST(0, b."bought" - b."sentBack") - b."entered")) AS "oldClaim",
-    GREATEST(0, GREATEST(0, b."claimed" - b."sentBack") - GREATEST(0, GREATEST(0, b."bought" - b."sentBack") - b."entered")) AS "newClaim"
+    GREATEST(0, GREATEST(0, b."inAll" - b."sentBack") - GREATEST(0, GREATEST(0, b."bought" - b."sentBack") - b."entered")) AS "claim"
   FROM "bought" b
 ), "open" AS (
   -- The stock left once the purchases claim theirs, shared in the order of the items: so far what they want in all,
   -- from now on what their lists ask for.
   SELECT o."id", o."wanted", o."needs", o."inAll",
     GREATEST(0, GREATEST(0, COALESCE((SELECT sum(l."quantity") FROM "StockLot" l WHERE l."productId" = o."countedId"), 0))
-      - COALESCE((SELECT sum(k."oldClaim") FROM "claims" k WHERE k."holderId" = o."holderId" AND k."countedId" = o."countedId"), 0)) AS "oldFree",
-    GREATEST(0, GREATEST(0, COALESCE((SELECT sum(l."quantity") FROM "StockLot" l WHERE l."productId" = o."countedId"), 0))
-      - COALESCE((SELECT sum(k."newClaim") FROM "claims" k WHERE k."holderId" = o."holderId" AND k."countedId" = o."countedId"), 0)) AS "newFree",
+      - COALESCE((SELECT sum(k."claim") FROM "claims" k WHERE k."holderId" = o."holderId" AND k."countedId" = o."countedId"), 0)) AS "free",
     sum(o."inAll") OVER (PARTITION BY o."holderId", o."countedId" ORDER BY o."position", o."id" ROWS UNBOUNDED PRECEDING) - o."inAll" AS "oldBefore",
     sum(COALESCE(o."needs", 0)) OVER (PARTITION BY o."holderId", o."countedId" ORDER BY o."position", o."id" ROWS UNBOUNDED PRECEDING) - COALESCE(o."needs", 0) AS "newBefore"
   FROM "counted" o WHERE o."purchasedAt" IS NULL
 ), "toBuy" AS (
   SELECT o."id", o."wanted", o."needs",
-    GREATEST(0, o."oldBefore" + o."inAll" - o."oldFree") - GREATEST(0, o."oldBefore" - o."oldFree") AS "old",
-    GREATEST(0, o."newBefore" + COALESCE(o."needs", 0) - o."newFree") - GREATEST(0, o."newBefore" - o."newFree") AS "new"
+    GREATEST(0, o."oldBefore" + o."inAll" - o."free") - GREATEST(0, o."oldBefore" - o."free") AS "old",
+    GREATEST(0, o."newBefore" + COALESCE(o."needs", 0) - o."free") - GREATEST(0, o."newBefore" - o."free") AS "new"
   FROM "open" o
   UNION ALL
   -- Not counted against a stock: what it wants in all, so far; what its lists ask for, from now on.

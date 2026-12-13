@@ -30,19 +30,21 @@ export const REPLACEMENT_UNIT_MESSAGE = 'Le produit reçu à la place et l’él
 export const SAME_PRODUCT_MESSAGE = 'C’est déjà son produit : choisissez-en un autre.';
 
 /**
- * Ticks an item as bought (with what it is to buy now: its quantity; no longer missing from its delivery) or unticks
- * it (without quantity nor replacement), with what buying does (`purchaseEffects`). Unticking an item sent back is
+ * Ticks an item as bought (with what it is to buy now: its quantity, and what it takes of the stock now; no longer
+ * missing from its delivery) or unticks it (without quantity, stock taken nor replacement), with what buying does (`purchaseEffects`). Unticking an item sent back is
  * refused (`RETURNED_MESSAGE`). In the transaction of the caller, under the lock of its holder.
  * @param {ShoppingItem} item Item, read under the lock.
- * @param {{ quantity: number | null } | null} bought What it is bought for, or null to untick it.
+ * @param {{ quantity: number | null, stockTaken: number | null } | null} bought What it is bought for and what it took of the stock then (`taken` of `itemsToBuy`), or null to untick it (both emptied).
  * @param {Date} now Moment of the purchase.
  * @returns {Promise<ShoppingItem>} Item.
  */
-export async function writePurchased(item: ShoppingItem, bought: { quantity: number | null } | null, now: Date): Promise<ShoppingItem> {
+export async function writePurchased(item: ShoppingItem, bought: { quantity: number | null; stockTaken: number | null } | null, now: Date): Promise<ShoppingItem> {
   if (!bought && item.returnedAt) throw clientError('BAD_USER_INPUT', RETURNED_MESSAGE);
   const updated = await prisma.shoppingItem.update({
     where: { id: item.id },
-    data: bought ? { purchasedAt: now, quantity: toDecimal(bought.quantity), missingFromDelivery: false } : { purchasedAt: null, quantity: null, replacementId: null },
+    data: bought
+      ? { purchasedAt: now, quantity: toDecimal(bought.quantity), stockTaken: toDecimal(bought.stockTaken), missingFromDelivery: false }
+      : { purchasedAt: null, quantity: null, stockTaken: null, replacementId: null },
   });
   // Unticked: the product that received it until now (the one received instead, when it was replaced) follows.
   await purchaseEffects(prisma, bought ? updated : { ...updated, replacementId: item.replacementId }, Boolean(bought), now);

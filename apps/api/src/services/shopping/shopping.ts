@@ -583,10 +583,12 @@ const shownQuantity = (item: { id: string; purchasedAt: Date | null; quantity: P
  * @returns {Promise<ShoppingList>} Copy.
  */
 export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
-  const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
-  refuseArchived(list);
-  const toBuy = await itemsToBuy([list.id]);
+  refuseArchived(await findOrNotFound(prisma.shoppingList, id, 'Liste d’achats'));
   return inTransaction(async () => {
+    // Its items and what they are to buy read under the lock of its items: as they are now.
+    await lockHolderItems(prisma, id);
+    const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
+    const toBuy = await itemsToBuy([list.id]);
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
     // Each is to buy, typed by hand, the quantity the original shows (`shownQuantity`), without its lists.
     await createItems(
@@ -725,7 +727,7 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
     const toBuy = purchased ? await itemToBuy(current) : undefined;
     if (toBuy?.covered) throw clientError('CONFLICT', COVERED_MESSAGE);
     if (purchased && typedZero(current)) throw clientError('CONFLICT', NOTHING_TO_BUY_MESSAGE);
-    return writePurchased(current, purchased ? { quantity: toBuy?.quantity ?? null } : null, now);
+    return writePurchased(current, purchased ? { quantity: toBuy?.quantity ?? null, stockTaken: toBuy?.taken ?? null } : null, now);
   });
 }
 
@@ -736,12 +738,17 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
  * @returns {Promise<ShoppingItem>} New item.
  */
 export async function duplicateItem(id: string): Promise<ShoppingItem> {
-  const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
-  await assertItemEditable(item);
-  // It is to buy, typed by hand, the quantity the item shows (`shownQuantity`), without its lists.
-  const toBuy = await itemsToBuy([item.holderId]);
-  return prisma.shoppingItem.create({
-    data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(shownQuantity(item, toBuy))), shoppingListId: item.shoppingListId, orderId: item.orderId, holderId: item.holderId },
+  const found = await findOrNotFound(prisma.shoppingItem, id, 'Élément');
+  await assertItemEditable(found);
+  return inTransaction(async () => {
+    // The item and what it is to buy read under the lock of its holder: as they are now.
+    await lockHolderItems(prisma, found.holderId);
+    const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
+    // It is to buy, typed by hand, the quantity the item shows (`shownQuantity`), without its lists.
+    const toBuy = await itemsToBuy([item.holderId]);
+    return prisma.shoppingItem.create({
+      data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(shownQuantity(item, toBuy))), shoppingListId: item.shoppingListId, orderId: item.orderId, holderId: item.holderId },
+    });
   });
 }
 

@@ -264,7 +264,7 @@ describe('liste d’achats : ce qui manque au stock', () => {
     ]);
   });
 
-  it('a purchase typed by hand claims of the stock what its lists ask for, or what was typed when more, never both', async () => {
+  it('a purchase typed by hand claims what it took of the stock then plus what it typed: never its lists twice', async () => {
     const toBuy = await inWorkspace(async () => {
       const salt = (await prisma.shoppingProduct.create({ data: { label: 'Sel', stockTracked: true, autoStock: true } })).id;
       const list = await newList();
@@ -278,6 +278,32 @@ describe('liste d’achats : ce qui manque au stock', () => {
       return (await itemsToBuy([list])).get(second);
     });
     expect(toBuy).toMatchObject({ quantity: 0, covered: true });
+  });
+
+  it.each([
+    // Stock 2, 3 asked, 1 computed, 4 typed: takes 2 and buys 4: nothing free before or after; a later item asking for 4 buys 4.
+    ['typed over the computed one', 2, 3, 4, 4, 4],
+    // Stock 10, 3 asked and covered, 2 typed in more: 7 free before and after; a later item asking for 8 buys 1.
+    ['typed in more of what the stock covers', 10, 3, 2, 8, 1],
+  ])('a purchase typed by hand frees nothing of the stock it took (%s)', async (_case, stock, asked, typed, later, expected) => {
+    const { before, after, taken, untaken } = await inWorkspace(async () => {
+      const oil = (await prisma.shoppingProduct.create({ data: { label: 'Huile', stockTracked: true, autoStock: true } })).id;
+      await addToStock({ productId: oil, locationId: null, quantity: stock, expiresAt: null });
+      const list = await newList();
+      const first = await itemNeeding(list, oil, asked);
+      await updateItem(first, { wanted: typed });
+      const second = await itemNeeding(list, oil, later);
+      const beforeBuying = (await itemsToBuy([list])).get(second)?.quantity;
+      const bought = await setItemPurchased(first, true);
+      const afterBuying = (await itemsToBuy([list])).get(second)?.quantity;
+      // Unticked: what it took goes with its purchase.
+      const unticked = await setItemPurchased(first, false);
+      return { before: beforeBuying, after: afterBuying, taken: fromDecimal(bought.stockTaken), untaken: unticked.stockTaken };
+    });
+    expect(before).toBe(expected);
+    expect(after).toBe(expected);
+    expect(taken).toBe(stock >= asked ? asked : stock);
+    expect(untaken).toBeNull();
   });
 
   it('refuses to tick bought a line the stock covers, and buys the quantity typed by hand in its place', async () => {

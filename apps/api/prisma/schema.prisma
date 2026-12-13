@@ -3155,6 +3155,9 @@ model ShoppingItem {
   quantity            Decimal?             @db.Decimal(12, 3)
   /// Quantity typed by hand: to buy in place of the one computed from its lists and the stock. None: the computed one.
   wanted              Decimal?             @db.Decimal(12, 3)
+  /// Bought: what it took of the stock then (what its lists asked for less its computed quantity); with a quantity typed
+  /// by hand, its purchase claims this plus what it typed. None: not bought, or its lists asked for none.
+  stockTaken          Decimal?             @db.Decimal(12, 3)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
   unitId              String?
   unit                ShoppingUnit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)

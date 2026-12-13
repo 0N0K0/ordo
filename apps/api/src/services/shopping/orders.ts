@@ -317,7 +317,7 @@ export async function setDeliveryReceived(id: string, received: boolean): Promis
     const toBuy = await itemsToBuy([holder]);
     const brought = items.filter((item) => !toBuy.get(item.id)?.covered && !typedZero(item));
     // Each item bought, as when it is ticked.
-    for (const item of brought) await writePurchased(item, { quantity: toBuy.get(item.id)?.quantity ?? null }, now);
+    for (const item of brought) await writePurchased(item, { quantity: toBuy.get(item.id)?.quantity ?? null, stockTaken: toBuy.get(item.id)?.taken ?? null }, now);
     return brought.map((item) => item.id);
   });
 }

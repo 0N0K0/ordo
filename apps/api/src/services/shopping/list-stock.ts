@@ -16,23 +16,24 @@ export interface ItemToBuy {
   quantity: number | null;
   /** Computed: what its lists ask for less the stock (the quantity typed by hand apart). */
   computed: number | null;
+  /** What it takes of the stock: what its lists ask for less the computed quantity (none: they ask for none). Kept once bought (`stockTaken`). */
+  taken: number | null;
   covered: boolean;
   /** What each of its lists adds, by source (its row). */
   shares: Map<string, number | null>;
 }
 
 /**
- * What an item wants in all, as a purchase claims it of the stock (`purchaseClaim`): what its lists ask for, or its
- * quantity typed by hand when it is more (bought beyond them); none without either. A quantity typed under what its
- * lists ask for (the rest taken from the stock) still wants what they ask for: buying it never frees that stock.
- * @param {{ wanted: Prisma.Decimal | null, sources: readonly { needed: Prisma.Decimal | null }[] }} item Item with its sources.
+ * What an item bought wants in all, as its purchase claims it of the stock (`purchaseClaim`): with a quantity typed by
+ * hand, what it took of the stock when it was bought (`stockTaken`) plus what it typed (the purchase replaces what its
+ * lists asked for, whatever lists it has since); without, what its lists ask for (none without either).
+ * @param {{ wanted: Prisma.Decimal | null, stockTaken: Prisma.Decimal | null, sources: readonly { needed: Prisma.Decimal | null }[] }} item Item with its sources.
  * @returns {number | null} Quantity wanted in all.
  */
-export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null => {
-  const needs = item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), null);
+export const wantedInAll = (item: { wanted: Prisma.Decimal | null; stockTaken: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null => {
   const typed = fromDecimal(item.wanted);
-  if (typed === null) return needs;
-  return needs === null ? typed : Math.max(typed, needs);
+  if (typed !== null) return roundQuantity((fromDecimal(item.stockTaken) ?? 0) + typed);
+  return item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), null);
 };
 
 /**
@@ -60,6 +61,7 @@ export async function itemsToBuy(holderIds: readonly string[], client: Prisma.Tr
       productId: true,
       unitId: true,
       wanted: true,
+      stockTaken: true,
       quantity: true,
       purchasedAt: true,
       replacementId: true,
@@ -113,9 +115,11 @@ export async function itemsToBuy(holderIds: readonly string[], client: Prisma.Tr
         const item = open[index]!;
         const wanted = fromDecimal(item.wanted);
         const quantity = wanted ?? line.quantity;
+        const needs = item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), null);
         result.set(item.id, {
           quantity,
           computed: line.quantity,
+          taken: needs === null ? null : roundQuantity(Math.max(0, needs - (line.quantity ?? 0))),
           shares: new Map(item.sources.map((source, position) => [source.id, line.shares[position] ?? null])),
           covered: coveredByStock({ purchasedAt: null, quantity, wanted, sources: item.sources.map((source) => ({ needed: fromDecimal(source.needed) })) }),
         });
