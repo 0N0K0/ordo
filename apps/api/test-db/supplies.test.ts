@@ -187,8 +187,9 @@ describe('stock par produit', () => {
       expect(await setLotQuantity(lots[0].id, 5)).toBe(3);
       expect(await setLotQuantity(lots[0].id, 3)).toBe(-2);
       expect(fromDecimal((await prisma.stockLot.findUniqueOrThrow({ where: { id: lots[0].id } })).quantity)).toBe(3);
-      const corrections = await prisma.stockMovement.findMany({ where: { lotId: lots[0].id, note: null }, orderBy: { date: 'asc' } });
-      expect(corrections.map((movement) => [movement.kind, fromDecimal(movement.quantity)])).toEqual([
+      // Both made at the frozen time of the test: same date, so read in no given order.
+      const corrections = await prisma.stockMovement.findMany({ where: { lotId: lots[0].id, note: null } });
+      expect(corrections.map((movement) => [movement.kind, fromDecimal(movement.quantity)]).sort(([, a], [, b]) => Number(b) - Number(a))).toEqual([
         ['CORRECTION', 3],
         ['CORRECTION', -2],
       ]);
