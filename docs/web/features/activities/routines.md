@@ -40,7 +40,7 @@ Mutations de `useRoutineMutations()` (toutes invalident `routinesKey` en arrièr
 | `moveOccurrence`, `changeOccurrence`, `deleteOccurrence`, `removeException` | exceptions ; `deleteOccurrence` renvoie `{ archived, comments }`, `removeException` rend ces `comments` (`to` : une période retirée entière ; avec `undo`, « Annuler » d'une annulation ou d'une fusion, « Rétablir » d'une occurrence annulée : l'occurrence revient avec son exception d'avant) ; `patch`, `bulkUpdate`, `moveOccurrence`, `changeOccurrence` passent par `withLossConfirmation` (sauf `moveOccurrence`) ; `moveOccurrence` et `changeOccurrence` par `withSameDayChoice` (sur un jour qui a son occurrence : « Garder les deux » ou « Fusionner », `sameDay`), `changeOccurrence` d'abord par `withMovedRuleChoice` (une règle ou un cas le dernier jour du mois déplacé : sa nouvelle règle demandée, `movedRule`), et renvoient le jour qui identifie l'occurrence ensuite ; `moveOccurrence` prend aussi `sameDay` donné (l'annulation d'un déplacement) | —                                               |
 | `bulkUpdate`                                                           | `bulkUpdateRoutines` (renvoie `removedLinks`)               | `withBulkChanges`                               |
 | `bulkArchive`                                                          | `bulkSetRoutinesArchived`                                   | `archiveInCache` (sous-routines, parentes)      |
-| `bulkDone`                                                             | `bulkSetRoutinesDone`                                       | tous les moments (cache : ceux déjà cochés gardent leur heure, `routineBulkDoneAt` pour les autres) ; `doneOn` : le jour où ils ont été faits (chacun à son heure prévue, maintenant sans) ; `dates` : l'occurrence de chacune ; `ticks` : seulement ces moments, chacun à son heure (`doneAt`), l'« Annuler » d'un décocher |
+| `bulkDone`                                                             | `bulkSetRoutinesDone`                                       | tous les moments (cache : sans les moments possibles aucun jour de l'occurrence en cochant, comme l'API, `possibleSlots` ; ceux déjà cochés gardent leur heure, `routineBulkDoneAt` pour les autres) ; `doneOn` : le jour où ils ont été faits (chacun à son heure prévue, maintenant sans) ; `dates` : l'occurrence de chacune ; `ticks` : seulement ces moments, chacun à son heure (`doneAt`), l'« Annuler » d'un décocher |
 | `bulkRemove`                                                           | `bulkDeleteRoutines` (`ids`, `deleteSubRoutines`)           | —                                               |
 | `restore`                                                              | `updateRoutine` avec `restoring: true`, routine par routine | —                                               |
 
@@ -120,7 +120,7 @@ Internes : `PAST_DAYS`, `NEXT_DAYS`, `Times`, `timesOf(occurrence)`.
 
 | Export                                                   | Rôle                                                                                                                                                                                |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RoutineDoneToggles({ routine, dateLabel?, disabled? })` | Bouton(s) d'état « Faite » / « À faire » de l'occurrence en cours : un `RoutineTickButton` seul, ou un par moment possible dans l'occurrence (`possibleSlots` : un moment d'autres jours de la semaine n'en a pas ; chacun à son rang, un seul restant coche le sien) (facultatif en pointillés), sur l'occurrence affichée (`date` : `currentDate`, le jour qui l'identifie : de deux dues le même jour, celle montrée est cochée, décochée et rétablie par « Annuler »), proposé à l'heure prévue de son échéance (`currentDueDate`) une fois passée ; rien pour une routine qui a des sous-routines (`hasSubRoutines`). Utilisé par `RoutinesPanel` (cellule « Libellé »), `RoutineForm` (en-tête) et `features/home/components/LifeCards.tsx`. |
+| `RoutineDoneToggles({ routine, dateLabel?, disabled? })` | Bouton(s) d'état « Faite » / « À faire » de l'occurrence en cours : les boutons choisis par `routineTickButtons` : un `RoutineTickButton` seul, ou un par moment possible dans l'occurrence (un moment d'autres jours de la semaine n'en a pas ; chacun à son rang et avec son propre état, un seul restant coche le sien ; facultatif en pointillés), aucun quand aucun moment n'est possible dans l'occurrence, sur l'occurrence affichée (`date` : `currentDate`, le jour qui l'identifie : de deux dues le même jour, celle montrée est cochée, décochée et rétablie par « Annuler »), proposé à l'heure prévue de son échéance (`currentDueDate`) une fois passée ; rien pour une routine qui a des sous-routines (`hasSubRoutines`). Utilisé par `RoutinesPanel` (cellule « Libellé »), `RoutineForm` (en-tête) et `features/home/components/LifeCards.tsx`. |
 
 ### `components/RoutineTick.tsx`
 
@@ -320,6 +320,12 @@ Interne : `movable(occurrence)`.
 Internes : `TABLE_COLUMNS`, `useBulkRoutineChanges` (instantané avant, toast « Annuler » via `restore`, suivi de `removedLinksNote`). Une édition sur place qui retire des liens (changement d'arborescence) le dit : « Routine déplacée. 2 liens retirés. ».
 
 ## `lib/`
+
+### `lib/routine-tick-buttons.ts`
+
+| Export | Rôle |
+| ------ | ---- |
+| `routineTickButtons(routine)`, `RoutineTickButtonChoice` | Boutons d'état de l'occurrence en cours : un par moment possible dans l'occurrence (`possibleSlots`), chacun avec son rang (`index`, le numéro de sa coche), son propre état (`done`, `doneAt`), `optional` et son moment (`slot`) ; aucun quand l'occurrence a des moments mais qu'aucun n'y est possible ; pas encore commencée ou sans moments : un seul, au rang 0, avec l'état de la routine. Utilisé par `RoutineDoneToggles`. |
 
 ### `lib/routine-hours.ts`
 
