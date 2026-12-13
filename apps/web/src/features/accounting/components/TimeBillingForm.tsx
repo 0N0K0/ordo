@@ -153,7 +153,7 @@ export function TimeBillingForm({ projectId: initialProject, projects, excludeId
           label="Tarif du catalogue"
           placeholder="Aucun"
           clearable
-          data={rates.map((item) => ({ value: item.id, label: `${item.label} — ${fmt.money(item.unitPrice)} / ${item.unit === 'DAY' ? 'jour' : 'heure'}` }))}
+          data={rates.map((item) => ({ value: item.id, label: `${item.label} — ${fmt.price(item.unitPrice)} / ${item.unit === 'DAY' ? 'jour' : 'heure'}` }))}
           onChange={(id) => {
             const item = rates.find((rate) => rate.id === id);
             if (!item) return;
@@ -198,7 +198,6 @@ export function TimeBillingForm({ projectId: initialProject, projects, excludeId
             label="Heures par jour"
             min={1}
             max={24}
-            decimalScale={2}
             value={hoursPerDay}
             onChange={(value) => setHoursPerDay(typeof value === 'number' && value > 0 ? value : 7)}
           />

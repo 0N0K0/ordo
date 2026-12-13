@@ -138,7 +138,6 @@ export function DepositInvoiceForm({ quoteId, importedQuoteId, clientId: initial
         suffix=" %"
         min={0.01}
         max={100}
-        decimalScale={2}
         value={rate}
         onChange={(value) => setPercent(optionalNumber(value))}
       />

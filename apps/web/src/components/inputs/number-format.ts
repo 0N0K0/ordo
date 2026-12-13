@@ -1,5 +1,5 @@
 import type { UseFormReturnType } from '@mantine/form';
-import { evaluateCalculation } from '@ordo/shared';
+import { evaluateCalculation, NUMBER_DECIMALS } from '@ordo/shared';
 
 /** Separators of a number typed in a field, the same everywhere: « 1 000,5 ». Spread into a NumberField. */
 // eslint-disable-next-line no-restricted-syntax -- FRENCH_NUMBER_FORMAT itself.
@@ -93,9 +93,6 @@ export const NEGATIVE_CALCULATION_ERROR = 'Nombre négatif impossible.';
 /** Attribute of the input of a number field holding a calculation that cannot be worked out (a form is not sent then). */
 export const INVALID_CALCULATION_ATTRIBUTE = 'data-invalid-calculation';
 
-/** Most decimals of a calculation's result in a field that sets none (10 / 3: 3,33333). */
-const CALCULATION_DECIMALS = 5;
-
 /** Characters only a calculation holds (a minus sign aside): typed or pasted in a number field, they open its calculation. */
 const CALCULATION_SIGNS = /[+*/()]/;
 
@@ -155,7 +152,7 @@ export function calculationStart({ text, start, end, typed }: { text: string; st
 
 /** What a number field allows, applied to the result of its calculation. */
 export interface CalculationRules {
-  /** Decimals kept. Optional. Default = 5 at most. */
+  /** Decimals kept. Optional. Default = 5 at most (`NUMBER_DECIMALS`). */
   decimalScale?: number;
   /** Decimals allowed. Optional. Default = true. */
   allowDecimal?: boolean;
@@ -178,7 +175,7 @@ export interface CalculationRules {
  */
 export function settleCalculation(text: string, { decimalScale, allowDecimal = true, allowNegative = true, min, max, clamp = true }: CalculationRules): { value: number | '' } | { error: string } {
   if (text.trim() === '') return { value: '' };
-  const result = evaluateCalculation(text, allowDecimal ? (decimalScale ?? CALCULATION_DECIMALS) : 0);
+  const result = evaluateCalculation(text, allowDecimal ? (decimalScale ?? NUMBER_DECIMALS) : 0);
   if (result === null) return { error: CALCULATION_ERROR };
   if (!allowNegative && result < 0) return { error: NEGATIVE_CALCULATION_ERROR };
   if (!clamp) return { value: result };

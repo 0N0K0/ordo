@@ -279,7 +279,6 @@ export function ListPage() {
           value={item.multiplier ?? 1}
           readOnly={locked}
           label={cellLabelOf('quantity', item, 'Multiplicateur')}
-          decimals={2}
           suffix="fois"
           min={LIST_MULTIPLIER_MIN}
           max={999}
@@ -430,7 +429,6 @@ export function ListPage() {
                     value={item.quantity ?? null}
                     readOnly={locked}
                     label={cellLabelOf('quantity', item, 'Quantité')}
-                    decimals={3}
                     nullable
                     onSave={(quantity) => bulk('quantity')(item, { quantity })}
                   />

@@ -114,7 +114,7 @@ Internes : `ListPickerProps`, `LIST_DESCRIPTION`, `LIST_ADDED`.
 
 | Export                   | Rôle                                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `MultiplierInput({ portions?, ...props })` | `DecimalInput` de 0,25 (`LIST_MULTIPLIER_MIN`) à 999, 2 décimales, préfixe « × » ; avec `portions` (celles de la liste) : le champ compte des portions (préfixe « pour », libellé « Portions », bornes × portions), sa valeur reste le multiplicateur (`portionsMultiplier`, `portionsOf`). Utilisé par `ListLinksField`, `ListPicker`, `ListUseForm`. |
+| `MultiplierInput({ portions?, ...props })` | `DecimalInput` de 0,25 (`LIST_MULTIPLIER_MIN`) à 999, 5 décimales, préfixe « × » ; avec `portions` (celles de la liste) : le champ compte des portions (préfixe « pour », libellé « Portions », bornes × portions), sa valeur reste le multiplicateur (`portionsMultiplier`, `portionsOf`). Utilisé par `ListLinksField`, `ListPicker`, `ListUseForm`. |
 
 ### `components/ListsSettings.tsx`
 

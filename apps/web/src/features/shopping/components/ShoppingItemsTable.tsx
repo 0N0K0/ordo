@@ -200,7 +200,6 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 <EditableNumber
                   value={item.quantity ?? null}
                   label={cellLabelOf('quantity', item, 'Quantité achetée')}
-                  decimals={3}
                   min={0.001}
                   schema={shoppingPurchaseSchema.shape.quantity}
                   readOnly={purchaseLocked}

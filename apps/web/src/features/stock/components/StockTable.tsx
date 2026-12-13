@@ -169,7 +169,6 @@ export function StockTable() {
             <EditableNumber
               value={row.quantity}
               label={cellLabelOf('quantity', row, 'Quantité')}
-              decimals={3}
               min={0}
               suffix={row.unit ?? undefined}
               readOnly={readOnly}

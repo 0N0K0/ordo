@@ -25,7 +25,7 @@ Source : `packages/shared/src/shopping/shopping.ts`.
 
 Ces limites (unité, note, quantité) sont les mêmes pour les listes et le stock, par les mêmes schémas (`unitIdSchema`, `itemNoteSchema`, `quantitySchema`, `packages/shared/src/shopping/shopping.ts`).
 
-Stockage : quantité et seuil de stock en décimal (12, 3), prix en décimal (14, 4).
+Stockage : quantité et seuil de stock en décimal (14, 5), prix en décimal (15, 5) : 5 décimales.
 
 ## Paramètres : catégories, magasins, modes de conservation, unités
 

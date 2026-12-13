@@ -77,7 +77,7 @@ const CATALOG_COLUMNS: DataColumn<CatalogItem>[] = [
   { id: 'label', required: true, label: 'Article', size: 320, locked: true, bulk: true, sortValue: (item) => item.label, text: (item) => item.label },
   stateColumn({ id: 'kind', required: true, bulk: true, label: 'Nature', size: 120, hiddenByDefault: true, states: CATALOG_KINDS, value: (item) => (item.kind === 'DISBURSEMENT' ? 'DISBURSEMENT' : 'ITEM'), groupable: true }),
   { id: 'unit', required: true, label: 'Unité', size: 120, bulk: true, sortValue: (item) => UNIT_LABELS[item.unit].label, text: (item) => UNIT_LABELS[item.unit].label, groupable: true },
-  { id: 'price', required: true, label: 'Prix HT', size: 120, bulk: true, numeric: true, sortValue: (item) => item.unitPrice, text: (item) => fmt.money(item.unitPrice) },
+  { id: 'price', required: true, label: 'Prix HT', size: 120, bulk: true, numeric: true, sortValue: (item) => item.unitPrice, text: (item) => fmt.price(item.unitPrice) },
   {
     id: 'vat',
     bulk: true,

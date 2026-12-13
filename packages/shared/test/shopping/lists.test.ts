@@ -45,11 +45,14 @@ describe('portions', () => {
   it('multiplies a list asked for some portions by their share of its own', () => {
     expect(portionsMultiplier(6, 4)).toBe(1.5);
     expect(portionsOf(1.5, 4)).toBe(6);
-    // Rounded to the hundredth as a multiplier is stored; read back as the whole number asked.
-    expect(portionsMultiplier(5, 3)).toBe(1.67);
+    // Rounded to 5 decimals as a multiplier is stored; read back as the whole number asked.
+    expect(portionsMultiplier(5, 3)).toBe(1.66667);
     expect(portionsMultiplier(1, 999)).toBe(0.25);
     expect(portionsOf(portionsMultiplier(5, 3), 3)).toBe(5);
     expect(portionsOf(1.6, 3)).toBe(4.8);
+    // A multiplier typed to the hundredth reads as the whole number near it; other portions keep 5 decimals.
+    expect(portionsOf(1.67, 3)).toBe(5);
+    expect(portionsOf(1.12345, 3)).toBe(3.37035);
   });
 
   it('takes a whole number of portions from 1 to 999, or none', () => {

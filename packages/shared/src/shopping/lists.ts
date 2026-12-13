@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { optionalPlainText, requiredText } from '../core/rules';
-import { round2 } from '../core/numbers';
+import { roundNumber } from '../core/numbers';
 import { reaches } from '../core/tree';
 import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { itemNoteSchema, quantitySchema, shoppingItemSchema, unitIdSchema } from './shopping';
@@ -70,7 +70,7 @@ export const LIST_MULTIPLIER_MIN = 0.25;
 /** Message of a multiplier newly given below `LIST_MULTIPLIER_MIN`. */
 export const LIST_MULTIPLIER_MIN_MESSAGE = '0,25 au moins.';
 
-/** How many times a list is added (2 × « Crêpes »), as it may be stored: positive, 999 at most (2 decimals stored). */
+/** How many times a list is added (2 × « Crêpes »), as it may be stored: positive, 999 at most (5 decimals stored). */
 export const listMultiplierSchema = z.number().positive('Multiplicateur positif attendu.').max(999, '999 au plus.');
 
 /** Multiplier newly given (a list used, added to a list or to a checklist): from 0,25 to 999. */
@@ -113,19 +113,12 @@ export interface ListSource {
 }
 
 /**
- * Quantity rounded to the thousandth (the precision of the quantities stored).
- * @param {number} value Quantity.
- * @returns {number} Rounded quantity.
- */
-export const roundQuantity = (value: number): number => Math.round(value * 1000) / 1000;
-
-/**
  * Sum of two quantities, one of them possibly missing.
  * @param {number | null} a Quantity.
  * @param {number | null} b Quantity.
  * @returns {number | null} Sum (none when both are missing).
  */
-export const addQuantities = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : roundQuantity((a ?? 0) + (b ?? 0)));
+export const addQuantities = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : roundNumber((a ?? 0) + (b ?? 0)));
 
 /** A line of a shopping list as the stock is counted: what it takes first (what an item bought still claims), and what each of its lists asks for. */
 export interface NeedLine {
@@ -170,8 +163,8 @@ export function linesAfterStock(lines: readonly NeedLine[], inStock: number | nu
    */
   const lacking = (wanted: number | null): number | null => {
     if (wanted === null || inStock === null) return wanted;
-    const short = roundQuantity(Math.max(0, wanted - free));
-    free = roundQuantity(Math.max(0, free - wanted));
+    const short = roundNumber(Math.max(0, wanted - free));
+    free = roundNumber(Math.max(0, free - wanted));
     return short;
   };
   return lines.map((line) => {
@@ -206,7 +199,7 @@ export function purchaseClaim({ wanted, bought, returned, inStock }: BoughtLine)
   const quantity = bought ?? 1;
   const sentBack = returned === 'all' ? quantity : (returned ?? 0);
   const kept = Math.max(0, quantity - sentBack);
-  return roundQuantity(Math.max(0, Math.max(0, (wanted ?? 0) - sentBack) - Math.max(0, kept - inStock)));
+  return roundNumber(Math.max(0, Math.max(0, (wanted ?? 0) - sentBack) - Math.max(0, kept - inStock)));
 }
 
 /**
@@ -215,7 +208,7 @@ export function purchaseClaim({ wanted, bought, returned, inStock }: BoughtLine)
  * @param {number} multiplier Multiplier.
  * @returns {number | null} Quantity.
  */
-export const timesList = (value: number | null, multiplier: number): number | null => (value === null ? null : roundQuantity(value * multiplier));
+export const timesList = (value: number | null, multiplier: number): number | null => (value === null ? null : roundNumber(value * multiplier));
 
 /** Line of a list as it is unfolded: an item of its own, or another list (`childListId`) times its multiplier. */
 export interface ListLine {
@@ -268,21 +261,21 @@ export function unfoldList<L extends ListLine>(linesOf: (listId: string) => read
 export const listWouldLoop = (childrenOf: (listId: string) => readonly string[], listId: string, childListId: string): boolean => reaches(childrenOf, [childListId], listId);
 
 /**
- * Multiplier of a list asked for some portions (« pour 6 » when it is made for 4: × 1,5), rounded to the hundredth as a
+ * Multiplier of a list asked for some portions (« pour 6 » when it is made for 4: × 1,5), rounded to 5 decimals as a
  * multiplier is stored: a list used once and a list attached give the same quantities (5 portions of a list for 3:
- * × 1,67), and never under the smallest multiplier (`LIST_MULTIPLIER_MIN`: 1 portion of a list for 999 gives × 0,25).
+ * × 1,66667), and never under the smallest multiplier (`LIST_MULTIPLIER_MIN`: 1 portion of a list for 999 gives × 0,25).
  * @param {number} wanted Portions asked.
  * @param {number} base Portions it is made for.
  * @returns {number} Multiplier.
  */
-export const portionsMultiplier = (wanted: number, base: number): number => Math.max(LIST_MULTIPLIER_MIN, round2(wanted / base));
+export const portionsMultiplier = (wanted: number, base: number): number => Math.max(LIST_MULTIPLIER_MIN, roundNumber(wanted / base));
 
 /** Distance to a whole number under which portions read as that whole number (× 1,67 of a list for 3: 5, not 5,01). */
 const WHOLE_PORTIONS_GAP = 0.05;
 
 /**
  * Portions a multiplier gives of a list made for some (× 1,5 of a list for 4: 6): a whole number when it is within
- * 0,05 of one (the multiplier rounded to the hundredth), else to the hundredth.
+ * 0,05 of one (a multiplier typed to the hundredth: × 1,67 of a list for 3), else to 5 decimals.
  * @param {number} multiplier Multiplier.
  * @param {number} base Portions it is made for.
  * @returns {number} Portions.
@@ -290,5 +283,5 @@ const WHOLE_PORTIONS_GAP = 0.05;
 export function portionsOf(multiplier: number, base: number): number {
   const portions = multiplier * base;
   const whole = Math.round(portions);
-  return Math.abs(portions - whole) <= WHOLE_PORTIONS_GAP ? whole : round2(portions);
+  return Math.abs(portions - whole) <= WHOLE_PORTIONS_GAP ? whole : roundNumber(portions);
 }

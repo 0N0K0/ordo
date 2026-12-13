@@ -5,9 +5,11 @@ import {
   groupEntriesSchema,
   MARKDOWN_MAX,
   MARKDOWN_TOO_LONG,
+  NUMBER_DECIMALS,
   moveIntoSplitSchema,
   parseDay,
   parseOptionalDay,
+  roundNumber,
   SETTLED_OVER_AMOUNT,
   splitAmounts,
   splitTargetKind,
@@ -114,7 +116,7 @@ export interface MovedLine extends LineFields {
 
 /**
  * Percentage of an amount (the target) worth what a percentage of another one (the source) is: a line in percent of
- * no amount once rounded keeps its share, not zero (4 decimals; at least 0.0001 in its sign).
+ * no amount once rounded keeps its share, not zero (5 decimals; at least 0.00001 in its sign).
  * @param {number} percent Percentage of the source.
  * @param {number} sourceAmount Amount of the source.
  * @param {number} targetAmount Amount of the target.
@@ -122,7 +124,7 @@ export interface MovedLine extends LineFields {
  */
 export function relativePercent(percent: number, sourceAmount: number, targetAmount: number): number {
   const share = (percent * sourceAmount) / targetAmount;
-  return Math.round(share * 10_000) / 10_000 || Math.sign(share) * 0.0001;
+  return roundNumber(share) || Math.sign(share) * 10 ** -NUMBER_DECIMALS;
 }
 
 /**

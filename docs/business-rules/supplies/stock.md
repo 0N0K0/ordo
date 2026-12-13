@@ -6,7 +6,7 @@ Toutes les données sont propres à l'espace courant. Erreurs au format commun (
 
 ## Quantités
 
-- Les quantités sont des décimaux (12, 3), arrondies au millième (`roundQuantity`) à chaque calcul.
+- Les quantités sont des décimaux (14, 5), arrondies à 5 décimales (`roundNumber`) à chaque calcul.
 - Tout ce qui est en stock est un produit de l'espace : un lot appartient à un produit et à un emplacement (aucun : sans emplacement). La quantité d'un produit à un emplacement est la somme de ses lots là (`lotsQuantity`), celle d'un produit la somme de tous ses lots, lue à un seul endroit pour plusieurs produits à la fois (`quantitiesInStock`, `services/shopping/stock-quantities.ts` : le « Manque » calculé, le stock par produit, les quantités à acheter des listes ; garde eslint : pas d'autre somme des lots par produit, `groupBy` / `aggregate` de `stockLot` ou lots lus avec leur quantité dans un produit) ; elles ne sont pas stockées.
 - Un lot vidé (quantité ≤ 0) est supprimé.
 

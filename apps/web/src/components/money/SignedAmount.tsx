@@ -1,7 +1,7 @@
 import { Text, type TextProps } from '@mantine/core';
 import { EditableNumber } from '../data-table/cells/EditableCells';
 import * as fmt from '../../lib/format';
-import { AMOUNT_NOT_ZERO, directionOf } from '@ordo/shared';
+import { AMOUNT_NOT_ZERO, directionOf, MONEY_DECIMALS } from '@ordo/shared';
 import { signedColor, signedText } from './signed-text';
 
 interface SignedAmountProps extends TextProps {
@@ -33,7 +33,7 @@ interface SignedAmountCellProps {
 }
 
 /**
- * Signed amount of a movement typed in place (a « - » for money out), in green or orange as its sign.
+ * Signed amount of a movement typed in place (a « - » for money out), to the cent, in green or orange as its sign.
  * @param {SignedAmountCellProps} props Component props.
  * @returns {JSX.Element} Cell.
  */
@@ -42,6 +42,7 @@ export function SignedAmountCell({ value, label, onSave }: SignedAmountCellProps
     <Text span inherit c={signedColor(value)}>
       <EditableNumber
         amount
+        decimals={MONEY_DECIMALS}
         value={value}
         label={label}
         signed

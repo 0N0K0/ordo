@@ -15,7 +15,7 @@ Champs de formulaire partagés : montants, quantités, couleurs, icônes, sélec
 - `countTyped(next, value, { min, max })` : ce que garde un champ de nombre borné (`CountInput`) d’un nombre tapé ou du résultat d’un calcul (`CountDraft` : le texte et la valeur sur laquelle il est tapé), et le nombre transmis (un entier dans les bornes ; sinon aucun). `countSettled(draft, value, bounds)` : le nombre qu’il garde en le quittant (`countLeft` de ce qu’il garde ; sa valeur quand rien n’a été tapé dessus ou qu’elle a changé depuis).
 - `opensCalculation(key, before, allowNegative)` : une touche ouvre le calcul d’un champ de nombre : `+`, `*`, `/`, une parenthèse, ou un signe moins après un chiffre (partout dans un champ qui ne prend pas de nombre négatif) ; un signe moins en tête reste le signe du nombre. `pastedCalculation(pasted)` : de même pour un texte collé.
 - `calculationStart({ text, start, end, typed }, { prefix?, suffix?, thousandSeparator? })` : texte de départ d’un calcul : le nombre affiché sans son préfixe, son suffixe ni ses séparateurs de milliers (« 1 000,5 € » → « 1000,5 »), ce qui est tapé (ou collé) à la place de la sélection, et la place du curseur.
-- `settleCalculation(text, { decimalScale?, allowDecimal?, allowNegative?, min?, max?, clamp? })` : ce qu’un champ de nombre garde de son calcul en le quittant (ou par Entrée) : le résultat (`evaluateCalculation` de `@ordo/shared`) arrondi aux décimales du champ (un entier sans décimales, 5 décimales au plus quand le champ n’en fixe pas : 10 / 3 → 3,33333) et ramené dans ses bornes comme un nombre tapé (`clamp` faux : `clampBehavior="none"`, pas ramené) ; rien de tapé : le champ vidé (`''`) ; pas un calcul, une division par zéro `{ error: CALCULATION_ERROR }` ; un résultat négatif dans un champ qui n’en prend pas : `{ error: NEGATIVE_CALCULATION_ERROR }`.
+- `settleCalculation(text, { decimalScale?, allowDecimal?, allowNegative?, min?, max?, clamp? })` : ce qu’un champ de nombre garde de son calcul en le quittant (ou par Entrée) : le résultat (`evaluateCalculation` de `@ordo/shared`) arrondi aux décimales du champ (un entier sans décimales, 5 décimales au plus quand le champ n’en fixe pas, `NUMBER_DECIMALS` : 10 / 3 → 3,33333) et ramené dans ses bornes comme un nombre tapé (`clamp` faux : `clampBehavior="none"`, pas ramené) ; rien de tapé : le champ vidé (`''`) ; pas un calcul, une division par zéro `{ error: CALCULATION_ERROR }` ; un résultat négatif dans un champ qui n’en prend pas : `{ error: NEGATIVE_CALCULATION_ERROR }`.
 
 ### `NumberField`
 
@@ -27,15 +27,15 @@ Champ d’un nombre entier entre deux bornes (`min`, `max`) : un nombre de jours
 
 ### `DecimalInput`
 
-Champ de nombre à décimales, séparateurs français (« 1 000,5 ») : ce qui est tapé reste tel quel tant que le champ est utilisé (« 12, », « 1,50 »), et son nombre est transmis à chaque frappe (12, 1,5), jamais un texte qui en est un (`typedNumber`) ; la valeur reçue revient quand on quitte le champ. Props : celles de `NumberField` (`NumberFieldProps`). Base de `AmountInput`, `QuantityInput`, `EffortInput`, `MultiplierInput`, du pourcentage d'acompte et des heures par jour de la facturation du temps. Imposé par eslint : pas de `decimalScale` sur un `NumberField`.
+Champ de nombre à décimales, séparateurs français (« 1 000,5 ») : ce qui est tapé reste tel quel tant que le champ est utilisé (« 12, », « 1,50 »), et son nombre est transmis à chaque frappe (12, 1,5), jamais un texte qui en est un (`typedNumber`) ; la valeur reçue revient quand on quitte le champ. 5 décimales au plus (`NUMBER_DECIMALS`), sauf un `decimalScale` donné. Props : celles de `NumberField` (`NumberFieldProps`). Base de `AmountInput`, `QuantityInput`, `EffortInput`, `MultiplierInput`, du pourcentage d'acompte et des heures par jour de la facturation du temps. Imposé par eslint : pas de `decimalScale` sur un `NumberField`.
 
 ### `AmountInput`
 
-Champ de montant (`DecimalInput`) : saisi avec jusqu'à 4 décimales (prix unitaire de 1,879 €), affiché arrondi à 2 hors du champ (« 1,88 € », `round2`), séparateurs français, suivi du symbole de sa devise (`currencySymbol`). Props : celles de `NumberField` (`NumberFieldProps`), plus `currency` (code ISO, défaut `EUR` ; `null` : pas de symbole ; un `suffix` donné l'emporte). Utilisé par la facturation, la trésorerie, les achats, les cellules de `data-table`.
+Champ de montant (`DecimalInput`) : saisi avec jusqu'à `decimals` décimales (défaut 5, `NUMBER_DECIMALS` : un prix unitaire de 0,12345 €, un budget, une remise ; 2, `MONEY_DECIMALS`, pour l’argent qui bouge : montant d’un mouvement, d’une occurrence « modifiée », d’une ligne de répartition en montant, d’un règlement, solde d’ouverture, totaux d’un document importé), affiché hors du champ avec ses centimes toujours et ses autres décimales (« 1,50 € », « 0,12345 € », `decimalsOf`), séparateurs français, suivi du symbole de sa devise (`currencySymbol`). Props : celles de `NumberField` (`NumberFieldProps`), plus `currency` (code ISO, défaut `EUR` ; `null` : pas de symbole ; un `suffix` donné l'emporte) et `decimals`. Utilisé par la facturation, la trésorerie, les achats, les cellules de `data-table`.
 
 ### `QuantityInput`
 
-Champ de quantité (`DecimalInput` ; stock, achats, facturation) : 3 décimales au plus, séparateurs français, unité après (`unit`). Props de `NumberField` en plus.
+Champ de quantité (`DecimalInput` ; stock, achats, facturation) : 5 décimales au plus, séparateurs français, unité après (`unit`). Props de `NumberField` en plus.
 
 ## Sélections
 

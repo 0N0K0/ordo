@@ -52,7 +52,7 @@ export function QuantityCell({ item, label, readOnly = false, onSave }: Quantity
           <PencilSimpleIcon className={classes.typedMark} role="img" aria-label={typedQuantityText(item)} />
         </Tooltip>
       )}
-      <EditableNumber value={item.quantity ?? null} label={label} decimals={3} min={0} schema={shoppingItemSchema.shape.wanted} readOnly={readOnly} onSave={onSave} />
+      <EditableNumber value={item.quantity ?? null} label={label} min={0} schema={shoppingItemSchema.shape.wanted} readOnly={readOnly} onSave={onSave} />
     </div>
   );
 }

@@ -39,7 +39,7 @@ export const TEMPLATE_DEDUCTION = 'Une facture récurrente ne déduit pas d’ac
  */
 export const DEDUCTED_TOO_MUCH = (number: string, left: number, rate: number | null = null): string =>
   left > 0
-    ? `L’acompte ${number} n’a plus que ${formatMoney(left)} HT à déduire${rate === null ? '' : ` au taux de ${formatPercent(rate, 3)} de TVA`}.`
+    ? `L’acompte ${number} n’a plus que ${formatMoney(left)} HT à déduire${rate === null ? '' : ` au taux de ${formatPercent(rate)} de TVA`}.`
     : `L’acompte ${number} est déjà déduit en entier.`;
 
 /**
@@ -48,7 +48,7 @@ export const DEDUCTED_TOO_MUCH = (number: string, left: number, rate: number | n
  * @param {number} rate VAT rate of the deduction.
  * @returns {string} Message.
  */
-export const DEDUCTED_RATE_ABSENT = (number: string, rate: number): string => `L’acompte ${number} n’a rien à déduire au taux de ${formatPercent(rate, 3)} de TVA.`;
+export const DEDUCTED_RATE_ABSENT = (number: string, rate: number): string => `L’acompte ${number} n’a rien à déduire au taux de ${formatPercent(rate)} de TVA.`;
 
 /**
  * Line fields of a stored line (decimals as numbers).

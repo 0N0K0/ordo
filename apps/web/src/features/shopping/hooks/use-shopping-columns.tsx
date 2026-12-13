@@ -430,7 +430,7 @@ export function useProductColumns(products: readonly ShoppingProduct[]): DataCol
         label: 'Dernier achat',
         size: 120,
         sortValue: (product) => product.lastPurchasedAt ?? null,
-        text: (product) => (product.lastPurchasedAt ? `${fmt.day(product.lastPurchasedAt)}${product.lastPrice !== null ? ` · ${fmt.money(product.lastPrice)}` : ''}` : ''),
+        text: (product) => (product.lastPurchasedAt ? `${fmt.day(product.lastPurchasedAt)}${product.lastPrice !== null ? ` · ${fmt.price(product.lastPrice)}` : ''}` : ''),
         filter: { kind: 'date', value: (product) => (product.lastPurchasedAt ? parisDay(product.lastPurchasedAt) : null) },
       },
       stateColumn<ShoppingProduct, ShoppingRenewal>({ id: 'renewal', label: 'Renouvellement', size: 190, bulk: true, groupable: true, states: RENEWAL_STATES, value: (product) => product.renewal }),

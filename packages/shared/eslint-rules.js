@@ -185,6 +185,11 @@ export const SMALL_BRICK_RULES = [
     selector: "BinaryExpression[operator='/'][right.value=100][left.callee.object.name='Math'][left.callee.property.name='round']",
     message: 'Utiliser round2(valeur) (@ordo/shared) : arrondi à 2 décimales, ou fromCents(centimes) pour des centimes.',
   },
+  {
+    // Math.round(value * 1000) / 1000: a rounding to 3, 4 or 5 decimals written by hand.
+    selector: "BinaryExpression[operator='/']:matches([right.value=1000], [right.value=10000], [right.value=100000])[left.callee.object.name='Math'][left.callee.property.name='round']",
+    message: 'Utiliser roundNumber(valeur) (@ordo/shared) : arrondi aux 5 décimales des nombres qui ne sont pas entiers.',
+  },
 ];
 
 /** Words of the glossary (docs/glossary.md) in the texts of the app: for the shared code, the API and the web. */

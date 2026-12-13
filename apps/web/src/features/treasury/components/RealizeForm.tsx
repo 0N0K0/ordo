@@ -1,5 +1,5 @@
 import { Checkbox, SegmentedControl, SimpleGrid, Stack, Text } from '@mantine/core';
-import { fromCents, sumOf } from '@ordo/shared';
+import { fromCents, sumOf, MONEY_DECIMALS } from '@ordo/shared';
 import { useState } from 'react';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { AmountInput } from '../../../components/inputs/AmountInput';
@@ -68,7 +68,7 @@ export function RealizeForm({ item, forecast, onDone }: { item: ProjectionItem; 
       {asLine && item.entryId && <SplitTargetField label="Mouvement réel" value={target} onChange={setTarget} exclude={[item.entryId]} />}
       <SimpleGrid cols={2} spacing="sm">
         <DateField label="Date réelle" required value={date} onChange={setDate} />
-        <AmountInput label={item.amount < 0 ? 'Montant sorti' : 'Montant entré'} min={0} value={amount} onChange={(value) => setAmount(typeof value === 'number' ? value : 0)} />
+        <AmountInput decimals={MONEY_DECIMALS} label={item.amount < 0 ? 'Montant sorti' : 'Montant entré'} min={0} value={amount} onChange={(value) => setAmount(typeof value === 'number' ? value : 0)} />
       </SimpleGrid>
       <FormActions
         onCancel={onDone}

@@ -188,7 +188,6 @@ export function ShoppingProducts() {
                 <EditableNumber
                   value={product.stockThreshold ?? null}
                   label={cellLabelOf('stockThreshold', product, 'Seuil de stock')}
-                  decimals={3}
                   min={0}
                   schema={shoppingProductSchema.shape.stockThreshold}
                   readOnly={product.archived}
@@ -237,9 +236,9 @@ export function ShoppingProducts() {
               title: 'Dernier achat',
               render: (product: ShoppingProduct) =>
                 product.lastPurchasedAt && (
-                  <Text size="xs" c="dimmed" title={product.lastPrice !== null ? `${fmt.money(product.lastPrice)} l’unité` : undefined}>
+                  <Text size="xs" c="dimmed" title={product.lastPrice !== null ? `${fmt.price(product.lastPrice)} l’unité` : undefined}>
                     {fmt.day(product.lastPurchasedAt)}
-                    {product.lastPrice !== null && ` · ${fmt.money(product.lastPrice)}`}
+                    {product.lastPrice !== null && ` · ${fmt.price(product.lastPrice)}`}
                   </Text>
                 ),
             }}

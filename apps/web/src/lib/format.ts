@@ -18,6 +18,7 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatPrice,
   LOCALE,
   longDayText,
   moneyFormat,
@@ -90,6 +91,15 @@ export const money = (amount: number, currency = 'EUR') => moneyFormat(currency)
 export const moneyCents = (cents: number, currency = 'EUR') => formatMoney(cents, currency);
 
 /**
+ * « 1,50 € », « 0,12345 € »: a price (a unit price, a budget) typed with up to 5 decimals: its cents always, its other
+ * decimals when it has some.
+ * @param {number} amount Amount in units.
+ * @param {string} [currency='EUR'] ISO code. Optional. Default = EUR.
+ * @returns {string} Text.
+ */
+export const price = (amount: number, currency = 'EUR') => formatPrice(amount, currency);
+
+/**
  * « € »: the symbol of a currency after an amount typed (its ISO code for the others).
  * @param {string} [currency='EUR'] ISO code. Optional. Default = EUR.
  * @returns {string} Symbol.
@@ -121,25 +131,25 @@ export const moneyRound = (amount: number, currency = 'EUR') => moneyFormat(curr
 export const count = (value: number): string => (value ? String(value) : '');
 
 /**
- * « 1 234,5 »: a number, with at most some decimals.
+ * « 1 234,5 », « 0,12345 »: a number, with at most some decimals.
  * @param {number} value Number.
- * @param {number} [decimals=2] Most decimals. Optional. Default = 2.
+ * @param {number} [decimals=5] Most decimals. Optional. Default = 5 (`NUMBER_DECIMALS`).
  * @returns {string} Text.
  */
 export const number = formatNumber;
 
 /**
- * « 6 », « 250 g », « 1,5 kg »: a quantity (3 decimals at most) and its unit; the unit alone without quantity, nothing
+ * « 6 », « 250 g », « 1,5 kg »: a quantity (5 decimals at most) and its unit; the unit alone without quantity, nothing
  * without either.
  * @param {{ quantity?: number | null, unit?: string | null }} item Product, item, lot…
  * @returns {string} Text.
  */
-export const quantity = ({ quantity: value, unit }: { quantity?: number | null; unit?: string | null }) => (value == null ? (unit ?? '') : `${number(value, 3)}${unit ? ` ${unit}` : ''}`);
+export const quantity = ({ quantity: value, unit }: { quantity?: number | null; unit?: string | null }) => (value == null ? (unit ?? '') : `${number(value)}${unit ? ` ${unit}` : ''}`);
 
 /**
  * « 12,5 % »: a rate given in percent (12.5, not 0.125).
  * @param {number} value Rate.
- * @param {number} [decimals=2] Most decimals. Optional. Default = 2.
+ * @param {number} [decimals=5] Most decimals. Optional. Default = 5 (`NUMBER_DECIMALS`).
  * @returns {string} Text.
  */
 export const percent = formatPercent;

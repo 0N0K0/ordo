@@ -5,7 +5,7 @@ import {
   productMissing,
   type ProductStockInput,
   productStockSchema,
-  roundQuantity,
+  roundNumber,
   newListMultiplierSchema,
   quantitySchema,
   type ShoppingRenewal,
@@ -48,7 +48,7 @@ type Tx = Prisma.TransactionClient;
  * @returns {number} Quantity, rounded to the thousandth.
  */
 export function lotsQuantity(lots: { quantity: Prisma.Decimal }[]): number {
-  return roundQuantity(sumOf(lots, (lot) => fromDecimal(lot.quantity)));
+  return roundNumber(sumOf(lots, (lot) => fromDecimal(lot.quantity)));
 }
 
 /**
@@ -275,7 +275,7 @@ export async function updateLot(id: string, changes: Partial<StockLotInput>): Pr
     const lot = await lockedLot(tx, found);
     const same = await tx.stockLot.findFirst({ where: { productId: lot.productId, locationId: values.locationId, expiresAt: date, id: { not: lot.id } }, orderBy: { createdAt: 'asc' } });
     if (same) {
-      await tx.stockLot.update({ where: { id: same.id }, data: { quantity: toDecimal(roundQuantity(fromDecimal(same.quantity) + fromDecimal(lot.quantity))) } });
+      await tx.stockLot.update({ where: { id: same.id }, data: { quantity: toDecimal(roundNumber(fromDecimal(same.quantity) + fromDecimal(lot.quantity))) } });
       await tx.stockMovement.updateMany({ where: { lotId: lot.id }, data: { lotId: same.id, lotExpiresAt: date } });
       await tx.stockLot.delete({ where: { id: lot.id } });
       return;
@@ -298,7 +298,7 @@ export async function setLotQuantity(id: string, quantity: number): Promise<numb
   const found = await findOpenLot(id);
   return prisma.$transaction(async (tx) => {
     const lot = await lockedLot(tx, found);
-    const difference = roundQuantity(target - fromDecimal(lot.quantity));
+    const difference = roundNumber(target - fromDecimal(lot.quantity));
     const source: MoveSource = { kind: 'CORRECTION' };
     if (difference > 0) await addIn(tx, { product: { id: lot.productId }, locationId: lot.locationId }, difference, formatOptionalDay(lot.expiresAt), lot.id, source);
     else if (difference < 0) await takeOut(tx, { productId: lot.productId, locationId: lot.locationId }, -difference, lot.id, source);
@@ -348,9 +348,9 @@ async function addIn(tx: Tx, { product, locationId }: StockPlace, quantity: numb
   const there = { productId: product.id, locationId };
   const lot = lotId ? await orNotFound(tx.stockLot.findFirst({ where: { id: lotId, ...there } }), 'Lot') : await tx.stockLot.findFirst({ where: { ...there, expiresAt: date }, orderBy: { createdAt: 'asc' } });
   const target = lot
-    ? await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(fromDecimal(lot.quantity) + quantity)) } })
-    : await tx.stockLot.create({ data: { ...there, quantity: toDecimal(roundQuantity(quantity)), expiresAt: date } });
-  if (source) await tx.stockMovement.create({ data: { ...source, ...there, lotId: target.id, lotExpiresAt: target.expiresAt, quantity: toDecimal(roundQuantity(quantity)) } });
+    ? await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundNumber(fromDecimal(lot.quantity) + quantity)) } })
+    : await tx.stockLot.create({ data: { ...there, quantity: toDecimal(roundNumber(quantity)), expiresAt: date } });
+  if (source) await tx.stockMovement.create({ data: { ...source, ...there, lotId: target.id, lotExpiresAt: target.expiresAt, quantity: toDecimal(roundNumber(quantity)) } });
 }
 
 /**
@@ -372,17 +372,17 @@ async function takeOut(tx: Tx, where: { productId: string; locationId?: string |
   for (const lot of lots) {
     if (left <= 0) break;
     const available = fromDecimal(lot.quantity);
-    const taken = roundQuantity(Math.min(available, left));
+    const taken = roundNumber(Math.min(available, left));
     if (taken <= 0) continue;
-    left = roundQuantity(left - taken);
-    if (roundQuantity(available - taken) <= 0) await tx.stockLot.delete({ where: { id: lot.id } });
-    else await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(available - taken)) } });
+    left = roundNumber(left - taken);
+    if (roundNumber(available - taken) <= 0) await tx.stockLot.delete({ where: { id: lot.id } });
+    else await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundNumber(available - taken)) } });
     if (source)
       await tx.stockMovement.create({
-        data: { ...source, productId: lot.productId, locationId: lot.locationId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, lotExpiresAt: lot.expiresAt, quantity: toDecimal(-taken) },
+        data: { ...source, productId: lot.productId, locationId: lot.locationId, lotId: roundNumber(available - taken) <= 0 ? null : lot.id, lotExpiresAt: lot.expiresAt, quantity: toDecimal(-taken) },
       });
   }
-  return roundQuantity(quantity - left);
+  return roundNumber(quantity - left);
 }
 
 /**
@@ -530,9 +530,9 @@ export async function returnStock(tx: Tx, shoppingItemId: string, quantity: numb
   const entered = await tx.stockMovement.groupBy({ by: ['productId'], where: { shoppingItemId, kind: 'PURCHASE' }, _sum: { quantity: true } });
   let left = quantity ?? Infinity;
   for (const row of entered) {
-    const there = Math.min(left, roundQuantity(fromDecimal(row._sum.quantity) ?? 0));
+    const there = Math.min(left, roundNumber(fromDecimal(row._sum.quantity) ?? 0));
     if (there <= 0) continue;
-    left = roundQuantity(left - (await consumeProduct(tx, row.productId, there, { kind: 'RETURN', shoppingItemId })));
+    left = roundNumber(left - (await consumeProduct(tx, row.productId, there, { kind: 'RETURN', shoppingItemId })));
   }
 }
 
@@ -588,8 +588,8 @@ async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemI
     const lotId = movement.lot?.id ?? null;
     if (quantity > 0) {
       // What its lot no longer holds (used since) comes from the lots that expire first at its place, then elsewhere.
-      let left = lotId ? roundQuantity(quantity - (await takeOut(tx, { productId: movement.productId }, quantity, lotId, null))) : quantity;
-      if (left > 0) left = roundQuantity(left - (await takeOut(tx, { productId: movement.productId, locationId: movement.locationId }, left, null, null)));
+      let left = lotId ? roundNumber(quantity - (await takeOut(tx, { productId: movement.productId }, quantity, lotId, null))) : quantity;
+      if (left > 0) left = roundNumber(left - (await takeOut(tx, { productId: movement.productId, locationId: movement.locationId }, left, null, null)));
       if (left > 0) await takeOut(tx, { productId: movement.productId }, left, null, null);
     } else await addIn(tx, { product: movement.product, locationId: movement.lot?.locationId ?? movement.locationId }, -quantity, formatOptionalDay(movement.lotExpiresAt), lotId, null);
   }
@@ -681,7 +681,7 @@ export function usedProducts(parts: readonly ListPart[]): Map<string, { label: s
   for (const part of parts) {
     if (!part.consumable || !part.productId || part.quantity === null) continue;
     const sum = wanted.get(part.productId);
-    if (sum) sum.quantity = roundQuantity(sum.quantity + part.quantity);
+    if (sum) sum.quantity = roundNumber(sum.quantity + part.quantity);
     else wanted.set(part.productId, { label: part.label, quantity: part.quantity });
   }
   return wanted;

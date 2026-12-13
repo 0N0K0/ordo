@@ -81,7 +81,7 @@ export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: D
       numeric: true,
       sortValue: (item) => item.unitPrice ?? null,
       formatTotal: fmt.money,
-      text: (item) => (item.unitPrice == null ? '' : fmt.money(item.unitPrice)),
+      text: (item) => (item.unitPrice == null ? '' : fmt.price(item.unitPrice)),
       filter: { kind: 'number', value: (item) => item.unitPrice ?? null },
     },
     {

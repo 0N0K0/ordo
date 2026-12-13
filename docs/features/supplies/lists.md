@@ -49,7 +49,7 @@ Vue `list-items`. Chaque cellule se modifie sur place, et sur une sélection de 
 | `label`        | « Élément »              | Libellé (250 caractères au plus).                                                                                            |
 | `product`      | « Produit »              | Produit des achats ; les produits archivés ne sont plus proposés (sauf celui déjà choisi). |
 | `category`     | « Catégorie »            | Catégorie des achats (groupée en arbre, « Sans catégorie »).                                                                                                        |
-| `quantity`     | « Quantité »             | Nombre, 3 décimales.                                                                                                         |
+| `quantity`     | « Quantité »             | Nombre, 5 décimales.                                                                                                         |
 | `unit`         | « Unité »                | Unité.                                                                                                                       |
 | `consumable`   | « Consommable »          | Coché : consommé quand la liste est utilisée (une recette) ; décoché : revient (une valise). Groupes « Consommable » / « Permanent ».                                 |
 | `store`        | « Magasin »              | Comme les éléments des listes d'achats.                                                                                      |
@@ -70,7 +70,7 @@ Vue `list-items`. Chaque cellule se modifie sur place, et sur une sélection de 
 
 ## Utiliser une liste
 
-Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 2 décimales, préfixe « × » ; une liste qui a des portions : « Portions », préfixe « pour », « pour 6 » d'une liste pour 4 l'utilise 1,5 fois ; le multiplicateur est arrondi au centième, 5 portions d'une liste pour 3 : 1,67 fois), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés (ceux des listes qu'elle contient aussi, les quantités d'un même produit additionnées), les lots qui périment le plus tôt d'abord.
+Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 5 décimales, préfixe « × » ; une liste qui a des portions : « Portions », préfixe « pour », « pour 6 » d'une liste pour 4 l'utilise 1,5 fois ; le multiplicateur est arrondi à 5 décimales, 5 portions d'une liste pour 3 : 1,66667 fois), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés (ceux des listes qu'elle contient aussi, les quantités d'un même produit additionnées), les lots qui périment le plus tôt d'abord.
 
 - Tout retiré : toast « 3 éléments retirés du stock. » (un élément par produit).
 - Sinon : toast d'information « 2 éléments retirés du stock » / « Rien n'a été retiré du stock », avec « Pas assez en stock : … » ou « Aucun élément consommable de cette liste n'est suivi en stock. ».

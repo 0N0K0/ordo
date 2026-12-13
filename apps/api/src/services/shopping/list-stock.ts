@@ -1,4 +1,4 @@
-import { addQuantities, coveredByStock, linesAfterStock, mapById, purchaseClaim, roundQuantity, stockedProductId, type NeedLine } from '@ordo/shared';
+import { addQuantities, coveredByStock, linesAfterStock, mapById, purchaseClaim, roundNumber, stockedProductId, type NeedLine } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { fromDecimal } from '../core/decimal';
@@ -32,7 +32,7 @@ export interface ItemToBuy {
  */
 export const wantedInAll = (item: { wanted: Prisma.Decimal | null; stockTaken: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null => {
   const typed = fromDecimal(item.wanted);
-  if (typed !== null) return roundQuantity((fromDecimal(item.stockTaken) ?? 0) + typed);
+  if (typed !== null) return roundNumber((fromDecimal(item.stockTaken) ?? 0) + typed);
   return item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), null);
 };
 
@@ -97,7 +97,7 @@ export async function itemsToBuy(holderIds: readonly string[], client: Prisma.Tr
   ]);
   const productById = mapById(products);
   // What the purchase of each item put in the stock of a product, less what its return took out of it.
-  const enteredBy = new Map(entered.map((row) => [`${row.shoppingItemId}:${row.productId}`, roundQuantity(fromDecimal(row._sum.quantity) ?? 0)]));
+  const enteredBy = new Map(entered.map((row) => [`${row.shoppingItemId}:${row.productId}`, roundNumber(fromDecimal(row._sum.quantity) ?? 0)]));
   const result = new Map<string, ItemToBuy>();
   /**
    * Counts some items not bought yet against a stock, after what the items bought still claim of it.
@@ -119,7 +119,7 @@ export async function itemsToBuy(holderIds: readonly string[], client: Prisma.Tr
         result.set(item.id, {
           quantity,
           computed: line.quantity,
-          taken: needs === null ? null : roundQuantity(Math.max(0, needs - (line.quantity ?? 0))),
+          taken: needs === null ? null : roundNumber(Math.max(0, needs - (line.quantity ?? 0))),
           shares: new Map(item.sources.map((source, position) => [source.id, line.shares[position] ?? null])),
           covered: coveredByStock({ purchasedAt: null, quantity, wanted, sources: item.sources.map((source) => ({ needed: fromDecimal(source.needed) })) }),
         });

@@ -5,7 +5,7 @@ import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '.
 import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import { EqualsIcon, TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { splitAmounts, splitOverrun, splitTotalAmount, type TreasuryLineMode, fromCents } from '@ordo/shared';
+import { splitAmounts, splitOverrun, splitTotalAmount, type TreasuryLineMode, fromCents, MONEY_DECIMALS, NUMBER_DECIMALS } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
@@ -377,6 +377,7 @@ export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyE
           value: (
             <EditableNumber
               amount={line.mode === 'AMOUNT'}
+              decimals={line.mode === 'AMOUNT' ? MONEY_DECIMALS : NUMBER_DECIMALS}
               value={line.value}
               label={cellLabelOf('value', row, 'Valeur')}
               suffix={line.mode === 'PERCENT' ? '%' : undefined}

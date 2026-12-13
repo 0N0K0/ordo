@@ -5,7 +5,7 @@ import { lastDayOfMonth } from '../dates/months';
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, optionalLegalText, optionalPlainText, optionalText, requiredText, shortTextSchema } from '../core/rules';
 import { addDays } from '../dates/days';
-import { fromCents, LOCALE, toCents } from '../core/numbers';
+import { fromCents, LOCALE, NUMBER_DECIMALS, toCents } from '../core/numbers';
 import { daySchema, startDaySchema } from '../dates/times';
 import { recurrenceSchema, type RecurrenceFrequency } from '../dates/recurrence';
 import { itemExceptionsSchema } from '../dates/rule-exceptions';
@@ -279,6 +279,17 @@ export function moneyFormat(currency: string, options: Intl.NumberFormatOptions 
  */
 export function formatMoney(cents: number, currency = 'EUR', format: Intl.NumberFormat = moneyFormat(currency)): string {
   return format.format(fromCents(cents));
+}
+
+/**
+ * Formats a price (a unit price, a budget…) typed with up to 5 decimals: the cents always, the other decimals it has
+ * (« 1,50 € », « 0,12345 € »).
+ * @param {number} amount Amount in units of its currency.
+ * @param {string} [currency] ISO currency. Optional. Default = EUR.
+ * @returns {string} Amount.
+ */
+export function formatPrice(amount: number, currency = 'EUR'): string {
+  return moneyFormat(currency, { maximumFractionDigits: NUMBER_DECIMALS }).format(amount);
 }
 
 export const UNIT_LABELS: Record<AccountingUnit, { label: string; short: string }> = {
