@@ -41,7 +41,9 @@ export function useAppForm<Values extends Record<string, unknown>>({ initialValu
    * @returns {ReturnType<typeof form.onSubmit>} Handler of the form's submit event.
    */
   const onSubmit: typeof form.onSubmit = (handler, onError) => (event) => {
-    const invalid = event?.currentTarget.querySelector<HTMLElement>(`[${INVALID_CALCULATION_ATTRIBUTE}]`);
+    // Sent without an event (a shortcut of an editor of the form): the form of the field being typed in.
+    const element = event?.currentTarget ?? document.activeElement?.closest('form');
+    const invalid = element?.querySelector<HTMLElement>(`[${INVALID_CALCULATION_ATTRIBUTE}]`);
     if (!invalid) return form.onSubmit(handler, onError)(event);
     event?.preventDefault();
     invalid.focus();

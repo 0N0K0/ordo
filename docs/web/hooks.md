@@ -12,7 +12,7 @@ Hooks transverses de l'application web, sans rien d'une feature : action envoyé
 
 ### `use-app-form.ts`
 
-- `useAppForm({ initialValues, schema })` : formulaire Mantine aux règles de l'application : validation par schéma (zod, `schemaResolver` synchrone) au blur, puis à chaque changement d'un champ qui a une erreur ; pas de validation au montage. Son `onSubmit` n'envoie pas le formulaire tant qu'un de ses champs de nombre garde un calcul impossible (« Calcul invalide. » sous lui, attribut `INVALID_CALCULATION_ATTRIBUTE` de `NumberField`) : ce champ prend le focus.
+- `useAppForm({ initialValues, schema })` : formulaire Mantine aux règles de l'application : validation par schéma (zod, `schemaResolver` synchrone) au blur, puis à chaque changement d'un champ qui a une erreur ; pas de validation au montage. Son `onSubmit` n'envoie pas le formulaire tant qu'un de ses champs de nombre garde un calcul impossible (« Calcul invalide. » sous lui, attribut `INVALID_CALCULATION_ATTRIBUTE` de `NumberField`) : ce champ prend le focus ; envoyé sans évènement (raccourci d’envoi d’un éditeur), il cherche ce champ dans le formulaire du champ en cours de saisie.
 
 ### `use-field-save.ts`
 
