@@ -11,7 +11,7 @@ import { createEntry, EMPTY_ENTRY, routineFactory, taskFactory, workspaceOf } fr
 import { freshWorkspace, withDisposableUser } from './database';
 
 // Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, a loan
-// always with a relation, one target of a list link and of a checklist, one origin at most of a stock movement, a
+// always with a relation, one target of a list link and of a checklist, the multiplier of a list held by a list, one origin at most of a stock movement, a
 // contact never a member, no details of its own on a contributor linked to a contact, one subscription to the
 // schedules without type, no link of an item to itself, the workspace of a ring or a timer, exactly one target of a
 // comment (a task included) and its GitHub link on a task's comment only, the pair of a symmetric link stored the smaller id first, the label of a calendar and of a place at the top
@@ -98,6 +98,15 @@ describe('cible et origine', () => {
       await expect(prisma.checklist.create({ data: { taskId: task.id, routineId: routine.id, occurrenceDate } })).rejects.toThrow();
       await expect(prisma.checklist.create({ data: { taskId: task.id } })).resolves.toBeTruthy();
       await expect(prisma.checklist.create({ data: { routineId: routine.id, occurrenceDate } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses a line of a list holding a list without multiplier, keeps it with one', async () => {
+    await inWorkspace(async () => {
+      const suitcase = await prisma.list.create({ data: { label: 'Valise' } });
+      const kit = await prisma.list.create({ data: { label: 'Trousse' } });
+      await expect(prisma.listItem.create({ data: { listId: suitcase.id, childListId: kit.id } })).rejects.toThrow(/ListItem_one_target_check/);
+      await expect(prisma.listItem.create({ data: { listId: suitcase.id, childListId: kit.id, multiplier: 2 } })).resolves.toBeTruthy();
     });
   });
 

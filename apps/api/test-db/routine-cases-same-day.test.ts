@@ -257,11 +257,12 @@ describe('une occurrence due par plusieurs cas changée depuis l’agenda', () =
   it('« Celle-ci » with 12 moments (two cases of 6): the exception keeps the times of the 12th, readable', async () => {
     const six = (base: number): [string, string][] => Array.from({ length: 6 }, (_, index) => [`${twoDigits(base + index)}:00`, `${twoDigits(base + index)}:30`]);
     const id = await wednesdayMeals(six(8), six(14));
-    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'THIS', '2026-12-09', 11, { fromTime: '19:00', dueTime: '19:30' }));
+    // The 12th, 19:00–19:30, put an hour later.
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'THIS', '2026-12-09', 11, { fromTime: '20:00', dueTime: '20:30' }));
     const { exceptions } = await stored(id);
     expect(exceptions).toHaveLength(1);
     expect(exceptions[0].times).toHaveLength(12);
-    expect(exceptions[0].times?.[11]).toEqual({ fromTime: '19:00', dueTime: '19:30' });
+    expect(exceptions[0].times?.[11]).toEqual({ fromTime: '20:00', dueTime: '20:30' });
     // The first moment changed alone: the times written stop at it.
     await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-16', 'THIS', '2026-12-16', 0, { fromTime: '07:00', dueTime: '07:30' }));
     expect((await stored(id)).exceptions.find((move) => move.date === '2026-12-16')?.times).toEqual([{ fromTime: '07:00', dueTime: '07:30' }]);

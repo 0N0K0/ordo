@@ -1,7 +1,6 @@
 import { COMPANY_CARD } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
-import { createRequire } from 'node:module';
 import { ensureWorkspace, updateWorkspace } from '../src/services/workspaces/workspaces';
 import { meContributorId } from '../src/services/people/contributors';
 import { workspaceMiddleware } from '../src/routes/http';
@@ -9,6 +8,7 @@ import { currentWorkspaceId, hasWorkspace } from '../src/workspace-context';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
 import { countingClient, rowsAnswer, type CountedQuery } from './query-counter';
+import { execute, parse } from './schema-graphql';
 
 // A workspace made personal (`docs/business-rules/cross-cutting/workspaces.md`, « Modification ») and the « Pro » one
 // created when there is none (« Choix de l’espace d’une requête »): what is refused, what the creation sets up, one
@@ -55,9 +55,6 @@ vi.mock('../src/services/treasury/treasury-contexts', async (importOriginal) => 
     return Promise.resolve();
   },
 }));
-
-/** The copy of graphql the schema is built with (its CommonJS one): an object of one copy is refused by the other. */
-const { execute, parse } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 
 /** Counts the fake database gives, by model (zero for the others). */
 let counts: Record<string, number> = {};

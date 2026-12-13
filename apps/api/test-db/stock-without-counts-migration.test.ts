@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { freshWorkspace } from './database';
-import { migratedRows, STOCK_COUNTS_UNDONE, STOCK_WITHOUT_COUNTS_MIGRATION } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that leaves the stock without inventories and the products without quantity nor date: its own SQL
-// (read from the migration file, never copied here) run over inventories, movements, lots and products written as they
-// were before it, in one transaction rolled back (the tables of before made again for the test only; nothing stays).
+// (read from the migration file, never copied here) run over inventories, movements, lots, products and saved views
+// written as they were before it, on the database as it was right before it (`migratedRows`: a schema of its own,
+// dropped at the end; nothing stays).
+
+/** Folder of the migration tested. */
+const MIGRATION = '20261213100000_stock_without_counts';
 
 /** Rows read after the migration. */
 interface After {
@@ -20,8 +24,7 @@ describe('migration du stock sans comptages', () => {
   it('makes the movements of the inventories corrections, keeps the lots, drops the inventories and the quantity and date of the products', async () => {
     const workspace = await freshWorkspace();
     const after = await migratedRows<After>(
-      STOCK_WITHOUT_COUNTS_MIGRATION,
-      STOCK_COUNTS_UNDONE,
+      MIGRATION,
       async (tx) => {
         /**
          * Runs a statement in the workspace of the test.
@@ -52,15 +55,16 @@ describe('migration du stock sans comptages', () => {
         ),
         lots: await tx.$queryRawUnsafe<After['lots']>(`SELECT "id", "quantity"::text AS "quantity", "expiresAt"::text AS "expiresAt" FROM "StockLot" WHERE "workspaceId" = $1`, workspace.id),
         products: await tx.$queryRawUnsafe<After['products']>(`SELECT "id", "missing", "renewal"::text AS "renewal" FROM "ShoppingProduct" WHERE "workspaceId" = $1 ORDER BY "id"`, workspace.id),
-        countsTable: Number((await tx.$queryRawUnsafe<{ count: bigint }[]>(`SELECT count(*) AS "count" FROM information_schema.tables WHERE table_name = 'StockCount'`))[0]?.count ?? 0),
+        countsTable: Number((await tx.$queryRawUnsafe<{ count: bigint }[]>(`SELECT count(*) AS "count" FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'StockCount'`))[0]?.count ?? 0),
         productColumns: (
           await tx.$queryRawUnsafe<{ column_name: string }[]>(
-            `SELECT column_name FROM information_schema.columns WHERE table_name = 'ShoppingProduct' AND column_name IN ('quantity', 'expiresAt') ORDER BY column_name`,
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'ShoppingProduct' AND column_name IN ('quantity', 'expiresAt') ORDER BY column_name`,
           )
         ).map((row) => row.column_name),
         kinds: (
           await tx.$queryRawUnsafe<{ enumlabel: string }[]>(
-            `SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'StockMovementKind' ORDER BY e.enumsortorder`,
+            `SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid JOIN pg_namespace n ON n.oid = t.typnamespace
+             WHERE t.typname = 'StockMovementKind' AND n.nspname = current_schema() ORDER BY e.enumsortorder`,
           )
         ).map((row) => row.enumlabel),
       }),
@@ -99,8 +103,7 @@ describe('migration du stock sans comptages', () => {
     /** A saved view of the products: its quantity and its date. */
     const products = { columnOrder: ['label', 'quantity', 'expiresAt', 'unit'], hiddenColumns: ['expiresAt'], groupBy: 'category', filter: { field: 'quantity', op: 'gt', value: 1 } };
     const after = await migratedRows<{ views: { tableKey: string; config: Record<string, unknown> }[]; columns: Record<string, unknown> }>(
-      STOCK_WITHOUT_COUNTS_MIGRATION,
-      STOCK_COUNTS_UNDONE,
+      MIGRATION,
       async (tx) => {
         for (const [tableKey, config] of [
           ['stock', stock],

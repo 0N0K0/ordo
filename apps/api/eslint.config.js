@@ -367,6 +367,13 @@ const FIXTURE_SYNTAX_RULES = [
 // The demo data are written out, the same on every run: no generated text nor random values.
 const NO_FAKER = { group: ['@faker-js/faker', '@faker-js/faker/**'], message: 'Données de démo écrites (fixtures/scenario*.ts) : ni texte généré, ni valeur au hasard.' };
 
+// A test runs a query on the schema with the copy of graphql the schema is built with (`test/schema-graphql.ts`).
+const SCHEMA_GRAPHQL = {
+  name: 'graphql',
+  importNames: ['execute', 'executeSync', 'graphql', 'graphqlSync', 'parse', 'subscribe'],
+  message: 'Utiliser execute et parse de test/schema-graphql.ts : la copie de graphql du schéma (une autre copie le refuse).',
+};
+
 // The API never imports the code of the web (the web reads the API through GraphQL and HTTP only).
 const NO_WEB_CODE = { group: ['**/apps/web/**', '**/web/src/**', '@ordo/web', '@ordo/web/**'], message: "L'API n'importe pas le code du web." };
 
@@ -564,6 +571,14 @@ export default defineConfig([
       'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES],
       'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, NO_FAKER] }],
     },
+  },
+  {
+    files: ['test/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE], paths: [SCHEMA_GRAPHQL] }] },
+  },
+  {
+    files: ['test-db/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, NO_FAKER], paths: [SCHEMA_GRAPHQL] }] },
   },
   {
     // A test needing a user makes one of its own (withDisposableUser), never the account that administers the app; only

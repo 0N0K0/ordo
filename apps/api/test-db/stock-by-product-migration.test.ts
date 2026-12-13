@@ -1,48 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION, migratedRows, renamesUndone, STOCK_COUNTS_UNDONE } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that makes the stock that of the products: its own SQL (read from the migration file, never copied
 // here) run over items of the stock (« articles »), their lots, movements and comments written as they were before it,
-// in one transaction rolled back (the tables of before made again for the test only, the stock of the other workspaces
-// emptied in it; nothing stays).
+// on the database as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261210140000_stock_by_product';
-
-/** Targets of a comment before the migration (the item of the stock among them). */
-const COMMENT_TARGETS_BEFORE = `"routineId", "eventId", "scheduleId", "timeEntryId", "shoppingListId", "shoppingProductId", "shoppingItemId", "sheetItemId", "stockItemId", "documentId",
-  "importedDocumentId", "catalogItemId", "treasuryEntryId", "budgetId", "relationId", "libraryDocumentId", "mailHeaderId", "taskId"`;
-
-/**
- * The tables and columns of before the migration, made again (the stock of every workspace emptied first). The names
- * of the lists of before their rename given back first.
- */
-const BEFORE = [
-  ...STOCK_COUNTS_UNDONE,
-  ...renamesUndone(LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION),
-  'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_manual_missing_check"',
-  `ALTER TABLE "ShoppingProduct" ADD CONSTRAINT "ShoppingProduct_occasional_not_missing_check" CHECK ("renewal" = 'REGULAR' OR NOT "missing")`,
-  'DELETE FROM "StockMovement"',
-  'DELETE FROM "StockLot"',
-  'ALTER TABLE "StockLot" DROP COLUMN "productId", DROP COLUMN "locationId"',
-  'ALTER TABLE "StockMovement" DROP COLUMN "productId", DROP COLUMN "locationId"',
-  `CREATE TABLE "StockItem" ("id" TEXT PRIMARY KEY, "productId" TEXT REFERENCES "ShoppingProduct"("id"), "label" TEXT NOT NULL, "categoryId" TEXT, "unitId" TEXT,
-     "locationId" TEXT REFERENCES "StockLocation"("id"), "note" TEXT, "perishable" BOOLEAN NOT NULL DEFAULT false, "position" INTEGER NOT NULL DEFAULT 0,
-     "archivedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-     "workspaceId" TEXT NOT NULL)`,
-  'CREATE TABLE "_StockItemMembers" ("A" TEXT NOT NULL, "B" TEXT NOT NULL)',
-  'CREATE TABLE "_StockItemRelations" ("A" TEXT NOT NULL, "B" TEXT NOT NULL)',
-  'ALTER TABLE "StockLot" ADD COLUMN "itemId" TEXT NOT NULL, ADD CONSTRAINT "StockLot_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "StockItem"("id")',
-  'CREATE INDEX "StockLot_itemId_idx" ON "StockLot"("itemId")',
-  'ALTER TABLE "StockMovement" ADD COLUMN "itemId" TEXT NOT NULL, ADD CONSTRAINT "StockMovement_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "StockItem"("id")',
-  'CREATE INDEX "StockMovement_itemId_idx" ON "StockMovement"("itemId")',
-  'ALTER TABLE "Comment" ADD COLUMN "stockItemId" TEXT, ADD CONSTRAINT "Comment_stockItemId_fkey" FOREIGN KEY ("stockItemId") REFERENCES "StockItem"("id")',
-  'CREATE INDEX "Comment_stockItemId_idx" ON "Comment"("stockItemId")',
-  'ALTER TABLE "Comment" DROP CONSTRAINT "Comment_one_target_check"',
-  `ALTER TABLE "Comment" ADD CONSTRAINT "Comment_one_target_check" CHECK (num_nonnulls(${COMMENT_TARGETS_BEFORE}) = 1)`,
-];
 
 /** A product as the test reads it. */
 interface ProductAfter {
@@ -67,13 +33,13 @@ interface After {
 }
 
 /**
- * Runs the migration over the rows of a workspace written as before it (in a transaction rolled back), and reads them.
+ * Runs the migration over the rows of a workspace written as before it (on the database as it was before it), and reads them.
  * @param {string} workspaceId Workspace of the rows.
  * @param {(tx: Prisma.TransactionClient) => Promise<void>} write Rows of before.
  * @returns {Promise<After>} Rows after.
  */
 async function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<After> {
-  return migratedRows(MIGRATION, BEFORE, write, async (tx) => ({
+  return migratedRows(MIGRATION, write, async (tx) => ({
     products: await tx.$queryRawUnsafe(
       `SELECT p."id", p."label", p."note", p."renewal"::text AS renewal, p."stockTracked" AS tracked, p."missing", p."stockLocationId" AS location, p."archivedAt" IS NOT NULL AS archived,
               coalesce((SELECT array_agg(m."A" ORDER BY m."A") FROM "_ShoppingProductMembers" m WHERE m."B" = p."id"), '{}') AS members
@@ -107,13 +73,13 @@ describe('migration du stock par produit', () => {
          VALUES ('t-milk', 'Lait', NULL, true, false, 0, now(), $1), ('t-pasta', 'Pâtes', 'Complètes', false, true, 1, now(), $1)`,
       );
       await run(
-        `INSERT INTO "StockItem" ("id", "productId", "label", "locationId", "note", "position", "archivedAt", "workspaceId") VALUES
-         ('t-milk-fridge', 't-milk', 'Lait', 't-fridge', 'Entier', 0, NULL, $1),
-         ('t-milk-cellar', 't-milk', 'Lait', 't-cellar', NULL, 1, NULL, $1),
-         ('t-pasta-fridge', 't-pasta', 'Pâtes', 't-fridge', 'Ouvert', 2, NULL, $1),
-         ('t-rice', NULL, 'Riz', 't-cellar', 'Basmati', 3, NULL, $1),
-         ('t-rice-again', NULL, ' riz ', NULL, 'Thaï', 4, NULL, $1),
-         ('t-peas', NULL, 'Petits pois', NULL, NULL, 5, '2026-11-01', $1)`,
+        `INSERT INTO "StockItem" ("id", "productId", "label", "locationId", "note", "position", "archivedAt", "updatedAt", "workspaceId") VALUES
+         ('t-milk-fridge', 't-milk', 'Lait', 't-fridge', 'Entier', 0, NULL, now(), $1),
+         ('t-milk-cellar', 't-milk', 'Lait', 't-cellar', NULL, 1, NULL, now(), $1),
+         ('t-pasta-fridge', 't-pasta', 'Pâtes', 't-fridge', 'Ouvert', 2, NULL, now(), $1),
+         ('t-rice', NULL, 'Riz', 't-cellar', 'Basmati', 3, NULL, now(), $1),
+         ('t-rice-again', NULL, ' riz ', NULL, 'Thaï', 4, NULL, now(), $1),
+         ('t-peas', NULL, 'Petits pois', NULL, NULL, 5, '2026-11-01', now(), $1)`,
       );
       await tx.$executeRawUnsafe(`INSERT INTO "_StockItemMembers" ("A", "B") VALUES ('t-ann', 't-milk-fridge'), ('t-ann', 't-rice')`);
       await run(

@@ -133,10 +133,11 @@ describe('livraisons d’une période', () => {
 });
 
 describe('lots bientôt périmés', () => {
+  // Only the lots of a perishable product have a date.
   it('those up to 3 days after today (today and the expired included), with a quantity, of a product not archived, by date', async () => {
     const archived = await inWorkspace(async () => {
       const add = async (label: string, expiresAt: string, quantity = 1) => {
-        const product = await prisma.shoppingProduct.create({ data: { label, stockTracked: true } });
+        const product = await prisma.shoppingProduct.create({ data: { label, stockTracked: true, perishable: true } });
         await addToStock({ productId: product.id, locationId: null, quantity, expiresAt });
         return product.id;
       };
@@ -157,7 +158,7 @@ describe('lots bientôt périmés', () => {
   it('at most a year ahead: a larger number of days is cut to 365', async () => {
     await inWorkspace(async () => {
       for (const [label, expiresAt] of [['dans un an', '2027-12-11'], ['après un an', '2027-12-12']]) {
-        const product = await prisma.shoppingProduct.create({ data: { label, stockTracked: true } });
+        const product = await prisma.shoppingProduct.create({ data: { label, stockTracked: true, perishable: true } });
         await addToStock({ productId: product.id, locationId: null, quantity: 1, expiresAt });
       }
     });

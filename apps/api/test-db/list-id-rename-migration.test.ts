@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_ID_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that leaves `listId` to the lists: the items of a checklist point to it by `checklistId`, the items
 // and orders of a shopping list by `shoppingListId`. Its own SQL (read from the migration file, never copied here) run
-// over rows written as they were before it, in one transaction rolled back (the names of before given back for the
-// test only; nothing stays).
+// over rows written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
+// (`migratedRows`; nothing stays).
 
-/** The names of before the migration given back. */
-const BEFORE = renamesUndone(LIST_ID_RENAME_MIGRATION);
+/** Folder of the migration tested. */
+const MIGRATION = '20261211130000_checklist_and_shopping_list_ids';
 
 /** A saved view of the table of all the orders holding the column of the shopping list wherever a column id is kept. */
 const ORDERS_VIEW = (column: string) => ({
@@ -42,13 +42,13 @@ interface After {
 const rowsOf = <T,>(tx: Prisma.TransactionClient, sql: string, workspaceId: string): Promise<T[]> => tx.$queryRawUnsafe(sql, workspaceId) as Promise<T[]>;
 
 /**
- * Runs the migration over the rows of a workspace written as before it (in a transaction rolled back), and reads them.
+ * Runs the migration over the rows of a workspace written as before it (on the database as it was before it), and reads them.
  * @param {string} workspaceId Workspace of the rows.
  * @param {(tx: Prisma.TransactionClient) => Promise<void>} write Rows of before.
  * @returns {Promise<After>} Rows after.
  */
 function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<After> {
-  return migratedRows(LIST_ID_RENAME_MIGRATION, BEFORE, write, async (tx) => ({
+  return migratedRows(MIGRATION, write, async (tx) => ({
     checklistItems: await rowsOf(tx, `SELECT "id", "checklistId" FROM "ChecklistItem" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
     shoppingItems: await rowsOf(tx, `SELECT "id", "shoppingListId", "orderId", "holderId" FROM "ShoppingItem" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
     orders: await rowsOf(tx, `SELECT "id", "shoppingListId", "holderId" FROM "ShoppingOrder" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
@@ -57,9 +57,9 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
     // Columns, constraints and indexes of the three tables still named after `listId`.
     oldNames: (
       (await tx.$queryRawUnsafe(
-        `SELECT column_name AS name FROM information_schema.columns WHERE table_name IN ('ChecklistItem', 'ShoppingItem', 'ShoppingOrder') AND column_name = 'listId'
-         UNION ALL SELECT conname FROM pg_constraint WHERE conname IN ('ChecklistItem_listId_fkey', 'ShoppingItem_listId_fkey', 'ShoppingOrder_listId_fkey')
-         UNION ALL SELECT indexname FROM pg_indexes WHERE indexname IN ('ChecklistItem_listId_idx', 'ShoppingItem_listId_idx', 'ShoppingOrder_listId_idx')`,
+        `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('ChecklistItem', 'ShoppingItem', 'ShoppingOrder') AND column_name = 'listId'
+         UNION ALL SELECT conname FROM pg_constraint WHERE connamespace = current_schema()::regnamespace AND conname IN ('ChecklistItem_listId_fkey', 'ShoppingItem_listId_fkey', 'ShoppingOrder_listId_fkey')
+         UNION ALL SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN ('ChecklistItem_listId_idx', 'ShoppingItem_listId_idx', 'ShoppingOrder_listId_idx')`,
       )) as { name: string }[]
     ).map((row) => row.name),
   }));
@@ -130,8 +130,7 @@ describe('migration de listId', () => {
      */
     const run = (tx: Prisma.TransactionClient, sql: string) => tx.$executeRawUnsafe(sql, workspaceId);
     const refused = migratedRows(
-      LIST_ID_RENAME_MIGRATION,
-      BEFORE,
+      MIGRATION,
       async (tx) => {
         await run(tx, `INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-list', 'Courses', now(), $1)`);
       },
