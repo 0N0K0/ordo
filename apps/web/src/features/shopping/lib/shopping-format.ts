@@ -48,8 +48,8 @@ export function offeredProducts<T extends { id: string; archived: boolean }>(dat
   return unarchived(data?.shoppingProducts ?? [], keep);
 }
 
-/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out). */
-type CoverFields = { purchasedAt?: unknown; covered?: boolean | null };
+/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out), or with 0 typed by hand (`wanted`). */
+type CoverFields = { purchasedAt?: unknown; covered?: boolean | null; wanted?: number | null };
 
 /**
  * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, without a
@@ -86,22 +86,33 @@ export function quantityFieldWords(item?: { purchasedAt?: unknown; wanted?: numb
 }
 
 /**
- * Items of a list still to buy: not bought, not optional (bought if possible), not covered by the stock.
+ * Whether an item of a list has nothing to buy, not bought: covered by the stock, or 0 typed by hand. Its « Acheté »
+ * disabled, left out of what is to buy and of the progress (the API refuses to tick it).
+ * @param {CoverFields} item Item.
+ * @returns {boolean} Nothing to buy.
+ */
+export const nothingToBuy = (item: CoverFields): boolean => stockCovered(item) || (!item.purchasedAt && item.wanted === 0);
+
+/** Why « Acheté » of an item with nothing to buy is disabled: « Déjà en stock », « Quantité à 0 »; none otherwise. */
+export const nothingToBuyHint = (item: CoverFields): string | null => (stockCovered(item) ? 'Déjà en stock' : nothingToBuy(item) ? 'Quantité à 0' : null);
+
+/**
+ * Items of a list still to buy: not bought, not optional (bought if possible), with something to buy (`nothingToBuy`).
  * @param {readonly T[]} items Items.
  * @returns {T[]} Items.
  */
-export const leftToBuy = <T extends { optional?: boolean | null } & CoverFields>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional && !stockCovered(item));
+export const leftToBuy = <T extends { optional?: boolean | null } & CoverFields>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional && !nothingToBuy(item));
 
 /** What the progress of a list reads of an item: bought, optional, covered by the stock. */
 export type ProgressItem = { optional?: boolean | null } & CoverFields;
 
 /**
- * Progress of a list: its required items bought, out of all of them (the optional ones and those covered by the stock apart).
+ * Progress of a list: its required items bought, out of all of them (the optional ones and those with nothing to buy apart).
  * @param {readonly ProgressItem[]} items Items.
  * @returns {{ bought: number, total: number }} Counts.
  */
 export function shoppingProgress(items: readonly ProgressItem[]): { bought: number; total: number } {
-  const required = items.filter((item) => !item.optional && !stockCovered(item));
+  const required = items.filter((item) => !item.optional && !nothingToBuy(item));
   return { bought: required.filter((item) => item.purchasedAt).length, total: required.length };
 }
 

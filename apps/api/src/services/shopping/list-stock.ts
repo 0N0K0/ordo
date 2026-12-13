@@ -22,13 +22,18 @@ export interface ItemToBuy {
 }
 
 /**
- * What an item wants in all: the quantity typed by hand (bought beyond what the stock covers) and what each of its
- * lists asks for (none: no quantity). What an item bought claims of the stock (`purchaseClaim`).
+ * What an item wants in all, as a purchase claims it of the stock (`purchaseClaim`): what its lists ask for, or its
+ * quantity typed by hand when it is more (bought beyond them); none without either. A quantity typed under what its
+ * lists ask for (the rest taken from the stock) still wants what they ask for: buying it never frees that stock.
  * @param {{ wanted: Prisma.Decimal | null, sources: readonly { needed: Prisma.Decimal | null }[] }} item Item with its sources.
- * @returns {number | null} Quantity wanted in all (typed by hand and asked by its lists).
+ * @returns {number | null} Quantity wanted in all.
  */
-export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null =>
-  item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), fromDecimal(item.wanted));
+export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null => {
+  const needs = item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), null);
+  const typed = fromDecimal(item.wanted);
+  if (typed === null) return needs;
+  return needs === null ? typed : Math.max(typed, needs);
+};
 
 /**
  * What the items not bought yet of some lists are to buy (`linesAfterStock`), for each list and product: the items of

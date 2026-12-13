@@ -17,6 +17,7 @@ import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { nextPositionIn } from '../core/ordering';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { itemsToBuy } from './list-stock';
+import { typedZero } from './list-parts';
 import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockHolderItems, OUT_OF_DELIVERY } from './holders';
 import { assertActiveRefs } from './refs';
 import { findOpenShoppingList } from './shopping';
@@ -310,11 +311,11 @@ export async function setDeliveryReceived(id: string, received: boolean): Promis
     const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
     await prisma.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });
     if (!received) return [];
-    // Read again under the lock: those bought since left out, those covered by the stock and those missing too; each
-    // keeps what it is to buy.
+    // Read again under the lock: those bought since left out, those covered by the stock, those with 0 typed by hand
+    // and those missing too; each keeps what it is to buy.
     const items = await prisma.shoppingItem.findMany({ where: { deliveryId: id, purchasedAt: null, missingFromDelivery: false } });
     const toBuy = await itemsToBuy([holder]);
-    const brought = items.filter((item) => !toBuy.get(item.id)?.covered);
+    const brought = items.filter((item) => !toBuy.get(item.id)?.covered && !typedZero(item));
     // Each item bought, as when it is ticked.
     for (const item of brought) await writePurchased(item, { quantity: toBuy.get(item.id)?.quantity ?? null }, now);
     return brought.map((item) => item.id);

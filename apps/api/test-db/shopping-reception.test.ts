@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { RETURN_OVER_MESSAGE, RETURNED_MESSAGE } from '@ordo/shared';
 import { prisma, unscopedPrisma } from '../src/db';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
+import { NOTHING_TO_BUY_MESSAGE } from '../src/services/shopping/list-parts';
 import { createDelivery, createOrder, deleteDelivery, deleteOrder, setDeliveryReceived, updateDelivery } from '../src/services/shopping/orders';
 import { cancelItemReturn, MISSING_BOUGHT_MESSAGE, MISSING_WITHOUT_DELIVERY, REPLACEMENT_UNIT_MESSAGE, NOT_BOUGHT_MESSAGE, SAME_PRODUCT_MESSAGE, setItemMissing, setItemReturn, updatePurchase } from '../src/services/shopping/purchases';
 import { addItem, addProducts, createShoppingList, deleteItem, deleteShoppingList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
@@ -87,6 +88,18 @@ async function deliveredList(productIds: string[]): Promise<{ shoppingListId: st
 const stockOf = async (productId: string): Promise<number> => (await quantitiesInStock([productId])).get(productId) ?? 0;
 
 describe('réception élément par élément', () => {
+  it('leaves out of the reception an item with 0 typed by hand, and refuses to tick it bought', async () => {
+    const { milk, rice, delivery, items } = await inWorkspace(async () => {
+      const milk = await trackedProduct('Lait', 0);
+      const rice = await trackedProduct('Riz', 0);
+      return { milk, rice, ...(await deliveredList([milk, rice])) };
+    });
+    await inWorkspace(() => updateItem(items.get(milk)!, { wanted: 0 }));
+    // Nothing to buy: never ticked with 0, the rice received.
+    expect(await inWorkspace(() => setDeliveryReceived(delivery, true))).toEqual([items.get(rice)!]);
+    expect(await refusal(() => setItemPurchased(items.get(milk)!, true))).toBe(NOTHING_TO_BUY_MESSAGE);
+  });
+
   it('receives a delivery in part: the missing one stays to buy with its need, the others enter the stock', async () => {
     const { milk, rice, delivery, shoppingListId, items } = await inWorkspace(async () => {
       const milk = await trackedProduct('Lait', 0);

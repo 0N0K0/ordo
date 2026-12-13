@@ -11,7 +11,7 @@ import { migratedRows } from './migration-run';
 const MIGRATION = '20261213120000_shopping_quantity_typed';
 
 describe('migration de la quantité tapée à la main d’un élément', () => {
-  it('gives each item not bought yet with a quantity typed by hand what it is to buy today; the others keep theirs', async () => {
+  it('keeps what every item not bought yet is to buy: typed by hand when it would change, computed otherwise', async () => {
     const workspace = await freshWorkspace();
     const after = await migratedRows(
       MIGRATION,
@@ -22,9 +22,12 @@ describe('migration de la quantité tapée à la main d’un élément', () => {
          * @returns {Promise<number>} Rows written.
          */
         const run = (sql: string) => tx.$executeRawUnsafe(sql, workspace.id);
-        await run(`INSERT INTO "ShoppingProduct" ("id", "label", "stockTracked", "updatedAt", "workspaceId") VALUES ('t-flour', 'Farine', true, now(), $1), ('t-salt', 'Sel', false, now(), $1)`);
-        // 5 of flour in stock, 2 of them claimed by the purchase that entered them.
-        await run(`INSERT INTO "StockLot" ("id", "productId", "quantity", "workspaceId") VALUES ('t-lot', 't-flour', 5, $1)`);
+        await run(
+          `INSERT INTO "ShoppingProduct" ("id", "label", "stockTracked", "updatedAt", "workspaceId") VALUES
+           ('t-flour', 'Farine', true, now(), $1), ('t-salt', 'Sel', false, now(), $1), ('t-rice', 'Riz', true, now(), $1)`,
+        );
+        // 5 of flour in stock, 2 of them claimed by the purchase that entered them; 10 of rice.
+        await run(`INSERT INTO "StockLot" ("id", "productId", "quantity", "workspaceId") VALUES ('t-lot', 't-flour', 5, $1), ('t-rice-lot', 't-rice', 10, $1)`);
         await run(`INSERT INTO "ShoppingList" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-list', 'Courses', now(), $1)`);
         await run(
           `INSERT INTO "ShoppingItem" ("id", "shoppingListId", "holderId", "productId", "label", "quantity", "wanted", "purchasedAt", "position", "workspaceId") VALUES
@@ -32,11 +35,14 @@ describe('migration de la quantité tapée à la main d’un élément', () => {
            ('t-typed', 't-list', 't-list', 't-flour', 'Farine', NULL, 3, NULL, 1, $1),
            ('t-computed', 't-list', 't-list', 't-flour', 'Farine', NULL, NULL, NULL, 2, $1),
            ('t-last', 't-list', 't-list', 't-flour', 'Farine', NULL, 1, NULL, 3, $1),
-           ('t-salt', 't-list', 't-list', 't-salt', 'Sel', NULL, 1, NULL, 4, $1)`,
+           ('t-salt', 't-list', 't-list', 't-salt', 'Sel', NULL, 1, NULL, 4, $1),
+           ('t-rice-asked', 't-list', 't-list', 't-rice', 'Riz', NULL, NULL, NULL, 5, $1),
+           ('t-rice-covered', 't-list', 't-list', 't-rice', 'Riz', NULL, 1, NULL, 6, $1)`,
         );
         await run(
           `INSERT INTO "ShoppingItemSource" ("id", "itemId", "label", "needed", "position", "workspaceId") VALUES
-           ('t-s1', 't-typed', 'Crêpes', 2, 0, $1), ('t-s2', 't-computed', 'Gaufres', 2, 0, $1), ('t-s3', 't-salt', 'Pain', 2, 0, $1)`,
+           ('t-s1', 't-typed', 'Crêpes', 2, 0, $1), ('t-s2', 't-computed', 'Gaufres', 2, 0, $1), ('t-s3', 't-salt', 'Pain', 2, 0, $1),
+           ('t-s4', 't-rice-asked', 'Risotto', 2, 0, $1), ('t-s5', 't-rice-covered', 'Paëlla', 1, 0, $1)`,
         );
         await run(`INSERT INTO "StockMovement" ("id", "productId", "kind", "quantity", "shoppingItemId", "workspaceId") VALUES ('t-move', 't-flour', 'PURCHASE', 2, 't-bought', $1)`);
       },
@@ -46,15 +52,19 @@ describe('migration de la quantité tapée à la main d’un élément', () => {
         return items.map((item) => [item.id, item.wanted, toBuy.get(item.id)?.quantity ?? null]);
       },
     );
-    // Before: 3 free (5 less the 2 claimed); 3 typed + 2 asked: 2 to buy; then 2 asked: 2; then 1 typed: 1; salt (not
-    // counted against a stock): 1 typed + 2 asked: 3. Those typed keep it, typed. The bought one keeps what it had typed
-    // (its claim). The computed one: the item before it now takes only what its list asks for (2 of the 3 free): 1.
+    // What each item not bought yet was to buy before: flour, 3 free (5 less the 2 claimed) for what they want in all
+    // in their order: 3 typed + 2 asked: 2; 2 asked: 2; 1 typed: 1; salt (not counted against a stock): 1 typed + 2
+    // asked: 3; rice, 10 free: 2 asked: 0, then 1 typed + 1 asked: 0.
+    // After: the same. Those typed get it typed; the computed flour would now be 1 (the item before it takes only what
+    // its list asks for): typed 2; the computed rice stays 0, computed; the rice typed and covered is typed 0.
     expect(after).toEqual([
       ['t-bought', '2.000', null],
       ['t-typed', '2.000', 2],
-      ['t-computed', null, 1],
+      ['t-computed', '2.000', 2],
       ['t-last', '1.000', 1],
       ['t-salt', '3.000', 3],
+      ['t-rice-asked', null, 0],
+      ['t-rice-covered', '0.000', 0],
     ]);
   });
 

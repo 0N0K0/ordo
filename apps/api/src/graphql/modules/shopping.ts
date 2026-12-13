@@ -162,7 +162,7 @@ builder.prismaObject('ShoppingItem', {
       resolve: (item) => readSources(item.sources),
     }),
     covered: t.boolean({
-      description: 'Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its lists), read now.',
+      description: 'Covered by the stock: not bought, without a quantity typed by hand (never covered, even 0), nothing to buy while one of its lists asks for something, read now.',
       select: { holderId: true, purchasedAt: true },
       resolve: async (item, _args, ctx) => !item.purchasedAt && Boolean((await toBuyOf(ctx, item))?.covered),
     }),

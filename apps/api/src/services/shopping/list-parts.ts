@@ -130,3 +130,13 @@ export const SOURCES_ORDER: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } = 
 /** Message refusing to tick bought an item covered by the stock. */
 export const COVERED_MESSAGE = 'Déjà en stock : rien à acheter.';
 
+/** Message refusing to tick bought an item whose quantity typed by hand is 0. */
+export const NOTHING_TO_BUY_MESSAGE = 'Quantité à 0 : rien à acheter.';
+
+/**
+ * Whether an item has 0 typed by hand: nothing to buy, never ticked bought (nor by the reception of its delivery).
+ * @param {{ wanted: Prisma.Decimal | null }} item Item.
+ * @returns {boolean} Typed 0.
+ */
+export const typedZero = (item: { wanted: Prisma.Decimal | null }): boolean => fromDecimal(item.wanted) === 0;
+

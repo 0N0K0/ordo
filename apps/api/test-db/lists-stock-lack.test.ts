@@ -244,16 +244,40 @@ describe('liste d’achats : ce qui manque au stock', () => {
     expect(await itemsOf(shoppingListId)).toEqual([['Farine', 0, true, [3]]]);
   });
 
-  it('duplicates an item typing by hand what it wanted in all, without its lists', async () => {
-    const copy = await inWorkspace(async () => {
-      const { crepes } = await recipes();
+  it('duplicates an item typing by hand the quantity it shows, without its lists', async () => {
+    const copies = await inWorkspace(async () => {
+      const { cake } = await recipes();
       const list = await newList();
-      await addListToShoppingList({ shoppingListId: list }, crepes, 1);
-      const item = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list } });
-      const duplicate = await duplicateItem(item.id);
-      return { wanted: fromDecimal(duplicate.wanted), toBuy: (await itemsToBuy([list])).get(duplicate.id) };
+      await addListToShoppingList({ shoppingListId: list }, cake, 1);
+      const flour = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list, label: 'Farine' } });
+      // 5 asked, 3 in stock: 2 computed, copied as 2 typed.
+      const computed = await duplicateItem(flour.id);
+      // 1 typed (5 asked): copied as 1 typed, never 6.
+      await updateItem(flour.id, { wanted: 1 });
+      const typed = await duplicateItem(flour.id);
+      const toBuy = await itemsToBuy([list]);
+      return [computed, typed].map((copy) => ({ wanted: fromDecimal(copy.wanted), toBuy: toBuy.get(copy.id) }));
     });
-    expect(copy).toMatchObject({ wanted: 2, toBuy: { quantity: 2, computed: null, covered: false } });
+    expect(copies).toMatchObject([
+      { wanted: 2, toBuy: { quantity: 2, computed: null, covered: false } },
+      { wanted: 1, toBuy: { quantity: 1, computed: null, covered: false } },
+    ]);
+  });
+
+  it('a purchase typed by hand claims of the stock what its lists ask for, or what was typed when more, never both', async () => {
+    const toBuy = await inWorkspace(async () => {
+      const salt = (await prisma.shoppingProduct.create({ data: { label: 'Sel', stockTracked: true, autoStock: true } })).id;
+      const list = await newList();
+      // 3 asked, none in stock, 3 typed and bought (entered the stock), then 4 more put in the stock from it: 7.
+      const first = await itemNeeding(list, salt, 3);
+      await updateItem(first, { wanted: 3 });
+      await setItemPurchased(first, true);
+      await addPurchase({ shoppingItemId: first, quantity: 4, locationId: null, expiresAt: null });
+      // It claims 3: the other 4 cover a new item asking for 4.
+      const second = await itemNeeding(list, salt, 4);
+      return (await itemsToBuy([list])).get(second);
+    });
+    expect(toBuy).toMatchObject({ quantity: 0, covered: true });
   });
 
   it('refuses to tick bought a line the stock covers, and buys the quantity typed by hand in its place', async () => {

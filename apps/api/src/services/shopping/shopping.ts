@@ -22,9 +22,9 @@ import { inTransaction, prisma } from '../../db';
 import { productsMissing, productStockColumns } from './stock';
 import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
-import { COVERED_MESSAGE, SOURCES_ORDER } from './list-parts';
+import { COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
 import { assertItemBuyable, holderItems, lockHolderItems } from './holders';
-import { itemToBuy, wantedInAll } from './list-stock';
+import { itemsToBuy, itemToBuy, type ItemToBuy } from './list-stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
   type Prisma,
@@ -567,19 +567,31 @@ export async function setShoppingListClosed(id: string, closed: boolean): Promis
 }
 
 /**
- * Copies a list, open, with its items not bought yet, attached to no task, without its orders.
+ * The quantity an item shows: bought, what was bought; else what it is to buy (typed by hand, else computed). What a
+ * copy of it is to buy, typed by hand (its lists are not copied).
+ * @param {{ id: string, purchasedAt: Date | null, quantity: Prisma.Decimal | null }} item Item.
+ * @param {Map<string, ItemToBuy>} toBuy What the items of its holder are to buy (`itemsToBuy`).
+ * @returns {number | null} Quantity.
+ */
+const shownQuantity = (item: { id: string; purchasedAt: Date | null; quantity: Prisma.Decimal | null }, toBuy: Map<string, ItemToBuy>): number | null =>
+  item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null);
+
+/**
+ * Copies a list, open, with its items not bought yet, attached to no task, without its orders; each copy is to buy,
+ * typed by hand, the quantity its original shows (`shownQuantity`).
  * @param {string} id List id.
  * @returns {Promise<ShoppingList>} Copy.
  */
 export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
   const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
   refuseArchived(list);
+  const toBuy = await itemsToBuy([list.id]);
   return inTransaction(async () => {
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
-    // Each is to buy what the original wanted in all (typed by hand and asked by its lists), typed by hand, without its lists.
+    // Each is to buy, typed by hand, the quantity the original shows (`shownQuantity`), without its lists.
     await createItems(
       shoppingListPlace(copy.id),
-      list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(wantedInAll(item)))),
+      list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(shownQuantity(item, toBuy)))),
     );
     return copy;
   });
@@ -691,7 +703,8 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
 /**
  * Ticks an item as bought, or unticks it. Its product follows: bought, it is no longer missing
  * and keeps the date and the price; unticked, it is missing again (renewed regularly only). An item covered by the
- * stock (`itemsToBuy`: nothing to buy) is refused (« Déjà en stock : rien à acheter. », CONFLICT). Bought, it keeps
+ * stock (`itemsToBuy`: nothing to buy) is refused (« Déjà en stock : rien à acheter. », CONFLICT), one with 0 typed by
+ * hand too (« Quantité à 0 : rien à acheter. », CONFLICT). Bought, it keeps
  * what it is to buy at that moment (its quantity) and is no longer missing from its delivery; unticked, it has no
  * quantity nor replacement (`writePurchased`; refused once sent back). Under the lock of the items of its list.
  * @param {string} id Item id.
@@ -711,22 +724,24 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
     if (!purchased && !current.purchasedAt) return current;
     const toBuy = purchased ? await itemToBuy(current) : undefined;
     if (toBuy?.covered) throw clientError('CONFLICT', COVERED_MESSAGE);
+    if (purchased && typedZero(current)) throw clientError('CONFLICT', NOTHING_TO_BUY_MESSAGE);
     return writePurchased(current, purchased ? { quantity: toBuy?.quantity ?? null } : null, now);
   });
 }
 
 /**
  * Adds the same item again to its list (and its order), not bought, without date (the same product bought with another
- * date).
+ * date), to buy, typed by hand, the quantity the item shows (`shownQuantity`).
  * @param {string} id Item id.
  * @returns {Promise<ShoppingItem>} New item.
  */
 export async function duplicateItem(id: string): Promise<ShoppingItem> {
   const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
   await assertItemEditable(item);
-  // It is to buy what the item wants in all (typed by hand and asked by its lists), typed by hand, without its lists.
+  // It is to buy, typed by hand, the quantity the item shows (`shownQuantity`), without its lists.
+  const toBuy = await itemsToBuy([item.holderId]);
   return prisma.shoppingItem.create({
-    data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(wantedInAll(item))), shoppingListId: item.shoppingListId, orderId: item.orderId, holderId: item.holderId },
+    data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(shownQuantity(item, toBuy))), shoppingListId: item.shoppingListId, orderId: item.orderId, holderId: item.holderId },
   });
 }
 

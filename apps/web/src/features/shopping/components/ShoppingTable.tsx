@@ -191,7 +191,7 @@ export function ShoppingTable<T extends ShoppingFields>({
         />
       ),
       // An item of a list: what it is to buy, typed by hand in place of the computed one (emptied: the computed one);
-      // in bulk, the items not bought yet only (a bought one keeps what was bought).
+      // in bulk, the items not bought yet only (a bought one keeps what was bought: no change, nothing sent, `saveCell`).
       quantity: 'wanted' in item && (
         <QuantityCell
           item={item as QuantityItem}

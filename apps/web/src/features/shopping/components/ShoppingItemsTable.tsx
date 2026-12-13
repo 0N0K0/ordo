@@ -29,7 +29,7 @@ import { removalFrom, type ListRemoval } from '../../lists/lib/list-removal';
 import { useListMutations } from '../../lists/api';
 import { deliveryName } from '../lib/delivery-format';
 import { regrouped } from '../lib/order-format';
-import { blankInput, groupingOfColumn, listsAddedMessage, shoppingProgress, STOCK_LACK_NOTE, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
+import { blankInput, groupingOfColumn, listsAddedMessage, nothingToBuy, nothingToBuyHint, shoppingProgress, STOCK_LACK_NOTE, stockCovered, type ShoppingGrouping } from '../lib/shopping-format';
 import { openShoppingForm } from './open-shopping-form';
 import { ProductPicker } from './ProductPicker';
 import { ReturnForm } from './ReturnForm';
@@ -266,10 +266,10 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
           value: (item) => Boolean(item.purchasedAt),
           states: BOUGHT_STATES,
           // Nothing to buy: the stock has it all.
-          locked: (item) => (stockCovered(item) ? 'Déjà en stock' : null),
+          locked: nothingToBuyHint,
           // Bought: the products followed in stock are proposed for the stock (unless they go there by themselves).
           onChange: (rows, purchased) => {
-            const changed = rows.filter((item) => Boolean(item.purchasedAt) !== purchased && !stockCovered(item));
+            const changed = rows.filter((item) => Boolean(item.purchasedAt) !== purchased && !nothingToBuy(item));
             Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
               .then(() => purchased && changed.length > 0 && propose(changed))
               .catch(onMutationError);

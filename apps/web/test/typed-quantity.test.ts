@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quantityFieldWords, typedQuantityText } from '../src/features/shopping/lib/shopping-format';
+import { leftToBuy, nothingToBuy, nothingToBuyHint, quantityFieldWords, typedQuantityText } from '../src/features/shopping/lib/shopping-format';
 
 describe('quantité d’un élément tapée à la main', () => {
   it('names the computed quantity on the mark of a quantity typed by hand', () => {
@@ -13,5 +13,14 @@ describe('quantité d’un élément tapée à la main', () => {
     expect(quantityFieldWords({ purchasedAt: '2026-12-13', wanted: 3 })).toEqual({ description: expect.stringMatching(/^Achetée/) });
     // A new item: nothing computed yet.
     expect(quantityFieldWords().placeholder).toBeUndefined();
+  });
+
+  it('has nothing to buy at 0 typed by hand: left out of what is to buy, « Acheté » locked', () => {
+    const typedZero = { purchasedAt: null, covered: false, wanted: 0, optional: false };
+    expect(nothingToBuy(typedZero)).toBe(true);
+    expect(nothingToBuyHint(typedZero)).toBe('Quantité à 0');
+    expect(nothingToBuyHint({ purchasedAt: null, covered: true, wanted: null })).toBe('Déjà en stock');
+    expect(nothingToBuy({ purchasedAt: null, covered: false, wanted: 2 })).toBe(false);
+    expect(leftToBuy([typedZero, { purchasedAt: null, covered: false, wanted: null, optional: false }])).toHaveLength(1);
   });
 });
