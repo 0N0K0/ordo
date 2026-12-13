@@ -1,10 +1,13 @@
-import { createTheme, PasswordInput } from '@mantine/core';
+import { Combobox, createTheme, PasswordInput } from '@mantine/core';
 import { DatePickerInput, DateTimePicker, MonthPickerInput, TimePicker, YearPickerInput } from '@mantine/dates';
 import { PICKER_FORMATS } from '../lib/format';
 import { VisibilityToggleIcon } from './VisibilityToggleIcon';
 
 export const theme = createTheme({
   components: {
+    // The options of a select are drawn only while its list is open (Mantine keeps them mounted, hidden, by default: every
+    // select of a form drew all its options again on each key typed in the form).
+    Combobox: Combobox.extend({ defaultProps: { keepMounted: false } }),
     PasswordInput: PasswordInput.extend({
       defaultProps: { visibilityToggleIcon: VisibilityToggleIcon },
     }),
