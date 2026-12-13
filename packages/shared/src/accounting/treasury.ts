@@ -221,6 +221,48 @@ export function splitOverrun(amount: number, lines: readonly { mode: TreasuryLin
  */
 export const splitExceeds = (amount: number, lines: readonly { mode: TreasuryLineMode; value: number }[]): boolean => splitOverrun(amount, lines) > 0;
 
+/** Largest amount of an entry, in cents (99 999 999 €). */
+const ENTRY_CENTS_MAX = 9_999_999_900;
+
+/** Why the total of a split cannot become the amount of its entry: its percentages make 100 %. */
+export const SPLIT_TOTAL_PERCENT_100 = 'Les pourcentages font 100 % : aucun montant n’égale le total de la répartition.';
+/** Why the total of a split cannot become the amount of its entry: only 0 € is equal to it. */
+export const SPLIT_TOTAL_NIL = 'Seul un montant nul égale le total de la répartition : un mouvement ne peut pas être nul.';
+/** Why the total of a split cannot become the amount of its entry: its percentages go past 100 %. */
+export const SPLIT_TOTAL_PERCENT_OVER = 'Les pourcentages dépassent 100 % : seul un montant de l’autre sens égale le total de la répartition.';
+/** Why the total of a split cannot become the amount of its entry: it goes the other way. */
+export const SPLIT_TOTAL_OTHER_WAY = 'Le total de la répartition va dans l’autre sens que le mouvement.';
+/** Why the total of a split cannot become the amount of its entry: too large. */
+export const SPLIT_TOTAL_TOO_LARGE = 'Le total de la répartition dépasse le plus grand montant permis.';
+
+/** Amount of an entry equal to the total of its split (`splitTotalAmount`), or why there is none. */
+export type SplitTotalAmount = { amount: number; refusal?: undefined } | { amount?: undefined; refusal: string };
+
+/**
+ * Amount an entry takes so that its lines leave nothing (« non réparti » of 0), keeping them as they are: a percentage
+ * being of the amount, it is A = amounts + A × percentages / 100, so A = amounts / (1 − percentages / 100), rounded to
+ * the cent, then moved by a cent or two when the lines in percent, each rounded to the cent, leave one (none found: the
+ * rounded one). None when the entry has no lines or the lines already leave nothing (or no amount within two cents
+ * does better than its own). No such amount: why (percentages of 100 % exactly; only 0 €, lines in percent alone; the
+ * other way than the entry, its direction kept; past the largest amount).
+ * @param {number} amount Signed amount of the entry.
+ * @param {readonly { mode: TreasuryLineMode, value: number }[]} lines Lines.
+ * @returns {SplitTotalAmount | null} Signed amount (euros), or why there is none; null: nothing to apply.
+ */
+export function splitTotalAmount(amount: number, lines: readonly { mode: TreasuryLineMode; value: number }[]): SplitTotalAmount | null {
+  if (!lines.length || splitAmounts(amount, lines).remainder === 0) return null;
+  const fixed = sumOf(lines, (line) => (line.mode === 'PERCENT' ? 0 : toCents(line.value)));
+  const percent = sumOf(lines, (line) => (line.mode === 'PERCENT' ? line.value : 0));
+  if (Math.abs(100 - percent) < 1e-9) return { refusal: SPLIT_TOTAL_PERCENT_100 };
+  const rounded = Math.round((fixed * 100) / (100 - percent));
+  if (rounded === 0) return { refusal: SPLIT_TOTAL_NIL };
+  if (Math.sign(rounded) !== Math.sign(amount)) return { refusal: percent > 100 ? SPLIT_TOTAL_PERCENT_OVER : SPLIT_TOTAL_OTHER_WAY };
+  // The nearest cents where the lines, each rounded, leave nothing.
+  const cents = [0, -1, 1, -2, 2].map((gap) => rounded + gap).find((tried) => Math.sign(tried) === Math.sign(rounded) && splitAmounts(fromCents(tried), lines).remainder === 0) ?? rounded;
+  if (Math.abs(cents) > ENTRY_CENTS_MAX) return { refusal: SPLIT_TOTAL_TOO_LARGE };
+  return cents === toCents(amount) ? null : { amount: fromCents(cents) };
+}
+
 /** Person out of the team or household (friend, family, partner…) a line or a budget can be for. */
 export const treasuryRelationSchema = z.object({
   name,
