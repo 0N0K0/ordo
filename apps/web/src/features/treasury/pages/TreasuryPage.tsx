@@ -302,7 +302,7 @@ export function TreasuryPage() {
             isArchived={(row) => row.item.archived || (forecastOf(row)?.archived ?? false)}
             details={(row) => {
               const entry = forecastOf(row);
-              return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} /> : null;
+              return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} ownAmount={row.item.amount !== entry.amount} /> : null;
             }}
             cells={(row) => {
               const { item } = row;

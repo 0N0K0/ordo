@@ -1,5 +1,6 @@
 import { signedText } from '../../../components/money/signed-text';
 import { useActiveWorkspace } from '../../workspaces/api';
+import { useLiveSource } from '../../../hooks/use-live-value';
 import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
 import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
@@ -43,6 +44,9 @@ import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
 
+/** Why « Appliquer au mouvement » is disabled under an occurrence of a forecast with an amount of its own. */
+const OWN_AMOUNT_HINT = 'Cette occurrence a son propre montant, qui se change depuis son menu : la répartition et ce bouton sont ceux de la série.';
+
 /** Key of the line of "me" (no member nor relation). */
 const ME = ME_KEY;
 
@@ -56,10 +60,12 @@ const ME = ME_KEY;
  * `splitOverrun`; never refused), followed by « Appliquer au mouvement », which gives the entry the total of its split
  * as its amount (`splitTotalAmount`; disabled, with why, when no amount is), with the lines of other entries linked to
  * it (« Non réparti lié à : », each unlinked from its cross). An entry that is not split yet shows how to start.
- * @param {{ entry: AnyEntry, env: EntryEnv }} props Component props.
+ * @param {{ entry: AnyEntry, env: EntryEnv, ownAmount?: boolean }} props Component props: `ownAmount`, unfolded under an
+ *   occurrence of a forecast with an amount of its own (« modifiée »), whose amount does not follow the series: « Appliquer
+ *   au mouvement » is disabled there (it would change the amount of the series). Optional. Default = false.
  * @returns {JSX.Element} Table.
  */
-export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv }) {
+export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyEntry; env: EntryEnv; ownAmount?: boolean }) {
   const values = entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId });
   const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
   const sign = entry.amount < 0 ? -1 : 1;
@@ -103,6 +109,8 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
 
   // Amount of the entry equal to the total of its split (`splitTotalAmount`), or why there is none; null: equal already.
   const total = splitTotalAmount(entry.amount, entry.lines);
+  // Its signed amount as last loaded: what the undo of « Appliquer au mouvement » reads its direction from.
+  const liveAmount = useLiveSource(entry.amount);
 
   /**
    * Gives the entry the total of its split as its amount, its direction kept (its amount alone saved, as when typed),
@@ -110,10 +118,15 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
    * @param {number} amount New signed amount.
    * @returns {void}
    */
-  const applyTotal = (amount: number) =>
+  const applyTotal = (amount: number) => {
+    const before = Math.abs(entry.amount);
     saveEntry({ amount: Math.abs(amount) }, () =>
-      notifyWithUndo(`Montant de « ${entry.label} » : ${signedText(amount, fmt.money)}.`, () => saveEntry({ amount: values.amount })),
+      notifyWithUndo(`Montant de « ${entry.label} » : ${signedText(amount, fmt.money)}.`, () =>
+        // Its amount alone, in the direction it has by then (never its direction back).
+        updateEntry.mutateAsync({ id: entry.id, input: { amount: liveAmount.get() < 0 ? -before : before } }).catch(onMutationError),
+      ),
     );
+  };
 
   /**
    * Replaces the lines of the entry, one save of the entry (its first lines split it: see `linesChange`).
@@ -240,9 +253,13 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
               <ActionButton
                 priority="tertiary"
                 icon={<EqualsIcon aria-hidden />}
-                disabled={total.refusal !== undefined}
-                hint={total.refusal ?? `Le montant du mouvement devient ${signedText(total.amount, fmt.money)}, le total de la répartition.`}
-                onClick={() => total.amount !== undefined && applyTotal(total.amount)}
+                disabled={ownAmount || total.refusal !== undefined}
+                hint={
+                  ownAmount
+                    ? OWN_AMOUNT_HINT
+                    : (total.refusal ?? `Le montant du mouvement devient ${signedText(total.amount, fmt.money)}, le total de la répartition.`)
+                }
+                onClick={() => !ownAmount && total.amount !== undefined && applyTotal(total.amount)}
               >
                 Appliquer au mouvement
               </ActionButton>

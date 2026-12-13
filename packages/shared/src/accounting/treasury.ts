@@ -240,27 +240,40 @@ export type SplitTotalAmount = { amount: number; refusal?: undefined } | { amoun
 
 /**
  * Amount an entry takes so that its lines leave nothing (« non réparti » of 0), keeping them as they are: a percentage
- * being of the amount, it is A = amounts + A × percentages / 100, so A = amounts / (1 − percentages / 100), rounded to
- * the cent, then moved by a cent or two when the lines in percent, each rounded to the cent, leave one (none found: the
- * rounded one). None when the entry has no lines or the lines already leave nothing (or no amount within two cents
- * does better than its own). No such amount: why (percentages of 100 % exactly; only 0 €, lines in percent alone; the
- * other way than the entry, its direction kept; past the largest amount).
+ * being of the amount, it is A = amounts + A × percentages / 100, so A = amounts / (1 − percentages / 100). Each line
+ * in percent rounded to the cent can move what they leave by a few cents: the cents around that exact value are tried,
+ * as many more on each side as there are lines in percent (2 + their number), the nearest first, and the one leaving
+ * the least is taken (the nearest one when several leave as little). None when the entry has no lines, when the lines
+ * already leave nothing, or when that amount leaves no less than its own. No such amount: why (percentages of 100 %
+ * exactly; only 0 €, lines in percent alone; the other way than the entry, its direction kept; past the largest
+ * amount).
  * @param {number} amount Signed amount of the entry.
  * @param {readonly { mode: TreasuryLineMode, value: number }[]} lines Lines.
  * @returns {SplitTotalAmount | null} Signed amount (euros), or why there is none; null: nothing to apply.
  */
 export function splitTotalAmount(amount: number, lines: readonly { mode: TreasuryLineMode; value: number }[]): SplitTotalAmount | null {
-  if (!lines.length || splitAmounts(amount, lines).remainder === 0) return null;
+  const left = lines.length ? Math.abs(splitAmounts(amount, lines).remainder) : 0;
+  if (left === 0) return null;
   const fixed = sumOf(lines, (line) => (line.mode === 'PERCENT' ? 0 : toCents(line.value)));
   const percent = sumOf(lines, (line) => (line.mode === 'PERCENT' ? line.value : 0));
   if (Math.abs(100 - percent) < 1e-9) return { refusal: SPLIT_TOTAL_PERCENT_100 };
-  const rounded = Math.round((fixed * 100) / (100 - percent));
+  const exact = (fixed * 100) / (100 - percent);
+  const rounded = Math.round(exact);
   if (rounded === 0) return { refusal: SPLIT_TOTAL_NIL };
   if (Math.sign(rounded) !== Math.sign(amount)) return { refusal: percent > 100 ? SPLIT_TOTAL_PERCENT_OVER : SPLIT_TOTAL_OTHER_WAY };
-  // The nearest cents where the lines, each rounded, leave nothing.
-  const cents = [0, -1, 1, -2, 2].map((gap) => rounded + gap).find((tried) => Math.sign(tried) === Math.sign(rounded) && splitAmounts(fromCents(tried), lines).remainder === 0) ?? rounded;
-  if (Math.abs(cents) > ENTRY_CENTS_MAX) return { refusal: SPLIT_TOTAL_TOO_LARGE };
-  return cents === toCents(amount) ? null : { amount: fromCents(cents) };
+  const reach = 2 + lines.filter((line) => line.mode === 'PERCENT').length;
+  // The cents around the exact value, of its sign, the nearest first.
+  const tried = Array.from({ length: 2 * reach + 2 }, (_, index) => Math.floor(exact) - reach + index)
+    .filter((cents) => Math.sign(cents) === Math.sign(rounded))
+    .sort((a, b) => Math.abs(a - exact) - Math.abs(b - exact));
+  let best = { cents: rounded, left: Infinity };
+  for (const cents of tried) {
+    const leaves = Math.abs(splitAmounts(fromCents(cents), lines).remainder);
+    if (leaves < best.left) best = { cents, left: leaves };
+    if (leaves === 0) break;
+  }
+  if (Math.abs(best.cents) > ENTRY_CENTS_MAX) return { refusal: SPLIT_TOTAL_TOO_LARGE };
+  return best.left < left ? { amount: fromCents(best.cents) } : null;
 }
 
 /** Person out of the team or household (friend, family, partner…) a line or a budget can be for. */
