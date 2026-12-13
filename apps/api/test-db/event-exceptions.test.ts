@@ -299,9 +299,10 @@ describe('liste des exceptions : rétablir et modifier avec l’enregistrement d
   });
 
   it('changes an occurrence alone from the list: its label, day, hours and reason; its comments and times stay on its day, its routine link moves with it', async () => {
+    const { id, input } = await createMeeting();
     const routineId = await routine(null);
-    const input = { ...meeting(), routineLinks: [{ routineId, date: '2026-11-16' }] };
-    const { id } = await runInWorkspace(workspace, () => calendarEventFactory.create(input));
+    // The routine linked to the occurrence of the 16th (a link of that day only).
+    await runInWorkspace(workspace, () => updateCalendarEvent(id, { ...input, startDate: '2026-11-16', endDate: '2026-11-16', routineLinks: [{ routineId, date: '2026-11-16' }] }, 'THIS', '2026-11-16'));
     await commentAndTime(id, '2026-11-16');
 
     const change = { date: '2026-11-16', reason: 'Salle prise', label: 'Point équipe (mardi)', allDay: false, startDate: '2026-11-17', startTime: '14:00', endDate: '2026-11-17', endTime: '14:30' };

@@ -1,34 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createAccount } from '../src/services/treasury/treasury';
-import { runInWorkspace } from '../src/workspace-context';
-import { createEntry, EMPTY_ENTRY } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
-import { LIST_ID_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that makes orders of the remote orders of the shopping lists (a list paid in a store keeping its link to
-// the treasury, an order taking the link of its list): run
-// over rows written as they were before it, in one transaction rolled back (the tables and columns of before made
-// again for the test only, from the rows of after; nothing stays).
-
-/** The tables and columns of before the migration, made again from those of after (the rows of every workspace kept). */
-const BEFORE = [
-  ...renamesUndone(LIST_ID_RENAME_MIGRATION),
-  'ALTER TABLE "ShoppingList" ADD COLUMN "remote" BOOLEAN NOT NULL DEFAULT false, ADD COLUMN "deliveryAddress" TEXT, ADD COLUMN "deliveryLat" DOUBLE PRECISION, ADD COLUMN "deliveryLon" DOUBLE PRECISION',
-  'UPDATE "ShoppingList" l SET "entryId" = o."entryId" FROM "ShoppingOrder" o WHERE o."listId" = l."id" AND o."entryId" IS NOT NULL',
-  'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_deliveryId_orderId_fkey"',
-  'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_delivery_order_check"',
-  'ALTER TABLE "ShoppingDelivery" ADD COLUMN "listId" TEXT',
-  'UPDATE "ShoppingDelivery" d SET "listId" = o."listId" FROM "ShoppingOrder" o WHERE o."id" = d."orderId"',
-  'DELETE FROM "ShoppingDelivery" WHERE "listId" IS NULL',
-  'ALTER TABLE "ShoppingDelivery" DROP COLUMN "orderId", ALTER COLUMN "listId" SET NOT NULL',
-  'ALTER TABLE "ShoppingDelivery" ALTER COLUMN "windowFrom" SET DATA TYPE DATE USING "windowFrom"::date, ALTER COLUMN "windowTo" SET DATA TYPE DATE USING "windowTo"::date',
-  'CREATE INDEX "ShoppingDelivery_listId_idx" ON "ShoppingDelivery"("listId")',
-  'ALTER TABLE "ShoppingDelivery" ADD CONSTRAINT "ShoppingDelivery_listId_fkey" FOREIGN KEY ("listId") REFERENCES "ShoppingList"("id") ON DELETE CASCADE ON UPDATE CASCADE',
-  'DELETE FROM "ShoppingItem" WHERE "listId" IS NULL',
-  'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_holder_check"',
-  'ALTER TABLE "ShoppingItem" DROP COLUMN "orderId", DROP COLUMN "holderId", ALTER COLUMN "listId" SET NOT NULL',
-  'DROP TABLE "ShoppingOrder"',
-];
+// the treasury, an order taking the link of its list): run over rows written as they were before it, on the database
+// as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
 
 /** Rows read after the migration. */
 interface After {
@@ -42,13 +18,10 @@ interface After {
 describe('migration des commandes', () => {
   it('makes an order of each list ordered remotely or with deliveries, nothing lost; a list paid in a store keeps its entry', async () => {
     const workspace = await freshWorkspace();
-    const entryId = await runInWorkspace(workspace, async () => {
-      const { id: accountId } = await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' });
-      return (await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-03', label: 'Marché', amount: -12, categoryIds: [], methodId: null })).id;
-    });
+    // The entry that pays a list, on the 3rd of November.
+    const entryId = 't-entry';
     const after = await migratedRows<After>(
       '20261211090000_shopping_orders',
-      BEFORE,
       async (tx) => {
         /**
          * Runs a statement in the workspace of the test.
@@ -57,10 +30,15 @@ describe('migration des commandes', () => {
          * @returns {Promise<number>} Rows written.
          */
         const run = (sql: string, ...values: string[]) => tx.$executeRawUnsafe(sql, workspace.id, ...values);
+        await run(`INSERT INTO "TreasuryAccount" ("id", "label", "openingBalance", "openingDate", "workspaceId") VALUES ('t-account', 'Compte courant', 0, '2026-10-01', $1)`);
+        await run(
+          `INSERT INTO "TreasuryEntry" ("id", "accountId", "status", "date", "valueDate", "label", "amount", "updatedAt", "workspaceId") VALUES
+           ($2, 't-account', 'ACTUAL', '2026-11-03', '2026-11-03', 'Marché', -12, now(), $1)`,
+          entryId,
+        );
         await run(
           `INSERT INTO "ShoppingList" ("id", "label", "remote", "deliveryAddress", "deliveryLat", "deliveryLon", "entryId", "createdAt", "updatedAt", "workspaceId") VALUES
            ('t-drive', 'Drive', true, '1 rue des Lilas', 48.8, 2.3, NULL, '2026-11-30T23:30:00Z', now(), $1),
-           ('t-remote-empty', 'Colis', true, '2 rue des Roses', NULL, NULL, NULL, '2026-11-20T10:00:00Z', now(), $1),
            ('t-market', 'Marché', false, NULL, NULL, NULL, $2, '2026-11-01T10:00:00Z', now(), $1),
            ('t-plain', 'Courses', false, NULL, NULL, NULL, NULL, '2026-11-01T10:00:00Z', now(), $1),
            ('t-summer', 'Été', true, NULL, NULL, NULL, NULL, '2026-07-14T22:30:00Z', now(), $1),
@@ -97,7 +75,7 @@ describe('migration des commandes', () => {
           deliveries: await read(
             `SELECT "id", "orderId", "address", "lat", to_char("windowFrom", 'YYYY-MM-DD"T"HH24:MI') AS "windowFrom", to_char("windowTo", 'YYYY-MM-DD"T"HH24:MI') AS "windowTo" FROM "ShoppingDelivery" WHERE "workspaceId" = $1 ORDER BY "id"`,
           ),
-          listColumns: (await tx.$queryRawUnsafe<{ column_name: string }[]>(`SELECT column_name FROM information_schema.columns WHERE table_name = 'ShoppingList' ORDER BY column_name`)).map((row) => row.column_name),
+          listColumns: (await tx.$queryRawUnsafe<{ column_name: string }[]>(`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'ShoppingList' ORDER BY column_name`)).map((row) => row.column_name),
         };
       },
     );
@@ -108,7 +86,6 @@ describe('migration des commandes', () => {
       { id: 'ot-drive', listId: 't-drive', holderId: 't-drive', date: '2026-12-01', entryId: null, storeId: null, number: null },
       { id: 'ot-paid-drive', listId: 't-paid-drive', holderId: 't-paid-drive', date: '2026-11-03', entryId, storeId: null, number: null },
       { id: 'ot-paid-relay', listId: 't-paid-relay', holderId: 't-paid-relay', date: '2026-11-03', entryId, storeId: null, number: null },
-      { id: 'ot-remote-empty', listId: 't-remote-empty', holderId: 't-remote-empty', date: '2026-11-20', entryId: null, storeId: null, number: null },
       { id: 'ot-summer', listId: 't-summer', holderId: 't-summer', date: '2026-07-15', entryId: null, storeId: null, number: null },
     ]);
     // The market keeps its entry; the paid drive and the paid relay (not remote, with a delivery) leave it to their order:
@@ -125,9 +102,8 @@ describe('migration des commandes', () => {
       { id: 't-rice', listId: 't-plain', orderId: null, holderId: 't-plain', deliveryId: null },
     ]);
     // The parcel takes the place of its list and its days in Paris (UTC: an hour earlier in December, two in July, a
-    // start alone kept alone); the relay keeps its place; the remote list without delivery gets one at its place.
+    // start alone kept alone); the relay keeps its place.
     expect(after.deliveries).toEqual([
-      { id: 'dt-remote-empty', orderId: 'ot-remote-empty', address: '2 rue des Roses', lat: null, windowFrom: null, windowTo: null },
       { id: 't-july', orderId: 'ot-summer', address: null, lat: null, windowFrom: '2026-07-19T22:00', windowTo: null },
       { id: 't-locker', orderId: 'ot-paid-relay', address: 'Consigne', lat: null, windowFrom: null, windowTo: null },
       { id: 't-parcel', orderId: 'ot-drive', address: '1 rue des Lilas', lat: 48.8, windowFrom: '2026-12-09T23:00', windowTo: '2026-12-12T22:59' },

@@ -211,14 +211,21 @@ describe('mettre des prévisions dans une prévision', () => {
     });
   });
 
-  it('a forecast target not split with categories of its own: what it keeps is its first line; nothing kept, refused', async () => {
+  it('a forecast target not split with categories of its own: what it keeps is its first line, at 0 when nothing is kept', async () => {
     await runInWorkspace(workspace, async () => {
       const accountId = await account();
       const category = (await createCategory({ label: 'Voyage', parentId: null })).id;
-      const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Voyage prévu', amount: -100, categoryIds: [category], methodId: null });
+      // Nothing kept: its line is written at 0, its categories on it.
+      const paid = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Séjour prévu', amount: -100, categoryIds: [category], methodId: null });
       const whole = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-20', label: 'Forfait', amount: -100, categoryIds: [], methodId: null });
-      await expect(moveEntriesIntoSplit({ entryIds: [whole.id], targetId: planned.id })).rejects.toThrow('Le reste de « Voyage prévu » serait nul');
-      expect(await linesOf(planned.id)).toEqual([]);
+      await moveEntriesIntoSplit({ entryIds: [whole.id], targetId: paid.id });
+      expect((await linesOf(paid.id)).map(({ label, value }) => [label, value])).toEqual([
+        ['Séjour prévu', 0],
+        ['Forfait', -100],
+      ]);
+      const zero = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: paid.id, label: 'Séjour prévu' }, select: { categories: { select: { id: true } } } });
+      expect(zero.categories).toEqual([{ id: category }]);
+      const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Voyage prévu', amount: -100, categoryIds: [category], methodId: null });
       const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
       await moveEntriesIntoSplit({ entryIds: [train.id], targetId: planned.id });
       expect((await linesOf(planned.id)).map(({ label, mode, value, date }) => [label, mode, value, date])).toEqual([
@@ -371,7 +378,7 @@ describe('copier dans une répartition', () => {
     });
   });
 
-  it('a target not split with categories of its own keeps them on what is left of it, a line; nothing is given to the lines; nothing left: refused', async () => {
+  it('a target not split with categories of its own keeps them on what is left of it, a line; nothing is given to the lines; nothing left: a line at 0', async () => {
     await runInWorkspace(workspace, async () => {
       const accountId = await account();
       const category = (await createCategory({ label: 'Carte', parentId: null })).id;
@@ -391,9 +398,12 @@ describe('copier dans une répartition', () => {
       expect([kept.label, kept.value]).toEqual(['Carte 3', 100]);
       const full = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Carte 2', amount: -50, categoryIds: [category], methodId: null });
       const other = await actual(accountId, 'Autre livre', -50);
-      await expect(moveEntriesIntoSplit({ entryIds: [other.id], targetId: full.id })).rejects.toThrow(
-        'Le reste de « Carte 2 » serait nul : ses catégories, son contexte ou son projet n’auraient plus de ligne. Retirez-les d’abord.',
-      );
+      await moveEntriesIntoSplit({ entryIds: [other.id], targetId: full.id });
+      const fullLines = await prisma.treasuryEntryLine.findMany({ where: { entryId: full.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { id: true } } } });
+      expect(fullLines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.id)])).toEqual([
+        ['Carte 2', 0, [category]],
+        ['Autre livre', -50, []],
+      ]);
     });
   });
 });

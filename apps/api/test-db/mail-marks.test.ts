@@ -51,8 +51,8 @@ beforeEach(async () => {
 describe('drapeaux gardés dans Ordo', () => {
   it('sets and takes off a flag, keeps the done state, in the order of the flags', async () => {
     await inWorkspace(async () => {
-      const urgent = await mailLabels.create({ label: 'Urgent', color: 'red' });
-      const invoice = await mailLabels.create({ label: 'Facture', color: 'blue' });
+      const urgent = await mailLabels.create({ label: 'Urgent', color: '#fa5252' });
+      const invoice = await mailLabels.create({ label: 'Facture', color: '#228be6' });
       await markMails(accountId, 'INBOX', [1, 2], { labelId: invoice.id, on: true });
       await markMails(accountId, 'INBOX', [1], { labelId: urgent.id, on: true });
       // Set twice: once.
@@ -69,7 +69,7 @@ describe('drapeaux gardés dans Ordo', () => {
 
   it('takes a deleted flag off the mails', async () => {
     await inWorkspace(async () => {
-      const urgent = await mailLabels.create({ label: 'Urgent', color: 'red' });
+      const urgent = await mailLabels.create({ label: 'Urgent', color: '#fa5252' });
       await markMails(accountId, 'INBOX', [1, 2], { labelId: urgent.id, on: true });
       await mailLabels.remove(urgent.id);
       expect((await storedMarks(accountId)).get('one@example.org')).toEqual({ labelIds: [], done: false });

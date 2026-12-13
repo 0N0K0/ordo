@@ -1,26 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that gives the lists (« sheets » before) their names in the database: its own SQL (read from the
 // migration file, never copied here) run over lists, their items, links and shares, and the values stored that name
-// them, written as they were before it, in one transaction rolled back (the names of before given back for the test
-// only; nothing stays).
+// them, written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
+// (`migratedRows`; nothing stays).
 
-/**
- * The names of before the migration given back: the join table of the saved timers first (its columns the other way
- * round), then every rename undone.
- */
-const BEFORE = [
-  `CREATE TABLE "_SheetSavedCountdowns" ("A" TEXT NOT NULL, "B" TEXT NOT NULL, CONSTRAINT "_SheetSavedCountdowns_AB_pkey" PRIMARY KEY ("A", "B"))`,
-  'INSERT INTO "_SheetSavedCountdowns" ("A", "B") SELECT "B", "A" FROM "_ListSavedCountdowns"',
-  'DROP TABLE "_ListSavedCountdowns"',
-  'CREATE INDEX "_SheetSavedCountdowns_B_index" ON "_SheetSavedCountdowns"("B")',
-  'ALTER TABLE "_SheetSavedCountdowns" ADD CONSTRAINT "_SheetSavedCountdowns_A_fkey" FOREIGN KEY ("A") REFERENCES "SavedCountdown"("id") ON DELETE CASCADE ON UPDATE CASCADE',
-  'ALTER TABLE "_SheetSavedCountdowns" ADD CONSTRAINT "_SheetSavedCountdowns_B_fkey" FOREIGN KEY ("B") REFERENCES "List"("id") ON DELETE CASCADE ON UPDATE CASCADE',
-  ...renamesUndone(LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION),
-];
+/** Folder of the migration tested. */
+const MIGRATION = '20261211120000_sheet_renamed_list';
 
 /** A saved view of the items of a shopping list holding the column of the lists wherever a column id is kept. */
 const ITEMS_VIEW = (column: string) => ({
@@ -62,13 +51,13 @@ interface After {
 const rowsOf = <T,>(tx: Prisma.TransactionClient, sql: string, workspaceId: string): Promise<T[]> => tx.$queryRawUnsafe(sql, workspaceId) as Promise<T[]>;
 
 /**
- * Runs the migration over the rows of a workspace written as before it (in a transaction rolled back), and reads them.
+ * Runs the migration over the rows of a workspace written as before it (on the database as it was before it), and reads them.
  * @param {string} workspaceId Workspace of the rows.
  * @param {(tx: Prisma.TransactionClient) => Promise<void>} write Rows of before.
  * @returns {Promise<After>} Rows after.
  */
 function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<After> {
-  return migratedRows(LIST_RENAME_MIGRATION, BEFORE, write, async (tx) => ({
+  return migratedRows(MIGRATION, write, async (tx) => ({
     lists: await rowsOf(tx, `SELECT "id", "label", "portions" FROM "List" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
     items: await rowsOf(tx, `SELECT "id", "listId", "label", "childListId" FROM "ListItem" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
     links: await rowsOf(tx, `SELECT "listId", "taskId" FROM "ListLink" WHERE "workspaceId" = $1`, workspaceId),
@@ -85,7 +74,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
     views: await rowsOf(tx, `SELECT "id", "tableKey", "config" FROM "TaskView" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId),
     tableColumns: (await rowsOf<{ tableColumns: Record<string, unknown> | null }>(tx, `SELECT "tableColumns" FROM "Workspace" WHERE "id" = $1`, workspaceId))[0]?.tableColumns ?? null,
     oldTables: Number(
-      ((await tx.$queryRawUnsafe(`SELECT count(*) AS n FROM information_schema.tables WHERE table_name IN ('Sheet', 'SheetItem', 'SheetLink', 'SheetCategory', '_SheetSavedCountdowns')`)) as { n: unknown }[])[0].n,
+      ((await tx.$queryRawUnsafe(`SELECT count(*) AS n FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('Sheet', 'SheetItem', 'SheetLink', 'SheetCategory', '_SheetSavedCountdowns')`)) as { n: unknown }[])[0].n,
     ),
   }));
 }
@@ -106,15 +95,15 @@ describe('migration des noms des listes', () => {
         `INSERT INTO "SheetItem" ("id", "sheetId", "label", "childSheetId", "multiplier", "workspaceId") VALUES ('t-flour', 't-crepes', 'Farine', NULL, NULL, $1), ('t-in', 't-picnic', NULL, 't-crepes', 2, $1)`,
       );
       await run(`INSERT INTO "SheetCategory" ("id", "label", "color", "workspaceId") VALUES ('t-recipes', 'Recettes', '#fa5252', $1)`);
-      await run(`INSERT INTO "_SheetCategories" ("A", "B") VALUES ('t-crepes', 't-recipes')`);
+      await tx.$executeRawUnsafe(`INSERT INTO "_SheetCategories" ("A", "B") VALUES ('t-crepes', 't-recipes')`);
       await run(`INSERT INTO "SavedCountdown" ("id", "label", "color", "minutes", "workspaceId") VALUES ('t-oven', 'Four', '#228be6', 20, $1)`);
-      await run(`INSERT INTO "_SheetSavedCountdowns" ("A", "B") VALUES ('t-oven', 't-crepes')`);
+      await tx.$executeRawUnsafe(`INSERT INTO "_SheetSavedCountdowns" ("A", "B") VALUES ('t-oven', 't-crepes')`);
       await run(`INSERT INTO "Task" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-task', 'Goûter', now(), $1)`);
       // Whom an item is for: a member and a relation.
       await run(`INSERT INTO "Contributor" ("id", "name", "handle", "workspaceId") VALUES ('t-tom', 'Tom', 't-tom', $1)`);
       await run(`INSERT INTO "TreasuryRelation" ("id", "name", "workspaceId") VALUES ('t-grandma', 'Mamie', $1)`);
-      await run(`INSERT INTO "_SheetItemMembers" ("A", "B") VALUES ('t-tom', 't-flour')`);
-      await run(`INSERT INTO "_SheetItemRelations" ("A", "B") VALUES ('t-flour', 't-grandma')`);
+      await tx.$executeRawUnsafe(`INSERT INTO "_SheetItemMembers" ("A", "B") VALUES ('t-tom', 't-flour')`);
+      await tx.$executeRawUnsafe(`INSERT INTO "_SheetItemRelations" ("A", "B") VALUES ('t-flour', 't-grandma')`);
       // A checklist of the task made of a list.
       await run(`INSERT INTO "Checklist" ("id", "taskId", "workspaceId") VALUES ('t-checklist', 't-task', $1)`);
       await run(`INSERT INTO "ChecklistItem" ("id", "listId", "label", "workspaceId") VALUES ('t-check-flour', 't-checklist', 'Farine', $1)`);
@@ -126,7 +115,7 @@ describe('migration des noms des listes', () => {
       await run(`INSERT INTO "Comment" ("id", "body", "sheetItemId", "updatedAt", "workspaceId") VALUES ('t-comment', 'Bio', 't-flour', now(), $1)`);
       await run(`INSERT INTO "ShoppingProduct" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-flour-p', 'Farine', now(), $1)`);
       await run(`INSERT INTO "StockMovement" ("id", "productId", "kind", "quantity", "sheetId", "workspaceId") VALUES ('t-move', 't-flour-p', 'CONSUMPTION', -1, 't-crepes', $1)`);
-      await run(`INSERT INTO "User" ("id", "username", "email", "passwordHash", "updatedAt") VALUES ('t-user', 't-list-rename', 't-list-rename@example.org', '-', now())`);
+      await tx.$executeRawUnsafe(`INSERT INTO "User" ("id", "username", "email", "passwordHash", "updatedAt") VALUES ('t-user', 't-list-rename', 't-list-rename@example.org', '-', now())`);
       await run(
         `INSERT INTO "Countdown" ("id", "userId", "durationSeconds", "sheetId", "path", "updatedAt", "workspaceId") VALUES
          ('t-timer', 't-user', 1200, 't-crepes', '/sheets/t-crepes', now(), $1), ('t-timer-task', 't-user', 600, NULL, '/tasks/t-task', now(), $1)`,
@@ -203,8 +192,7 @@ describe('migration des noms des listes', () => {
      */
     const run = (tx: Prisma.TransactionClient, sql: string) => tx.$executeRawUnsafe(sql, workspaceId);
     const refused = migratedRows(
-      LIST_RENAME_MIGRATION,
-      BEFORE,
+      MIGRATION,
       async (tx) => {
         await run(tx, `INSERT INTO "Sheet" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-suitcase', 'Valise', now(), $1)`);
       },

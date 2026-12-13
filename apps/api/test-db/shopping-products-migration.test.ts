@@ -1,37 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that makes the products those of the workspace and each base list (« référence ») a sheet: its own SQL (read
-// from the migration file, never copied here) run over base lists and products written as they were before it, in one
-// transaction rolled back (the tables of before made again for the test only; nothing stays).
+// from the migration file, never copied here) run over base lists and products written as they were before it, on the
+// database as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261210120000_shopping_products';
-
-/**
- * The tables and columns of before the migration, made again (the products of every workspace in one base list each).
- * The names of the lists of before their rename given back first.
- */
-const BEFORE = [
-  ...renamesUndone(LIST_ID_RENAME_MIGRATION, LIST_RENAME_MIGRATION),
-  // The check of « Manque » by hand of the migrations that follow (the stock by product).
-  'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_manual_missing_check"',
-  'ALTER TABLE "ShoppingProduct" DROP CONSTRAINT "ShoppingProduct_stockThreshold_check"',
-  'ALTER TABLE "ShoppingProduct" DROP COLUMN "renewal", DROP COLUMN "stockThreshold"',
-  'DROP TYPE "ShoppingRenewal"',
-  'ALTER TABLE "Sheet" DROP COLUMN "iconId", DROP COLUMN "color"',
-  `CREATE TABLE "ShoppingBaseList" ("id" TEXT PRIMARY KEY, "label" TEXT NOT NULL, "iconId" TEXT, "color" TEXT, "position" INTEGER NOT NULL DEFAULT 0,
-     "archivedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "workspaceId" TEXT NOT NULL)`,
-  'CREATE TABLE "_ShoppingCategoryBaseLists" ("A" TEXT NOT NULL, "B" TEXT NOT NULL)',
-  'ALTER TABLE "ShoppingProduct" ADD COLUMN "baseListId" TEXT',
-  `INSERT INTO "ShoppingBaseList" ("id", "label", "workspaceId")
-   SELECT 'bl' || md5(w."workspaceId"), 'Liste de base', w."workspaceId" FROM (SELECT DISTINCT "workspaceId" FROM "ShoppingProduct") w`,
-  `UPDATE "ShoppingProduct" p SET "baseListId" = 'bl' || md5(p."workspaceId")`,
-  'ALTER TABLE "ShoppingProduct" ADD CONSTRAINT "ShoppingProduct_baseListId_fkey" FOREIGN KEY ("baseListId") REFERENCES "ShoppingBaseList"("id")',
-  'CREATE INDEX "ShoppingProduct_baseListId_idx" ON "ShoppingProduct"("baseListId")',
-];
 
 /**
  * A saved view of the stock table naming the column of the product by an id wherever a column id is kept (order,
@@ -69,13 +46,13 @@ interface After {
 }
 
 /**
- * Runs the migration over the rows of a workspace written as before it (in a transaction rolled back), and reads them.
+ * Runs the migration over the rows of a workspace written as before it (on the database as it was before it), and reads them.
  * @param {string} workspaceId Workspace of the rows.
  * @param {(tx: Prisma.TransactionClient) => Promise<void>} write Rows of before.
  * @returns {Promise<After>} Rows after.
  */
 async function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<After> {
-  return migratedRows(MIGRATION, BEFORE, write, async (tx) => ({
+  return migratedRows(MIGRATION, write, async (tx) => ({
     sheets: await tx.$queryRawUnsafe(`SELECT "id", "label", "color", "iconId", "position", "archivedAt" IS NOT NULL AS archived FROM "Sheet" WHERE "workspaceId" = $1 ORDER BY "position"`, workspaceId),
     items: await tx.$queryRawUnsafe(
       `SELECT i."sheetId", i."productId", i."label", i."quantity", i."consumable", i."position" FROM "SheetItem" i JOIN "Sheet" s ON s."id" = i."sheetId"
@@ -97,7 +74,7 @@ describe('migration des produits des achats', () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migrated(workspaceId, async (tx) => {
       await tx.$executeRawUnsafe(`INSERT INTO "Sheet" ("id", "label", "position", "updatedAt", "workspaceId") VALUES ('t-recipe', 'Crêpes', 0, now(), $1)`, workspaceId);
-      await tx.$executeRawUnsafe(`INSERT INTO "Icon" ("id", "mimeType", "data") VALUES ('t-icon', 'image/png', '\\x00'::bytea)`);
+      await tx.$executeRawUnsafe(`INSERT INTO "Icon" ("id", "mimeType", "data", "workspaceId") VALUES ('t-icon', 'image/png', '\\x00'::bytea, $1)`, workspaceId);
       await tx.$executeRawUnsafe(
         `INSERT INTO "ShoppingBaseList" ("id", "label", "color", "iconId", "position", "archivedAt", "workspaceId") VALUES ('t-food', 'Alimentation', '#40c057', 't-icon', 0, NULL, $1), ('t-old', 'Ancienne', NULL, NULL, 1, '2026-11-01', $1)`,
         workspaceId,
