@@ -84,11 +84,12 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
     );
     // Every item not bought yet is to buy what it was.
     expect(after.toBuy).toEqual(TO_BUY_BEFORE);
-    // The 3 of stock left (5, less the 2 the purchase in stock claims) go to the first item that wants flour; the items
-    // bought keep what was bought; those not bought yet keep no quantity.
+    // The 3 of stock left (5, less the 2 the purchase in stock claims) went to the first item that wants flour; the
+    // later migration (`20261213120000_shopping_quantity_typed`) made each quantity typed by hand of an item not bought
+    // yet what it is to buy; the items bought keep what was bought; those not bought yet keep no quantity.
     expect(after.items).toEqual([
-      ['t-list-only', 3, null],
-      ['t-hand', 3, null],
+      ['t-list-only', 2, null],
+      ['t-hand', 4, null],
       ['t-bought-in', 2, 2],
       ['t-bought-out', 1, 1],
       ['t-other-unit', 5, null],
@@ -172,6 +173,7 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
       // Milk: the purchase claims what it wants (2), the 3 more that entered go to J.
       't-j': [4, false],
     });
-    expect(after.wanted).toMatchObject({ 't-b': null, 't-c': null, 't-e': 0, 't-f': 7, 't-g': 8, 't-h': 4, 't-j': 7 });
+    // Each quantity typed by hand then made what it is to buy (`20261213120000_shopping_quantity_typed`).
+    expect(after.wanted).toMatchObject({ 't-b': null, 't-c': null, 't-e': 0, 't-f': 2, 't-g': 3, 't-h': 4, 't-j': 4 });
   });
 });

@@ -3153,7 +3153,7 @@ model ShoppingItem {
   /// Quantity bought (once bought: what it was to buy then); none while not bought: what it is to buy is read
   /// (`itemsToBuy`), never stored.
   quantity            Decimal?             @db.Decimal(12, 3)
-  /// Quantity typed by hand, wanted in all, the stock included; its lists add their needs to it. None: no quantity.
+  /// Quantity typed by hand: to buy in place of the one computed from its lists and the stock. None: the computed one.
   wanted              Decimal?             @db.Decimal(12, 3)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
   unitId              String?

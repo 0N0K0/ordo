@@ -5,7 +5,7 @@ import { shoppingItemSchema } from '@ordo/shared';
 import { useMemo, type ReactNode } from 'react';
 import { AddShoppingRow, type ShoppingAdd } from './AddShoppingRow';
 import { useShoppingData } from '../api';
-import { CategoryCell, ConservationCell, ExpiryCell, PeopleCell, StoreCell, UnitCell } from './shopping-cells';
+import { CategoryCell, ConservationCell, ExpiryCell, PeopleCell, QuantityCell, StoreCell, UnitCell, type QuantityItem } from './shopping-cells';
 import { OPTIONAL_STATES } from '../lib/shopping-columns';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
@@ -190,16 +190,14 @@ export function ShoppingTable<T extends ShoppingFields>({
           onSave={(storeId) => save('store', { storeId })}
         />
       ),
-      // An item of a list: its quantity to buy is read (its text), its quantity wanted typed in its own cell.
-      wanted: 'wanted' in item && (
-        <EditableNumber
-          value={(item.wanted as number | null | undefined) ?? null}
-          label={cellLabelOf('wanted', item, 'Quantité voulue')}
-          decimals={3}
-          min={0}
-          schema={shoppingItemSchema.shape.wanted}
+      // An item of a list: what it is to buy, typed by hand in place of the computed one (emptied: the computed one);
+      // in bulk, the items not bought yet only (a bought one keeps what was bought).
+      quantity: 'wanted' in item && (
+        <QuantityCell
+          item={item as QuantityItem}
+          label={cellLabelOf('quantity', item, 'Quantité')}
           readOnly={readOnly}
-          onSave={(wanted) => save('wanted', { wanted })}
+          onSave={(wanted) => save('quantity', (target) => ('purchasedAt' in target && target.purchasedAt ? {} : { wanted }))}
         />
       ),
       unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unitId) => save('unit', { unitId })} />,

@@ -12,7 +12,7 @@ import { createAccount } from '../src/services/treasury/treasury';
 import { moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
-import { freezeAt, freshWorkspace } from './database';
+import { freezeAt, freshWorkspace, needOf } from './database';
 
 // Reception item by item and returns (`docs/business-rules/supplies/shopping.md`, « Réception élément par élément » and
 // « Retours »): an item of a delivery is received as planned, « Manquant » (to buy again, its need intact) or replaced
@@ -183,20 +183,22 @@ describe('réception élément par élément', () => {
     // The product received is bought as by a tick: its last purchase and its price.
     expect(after.product.lastPurchasedAt).not.toBeNull();
     expect(Number(after.product.lastPrice)).toBe(1.2);
-    // 4 of milk put in the stock by hand and a new item of milk wanting 4: the replaced purchase claims nothing of the
+    // 4 of milk put in the stock by hand and a new item of milk asking for 4: the replaced purchase claims nothing of the
     // milk's stock (what entered the other product's stock is not counted as milk): the stock covers the new item.
     const again = await inWorkspace(async () => {
       await addToStock({ productId: milk, locationId: null, quantity: 4, expiresAt: null });
-      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait', wanted: 4 });
+      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait', wanted: null });
       await prisma.shoppingItem.update({ where: { id: added.id }, data: { productId: milk } });
+      await needOf(added.id, 4);
       return added.id;
     });
     expect((await inWorkspace(() => itemsToBuy([shoppingListId]))).get(again)?.quantity).toBe(0);
-    // A new item of organic milk wanting 4: the replaced purchase claims the 4 it put in the organic stock, as an item
+    // A new item of organic milk asking for 4: the replaced purchase claims the 4 it put in the organic stock, as an item
     // of it: still 4 to buy.
     const organicItem = await inWorkspace(async () => {
-      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait bio', wanted: 4 });
+      const added = await addItem({ shoppingListId }, { ...ITEM, label: 'Lait bio', wanted: null });
       await prisma.shoppingItem.update({ where: { id: added.id }, data: { productId: organic } });
+      await needOf(added.id, 4);
       return added.id;
     });
     expect((await inWorkspace(() => itemsToBuy([shoppingListId]))).get(organicItem)?.quantity).toBe(4);

@@ -6,22 +6,26 @@ import { BY_POSITION_ONLY } from '../core/ordering';
 import { quantitiesInStock } from './stock-quantities';
 import { SOURCES_ORDER } from './list-parts';
 
-// Quantities to buy of the items of the shopping lists, computed when they are read (as the computed « Manque » of
-// the stock), never stored: what is wanted (by hand, and by the lists added) less the stock of a product followed in
-// stock. Only an item bought keeps a quantity: what was bought.
+// Quantities to buy of the items of the shopping lists, read when they are read (as the computed « Manque » of the
+// stock), never stored: the quantity typed by hand (`wanted`), else the quantity computed: what the lists added ask
+// for less the stock of a product followed in stock. Only an item bought keeps a quantity: what was bought.
 
-/** What an item not bought yet is to buy, as read: its quantity, whether the stock covers it, what each of its lists adds. */
+/** What an item not bought yet is to buy, as read: its quantity, the computed one, whether the stock covers it, what each of its lists adds. */
 export interface ItemToBuy {
+  /** To buy: the quantity typed by hand, else the computed one. */
   quantity: number | null;
+  /** Computed: what its lists ask for less the stock (the quantity typed by hand apart). */
+  computed: number | null;
   covered: boolean;
   /** What each of its lists adds, by source (its row). */
   shares: Map<string, number | null>;
 }
 
 /**
- * What an item wants in all: the quantity typed by hand and what each of its lists asks for (none: no quantity).
+ * What an item wants in all: the quantity typed by hand (bought beyond what the stock covers) and what each of its
+ * lists asks for (none: no quantity). What an item bought claims of the stock (`purchaseClaim`).
  * @param {{ wanted: Prisma.Decimal | null, sources: readonly { needed: Prisma.Decimal | null }[] }} item Item with its sources.
- * @returns {number | null} Quantity wanted in all.
+ * @returns {number | null} Quantity wanted in all (typed by hand and asked by its lists).
  */
 export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null =>
   item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), fromDecimal(item.wanted));
@@ -32,10 +36,12 @@ export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: read
  * first what the items bought still claim of it (`purchaseClaim`: what they want in all less what was sent back and
  * what was bought and did not enter the stock, never more than they want: a purchase never covers its own need and
  * another one, and what entered beyond it is free for the others; a purchase replaced by another product claims its
- * share of the stock of that product, as one of its items, and nothing of its own), then what the others want, in their order (the
- * quantity wanted, then what the lists ask for). The others are to buy for what they want. Read in a few queries for all the lists (items with their lists,
- * the purchases in stock, the products, their stock). Each holder counts the whole stock: a list, or an order without
- * list (`holderId` of its items).
+ * share of the stock of that product, as one of its items, and nothing of its own), then what the lists of the others
+ * ask for, in their order. Each of the others is computed to buy what its lists ask for and the stock lacks; a
+ * quantity typed by hand (`wanted`) replaces that computed quantity (the stock it would cover stays taken: typing a
+ * quantity never changes what the other items are to buy). Read in a few queries for all the lists (items with their
+ * lists, the purchases in stock, the products, their stock). Each holder counts the whole stock: a list, or an order
+ * without list (`holderId` of its items).
  * @param {readonly string[]} holderIds Holders (lists, orders without list).
  * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the scoped client.
  * @returns {Promise<Map<string, ItemToBuy>>} What each item not bought yet is to buy, by item.
@@ -94,12 +100,20 @@ export async function itemsToBuy(holderIds: readonly string[], client: Prisma.Tr
    * @returns {void}
    */
   const count = (open: typeof items, taken: number[], stock: number | null): void => {
-    const lines: NeedLine[] = [...taken.map((quantity) => ({ wanted: quantity, needs: [] })), ...open.map((item) => ({ wanted: fromDecimal(item.wanted), needs: item.sources.map((source) => fromDecimal(source.needed)) }))];
+    // The lists of the items not bought yet only: a quantity typed by hand replaces the computed one, never takes stock.
+    const lines: NeedLine[] = [...taken.map((quantity) => ({ wanted: quantity, needs: [] })), ...open.map((item) => ({ wanted: null, needs: item.sources.map((source) => fromDecimal(source.needed)) }))];
     linesAfterStock(lines, stock)
       .slice(taken.length)
       .forEach((line, index) => {
         const item = open[index]!;
-        result.set(item.id, { quantity: line.quantity, shares: new Map(item.sources.map((source, position) => [source.id, line.shares[position] ?? null])), covered: coveredByStock({ purchasedAt: null, quantity: line.quantity, wanted: fromDecimal(item.wanted), sources: item.sources.map((source) => ({ needed: fromDecimal(source.needed) })) }) });
+        const wanted = fromDecimal(item.wanted);
+        const quantity = wanted ?? line.quantity;
+        result.set(item.id, {
+          quantity,
+          computed: line.quantity,
+          shares: new Map(item.sources.map((source, position) => [source.id, line.shares[position] ?? null])),
+          covered: coveredByStock({ purchasedAt: null, quantity, wanted, sources: item.sources.map((source) => ({ needed: fromDecimal(source.needed) })) }),
+        });
       });
   };
   const groups = new Map<string, typeof items>();

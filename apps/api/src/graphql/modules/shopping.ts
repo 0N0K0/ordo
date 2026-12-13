@@ -125,15 +125,21 @@ builder.prismaObject('ShoppingItem', {
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
     quantity: t.float({
       nullable: true,
-      description: 'To buy: what it wants in all (`wanted`, and what its lists ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.',
+      description: 'To buy: the quantity typed by hand (`wanted`), else the computed one (`computedQuantity`), read now (`itemsToBuy`); once bought, what was bought. Never given.',
       select: { holderId: true, purchasedAt: true, quantity: true },
       resolve: async (item, _args, ctx) => (item.purchasedAt ? fromDecimal(item.quantity) : ((await toBuyOf(ctx, item))?.quantity ?? null)),
+    }),
+    computedQuantity: t.float({
+      nullable: true,
+      description: 'Computed to buy: what its lists ask for less the stock of a product followed in stock, read now (`itemsToBuy`), the quantity typed by hand apart; none once bought.',
+      select: { holderId: true, purchasedAt: true },
+      resolve: async (item, _args, ctx) => (item.purchasedAt ? null : ((await toBuyOf(ctx, item))?.computed ?? null)),
     }),
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     wanted: t.float({
       nullable: true,
-      description: 'Quantity typed by hand, wanted in all, the stock included; its lists add their needs to it (`wanted` of its input).',
+      description: 'Quantity typed by hand: to buy in place of the computed one (none: the computed one; `wanted` of its input).',
       resolve: (item) => fromDecimal(item.wanted),
     }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true }),
@@ -206,7 +212,7 @@ const CategoryInput = builder.inputType('ShoppingCategoryInput', {
  * @returns {object} Fields.
  */
 const shoppingFields = <R extends boolean>(t: InputFields, required: R) => {
-  // No quantity: a product has none (those of its lots), an item has its quantity wanted.
+  // No quantity: a product has none (those of its lots), an item has its quantity typed by hand.
   const { quantity: _quantity, ...product } = productInputFields(t, { people: required, perishable: false });
   return { label: t.string({ required }), ...product, ...purchaseInputFields(t), unitPrice: t.float() };
 };
@@ -216,7 +222,7 @@ const ProductInput = builder.inputType('ShoppingProductInput', {
 });
 
 /**
- * Fields of a shopping item: those of a product, its date, its quantity wanted (its quantity to buy is counted, never
+ * Fields of a shopping item: those of a product, its date, its quantity typed by hand (its quantity to buy is read, never
  * given) and whether it is optional.
  * @param {InputFields} t Field builder.
  * @param {R} required Whether the label and the people are required.
@@ -225,7 +231,7 @@ const ProductInput = builder.inputType('ShoppingProductInput', {
 const shoppingItemFields = <R extends boolean>(t: InputFields, required: R) => ({
   ...shoppingFields(t, required),
   expiresAt: t.field({ type: 'Date' }),
-  wanted: t.float({ description: 'Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).' }),
+  wanted: t.float({ description: 'Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).' }),
   optional: t.boolean({ description: 'Not needed: bought if possible.' }),
 });
 
@@ -258,13 +264,13 @@ const shoppingInput = <I extends typeof ProductInput.$inferInput | typeof ItemIn
 };
 
 /**
- * Item input with omitted optional fields as null: its date, its quantity wanted.
+ * Item input with omitted optional fields as null: its date, its quantity typed by hand.
  * @param {typeof ItemInput.$inferInput} input GraphQL input.
  * @returns {object} Service input.
  */
 const itemInput = (input: typeof ItemInput.$inferInput) => ({ ...shoppingInput(input), expiresAt: input.expiresAt ?? null, wanted: input.wanted ?? null, optional: input.optional ?? false });
 
-/** Fields of an item a null empties (the others: unchanged): those of a product, its date and its quantity wanted. */
+/** Fields of an item a null empties (the others: unchanged): those of a product, its date and its quantity typed by hand. */
 const ITEM_EMPTIED = [...PRODUCT_EMPTIED, 'expiresAt', 'wanted'] as const;
 
 /**

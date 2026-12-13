@@ -215,7 +215,7 @@ export interface PaymentItem {
   orderId: string | null;
   bought: boolean;
   optional: boolean;
-  /** Not bought, nothing to buy (0): covered by the stock, or nothing wanted (none by hand, none by its lists). */
+  /** Not bought, nothing to buy (0): covered by the stock, 0 typed by hand, or nothing asked (none typed, none by its lists). */
   nothingToBuy: boolean;
   /** Sent back in full: bought, and all of it returned (a return without quantity, or of at least what was bought). */
   returnedInFull: boolean;

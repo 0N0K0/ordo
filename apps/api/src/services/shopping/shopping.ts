@@ -64,7 +64,7 @@ async function assertStorage(storageId: string | null): Promise<void> {
   await assertExists(prisma.shoppingStorage, storageId, 'Mode de conservation');
 }
 
-/** Fields of a product or an item as validated (the date, the quantity wanted and « optional » of an item apart). */
+/** Fields of a product or an item as validated (the date, the quantity typed by hand and « optional » of an item apart). */
 type Parsed = Omit<ReturnType<typeof shoppingItemSchema.parse>, 'optional' | 'wanted' | 'expiresAt'>;
 
 /**
@@ -383,12 +383,12 @@ export async function deleteUnit(id: string): Promise<void> {
 // Lists ----------------------------------------------------------------------------------------------------------
 
 /**
- * Item data copied from a product (or from another item), not bought: it wants the quantity given (none: empty, to fill
- * in); what it is to buy is read from it (`itemsToBuy`).
+ * Item data copied from a product (or from another item), not bought: the quantity given as typed by hand (none: the
+ * quantity computed from its lists, `itemsToBuy`).
  * @param {ShoppingProduct | ShoppingItem} source Product or item, with its people.
  * @param {string | null} productId Product the item comes from.
  * @param {number} position Position in the list.
- * @param {Prisma.Decimal | null} [wanted] Quantity wanted. Optional. Default = none.
+ * @param {Prisma.Decimal | null} [wanted] Quantity typed by hand. Optional. Default = none.
  * @returns {object} Nested item creation.
  */
 export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, productId: string | null, position: number, wanted: Prisma.Decimal | null = null) => ({
@@ -576,7 +576,7 @@ export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
   refuseArchived(list);
   return inTransaction(async () => {
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
-    // Each wants what the original wanted in all (by hand and by its lists), without its lists.
+    // Each is to buy what the original wanted in all (typed by hand and asked by its lists), typed by hand, without its lists.
     await createItems(
       shoppingListPlace(copy.id),
       list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(wantedInAll(item)))),
@@ -661,7 +661,7 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
 /**
  * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
  * whole item; what the fields given refer to checked, and only their columns written. Its product stays as it is. Its
- * quantity wanted changed, a bought item keeps what was bought (a purchase is a fact). The unit of an
+ * quantity typed by hand changed, a bought item keeps what was bought (a purchase is a fact). The unit of an
  * item replaced by another product does not change (`REPLACEMENT_UNIT_MESSAGE`). Read and written under the lock of
  * its list.
  * @param {string} id Item id.
@@ -679,7 +679,7 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
     await assertGivenRefs(values, changes, current);
     // Replaced by another product: its unit stays that of the product received (the stock is counted in it).
     if (current.replacementId && patchGives(changes, ['unitId']) && values.unitId !== current.unitId) throw fieldError('unitId', REPLACEMENT_UNIT_MESSAGE);
-    // Its quantity wanted only: what was bought stays (a purchase is a fact).
+    // Its quantity typed by hand only: what was bought stays (a purchase is a fact).
     const item = await prisma.shoppingItem.update({
       where: { id },
       data: { ...givenShoppingColumns(itemFields(values), values, changes), ...givenColumns({ wanted: toDecimal(values.wanted) }, changes), ...givenColumns({ optional: values.optional }, changes) },
@@ -724,7 +724,7 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
 export async function duplicateItem(id: string): Promise<ShoppingItem> {
   const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
   await assertItemEditable(item);
-  // It wants what the item wants in all (by hand and by its lists), without its lists.
+  // It is to buy what the item wants in all (typed by hand and asked by its lists), typed by hand, without its lists.
   return prisma.shoppingItem.create({
     data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', holderItems(item.holderId)), toDecimal(wantedInAll(item))), shoppingListId: item.shoppingListId, orderId: item.orderId, holderId: item.holderId },
   });

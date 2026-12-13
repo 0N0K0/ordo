@@ -76,12 +76,12 @@ describe('linesAfterStock', () => {
     expect(linesAfterStock([{ wanted: null, needs: [2] }], 3)).toEqual([{ quantity: 0, shares: [0] }]);
   });
 
-  it('takes what is typed by hand as wanted in all, the stock covering the total', () => {
-    // 3 in stock, 3 wanted, a list of 2: 2 to buy.
+  it('takes first what a line takes (what a purchase claims), the stock covering the total', () => {
+    // 3 in stock, 3 taken, a list of 2: 2 to buy.
     expect(linesAfterStock([{ wanted: 3, needs: [2] }], 3)).toEqual([{ quantity: 2, shares: [2] }]);
-    // 10 in stock, 2 wanted, a list of 3: covered.
+    // 10 in stock, 2 taken, a list of 3: covered.
     expect(linesAfterStock([{ wanted: 2, needs: [3] }], 10)).toEqual([{ quantity: 0, shares: [0] }]);
-    // Over the items of the product, in their order.
+    // Over the lines of the product, in their order.
     expect(linesAfterStock([{ wanted: 2, needs: [] }, { wanted: null, needs: [3] }], 3)).toEqual([
       { quantity: 0, shares: [] },
       { quantity: 2, shares: [2] },
@@ -95,11 +95,11 @@ describe('linesAfterStock', () => {
 });
 
 describe('coveredByStock', () => {
-  it('is true when nothing is to buy while something is wanted, the item not bought', () => {
+  it('is true when nothing is to buy while a list asks for something, the item not bought and without a quantity typed by hand', () => {
     expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(true);
-    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 2, sources: [] })).toBe(true);
-    // Wanted by hand on top of a covered list, beyond the stock: something to buy.
-    expect(coveredByStock({ purchasedAt: null, quantity: 1, wanted: 2, sources: [{ needed: 2 }] })).toBe(false);
+    // A quantity typed by hand is what is bought: never covered, even 0.
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 0, sources: [{ needed: 2 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: 2, wanted: 2, sources: [{ needed: 2 }] })).toBe(false);
     expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 0, sources: [{ needed: 0 }] })).toBe(false);
     expect(coveredByStock({ purchasedAt: null, quantity: null, wanted: null, sources: [{ needed: null }] })).toBe(false);
     expect(coveredByStock({ purchasedAt: new Date(), quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(false);

@@ -6,8 +6,8 @@ import { expectedDeliveriesKey, shoppingCategoryUsageKey, shoppingDataKey, shopp
 /**
  * Queries a change of some fields of an item of a list reloads besides the item written from its answer: its date or
  * whether it perishes, the products (the date of its product, that of its last purchase); its unit, the usage of the
- * units and the lists; its quantity wanted, the lists (the quantities to buy of the items of its product are counted
- * again); its label, the deliveries of the agenda and of « Ma journée » (their items are named in their preview); the
+ * units and the lists; its quantity typed by hand, the lists and the orders (their payment leaves out the items with
+ * nothing to buy); its label, the deliveries of the agenda and of « Ma journée » (their items are named in their preview); the
  * others, nothing (its product keeps its own fields).
  * @param {Partial<ShoppingItemInput>} input Fields sent.
  * @returns {QueryKey[]} Keys.

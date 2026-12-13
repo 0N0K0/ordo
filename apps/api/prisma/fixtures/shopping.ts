@@ -20,7 +20,7 @@ import { itemsTotal } from './scenario';
 import { BY_POSITION } from '../../src/services/core/ordering';
 
 /**
- * A product or an item of the fixtures: its unit by its label (`withUnitId`); its quantity is the quantity wanted of an
+ * A product or an item of the fixtures: its unit by its label (`withUnitId`); its quantity is the quantity typed by hand of an
  * item (`asItem`), the quantity usually bought of a product (a product has none: what its items want once on a list).
  */
 type Article = Partial<Omit<ShoppingProductInput, 'unitId' | 'renewal' | 'missing' | 'stockThreshold'>> & { label: string; unit?: string | null; quantity?: number | null };
@@ -116,7 +116,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
 
   // --- Lists ----------------------------------------------------------------------------------------
   /**
-   * Fills in the quantity wanted of the items of a list made of products (none of their own): the quantity usually
+   * Types the quantity of the items of a list made of products (none of their own): the quantity usually
    * bought of each.
    * @param {string} shoppingListId Shopping list.
    * @returns {Promise<void>}

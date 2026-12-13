@@ -16,7 +16,7 @@ import { addComment } from '../src/services/core/comments';
 import { createAccount } from '../src/services/treasury/treasury';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
-import { freezeAt, freshWorkspace } from './database';
+import { freezeAt, freshWorkspace, needOf } from './database';
 
 // What pays the shopping (`docs/business-rules/supplies/shopping.md`, « Rattachement à un mouvement de trésorerie »): a
 // list pays its items bought in no order, an order its items, each item counted once (an item paid with its list never
@@ -256,7 +256,7 @@ describe('liste et commande payées', () => {
     expect(state).toBe('PAID');
   });
 
-  it('the same product in two orders: each item wants its own quantity, sharing the stock in their order', async () => {
+  it('the same product in two orders: each item asks for its own quantity, sharing the stock in their order', async () => {
     const toBuy = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Habits', taskIds: [], missing: false });
       const product = await prisma.shoppingProduct.create({ data: { label: 'Pantalon', stockTracked: true } });
@@ -266,11 +266,11 @@ describe('liste et commande payées', () => {
       await addProducts({ orderId: first.id }, [product.id]);
       await addProducts({ orderId: second.id }, [product.id]);
       const items = await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id }, orderBy: BY_POSITION_ONLY });
-      for (const item of items) await updateItem(item.id, { wanted: 2 });
+      for (const item of items) await needOf(item.id, 2);
       const read = await itemsToBuy([list.id]);
       return items.map((item) => [item.orderId === first.id ? 'first' : 'second', read.get(item.id)?.quantity ?? null]);
     });
-    // 2 wanted in each, 1 in stock: 1 then 2 to buy.
+    // 2 asked in each, 1 in stock: 1 then 2 to buy.
     expect(toBuy).toEqual([
       ['first', 1],
       ['second', 2],

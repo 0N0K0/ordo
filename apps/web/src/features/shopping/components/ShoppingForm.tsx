@@ -5,7 +5,7 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
 import { PeopleField } from './PeopleField';
-import { shoppingListClosed, listSourceText } from '../lib/shopping-format';
+import { shoppingListClosed, listSourceText, quantityFieldWords } from '../lib/shopping-format';
 import { conservationKeeper } from '../lib/conservation';
 import { useState } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
@@ -46,7 +46,7 @@ type FormValues = Omit<ShoppingProductInput, 'unitPrice' | 'url' | 'note' | 'uni
   storageId: string | null;
   /** Item of a list: its date (a product has none: its lots have theirs). */
   expiresAt: string | null;
-  /** Item of a list: its quantity wanted, typed by hand, wanted in all the stock included (its lists add their needs; what it is to buy is read). */
+  /** Item of a list: its quantity typed by hand, to buy in place of the computed one (none: the computed one, its lists less the stock). */
   wanted: number | null;
   unitPrice: number | null;
   url: string;
@@ -107,7 +107,7 @@ const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' 
 };
 
 /**
- * Input of a product from the values of the form, or from the fields changed (without the quantity wanted and the date
+ * Input of a product from the values of the form, or from the fields changed (without the quantity typed by hand and the date
  * of an item).
  * @param {V} values Values, or fields changed.
  * @returns {Omit<V, 'wanted' | 'expiresAt'>} Input.
@@ -275,15 +275,13 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
               />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.quantity}>
-              {target.kind === 'item' && (
-                <QuantityInput
-                  label="Quantité voulue"
-                  description={current && 'wanted' in current ? `À acheter : ${current.quantity == null ? '—' : fmt.quantity({ quantity: current.quantity, unit: current.unit })}` : undefined}
-                  min={0}
-                  allowNegative={false}
-                  {...optionalNumberProps(form, 'wanted')}
-                />
-              )}
+              {target.kind === 'item' &&
+                (current && 'purchasedAt' in current && current.purchasedAt ? (
+                  // Bought: what was bought, changed in the table of its list (the quantity received).
+                  <QuantityInput label="Quantité" readOnly value={current.quantity ?? ''} description={quantityFieldWords(current).description} />
+                ) : (
+                  <QuantityInput label="Quantité" min={0} allowNegative={false} {...quantityFieldWords(current && 'wanted' in current ? current : undefined)} {...optionalNumberProps(form, 'wanted')} />
+                ))}
               <UnitField current={edited?.unitId} {...form.getInputProps('unitId')} value={values.unitId ?? null} />
               <AmountInput label="Prix unitaire estimé" min={0} allowNegative={false} {...optionalNumberProps(form, 'unitPrice')} />
             </PanelGroup>

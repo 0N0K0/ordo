@@ -44,7 +44,7 @@ export const shoppingCategorySchema = z.object({
 });
 export type ShoppingCategoryInput = z.input<typeof shoppingCategorySchema>;
 
-/** Fields shared by a product and an item of a list (the quantity apart: a product's, the quantity wanted of an item). */
+/** Fields shared by a product and an item of a list (the quantity apart: a product's, the quantity typed by hand of an item). */
 const shoppingFields = {
   label: requiredText(),
   categoryId: z.string().nullable(),
@@ -110,9 +110,9 @@ export function productMissing(product: { renewal: ShoppingRenewal; stockTracked
 }
 
 /**
- * Item of a list: its fields, its quantity wanted (typed by hand, wanted in all the stock included; its lists add their
- * needs to it; what it is to buy is read, never given), and whether it is optional (bought if possible, the list done
- * without it).
+ * Item of a list: its fields, its quantity typed by hand (`wanted`: what is bought in place of the quantity computed
+ * from the needs of its lists less the stock; none: the computed one), and whether it is optional (bought if possible,
+ * the list done without it).
  */
 export const shoppingItemSchema = z.object({
   ...shoppingFields,

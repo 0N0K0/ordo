@@ -6445,6 +6445,11 @@ type ShoppingItem {
   categoryId: ID
 
   """
+  Computed to buy: what its lists ask for less the stock of a product followed in stock, read now (`itemsToBuy`), the quantity typed by hand apart; none once bought.
+  """
+  computedQuantity: Float
+
+  """
   Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its lists), read now.
   """
   covered: Boolean!
@@ -6476,7 +6481,7 @@ type ShoppingItem {
   purchasedAt: DateTime
 
   """
-  To buy: what it wants in all (`wanted`, and what its lists ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.
+  To buy: the quantity typed by hand (`wanted`), else the computed one (`computedQuantity`), read now (`itemsToBuy`); once bought, what was bought. Never given.
   """
   quantity: Float
 
@@ -6510,7 +6515,7 @@ type ShoppingItem {
   url: String
 
   """
-  Quantity typed by hand, wanted in all, the stock included; its lists add their needs to it (`wanted` of its input).
+  Quantity typed by hand: to buy in place of the computed one (none: the computed one; `wanted` of its input).
   """
   wanted: Float
 }
@@ -6535,7 +6540,7 @@ input ShoppingItemInput {
   url: String
 
   """
-  Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).
+  Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).
   """
   wanted: Float
 }
@@ -6563,7 +6568,7 @@ input ShoppingItemPatch {
   url: String
 
   """
-  Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).
+  Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).
   """
   wanted: Float
 }

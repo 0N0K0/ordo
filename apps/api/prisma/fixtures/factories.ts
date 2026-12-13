@@ -81,7 +81,7 @@ export async function paidOrder(shoppingListId: string, entryId: string, storeId
 }
 
 /**
- * An article of the fixtures given to a list as an item: its quantity is the quantity wanted (`wanted`).
+ * An article of the fixtures given to a list as an item: its quantity is the quantity typed by hand (`wanted`).
  * @param {T} input Article (its quantity: that of a product).
  * @returns {Omit<T, 'quantity'> & { wanted: number | null }} Item.
  */

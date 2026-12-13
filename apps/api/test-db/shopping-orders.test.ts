@@ -11,7 +11,7 @@ import { addToStock } from '../src/services/shopping/stock';
 import { createAccount } from '../src/services/treasury/treasury';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
-import { freezeAt, freshWorkspace } from './database';
+import { freezeAt, freshWorkspace, needOf } from './database';
 
 // Orders of the shopping (`docs/business-rules/supplies/shopping.md`, « Commandes et livraisons »): an order of some
 // items of a list, or of items of its own; its deliveries bring some of its items; deleted, the items of its list stay.
@@ -92,8 +92,8 @@ describe('commande sans liste', () => {
       const order = await createOrder(null, ORDER);
       expect(await addProducts({ orderId: order.id }, [riceProduct.id, saltProduct.id])).toBe(2);
       const items = await prisma.shoppingItem.findMany({ where: { orderId: order.id }, orderBy: { label: 'asc' } });
-      // 2 of rice wanted (5 in stock) and 1 of salt.
-      await updateItem(items[0]!.id, { wanted: 2 });
+      // 2 of rice asked (5 in stock) and 1 of salt typed by hand.
+      await needOf(items[0]!.id, 2);
       await updateItem(items[1]!.id, { wanted: 1 });
       const delivery = await createDelivery(order.id, { ...DELIVERY, itemIds: items.map((item) => item.id) });
       return { order, ticked: await setDeliveryReceived(delivery.id, true), rice: items[0]!, salt: items[1]! };

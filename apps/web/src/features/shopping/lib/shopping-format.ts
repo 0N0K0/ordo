@@ -52,13 +52,38 @@ export function offeredProducts<T extends { id: string; archived: boolean }>(dat
 type CoverFields = { purchasedAt?: unknown; covered?: boolean | null };
 
 /**
- * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, nothing to
- * buy while something is wanted (its quantity wanted, or what one of its lists asks for). Shown greyed with « déjà en
+ * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, without a
+ * quantity typed by hand, nothing to buy while one of its lists asks for something. Shown greyed with « déjà en
  * stock », its « Acheté » disabled, left out of what is to buy.
  * @param {CoverFields} item Item.
  * @returns {boolean} Covered by the stock.
  */
 export const stockCovered = (item: CoverFields): boolean => !item.purchasedAt && Boolean(item.covered);
+
+/** Words of a quantity of an item typed by hand, in place of the computed one: on its mark, in its form. */
+export const TYPED_QUANTITY = 'Quantité modifiée à la main';
+
+/**
+ * What the mark of a quantity typed by hand says: « Quantité modifiée à la main (calculée : 2 kg) », « (calculée :
+ * aucune) » when its lists give none.
+ * @param {{ computedQuantity?: number | null, unit?: string | null }} item Item.
+ * @returns {string} Text.
+ */
+export const typedQuantityText = (item: { computedQuantity?: number | null; unit?: string | null }): string =>
+  `${TYPED_QUANTITY} (calculée : ${item.computedQuantity == null ? 'aucune' : fmt.quantity({ quantity: item.computedQuantity, unit: item.unit })})`;
+
+/**
+ * Placeholder and description of the « Quantité » field of an item in its form: bought, what was bought; else the
+ * computed quantity as placeholder (empty: it applies), and whether a quantity is typed by hand in its place.
+ * @param {{ purchasedAt?: unknown, wanted?: number | null, computedQuantity?: number | null, unit?: string | null }} [item] Item (none: a new one).
+ * @returns {{ placeholder?: string, description: string }} Words.
+ */
+export function quantityFieldWords(item?: { purchasedAt?: unknown; wanted?: number | null; computedQuantity?: number | null; unit?: string | null }): { placeholder?: string; description: string } {
+  if (item?.purchasedAt) return { description: 'Achetée : elle se change dans le tableau de sa liste (la quantité reçue).' };
+  const computed = item?.computedQuantity == null ? undefined : fmt.quantity({ quantity: item.computedQuantity, unit: item.unit });
+  if (item && item.wanted != null) return { placeholder: computed, description: `${typedQuantityText(item)} : videz-la pour revenir à la quantité calculée.` };
+  return { placeholder: computed, description: 'Vide : la quantité calculée (ce que demandent ses listes, moins le stock). Une quantité tapée la remplace.' };
+}
 
 /**
  * Items of a list still to buy: not bought, not optional (bought if possible), not covered by the stock.
@@ -80,12 +105,12 @@ export function shoppingProgress(items: readonly ProgressItem[]): { bought: numb
   return { bought: required.filter((item) => item.purchasedAt).length, total: required.length };
 }
 
-/** Fields of a product or an item changed in a shared table or form: those they share, an item's date, quantity wanted and « optional ». */
+/** Fields of a product or an item changed in a shared table or form: those they share, an item's date, quantity typed by hand and « optional ». */
 export type ShoppingRowPatch = Partial<ShoppingItemInput>;
 
 /**
  * Input of a new product or item with only a label, in a category (or store): the fields they share (an item's date
- * and quantity wanted left empty).
+ * and quantity typed by hand left empty: the computed one).
  * @param {string} label Label.
  * @param {{ categoryId: string | null, storeId: string | null }} place Category and store.
  * @returns {ShoppingItemInput} Input.

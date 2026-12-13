@@ -1,18 +1,61 @@
 import { categoryOptions, categoryTree } from '../../../components/tree/category-tree';
-import { Select } from '@mantine/core';
+import { Select, Tooltip } from '@mantine/core';
+import { PencilSimpleIcon } from '@phosphor-icons/react';
+import { shoppingItemSchema } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { listSelectProps, itemSelectProps, chosenAvatar } from '../../../components/items/item-look';
 import { DateField } from '../../../components/inputs/DateField';
 
 import { useShoppingData, type ShoppingCategory, type ShoppingStorage, type ShoppingStore } from '../api';
-import { EditableMultiSelect, EditableSelect } from '../../../components/data-table/cells/EditableCells';
-import { rowPeopleKeys, rowPeopleOf, unitOptions } from '../lib/shopping-format';
+import { EditableMultiSelect, EditableNumber, EditableSelect } from '../../../components/data-table/cells/EditableCells';
+import { rowPeopleKeys, rowPeopleOf, typedQuantityText, unitOptions } from '../lib/shopping-format';
+import classes from './Shopping.module.css';
 import { usePeople } from '../hooks/use-people';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { cellCombobox, cellField } from '../../../components/data-table/cells/cell-field';
 import { unarchivedOffered } from '../../../lib/archive';
 import { conservationKey, conservationOf, NOT_PERISHABLE, PERISHABLE, type Conservation } from '../lib/conservation';
+
+/** An item of a list as its quantity cell shows it. */
+export interface QuantityItem {
+  /** To buy: typed by hand, else computed. */
+  quantity?: number | null;
+  /** Typed by hand (none: the computed one). */
+  wanted?: number | null;
+  /** Computed: what its lists ask for less the stock. */
+  computedQuantity?: number | null;
+  unit?: string | null;
+}
+
+interface QuantityCellProps {
+  item: QuantityItem;
+  label: string;
+  readOnly?: boolean;
+  /** Saves the quantity typed by hand (null: the computed one again). */
+  onSave: (wanted: number | null) => void;
+}
+
+/**
+ * « Quantité » cell of an item of a list not bought yet: what it is to buy, the computed quantity unless one is typed
+ * by hand in its place, then marked (a pencil, « Quantité modifiée à la main (calculée : 2 kg) » as its tooltip);
+ * emptied, the computed one again.
+ * @param {QuantityCellProps} props Component props.
+ * @returns {JSX.Element} Cell.
+ */
+export function QuantityCell({ item, label, readOnly = false, onSave }: QuantityCellProps) {
+  const typed = item.wanted !== null && item.wanted !== undefined;
+  return (
+    <div className={classes.quantityCell}>
+      {typed && (
+        <Tooltip label={typedQuantityText(item)} openDelay={400} withinPortal>
+          <PencilSimpleIcon className={classes.typedMark} role="img" aria-label={typedQuantityText(item)} />
+        </Tooltip>
+      )}
+      <EditableNumber value={item.quantity ?? null} label={label} decimals={3} min={0} schema={shoppingItemSchema.shape.wanted} readOnly={readOnly} onSave={onSave} />
+    </div>
+  );
+}
 
 interface UnitCellProps {
   /** Unit (its id); none: null. */

@@ -36,6 +36,32 @@
     white-space: nowrap;
   }
 
+  /* Quantity cell of an item: its mark « modifiée à la main » before the number, which takes the rest of the width. */
+  .quantityCell {
+    /* Agencement */
+    display: flex;
+    align-items: center;
+
+    /* Espacement */
+    gap: 4px;
+
+    & > :last-child {
+      /* Agencement */
+      flex: 1;
+
+      /* Dimension */
+      min-width: 0;
+    }
+  }
+
+  .typedMark {
+    /* Agencement */
+    flex: none;
+
+    /* Typographie */
+    color: var(--mantine-color-dimmed);
+  }
+
   /* Store mode: one big row per item, bought with a thumb (its large state button or a tap on the row); its headings as tall (and FoldHeading radius="md": the same radius whichever rule wins). */
   .storeRow,
   .storeHeading {

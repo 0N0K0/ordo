@@ -71,7 +71,7 @@ export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: D
       groupTree: flatGroups(names.stores),
       groupNoneLabel: NO_GROUP_NAME.store,
     },
-    ...(items ? [quantityColumn<T>({ size: 88 })] : []),
+    ...(items ? [quantityColumn<T>({ size: 110 })] : []),
     unitColumn<T>(names.units, { size: 100 }),
     {
       id: 'unitPrice',

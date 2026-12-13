@@ -127,9 +127,9 @@ export const roundQuantity = (value: number): number => Math.round(value * 1000)
  */
 export const addQuantities = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : roundQuantity((a ?? 0) + (b ?? 0)));
 
-/** An item of a shopping list as the stock is counted: the quantity wanted typed by hand, and what each of its lists asks for. */
+/** A line of a shopping list as the stock is counted: what it takes first (what an item bought still claims), and what each of its lists asks for. */
 export interface NeedLine {
-  /** Quantity wanted, typed by hand (none: no quantity). */
+  /** Quantity taken before its lists: what an item bought still claims of the stock (none: nothing). */
   wanted: number | null;
   /** What each of its lists asks for, in their order (none: no quantity). */
   needs: readonly (number | null)[];
@@ -142,20 +142,21 @@ export interface StockedLine {
 }
 
 /**
- * Whether an item of a shopping list is covered by the stock: not bought, nothing to buy (0), while something is
- * wanted (by hand, or by one of its lists): the stock of its product has it all.
- * @param {{ purchasedAt: unknown, quantity: number | null, wanted: number | null, sources: readonly { needed: number | null }[] }} item Item (`quantity`: to buy) and its sources.
+ * Whether an item of a shopping list is covered by the stock: not bought, without a quantity typed by hand, nothing to
+ * buy (0) while one of its lists asks for something: the stock of its product has it all. A quantity typed by hand
+ * (even 0) is what is bought: never covered.
+ * @param {{ purchasedAt: unknown, quantity: number | null, wanted: number | null, sources: readonly { needed: number | null }[] }} item Item (`quantity`: to buy, `wanted`: typed by hand) and its sources.
  * @returns {boolean} Covered by the stock.
  */
 export const coveredByStock = (item: { purchasedAt: unknown; quantity: number | null; wanted: number | null; sources: readonly { needed: number | null }[] }): boolean =>
-  !item.purchasedAt && item.quantity === 0 && ((item.wanted ?? 0) > 0 || item.sources.some((source) => (source.needed ?? 0) > 0));
+  !item.purchasedAt && item.wanted === null && item.quantity === 0 && item.sources.some((source) => (source.needed ?? 0) > 0);
 
 /**
- * Items of a shopping list of one product once its stock is counted: the stock (all places together) covers what is
- * wanted in all, in the order of the items, each the quantity typed by hand then what its lists ask for; an item is to
- * buy for what the stock left lacks, so the items hold max(0, Σ wanted + Σ needs − stock) (0 when the stock covers it
- * all). Without stock to count (a product not followed in stock, another unit, a label of its own), an item is to buy
- * for what is wanted: typed by hand plus what its lists ask for.
+ * Lines of a shopping list of one product once its stock is counted: the stock (all places together) covers what they
+ * take, in their order, each what it takes first (`wanted`: what an item bought still claims) then what its lists ask
+ * for; a line is to buy for what the stock left lacks, so the lines hold max(0, Σ taken + Σ needs − stock) (0 when the
+ * stock covers it all). Without stock to count (a product not followed in stock, another unit, a label of its own), a
+ * line is to buy for what it takes plus what its lists ask for.
  * @param {readonly NeedLine[]} lines Items, in their order.
  * @param {number | null} inStock Quantity in stock (none: not counted).
  * @returns {StockedLine[]} Items, in the same order.
@@ -182,7 +183,7 @@ export function linesAfterStock(lines: readonly NeedLine[], inStock: number | nu
 
 /** An item bought of a product followed in stock, as its claim on the stock of today is counted (`purchaseClaim`). */
 export interface BoughtLine {
-  /** What it wants in all: by hand and by its lists (none: no quantity). */
+  /** What it wants in all: its quantity typed by hand (what it took beyond the stock) and what its lists ask for (none: no quantity). */
   wanted: number | null;
   /** What was bought (none: no quantity, counted as 1, as its stock entry and its return). */
   bought: number | null;
