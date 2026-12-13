@@ -236,7 +236,7 @@ describe('valeur égale à celle du parent : valeur reçue de GitHub par le pare
     const project = await inWorkspace(() => projectFactory.create({ label: 'Salon' }));
     const milestone = await inWorkspace(() => createMilestone({ projectId: project.id, label: 'Ouverture', dueDate: '2026-11-20' }));
     const parent = await inWorkspace(() => taskFactory.create({ label: 'Stands', projectId: project.id, milestoneId: milestone.id, deadline: '2026-11-18' }));
-    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id, deadline: '2026-11-20', inheritedFields: [] }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', projectId: project.id, parentId: parent.id, deadline: '2026-11-20', inheritedFields: [] }));
     expect(await taskInherits(child.id)).not.toContain('DEADLINE');
     // The parent's « Échéance » emptied on GitHub: it goes by its milestone's, the date of its sub-task.
     await inWorkspace(() => prisma.task.update({ where: { id: parent.id }, data: { deadline: null } }));

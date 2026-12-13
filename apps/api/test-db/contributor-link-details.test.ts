@@ -227,7 +227,7 @@ describe('lier à une relation un contributeur « Aucun » qui a gardé ses coor
   it('from the relation’s card: its reminders and phones go to a relation without any, the birthday with its reminders', async () => {
     await run(async () => {
       const paul = await paulNone();
-      const reminders = [{ before: null, at: '09:00', days: 0 }];
+      const reminders = [{ before: null, at: '09:00', days: null }];
       await prisma.contributor.update({ where: { id: paul.id }, data: { birthdayReminders: reminders, phones: [{ label: '', number: '0600000000' }] } });
       // Emptied by what is typed: the relation has none, Paul's come.
       const relation = await saveRelation(null, { name: 'Paul D.', contributorId: paul.id, phones: null }, peopleSettler(false), false);

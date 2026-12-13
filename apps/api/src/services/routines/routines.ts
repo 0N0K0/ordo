@@ -723,6 +723,12 @@ export interface RoutineSaveOptions {
    * Optional. Default = every field (a whole routine saved).
    */
   touched?: ReadonlySet<string>;
+  /**
+   * Saved as a sub-routine following its parent to another project (`followInheritedProject`): the stored projects of
+   * the routines inheriting theirs are synced by the parent, once all of them are saved (a sub-routine saved later
+   * still has its former project, so its links out of the new tree are cut too). Optional. Default = synced after it.
+   */
+  followingParent?: boolean;
 }
 
 /** Fields of the input that move a routine in its trees (parent, project, links to other routines, documents of projects). */
@@ -1413,10 +1419,10 @@ function changedTiming({ current, data, exceptions }: CheckedRoutine): Routine |
  * deletion and an insertion in the base); then the assignees follow it into a new project, and its sub-routines
  * inheriting its project follow it.
  * @param {CheckedRoutine} checked Routine checked.
- * @param {Pick<RoutineSaveOptions, 'movedWith' | 'touched'>} options Routines moved along, fields a patch touches (only their columns written).
+ * @param {Pick<RoutineSaveOptions, 'movedWith' | 'touched' | 'followingParent'>} options Routines moved along, fields a patch touches (only their columns written), saved following its parent.
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
-async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched'>): Promise<number> {
+async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched' | 'followingParent'>): Promise<number> {
   const { id } = current;
   // Its « quand » rewritten: a stored part unreadable would be lost.
   if (touches(options, WHEN_KEYS)) assertTimingReadable(current);
@@ -1462,7 +1468,7 @@ async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, opt
   // parent's, attached with it.
   if (!marksInherited({ parentId: data.parentId, inheritedFields: data.inheritedFields ?? [] }, 'ASSIGNEES')) await followProject(current.projectId, data.projectId ?? null, data.assigneeIds);
   // Its sub-routines inheriting the project follow it, as it does.
-  const followed = current.projectId !== (data.projectId ?? null) ? await followInheritedProject(id, options.movedWith ?? []) : 0;
+  const followed = current.projectId !== (data.projectId ?? null) ? await followInheritedProject(id, options.movedWith ?? [], !options.followingParent) : 0;
   return data.droppedLinks + waiting + followed;
 }
 
@@ -1508,18 +1514,20 @@ async function projectFollowers(id: string): Promise<string[]> {
 /**
  * After a routine changed project: its sub-routines inheriting the project get the same treatment as a routine moved
  * to it: their own assignees attached to it, their links out of its project tree cut (those moved
- * along, `projectFollowers`, keep theirs; a sub-routine with a project of its own does not move), theirs in turn; archived ones (read only) just follow (`syncInheritedRoutineProjects`).
+ * along, `projectFollowers`, keep theirs; a sub-routine with a project of its own does not move), theirs in turn; archived ones (read only) just follow (`syncInheritedRoutineProjects`,
+ * once every one is saved: each is checked with the project it had).
  * @param {string} id Routine whose project changed.
  * @param {readonly string[]} movedWith Routines moved along with it.
+ * @param {boolean} sync Stored projects synced at the end (false for a sub-routine following its parent: the parent syncs them).
  * @returns {Promise<number>} Links removed because they left the project tree.
  */
-async function followInheritedProject(id: string, movedWith: readonly string[]): Promise<number> {
+async function followInheritedProject(id: string, movedWith: readonly string[], sync: boolean): Promise<number> {
   const children = await prisma.routine.findMany({ where: { parentId: id, archivedAt: null, inheritedFields: { has: 'PROJECT' } }, orderBy: BY_POSITION, select: { id: true } });
   // Moved together: it and its sub-routines following it; those with a project of their own stay behind.
   const moved = [...new Set([...movedWith, id, ...(await projectFollowers(id))])];
   let dropped = 0;
-  for (const child of children) dropped += await updateRoutine(child.id, await inputOf(child.id), { movedWith: moved });
-  await syncInheritedRoutineProjects();
+  for (const child of children) dropped += await updateRoutine(child.id, await inputOf(child.id), { movedWith: moved, followingParent: true });
+  if (sync) await syncInheritedRoutineProjects();
   return dropped;
 }
 
