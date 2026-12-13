@@ -35,7 +35,7 @@ labelObject('ShoppingStore', { description: 'Store (or supplier) a product is bo
 
 const RenewalEnum = builder.enumType('ShoppingRenewal', {
   values: SHOPPING_RENEWALS,
-  description: 'How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it; never missing by itself).',
+  description: 'How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it).',
 });
 
 /** What a product and an item of a shopping list have in common. */
@@ -44,15 +44,14 @@ interface BoughtShape {
   storeId: string | null;
   url: string | null;
   note: string | null;
-  quantity: Parameters<typeof fromDecimal>[0];
   unitPrice: Parameters<typeof fromDecimal>[0];
   perishable: boolean;
   storageId: string | null;
 }
 
 /**
- * Fields of what is bought, among the products or on a shopping list: its category, store, link, note, quantity, unit, price
- * and how it is kept.
+ * Fields of what is bought, among the products or on a shopping list: its category, store, link, note, price and how
+ * it is kept (the quantity of an item apart).
  * @param {PothosSchemaTypes.FieldBuilder<BuilderTypes, BoughtShape, 'PrismaObject'>} t Field builder.
  * @returns {object} Fields.
  */
@@ -61,7 +60,6 @@ const boughtFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, BoughtShap
   storeId: t.exposeID('storeId', { nullable: true }),
   url: t.exposeString('url', { nullable: true }),
   note: t.exposeString('note', { nullable: true }),
-  quantity: t.float({ nullable: true, resolve: (item) => fromDecimal(item.quantity) }),
   unitPrice: t.float({ nullable: true, resolve: (item) => fromDecimal(item.unitPrice) }),
   perishable: t.exposeBoolean('perishable'),
   storageId: t.exposeID('storageId', { nullable: true }),
@@ -82,11 +80,10 @@ builder.prismaObject('ShoppingProduct', {
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
-    expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true, description: 'Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.' }),
     renewal: t.field({ type: RenewalEnum, resolve: (product) => product.renewal }),
     missing: t.boolean({
       description:
-        'Missing, put on the next list made of the missing products: renewed regularly, and marked by hand (not followed in stock) or under its threshold in stock (followed in stock, all places together); an occasional product never.',
+        'Missing, put on the next list made of the missing products (renewed regularly or occasional): marked by hand, or under its threshold in stock (followed in stock, all places together).',
       select: MISSING_SELECT,
       resolve: (product, _args, ctx) => missingOf(ctx, product),
     }),
@@ -208,33 +205,29 @@ const CategoryInput = builder.inputType('ShoppingCategoryInput', {
  * @param {R} required Whether the label and the people are required.
  * @returns {object} Fields.
  */
-const shoppingFields = <R extends boolean>(t: InputFields, required: R) => ({
-  label: t.string({ required }),
-  ...productInputFields(t, { people: required, perishable: false }),
-  ...purchaseInputFields(t),
-  unitPrice: t.float(),
-  expiresAt: t.field({ type: 'Date' }),
-});
+const shoppingFields = <R extends boolean>(t: InputFields, required: R) => {
+  // No quantity: a product has none (those of its lots), an item has its quantity wanted.
+  const { quantity: _quantity, ...product } = productInputFields(t, { people: required, perishable: false });
+  return { label: t.string({ required }), ...product, ...purchaseInputFields(t), unitPrice: t.float() };
+};
 
 const ProductInput = builder.inputType('ShoppingProductInput', {
   fields: (t) => ({ ...shoppingFields(t, true), renewal: t.field({ type: RenewalEnum }), missing: t.boolean({ required: true }), stockThreshold: t.float() }),
 });
 
 /**
- * Fields of a shopping item: those of a product but its quantity, its quantity wanted (its quantity to buy is counted,
- * never given) and whether it is optional.
+ * Fields of a shopping item: those of a product, its date, its quantity wanted (its quantity to buy is counted, never
+ * given) and whether it is optional.
  * @param {InputFields} t Field builder.
  * @param {R} required Whether the label and the people are required.
  * @returns {object} Fields.
  */
-const shoppingItemFields = <R extends boolean>(t: InputFields, required: R) => {
-  const { quantity: _quantity, ...fields } = shoppingFields(t, required);
-  return {
-    ...fields,
-    wanted: t.float({ description: 'Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).' }),
-    optional: t.boolean({ description: 'Not needed: bought if possible.' }),
-  };
-};
+const shoppingItemFields = <R extends boolean>(t: InputFields, required: R) => ({
+  ...shoppingFields(t, required),
+  expiresAt: t.field({ type: 'Date' }),
+  wanted: t.float({ description: 'Quantity wanted, typed by hand: what is wanted in all, its lists apart (its quantity to buy is counted from it).' }),
+  optional: t.boolean({ description: 'Not needed: bought if possible.' }),
+});
 
 const ItemInput = builder.inputType('ShoppingItemInput', { fields: (t) => shoppingItemFields(t, true) });
 
@@ -259,26 +252,20 @@ const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
  * @param {I} input GraphQL input.
  * @returns {object} Service fields.
  */
-const shoppingInput = <I extends typeof ProductInput.$inferInput | typeof ItemInput.$inferInput>(input: I) => ({
-  ...input,
-  ...productInput(input),
-  ...purchaseInput(input),
-  unitPrice: input.unitPrice ?? null,
-  expiresAt: input.expiresAt ?? null,
-});
+const shoppingInput = <I extends typeof ProductInput.$inferInput | typeof ItemInput.$inferInput>(input: I) => {
+  const { quantity: _quantity, ...product } = productInput(input);
+  return { ...input, ...product, ...purchaseInput(input), unitPrice: input.unitPrice ?? null };
+};
 
 /**
- * Item input with omitted optional fields as null: its quantity wanted, never the quantity of a product.
+ * Item input with omitted optional fields as null: its date, its quantity wanted.
  * @param {typeof ItemInput.$inferInput} input GraphQL input.
  * @returns {object} Service input.
  */
-const itemInput = (input: typeof ItemInput.$inferInput) => {
-  const { quantity: _quantity, ...fields } = shoppingInput(input);
-  return { ...fields, wanted: input.wanted ?? null, optional: input.optional ?? false };
-};
+const itemInput = (input: typeof ItemInput.$inferInput) => ({ ...shoppingInput(input), expiresAt: input.expiresAt ?? null, wanted: input.wanted ?? null, optional: input.optional ?? false });
 
-/** Fields of an item a null empties (the others: unchanged): those of a product, its quantity wanted instead of the quantity. */
-const ITEM_EMPTIED = [...PRODUCT_EMPTIED.filter((field) => field !== 'quantity'), 'wanted'] as const;
+/** Fields of an item a null empties (the others: unchanged): those of a product, its date and its quantity wanted. */
+const ITEM_EMPTIED = [...PRODUCT_EMPTIED, 'expiresAt', 'wanted'] as const;
 
 /**
  * Category input with omitted optional fields as null.
@@ -377,7 +364,7 @@ builder.mutationFields((t) => ({
     resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingProduct, query, shopping.updateProduct(id, productIdsPatch(patchOf(input, [...PRODUCT_EMPTIED, 'stockThreshold'])))),
   }),
   setShoppingProductsMissing: t.boolean({
-    description: 'Marks products missing or not by hand (missing: renewed regularly and not followed in stock only, the others refused).',
+    description: 'Marks products missing or not by hand (any product; one followed in stock is also missing by its stock).',
     args: { ids: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }) },
     resolve: (_root, { ids, missing }) => done(shopping.setProductsMissing(ids, missing)),
   }),
@@ -387,7 +374,7 @@ builder.mutationFields((t) => ({
   }),
   createShoppingList: t.field({
     type: NewShoppingListRef,
-    description: 'Creates a shopping list: empty, with the missing products (missing) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
+    description: 'Creates a shopping list: empty, with the missing products (missing; without quantity, to fill in) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
     args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), listIds: t.arg.idList() },
     resolve: async (_root, { label, taskIds, missing, listIds }) => {
       const { shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [] });

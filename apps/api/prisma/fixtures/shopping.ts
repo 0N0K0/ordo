@@ -10,6 +10,7 @@ import {
   shoppingStores,
   setItemPurchased,
   setShoppingListClosed,
+  updateItem,
 } from '../../src/services/shopping/shopping';
 import { addListProducts, createList } from '../../src/services/shopping/lists';
 import { createEntry } from '../../src/services/treasury/treasury';
@@ -18,13 +19,15 @@ import { idOf, type Refs } from './load-workspace';
 import { itemsTotal } from './scenario';
 import { BY_POSITION } from '../../src/services/core/ordering';
 
-/** Fields of a product or an item, from its label. */
-/** An item of the fixtures: its unit by its label (`withUnitId`). */
-type Article = Partial<Omit<ShoppingProductInput, 'unitId' | 'renewal' | 'missing' | 'stockThreshold'>> & { label: string; unit?: string | null };
+/**
+ * A product or an item of the fixtures: its unit by its label (`withUnitId`); its quantity is the quantity wanted of an
+ * item (`asItem`), the quantity usually bought of a product (a product has none: what its items want once on a list).
+ */
+type Article = Partial<Omit<ShoppingProductInput, 'unitId' | 'renewal' | 'missing' | 'stockThreshold'>> & { label: string; unit?: string | null; quantity?: number | null };
 
 /**
  * Shopping of the agency: stores, storage modes, categories (with sub-categories), the products
- * (missing ones, an occasional one, a stock threshold, perishable ones with a storage mode and a date, prices, people
+ * (missing ones, an occasional one, a stock threshold, perishable ones with a storage mode, prices, people
  * they are for), the lists that group them (kitchen, supplies, upkeep), and lists: the week's, made from the missing
  * products and partly bought; the material of the trade fair,
  * attached to its task; the office supplies, bought and attached to their payment. After the people, the tasks and the
@@ -75,17 +78,17 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
       ...EMPTY_ARTICLE,
       ...changes,
     });
-  const perishable = (storage: string, days: number) => ({ perishable: true, storageId: storages.get(storage) ?? null, expiresAt: addDays(today, days) });
+  const perishable = (storage: string) => ({ perishable: true, storageId: storages.get(storage) ?? null });
 
   // --- Products, by the list that groups them -----------------------------------------
   const [kitchen, supplies, upkeep] = ['Cuisine du bureau', 'Fournitures', 'Entretien'];
   const products: [string, Article, string, string | null, boolean][] = [
     [kitchen, { label: 'Café en grains', quantity: 1, unit: 'kg', unitPrice: 18.9 }, 'Boissons', 'Biocoop', true],
     [kitchen, { label: 'Thé vert', quantity: 2, unit: 'boîtes', unitPrice: 6.5, memberIds: [camille] }, 'Boissons', 'Biocoop', false],
-    [kitchen, { label: 'Lait d’avoine', quantity: 6, unit: 'L', unitPrice: 1.95, ...perishable('Placard', 60) }, 'Boissons', 'Carrefour', true],
-    [kitchen, { label: 'Yaourts nature', quantity: 8, unitPrice: 0.45, ...perishable('Réfrigérateur', 4) }, 'Produits frais', 'Carrefour', false],
-    [kitchen, { label: 'Beurre doux', quantity: 1, unit: 'plaquette', unitPrice: 2.8, ...perishable('Réfrigérateur', -2) }, 'Produits frais', 'Biocoop', false],
-    [kitchen, { label: 'Pain de mie', quantity: 1, unitPrice: 2.2, ...perishable('Congélateur', 30) }, 'Épicerie', 'Carrefour', false],
+    [kitchen, { label: 'Lait d’avoine', quantity: 6, unit: 'L', unitPrice: 1.95, ...perishable('Placard') }, 'Boissons', 'Carrefour', true],
+    [kitchen, { label: 'Yaourts nature', quantity: 8, unitPrice: 0.45, ...perishable('Réfrigérateur') }, 'Produits frais', 'Carrefour', false],
+    [kitchen, { label: 'Beurre doux', quantity: 1, unit: 'plaquette', unitPrice: 2.8, ...perishable('Réfrigérateur') }, 'Produits frais', 'Biocoop', false],
+    [kitchen, { label: 'Pain de mie', quantity: 1, unitPrice: 2.2, ...perishable('Congélateur') }, 'Épicerie', 'Carrefour', false],
     [kitchen, { label: 'Biscuits', quantity: 3, unit: 'paquets', unitPrice: 2.4, note: 'Sans huile de palme.' }, 'Épicerie', 'Biocoop', true],
     [supplies, { label: 'Ramettes A4', quantity: 5, unit: 'ramettes', unitPrice: 5.9 }, 'Papeterie', 'Bureau Vallée', true],
     [supplies, { label: 'Post-it', quantity: 4, unit: 'blocs', unitPrice: 3.2, memberIds: [ines] }, 'Papeterie', 'Bureau Vallée', false],
@@ -96,10 +99,13 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
     [upkeep, { label: 'Sacs poubelle', quantity: 1, unit: 'rouleau', unitPrice: 4.2 }, 'Ménage', 'Carrefour', true],
   ];
   const grouped = new Map<string, string[]>();
-  for (const [list, item, categoryLabel, storeLabel, missing] of products) {
+  // Quantity usually bought of each product: what its items want once on a list.
+  const usual = new Map<string, number>();
+  for (const [list, { quantity, ...item }, categoryLabel, storeLabel, missing] of products) {
     // A cable is bought when a list asks for it; the coffee is missing under half a kilo.
     const renewal = item.label === 'Câble USB-C' ? 'OCCASIONAL' : 'REGULAR';
     const product = await createProduct({ ...(await article(item, categoryLabel, storeLabel)), renewal, missing, stockThreshold: item.label === 'Café en grains' ? 0.5 : null });
+    if (quantity) usual.set(product.id, quantity);
     grouped.set(list, [...(grouped.get(list) ?? []), product.id]);
   }
   const supplyIds = grouped.get(supplies) ?? [];
@@ -109,8 +115,21 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   }
 
   // --- Lists ----------------------------------------------------------------------------------------
-  // The week's: the missing products, a few of them bought.
+  /**
+   * Fills in the quantity wanted of the items of a list made of products (none of their own): the quantity usually
+   * bought of each.
+   * @param {string} shoppingListId Shopping list.
+   * @returns {Promise<void>}
+   */
+  const wantUsual = async (shoppingListId: string) => {
+    for (const item of await prisma.shoppingItem.findMany({ where: { shoppingListId }, select: { id: true, productId: true } })) {
+      const wanted = item.productId ? usual.get(item.productId) : undefined;
+      if (wanted) await updateItem(item.id, { wanted });
+    }
+  };
+  // The week's: the missing products, their quantities filled in, a few of them bought.
   const week = await createShoppingList({ label: 'Courses de la semaine', taskIds: [], missing: true });
+  await wantUsual(week.id);
   for (const item of (await prisma.shoppingItem.findMany({ where: { shoppingListId: week.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
 
   // The trade fair's, attached to the task that prepares the stand.
@@ -120,12 +139,13 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   await addItem({ shoppingListId: fair.id }, asItem(await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour')));
 
   // Done four weeks ago: the office supplies, bought and paid with a movement of the treasury of their total.
-  const supplyProducts = await prisma.shoppingProduct.findMany({ where: { id: { in: supplyIds } }, select: { id: true, quantity: true, unitPrice: true } });
+  const supplyProducts = await prisma.shoppingProduct.findMany({ where: { id: { in: supplyIds } }, select: { id: true, unitPrice: true } });
   const done = await createShoppingList({ label: 'Fournitures de bureau', taskIds: [], missing: false });
   await addProducts(
     { shoppingListId: done.id },
     supplyProducts.map(({ id }) => id),
   );
+  await wantUsual(done.id);
   for (const item of await prisma.shoppingItem.findMany({ where: { shoppingListId: done.id } })) await setItemPurchased(item.id, true);
   await setShoppingListClosed(done.id, true);
   const account = await prisma.treasuryAccount.findFirst({ where: { label: 'Compte courant pro' } });
@@ -136,7 +156,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
       date: addDays(today, -27),
       ...EMPTY_ENTRY,
       label: 'Bureau Vallée : fournitures de bureau',
-      amount: -itemsTotal(supplyProducts.map((product) => ({ quantity: Number(product.quantity ?? 0), unitPrice: Number(product.unitPrice ?? 0) }))),
+      amount: -itemsTotal(supplyProducts.map((product) => ({ quantity: usual.get(product.id) ?? 0, unitPrice: Number(product.unitPrice ?? 0) }))),
       categoryIds: (await treasuryCategoryIds())('Matériel'),
       methodId: (await prisma.treasuryPaymentMethod.findFirst({ where: { label: 'Carte' } }))?.id ?? null,
     });

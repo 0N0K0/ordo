@@ -201,12 +201,10 @@ describe('réception élément par élément', () => {
     expect((await inWorkspace(() => itemsToBuy([shoppingListId]))).get(organicItem)?.quantity).toBe(4);
     // Replaced, its unit does not change.
     expect(await refusal(() => updateItem(item, { unitId: litre }))).toBe(REPLACEMENT_UNIT_MESSAGE);
-    // Unticked: the replacement goes, the stock of the other product is taken back; its date follows the items it
-    // still received (none: no date).
+    // Unticked: the replacement goes, the stock of the other product is taken back.
     await inWorkspace(() => setItemPurchased(item, false));
     expect(await inWorkspace(() => prisma.shoppingItem.findUniqueOrThrow({ where: { id: item } }))).toMatchObject({ replacementId: null });
     expect(await inWorkspace(() => stockOf(organic))).toBe(0);
-    expect((await inWorkspace(() => prisma.shoppingProduct.findUniqueOrThrow({ where: { id: organic } }))).expiresAt).toBeNull();
   });
 
   it('never marks again missing a product received instead: it was not the need of the item', async () => {

@@ -30,8 +30,8 @@ import { bulkCellLabels, bulkSaver } from '../../../components/data-table/select
 import { EditableNumber, EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { ChipChoiceCell } from '../../../components/data-table/cells/ChipChoiceCell';
 import { treeSelectProps } from '../../../components/tree/tree-select';
-import { canBeMissing, shoppingProductSchema, type ProductStockInput, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
-import { useStockLocations, useStockMutations } from '../../stock/api';
+import { missingByStock, shoppingProductSchema, type ProductStockInput, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
+import { useProductStockState, useStockLocations, useStockMutations } from '../../stock/api';
 import { openDeleteProducts } from './open-delete-products';
 import { archiveItemsAction, forEachRow } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
@@ -43,31 +43,34 @@ const PRODUCT_VIEWS: FirstTableView[] = [
   { label: 'Manquants', config: { groupBy: 'category', filter: conditionFilter('missing', 'isTrue') } },
 ];
 
+/** Why « Manque » of a product missing by its stock is not changed by hand. */
+const MISSING_BY_STOCK_HINT = 'Manque selon son stock (sous son seuil) : il ne manque plus une fois réapprovisionné.';
+
 /**
- * « Manque » toggle of the products: a blue cart when the product is missing (on the next list of the missing
- * products); none on an occasional product (never missing); shown only on a product followed in stock (told by its
- * stock and its threshold); both left out of a bulk change.
+ * « Manque » toggle of the products, every one (renewed regularly or occasional): a blue cart when the product is
+ * missing (on the next list of the missing products), ticked by hand; a product renewed regularly, followed in stock
+ * and missing by its stock is shown missing, its button locked (left out of a bulk change).
  * @param {(ids: string[], missing: boolean) => void} save Marks products missing or not.
+ * @param {(product: ShoppingProduct) => boolean} byStock Whether a product is missing by its stock.
  * @returns {ShoppingToggle<ShoppingProduct>} Toggle.
  */
-const MISSING_TOGGLE = (save: (ids: string[], missing: boolean) => void): ShoppingToggle<ShoppingProduct> => ({
+const MISSING_TOGGLE = (save: (ids: string[], missing: boolean) => void, byStock: (product: ShoppingProduct) => boolean): ShoppingToggle<ShoppingProduct> => ({
   id: 'missing',
   name: 'Manque',
   value: (product) => product.missing,
   states: MISSING_STATES,
-  applies: (product) => product.renewal === 'REGULAR',
-  shownOnly: (product) => product.stockTracked,
+  locked: (product) => (byStock(product) ? MISSING_BY_STOCK_HINT : null),
   onChange: (products, missing) =>
     save(
-      products.filter(canBeMissing).map((product) => product.id),
+      products.filter((product) => !byStock(product)).map((product) => product.id),
       missing,
     ),
 });
 
 /**
  * The products of the workspace (grouped as the tree of their categories at first, as its view says):
- * each product renewed regularly or occasional, with its stock threshold, marked missing or not (renewed regularly
- * only), changed in place, moved to another category by drag and drop; the missing ones make a new list. The archived
+ * each product renewed regularly or occasional, with its stock threshold, marked missing or not (any product; one
+ * followed in stock is also missing by its stock), changed in place, moved to another category by drag and drop; the missing ones make a new list. The archived
  * products are hidden until « Afficher les archivés », read only, left out of the lists made.
  * @returns {JSX.Element} Products.
  */
@@ -76,6 +79,14 @@ export function ShoppingProducts() {
   const mutations = useShoppingMutations();
   const { data: locations } = useStockLocations();
   const stockMutations = useStockMutations();
+  const { quantities: inStock, isPending: stockPending } = useProductStockState();
+  /**
+   * Whether a product is missing by its stock (renewed regularly, followed in stock, under its threshold); never while
+   * the stock is loading (its quantity not known yet).
+   * @param {ShoppingProduct} product Product.
+   * @returns {boolean} Missing by its stock.
+   */
+  const byStock = (product: ShoppingProduct) => !stockPending && missingByStock(product, inStock.get(product.id) ?? 0);
   // Its lots too (« Bientôt périmés » leaves out those of an archived product).
   const setArchived = useSetArchived('SHOPPING_PRODUCT', [shoppingKey, stockKey]);
   const all = [...(data?.shoppingProducts ?? [])].sort((a, b) => collator.compare(a.label, b.label));
@@ -150,14 +161,14 @@ export function ShoppingProducts() {
             add={{
               label: 'Ajouter un produit',
               // A product added is usually missing.
-              onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), quantity: null, missing: true }),
+              onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), missing: true }),
             }}
             label="Produits"
             onSave={(product, input) => !product.archived && mutations.updateProduct.mutate({ id: product.id, input }, ON_ERROR)}
             toggle={MISSING_TOGGLE((ids, missing) => {
               const open = ids.filter((id) => !all.find((product) => product.id === id)?.archived);
               if (open.length) mutations.setMissing.mutate({ ids: open, missing }, ON_ERROR);
-            })}
+            }, byStock)}
             badge={(product) => product.archived && <ArchivedBadge size="xs" />}
             summary={(items) => {
               const missing = items.filter((product) => product.missing).length;

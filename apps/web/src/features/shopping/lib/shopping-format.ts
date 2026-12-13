@@ -1,7 +1,7 @@
 import { idsOfKind, peopleKeys } from '../../../components/people/people-keys';
 import { categoryTree } from '../../../components/tree/category-tree';
 import { type TaskContext, taskNumbered } from '../../tasks/hooks/use-task-context';
-import type { ShoppingItemInput, ShoppingProductInput } from '@ordo/shared';
+import type { ShoppingItemInput } from '@ordo/shared';
 import type { ShoppingCategory, ShoppingStore } from '../api';
 import * as fmt from '../../../lib/format';
 import { countOf, plural } from '../../../lib/text';
@@ -80,12 +80,12 @@ export function shoppingProgress(items: readonly ProgressItem[]): { bought: numb
   return { bought: required.filter((item) => item.purchasedAt).length, total: required.length };
 }
 
-/** Fields of a product or an item changed in a shared table or form: those they share, a product's quantity, an item's quantity wanted and « optional ». */
-export type ShoppingRowPatch = Partial<ShoppingItemInput> & Partial<Pick<ShoppingProductInput, 'quantity'>>;
+/** Fields of a product or an item changed in a shared table or form: those they share, an item's date, quantity wanted and « optional ». */
+export type ShoppingRowPatch = Partial<ShoppingItemInput>;
 
 /**
- * Input of a new product or item with only a label, in a category (or store): the fields they share (a product adds its
- * quantity, an item its quantity wanted, both empty by default).
+ * Input of a new product or item with only a label, in a category (or store): the fields they share (an item's date
+ * and quantity wanted left empty).
  * @param {string} label Label.
  * @param {{ categoryId: string | null, storeId: string | null }} place Category and store.
  * @returns {ShoppingItemInput} Input.
@@ -102,7 +102,6 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   relationIds: [],
   perishable: false,
   storageId: null,
-  expiresAt: null,
   ...place,
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { unscopedPrisma } from '../src/db';
 import { addListItem, checklist, createList, setListLinks, listCategories } from '../src/services/shopping/lists';
 import { createProduct, createUnit } from '../src/services/shopping/shopping';
-import { addToStock, createLocation, recordCount } from '../src/services/shopping/stock';
+import { addToStock, createLocation, moveStock } from '../src/services/shopping/stock';
 import { startCountdown } from '../src/services/tasks/countdowns';
 import { savedCountdowns } from '../src/services/tasks/saved-countdowns';
 import { taskAutomations } from '../src/services/tasks/task-automations';
@@ -15,7 +15,7 @@ import { freshWorkspace, withDisposableUser } from './database';
 // rules, the saved and running timers, the lists and their checklists, the stock, the products, the shopping units included.
 
 /** Tables of the workspace the purge must empty, by their model. */
-const TABLES = ['taskAutomation', 'savedCountdown', 'listCategory', 'list', 'listItem', 'checklist', 'checklistItem', 'stockLocation', 'stockLot', 'stockMovement', 'stockCount', 'shoppingProduct', 'shoppingUnit'] as const;
+const TABLES = ['taskAutomation', 'savedCountdown', 'listCategory', 'list', 'listItem', 'checklist', 'checklistItem', 'stockLocation', 'stockLot', 'stockMovement', 'shoppingProduct', 'shoppingUnit'] as const;
 
 describe('purge d’un espace', () => {
   it('empties its rules, timers, lists, checklists, stock, products and units', async () => {
@@ -37,7 +37,7 @@ describe('purge d’un espace', () => {
         await checklist({ taskId: task.id });
         const place = await createLocation({ label: 'Placard', color: null, parentId: null });
         await addToStock({ productId: rice.id, locationId: place.id, quantity: 2, expiresAt: null });
-        await recordCount({ locationId: place.id, note: null, lines: [{ productId: rice.id, locationId: place.id, counted: 1 }] });
+        await moveStock({ productId: rice.id, locationId: place.id, kind: 'CORRECTION', quantity: -1, lotId: null, expiresAt: null, note: null });
       });
 
       await runInWorkspace(workspace, purgeWorkspace);

@@ -1,8 +1,7 @@
 import { Group, Text } from '@mantine/core';
-import { readOnlyCells, stateIcons, type YesNoStates } from '../../../components/data-table/table/data-table';
-import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
+import { readOnlyCells, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
-import { shoppingItemSchema, shoppingProductSchema } from '@ordo/shared';
+import { shoppingItemSchema } from '@ordo/shared';
 import { useMemo, type ReactNode } from 'react';
 import { AddShoppingRow, type ShoppingAdd } from './AddShoppingRow';
 import { useShoppingData } from '../api';
@@ -31,14 +30,10 @@ export interface ShoppingToggle<T> {
   states: YesNoStates;
   /** Toggles some rows (one, or those of the bulk selection). */
   onChange: (rows: T[], on: boolean) => void;
-  /** Whether the state applies to a row (« Manque » of an occasional product does not): its cell empty otherwise. Optional. Default = every row. */
-  applies?: (row: T) => boolean;
   /**
-   * Whether the state of a row is only shown, not changed (« Manque » of a product followed in stock, told by its
-   * stock): its icon (a square, as a data), not a button. Optional. Default = changed on every row.
+   * Why the state of a row cannot be changed (« Déjà en stock », « Manque selon son stock »): its button disabled, this
+   * as its tooltip. Optional. Default = none.
    */
-  shownOnly?: (row: T) => boolean;
-  /** Why the state of a row cannot be changed (« Déjà en stock »): its button disabled, this as its tooltip. Optional. Default = none. */
   locked?: (row: T) => string | null;
 }
 
@@ -195,18 +190,7 @@ export function ShoppingTable<T extends ShoppingFields>({
           onSave={(storeId) => save('store', { storeId })}
         />
       ),
-      // An item of a list: its quantity to buy is read (read only), its quantity wanted typed in its own cell.
-      quantity: (
-        <EditableNumber
-          value={item.quantity ?? null}
-          label={cellLabelOf('quantity', item, 'wanted' in item ? 'À acheter' : 'Quantité')}
-          decimals={3}
-          min={0}
-          schema={shoppingProductSchema.shape.quantity}
-          readOnly={readOnly || 'wanted' in item}
-          onSave={(quantity) => save('quantity', { quantity })}
-        />
-      ),
+      // An item of a list: its quantity to buy is read (its text), its quantity wanted typed in its own cell.
       wanted: 'wanted' in item && (
         <EditableNumber
           value={(item.wanted as number | null | undefined) ?? null}
@@ -237,7 +221,8 @@ export function ShoppingTable<T extends ShoppingFields>({
           storages={data?.shoppingStorages ?? []}
           label={cellLabelOf('conservation', item, 'Conservation')}
           readOnly={readOnly}
-          onSave={(conservation) => save('conservation', (target) => ({ ...conservation, expiresAt: conservation.perishable ? (target.expiresAt ?? null) : null }))}
+          // An item keeps its date while it stays perishable (a product has none).
+          onSave={(conservation) => save('conservation', (target) => ({ ...conservation, ...('expiresAt' in target && { expiresAt: conservation.perishable ? (target.expiresAt ?? null) : null }) }))}
         />
       ),
       expiresAt: (
@@ -310,19 +295,16 @@ export function ShoppingTable<T extends ShoppingFields>({
         id: toggle.id,
         width: 52,
         header: null,
-        cell: (item) =>
-          toggle.applies?.(item) === false ? null : toggle.shownOnly?.(item) ? (
-            <YesNoIcon value={toggle.value(item)} labels={toggle.states.labels} icons={stateIcons(toggle.states)} />
-          ) : (
-            <StateButton
-              {...toggle.states}
-              value={toggle.value(item)}
-              label={cellLabelOf(toggle.id, item, toggle.name)}
-              hint={toggle.locked?.(item) ?? undefined}
-              readOnly={tableReadOnly || Boolean(rowReadOnly?.(item)) || Boolean(toggle.locked?.(item))}
-              onChange={(on) => saveToggle(item, on)}
-            />
-          ),
+        cell: (item) => (
+          <StateButton
+            {...toggle.states}
+            value={toggle.value(item)}
+            label={cellLabelOf(toggle.id, item, toggle.name)}
+            hint={toggle.locked?.(item) ?? undefined}
+            readOnly={tableReadOnly || Boolean(rowReadOnly?.(item)) || Boolean(toggle.locked?.(item))}
+            onChange={(on) => saveToggle(item, on)}
+          />
+        ),
       }}
       empty={empty}
       cells={cells}

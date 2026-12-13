@@ -345,17 +345,17 @@ describe('liste d’achats : ce qui manque au stock', () => {
     expect(await itemsOf(shoppingListId)).toEqual([['Œufs', null, false, []]]);
   });
 
-  it('buys of a missing product taken on a new list its quantity, the stock apart', async () => {
+  it('takes the missing products on a new list without quantity, to fill in', async () => {
     const shoppingListId = await inWorkspace(async () => {
-      const rice = (await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true, stockThreshold: 5, quantity: 2 } })).id;
+      const rice = (await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true, stockThreshold: 5 } })).id;
       await addToStock({ productId: rice, locationId: null, quantity: 3, expiresAt: null });
-      await prisma.shoppingProduct.create({ data: { label: 'Sel', missing: true, quantity: 4 } });
+      await prisma.shoppingProduct.create({ data: { label: 'Sel', missing: true, renewal: 'OCCASIONAL' } });
       return (await createShoppingList({ label: 'Courses', taskIds: [], missing: true })).id;
     });
-    // To buy, the quantity of each product: rice, 2 (it wants 2 + its 3 in stock); salt (not followed in stock), 4.
+    // The rice under its threshold, the occasional salt marked by hand: both on the list, without quantity.
     expect(await itemsOf(shoppingListId)).toEqual([
-      ['Riz', 2, false, []],
-      ['Sel', 4, false, []],
+      ['Riz', null, false, []],
+      ['Sel', null, false, []],
     ]);
   });
 

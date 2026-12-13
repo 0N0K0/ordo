@@ -327,7 +327,7 @@ export async function addListProducts(listId: string, productIds: string[]): Pro
           productId: product.id,
           label: product.label,
           categoryId: product.categoryId,
-          quantity: product.quantity,
+          quantity: null,
           unitId: product.unitId,
           consumable: product.consumable,
           storeId: product.storeId,

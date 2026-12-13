@@ -77,6 +77,29 @@ export function renamesUndone(...folders: string[]): string[] {
   );
 }
 
+/** Folder of the migration that left the stock without inventories and the products without quantity nor date. */
+export const STOCK_WITHOUT_COUNTS_MIGRATION = '20261213100000_stock_without_counts';
+
+/**
+ * The tables, columns, kind and check of before the migration that left the stock without inventories, made again
+ * (inventories `StockCount`, `countId` of the movements, the kind `COUNT`, the quantity and the date of a product, the
+ * check of « Manque » by hand, not validated on the rows already there), for its test and those of older migrations
+ * whose SQL uses them: to run first among the statements of before them.
+ */
+export const STOCK_COUNTS_UNDONE: readonly string[] = [
+  `CREATE TABLE "StockCount" ("id" TEXT PRIMARY KEY, "date" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "locationId" TEXT, "note" TEXT, "workspaceId" TEXT NOT NULL)`,
+  'ALTER TABLE "StockMovement" ADD COLUMN "countId" TEXT, ADD CONSTRAINT "StockMovement_countId_fkey" FOREIGN KEY ("countId") REFERENCES "StockCount"("id") ON DELETE SET NULL ON UPDATE CASCADE',
+  'CREATE INDEX "StockMovement_countId_idx" ON "StockMovement"("countId")',
+  'ALTER TABLE "StockMovement" DROP CONSTRAINT "StockMovement_one_origin_check"',
+  'ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_one_origin_check" CHECK (num_nonnulls("shoppingItemId", "listId", "checklistItemId", "countId") <= 1)',
+  `CREATE TYPE "StockMovementKind_old" AS ENUM ('PURCHASE', 'CONSUMPTION', 'COUNT', 'LOSS', 'CORRECTION', 'RETURN')`,
+  'ALTER TABLE "StockMovement" ALTER COLUMN "kind" TYPE "StockMovementKind_old" USING ("kind"::text::"StockMovementKind_old")',
+  'DROP TYPE "StockMovementKind"',
+  'ALTER TYPE "StockMovementKind_old" RENAME TO "StockMovementKind"',
+  'ALTER TABLE "ShoppingProduct" ADD COLUMN "quantity" DECIMAL(12,3), ADD COLUMN "expiresAt" DATE',
+  `ALTER TABLE "ShoppingProduct" ADD CONSTRAINT "ShoppingProduct_manual_missing_check" CHECK (NOT "missing" OR ("renewal" = 'REGULAR' AND NOT "stockTracked")) NOT VALID`,
+];
+
 /** Thrown to roll the transaction back once the rows are read. */
 class RolledBack extends Error {}
 

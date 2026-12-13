@@ -60,8 +60,6 @@ const shoppingFields = {
   /** Perishable: kept in a storage mode until a "best before" date (both ignored otherwise). */
   perishable: z.boolean().default(false),
   storageId: z.string().nullable().default(null),
-  /** "Best before" date, YYYY-MM-DD. */
-  expiresAt: dateSchema.default(null),
 };
 
 /** How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it). */
@@ -75,14 +73,12 @@ export const SHOPPING_RENEWAL_LABELS: Record<ShoppingRenewal, string> = {
 };
 
 /**
- * Product: its fields, how often it is renewed, whether it is missing (a product renewed regularly
- * only: an occasional one is saved not missing) and the quantity in stock under which it is missing (all places
- * together; none: 0).
+ * Product: its fields (its quantities and dates are those of its lots in the stock), how often it is renewed, whether
+ * it is marked missing by hand (any product) and the quantity in stock under which it is missing (all places together;
+ * none: 0).
  */
 export const shoppingProductSchema = z.object({
   ...shoppingFields,
-  /** Its usual quantity (what an item made from it wants). */
-  quantity: quantitySchema.nullable(),
   renewal: z.enum(SHOPPING_RENEWALS).default('REGULAR'),
   missing: z.boolean(),
   stockThreshold: quantitySchema.nullable().default(null),
@@ -90,26 +86,27 @@ export const shoppingProductSchema = z.object({
 export type ShoppingProductInput = z.input<typeof shoppingProductSchema>;
 
 /**
- * Whether a product may be marked missing by hand: renewed regularly and not followed in stock (an occasional one is
- * never missing; one followed in stock is missing by its stock, `productMissing`).
- * @param {{ renewal: ShoppingRenewal, stockTracked?: boolean }} product Product.
- * @returns {boolean} Whether « Manque » is set by hand.
+ * Whether a product is missing by its stock: renewed regularly and followed in stock, its quantity in stock, all places
+ * together, under its threshold (no threshold, or 0: when there is none left, 0 or less); never an occasional product
+ * (missing only when marked by hand) nor one not followed in stock.
+ * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, stockThreshold: number | null }} product Product.
+ * @param {number} inStock Its quantity in stock, all places together.
+ * @returns {boolean} Missing by its stock.
  */
-export const canBeMissing = (product: { renewal: ShoppingRenewal; stockTracked?: boolean }): boolean => product.renewal === 'REGULAR' && !product.stockTracked;
+export function missingByStock(product: { renewal: ShoppingRenewal; stockTracked: boolean; stockThreshold: number | null }, inStock: number): boolean {
+  if (product.renewal !== 'REGULAR' || !product.stockTracked) return false;
+  return product.stockThreshold ? inStock < product.stockThreshold : inStock <= 0;
+}
 
 /**
- * Whether a product is missing (put on the next list made of the missing products): an occasional one never; one
- * renewed regularly and followed in stock when its quantity in stock, all places together, is under its threshold
- * (no threshold, or 0: when there is none left, 0 or less); one renewed regularly not followed in stock when it is
- * marked missing by hand.
+ * Whether a product is missing (put on the next list made of the missing products): marked missing by hand (any
+ * product), or missing by its stock (`missingByStock`: renewed regularly and followed in stock).
  * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, missing: boolean, stockThreshold: number | null }} product Product (`missing`: its mark by hand).
  * @param {number} inStock Its quantity in stock, all places together.
  * @returns {boolean} Missing.
  */
 export function productMissing(product: { renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: number | null }, inStock: number): boolean {
-  if (product.renewal !== 'REGULAR') return false;
-  if (!product.stockTracked) return product.missing;
-  return product.stockThreshold ? inStock < product.stockThreshold : inStock <= 0;
+  return product.missing || missingByStock(product, inStock);
 }
 
 /**
@@ -117,7 +114,13 @@ export function productMissing(product: { renewal: ShoppingRenewal; stockTracked
  * needs to it; what it is to buy is read, never given), and whether it is optional (bought if possible, the list done
  * without it).
  */
-export const shoppingItemSchema = z.object({ ...shoppingFields, wanted: quantitySchema.nullable().default(null), optional: z.boolean().default(false) });
+export const shoppingItemSchema = z.object({
+  ...shoppingFields,
+  /** "Best before" date of what is bought, YYYY-MM-DD (perishable). */
+  expiresAt: dateSchema.default(null),
+  wanted: quantitySchema.nullable().default(null),
+  optional: z.boolean().default(false),
+});
 export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
 
 export const shoppingListLabelSchema = requiredText();

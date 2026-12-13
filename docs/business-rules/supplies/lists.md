@@ -76,7 +76,7 @@ Source : `createList`, `updateList`, `duplicateList`, `deleteList`.
 Source : `addListItem`, `addListProducts`, `addListChild`, `setListChildMultiplier`, `updateListItem`, `deleteListItems`.
 
 - Ajouté en dernier.
-- Depuis les produits (`addListProducts`) : produits non archivés, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
+- Depuis les produits (`addListProducts`) : produits non archivés, triés par libellé, chacun avec sa catégorie, unité, consommable, magasin, lien, conservation et bénéficiaires, sans quantité (un produit n’en a pas : à remplir sur la liste) ; renvoie le nombre ajouté.
 - Retrait de plusieurs éléments refusé si l'un est dans une liste archivée ; leurs commentaires partent avec eux.
 - Modification (`updateListItem`, `ListItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier ; seul ce qu'ils désignent est vérifié de nouveau (produit, catégorie, magasin, conservation, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits (la conservation avec « périssable ») ; refusée dans une liste archivée.
 - Un élément dont le produit est supprimé garde son libellé.

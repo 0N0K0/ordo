@@ -382,14 +382,15 @@ export function multiValues<R>(values: (row: R) => readonly string[]): Required<
 }
 
 /**
- * Cell of a column the `cells` of its table leave out: its own cell, else its values one under the other.
+ * Cell of a column the `cells` of its table leave out: its own cell, else its values one under the other, else its
+ * text (a date, a label, a place shown as they are exported).
  * @param {DataColumn<R>} column Column.
  * @param {R} row Row.
  * @returns {ReactNode} Content (none: undefined).
  */
 export function columnCell<R>(column: DataColumn<R>, row: R): ReactNode {
   if (column.cell) return column.cell(row);
-  return column.values ? createElement(StackedLines, { lines: column.values(row) }) : undefined;
+  return column.values ? createElement(StackedLines, { lines: column.values(row) }) : column.text?.(row);
 }
 
 /**
@@ -401,7 +402,7 @@ export function columnCell<R>(column: DataColumn<R>, row: R): ReactNode {
  */
 export function readOnlyCells<R>(columns: readonly DataColumn<R>[], row: R): Record<string, ReactNode> {
   // eslint-disable-next-line no-restricted-syntax -- readOnlyCells itself.
-  return Object.fromEntries(columns.map((column) => [column.id, column.cell || column.values ? columnCell(column, row) : column.text?.(row)]));
+  return Object.fromEntries(columns.map((column) => [column.id, columnCell(column, row)]));
 }
 
 /** Column shown, with its width. */

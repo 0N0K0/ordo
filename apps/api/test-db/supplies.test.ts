@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { sumOf } from '@ordo/shared';
+import { formatOptionalDay, sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { createShoppingList, createProduct, createUnit, deleteProduct, deleteUnit, setItemPurchased, unitUsage, updateUnit } from '../src/services/shopping/shopping';
-import { addPurchase, addToStock, deleteStockLine, moveStock, recordCount, relocateStock } from '../src/services/shopping/stock';
+import { addPurchase, addToStock, deleteLot, moveStock, setLotQuantity, updateLot } from '../src/services/shopping/stock';
 import { fromDecimal } from '../src/services/core/decimal';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { EMPTY_ARTICLE, parisAt, workspaceOf } from '../prisma/fixtures/factories';
@@ -128,8 +128,9 @@ describe('stock par produit', () => {
         { label: 'Café', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: true, stockThreshold: 2 },
         { stockTracked: true },
       );
-      // Followed in stock: never marked by hand.
-      expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } })).missing).toBe(false);
+      // Its mark by hand stays: on the list whatever its stock, until it is unticked (or bought).
+      expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } })).missing).toBe(true);
+      await prisma.shoppingProduct.update({ where: { id: product.id }, data: { missing: false } });
       await addToStock({ productId: product.id, locationId: null, quantity: 3, expiresAt: null });
       const listed = async () => (await prisma.shoppingItem.findMany({ where: { shoppingListId: (await createShoppingList({ label: 'Semaine', taskIds: [], missing: true })).id } })).map((item) => item.label);
       expect(await listed()).toEqual([]);
@@ -138,49 +139,102 @@ describe('stock par produit', () => {
     });
   });
 
-  it('moves the place by default of a product followed in stock without lots with its line', async () => {
+  it('enters lots of a product one by one: one per date at a place, the same date added to its lot', async () => {
     await inWorkspace(async () => {
-      const [fridge, cellar] = [await prisma.stockLocation.create({ data: { label: 'Frigo' } }), await prisma.stockLocation.create({ data: { label: 'Cave' } })];
-      const product = await createProduct({ label: 'Lait', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false }, { stockTracked: true, stockLocationId: fridge.id });
-      await relocateStock({ productId: product.id, fromLocationId: fridge.id, toLocationId: cellar.id });
-      expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } })).stockLocationId).toBe(cellar.id);
+      const fridge = await prisma.stockLocation.create({ data: { label: 'Frigo' } });
+      const product = await createProduct({ label: 'Lait', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false });
+      await addToStock({ productId: product.id, locationId: fridge.id, quantity: 1, expiresAt: '2026-12-25' });
+      await addToStock({ productId: product.id, locationId: fridge.id, quantity: 1, expiresAt: '2027-01-02' });
+      await addToStock({ productId: product.id, locationId: fridge.id, quantity: 0.5, expiresAt: '2027-01-02' });
+      const lots = await prisma.stockLot.findMany({ orderBy: { expiresAt: 'asc' } });
+      expect(lots.map((lot) => ({ quantity: fromDecimal(lot.quantity), expiresAt: formatOptionalDay(lot.expiresAt) }))).toEqual([
+        { quantity: 1, expiresAt: '2026-12-25' },
+        { quantity: 1.5, expiresAt: '2027-01-02' },
+      ]);
+      expect((await prisma.stockMovement.findMany()).map((movement) => movement.kind)).toEqual(['CORRECTION', 'CORRECTION', 'CORRECTION']);
+      expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } })).stockTracked).toBe(true);
     });
   });
 
-  it('takes a line out of the stock with the history of its lots and of its place, and an inventory left empty', async () => {
+  it('moves a lot to another place and takes it out of the stock with its history, the product still followed', async () => {
     await inWorkspace(async () => {
       const [fridge, cellar] = [await prisma.stockLocation.create({ data: { label: 'Frigo' } }), await prisma.stockLocation.create({ data: { label: 'Cave' } })];
       const product = await createProduct({ label: 'Lait', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false }, { stockTracked: true });
       await addToStock({ productId: product.id, locationId: fridge.id, quantity: 2, expiresAt: null });
-      await addToStock({ productId: product.id, locationId: cellar.id, quantity: 6, expiresAt: null });
-      // Counted in the fridge, its lot then emptied (its movements left without lot, made there); the cellar's lot
-      // moved to the fridge (its purchase made in the cellar, by its lot).
-      await recordCount({ locationId: fridge.id, note: null, lines: [{ productId: product.id, locationId: fridge.id, counted: 1 }] });
-      const own = await prisma.stockLot.findFirstOrThrow({ where: { locationId: fridge.id } });
-      await moveStock({ productId: product.id, locationId: fridge.id, kind: 'LOSS', quantity: 1, lotId: own.id, expiresAt: null, note: null });
-      await relocateStock({ productId: product.id, fromLocationId: cellar.id, toLocationId: fridge.id });
-      await deleteStockLine(product.id, fridge.id);
-      expect(await prisma.stockLot.count()).toBe(0);
-      expect(await prisma.stockMovement.count()).toBe(0);
-      expect(await prisma.stockCount.count()).toBe(0);
+      await addToStock({ productId: product.id, locationId: cellar.id, quantity: 6, expiresAt: '2027-01-02' });
+      const [own, other] = [await prisma.stockLot.findFirstOrThrow({ where: { locationId: fridge.id } }), await prisma.stockLot.findFirstOrThrow({ where: { locationId: cellar.id } })];
+      await updateLot(other.id, { locationId: fridge.id });
+      expect((await prisma.stockLot.findUniqueOrThrow({ where: { id: other.id } })).locationId).toBe(fridge.id);
+      await deleteLot(own.id);
+      expect(await prisma.stockLot.count()).toBe(1);
+      expect(await prisma.stockMovement.count({ where: { lotId: own.id } })).toBe(0);
+      expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } })).stockTracked).toBe(true);
     });
   });
 
-  it('deletes a product with its stock and history, an inventory left empty, another kept', async () => {
+  it('corrects a lot twice in a row from what it holds each time, and makes one lot of two entries of a date at once', async () => {
+    await inWorkspace(async () => {
+      const fridge = await prisma.stockLocation.create({ data: { label: 'Frigo' } });
+      const product = await createProduct({ label: 'Lait', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false });
+      // Two entries of the same date at once: one lot (under the lock of the product).
+      await Promise.all([
+        addToStock({ productId: product.id, locationId: fridge.id, quantity: 1, expiresAt: '2026-12-25' }),
+        addToStock({ productId: product.id, locationId: fridge.id, quantity: 1, expiresAt: '2026-12-25' }),
+      ]);
+      const lots = await prisma.stockLot.findMany();
+      expect(lots.map((lot) => fromDecimal(lot.quantity))).toEqual([2]);
+      expect(await setLotQuantity(lots[0].id, 5)).toBe(3);
+      expect(await setLotQuantity(lots[0].id, 3)).toBe(-2);
+      expect(fromDecimal((await prisma.stockLot.findUniqueOrThrow({ where: { id: lots[0].id } })).quantity)).toBe(3);
+      const corrections = await prisma.stockMovement.findMany({ where: { lotId: lots[0].id, note: null }, orderBy: { date: 'asc' } });
+      expect(corrections.map((movement) => [movement.kind, fromDecimal(movement.quantity)])).toEqual([
+        ['CORRECTION', 3],
+        ['CORRECTION', -2],
+      ]);
+    });
+  });
+
+  it('merges a lot moved onto the place and date of another lot of its product, with its movements', async () => {
+    await inWorkspace(async () => {
+      const [fridge, cellar] = [await prisma.stockLocation.create({ data: { label: 'Frigo' } }), await prisma.stockLocation.create({ data: { label: 'Cave' } })];
+      const product = await createProduct({ label: 'Lait', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false });
+      await addToStock({ productId: product.id, locationId: fridge.id, quantity: 1, expiresAt: '2026-12-25' });
+      await addToStock({ productId: product.id, locationId: cellar.id, quantity: 2, expiresAt: '2026-12-25' });
+      const moved = await prisma.stockLot.findFirstOrThrow({ where: { locationId: fridge.id } });
+      await updateLot(moved.id, { locationId: cellar.id });
+      const lots = await prisma.stockLot.findMany();
+      expect(lots.map((lot) => [lot.locationId, fromDecimal(lot.quantity)])).toEqual([[cellar.id, 3]]);
+      expect(await prisma.stockMovement.count({ where: { lotId: lots[0].id } })).toBe(2);
+    });
+  });
+
+  it('never makes an occasional product missing by its stock: only by hand', async () => {
+    await inWorkspace(async () => {
+      const product = await createProduct({ label: 'Riz', categoryId: null, storeId: null, ...EMPTY_ARTICLE, renewal: 'OCCASIONAL', missing: false }, { stockTracked: true });
+      const listed = async () => (await prisma.shoppingItem.findMany({ where: { shoppingListId: (await createShoppingList({ label: 'Semaine', taskIds: [], missing: true })).id } })).map((item) => item.productId);
+      expect(await listed()).toEqual([]);
+      await prisma.shoppingProduct.update({ where: { id: product.id }, data: { missing: true } });
+      expect(await listed()).toEqual([product.id]);
+    });
+  });
+
+  it('deletes a product with its stock and history', async () => {
     await inWorkspace(async () => {
       const cupboard = await prisma.stockLocation.create({ data: { label: 'Placard' } });
-      const [rice, salt] = [
-        await createProduct({ label: 'Riz', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false }, { stockTracked: true }),
-        await createProduct({ label: 'Sel', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false }, { stockTracked: true }),
-      ];
+      const rice = await createProduct({ label: 'Riz', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false }, { stockTracked: true });
       await addToStock({ productId: rice.id, locationId: cupboard.id, quantity: 2, expiresAt: null });
-      await addToStock({ productId: salt.id, locationId: cupboard.id, quantity: 2, expiresAt: null });
-      await recordCount({ locationId: cupboard.id, note: null, lines: [{ productId: rice.id, locationId: cupboard.id, counted: 1 }] });
-      await recordCount({ locationId: cupboard.id, note: null, lines: [rice, salt].map((product) => ({ productId: product.id, locationId: cupboard.id, counted: 1 })) });
       await deleteProduct(rice.id);
       expect(await prisma.stockLot.count({ where: { productId: rice.id } })).toBe(0);
-      // The first inventory counted the rice alone: gone; the second keeps the salt.
-      expect(await prisma.stockCount.count()).toBe(1);
+      expect(await prisma.stockMovement.count({ where: { productId: rice.id } })).toBe(0);
+    });
+  });
+
+  it('marks an occasional product missing by hand: on the next list of the missing products, without quantity', async () => {
+    await inWorkspace(async () => {
+      const product = await createProduct({ label: 'Pâte feuilletée', categoryId: null, storeId: null, ...EMPTY_ARTICLE, renewal: 'OCCASIONAL', missing: true });
+      const list = await createShoppingList({ label: 'Semaine', taskIds: [], missing: true });
+      const items = await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id } });
+      expect(items.map((item) => ({ productId: item.productId, wanted: item.wanted }))).toEqual([{ productId: product.id, wanted: null }]);
     });
   });
 
@@ -208,11 +262,10 @@ describe('stock par produit', () => {
     ]);
   });
 
-  it('refuses « Manque » by hand on a product followed in stock in the database', async () => {
+  it('takes « Manque » by hand on any product in the database', async () => {
     await inWorkspace(async () => {
-      await expect(prisma.shoppingProduct.create({ data: { label: 'Sel', stockTracked: true, missing: true } })).rejects.toThrow();
-      await expect(prisma.shoppingProduct.create({ data: { label: 'Sel', renewal: 'OCCASIONAL', missing: true } })).rejects.toThrow();
-      await expect(prisma.shoppingProduct.create({ data: { label: 'Sel', missing: true } })).resolves.toBeTruthy();
+      await expect(prisma.shoppingProduct.create({ data: { label: 'Sel', stockTracked: true, missing: true } })).resolves.toBeTruthy();
+      await expect(prisma.shoppingProduct.create({ data: { label: 'Sel', renewal: 'OCCASIONAL', missing: true } })).resolves.toBeTruthy();
     });
   });
 });

@@ -411,6 +411,7 @@ export function useShoppingItemColumns(source: ItemsSource | undefined): DataCol
         (item) => item.note,
       ),
     ],
+    { items: true },
   ).flatMap((column) => (column.id === 'quantity' ? [{ ...column, label: 'À acheter', bulk: false }, WANTED_COLUMN] : [column]));
 }
 

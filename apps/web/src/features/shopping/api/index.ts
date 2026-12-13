@@ -32,13 +32,11 @@ graphql(`
     storeId
     url
     note
-    quantity
     unitId
     unit
     unitPrice
     perishable
     storageId
-    expiresAt
     renewal
     missing
     stockThreshold

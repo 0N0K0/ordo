@@ -2810,7 +2810,7 @@ type Mutation {
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
-  Puts a product in the stock at a place (followed in stock from now on), with what it starts with.
+  Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date.
   """
   addToStock(input: StockAddInput!): Boolean!
 
@@ -3059,7 +3059,7 @@ type Mutation {
   createShoppingDelivery(input: ShoppingDeliveryInput!, orderId: ID!): ID!
 
   """
-  Creates a shopping list: empty, with the missing products (missing) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).
+  Creates a shopping list: empty, with the missing products (missing; without quantity, to fill in) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).
   """
   createShoppingList(label: String!, listIds: [ID!], missing: Boolean!, taskIds: [ID!]!): NewShoppingList!
 
@@ -3224,12 +3224,12 @@ type Mutation {
   """
   deleteShoppingUnit(id: ID!): Boolean!
   deleteSprint(id: ID!): Boolean!
+  deleteStockLocation(id: ID!): Boolean!
 
   """
-  Takes a product out of the stock at a place: its lots there and their history deleted (no lot left: no longer followed in stock).
+  Takes a lot out of the stock: deleted with its history (the product stays followed in stock).
   """
-  deleteStockLine(locationId: ID, productId: ID!): Boolean!
-  deleteStockLocation(id: ID!): Boolean!
+  deleteStockLot(id: ID!): Boolean!
   deleteTaskAutomation(id: ID!): Boolean!
   deleteTaskPriority(id: ID!): Boolean!
   deleteTaskStatus(id: ID!): Boolean!
@@ -3523,17 +3523,11 @@ type Mutation {
     partRest: Boolean
   ): ID!
   recordDocumentPayment(id: ID!, input: DocumentPaymentInput!): Boolean!
-  recordStockCount(input: StockCountInput!): ID!
 
   """
   Subscribes a device of the user to the push notifications (a device used by another user before changes hands).
   """
   registerPushSubscription(input: PushSubscriptionInput!): PushSubscription!
-
-  """
-  Moves the stock of a product from a place to another (all its lots there).
-  """
-  relocateStock(fromLocationId: ID, productId: ID!, toLocationId: ID): Boolean!
   removeAccountingAttachment(attachmentId: ID!): Boolean!
   removeGithubToken: Boolean!
 
@@ -3864,10 +3858,14 @@ type Mutation {
   setShoppingListClosed(closed: Boolean!, id: ID!): Boolean!
 
   """
-  Marks products missing or not by hand (missing: renewed regularly and not followed in stock only, the others refused).
+  Marks products missing or not by hand (any product; one followed in stock is also missing by its stock).
   """
   setShoppingProductsMissing(ids: [ID!]!, missing: Boolean!): Boolean!
-  setStockLotExpiry(expiresAt: Date, id: ID!): Boolean!
+
+  """
+  Sets the quantity of a lot (corrected by hand): the difference with its quantity now is written as a correction; returns it (signed).
+  """
+  setStockLotQuantity(id: ID!, quantity: Float!): Float!
 
   """
   Chooses the columns new views of a data table start with; without a layout, gives back the app’s.
@@ -4250,6 +4248,11 @@ type Mutation {
 
   """Changes some fields of a place, checked as the whole place."""
   updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
+
+  """
+  Changes some fields of a lot (its place, its date), checked as the whole lot.
+  """
+  updateStockLot(id: ID!, input: StockLotPatch!): Boolean!
   updateTask(
     id: ID!
     input: TaskUpdateInput!
@@ -5073,9 +5076,6 @@ type Query {
 
   """Sprints, by start date."""
   sprints: [Sprint!]!
-
-  """Inventories, latest first."""
-  stockCounts: [StockCount!]!
 
   """
   Lines of the stock: each product at each place it has lots at, and each product followed in stock without lots at its default place; in the order of the products.
@@ -6690,11 +6690,6 @@ type ShoppingProduct {
 
   """Used up (taken from the stock by lists and checklists)."""
   consumable: Boolean!
-
-  """
-  Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.
-  """
-  expiresAt: Date
   id: ID!
   label: String!
   lastPrice: Float
@@ -6702,12 +6697,11 @@ type ShoppingProduct {
   memberIds: [ID!]!
 
   """
-  Missing, put on the next list made of the missing products: renewed regularly, and marked by hand (not followed in stock) or under its threshold in stock (followed in stock, all places together); an occasional product never.
+  Missing, put on the next list made of the missing products (renewed regularly or occasional): marked by hand, or under its threshold in stock (followed in stock, all places together).
   """
   missing: Boolean!
   note: String
   perishable: Boolean!
-  quantity: Float
   relationIds: [ID!]!
   renewal: ShoppingRenewal!
 
@@ -6734,13 +6728,11 @@ type ShoppingProduct {
 
 input ShoppingProductInput {
   categoryId: ID
-  expiresAt: Date
   label: String!
   memberIds: [ID!]!
   missing: Boolean!
   note: String
   perishable: Boolean
-  quantity: Float
   relationIds: [ID!]!
   renewal: ShoppingRenewal
   stockThreshold: Float
@@ -6758,13 +6750,11 @@ Changes of a product (omitted fields unchanged; a null optional field: none).
 """
 input ShoppingProductPatch {
   categoryId: ID
-  expiresAt: Date
   label: String
   memberIds: [ID!]
   missing: Boolean
   note: String
   perishable: Boolean
-  quantity: Float
   relationIds: [ID!]
   renewal: ShoppingRenewal
   stockThreshold: Float
@@ -6789,7 +6779,7 @@ input ShoppingPurchasePatch {
 }
 
 """
-How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it; never missing by itself).
+How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it).
 """
 enum ShoppingRenewal {
   OCCASIONAL
@@ -6895,36 +6885,13 @@ type SprintTaskStatus {
 }
 
 input StockAddInput {
-  """Date of its first lot (a perishable product)."""
+  """Date of the lot."""
   expiresAt: Date
   locationId: ID
   productId: ID!
 
-  """Quantity it starts with."""
+  """Quantity of the lot (none: the product only followed in stock)."""
   quantity: Float
-}
-
-"""Inventory: the quantities counted on a day."""
-type StockCount {
-  date: DateTime!
-  id: ID!
-  lines: Int!
-  locationId: ID
-  note: String
-}
-
-input StockCountInput {
-  lines: [StockCountLineInput!]!
-  locationId: ID
-  note: String
-}
-
-input StockCountLineInput {
-  counted: Float!
-
-  """Place of its stock (none: without place)."""
-  locationId: ID
-  productId: ID!
 }
 
 """
@@ -6976,6 +6943,14 @@ type StockLot {
   quantity: Float!
 }
 
+"""
+Changes of a lot (omitted fields unchanged; a null place: without place; a null date: none).
+"""
+input StockLotPatch {
+  expiresAt: Date
+  locationId: ID
+}
+
 input StockMoveInput {
   expiresAt: Date
   kind: StockMovementKind!
@@ -6990,7 +6965,6 @@ input StockMoveInput {
 
 """Change of a quantity of the stock, signed, with where it comes from."""
 type StockMovement {
-  countId: ID
   date: DateTime!
   id: ID!
   kind: StockMovementKind!
@@ -7006,16 +6980,18 @@ type StockMovement {
   shoppingListId: ID
 
   """
-  What it comes from: the shopping list (or the order without list), the list, the checklist, the count.
+  What it comes from: the shopping list (or the order without list), the list, the checklist.
   """
   source: String
+
+  """Label of the unit of its product (none: no unit)."""
+  unit: String
 }
 
 """Why a quantity of the stock changed."""
 enum StockMovementKind {
   CONSUMPTION
   CORRECTION
-  COUNT
   LOSS
   PURCHASE
   RETURN
