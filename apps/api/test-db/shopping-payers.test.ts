@@ -7,7 +7,7 @@ import { addToStock } from '../src/services/shopping/stock';
 import { moveEntryLinks } from '../src/services/shopping/entry-moves';
 import { BOUGHT_IN_ORDER, BOUGHT_IN_PAID_ORDER, PAID_WITH_LIST } from '../src/services/shopping/holders';
 import { createOrder, deleteOrder, updateOrder } from '../src/services/shopping/orders';
-import { addItem, addProducts, createShoppingList, duplicateItem, setItemPurchased } from '../src/services/shopping/shopping';
+import { addItem, addProducts, createShoppingList, duplicateItem, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
 import { addListItem, addListToShoppingList, createList, removeListFromShoppingList } from '../src/services/shopping/lists';
 import { SOURCES_ORDER } from '../src/services/shopping/list-parts';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
@@ -266,6 +266,7 @@ describe('liste et commande payées', () => {
       await addProducts({ orderId: first.id }, [product.id]);
       await addProducts({ orderId: second.id }, [product.id]);
       const items = await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id }, orderBy: BY_POSITION_ONLY });
+      for (const item of items) await updateItem(item.id, { wanted: 2 });
       const read = await itemsToBuy([list.id]);
       return items.map((item) => [item.orderId === first.id ? 'first' : 'second', read.get(item.id)?.quantity ?? null]);
     });
@@ -295,7 +296,7 @@ describe('liste et commande payées', () => {
 });
 
 /**
- * Products milk (1), bread (1) and coffee (1), and a list « Petit-déjeuner » asking for 2 milk, 1 bread, 1 coffee and
+ * Products milk, bread and coffee, and a list « Petit-déjeuner » asking for 2 milk, 1 bread, 1 coffee and
  * 3 croissants (an item of its own).
  * @returns {Promise<{ milk: string, bread: string, coffee: string, list: string }>} Products and list.
  */
@@ -336,6 +337,8 @@ describe('liste ajoutée à une commande', () => {
       const products = await breakfast();
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ shoppingListId: list.id }, [products.milk, products.bread]);
+      // Each wants 1 by hand.
+      for (const item of await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id } })) await updateItem(item.id, { wanted: 1 });
       const bread = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list.id, productId: products.bread } });
       const other = await createOrder(list.id, { ...ORDER, itemIds: [bread.id] });
       const order = await createOrder(list.id, ORDER);

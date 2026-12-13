@@ -53,7 +53,7 @@ const refusal = (write: () => Promise<unknown>): Promise<string> =>
   );
 
 /**
- * A product followed in stock, added there by itself once bought, with what it wants by default and what is in stock.
+ * A product followed in stock, added there by itself once bought, with what is in stock.
  * @param {string} label Label.
  * @param {number} inStock Quantity in stock.
  * @returns {Promise<string>} Product.
@@ -65,7 +65,7 @@ async function trackedProduct(label: string, inStock: number): Promise<string> {
 }
 
 /**
- * An order of a list with one delivery of some products of the list (each wanting its quantity by default).
+ * An order of a list with one delivery of some products of the list, each item wanting 4.
  * @param {string[]} productIds Products.
  * @returns {Promise<{ shoppingListId: string, delivery: string, items: Map<string, string> }>} List, delivery, items by product.
  */
@@ -73,6 +73,7 @@ async function deliveredList(productIds: string[]): Promise<{ shoppingListId: st
   const list = await createShoppingList({ label: 'Drive', taskIds: [], missing: false });
   await addProducts({ shoppingListId: list.id }, productIds);
   const rows = await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id }, select: { id: true, productId: true } });
+  for (const row of rows) await updateItem(row.id, { wanted: 4 });
   const order = await createOrder(list.id, { ...ORDER, itemIds: rows.map((row) => row.id) });
   const delivery = await createDelivery(order.id, { ...DELIVERY, itemIds: rows.map((row) => row.id) });
   return { shoppingListId: list.id, delivery: delivery.id, items: new Map(rows.map((row) => [row.productId!, row.id])) };
