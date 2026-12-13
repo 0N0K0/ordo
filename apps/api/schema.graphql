@@ -6450,7 +6450,7 @@ type ShoppingItem {
   computedQuantity: Float
 
   """
-  Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its lists), read now.
+  Covered by the stock: not bought, without a quantity typed by hand (never covered, even 0), nothing to buy while one of its lists asks for something, read now.
   """
   covered: Boolean!
 
