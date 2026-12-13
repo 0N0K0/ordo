@@ -4,6 +4,7 @@
 
 ## Incohérences entre le web et l’API
 
+- **Quantité tapée d’un élément acheté :** le web la montre en lecture seule une fois l’élément acheté, mais l’API la laisse changer (`updateItem`, `apps/api/src/services/shopping/shopping.ts`) ; ce qu’un achat garde du stock suit cette quantité (`wantedInAll`, `apps/api/src/services/shopping/list-stock.ts`) : acheté avec 4 tapés et 2 pris du stock, un appel qui la met à 1 libère 3 du stock alors que l’achat est fait.
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Formulaires de données hors de la disposition commune
@@ -20,6 +21,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
+- **Achat remplacé par un autre produit :** ce qu’il a pris du stock à l’achat (`stockTaken`) a été pris sur le produit d’origine, mais il est gardé sur le stock du produit reçu (`apps/api/src/services/shopping/list-stock.ts`), comme ce que demandent les listes d’un achat sans quantité tapée.
 - **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
 
 - **Graphique de facturation d’un espace devenu personnel :** un graphique de tableau de bord qui lit la facturation (source `documents`) reste tel quel quand l’espace passe en personnel : sa source « Facturation » reste proposée et choisie (`ChartEditor.tsx`, `DatasetsEditor.tsx`), et il est dessiné vide (l’espace n’a plus aucun document) ; le passage en personnel ne le compte pas (`updateWorkspace`, `services/workspaces/workspaces.ts`). Règles : [Espaces](business-rules/cross-cutting/workspaces.md#modification).
