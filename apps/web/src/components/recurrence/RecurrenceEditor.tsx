@@ -231,6 +231,7 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
           <NumberField
             label="Toutes les"
             suffix={` ${plural(rule.parityInterval ?? 1, `semaine ${WEEK_PARITY_WORDS[rule.weekParity]}`, `semaines ${WEEK_PARITY_WORDS[rule.weekParity]}s`)}`}
+            allowDecimal={false}
             min={1}
             max={999}
             w={210}

@@ -297,7 +297,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
             onChange={(value) => value && remap({ encoding: value as StatementMapping['encoding'] })}
             allowDeselect={false}
           />
-          <NumberField label="Lignes à ignorer au début" min={0} max={50} value={mapping.skipRows} onChange={(value) => remap({ skipRows: typeof value === 'number' ? value : 0 })} />
+          <NumberField label="Lignes à ignorer au début" allowDecimal={false} min={0} max={50} value={mapping.skipRows} onChange={(value) => remap({ skipRows: typeof value === 'number' ? value : 0 })} />
           <Select label="Date" data={columnOptions} value={String(mapping.dateColumn)} onChange={(value) => value && remap({ dateColumn: Number(value) })} allowDeselect={false} />
           <Select
             label="Format de date"

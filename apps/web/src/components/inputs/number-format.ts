@@ -52,8 +52,49 @@ export function countLeft(typed: string | number, { min, max, fallback, unbounde
   return Math.min(max, unbounded ? number : Math.max(min, number));
 }
 
+/** What a field of a bounded number (`CountInput`) holds while it is used: the text typed, and the value it was typed over. */
+export interface CountDraft {
+  text: string | number;
+  base: number;
+}
+
+/**
+ * What a field of a bounded number does with a number typed (or the result of a calculation): it keeps it as typed, and
+ * passes it on when it is a whole number within its bounds (it then goes with that number), not otherwise (it goes
+ * with the value it was typed over).
+ * @param {string | number} next What the field gives.
+ * @param {number} value Value of the field.
+ * @param {{ min: number, max: number }} bounds Bounds.
+ * @returns {{ draft: CountDraft, passed: number | null }} What it holds, and the number passed on (none: null).
+ */
+export function countTyped(next: string | number, value: number, { min, max }: { min: number; max: number }): { draft: CountDraft; passed: number | null } {
+  const valid = typeof next === 'number' && Number.isInteger(next) && next >= min && next <= max;
+  return { draft: { text: next, base: valid ? next : value }, passed: valid ? next : null };
+}
+
+/**
+ * Number a field of a bounded number keeps once left: what it holds brought within its bounds (`countLeft`), its value
+ * when nothing was typed over it (or the value changed from outside since).
+ * @param {CountDraft | null} draft What it holds.
+ * @param {number} value Value of the field.
+ * @param {{ min: number, max: number, fallback: number, unbounded?: boolean }} bounds Bounds, value of an empty field.
+ * @returns {number} Number.
+ */
+export function countSettled(draft: CountDraft | null, value: number, bounds: { min: number; max: number; fallback: number; unbounded?: boolean }): number {
+  return draft && draft.base === value ? countLeft(draft.text, bounds) : value;
+}
+
 /** Error under a number field whose calculation cannot be worked out. */
 export const CALCULATION_ERROR = 'Calcul invalide.';
+
+/** Error under a number field refusing negative numbers whose calculation gives one. */
+export const NEGATIVE_CALCULATION_ERROR = 'Nombre négatif impossible.';
+
+/** Attribute of the input of a number field holding a calculation that cannot be worked out (a form is not sent then). */
+export const INVALID_CALCULATION_ATTRIBUTE = 'data-invalid-calculation';
+
+/** Most decimals of a calculation's result in a field that sets none (10 / 3: 3,33333). */
+const CALCULATION_DECIMALS = 5;
 
 /** Characters only a calculation holds (a minus sign aside): typed or pasted in a number field, they open its calculation. */
 const CALCULATION_SIGNS = /[+*/()]/;
@@ -114,7 +155,7 @@ export function calculationStart({ text, start, end, typed }: { text: string; st
 
 /** What a number field allows, applied to the result of its calculation. */
 export interface CalculationRules {
-  /** Decimals kept. Optional. Default = all. */
+  /** Decimals kept. Optional. Default = 5 at most. */
   decimalScale?: number;
   /** Decimals allowed. Optional. Default = true. */
   allowDecimal?: boolean;
@@ -128,16 +169,18 @@ export interface CalculationRules {
 
 /**
  * What a number field keeps of its calculation once left (or on Enter): the result rounded to the field's decimals
- * (a whole number when it takes no decimals) and brought within its bounds as a number typed would be; nothing typed:
- * the field emptied; no calculation (`3 +`, `4 / 0`, a letter) or a negative result where none is allowed: the error.
+ * (a whole number when it takes no decimals, 5 decimals at most when it sets none) and brought within its bounds as a
+ * number typed would be; nothing typed: the field emptied; no calculation (`3 +`, `4 / 0`, a letter): its error; a
+ * negative result where none is allowed: « Nombre négatif impossible. ».
  * @param {string} text Calculation typed.
  * @param {CalculationRules} rules What the field allows.
  * @returns {{ value: number | '' } | { error: string }} Value to pass on (« » emptied), or the error.
  */
 export function settleCalculation(text: string, { decimalScale, allowDecimal = true, allowNegative = true, min, max, clamp = true }: CalculationRules): { value: number | '' } | { error: string } {
   if (text.trim() === '') return { value: '' };
-  const result = evaluateCalculation(text, allowDecimal ? decimalScale : 0);
-  if (result === null || (!allowNegative && result < 0)) return { error: CALCULATION_ERROR };
+  const result = evaluateCalculation(text, allowDecimal ? (decimalScale ?? CALCULATION_DECIMALS) : 0);
+  if (result === null) return { error: CALCULATION_ERROR };
+  if (!allowNegative && result < 0) return { error: NEGATIVE_CALCULATION_ERROR };
   if (!clamp) return { value: result };
   return { value: Math.min(max ?? Infinity, Math.max(min ?? -Infinity, result)) };
 }

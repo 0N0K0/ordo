@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CALCULATION_ERROR, calculationStart, opensCalculation, pastedCalculation, settleCalculation } from '../src/components/inputs/number-format';
+import {
+  CALCULATION_ERROR,
+  calculationStart,
+  countSettled,
+  countTyped,
+  NEGATIVE_CALCULATION_ERROR,
+  opensCalculation,
+  pastedCalculation,
+  settleCalculation,
+} from '../src/components/inputs/number-format';
 
 // A number field takes a simple calculation: an operation sign opens it, it is worked out once the field is left (or
 // on Enter), and only its result, rounded and brought within the field's bounds, is passed on.
@@ -52,6 +61,12 @@ describe('settleCalculation', () => {
     expect(settleCalculation('10 / 3', { decimalScale: 2 })).toEqual({ value: 3.33 });
     expect(settleCalculation('0,1 + 0,2', {})).toEqual({ value: 0.3 });
     expect(settleCalculation('7 / 2', { allowDecimal: false, decimalScale: 2 })).toEqual({ value: 4 });
+    expect(settleCalculation('10 / 3', { allowDecimal: false })).toEqual({ value: 3 });
+  });
+
+  it('keeps 5 decimals at most in a field that sets none', () => {
+    expect(settleCalculation('10 / 3', {})).toEqual({ value: 3.33333 });
+    expect(settleCalculation('2 / 3', {})).toEqual({ value: 0.66667 });
   });
 
   it('brings the result within the bounds, unless the field does not', () => {
@@ -64,9 +79,37 @@ describe('settleCalculation', () => {
     expect(settleCalculation('  ', {})).toEqual({ value: '' });
   });
 
-  it('refuses no calculation, a division by zero, a negative result where none is taken', () => {
+  it('refuses no calculation, a division by zero', () => {
     for (const text of ['3 +', '2 ** 3', '4 / 0', 'abc', '(1 + 2']) expect(settleCalculation(text, {})).toEqual({ error: CALCULATION_ERROR });
-    expect(settleCalculation('2 - 5', { allowNegative: false })).toEqual({ error: CALCULATION_ERROR });
     expect(CALCULATION_ERROR).toBe('Calcul invalide.');
+  });
+
+  it('says a negative result is impossible where none is taken', () => {
+    expect(settleCalculation('2 - 5', { allowNegative: false })).toEqual({ error: NEGATIVE_CALCULATION_ERROR });
+    expect(NEGATIVE_CALCULATION_ERROR).toBe('Nombre négatif impossible.');
+  });
+});
+
+// A bounded number (CountInput) takes the result of a calculation as a number typed: kept as typed, then brought within
+// its bounds once the field is left, reading what it holds after the result.
+describe('countTyped then countSettled: the result of a calculation in a bounded number', () => {
+  it('brings a result above the bounds to the largest, as a number typed', () => {
+    const { draft, passed } = countTyped(10, 5, { min: 1, max: 6 });
+    expect(passed).toBeNull();
+    expect(countSettled(draft, 5, { min: 1, max: 6, fallback: 1 })).toBe(6);
+  });
+
+  it('keeps a result typed over an emptied field', () => {
+    const emptied = countTyped('', 5, { min: 1, max: 999 });
+    expect(emptied.passed).toBeNull();
+    expect(countSettled(emptied.draft, 5, { min: 1, max: 999, fallback: 1 })).toBe(1);
+    const result = countTyped(5, 5, { min: 1, max: 999 });
+    expect(result.passed).toBe(5);
+    expect(countSettled(result.draft, 5, { min: 1, max: 999, fallback: 1 })).toBe(5);
+  });
+
+  it('keeps the value when nothing was typed over it or it changed since', () => {
+    expect(countSettled(null, 4, { min: 1, max: 6, fallback: 1 })).toBe(4);
+    expect(countSettled({ text: 10, base: 5 }, 3, { min: 1, max: 6, fallback: 1 })).toBe(3);
   });
 });

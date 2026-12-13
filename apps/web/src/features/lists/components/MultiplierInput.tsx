@@ -1,12 +1,12 @@
-import type { NumberInputProps } from '@mantine/core';
 import { portionsMultiplier, portionsOf, LIST_MULTIPLIER_MIN } from '@ordo/shared';
 import { DecimalInput } from '../../../components/inputs/DecimalInput';
+import type { NumberFieldProps } from '../../../components/inputs/NumberField';
 
 /** Largest multiplier of a list. */
 const MULTIPLIER_MAX = 999;
 
 /** Props of the multiplier of a list: those of a number field, and the portions the list is made for. */
-interface MultiplierInputProps extends NumberInputProps {
+interface MultiplierInputProps extends NumberFieldProps {
   /** Portions the list is made for: the field counts portions (« pour 6 portions »), its value stays the multiplier. Optional. */
   portions?: number | null;
 }

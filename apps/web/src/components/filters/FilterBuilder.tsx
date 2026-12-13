@@ -66,6 +66,7 @@ function DaysInput({ days, onChange }: { days: number; onChange: (days: number) 
     <NumberField
       size="xs"
       aria-label="Nombre de jours"
+      allowDecimal={false}
       min={1}
       max={3650}
       value={typed.draft ?? days}

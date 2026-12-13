@@ -1,8 +1,8 @@
 import { round2 } from '@ordo/shared';
-import type { NumberInputProps } from '@mantine/core';
 import { useState, type FocusEvent } from 'react';
 import { currencySymbol } from '../../lib/format';
 import { DecimalInput } from './DecimalInput';
+import type { NumberFieldProps } from './NumberField';
 
 /** Decimals an amount is typed and kept with (shown rounded to 2). */
 const AMOUNT_DECIMALS = 4;
@@ -17,7 +17,7 @@ function rounded(value: string | number | undefined): string | number | undefine
   return typeof amount === 'number' && Number.isFinite(amount) ? round2(amount) : value;
 }
 
-interface AmountInputProps extends NumberInputProps {
+interface AmountInputProps extends NumberFieldProps {
   /** Currency (ISO code) whose symbol follows the amount, unless a `suffix` is given; null: none. Optional. Default = EUR. */
   currency?: string | null;
 }
@@ -41,7 +41,7 @@ export function AmountInput({ value, onFocus, onBlur, currency = 'EUR', suffix, 
         setFocused(true);
         onFocus?.(event);
       }}
-      onBlur={(event: FocusEvent<HTMLInputElement>) => {
+      onBlur={(event?: FocusEvent<HTMLInputElement>) => {
         setFocused(false);
         onBlur?.(event);
       }}

@@ -1,7 +1,7 @@
-import type { NumberInputProps } from '@mantine/core';
 import { DecimalInput } from './DecimalInput';
+import type { NumberFieldProps } from './NumberField';
 
-interface QuantityInputProps extends NumberInputProps {
+interface QuantityInputProps extends NumberFieldProps {
   /** Unit shown after the quantity. Optional. */
   unit?: string | null;
 }

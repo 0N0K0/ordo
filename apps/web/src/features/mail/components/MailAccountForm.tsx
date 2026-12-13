@@ -208,7 +208,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
               <TextInput label="Serveur" required placeholder="imap.exemple.fr" {...connectionProps('imapHost')} />
-              <NumberField label="Port" required min={1} max={65535} {...connectionProps('imapPort')} />
+              <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...connectionProps('imapPort')} />
               <Switch mt={{ sm: 32 }} label="SSL/TLS" {...connectionProps('imapSecure', true)} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
@@ -228,7 +228,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
               <TextInput label="Serveur" required placeholder="smtp.exemple.fr" {...connectionProps('smtpHost')} />
-              <NumberField label="Port" required min={1} max={65535} {...connectionProps('smtpPort')} />
+              <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...connectionProps('smtpPort')} />
               <Switch mt={{ sm: 32 }} label="SSL/TLS" description="Désactivé : STARTTLS (port 587)" {...connectionProps('smtpSecure', true)} />
             </SimpleGrid>
             <Checkbox

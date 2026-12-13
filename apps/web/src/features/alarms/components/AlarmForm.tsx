@@ -195,7 +195,7 @@ export function AlarmForm({ context, alarm, defaults, onDone }: AlarmFormProps) 
         </Stack>
 
         {tracking ? (
-          <NumberField label="Toutes les" suffix=" min de chrono" min={1} max={24 * 60} required {...optionalNumberProps(form, 'minutes')} />
+          <NumberField label="Toutes les" suffix=" min de chrono" allowDecimal={false} min={1} max={24 * 60} required {...optionalNumberProps(form, 'minutes')} />
         ) : (
           <AlarmTimingFields
             value={{ startDate: form.values.startDate, time: form.values.time, recurrence: form.values.recurrence }}

@@ -1,9 +1,8 @@
-import { type NumberInputProps } from '@mantine/core';
-import { NumberField } from './NumberField';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { countLeft } from './number-format';
+import { NumberField, type NumberFieldProps } from './NumberField';
+import { countSettled, countTyped, type CountDraft } from './number-format';
 
-interface CountInputProps extends Omit<NumberInputProps, 'value' | 'onChange' | 'min' | 'max'> {
+interface CountInputProps extends Omit<NumberFieldProps, 'value' | 'onChange' | 'min' | 'max'> {
   value: number;
   /** A whole number between its bounds: at each keystroke when it is one, once the field is left otherwise. */
   onChange: (value: number) => void;
@@ -29,9 +28,8 @@ interface CountInputProps extends Omit<NumberInputProps, 'value' | 'onChange' | 
 export function CountInput({ value, onChange, min, max, fallback = min, unbounded = false, onBlur, onKeyDown, ...props }: CountInputProps) {
   // What is typed, with the value it goes with: the value changed from outside (another field, an undo) while the field
   // is used, that value shows, what was typed dropped.
-  const [draft, setDraft] = useState<{ text: string | number; base: number } | null>(null);
+  const [draft, setDraft] = useState<CountDraft | null>(null);
   const typed = draft && draft.base === value ? draft.text : null;
-  const within = (number: number) => Number.isInteger(number) && number >= min && number <= max;
   // What follows the field left, once the number brought within its bounds is shown; none once the field is gone.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(pending.current ?? undefined), []);
@@ -40,7 +38,7 @@ export function CountInput({ value, onChange, min, max, fallback = min, unbounde
    * @returns {boolean} It changed.
    */
   const settle = (): boolean => {
-    const kept = typed === null ? value : countLeft(typed, { min, max, fallback, unbounded });
+    const kept = countSettled(draft, value, { min, max, fallback, unbounded });
     setDraft(null);
     if (kept === value) return false;
     onChange(kept);
@@ -55,11 +53,11 @@ export function CountInput({ value, onChange, min, max, fallback = min, unbounde
       clampBehavior="none"
       value={typed ?? value}
       onChange={(next) => {
-        const valid = typeof next === 'number' && within(next);
-        setDraft({ text: next, base: valid ? next : value });
-        if (valid) onChange(next);
+        const { draft: typedDraft, passed } = countTyped(next, value, { min, max });
+        setDraft(typedDraft);
+        if (passed !== null) onChange(passed);
       }}
-      onBlur={(event: FocusEvent<HTMLInputElement>) => {
+      onBlur={(event?: FocusEvent<HTMLInputElement>) => {
         if (!settle()) return onBlur?.(event);
         // What follows the field left (a save) reads the number brought within its bounds, once it is shown.
         pending.current = setTimeout(() => onBlur?.(event), 0);

@@ -193,8 +193,8 @@ function CompanyForm({ profile }: { profile: CompanyProfile }) {
               Reprises dans chaque nouveau document, où elles restent modifiables.
             </Text>
             <SimpleGrid type="container" cols={{ base: 1, '560px': 3 }} spacing="sm">
-              <NumberField label="Échéance des factures" description="Si les conditions ne la donnent pas." suffix=" jours" min={0} max={365} {...form.getInputProps('paymentDays')} />
-              <NumberField label="Validité des devis" suffix=" jours" min={1} max={365} {...form.getInputProps('quoteValidityDays')} />
+              <NumberField label="Échéance des factures" description="Si les conditions ne la donnent pas." suffix=" jours" allowDecimal={false} min={0} max={365} {...form.getInputProps('paymentDays')} />
+              <NumberField label="Validité des devis" suffix=" jours" allowDecimal={false} min={1} max={365} {...form.getInputProps('quoteValidityDays')} />
               <TextInput label="Libellé de la référence client" placeholder="Référence dossier, bon de commande…" {...form.getInputProps('referenceLabel')} />
             </SimpleGrid>
             <SimpleGrid type="container" cols={{ base: 1, '560px': 3 }} spacing="sm">
@@ -279,6 +279,7 @@ function NumberingSettings() {
                     <NumberField
                       aria-label={`Prochain numéro — ${DOCUMENT_TYPE_LABELS[sequence.type]}`}
                       w={120}
+                      allowDecimal={false}
                       min={sequence.minimum}
                       max={99_999}
                       value={value}
