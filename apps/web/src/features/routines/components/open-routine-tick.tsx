@@ -1,3 +1,4 @@
+import { possibleSlots } from '@ordo/shared';
 import { openFormPanel } from '../../../components/panels/panels';
 import type { Routine } from '../api';
 import { RoutineTickPanel } from './RoutineTick';
@@ -12,7 +13,7 @@ import { windowText } from '../lib/routine-format';
  */
 export function openRoutineTick(routine: Pick<Routine, 'id' | 'label' | 'currentDate' | 'currentDueDate' | 'slots'>, slot: number): void {
   const current = routine.slots.find((item) => item.index === slot);
-  const when = routine.slots.length > 1 && current ? `, ${windowText(current) || `fois ${slot + 1}`}` : '';
+  const when = possibleSlots(routine.slots).length > 1 && current ? `, ${windowText(current) || `fois ${slot + 1}`}` : '';
   openFormPanel(
     `${routine.label}${when}`,
     (close) => (

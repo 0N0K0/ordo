@@ -1,4 +1,4 @@
-import { birthdayRingOf, calendarRingPage, DEFAULT_RING_SETTINGS, readRingSettings, routineRingOf, routinesRingPage, type RingPage, OPEN_PERSON_CARD } from '@ordo/shared';
+import { birthdayRingOf, calendarRingPage, DEFAULT_RING_SETTINGS, possibleSlots, readRingSettings, routineRingOf, routinesRingPage, type RingPage, OPEN_PERSON_CARD } from '@ordo/shared';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { ringBirthdayReminders, ringEphemerisReminders } from './ring-calendar';
@@ -77,7 +77,7 @@ export function AlarmCenter() {
       const routine = reminded && data?.routines.find((item) => item.id === reminded.routineId);
       if (reminded && routine && routine.currentDate === reminded.date) {
         // A reminder « À HH:MM » ticks the first time of the day not ticked, as when it rang.
-        const slot = reminded.slot ?? routine.slots.find((item) => !item.done)?.index ?? 0;
+        const slot = reminded.slot ?? possibleSlots(routine.slots).find((item) => !item.done)?.index ?? 0;
         return [markDoneAction(() => tickLatest(routine, slot))];
       }
       const birthday = birthdayRingOf(key, people ?? []);

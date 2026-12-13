@@ -1,4 +1,5 @@
 import { Group } from '@mantine/core';
+import { possibleSlots } from '@ordo/shared';
 import { ROUTINE_DONE_STATES } from '../lib/routine-columns';
 import type { Routine } from '../api';
 import { windowText } from '../lib/routine-format';
@@ -12,8 +13,9 @@ interface RoutineDoneTogglesProps {
 }
 
 /**
- * Done state buttons of the current occurrence of a routine: one, or one per time of the day (brushing teeth morning, noon and
- * evening; the optional ones dashed), each ticked apart through the « Faite le » form (`RoutineTickButton`), its time
+ * Done state buttons of the current occurrence of a routine: one, or one per time of the day of that occurrence (brushing
+ * teeth morning, noon and evening; the optional ones dashed): those possible in it (`possibleSlots`), so a routine whose
+ * moments go by day (morning and evening on Monday, noon on Saturday) shows one button on Saturday. Each is ticked apart through the « Faite le » form (`RoutineTickButton`), its time
  * changed from the clock beside it once done. Disabled before the routine starts; none for a routine that has
  * sub-routines (a group, never ticked: its progress is read from them).
  * @param {RoutineDoneTogglesProps} props Component props.
@@ -26,12 +28,14 @@ export function RoutineDoneToggles({ routine, dateLabel, disabled = false }: Rou
   // Each ticks, unticks or changes the occurrence shown (its current one, by the day that identifies it, even when two
   // are due the same day), proposed at its time once past, else now.
   const common = { disabled: disabled || !started };
-  if (routine.slots.length <= 1) {
-    const slot = routine.slots[0];
+  // Each keeps its rank: a single one left may be the moment at rank 2.
+  const slots = possibleSlots(routine.slots);
+  if (slots.length <= 1) {
+    const slot = slots[0];
     return (
       <RoutineTickButton
         {...common}
-        tick={{ id: routine.id, date: routine.currentDate, slot: 0 }}
+        tick={{ id: routine.id, date: routine.currentDate, slot: slot?.index ?? 0 }}
         label={routine.label}
         hint={!started ? 'Pas encore commencée' : dateLabel ? `${ROUTINE_DONE_STATES.toggleLabels.yes} (${dateLabel})` : undefined}
         done={routine.done}
@@ -46,7 +50,7 @@ export function RoutineDoneToggles({ routine, dateLabel, disabled = false }: Rou
   }
   return (
     <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
-      {routine.slots.map((slot) => {
+      {slots.map((slot) => {
         const when = windowText(slot) || `fois ${slot.index + 1}`;
         return (
           <RoutineTickButton

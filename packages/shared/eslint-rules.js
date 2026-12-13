@@ -103,6 +103,11 @@ export const RECURRENCE_RULES = [
     message: 'Occurrence d’une routine faite : momentsDone(slots, ticked) (@ordo/shared), un moment possible aucun jour de l’occurrence ne compte pas.',
   },
   {
+    // slots.filter((slot) => slot.possible !== false): the moments possible in an occurrence picked by hand.
+    selector: "BinaryExpression[operator=/^[!=]==$/][left.property.name='possible'][right.value=false]",
+    message: 'Moments possibles dans une occurrence (ceux qui ont une coche) : possibleSlots(slots) (@ordo/shared).',
+  },
+  {
     // moment.onWeekdays.includes(weekday), range.onDays?.includes(place): the days chosen tested by hand (only a
     // call on the field itself is seen, not on a variable holding it).
     selector: "CallExpression[callee.property.name='includes'][callee.object.property.name=/^(onWeekdays|onDays)$/]",

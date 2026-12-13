@@ -6,7 +6,7 @@ import { ItemBadge } from '../../../components/items/ItemBadge';
 import { DeliveryReceivedButton } from '../../shopping/components/DeliveryReceivedButton';
 import { openDeliveryForm } from '../../shopping/components/open-delivery-form';
 import { deliveryStateBadge, deliveryTitle, deliveryWindow } from '../../shopping/lib/delivery-format';
-import { windowText, type MyDayRow as Row } from '@ordo/shared';
+import { possibleSlots, windowText, type MyDayRow as Row } from '@ordo/shared';
 import { CakeIcon, SparkleIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
@@ -159,7 +159,7 @@ function RoutineRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntr
   const menuOf = useRoutineOccurrenceMenu();
   const running = useRunningTimers();
   const menu = menuOf(routine, occurrence);
-  const several = occurrence.slots.length > 1;
+  const several = possibleSlots(occurrence.slots).length > 1;
   const name = several ? `${routine.label}, ${windowText(slot) || `fois ${slot.index + 1}`}` : routine.label;
   const locked = routine.archived || occurrence.cancelled;
   return (
