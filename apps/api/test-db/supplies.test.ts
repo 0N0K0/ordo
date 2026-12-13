@@ -5,7 +5,7 @@ import { createShoppingList, createProduct, createUnit, deleteProduct, deleteUni
 import { addPurchase, addToStock, deleteStockLine, moveStock, recordCount, relocateStock } from '../src/services/shopping/stock';
 import { fromDecimal } from '../src/services/core/decimal';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { EMPTY_ARTICLE, parisAt, workspaceOf } from '../prisma/fixtures/factories';
+import { EMPTY_ARTICLE, parisAt, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
 // Purchases and stock, units of quantity (`docs/business-rules/supplies/stock.md`, `shopping.md`): an item unticked
@@ -31,29 +31,29 @@ describe('achat décoché', () => {
     const itemId = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true, autoStock: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
-      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Riz', productId: product.id, quantity: 2 } })).id;
+      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Riz', productId: product.id, wanted: 2 } })).id;
     });
-    // Ticked: 2 go in by themselves; then 3 more added by hand.
+    // Ticked: 2 go in by themselves; then 1 more added by hand.
     await inWorkspace(() => setItemPurchased(itemId, true));
-    await inWorkspace(() => addPurchase({ shoppingItemId: itemId, quantity: 3, locationId: null, expiresAt: null }));
+    await inWorkspace(() => addPurchase({ shoppingItemId: itemId, quantity: 1, locationId: null, expiresAt: null }));
     const stocked = () => inWorkspace(async () => sumOf(await prisma.stockLot.findMany(), (lot) => fromDecimal(lot.quantity)));
-    expect(await stocked()).toBe(5);
+    expect(await stocked()).toBe(3);
 
     await inWorkspace(() => setItemPurchased(itemId, false));
-    expect(await stocked()).toBe(3);
+    expect(await stocked()).toBe(1);
     const movements = await inWorkspace(() => prisma.stockMovement.findMany({ select: { manual: true, quantity: true } }));
-    expect(movements.map((movement) => ({ manual: movement.manual, quantity: fromDecimal(movement.quantity) }))).toEqual([{ manual: true, quantity: 3 }]);
+    expect(movements.map((movement) => ({ manual: movement.manual, quantity: fromDecimal(movement.quantity) }))).toEqual([{ manual: true, quantity: 1 }]);
 
-    // Ticked again: something already went in for it, nothing more by itself.
+    // Ticked again (the 1 in stock does not cover the 2 it wants): something already went in for it, nothing more by itself.
     await inWorkspace(() => setItemPurchased(itemId, true));
-    expect(await stocked()).toBe(3);
+    expect(await stocked()).toBe(1);
   });
 
   it('keeps a correction « Annulé » written before the take-back', async () => {
     const itemId = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Pâtes', stockTracked: true, autoStock: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
-      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Pâtes', productId: product.id, quantity: 1 } })).id;
+      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Pâtes', productId: product.id, wanted: 1 } })).id;
     });
     await inWorkspace(() => setItemPurchased(itemId, true));
     // A correction typed by hand on the same product, with the same note, a moment before.
@@ -73,7 +73,8 @@ describe('unités', () => {
       await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Thé', unitId: unit.id } });
       const suitcase = await prisma.list.create({ data: { label: 'Valise' } });
       await prisma.listItem.create({ data: { listId: suitcase.id, label: 'Thé', unitId: unit.id } });
-      const checklist = await prisma.checklist.create({ data: {} });
+      // A checklist has a target: a task.
+      const checklist = await prisma.checklist.create({ data: { taskId: (await taskFactory.create({ label: 'Partir' })).id } });
       await prisma.checklistItem.create({ data: { checklistId: checklist.id, label: 'Thé', unitId: unit.id } });
     });
     expect(await inWorkspace(unitUsage)).toEqual([{ id: unit.id, count: 4 }]);
@@ -185,16 +186,20 @@ describe('stock par produit', () => {
   });
 
   it('takes back a purchase unticked from the lots of its place first', async () => {
-    const itemId = await inWorkspace(async () => {
+    const { itemId, productId, fridgeId, cellarId } = await inWorkspace(async () => {
       const [fridge, cellar] = [await prisma.stockLocation.create({ data: { label: 'Frigo' } }), await prisma.stockLocation.create({ data: { label: 'Cave' } })];
       const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', perishable: true, stockTracked: true, autoStock: true, stockLocationId: fridge.id } });
-      // The fridge's lot expires later than the cellar's: the lots that expire first alone would take from the cellar.
-      await prisma.stockLot.create({ data: { productId: product.id, locationId: fridge.id, quantity: 3, expiresAt: new Date('2027-01-31') } });
-      await prisma.stockLot.create({ data: { productId: product.id, locationId: cellar.id, quantity: 3, expiresAt: new Date('2026-12-31') } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
-      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Lait', productId: product.id, quantity: 2, perishable: true, expiresAt: new Date('2027-02-28') } })).id;
+      const item = await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Lait', productId: product.id, wanted: 2, perishable: true, expiresAt: new Date('2027-02-28') } });
+      return { itemId: item.id, productId: product.id, fridgeId: fridge.id, cellarId: cellar.id };
     });
+    // Bought with no stock: the 2 it wants go in by themselves, at the place of the product.
     await inWorkspace(() => setItemPurchased(itemId, true));
+    // Then stocked: the fridge's lot expires later than the cellar's, the lots that expire first alone would take from the cellar.
+    await inWorkspace(async () => {
+      await prisma.stockLot.create({ data: { productId, locationId: fridgeId, quantity: 3, expiresAt: new Date('2027-01-31') } });
+      await prisma.stockLot.create({ data: { productId, locationId: cellarId, quantity: 3, expiresAt: new Date('2026-12-31') } });
+    });
     // Its own lot used up since: gone.
     await inWorkspace(async () => {
       const lot = await prisma.stockLot.findFirstOrThrow({ where: { expiresAt: new Date('2027-02-28') } });

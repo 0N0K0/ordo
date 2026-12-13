@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { freshWorkspace } from './database';
-import { LIST_ID_RENAME_MIGRATION, migratedRows, renamesUndone } from './migration-run';
+import { migratedRows } from './migration-run';
 
 // The migration that adds the reception item by item and the returns to the items of the shopping: run over rows
-// written as they were before it, in one transaction rolled back (the columns of before made again for the test only;
-// nothing stays).
-
-/** The columns of before the migration, made again from those of after. */
-const BEFORE = [
-  ...renamesUndone(LIST_ID_RENAME_MIGRATION),
-  'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_missing_check", DROP CONSTRAINT "ShoppingItem_replacement_check", DROP CONSTRAINT "ShoppingItem_return_check"',
-  'ALTER TABLE "ShoppingItem" DROP CONSTRAINT "ShoppingItem_replacementId_fkey", DROP CONSTRAINT "ShoppingItem_refundEntryId_fkey"',
-  'DROP INDEX "ShoppingItem_replacementId_idx"',
-  'DROP INDEX "ShoppingItem_refundEntryId_idx"',
-  'ALTER TABLE "ShoppingItem" DROP COLUMN "missingFromDelivery", DROP COLUMN "replacementId", DROP COLUMN "returnedAt", DROP COLUMN "returnedQuantity", DROP COLUMN "refundEntryId"',
-];
+// written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
+// (`migratedRows`; nothing stays).
 
 /** Rows read after the migration. */
 interface After {
@@ -26,7 +16,6 @@ describe('migration de la réception élément par élément', () => {
     const workspace = await freshWorkspace();
     const after = await migratedRows<After>(
       '20261211100100_shopping_item_reception',
-      BEFORE,
       async (tx) => {
         /**
          * Runs a statement in the workspace of the test.

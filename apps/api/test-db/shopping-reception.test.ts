@@ -158,7 +158,7 @@ describe('réception élément par élément', () => {
     await inWorkspace(() => setDeliveryReceived(delivery, true));
     await inWorkspace(() => updatePurchase(items.get(milk)!, { quantity: 3 }));
     expect(await inWorkspace(() => stockOf(milk))).toBe(3);
-    expect(await refusal(() => updatePurchase(items.get(milk)!, { quantity: 0 }))).toBe('Quantité positive attendue.');
+    await expect(inWorkspace(() => updatePurchase(items.get(milk)!, { quantity: 0 }))).rejects.toMatchObject({ extensions: { fields: { quantity: 'Quantité positive attendue.' } } });
   });
 
   it('replaces a product by another: the other receives the stock, the need of the list is met', async () => {
