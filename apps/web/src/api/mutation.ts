@@ -1,6 +1,6 @@
 import { movedTo } from '@ordo/shared';
-import { hashKey, MutationObserver, partialMatchKey, useIsMutating, useMutation, useQueryClient, type MutateOptions, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { useId, useSyncExternalStore } from 'react';
+import { hashKey, MutationObserver, partialMatchKey, useMutation, useQueryClient, type MutateOptions, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { useCallback, useId, useSyncExternalStore } from 'react';
 import { patchedById, replacedById } from '../lib/sets';
 
 /** Data of the queries holding an item, each by its key, as they were before a change shown at once. */
@@ -196,8 +196,8 @@ export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Prom
   const mutationKey = ['queued-save', useId()];
   const built = { ...invalidatingMutationOptions(queryClient, mutationFn, options), mutationKey };
   const mutation = useMutation(built);
-  const running = useIsMutating({ mutationKey });
   const { queue } = options;
+  const running = useQueuedSaves(queryClient, mutationKey, typeof queue === 'function');
   if (typeof queue !== 'function') return mutation;
   // A queue following the variables: each save run in its own queue; `isPending` while one of them runs or waits
   // (the other fields of the state, `data`, `error`…, do not follow them: their callbacks and promises tell them).
@@ -208,6 +208,20 @@ export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Prom
     mutate: (variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>) => void queuedMutate(queryClient, built, queue(variables).id, variables, callbacks).catch(() => undefined),
     mutateAsync: (variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>) => queuedMutate(queryClient, built, queue(variables).id, variables, callbacks),
   };
+}
+
+/**
+ * Saves of a hook still running or waiting in their queues (`queue` following the variables), read only by such a
+ * hook: any other hook neither subscribes to the mutations nor counts them (each row of a table holds several
+ * mutations: counting them all at each change of any mutation made a table's first render quadratic).
+ * @param {QueryClient} queryClient Query client.
+ * @param {QueryKey} mutationKey Key of the saves of the hook.
+ * @param {boolean} queued Its queue follows the variables.
+ * @returns {number} Saves running or waiting (0 for a hook without such a queue).
+ */
+function useQueuedSaves(queryClient: QueryClient, mutationKey: QueryKey, queued: boolean): number {
+  const subscribe = useCallback((changed: () => void) => (queued ? queryClient.getMutationCache().subscribe(changed) : () => undefined), [queryClient, queued]);
+  return useSyncExternalStore(subscribe, () => (queued ? queryClient.isMutating({ mutationKey }) : 0));
 }
 
 /**
