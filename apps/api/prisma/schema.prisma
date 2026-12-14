@@ -64,6 +64,9 @@ model Workspace {
   githubConnections         GithubConnection[]
   githubProjectLinks        GithubProjectLink[]
   githubPendingCommentDeletions GithubPendingCommentDeletion[]
+  githubStatusOptions       GithubStatusOption[]
+  githubPriorityOptions     GithubPriorityOption[]
+  githubTypeOptions         GithubTypeOption[]
   dashboards                Dashboard[]
   dashboardCharts           DashboardChart[]
   documentFolders           DocumentFolder[]
@@ -750,6 +753,8 @@ model TaskStatus {
   archivedAt  DateTime?
   createdAt   DateTime           @default(now())
   tasks       Task[]
+  /// Options of the GitHub boards paired with it.
+  githubOptions GithubStatusOption[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -770,6 +775,8 @@ model TaskPriority {
   archivedAt  DateTime?
   createdAt   DateTime  @default(now())
   tasks       Task[]
+  /// Options of the GitHub boards paired with it.
+  githubOptions GithubPriorityOption[]
   /// Routines of this priority (the list is shared by the tasks and the routines).
   routines    Routine[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -792,6 +799,8 @@ model TaskType {
   archivedAt  DateTime?
   createdAt   DateTime  @default(now())
   tasks       Task[]
+  /// Options of the GitHub boards paired with it.
+  githubOptions GithubTypeOption[]
   /// Routines of this type (the list is shared by the tasks and the routines).
   routines    Routine[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -1194,10 +1203,10 @@ model GithubProjectLink {
   /// Task types: FIELD (single select field typeFieldId), ISSUE_TYPE (issue types of the organization), or null.
   typeSource            String?
   typeFieldId           String?
-  /// Option of the board for each Ordo status / priority / type: { [ordoId]: optionId } (issue type id for ISSUE_TYPE).
-  statusOptions         Json      @default("{}")
-  priorityOptions       Json      @default("{}")
-  typeOptions           Json      @default("{}")
+  /// Option of the board for each Ordo status / priority / type (issue type for ISSUE_TYPE).
+  statusOptions         GithubStatusOption[]
+  priorityOptions       GithubPriorityOption[]
+  typeOptions           GithubTypeOption[]
   /// Assignees and tags synchronized with the assignees and labels of GitHub.
   syncAssignees         Boolean   @default(true)
   syncLabels            Boolean   @default(true)
@@ -1228,6 +1237,60 @@ model GithubProjectLink {
   workspaceId           String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@index([workspaceId])
+}
+
+/// Option of the status field of a linked board paired with an Ordo status (several statuses may share one option).
+/// Goes with its link and with its status.
+model GithubStatusOption {
+  linkId      String
+  link        GithubProjectLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  statusId    String
+  status      TaskStatus        @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  /// Id of the option on GitHub.
+  optionId    String
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, statusId])
+  @@index([statusId])
+  @@index([workspaceId])
+}
+
+/// Option of the priority field of a linked board paired with an Ordo priority (several priorities may share one
+/// option). Goes with its link and with its priority.
+model GithubPriorityOption {
+  linkId      String
+  link        GithubProjectLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  priorityId  String
+  priority    TaskPriority      @relation(fields: [priorityId], references: [id], onDelete: Cascade)
+  /// Id of the option on GitHub.
+  optionId    String
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, priorityId])
+  @@index([priorityId])
+  @@index([workspaceId])
+}
+
+/// Option of the type field of a linked board (FIELD), or issue type of its organization (ISSUE_TYPE), paired with an
+/// Ordo type (several types may share one). Goes with its link and with its type.
+model GithubTypeOption {
+  linkId      String
+  link        GithubProjectLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  typeId      String
+  type        TaskType          @relation(fields: [typeId], references: [id], onDelete: Cascade)
+  /// Id of the option or of the issue type on GitHub.
+  optionId    String
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, typeId])
+  @@index([typeId])
   @@index([workspaceId])
 }
 

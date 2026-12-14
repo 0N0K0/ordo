@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that lets a sheet contain sheets and moves the sources of the items of the lists (JSON lists of sheet
 // ids) to rows with a foreign key: run over items written as they were before it (their JSON sources), on the database
@@ -60,7 +60,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
   }));
 }
 
-describe('migration des sources des listes', () => {
+describe('migration des sources des listes', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('makes each share of a sheet a row with a foreign key, in its order: a sheet deleted kept as none with its label, a sheet twice added up', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const { id: otherId } = await workspaceOf('PERSO', 'Maison');

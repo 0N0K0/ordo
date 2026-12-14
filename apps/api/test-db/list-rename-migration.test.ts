@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that gives the lists (« sheets » before) their names in the database: its own SQL (read from the
 // migration file, never copied here) run over lists, their items, links and shares, and the values stored that name
@@ -79,7 +79,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
   }));
 }
 
-describe('migration des noms des listes', () => {
+describe('migration des noms des listes', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('renames the tables and columns of the lists keeping every row, turns the join table of their saved timers round, and moves the values stored to the new names', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migrated(workspaceId, async (tx) => {

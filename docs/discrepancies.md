@@ -82,7 +82,6 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`). _Gardé : traité sur la branche des données des routines._
 - **« Ma journée » :** `UserWorkspaceSettings.myDay` garde `hiddenCalendarIds` et `hiddenScheduleIds` (`myDaySettingsSchema`, `packages/shared/src/calendar/my-day-settings.ts`, sur `packages/shared/src/calendar/calendar-views.ts`).
 - **Dossiers de recherche :** `MailSearch.criteria` garde `accountIds` et `labelIds` (`packages/shared/src/mail/mail.ts`).
-- **Liaison GitHub :** `GithubProjectLink.statusOptions`, `priorityOptions` et `typeOptions` sont rangés par identifiant de statut, de priorité ou de type d’Ordo (`services/github/links-admin.ts`).
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`). _Gardé : traité sur la branche des données des routines._
 - **`MailSearch.criteria.projectId` :** id de projet dans le JSON des critères (`packages/shared/src/mail/mail.ts`), en plus de `accountIds` et `labelIds`.
 

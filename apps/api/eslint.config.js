@@ -448,7 +448,8 @@ const CORE_WRITES_OWN_TABLES = {
 // lists and orders to the treasury entries moved by `moveEntryLinks`; a relation become a member replaced by its
 // contributor through `setTeamMember`, each domain writing its rows), the accounting documents and the imported
 // documents by services/accounting, the settlements and the lines of split by services/treasury (those of a shopping
-// list or order by `appendShareLines`), the GitHub comment deletions pending by services/github.
+// list or order by `appendShareLines`), the GitHub comment deletions pending and the options of the
+// boards paired with the statuses, priorities and types by services/github.
 const DOMAIN_WRITERS = {
   contributor: 'people',
   user: 'account',
@@ -465,6 +466,9 @@ const DOMAIN_WRITERS = {
   treasuryAllocation: 'treasury',
   treasuryEntryLine: 'treasury',
   githubPendingCommentDeletion: 'github',
+  githubStatusOption: 'github',
+  githubPriorityOption: 'github',
+  githubTypeOption: 'github',
   alarm: 'tasks',
   calendarEventRoutine: 'calendar',
   listLink: 'shopping',

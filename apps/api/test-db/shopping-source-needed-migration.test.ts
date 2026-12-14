@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that gives each share of a list in a shopping item what the list asks for (its quantity dropped),
 // each item its quantity wanted by hand, and empties the quantity of the items not bought yet (read from what they
@@ -31,7 +31,7 @@ const TO_BUY_BEFORE: Record<string, number | null> = {
   't-emptied': null,
 };
 
-describe('migration du besoin des parts des listes et de la quantité voulue', () => {
+describe('migration du besoin des parts des listes et de la quantité voulue', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('keeps what every item not bought yet is to buy, as it is read from then on', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migratedRows(

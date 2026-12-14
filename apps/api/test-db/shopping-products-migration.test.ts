@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes the products those of the workspace and each base list (« référence ») a sheet: its own SQL (read
 // from the migration file, never copied here) run over base lists and products written as they were before it, on the
@@ -69,7 +69,7 @@ async function migrated(workspaceId: string, write: (tx: Prisma.TransactionClien
   }));
 }
 
-describe('migration des produits des achats', () => {
+describe('migration des produits des achats', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('makes each base list a sheet of its products (their usual quantity), with its color and image, after the sheets there, and keeps every product', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migrated(workspaceId, async (tx) => {

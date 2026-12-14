@@ -7,6 +7,7 @@ import { pendingGithubCommentDeletionsSummary, type PendingGithubCommentDeletion
 import { perRequest } from '../batch';
 import { GITHUB_TASK_STATES, githubSendRefusal, githubTaskState, shownGithubAuthor, type GithubLinkInput } from '@ordo/shared';
 import * as admin from '../../services/github/links-admin';
+import { LINK_OPTIONS, optionMap } from '../../services/github/link-options';
 import type { Board, BoardField } from '../../services/github/board';
 import { builder, type InputFields } from '../builder';
 import { patchOf } from '../patch-input';
@@ -102,9 +103,9 @@ builder.prismaObject('GithubProjectLink', {
     timeSpentFieldId: t.exposeString('timeSpentFieldId', { nullable: true }),
     typeSource: t.exposeString('typeSource', { nullable: true, description: 'FIELD, ISSUE_TYPE, or null.' }),
     typeFieldId: t.exposeString('typeFieldId', { nullable: true }),
-    statusOptions: t.field({ type: 'JSON', resolve: (link) => link.statusOptions }),
-    priorityOptions: t.field({ type: 'JSON', resolve: (link) => link.priorityOptions }),
-    typeOptions: t.field({ type: 'JSON', resolve: (link) => link.typeOptions }),
+    statusOptions: t.field({ type: 'JSON', description: '{ [ordoStatusId]: optionId }', select: { statusOptions: LINK_OPTIONS.statusOptions }, resolve: (link) => optionMap('statusOptions', link.statusOptions) }),
+    priorityOptions: t.field({ type: 'JSON', description: '{ [ordoPriorityId]: optionId }', select: { priorityOptions: LINK_OPTIONS.priorityOptions }, resolve: (link) => optionMap('priorityOptions', link.priorityOptions) }),
+    typeOptions: t.field({ type: 'JSON', description: '{ [ordoTypeId]: optionId or issue type id }', select: { typeOptions: LINK_OPTIONS.typeOptions }, resolve: (link) => optionMap('typeOptions', link.typeOptions) }),
     syncAssignees: t.exposeBoolean('syncAssignees'),
     syncLabels: t.exposeBoolean('syncLabels'),
     repositoryName: t.exposeString('repositoryName', { nullable: true }),
