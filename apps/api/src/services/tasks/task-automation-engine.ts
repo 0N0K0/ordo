@@ -53,7 +53,8 @@ import { effectiveTaskOf, loadTaskInheritance } from './task-inheritance';
  * Engine of the automations of the tasks: every write of tasks goes through `automated` (create, update, change of
  * several, move, transfer, close / reopen, archive, copy, delete, GitHub sync, chrono started, conversion from or to a
  * routine; milestones, sprints, projects, clients, contributors, statuses, priorities, types and tags changed, moved,
- * archived or deleted). With an active rule in the workspace, the tasks are read before and after the write; what changed on each
+ * archived or deleted). A change that cannot touch what the rules watch (`watched`: the label of a task…) is the write
+ * alone. With an active rule in the workspace, the tasks are read before and after the write; what changed on each
  * task (the values it goes by, inherited ones included) triggers the rules, in their order, on the tasks meeting their
  * condition; their actions go through the same writes (same checks). What they change may trigger other rules, up to
  * `TASK_AUTOMATION_CHAIN_MAX` rounds, a rule never twice on the same task. Each rule applied is reported to the

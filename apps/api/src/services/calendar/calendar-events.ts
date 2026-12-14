@@ -552,7 +552,7 @@ async function moveRoutineLinks(
 /** Ids of the lists of an event, as its input gives them (`relationIdsOf`). */
 type EventRelationIds = Record<'contributorIds' | 'relationIds' | 'beneficiaryIds' | 'beneficiaryRelationIds' | 'categoryIds' | 'taskIds' | 'libraryDocumentIds' | 'projectResourceIds', string[]>;
 
-/** Lists of an event, its project and its repetition as saved, read once before a change (`eventKept`). */
+/** Lists of an event, its project and its repetition as saved, read once before a change (`heldEvent`). */
 interface HeldEvent {
   ids: EventRelationIds;
   projectId: string | null;
@@ -723,8 +723,8 @@ function eventRelations(event: Awaited<ReturnType<typeof parseEvent>>, held?: Ev
 
 /**
  * Ids of the relations of a loaded event, as its input gives them.
- * @param {EventWithRelations} event Event.
- * @returns {Record<string, string[]>} Ids of its contributors, relations, beneficiaries, categories, tasks and documents.
+ * @param {Pick<EventWithRelations, 'contributors' | 'relations' | 'beneficiaries' | 'beneficiaryRelations' | 'categories' | 'tasks' | 'libraryDocuments' | 'projectResources'>} event Event (its lists, each item with its id).
+ * @returns {EventRelationIds} Ids of its contributors, relations, beneficiaries, categories, tasks and documents.
  */
 function relationIdsOf(
   event: Pick<EventWithRelations, 'contributors' | 'relations' | 'beneficiaries' | 'beneficiaryRelations' | 'categories' | 'tasks' | 'libraryDocuments' | 'projectResources'>,

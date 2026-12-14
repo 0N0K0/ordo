@@ -769,7 +769,8 @@ export function useCalendarCategoryMutations() {
 /**
  * Queries a change of an event refreshes besides the calendar: the tasks doable now (its people busy or not), and the
  * whole task data when it goes to another project than the one it is shown in (its contributors are attached to that
- * project); an event not in the cache counts as changing project.
+ * project), read from the cache before the change is sent (`invalidate` is decided when the mutation starts); an event
+ * not in the cache counts as changing project.
  * @param {QueryClient} queryClient Query client.
  * @param {string} id Event changed.
  * @param {CalendarEventInput['projectId']} projectId Its project once changed.

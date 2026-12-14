@@ -1,4 +1,4 @@
-import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
+import { changedList, sameInheritedValue, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -365,23 +365,11 @@ export const createTask = automated(async function createTask(given: TaskInput &
 
 /**
  * Fields of a task that no rule of the tasks watches nor follows (`TASK_AUTOMATION_FIELDS`, the values inherited
- * included): a change of these alone triggers none.
+ * included), none of them inherited (`TASK_INHERITABLE_FIELDS`: a change of those may change what the task and its
+ * sub-tasks inherit, it waits for the other writes): a change of these alone triggers none, and writes neither its
+ * inherited fields nor those of other tasks.
  */
-const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>([
-  'label',
-  'description',
-  'links',
-  'duration',
-  'location',
-  'locationLat',
-  'locationLon',
-  'beneficiaryIds',
-  'beneficiaryRelationIds',
-  'libraryDocumentIds',
-  'projectResourceIds',
-  'reminders',
-  'deadTimes',
-]);
+const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>(['label', 'description', 'links', 'duration', 'libraryDocumentIds', 'projectResourceIds', 'reminders', 'deadTimes']);
 
 /**
  * Whether a change of a task may change what the rules of the tasks watch: one field given out of `RULE_BLIND_TASK_INPUTS`.
@@ -480,7 +468,9 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
       ...(projectResourceIds && { projectResources: { set: connectIds(projectResourceIds) } }),
       // Emptied on purpose (« Vider »), whatever else is given.
       ...clearedTaskData(input.clear),
-      inheritedFields,
+      // Written only when it changes: a save of another field never puts back the list it read (a save of an inherited
+      // field made meanwhile keeps its own).
+      ...(!sameInheritedValue(inheritedFields, task.inheritedFields) && { inheritedFields }),
     },
   });
   // Its project inherited again, or a new parent in another project of the tree: it moves to its parent's.
