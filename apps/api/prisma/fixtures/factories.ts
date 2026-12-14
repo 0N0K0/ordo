@@ -1,4 +1,4 @@
-import { CATEGORY_USAGE_FIELDS, type CategoryUsage, chartConfigSchema, emptyTableFilter, formatOptionalDay, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
+import { CATEGORY_USAGE_FIELDS, categoryKey, type CategoryUsage, chartConfigSchema, emptyTableFilter, formatOptionalDay, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
 import type { z } from 'zod';
 import { Factory } from 'fishery';
 import { randomUUID } from 'node:crypto';
@@ -239,7 +239,7 @@ export const workspaceOf = async (kind: WorkspaceKind, label: string): Promise<W
   (await unscopedPrisma.workspace.findFirst({ where: { kind }, orderBy: BY_POSITION })) ?? (await createWorkspace({ label, kind }));
 
 /**
- * Category of the demo for a usage, by its service: the category of that label under that parent made usable for it
+ * Category of the demo for a usage, by its service: the category of that label (`categoryKey`) under that parent made usable for it
  * when it exists (a category shared by several features, « Santé » for the events and the routines), else a new one
  * usable for it.
  * @param {CategoryUsage} usage Usage.
@@ -251,7 +251,7 @@ export const workspaceOf = async (kind: WorkspaceKind, label: string): Promise<W
 export async function demoCategory(usage: CategoryUsage, label: string, color: string | null, parentId: string | null = null): Promise<string> {
   const field = CATEGORY_USAGE_FIELDS[usage];
   // eslint-disable-next-line no-restricted-syntax -- the helper itself.
-  const same = await prisma.category.findFirst({ where: { label, parentId } });
+  const same = (await prisma.category.findMany({ where: { parentId } })).find((category) => categoryKey(category.label) === categoryKey(label));
   if (same) {
     if (!same[field]) await updateCategory(same.id, { [field]: true });
     return same.id;
