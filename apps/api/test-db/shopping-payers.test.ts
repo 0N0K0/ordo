@@ -14,6 +14,7 @@ import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { fromDecimal } from '../src/services/core/decimal';
 import { addComment } from '../src/services/core/comments';
 import { createAccount } from '../src/services/treasury/treasury';
+import { createContributor } from '../src/services/people/contributors';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace, needOf } from './database';
@@ -60,7 +61,7 @@ async function entryOf(label: string, amount: number): Promise<string> {
  * @returns {Promise<{ list: string, order: string, milk: string, bread: string, jam: string }>} List, order and items.
  */
 async function listWithOrder() {
-  const member = await prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', teamMember: true }, select: { id: true } });
+  const member = await createContributor({ name: 'Paul', handle: 'paul' });
   const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
   const milk = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', typedQuantity: 2, unitPrice: 1.5, memberIds: [member.id] });
   const bread = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Pain', typedQuantity: 1, unitPrice: 2, memberIds: [member.id] });
