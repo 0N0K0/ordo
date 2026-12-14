@@ -81,7 +81,10 @@ export function storedDeadTimes(deadTimes: readonly DeadTime[]): DeadTime[] {
   return deadTimes.map(({ ringtone, ...deadTime }) => (ringtone ? { ...deadTime, ringtone } : deadTime));
 }
 
-/** A timer started: its duration (1 minute to 24 hours), its name, its ringtone, and the item of a dead time. */
+/** Refusal of a timer launched for several items. */
+export const COUNTDOWN_ONE_ITEM = 'Un minuteur est lancé pour un seul élément.';
+
+/** A timer started: its duration (1 minute to 24 hours), its name, its ringtone, its workspace, and the item it is launched for (one at most). */
 export const countdownInputSchema = z.object({
   label: optionalText().nullish().transform((label) => label ?? null),
   seconds: durationSchema,
@@ -94,12 +97,12 @@ export const countdownInputSchema = z.object({
   eventId: z.string().nullish(),
   listId: z.string().nullish(),
   occurrenceDate: daySchema().nullish(),
-  /** Name of its item, shown with it (the timer is the user's, in every workspace: no relation). */
+  /** Name of its item, shown with it (kept when the item is deleted). */
   subject: shortTextSchema.nullish(),
   /** Page of the app its ring links to, and the label of the link. */
   path: z.string().max(RING_KEY_MAX).startsWith('/').nullish(),
   linkLabel: shortTextSchema.nullish(),
-});
+}).refine((input) => [input.taskId, input.routineId, input.eventId, input.listId].filter(Boolean).length <= 1, COUNTDOWN_ONE_ITEM);
 export type CountdownInput = z.input<typeof countdownInputSchema>;
 
 /** A saved timer of the workspace (a settings list): its name (unique), color, duration (minutes), ringtone (none: the settings). */

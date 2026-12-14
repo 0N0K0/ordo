@@ -261,7 +261,8 @@ model PushSubscription {
 /// and rings at its end. Running: `endsAt` (the moment the server can push its end); paused: `remainingSeconds`.
 /// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the countdown no longer shows; removed 6 hours
 /// after. A countdown launched for an item (a dead time or a saved countdown of a task, a routine and its occurrence, an event and
-/// its occurrence, a list) keeps it (ids only: no relation).
+/// its occurrence, a list) keeps it: one item at most (check constraint "Countdown_one_target_check"); deleting the item empties the link,
+/// the countdown goes on.
 model Countdown {
   id               String     @id @default(cuid())
   userId           String
@@ -279,12 +280,17 @@ model Countdown {
   /// Workspace of its item (its link opens it there); deleting the workspace deletes the countdown.
   workspaceId      String?
   workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  /// Item it was launched for: a task, a routine and its occurrence, an event (and its occurrence), a list (ids only).
+  /// Item it was launched for, one at most: a task, a routine and its occurrence, an event (and its occurrence), a list;
+  /// deleting the item empties the link (the countdown goes on, its name and link kept).
   taskId           String?
+  task             Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
   routineId        String?
+  routine          Routine?       @relation(fields: [routineId], references: [id], onDelete: SetNull)
   eventId          String?
+  event            CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
   listId           String?
-  occurrenceDate   DateTime?  @db.Date
+  list             List?          @relation(fields: [listId], references: [id], onDelete: SetNull)
+  occurrenceDate   DateTime?      @db.Date
   /// Name of the item, shown with the countdown and its ring.
   subject          String?
   /// Page of the app its ring links to, and the label of the link.
@@ -298,6 +304,10 @@ model Countdown {
   @@index([userId, rungAt])
   @@index([endsAt])
   @@index([workspaceId])
+  @@index([taskId])
+  @@index([routineId])
+  @@index([eventId])
+  @@index([listId])
 }
 
 /// Saved countdown (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
@@ -897,6 +907,8 @@ model Task {
   tags                 TaskTag[]          @relation("TaskTags")
   /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]   @relation("TaskSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns           Countdown[]
   /// Sprints of the project tree the task is planned in (it may run over several).
   sprints              Sprint[]           @relation("TaskSprints")
   /// Status changes (recorded by a database trigger).
@@ -1744,6 +1756,8 @@ model CalendarEvent {
   label                String
   /// Saved countdowns launched from it (the whole series).
   savedCountdowns      SavedCountdown[]         @relation("EventSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns           Countdown[]
   /// Markdown.
   description          String?
   location             String?
@@ -3406,6 +3420,8 @@ model List {
   categories       ListCategory[]        @relation("ListCategories")
   /// Saved countdowns launched from it.
   savedCountdowns  SavedCountdown[]      @relation("ListSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns       Countdown[]
   stockMovements   StockMovement[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId      String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -3642,6 +3658,8 @@ model Routine {
   type                 TaskType?              @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]       @relation("RoutineSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns           Countdown[]
   /// Parent routine (null for a top-level one). Deleting a routine deletes its sub-routines or puts them one level up
   /// (chosen by the API).
   parentId             String?

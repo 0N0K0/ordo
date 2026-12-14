@@ -83,7 +83,6 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Dossiers de recherche :** `MailSearch.criteria` garde `accountIds` et `labelIds` (`packages/shared/src/mail/mail.ts`).
 - **Liaison GitHub :** `GithubProjectLink.statusOptions`, `priorityOptions` et `typeOptions` sont rangés par identifiant de statut, de priorité ou de type d’Ordo (`services/github/links-admin.ts`).
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`). _Gardé : traité sur la branche des données des routines._
-- **Minuteurs :** `Countdown.taskId`, `routineId`, `eventId` et `listId` sont des identifiants sans clé étrangère (`services/tasks/countdowns.ts`).
 - **`MailSearch.criteria.projectId` :** id de projet dans le JSON des critères (`packages/shared/src/mail/mail.ts`), en plus de `accountIds` et `labelIds`.
 
 ### Position au lieu d’un identifiant
