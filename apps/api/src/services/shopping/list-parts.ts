@@ -124,6 +124,15 @@ export const readSources = (rows: readonly StoredSource[]): (ListSource & { id: 
  */
 export const sourceRows = (sources: readonly ListSource[]) => sources.map((source, position) => ({ listId: source.listId, label: source.label, quantity: toDecimal(source.quantity), position }));
 
+/**
+ * Rows of the sources of an item copied (nested `create` of its copy): the same lists, labels and needs, in their order;
+ * the copy then counts what its lists ask for against the stock on its own.
+ * @param {readonly { listId: string | null, label: string, needed: Prisma.Decimal | null }[]} sources Sources of the original, in their order.
+ * @returns {{ listId: string | null, label: string, needed: Prisma.Decimal | null, position: number }[]} Rows.
+ */
+export const copiedSourceRows = (sources: readonly { listId: string | null; label: string; needed: Prisma.Decimal | null }[]) =>
+  sources.map((source, position) => ({ listId: source.listId, label: source.label, needed: source.needed, position }));
+
 /** Order of the sources of an item: their position, then their id (never two read at the same place). */
 export const SOURCES_ORDER: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } = { orderBy: [BY_POSITION_ONLY, { id: 'asc' }] };
 

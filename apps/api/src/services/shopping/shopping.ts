@@ -22,7 +22,7 @@ import { inTransaction, prisma } from '../../db';
 import { productsMissing, productStockColumns } from './stock';
 import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
-import { COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
+import { copiedSourceRows, COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
 import { assertItemBuyable, holderItems, lockHolderItems } from './holders';
 import { itemsToBuy, itemToBuy, type ItemToBuy } from './list-stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
@@ -492,12 +492,13 @@ export async function editablePlace(target: ItemTarget): Promise<ItemPlace> {
 }
 
 /**
- * Creates items in a place (a list, an order), in their order, each with its holder and its people.
+ * Creates items in a place (a list, an order), in their order, each with its holder, its people and its sources (a
+ * copy of an item of a shopping list).
  * @param {ItemPlace} place List, order and holder.
- * @param {ReturnType<typeof copyOf>[]} rows Items.
+ * @param {(ReturnType<typeof copyOf> & { sources?: { create: ReturnType<typeof copiedSourceRows> } })[]} rows Items.
  * @returns {Promise<void>}
  */
-async function createItems(place: ItemPlace, rows: ReturnType<typeof copyOf>[]): Promise<void> {
+async function createItems(place: ItemPlace, rows: (ReturnType<typeof copyOf> & { sources?: { create: ReturnType<typeof copiedSourceRows> } })[]): Promise<void> {
   for (const row of rows) await prisma.shoppingItem.create({ data: { ...row, ...place } });
 }
 
@@ -568,7 +569,7 @@ export async function setShoppingListClosed(id: string, closed: boolean): Promis
 
 /**
  * The quantity an item shows: bought, what was bought; else what it is to buy (typed by hand, else computed). What a
- * copy of it is to buy, typed by hand (its lists are not copied).
+ * copy of it on the same list is to buy, typed by hand (its lists are not copied: they would ask twice there).
  * @param {{ id: string, purchasedAt: Date | null, quantity: Prisma.Decimal | null }} item Item.
  * @param {Map<string, ItemToBuy>} toBuy What the items of its holder are to buy (`itemsToBuy`).
  * @returns {number | null} Quantity.
@@ -577,23 +578,22 @@ const shownQuantity = (item: { id: string; purchasedAt: Date | null; quantity: P
   item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null);
 
 /**
- * Copies a list, open, with its items not bought yet, attached to no task, without its orders; each copy is to buy,
- * typed by hand, the quantity its original shows (`shownQuantity`).
+ * Copies a list, open, with its items not bought yet, attached to no task, without its orders; each copy keeps the
+ * quantity typed by hand of its original (none: none) and the shares of its lists (`copiedSourceRows`): the copy holds
+ * the same lists added, its quantities computed from them and its own count of the stock.
  * @param {string} id List id.
  * @returns {Promise<ShoppingList>} Copy.
  */
 export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
   refuseArchived(await findOrNotFound(prisma.shoppingList, id, 'Liste d’achats'));
   return inTransaction(async () => {
-    // Its items and what they are to buy read under the lock of its items: as they are now.
+    // Its items and their sources read under the lock of its items: as they are now.
     await lockHolderItems(prisma, id);
     const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
-    const toBuy = await itemsToBuy([list.id]);
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
-    // Each is to buy, typed by hand, the quantity the original shows (`shownQuantity`), without its lists.
     await createItems(
       shoppingListPlace(copy.id),
-      list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(shownQuantity(item, toBuy)))),
+      list.items.map((item, position) => ({ ...copyOf(item, item.productId, position, item.typedQuantity), sources: { create: copiedSourceRows(item.sources) } })),
     );
     return copy;
   });
