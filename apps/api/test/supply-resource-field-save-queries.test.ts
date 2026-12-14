@@ -88,6 +88,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   dashboardChart: { id: 'chart', dashboardId: 'dashboard', label: 'Tâches', config: {}, wide: false, dashboard: { archivedAt: null } },
   dashboard: { id: 'dashboard', archivedAt: null },
   project: [{ id: 'project', parentId: null, archivedAt: null }],
+  taskStatus: { id: 'done' },
   githubProjectLink: {
     id: 'link',
     projectId: 'project',
@@ -104,9 +105,9 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     timeSpentFieldId: null,
     typeSource: null,
     typeFieldId: null,
-    statusOptions: {},
-    priorityOptions: {},
-    typeOptions: {},
+    statusOptions: [],
+    priorityOptions: [],
+    typeOptions: [],
     syncAssignees: true,
     syncLabels: true,
     repositoryId: null,
@@ -277,15 +278,26 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['syncLabels']);
   });
 
-  it('a field of the board of a GitHub link: checked on its board, written with its options', async () => {
-    const { written } = await saveOf('githubProjectLink', () => updateGithubLink('project', { statusFieldId: 'status', statusOptions: { done: 'todo' } }));
+  it('a field of the board of a GitHub link: checked on its board, written with its options (rows of its correspondence replaced)', async () => {
+    const { written, queries } = await saveOf('githubProjectLink', () => updateGithubLink('project', { statusFieldId: 'status', statusOptions: { done: 'todo', gone: 'todo' } }));
     expect(resolveBoard).toHaveBeenCalled();
-    expect(written.sort()).toEqual(['statusFieldId', 'statusOptions']);
+    expect(written).toEqual(['statusFieldId']);
+    expect(queries.filter((query) => query.startsWith('githubStatusOption.'))).toEqual(['githubStatusOption.deleteMany', 'githubStatusOption.createMany']);
+    // A status that no longer exists is left out.
+    const created = counter.queries.find((query) => query.model === 'githubStatusOption' && query.operation === 'createMany');
+    expect(created?.args).toEqual({ data: [{ linkId: 'link', statusId: 'done', optionId: 'todo' }] });
+    expect(queries.filter((query) => /^github(Priority|Type)Option\./.test(query))).toEqual([]);
   });
 
   it('a field of the board of a GitHub link: the correspondences of the other fields not filtered again', async () => {
-    const { written } = await saveOf('githubProjectLink', () => updateGithubLink('project', { startFieldId: null }));
+    const { written, queries } = await saveOf('githubProjectLink', () => updateGithubLink('project', { startFieldId: null }));
     expect(written).toEqual(['startFieldId']);
+    expect(queries.filter((query) => /^github(Status|Priority|Type)Option\./.test(query))).toEqual([]);
+  });
+
+  it('a field of the board of a GitHub link emptied: its correspondence emptied with it', async () => {
+    const { queries } = await saveOf('githubProjectLink', () => updateGithubLink('project', { priorityFieldId: null }));
+    expect(queries.filter((query) => query.startsWith('githubPriorityOption.'))).toEqual(['githubPriorityOption.deleteMany']);
   });
 
   it('a lot moved to another place: the place checked, that lot only written, the product left as it is', async () => {

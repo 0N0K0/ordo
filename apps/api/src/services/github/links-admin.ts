@@ -1,5 +1,5 @@
 import { ancestorsOf, type GithubLinkInput, mapById, REMOVED_FROM_BOARD, subtreeOf } from '@ordo/shared';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { Prisma, type GithubProjectLink } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound } from '../../graphql/errors';
 import { encryptSecret } from '../mail/secret';
@@ -7,12 +7,12 @@ import { repositoryByName, resolveBoard, viewerLogin, type Board } from './board
 import { FORGOTTEN_TOKEN, githubToken } from './client';
 import { currentWorkspaceId } from '../../workspace-context';
 import { assertActive } from '../core/archive';
-import { toJson } from '../core/json';
 import { givenColumns, patchGives } from '../core/patch';
 import { setGithubLogin } from '../people/contributors';
 import { forgetGithubComments } from '../core/comments';
 import { forgetSprintsGithubLinks } from '../tasks/sprints';
 import { writeTasksGithubLinks } from '../tasks/task-github';
+import { LINK_OPTIONS, linkOptions, writeLinkOptions, type LinkOptions } from './link-options';
 
 /**
  * Saves the personal access token after checking it on GitHub.
@@ -119,9 +119,9 @@ async function checkedBoard(token: string, projectId: string, input: GithubLinkI
     timeSpentFieldId: input.timeSpentFieldId,
     typeSource: input.typeSource,
     typeFieldId: input.typeSource === 'FIELD' ? input.typeFieldId : null,
-    statusOptions: toJson(options(input.statusOptions, status)),
-    priorityOptions: toJson(options(input.priorityOptions, priority)),
-    typeOptions: toJson(options(input.typeOptions, typeChoices)),
+    statusOptions: options(input.statusOptions, status),
+    priorityOptions: options(input.priorityOptions, priority),
+    typeOptions: options(input.typeOptions, typeChoices),
   };
 }
 
@@ -163,6 +163,29 @@ async function checkedLink(projectId: string, input: GithubLinkInput) {
   return { data, descendants };
 }
 
+/**
+ * Writes the link of a project (a new one, or its columns changed) and the correspondences given with it, in one
+ * transaction.
+ * @param {string} projectId Project.
+ * @param {boolean} exists The project has a link already (changed), or not (created).
+ * @param {object} data Columns and correspondences (a correspondence left undefined stays as stored).
+ * @returns {Promise<GithubProjectLink>} Link.
+ */
+function writeLink(
+  projectId: string,
+  exists: boolean,
+  data: Partial<LinkOptions> & Partial<Omit<Prisma.GithubProjectLinkUncheckedCreateInput, keyof LinkOptions | 'projectId'>>,
+): Promise<GithubProjectLink> {
+  const { statusOptions, priorityOptions, typeOptions, ...columns } = data;
+  return inTransaction(async () => {
+    const link = exists
+      ? await prisma.githubProjectLink.update({ where: { projectId }, data: columns })
+      : await prisma.githubProjectLink.create({ data: { ...(columns as Omit<Prisma.GithubProjectLinkUncheckedCreateInput, 'projectId'>), projectId } });
+    await writeLinkOptions(link.id, { statusOptions, priorityOptions, typeOptions });
+    return link;
+  });
+}
+
 /** What the link forgets of its iteration writes once its sprints are paired again (another board, another iteration field). */
 const FORGOTTEN_ITERATIONS = { iterationIds: [], iterationWritePending: Prisma.DbNull, iterationWriteRefusal: null, iterationWriteError: null };
 
@@ -181,9 +204,7 @@ export async function saveGithubLink(projectId: string, input: GithubLinkInput):
   if (current && current.githubProjectId !== data.githubProjectId) await forgetLinks(projectId);
   else if (current && current.iterationFieldId !== input.iterationFieldId) await forgetSprintsGithubLinks([projectId, ...descendants]);
   const forgotten = current && (current.githubProjectId !== data.githubProjectId || current.iterationFieldId !== input.iterationFieldId);
-  return current
-    ? prisma.githubProjectLink.update({ where: { projectId }, data: { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) } })
-    : prisma.githubProjectLink.create({ data: { ...data, projectId } });
+  return writeLink(projectId, Boolean(current), { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) });
 }
 
 /** Settings of a link checked on its board (read on GitHub): its fields, its type and their correspondences. */
@@ -212,10 +233,10 @@ const LINK_COLUMNS_TOGETHER = [
 
 /**
  * Settings of a link as stored, in the shape of its input.
- * @param {GithubProjectLink} link Link.
+ * @param {Prisma.GithubProjectLinkGetPayload<{ include: typeof LINK_OPTIONS }>} link Link, with its correspondences.
  * @returns {GithubLinkInput} Settings.
  */
-const storedLink = (link: GithubProjectLink): GithubLinkInput => ({
+const storedLink = (link: Prisma.GithubProjectLinkGetPayload<{ include: typeof LINK_OPTIONS }>): GithubLinkInput => ({
   url: link.url,
   statusFieldId: link.statusFieldId,
   priorityFieldId: link.priorityFieldId,
@@ -227,9 +248,7 @@ const storedLink = (link: GithubProjectLink): GithubLinkInput => ({
   timeSpentFieldId: link.timeSpentFieldId,
   typeSource: link.typeSource === 'FIELD' || link.typeSource === 'ISSUE_TYPE' ? link.typeSource : null,
   typeFieldId: link.typeFieldId,
-  statusOptions: (link.statusOptions ?? {}) as Record<string, string>,
-  priorityOptions: (link.priorityOptions ?? {}) as Record<string, string>,
-  typeOptions: (link.typeOptions ?? {}) as Record<string, string>,
+  ...linkOptions(link),
   syncAssignees: link.syncAssignees,
   syncLabels: link.syncLabels,
   repositoryName: link.repositoryName,
@@ -249,7 +268,7 @@ const storedLink = (link: GithubProjectLink): GithubLinkInput => ({
  * @returns {Promise<GithubProjectLink>} Link.
  */
 export async function updateGithubLink(projectId: string, changes: Partial<Omit<GithubLinkInput, 'url'>>): Promise<GithubProjectLink> {
-  const current = await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId } }), 'Lien GitHub');
+  const current = await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId }, include: LINK_OPTIONS }), 'Lien GitHub');
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<GithubLinkInput>;
   const input = { ...storedLink(current), ...given };
   const descendants = await checkedLinkProject(projectId);
@@ -263,7 +282,7 @@ export async function updateGithubLink(projectId: string, changes: Partial<Omit<
   };
   const forgotten = data.iterationFieldId !== undefined && data.iterationFieldId !== current.iterationFieldId;
   if (forgotten) await forgetSprintsGithubLinks([projectId, ...descendants]);
-  return prisma.githubProjectLink.update({ where: { projectId }, data: { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) } });
+  return writeLink(projectId, true, { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) });
 }
 
 /**
