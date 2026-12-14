@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_LABEL_COLOR, defaultChartConfig } from '@ordo/shared';
+import { changedAfter, DEFAULT_LABEL_COLOR, defaultChartConfig, mergeFields } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { createCategory } from '../src/services/categories/categories';
+import { createCategory, deleteCategory } from '../src/services/categories/categories';
+import { labelKeys } from '../src/services/github/sync';
+import { writeTaskGithubLink } from '../src/services/tasks/task-github';
 import { mergeCategories } from '../src/services/categories/merge';
 import { invoiceCategories } from '../src/services/accounting/company';
 import { createChart, createDashboard } from '../src/services/dashboards/dashboards';
@@ -16,7 +18,8 @@ import { freshWorkspace } from './database';
 
 // The merge of two categories (`docs/business-rules/cross-cutting/categories.md`, « Fusion »): every item, budget and
 // value of the app having the merged one gets the kept one (once), its sub-categories go under the kept one (merged in
-// turn on a label already there), the usages are united, the merged one is deleted; refusals first, nothing written.
+// turn on a label already there), the usages are united, the merged one is deleted; refusals first, nothing written. A
+// task linked to GitHub whose categories change by a merge or a deletion sends its labels as any change of its own.
 
 let workspace: WorkspaceScope;
 
@@ -189,6 +192,58 @@ describe('catégories : fusion', () => {
       await setArchived('CATEGORY', [fruits.id], true);
       await expect(mergeCategories(food.id, meals.id)).rejects.toThrow('Catégorie « Nourriture › Fruits » : Élément archivé : restaurez-le pour le modifier.');
       expect(await prisma.category.count({ where: { id: food.id } })).toBe(1);
+    });
+  });
+});
+
+describe('catégories : labels GitHub des tâches', () => {
+  /**
+   * A task linked to an issue, its last sync holding its labels.
+   * @param {string[]} categoryIds Categories of the task.
+   * @param {string[]} labels Their labels.
+   * @returns {Promise<string>} Task.
+   */
+  const linkedTask = async (categoryIds: string[], labels: string[]): Promise<string> => {
+    const task = await taskFactory.create({ label: 'Pain', categoryIds });
+    await writeTaskGithubLink(task.id, { githubItemId: `item-${task.id}`, githubContentType: 'ISSUE', githubSnapshot: { labels: labelKeys(labels) }, updatedAt: task.updatedAt });
+    return task.id;
+  };
+
+  /**
+   * What the next sync does with the labels of a task whose issue gained a label just after the task was linked (a
+   * change on both sides): the merge of the sync (`mergeFields`), the side changed last winning.
+   * @param {string} taskId Task.
+   * @param {string[]} synced Labels of the last sync.
+   * @param {string} issueChanged When the issue changed (ISO).
+   * @returns {Promise<ReturnType<typeof mergeFields>>} Values sent and taken.
+   */
+  const nextSync = async (taskId: string, synced: string[], issueChanged: string) => {
+    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId }, select: { updatedAt: true, categories: { select: { label: true } } } });
+    const snapshot = { labels: labelKeys(synced) };
+    return mergeFields({ labels: labelKeys(task.categories.map((category) => category.label)) }, { labels: labelKeys([...synced, 'Urgent']) }, snapshot, changedAfter(task.updatedAt, issueChanged));
+  };
+
+  it('a merge: the task sends its new labels, its change the latest', async () => {
+    await run(async () => {
+      const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTasks: true });
+      const meals = await createCategory({ label: 'Nourriture', color: '#fd7e14', parentId: null, forTasks: true });
+      const taskId = await linkedTask([food.id], ['Alimentation']);
+      const issueChanged = new Date(Date.now() + 1).toISOString();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await mergeCategories(food.id, meals.id);
+      expect((await nextSync(taskId, ['Alimentation'], issueChanged)).push).toEqual({ labels: labelKeys(['Nourriture']) });
+    });
+  });
+
+  it('a deletion: the task sends its labels without it, its change the latest', async () => {
+    await run(async () => {
+      const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTasks: true });
+      const bread = await createCategory({ label: 'Boulangerie', color: '#fd7e14', parentId: null, forTasks: true });
+      const taskId = await linkedTask([food.id, bread.id], ['Alimentation', 'Boulangerie']);
+      const issueChanged = new Date(Date.now() + 1).toISOString();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await deleteCategory(food.id);
+      expect((await nextSync(taskId, ['Alimentation', 'Boulangerie'], issueChanged)).push).toEqual({ labels: labelKeys(['Boulangerie']) });
     });
   });
 });

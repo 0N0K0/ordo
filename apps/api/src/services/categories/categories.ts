@@ -8,6 +8,8 @@ import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { CATEGORY_TREE_MESSAGES, treeListService, type TreeListRows } from '../core/trees';
 import { deleteBudgetsOnlyIn, soleBudgetCounts } from '../treasury/treasury-settings';
 import { automated } from '../tasks/task-automation-engine';
+import { markCategoriesChanged } from '../tasks/task-github';
+import { idsOf } from '../core/relations';
 
 /** Fields of the usages of a category, in the order of the usages. */
 const USAGE_FIELDS = CATEGORY_USAGE_FIELD_LIST;
@@ -141,7 +143,8 @@ export const liftedLabelTaken = (label: string): string => `« ${label} » exist
  * Deletes a category, in one transaction: its sub-categories go up a level (under its parent; refused when one of them
  * has the label of a category already there, `liftedLabelTaken`); the items that have it
  * lose it (events, tasks, routines, projects, lists, entries, lines, invoicing settings; products and items of lists
- * are left without category); a budget it was the only category of is deleted with it.
+ * are left without category; the tasks marked changed, `markCategoriesChanged`); a budget it was the only category of is
+ * deleted with it.
  * @param {string} id Category id.
  * @returns {Promise<void>}
  */
@@ -155,8 +158,11 @@ async function remove(id: string): Promise<void> {
   const colliding = children.find((child) => taken.has(categoryKey(child.label)));
   if (colliding) throw clientError('BAD_USER_INPUT', liftedLabelTaken(colliding.label));
   await inTransaction(async () => {
+    const tasks = await prisma.task.findMany({ where: { categories: { some: { id } } }, select: { id: true } });
     await deleteBudgetsOnlyIn(id);
     await categories.remove(id);
+    // Its tasks lose it: their labels go to GitHub as any change of the categories of a task.
+    await markCategoriesChanged(idsOf(tasks));
   });
 }
 

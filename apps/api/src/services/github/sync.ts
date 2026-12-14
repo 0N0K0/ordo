@@ -173,7 +173,7 @@ function fieldValue(value: FieldValue | undefined): string | number | null {
  * @param {string[]} names Names.
  * @returns {string[]} Keys, sorted, each once.
  */
-const labelKeys = (names: string[]) => [...new Set(names.map(nameKey))].sort();
+export const labelKeys = (names: string[]): string[] => [...new Set(names.map(nameKey))].sort();
 
 /**
  * Linked tasks whose links are synchronized: with an issue, archived or not (both sides always show the same links).

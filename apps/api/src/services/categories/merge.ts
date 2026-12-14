@@ -8,9 +8,10 @@ import { withIdReplaced } from '../core/json';
 import { LOCKS, lockUntilCommit } from '../core/locks';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
-import { ID_ONLY } from '../core/relations';
+import { ID_ONLY, idsOf } from '../core/relations';
 import { replaceCategoryInShopping } from '../shopping/shopping';
 import { automated } from '../tasks/task-automation-engine';
+import { markCategoriesChanged } from '../tasks/task-github';
 import { CATEGORY_LINKS, CATEGORY_ROWS } from './categories';
 
 /** Refusal of a category merged with itself. */
@@ -42,7 +43,7 @@ const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 /**
  * Gives the links of the items of a category (events, tasks, routines, projects, lists, entries, lines, budgets,
  * invoicing settings) to another one: an item having both keeps the other once. Written from the category side (its
- * join tables), the links of the merged one going with it.
+ * join tables), the links of the merged one going with it; its tasks marked changed (`markCategoriesChanged`).
  * @param {string} fromId Category merged.
  * @param {string} intoId Category kept.
  * @returns {Promise<void>}
@@ -65,6 +66,8 @@ async function moveLinks(fromId: string, intoId: string): Promise<void> {
   });
   const data = Object.fromEntries(CATEGORY_LINKS.filter((relation) => linked[relation].length).map((relation) => [relation, { connect: linked[relation] }]));
   if (Object.keys(data).length) await CATEGORY_ROWS.writeOne(intoId, data);
+  // Their tasks change categories: their labels go to GitHub as any change of the categories of a task.
+  await markCategoriesChanged(idsOf(linked.tasks));
 }
 
 /**
