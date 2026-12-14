@@ -4,6 +4,7 @@ import { graphql } from '../../../graphql';
 import type { ViewKind } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 import { moveToIndex, useInvalidatingMutation } from '../../../api/mutation';
+import { taskViewsQueryKey } from '../../../api/query-keys';
 
 export type { ViewKind };
 
@@ -69,8 +70,6 @@ export interface TaskViewRecord {
   isDefault: boolean;
   position: number;
 }
-
-const taskViewsQueryKey = ['taskViews'] as const;
 
 /**
  * Saved views of the tasks (or of the routines) of a project's tab (or of their page), in tab order.

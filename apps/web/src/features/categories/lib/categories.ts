@@ -61,18 +61,22 @@ export const joined = (parts: string[]): string => (parts.length > 1 ? `${parts.
 /**
  * What merging a category into another does, in words: what passes to the kept one (« 3 évènements et 1 budget passent
  * à « Nourriture » »), the merged one deleted, its sub-categories moved (one of a label already there merged in turn),
- * the usages united.
+ * the usages united (within those of the parent of the kept one), the budgets that then have the same categories added
+ * up in the report.
  * @param {CategoryUses} uses What uses the merged category.
  * @param {string} from Full name of the merged category.
  * @param {string} into Full name of the kept category.
+ * @param {{ underParent?: boolean }} [options] The kept one is a sub-category. Optional. Default = at the top level.
  * @returns {string} Text.
  */
-export function mergeRisks(uses: CategoryUses, from: string, into: string): string {
+export function mergeRisks(uses: CategoryUses, from: string, into: string, { underParent = false }: { underParent?: boolean } = {}): string {
   const items = usedBy(uses, { budgets: true });
   const passing = items.length ? `${joined(items)} ${items.length > 1 || !/^1 /.test(items[0]) ? 'passent' : 'passe'} à « ${into} » ; ` : '';
   const many = uses.subCategories > 1;
   const children = uses.subCategories
     ? ` ${many ? `Ses ${countOf(uses.subCategories, 'sous-catégorie')} passent` : 'Sa sous-catégorie passe'} sous « ${into} » ; ${many ? 'celles d’un libellé qu’elle a déjà y sont fusionnées' : 'elle y est fusionnée si elle en a déjà une de ce libellé'}.`
     : '';
-  return `${passing}« ${from} » est supprimée.${children} « ${into} » devient utilisable pour tout ce pour quoi « ${from} » l’était.`;
+  const usable = ` « ${into} » devient utilisable pour tout ce pour quoi « ${from} » l’était${underParent ? ', dans la limite de ce que permet sa catégorie parente' : ''}.`;
+  const budgets = uses.treasuryBudgets ? ' Les budgets qui ont alors les mêmes catégories s’additionnent dans le rapport des budgets.' : '';
+  return `${passing}« ${from} » est supprimée.${children}${usable}${budgets}`;
 }

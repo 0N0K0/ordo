@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { graphql } from '../../../graphql';
 import { execute } from '../../../api/graphql-client';
 import { objectPatchOptions, useInvalidatingMutation } from '../../../api/mutation';
+import { myDaySettingsKey } from '../../../api/query-keys';
 import { onMutationError } from '../../../components/feedback/notify';
 
 graphql(`
@@ -34,8 +35,7 @@ const UpdateMyDaySettingsDocument = graphql(`
   }
 `);
 
-/** Key of the settings of « Ma journée » (of the user, in the workspace of the window). */
-export const myDaySettingsKey = ['my-day', 'settings'] as const;
+export { myDaySettingsKey };
 
 /**
  * Settings of « Ma journée » of the user in the current workspace, as saved on the server (the defaults when none

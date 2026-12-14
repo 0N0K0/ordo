@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeRisks } from '../src/features/categories/lib/categories';
 import type { CategoryUses } from '../src/features/categories/api';
+import { CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS, myDaySettingsKey, taskViewsQueryKey } from '../src/api/query-keys';
 
 // The confirmation of the merge of a category (« Fusionner avec… »): what passes to the kept one, budgets counted, the
 // merged one deleted, its sub-categories moved, the usages united.
@@ -25,8 +26,16 @@ const NONE: CategoryUses = {
 describe('mergeRisks', () => {
   it('tells what passes to the kept one, the budgets included, and the sub-categories moved', () => {
     expect(mergeRisks({ ...NONE, events: 3, tasks: 2, treasuryBudgets: 1, budgetsDeleted: 1, subCategories: 2 }, 'Alimentation', 'Nourriture')).toBe(
-      '3 évènements, 2 tâches et 1 budget passent à « Nourriture » ; « Alimentation » est supprimée. Ses 2 sous-catégories passent sous « Nourriture » ; celles d’un libellé qu’elle a déjà y sont fusionnées. « Nourriture » devient utilisable pour tout ce pour quoi « Alimentation » l’était.',
+      '3 évènements, 2 tâches et 1 budget passent à « Nourriture » ; « Alimentation » est supprimée. Ses 2 sous-catégories passent sous « Nourriture » ; celles d’un libellé qu’elle a déjà y sont fusionnées. « Nourriture » devient utilisable pour tout ce pour quoi « Alimentation » l’était. Les budgets qui ont alors les mêmes catégories s’additionnent dans le rapport des budgets.',
     );
+  });
+
+  it('into a sub-category: the usages within those of its parent', () => {
+    expect(mergeRisks(NONE, 'A', 'P › B', { underParent: true })).toBe('« A » est supprimée. « P › B » devient utilisable pour tout ce pour quoi « A » l’était, dans la limite de ce que permet sa catégorie parente.');
+  });
+
+  it('reloads after a merge or a deletion the values keeping ids of categories: saved views, settings of « Ma journée »', () => {
+    expect(CATEGORY_VALUE_KEYS).toEqual(expect.arrayContaining([...CATEGORY_HOLDING_KEYS, taskViewsQueryKey, myDaySettingsKey]));
   });
 
   it('one item, one sub-category, or nothing at all', () => {

@@ -12,6 +12,7 @@ import {
   shownCategoryColor,
   mergeFields,
   changedAfter,
+  taskChangedAfter,
   itemIterationValue,
   snapshotIterationValue,
   nameKey,
@@ -975,7 +976,8 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
           else snapshot.iteration = iteration;
         }
         // Back on the board: compared with the last change of the issue, not with the addition of its new item.
-        const result = mergeFields(local, remote, snapshot, changedAfter(task.updatedAt, remoteChangeDate(item, readdedPair)));
+        // Its labels from the last change of its categories too (a category merged, deleted or renamed).
+        const result = mergeFields(local, remote, snapshot, taskChangedAfter(task, remoteChangeDate(item, readdedPair)));
         if (Object.keys(result.push).length) {
           await pushValues(token, link, item, result.push, pushContext(task, (remote.assignees as string[]) ?? []));
           summary.pushed += 1;

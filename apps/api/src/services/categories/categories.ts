@@ -1,4 +1,4 @@
-import { CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
+import { CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, nameKey, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
@@ -102,8 +102,8 @@ const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prism
 /**
  * Updates a category, the fields given over those it has, checked as the whole category: under another parent it goes
  * last and keeps only the usages its new parent has (those not given); a usage unchecked is unchecked on its
- * sub-categories (by the database); the items that have it keep it; renamed, its tasks are marked changed
- * (`markCategoriesChanged`: their labels go to GitHub).
+ * sub-categories (by the database); the items that have it keep it; renamed to another label for GitHub (`nameKey`),
+ * its tasks are marked changed in the same transaction (`markCategoriesChanged`: their labels go to GitHub).
  * @param {string} id Category id.
  * @param {Partial<CategoryInput>} input Fields given.
  * @returns {Promise<Category>} Category.
@@ -116,16 +116,17 @@ async function update(id: string, input: Partial<CategoryInput>): Promise<Catego
     // A missing parent is refused by the check of the whole category.
     if (parent) for (const field of USAGE_FIELDS) if (input[field] === undefined) clamped[field] = current[field] && parent[field];
   }
-  let written: Category;
   try {
-    written = await categories.update(id, clamped);
+    return await inTransaction(async () => {
+      const written = await categories.update(id, clamped);
+      // Renamed (another label for GitHub, `nameKey`): the labels of its tasks change (a label is the category's own
+      // label, not its path), sent to GitHub as any change of their categories.
+      if (nameKey(written.label) !== nameKey(current.label)) await markCategoriesChanged(await taskIdsHaving(id));
+      return written;
+    });
   } catch (error) {
     rethrowUnique(error, CATEGORY_LABEL_TAKEN);
   }
-  // Renamed: the labels of its tasks change (a label is the category's own label, not its path), sent to GitHub as any
-  // change of their categories.
-  if (written.label !== current.label) await markCategoriesChanged(await taskIdsHaving(id));
-  return written;
 }
 
 /** Updates a category (`update`), through the rules of the tasks (the label of a category they have). */

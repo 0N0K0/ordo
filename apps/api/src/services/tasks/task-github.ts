@@ -1,4 +1,5 @@
 import { prisma } from '../../db';
+import { currentWorkspaceId } from '../../workspace-context';
 import type { Prisma, Task } from '../../generated/prisma/client';
 
 /**
@@ -30,14 +31,17 @@ export function writeTasksGithubLinks(where: Prisma.TaskWhereInput, data: TaskGi
 }
 
 /**
- * Gives tasks whose categories changed without a write of their own (a category of theirs merged into another,
- * deleted or renamed) the date of that change as their last change, as any change of their categories: the GitHub sync takes
- * their labels as changed in Ordo then (sent to the issue, winning over a change of the issue made before).
+ * Dates the change of the categories of tasks made without a write of their own (a category of theirs merged into
+ * another, deleted or renamed): `categoriesChangedAt`, from which the GitHub sync takes their labels as changed in Ordo
+ * (sent to the issue, winning over a change of the issue made before). Their last change (`updatedAt`) stays: their
+ * other fields are not taken as changed.
  * @param {readonly string[]} ids Tasks.
  * @returns {Promise<void>}
  */
 export async function markCategoriesChanged(ids: readonly string[]): Promise<void> {
-  if (ids.length) await prisma.task.updateMany({ where: { id: { in: [...ids] } }, data: { updatedAt: new Date() } });
+  if (!ids.length) return;
+  // Raw: a write through Prisma would change their last change too (`@updatedAt`).
+  await prisma.$executeRaw`UPDATE "Task" SET "categoriesChangedAt" = ${new Date().toISOString()}::timestamp(3) WHERE "id" = ANY(${[...ids]}) AND "workspaceId" = ${currentWorkspaceId()}`;
 }
 
 /**

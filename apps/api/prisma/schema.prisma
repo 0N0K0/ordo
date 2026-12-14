@@ -913,6 +913,9 @@ model Task {
   /// Archived along with its parent task: restoring the parent restores it.
   archivedByCascade    Boolean            @default(false)
   createdAt            DateTime           @default(now())
+  /// When its categories last changed without a write of the task itself (a category of it merged into another,
+  /// deleted or renamed): the GitHub sync compares its labels with the issue from the later of this and `updatedAt`.
+  categoriesChangedAt  DateTime?
   updatedAt            DateTime           @updatedAt
   assignees            Contributor[]
   /// « Bénéficiaires »: whom the task is for (contributors, and relations out of the team or household).

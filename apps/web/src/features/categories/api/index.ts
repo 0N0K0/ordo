@@ -5,9 +5,9 @@ import type { CategoriesQuery, CategoryInput, CategoryPatch, CategoryUsesQuery }
 import { useCountOnOpen } from '../../../api/count-on-open';
 import { execute } from '../../../api/graphql-client';
 import { useInvalidatingMutation } from '../../../api/mutation';
-import { categoriesQueryKey, CATEGORY_HOLDING_KEYS } from '../../../api/query-keys';
+import { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS } from '../../../api/query-keys';
 
-export { categoriesQueryKey, CATEGORY_HOLDING_KEYS };
+export { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS };
 
 graphql(`
   fragment CategoryFields on Category {
@@ -127,7 +127,8 @@ export function useCategoryUses(id: string) {
 /**
  * Edition of the categories from the settings of a feature: a category created there is usable for it; every change
  * reloads the queries holding categories (a category is shared by the features it is usable for), a deletion those of
- * the items losing it too; a merge those of the items passing to the kept one.
+ * the items losing it too; a deletion or a merge also those keeping ids of categories in their values (`CATEGORY_VALUE_KEYS`: saved
+ * views, settings of « Ma journée »).
  * @param {CategoryUsage} usage Feature.
  * @returns {object} Mutations: create, update, move, remove, merge.
  */
@@ -137,7 +138,7 @@ export function useCategoryMutations(usage: CategoryUsage) {
     create: useInvalidatingMutation(async (input: CategoryInput) => (await execute(CreateCategoryDocument, { input: { ...input, [CATEGORY_USAGE_FIELDS[usage]]: true } })).createCategory, { invalidate }),
     update: useInvalidatingMutation(async (variables: { id: string; input: CategoryPatch }) => (await execute(UpdateCategoryDocument, variables)).updateCategory, { invalidate }),
     move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate }),
-    remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate }),
-    merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await execute(MergeCategoriesDocument, variables)).mergeCategories, { invalidate }),
+    remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate: CATEGORY_VALUE_KEYS }),
+    merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await execute(MergeCategoriesDocument, variables)).mergeCategories, { invalidate: CATEGORY_VALUE_KEYS }),
   };
 }

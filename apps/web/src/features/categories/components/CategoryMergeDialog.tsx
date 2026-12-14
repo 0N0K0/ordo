@@ -47,7 +47,7 @@ export function CategoryMergeDialog({ category, merge, onClose }: CategoryMergeD
         comboboxProps={{ withinPortal: true }}
       />
       {into !== null && (
-        <DestructiveRisks>{uses ? mergeRisks(uses, from, into) : <Loader size="xs" type="dots" aria-label="Décompte de ce qui l’utilise" />}</DestructiveRisks>
+        <DestructiveRisks>{uses ? mergeRisks(uses, from, into, { underParent: Boolean(categories.find((other) => other.id === intoId)?.parentId) }) : <Loader size="xs" type="dots" aria-label="Décompte de ce qui l’utilise" />}</DestructiveRisks>
       )}
       <DestructiveActions
         confirmLabel="Fusionner"

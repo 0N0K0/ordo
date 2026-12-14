@@ -4,13 +4,11 @@ import type { Category } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
 import { findActive, refuseArchived } from '../core/archive';
-import { withIdReplaced } from '../core/json';
-import { LOCKS, lockUntilCommit } from '../core/locks';
+import { withIdsReplaced } from '../core/json';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { ID_ONLY, idsOf } from '../core/relations';
 import { replaceCategoryInShopping } from '../shopping/shopping';
-import { automated } from '../tasks/task-automation-engine';
 import { markCategoriesChanged } from '../tasks/task-github';
 import { CATEGORY_LINKS, CATEGORY_ROWS } from './categories';
 
@@ -71,30 +69,43 @@ async function moveLinks(fromId: string, intoId: string): Promise<void> {
 }
 
 /**
- * Replaces the id of a category by another in every JSON value of the workspace that holds it (rules of the tasks,
- * views, charts, settings of « Ma journée »…), each once in a list (`withIdReplaced`); the rows keep their time of last
+ * Pattern of a regular expression finding any of some ids in a text.
+ * @param {Iterable<string>} ids Ids.
+ * @returns {string} Pattern.
+ */
+const anyOf = (ids: Iterable<string>): string => [...ids].map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+
+/**
+ * Replaces the ids of categories merged by those of the categories kept in every JSON value of the workspace that holds
+ * them (rules of the tasks, views, charts, settings of « Ma journée »…), each id given once in a list
+ * (`withIdsReplaced`), in one pass: the JSON columns read once, one reading per table; the rows keep their time of last
  * change. The tables are read from the database: a new JSON column is covered as it comes.
- * @param {string} fromId Category merged.
- * @param {string} intoId Category kept.
+ * @param {ReadonlyMap<string, string>} merged Category kept, by category merged.
  * @returns {Promise<void>}
  */
-async function replaceIdInJson(fromId: string, intoId: string): Promise<void> {
+async function replaceIdsInJson(merged: ReadonlyMap<string, string>): Promise<void> {
+  if (!merged.size) return;
   const columns = await prisma.$queryRaw<{ table: string; column: string; type: string }[]>`
     SELECT c."table_name" AS "table", c."column_name" AS "column", c."data_type" AS "type"
     FROM information_schema.columns c
     WHERE c."table_schema" = current_schema() AND c."data_type" IN ('json', 'jsonb')
       AND EXISTS (SELECT 1 FROM information_schema.columns w WHERE w."table_schema" = c."table_schema" AND w."table_name" = c."table_name" AND w."column_name" = 'workspaceId')
-      AND EXISTS (SELECT 1 FROM information_schema.columns i WHERE i."table_schema" = c."table_schema" AND i."table_name" = c."table_name" AND i."column_name" = 'id')`;
+      AND EXISTS (SELECT 1 FROM information_schema.columns i WHERE i."table_schema" = c."table_schema" AND i."table_name" = c."table_name" AND i."column_name" = 'id')
+    ORDER BY c."table_name", c."column_name"`;
+  const tables = new Map<string, { column: string; type: string }[]>();
+  for (const { table, column, type } of columns) tables.set(table, [...(tables.get(table) ?? []), { column, type: type === 'json' ? 'json' : 'jsonb' }]);
   const workspaceId = currentWorkspaceId();
-  for (const { table, column, type } of columns) {
-    const rows = await prisma.$queryRawUnsafe<{ id: string; value: string }[]>(
-      `SELECT "id", ${quoted(column)}::text AS "value" FROM ${quoted(table)} WHERE "workspaceId" = $1 AND strpos(${quoted(column)}::text, $2) > 0`,
-      workspaceId,
-      fromId,
-    );
+  const pattern = anyOf(merged.keys());
+  const found = new RegExp(pattern);
+  for (const [table, held] of tables) {
+    const read = held.map(({ column }) => `${quoted(column)}::text AS ${quoted(column)}`).join(', ');
+    const holding = held.map(({ column }) => `${quoted(column)}::text ~ $2`).join(' OR ');
+    const rows = await prisma.$queryRawUnsafe<Record<string, string | null>[]>(`SELECT "id", ${read} FROM ${quoted(table)} WHERE "workspaceId" = $1 AND (${holding})`, workspaceId, pattern);
     for (const row of rows) {
-      const value = JSON.stringify(withIdReplaced(JSON.parse(row.value), fromId, intoId));
-      await prisma.$executeRawUnsafe(`UPDATE ${quoted(table)} SET ${quoted(column)} = $1::${type === 'json' ? 'json' : 'jsonb'} WHERE "id" = $2 AND "workspaceId" = $3`, value, row.id, workspaceId);
+      const changed = held.filter(({ column }) => row[column] !== null && found.test(row[column]!));
+      const values = changed.map(({ column }) => JSON.stringify(withIdsReplaced(JSON.parse(row[column]!), merged)));
+      const set = changed.map(({ column, type }, index) => `${quoted(column)} = $${index + 1}::${type}`).join(', ');
+      await prisma.$executeRawUnsafe(`UPDATE ${quoted(table)} SET ${set} WHERE "id" = $${changed.length + 1} AND "workspaceId" = $${changed.length + 2}`, ...values, row.id, workspaceId);
     }
   }
 }
@@ -102,28 +113,32 @@ async function replaceIdInJson(fromId: string, intoId: string): Promise<void> {
 /**
  * Merges a category into another, in the transaction of its caller: the kept one becomes usable for what either was
  * (within what its parent allows); the sub-categories of the merged one go under it, last, keeping only its usages, one
- * of the label of one of its sub-categories (`categoryKey`) merged into it in turn; the items, the budgets and the
- * values of the app having the merged one get the kept one (once); the merged one is deleted.
- * @param {Category[]} tree Every category of the workspace, in their order, as read before the merge.
+ * of the label of one of its sub-categories (`categoryKey`) merged into it in turn (never into a category being merged
+ * itself); the items and the budgets having the merged one get the kept one (once); the merged one is deleted. The tree
+ * is read as it is at each step.
  * @param {Category} from Category merged.
  * @param {Category} into Category kept.
  * @param {Usages | null} allowed Usages of the parent of the kept one (none at the top level).
+ * @param {Map<string, string>} merged Category kept, by category merged so far or being merged (completed here).
  * @returns {Promise<void>}
  */
-async function mergeInto(tree: Category[], from: Category, into: Category, allowed: Usages | null): Promise<void> {
+async function mergeInto(from: Category, into: Category, allowed: Usages | null, merged: Map<string, string>): Promise<void> {
+  merged.set(from.id, into.id);
   const united = combined(from, into, (a, b) => a || b);
   const usages = allowed ? combined(united, allowed, (a, b) => a && b) : united;
   await CATEGORY_ROWS.writeOne(into.id, usages);
-  const byId = new Map(tree.map((category) => [category.id, category]));
-  const siblings = tree.filter((category) => category.parentId === into.id && category.id !== from.id);
-  // Merged into its own parent: its label freed first, for a sub-category of the same label going up next to it.
-  if (from.parentId === into.id) await CATEGORY_ROWS.writeOne(from.id, { label: from.id });
+  // Its label freed first: a sub-category of the same label may go next to it (merged into its own parent).
+  await CATEGORY_ROWS.writeOne(from.id, { label: from.id });
+  const siblings = await prisma.category.findMany({ where: { parentId: into.id, id: { notIn: [...merged.keys()] } }, orderBy: BY_POSITION });
   let position = await nextPositionIn('category', { parentId: into.id });
-  for (const child of tree.filter((category) => category.parentId === from.id)) {
+  for (const child of await prisma.category.findMany({ where: { parentId: from.id }, orderBy: BY_POSITION })) {
     const same = siblings.find((sibling) => categoryKey(sibling.label) === categoryKey(child.label));
     if (same) {
-      refuseArchived(same, undefined, `Catégorie « ${pathOf(byId, same.id, (category) => category.label)} »`);
-      await mergeInto(tree, child, same, usages);
+      if (same.archivedAt) {
+        const tree = await prisma.category.findMany({ select: { id: true, parentId: true, label: true } });
+        refuseArchived(same, undefined, `Catégorie « ${pathOf(new Map(tree.map((category) => [category.id, category])), same.id, (category) => category.label)} »`);
+      }
+      await mergeInto(child, same, usages, merged);
       continue;
     }
     const written = { parentId: into.id, position: position++, ...combined(child, usages, (a, b) => a && b) };
@@ -132,33 +147,32 @@ async function mergeInto(tree: Category[], from: Category, into: Category, allow
   }
   await moveLinks(from.id, into.id);
   await replaceCategoryInShopping(from.id, into.id);
-  await replaceIdInJson(from.id, into.id);
   await CATEGORY_ROWS.removeOne(from.id);
 }
 
 /**
- * Merges a category into another, in one transaction, one merge at a time in a workspace: the kept one becomes usable
- * for what either was (within what its parent allows), takes the sub-categories of the merged one (one of the label of
- * one of its own merged into it in turn), its items, budgets and values of the app (rules of the tasks, views, charts:
- * each once); the merged one is deleted. Refused: the same category, a sub-category of the merged one, an archived kept
- * one (or an archived sub-category of it a sub-category would merge into).
+ * Merges a category into another, in one transaction, every category of the workspace locked until it is done (a
+ * category created, moved or given to an item meanwhile waits for it): the kept one becomes usable for what either was
+ * (within what its parent allows), takes the sub-categories of the merged one (one of the label of one of its own merged
+ * into it in turn), its items and budgets; the ids of the merged ones are replaced in the values of the app (rules of
+ * the tasks, views, charts: each once); the merged one is deleted. Refused: the same category, a sub-category of the
+ * merged one, an archived kept one (or an archived sub-category of it a sub-category would merge into). No rule of the
+ * tasks applies: a merge reorganises the categories, it changes no task.
  * @param {string} fromId Category merged (deleted).
  * @param {string} intoId Category kept.
  * @returns {Promise<Category>} Category kept.
  */
-async function merge(fromId: string, intoId: string): Promise<Category> {
+export async function mergeCategories(fromId: string, intoId: string): Promise<Category> {
   if (fromId === intoId) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_WITH_ITSELF);
   return inTransaction(async () => {
-    await lockUntilCommit(prisma, LOCKS.categoryMerge, currentWorkspaceId());
+    await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR UPDATE`;
     const from = await findOrNotFound(prisma.category, fromId, 'Catégorie');
     const into = await findActive(prisma.category, intoId, 'Catégorie');
-    const tree = await prisma.category.findMany({ orderBy: BY_POSITION });
-    if (subtreeOf(tree, from.id).has(into.id)) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_INTO_SUB);
-    const parent = tree.find((category) => category.id === into.parentId);
-    await mergeInto(tree, from, into, parent ?? null);
+    if (subtreeOf(await prisma.category.findMany({ select: { id: true, parentId: true } }), from.id).has(into.id)) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_INTO_SUB);
+    const parent = into.parentId ? await prisma.category.findUniqueOrThrow({ where: { id: into.parentId } }) : null;
+    const merged = new Map<string, string>();
+    await mergeInto(from, into, parent, merged);
+    await replaceIdsInJson(merged);
     return prisma.category.findUniqueOrThrow({ where: { id: intoId } });
   });
 }
-
-/** Merges a category into another (`merge`), through the rules of the tasks (the tasks that get the kept one). */
-export const mergeCategories = automated(merge);
