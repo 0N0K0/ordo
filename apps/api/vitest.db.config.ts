@@ -15,8 +15,7 @@ export default defineConfig({
     setupFiles: ['test-db/setup.ts'],
     env: environment,
     fileParallelism: false,
-    // A test of a migration runs every migration before it on a schema of its own: tens of seconds.
-    testTimeout: 120_000,
+    testTimeout: 30_000,
     hookTimeout: 60_000,
   },
 });

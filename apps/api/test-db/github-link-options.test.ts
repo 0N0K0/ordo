@@ -1,14 +1,46 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../src/db';
-import { LINK_OPTIONS, linkOptions, writeLinkOptions } from '../src/services/github/link-options';
-import { unlinkGithubProject } from '../src/services/github/links-admin';
+import { LINK_OPTIONS, linkOptions, optionCorrespondences, writeLinkOptions } from '../src/services/github/link-options';
+import { unlinkGithubProject, updateGithubLink } from '../src/services/github/links-admin';
 import { taskPriorities, taskStatuses, taskTypes } from '../src/services/tasks/task-labels';
+import { setArchived } from '../src/services/workspaces/archive';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { projectFactory } from '../prisma/fixtures/factories';
+import { projectFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
 
 // The correspondences of a GitHub link are rows with foreign keys (`docs/data-model.md`): they go with their link and
 // with their Ordo status, priority or type, and are read in the order of the Ordo list.
+
+// The board read on GitHub: told, not reached; its status field offers two options.
+vi.mock('../src/services/github/board', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/github/board')>()),
+  resolveBoard: async () => ({
+    id: 'board-of-the-test',
+    url: 'https://github.com/orgs/a/projects/1',
+    title: 'Tableau',
+    fields: [{ id: 'status', name: 'Status', dataType: 'SINGLE_SELECT', options: [{ id: 'opt-todo', name: 'Todo' }, { id: 'opt-done', name: 'Done' }], iterations: [] }],
+    issueTypes: [],
+  }),
+}));
+vi.mock('../src/services/github/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/services/github/client')>()), githubToken: async () => 'token' }));
+
+// The write of the correspondences made to fail once written, when asked: the link written with it must not stay.
+const failing = vi.hoisted(() => ({ on: false }));
+vi.mock('../src/services/github/link-options', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/github/link-options')>();
+  return {
+    ...actual,
+    /**
+     * The real write of the correspondences, then a failure when asked.
+     * @param {Parameters<typeof actual.writeLinkOptions>} args Its arguments.
+     * @returns {Promise<void>} Once written (or failed).
+     */
+    writeLinkOptions: async (...args: Parameters<typeof actual.writeLinkOptions>): Promise<void> => {
+      await actual.writeLinkOptions(...args);
+      if (failing.on) throw new Error('Écriture des correspondances en échec.');
+    },
+  };
+});
 
 let workspace: WorkspaceScope;
 let projectId: string;
@@ -29,6 +61,7 @@ const inWorkspace = <T>(fn: () => Promise<T>): Promise<T> => runInWorkspace(work
 const stored = () => inWorkspace(async () => linkOptions(await prisma.githubProjectLink.findUniqueOrThrow({ where: { id: linkId }, select: LINK_OPTIONS })));
 
 beforeEach(async () => {
+  failing.on = false;
   workspace = await freshWorkspace();
   ({ projectId, linkId, ids } = await inWorkspace(async () => {
     const stamp = Date.now();
@@ -80,5 +113,44 @@ describe('correspondances d’une liaison GitHub', () => {
       Promise.all([prisma.githubStatusOption.count({ where: { linkId } }), prisma.githubPriorityOption.count({ where: { linkId } }), prisma.githubTypeOption.count({ where: { linkId } })]),
     );
     expect(left).toEqual([0, 0, 0]);
+  });
+
+  it('leaves aside a value of another workspace', async () => {
+    const other = await workspaceOf('PERSO', 'Maison');
+    const elsewhere = await runInWorkspace({ id: other.id, kind: other.kind }, () => taskStatuses.create({ label: `Ailleurs ${Date.now()}`, color: '#fab005' }));
+    await inWorkspace(() => writeLinkOptions(linkId, { statusOptions: { [ids.todo]: 'opt-todo', [elsewhere.id]: 'opt-done' } }));
+    expect((await stored()).statusOptions).toEqual({ [ids.todo]: 'opt-todo' });
+  });
+
+  it('lets two writes of one correspondence at once both pass, the last one winning', async () => {
+    const first = { [ids.todo]: 'opt-todo' };
+    const second = { [ids.todo]: 'opt-done', [ids.done]: 'opt-done' };
+    await inWorkspace(() =>
+      Promise.all([updateGithubLink(projectId, { statusFieldId: 'status', statusOptions: first }), updateGithubLink(projectId, { statusFieldId: 'status', statusOptions: second })]),
+    );
+    expect([first, second]).toContainEqual((await stored()).statusOptions);
+  });
+
+  it('writes nothing of the link when its correspondences fail', async () => {
+    failing.on = true;
+    await expect(inWorkspace(() => updateGithubLink(projectId, { statusFieldId: 'status', statusOptions: { [ids.done]: 'opt-done' } }))).rejects.toThrow(/en échec/);
+    const link = await inWorkspace(() => prisma.githubProjectLink.findUniqueOrThrow({ where: { id: linkId }, select: { statusFieldId: true } }));
+    expect(link.statusFieldId).toBeNull();
+    expect((await stored()).statusOptions).toEqual({ [ids.todo]: 'opt-todo', [ids.done]: 'opt-done' });
+  });
+
+  it('pulls a shared option back as its first status not archived, as its first archived one when all are', async () => {
+    await inWorkspace(() => writeLinkOptions(linkId, { statusOptions: { [ids.todo]: 'opt-todo', [ids.done]: 'opt-todo' } }));
+    /**
+     * Ordo status a sync reads the shared option as.
+     * @returns {Promise<string | undefined>} Status.
+     */
+    const pulled = () =>
+      inWorkspace(async () => optionCorrespondences(await prisma.githubProjectLink.findUniqueOrThrow({ where: { id: linkId }, select: { ...LINK_OPTIONS, typeSource: true } })).optionStatus.get('opt-todo'));
+    expect(await pulled()).toBe(ids.todo);
+    await inWorkspace(() => setArchived('TASK_STATUS', [ids.todo], true));
+    expect(await pulled()).toBe(ids.done);
+    await inWorkspace(() => setArchived('TASK_STATUS', [ids.done], true));
+    expect(await pulled()).toBe(ids.todo);
   });
 });

@@ -7,6 +7,7 @@ import { repositoryByName, resolveBoard, viewerLogin, type Board } from './board
 import { FORGOTTEN_TOKEN, githubToken } from './client';
 import { currentWorkspaceId } from '../../workspace-context';
 import { assertActive } from '../core/archive';
+import { LOCKS, lockUntilCommit } from '../core/locks';
 import { givenColumns, patchGives } from '../core/patch';
 import { setGithubLogin } from '../people/contributors';
 import { forgetGithubComments } from '../core/comments';
@@ -165,7 +166,8 @@ async function checkedLink(projectId: string, input: GithubLinkInput) {
 
 /**
  * Writes the link of a project (a new one, or its columns changed) and the correspondences given with it, in one
- * transaction.
+ * transaction, under the lock of the link of the project (`LOCKS.githubLink`): a second write of it at once waits for
+ * the first, then writes over it (the last wins).
  * @param {string} projectId Project.
  * @param {boolean} exists The project has a link already (changed), or not (created).
  * @param {object} data Columns and correspondences (a correspondence left undefined stays as stored).
@@ -178,6 +180,7 @@ function writeLink(
 ): Promise<GithubProjectLink> {
   const { statusOptions, priorityOptions, typeOptions, ...columns } = data;
   return inTransaction(async () => {
+    await lockUntilCommit(prisma, LOCKS.githubLink, projectId);
     const link = exists
       ? await prisma.githubProjectLink.update({ where: { projectId }, data: columns })
       : await prisma.githubProjectLink.create({ data: { ...(columns as Omit<Prisma.GithubProjectLinkUncheckedCreateInput, 'projectId'>), projectId } });

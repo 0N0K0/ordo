@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { workspaceOf } from '../prisma/fixtures/factories';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes rows of the correspondences of the GitHub links (`GithubStatusOption`,
 // `GithubPriorityOption`, `GithubTypeOption`) from their JSON maps keyed by Ordo id: its own SQL (read from the
@@ -44,7 +44,7 @@ async function linkedProject(tx: Prisma.TransactionClient, workspaceId: string):
   );
 }
 
-describe('migration des correspondances des liaisons GitHub en lignes', () => {
+describe('migration des correspondances des liaisons GitHub en lignes', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('keeps every entry whose Ordo value exists in the workspace of its link, drops the others, then the JSON columns', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const { id: otherId } = await workspaceOf('PERSO', 'Maison');
@@ -61,16 +61,18 @@ describe('migration des correspondances des liaisons GitHub en lignes', () => {
         await tx.$executeRawUnsafe(`INSERT INTO "TaskStatus" ("id", "label", "color", "workspaceId") VALUES ('t-elsewhere', 't-Ailleurs', '#fab005', $1)`, otherId);
         await run(`INSERT INTO "TaskPriority" ("id", "label", "color", "workspaceId") VALUES ('t-high', 't-Haute', '#fa5252', $1)`);
         await run(`INSERT INTO "TaskType" ("id", "label", "color", "workspaceId") VALUES ('t-bug', 't-Bogue', '#fa5252', $1), ('t-feature', 't-Fonction', '#228be6', $1)`);
-        await run(`INSERT INTO "Project" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-project', 'Site', now(), $1), ('t-empty-project', 'Vide', now(), $1)`);
+        await run(`INSERT INTO "Project" ("id", "label", "updatedAt", "workspaceId") VALUES ('t-project', 'Site', now(), $1), ('t-empty-project', 'Vide', now(), $1), ('t-odd-project', 'Autre', now(), $1)`);
         // Two statuses on one option (several values may share one), a deleted status, a status of another workspace;
         // a priority, and a status as priority whose option is not a text; two types on one issue type, one deleted.
+        // A link with empty maps, and one whose JSON are not maps.
         await run(
           `INSERT INTO "GithubProjectLink" ("id", "projectId", "githubProjectId", "url", "label", "statusOptions", "priorityOptions", "typeOptions", "workspaceId") VALUES
            ('t-link', 't-project', 't-board', 'https://github.com/orgs/a/projects/1', 'Tableau',
             '{"t-todo": "opt-todo", "t-done": "opt-done", "t-gone": "opt-todo", "t-elsewhere": "opt-done"}',
             '{"t-high": "opt-high", "t-todo": 3}',
             '{"t-bug": "type-bug", "t-feature": "type-bug", "t-deleted": "type-task"}', $1),
-           ('t-empty', 't-empty-project', 't-board-2', 'https://github.com/orgs/a/projects/2', 'Vide', '{}', '{}', '{}', $1)`,
+           ('t-empty', 't-empty-project', 't-board-2', 'https://github.com/orgs/a/projects/2', 'Vide', '{}', '{}', '{}', $1),
+           ('t-odd', 't-odd-project', 't-board-3', 'https://github.com/orgs/a/projects/3', 'Autre', 'null', '["t-high"]', '"t-bug"', $1)`,
         );
       },
       async (tx) => ({
@@ -95,7 +97,7 @@ describe('migration des correspondances des liaisons GitHub en lignes', () => {
       ['t-link', 't-bug', 'type-bug', workspaceId],
       ['t-link', 't-feature', 'type-bug', workspaceId],
     ]);
-    // The empty maps give no row; the JSON columns are gone.
+    // The empty maps, and the JSON that are not maps (null, a list, a text), give no row; the JSON columns are gone.
     expect(after.columns).toBe(0);
   });
 

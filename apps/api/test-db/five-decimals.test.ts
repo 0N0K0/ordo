@@ -8,7 +8,7 @@ import { prisma } from '../src/db';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // Every number that is not whole is stored with 5 decimals; the amounts of the treasury movements and the totals of
 // the accounting documents stay to the cent (`docs/data-model.md`).
@@ -31,7 +31,7 @@ beforeEach(async () => {
   workspace = await freshWorkspace();
 });
 
-describe('migration des 5 décimales', () => {
+describe('migration des 5 décimales', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('keeps every value stored, then stores 5 decimals; the movements and the totals stay as they were', async () => {
     const after = await migratedRows(
       MIGRATION,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes orders of the remote orders of the shopping lists (a list paid in a store keeping its link to
 // the treasury, an order taking the link of its list): run over rows written as they were before it, on the database
@@ -15,7 +15,7 @@ interface After {
   listColumns: string[];
 }
 
-describe('migration des commandes', () => {
+describe('migration des commandes', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('makes an order of each list ordered remotely or with deliveries, nothing lost; a list paid in a store keeps its entry', async () => {
     const workspace = await freshWorkspace();
     // The entry that pays a list, on the 3rd of November.
