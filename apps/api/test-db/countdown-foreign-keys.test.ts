@@ -1,4 +1,4 @@
-import { alarmTaskLabel, COUNTDOWN_ONE_ITEM, routinesRingPage, taskPath } from '@ordo/shared';
+import { COUNTDOWN_ONE_ITEM, routinesRingPage, taskPath } from '@ordo/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma, unscopedPrisma } from '../src/db';
 import { deleteCalendarEvent } from '../src/services/calendar/calendar-events';
@@ -9,7 +9,7 @@ import { startCountdown } from '../src/services/tasks/countdowns';
 import { bulkDeleteTasks } from '../src/services/tasks/tasks';
 import { parisToday } from '../src/today';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { calendarEventFactory, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
+import { calendarEventFactory, projectFactory, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace, withDisposableUser } from './database';
 import { migratedRows } from './migration-run';
 
@@ -111,6 +111,11 @@ describe('migration des liens des minuteurs vers leurs éléments', () => {
       },
     );
     const byId = new Map(after.rows.map((row) => [row.id, row]));
+    /**
+     * Items of a timer read after the migration.
+     * @param {string} id Timer.
+     * @returns {(string | null)[]} Its task, routine, event and list.
+     */
     const items = (id: string) => {
       const row = byId.get(id)!;
       return [row.taskId, row.routineId, row.eventId, row.listId];
@@ -180,23 +185,30 @@ describe('minuteurs des éléments supprimés', () => {
     });
   });
 
-  it('moves the timer of a routine turned into a task to the task, its ring linking to the task', async () => {
-    await withDisposableUser('test-countdown-keys', async (user) => {
-      const { timer, task } = await inWorkspace(async () => {
-        const routine = await routineFactory.create({ label: 'Repas' });
-        const started = await startCountdown(user.id, { seconds: 600, workspaceId: workspace.id, routineId: routine.id, occurrenceDate: parisToday(), subject: 'Repas', path: '/routines' });
-        const taskId = await convertRoutineToTask(routine.id, true);
-        return { timer: started.id, task: await prisma.task.findUniqueOrThrow({ where: { id: taskId } }) };
-      });
-      expect(await unscopedPrisma.countdown.findUnique({ where: { id: timer }, select: { taskId: true, routineId: true, occurrenceDate: true, subject: true, path: true, linkLabel: true } })).toEqual({
-        taskId: task.id,
-        routineId: null,
-        occurrenceDate: null,
-        subject: 'Repas',
-        path: taskPath(task),
-        linkLabel: alarmTaskLabel(task),
-      });
-    });
+  it('moves the timers of every user of a routine of a project turned into a task to the task, their ring linking to it as « Projet #N Libellé »', async () => {
+    await withDisposableUser('test-countdown-keys', (user) =>
+      withDisposableUser('test-countdown-keys-other', async (otherUser) => {
+        const { timers, task } = await inWorkspace(async () => {
+          const project = await projectFactory.create({ label: 'Site' });
+          const routine = await routineFactory.create({ label: 'Repas', projectId: project.id });
+          /**
+           * Starts a timer of a user for the routine, on its occurrence of today.
+           * @param {string} userId User.
+           * @returns {Promise<string>} Timer.
+           */
+          const start = async (userId: string) =>
+            (await startCountdown(userId, { seconds: 600, workspaceId: workspace.id, routineId: routine.id, occurrenceDate: parisToday(), subject: 'Repas', path: '/routines' })).id;
+          const started = [await start(user.id), await start(otherUser.id)];
+          const taskId = await convertRoutineToTask(routine.id, true);
+          return { timers: started, task: await prisma.task.findUniqueOrThrow({ where: { id: taskId } }) };
+        });
+        const rows = await unscopedPrisma.countdown.findMany({ where: { id: { in: timers } }, select: { taskId: true, routineId: true, occurrenceDate: true, subject: true, path: true, linkLabel: true } });
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+          expect(row).toEqual({ taskId: task.id, routineId: null, occurrenceDate: null, subject: 'Repas', path: taskPath(task), linkLabel: `Site #${task.number} Repas` });
+        }
+      }),
+    );
   });
 });
 
@@ -223,6 +235,9 @@ describe('lancement d’un minuteur pour un élément', () => {
         expect((await startCountdown(user.id, { seconds: 60, workspaceId: other.id, taskId: elsewhere.id })).taskId).toBe(elsewhere.id);
         await expect(startCountdown(user.id, { ...base, taskId: task.id, listId: list.id })).rejects.toMatchObject({ extensions: { fields: { '': COUNTDOWN_ONE_ITEM } } });
         expect((await startCountdown(user.id, { ...base, taskId: task.id })).taskId).toBe(task.id);
+        // An empty item id reads as none: it never reaches the foreign key.
+        expect(await startCountdown(user.id, { ...base, taskId: '', routineId: '', eventId: '', listId: list.id })).toMatchObject({ taskId: null, routineId: null, eventId: null, listId: list.id });
+        expect(await startCountdown(user.id, { ...base, taskId: '' })).toMatchObject({ taskId: null, routineId: null, eventId: null, listId: null });
       });
     });
   });

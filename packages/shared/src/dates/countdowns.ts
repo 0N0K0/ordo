@@ -81,6 +81,12 @@ export function storedDeadTimes(deadTimes: readonly DeadTime[]): DeadTime[] {
   return deadTimes.map(({ ringtone, ...deadTime }) => (ringtone ? { ...deadTime, ringtone } : deadTime));
 }
 
+/** Id of the item of a timer: an empty one reads as none. */
+const itemId = z
+  .string()
+  .nullish()
+  .transform((id) => id || null);
+
 /** Refusal of a timer launched for several items. */
 export const COUNTDOWN_ONE_ITEM = 'Un minuteur est lancé pour un seul élément.';
 
@@ -92,10 +98,10 @@ export const countdownInputSchema = z.object({
   /** Workspace of its item (its link opens it there); none: the one open. */
   workspaceId: z.string().nullish(),
   /** Item it is launched for: a task, a routine and its occurrence, an event (and its occurrence when recurring), a list. */
-  taskId: z.string().nullish(),
-  routineId: z.string().nullish(),
-  eventId: z.string().nullish(),
-  listId: z.string().nullish(),
+  taskId: itemId,
+  routineId: itemId,
+  eventId: itemId,
+  listId: itemId,
   occurrenceDate: daySchema().nullish(),
   /** Name of its item, shown with it (kept when the item is deleted). */
   subject: shortTextSchema.nullish(),

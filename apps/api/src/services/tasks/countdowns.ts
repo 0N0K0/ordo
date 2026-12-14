@@ -3,7 +3,7 @@ import { prisma } from '../../db';
 import type { Countdown } from '../../generated/prisma/client';
 import { notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertExists, type FindByIdDelegate } from '../core/lookup';
-import { runInWorkspace } from '../../workspace-context';
+import { runInWorkspace, type WorkspaceScope } from '../../workspace-context';
 import { COUNTDOWN_ITEMS } from './saved-countdowns';
 
 /** Clock gap allowed between the device that rings a timer and the server, in milliseconds. */
@@ -22,15 +22,15 @@ const RING_CLOCK_GAP_MS = 5000;
  * Checks that the item a timer is launched for exists in the workspace of the timer, looked up in that workspace only
  * (the workspace-scoped client): an item needs the workspace of the timer, and one of another workspace is refused as
  * one unknown (« Tâche introuvable. », « Routine introuvable. », « Évènement introuvable. », « Liste introuvable. »).
- * @param {Partial<Record<'taskId' | 'routineId' | 'eventId' | 'listId' | 'workspaceId', string | null>>} data Timer.
+ * @param {Partial<Record<'taskId' | 'routineId' | 'eventId' | 'listId', string | null>>} data Timer.
+ * @param {WorkspaceScope | null} workspace Workspace of the timer, already read. None: no item is accepted.
  * @returns {Promise<void>} Done.
  */
-async function assertItemExists(data: Partial<Record<'taskId' | 'routineId' | 'eventId' | 'listId' | 'workspaceId', string | null>>): Promise<void> {
+async function assertItemExists(data: Partial<Record<'taskId' | 'routineId' | 'eventId' | 'listId', string | null>>, workspace: WorkspaceScope | null): Promise<void> {
   for (const { model, what, field } of Object.values(COUNTDOWN_ITEMS)) {
     const id = data[field];
     if (!id) continue;
-    if (!data.workspaceId) throw notFound(what);
-    const workspace = await orNotFound(prisma.workspace.findUnique({ where: { id: data.workspaceId }, select: { id: true, kind: true } }), what);
+    if (!workspace) throw notFound(what);
     await runInWorkspace(workspace, () => assertExists(prisma[model] as unknown as FindByIdDelegate, id, what));
   }
 }
@@ -78,8 +78,8 @@ function findCountdown(userId: string, id: string): Promise<Countdown> {
  */
 export async function startCountdown(userId: string, input: CountdownInput): Promise<Countdown> {
   const data = parseInput(countdownInputSchema, input);
-  await assertExists(prisma.workspace, data.workspaceId, 'Espace');
-  await assertItemExists(data);
+  const workspace = data.workspaceId ? await orNotFound(prisma.workspace.findUnique({ where: { id: data.workspaceId }, select: { id: true, kind: true } }), 'Espace') : null;
+  await assertItemExists(data, workspace);
   const now = Date.now();
   await prisma.countdown.deleteMany({ where: { userId, rungAt: { lt: new Date(now - RING_KEPT_MS) } } });
   return prisma.countdown.create({

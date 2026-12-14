@@ -8,6 +8,8 @@
 --        + (SELECT count(*) FROM "Countdown" c WHERE c."listId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "List" l WHERE l."id" = c."listId")) AS emptied,
 --          (SELECT count(*) FROM "Countdown" WHERE num_nonnulls("taskId", "routineId", "eventId", "listId") > 1) AS several;
 
+BEGIN;
+
 -- A link to an item deleted since the countdown started is emptied, as deleting the item now does.
 UPDATE "Countdown" c SET "taskId" = NULL WHERE c."taskId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Task" t WHERE t."id" = c."taskId");
 UPDATE "Countdown" c SET "routineId" = NULL WHERE c."routineId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Routine" r WHERE r."id" = c."routineId");
@@ -38,3 +40,5 @@ ALTER TABLE "Countdown" ADD CONSTRAINT "Countdown_routineId_fkey" FOREIGN KEY ("
 ALTER TABLE "Countdown" ADD CONSTRAINT "Countdown_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "CalendarEvent"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 -- AddForeignKey
 ALTER TABLE "Countdown" ADD CONSTRAINT "Countdown_listId_fkey" FOREIGN KEY ("listId") REFERENCES "List"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+COMMIT;
