@@ -222,3 +222,26 @@ Les produits de l’espace, rangés par l’arbre des catégories des achats : c
 ### Ce qu’il faut changer
 
 **Listes d’achats.** Remplies depuis les listes (multipliées, les listes imbriquées dépliées), les produits un par un, ou « les produits en manque ». Le mode collecte, les quantités additionnées par produit, le lien avec la trésorerie et les bénéficiaires restent.
+
+## Fonctionnalités activables
+
+### Besoin
+
+Chaque espace n’utilise pas tout Ordo. On active ou désactive une fonctionnalité de l’app : par exemple la
+synchronisation avec GitHub, les créneaux, les routines. Désactivée, elle disparaît des menus, des formulaires, des
+colonnes et des réglages ; ses données restent, et reviennent telles quelles quand on la réactive.
+
+### Ce qui existe
+
+Rien de général : seuls le type d’un espace (professionnel ou personnel) et quelques réglages propres à un domaine
+(un lien GitHub, une alarme activée) changent ce qui s’affiche.
+
+### Ce qu’il faut changer
+
+1. **Liste des fonctionnalités activables**, une seule fois dans le code partagé, avec leurs dépendances (sans
+   créneaux, pas de réglage de créneau dans les routines…).
+2. **Réglage de chaque espace**, en base, écrit par le service des espaces : une fonctionnalité peut être active dans un espace et désactivée dans un autre.
+3. **Web** : une seule brique qui dit si une fonctionnalité est active, utilisée par le menu, les routes, les formulaires,
+   les colonnes et les réglages ; une route d’une fonctionnalité désactivée mène à une page claire.
+4. **API** : les tâches de fond d’une fonctionnalité désactivée ne tournent pas (synchronisation GitHub…), ses
+   écritures sont refusées avec un message clair ; ses données ne sont ni supprimées ni modifiées.
