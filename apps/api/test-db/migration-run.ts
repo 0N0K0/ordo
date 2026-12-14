@@ -34,19 +34,59 @@ const migrationFolders = (): string[] =>
     .map((entry) => entry.name)
     .sort();
 
+/** A statement that adds a value to an enum: PostgreSQL before 12 runs it only as a command of its own. */
+const ENUM_VALUE_ADDED = /ALTER TYPE\s+\S+\s+ADD VALUE/i;
+
 /**
- * Runs migrations on a connection, each whole file at once (as `prisma migrate deploy` does: its own transaction).
+ * Statements of a SQL text, in their order: split on the semicolons outside comments and dollar-quoted bodies.
+ * @param {string} sql SQL.
+ * @returns {string[]} Statements, without the transaction they are in.
+ */
+function statementsOf(sql: string): string[] {
+  const code = sql
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('--'))
+    .join('\n');
+  const statements: string[] = [];
+  let current = '';
+  let quoted = false;
+  for (let index = 0; index < code.length; index += 1) {
+    if (code.startsWith('$$', index)) {
+      quoted = !quoted;
+      current += '$$';
+      index += 1;
+      continue;
+    }
+    if (code[index] === ';' && !quoted) {
+      statements.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += code[index];
+  }
+  statements.push(current.trim());
+  return statements.filter((statement) => statement && statement !== 'BEGIN' && statement !== 'COMMIT');
+}
+
+/**
+ * Runs migrations on a connection, each whole file at once (as `prisma migrate deploy` does: its own transaction);
+ * a file that adds a value to an enum is run statement by statement, each in its own transaction, as PostgreSQL 9.6
+ * (the version in production) refuses that statement among others.
  * @param {pg.Client} connection Connection, on the schema of the test.
  * @param {readonly string[]} folders Folders of the migrations, in their order.
  * @returns {Promise<void>} Once run.
  */
 async function migrationsRun(connection: pg.Client, folders: readonly string[]): Promise<void> {
   for (const folder of folders) {
-    await connection.query(migrationSql(folder)).catch(async (error: Error) => {
-      // A migration stopped inside its own transaction leaves it open: closed before the connection is used again.
-      await connection.query('ROLLBACK');
-      throw new Error(`Migration ${folder} : ${error.message}`, { cause: error });
-    });
+    const sql = migrationSql(folder);
+    const commands = ENUM_VALUE_ADDED.test(sql) ? statementsOf(sql) : [sql];
+    for (const command of commands) {
+      await connection.query(command).catch(async (error: Error) => {
+        // A migration stopped inside its own transaction leaves it open: closed before the connection is used again.
+        await connection.query('ROLLBACK');
+        throw new Error(`Migration ${folder} : ${error.message}`, { cause: error });
+      });
+    }
   }
 }
 
