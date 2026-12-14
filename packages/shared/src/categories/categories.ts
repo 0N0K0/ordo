@@ -93,10 +93,10 @@ export type CategoryInput = z.input<typeof categorySchema>;
 /**
  * Color a category is shown with (in the app, on GitHub): its own, else the one of its nearest ancestor that has one,
  * else the default color.
- * @param {ReadonlyMap<string, C>} byId Every category, by id.
+ * @param {ReadonlyMap<string, C>} byId Every category, by id (built once by the caller): its ancestors are read there.
  * @param {C} category Category.
  * @returns {string} Color.
  */
 export function shownCategoryColor<C extends { id: string; parentId: string | null; color: string | null }>(byId: ReadonlyMap<string, C>, category: C): string {
-  return lineageOf(new Map([...byId, [category.id, category]]), category.id).find((item) => item.color)?.color ?? DEFAULT_LABEL_COLOR;
+  return category.color ?? lineageOf(byId, category.parentId).find((item) => item.color)?.color ?? DEFAULT_LABEL_COLOR;
 }

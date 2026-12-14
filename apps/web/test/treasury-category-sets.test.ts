@@ -33,7 +33,6 @@ const category = (id: string, label: string, parentId: string | null = null): Tr
   treasuryEntryCount: 0,
   treasuryLineCount: 0,
   treasuryBudgetCount: 0,
-  soleBudgetCount: 0,
 });
 
 const CATEGORIES = [category('equipment', 'Équipement'), category('home', 'Maison'), category('computing', 'Informatique'), category('screens', 'Écrans', 'computing')];

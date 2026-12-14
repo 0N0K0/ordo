@@ -279,13 +279,10 @@ const BudgetPatch = builder.inputType('TreasuryBudgetPatch', {
   }),
 });
 
-/** Budgets a category is the only category of, for every category of a request at once. */
-const soleBudgetCountOf = batchedBy(settings.soleBudgetCounts);
 builder.prismaObjectFields('Category', (t) => ({
   treasuryEntryCount: t.relationCount('treasuryEntries', { description: 'Treasury entries having it.' }),
   treasuryLineCount: t.relationCount('treasuryLines', { description: 'Lines of split treasury entries having it.' }),
   treasuryBudgetCount: t.relationCount('treasuryBudgets', { description: 'Budgets having it.' }),
-  soleBudgetCount: t.int({ description: 'Budgets it is the only category of: deleted with it.', resolve: (category, _args, ctx) => soleBudgetCountOf(ctx, category.id) }),
 }));
 
 builder.prismaObject('TreasuryPaymentMethod', {

@@ -285,7 +285,6 @@ const SettingsDocument = graphql(`
       treasuryEntryCount
       treasuryLineCount
       treasuryBudgetCount
-      soleBudgetCount
     }
     treasuryPaymentMethods {
       id

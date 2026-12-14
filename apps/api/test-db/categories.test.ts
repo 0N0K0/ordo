@@ -98,6 +98,15 @@ describe('catégories : utilisable pour', () => {
     });
   });
 
+  it('two siblings of the same key left by the migration (« Ōsaka », « Osaka »): their colour, image and usages still change, a rename is checked', async () => {
+    await run(async () => {
+      const osaka = await prisma.category.create({ data: { label: 'Osaka', color: '#228be6', forEvents: true } });
+      const other = await prisma.category.create({ data: { label: 'Ōsaka', color: '#fa5252', forEvents: true } });
+      await expect(updateCategory(other.id, { color: '#40c057', forTasks: true })).resolves.toMatchObject({ color: '#40c057', forTasks: true });
+      await expect(updateCategory(osaka.id, { label: 'OSAKA' })).rejects.toThrow('Une catégorie porte déjà ce libellé.');
+    });
+  });
+
   it('the labels of a GitHub item: the category of that name the task has stays, before any other', async () => {
     await run(async () => {
       const dev = await createCategory({ label: 'Dev', color: '#228be6', parentId: null, forTasks: true });
@@ -105,6 +114,8 @@ describe('catégories : utilisable pour', () => {
       const top = await createCategory({ label: 'bug', color: '#e03131', parentId: null, forTasks: true });
       expect(await categoriesForLabels('TASKS', ['BUG'], [{ id: own.id, label: own.label }], DEFAULT_LABEL_COLOR)).toEqual([own.id]);
       expect(await categoriesForLabels('TASKS', ['BUG'], [], DEFAULT_LABEL_COLOR)).toEqual([top.id]);
+      // Two labels of the same category: it once.
+      expect(await categoriesForLabels('TASKS', ['Bug', 'bug'], [], DEFAULT_LABEL_COLOR)).toEqual([top.id]);
     });
   });
 

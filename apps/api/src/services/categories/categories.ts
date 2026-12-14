@@ -55,14 +55,16 @@ const storedInput = (item: Category, parentId: string | null): CategoryInput => 
 
 /**
  * The categories, in one tree: a parent exists, is not the category itself nor one of its sub-categories, and is not
- * archived for a new child; a label is unique among the siblings; a sub-category is usable only for what its parent
+ * archived for a new child; a label (new, changed or put under another parent) is unique among the siblings; a sub-category is usable only for what its parent
  * is; a deleted one's sub-categories go up a level.
  */
 const categories = treeListService<Category, ParsedCategory, CategoryInput>('category', CATEGORY_ROWS, CATEGORY_TREE_MESSAGES, {
   async parse(input, current) {
     const data = parseInput(categorySchema, input);
     const parentId = data.parentId ?? null;
-    await assertLabelFree(data.label, parentId, current?.id);
+    // The label checked when it is new or changed, or put under another parent: a category the migration kept next to one
+    // of the same key (a wider key than its merge) still changes its other fields.
+    if (!current || data.label !== current.label || parentId !== current.parentId) await assertLabelFree(data.label, parentId, current?.id);
     if (parentId) {
       const parent = await findOrNotFound(prisma.category, parentId, 'Catégorie parente');
       for (const usage of CATEGORY_USAGES) {
@@ -200,7 +202,7 @@ export async function categoryForLabel(usage: CategoryUsage, label: string, colo
  * @param {readonly { id: string, label: string }[]} own Categories the item has.
  * @param {string} color Color of a new category.
  * @param {Category[]} [known] Every category of the workspace, read once by the caller (completed here). Optional. Default = read here.
- * @returns {Promise<string[]>} Ids, in the order of the labels.
+ * @returns {Promise<string[]>} Ids, in the order of the labels, each once.
  */
 export async function categoriesForLabels(usage: CategoryUsage, labels: readonly string[], own: readonly { id: string; label: string }[], color: string, known?: Category[]): Promise<string[]> {
   const ids: string[] = [];
@@ -208,7 +210,8 @@ export async function categoriesForLabels(usage: CategoryUsage, labels: readonly
     const kept = own.find((category) => categoryKey(category.label) === categoryKey(label));
     ids.push(kept?.id ?? (await categoryForLabel(usage, label, color, known)).id);
   }
-  return ids;
+  // Two labels of the same category (« Bug », « bug »): it once.
+  return [...new Set(ids)];
 }
 
 /** What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level. */

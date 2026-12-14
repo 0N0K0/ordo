@@ -37,7 +37,6 @@ const category = (id: string, label: string): TreasuryCategory => ({
   treasuryEntryCount: 0,
   treasuryLineCount: 0,
   treasuryBudgetCount: 0,
-  soleBudgetCount: 0,
 });
 
 /**

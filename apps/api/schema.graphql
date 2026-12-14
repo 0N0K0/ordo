@@ -999,9 +999,6 @@ type Category {
   """Manual order among its siblings."""
   position: Int!
 
-  """Budgets it is the only category of: deleted with it."""
-  soleBudgetCount: Int!
-
   """Budgets having it."""
   treasuryBudgetCount: Int!
 

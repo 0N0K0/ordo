@@ -155,6 +155,8 @@ interface Maps extends OptionCorrespondences {
   issueFields: Map<string, string>;
   /** Every category of the workspace, read once (completed with those a label makes). */
   categories: Category[];
+  /** The categories as read at the start of the sync, by id: the colors sent (a category a label makes has the default one). */
+  categoryById: Map<string, Category>;
 }
 
 /**
@@ -910,8 +912,11 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
       inheritance: await loadTaskInheritance(),
       taskByContent: new Map(linked.map((task) => [task.githubContentId!, task.id])),
       issueFields: new Map(board.fields.filter((field) => field.issueFieldId).map((field) => [field.id, field.issueFieldId!])),
-      categories: await prisma.category.findMany({ orderBy: BY_POSITION }),
+      categories: [],
+      categoryById: new Map(),
     };
+    maps.categories.push(...(await prisma.category.findMany({ orderBy: BY_POSITION })));
+    maps.categoryById = mapById(maps.categories);
     const labels: LabelCache = new Map();
     const milestones: MilestoneCache = new Map();
     const sent: SentRelations = new Set();
@@ -921,13 +926,11 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
      * @param {SyncedTask} task Task.
      * @returns {{ label: string, color?: string }[]} Labels.
      */
-    const shownTags = (task: SyncedTask) => {
-      const byId = mapById(maps.categories);
-      return task.categories.map((category) => {
-        const known = byId.get(category.id);
-        return { label: category.label, color: known ? shownCategoryColor(byId, known) : undefined };
+    const shownTags = (task: SyncedTask) =>
+      task.categories.map((category) => {
+        const known = maps.categoryById.get(category.id);
+        return { label: category.label, color: known ? shownCategoryColor(maps.categoryById, known) : undefined };
       });
-    };
     /**
      * What a push of the values of a task needs besides them: its categories, the caches of this sync.
      * @param {SyncedTask} task Task.

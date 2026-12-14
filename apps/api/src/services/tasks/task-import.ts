@@ -36,18 +36,20 @@ export interface TaskImportCheck {
 }
 
 /**
- * Value of each label of the table (same name: `nameKey`; an active one first), and the labels without one.
+ * Value of each label of the table (same name: `nameKey`, or the key given; an active one first), and the labels
+ * without one.
  * @param {readonly string[]} labels Labels of the table.
  * @param {readonly Found[]} values Values that exist.
  * @param {string} what « Priorité », « Jalon », « Catégorie ».
  * @param {TaskImportError[]} errors Refusals, completed with the labels whose only value is archived.
+ * @param {(label: string) => string} [key] Key comparing a label and a value (`categoryKey` for the categories). Optional. Default = `nameKey`.
  * @returns {{ ids: Map<string, string>, missing: string[] }} Value id by name key, and labels to create.
  */
-function matchLabels(labels: readonly string[], values: readonly Found[], what: string, errors: TaskImportError[]): { ids: Map<string, string>; missing: string[] } {
+function matchLabels(labels: readonly string[], values: readonly Found[], what: string, errors: TaskImportError[], key: (label: string) => string = nameKey): { ids: Map<string, string>; missing: string[] } {
   const ids = new Map<string, string>();
   const missing: string[] = [];
   for (const label of labels) {
-    const same = values.filter((value) => nameKey(value.label) === nameKey(label));
+    const same = values.filter((value) => key(value.label) === key(label));
     const active = same.find((value) => value.archivedAt === null);
     if (active) ids.set(nameKey(label), active.id);
     else if (same.length) errors.push({ line: null, key: null, message: `${what} « ${same[0].label} » : ${ARCHIVED_MESSAGE}` });
@@ -83,7 +85,7 @@ async function checkWithIds(text: string, projectId: string): Promise<{ check: T
   const select = { id: true, label: true, archivedAt: true } as const;
   const priorities = matchLabels(table.priorities, await prisma.taskPriority.findMany({ select }), 'Priorité', errors);
   const milestones = matchLabels(table.milestones, await prisma.milestone.findMany({ where: { projectId: project.id }, select, orderBy: BY_POSITION }), 'Jalon', errors);
-  const tags = matchLabels(table.tags, await prisma.category.findMany({ where: usableWhere('TASKS'), select }), 'Catégorie', errors);
+  const tags = matchLabels(table.tags, await prisma.category.findMany({ where: usableWhere('TASKS'), select }), 'Catégorie', errors, categoryKey);
   // A category missing among those of the tasks takes the one of its name at the top level (`categoryForLabel`): never
   // an archived one (restore it first).
   const top = await prisma.category.findMany({ where: { parentId: null }, select });
