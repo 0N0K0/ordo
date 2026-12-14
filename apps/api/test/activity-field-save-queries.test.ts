@@ -1,7 +1,7 @@
 import { DEFAULT_RECURRENCE, type RoutineInput } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { patchAlarm } from '../src/services/tasks/alarms';
-import { patchCalendarEvent } from '../src/services/calendar/calendar-events';
+import { patchCalendarEvent, updateCalendarEvent } from '../src/services/calendar/calendar-events';
 import { patchedInput, patchRoutine, patchTouched } from '../src/services/routines/routines';
 import { updateSprint } from '../src/services/tasks/sprints';
 import { runInWorkspace } from '../src/workspace-context';
@@ -241,6 +241,53 @@ describe('save of one field of an activity: the queries it sends, the fields it 
       expect(queries).toContain('calendarEvent.update');
       // Its links written again, on its new days.
       expect(queries).toContain('calendarEventRoutine.deleteMany');
+    } finally {
+      ROWS.calendarEvent = oneOff;
+    }
+  });
+
+  it('a recurring event changed for all its occurrences, its lists as they are: they are not written again, the schedules are not read (no routine linked)', async () => {
+    const oneOff = ROWS.calendarEvent;
+    const recurrence = { ...DEFAULT_RECURRENCE, weekdays: [4] };
+    ROWS.calendarEvent = { ...(oneOff as Record<string, unknown>), recurrence };
+    const input = {
+      label: 'Yoga',
+      description: null,
+      location: null,
+      locationLat: null,
+      locationLon: null,
+      links: [],
+      allDay: false,
+      startDate: '2026-12-10',
+      startTime: '10:00',
+      endDate: '2026-12-10',
+      endTime: '11:00',
+      weekdayHours: [],
+      recurrence,
+      reminders: [],
+      travelBefore: 0,
+      travelAfter: 0,
+      projectId: null,
+      calendarId: 'calendar',
+      busy: true,
+      contributorIds: [],
+      relationIds: [],
+      beneficiaryIds: [],
+      beneficiaryRelationIds: [],
+      categoryIds: [],
+      taskIds: [],
+      libraryDocumentIds: [],
+      projectResourceIds: [],
+      routineLinks: [],
+    };
+    try {
+      const { queries } = await saveOf('calendarEvent', () => updateCalendarEvent('event', input, 'ALL', '2026-12-10'));
+      // The write of the event itself (the one of its label).
+      const write = counter.queries.find((query) => query.model === 'calendarEvent' && query.operation === 'update' && (query.args as { data: { label?: string } }).data.label === 'Yoga');
+      const written = Object.keys((write?.args as { data: Record<string, unknown> }).data).filter((field) => (write?.args as { data: Record<string, unknown> }).data[field] !== undefined);
+      expect(written).toContain('label');
+      for (const list of ['contributors', 'relations', 'beneficiaries', 'beneficiaryRelations', 'categories', 'tasks', 'libraryDocuments', 'projectResources']) expect(written).not.toContain(list);
+      expect(queries.filter((query) => query.startsWith('workSchedule') || query.startsWith('routineCheck'))).toEqual([]);
     } finally {
       ROWS.calendarEvent = oneOff;
     }
