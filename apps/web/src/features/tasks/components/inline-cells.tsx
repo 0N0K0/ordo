@@ -141,19 +141,19 @@ export function MilestoneCell({ task, context }: { task: Task; context: TaskCont
 }
 
 /**
- * Tags cell: multi-select. On a column selection, adding a tag adds it to every selected task and removing
+ * Categories cell: multi-select. On a column selection, adding a category adds it to every selected task and removing
  * one removes it.
  * @param {{ task: Task, context: TaskContext }} props Component props.
  * @returns {JSX.Element} Cell.
  */
 export function TaskCategoriesCell({ task, context }: { task: Task; context: TaskContext }) {
-  const { apply, count } = useCellEdit(task, 'tags');
+  const { apply, count } = useCellEdit(task, 'categories');
   return (
     <EditableMultiSelect
       label={fieldLabel('Catégories', task, count)}
       items={task.categoryIds.flatMap((id) => {
-        const tag = context.categoryById.get(id);
-        return tag ? [{ id, label: tag.label, icon: <ItemAvatar name={tag.label} iconUrl={tag.iconUrl} color={tag.color} size={14} /> }] : [];
+        const category = context.categoryById.get(id);
+        return category ? [{ id, label: category.label, icon: <ItemAvatar name={category.label} iconUrl={category.iconUrl} color={category.color} size={14} /> }] : [];
       })}
       {...listSelectProps(context.categories, undefined, task.categoryIds)}
       value={task.categoryIds}

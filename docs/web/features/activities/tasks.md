@@ -10,7 +10,7 @@ Fonctionnalités : [Tâches](../../../features/activities/tasks.md). Règles : [
 
 Requêtes GraphQL (documents `graphql(...)`) et hooks TanStack Query des tâches. Clé de cache principale : `tasksQueryKey = ['tasks']`, invalidée par toutes les mutations du module (`useTasksMutation`, interne).
 
-Fragments : `SprintFields`, `MilestoneFields`, `TaskLabelFields` (sur `TaskStatus`, réutilisé pour priorités et types), `TaskFields`. Requête `TasksData` : `tasks`, `contributors`, `taskStatuses` (+ `category`), `taskPriorities`, `taskTypes`, `taskTags` (alias de la requête commune `categories`, fragment `CategoryFields`), `milestones`, `sprints`. Les contributeurs (fragment `ContributorFields`, type `Contributor`, `useContributors`, `useContributorMutations`, `writeContributor`) sont dans [Code web : personnes](../cross-cutting/people.md#api).
+Fragments : `SprintFields`, `MilestoneFields`, `TaskLabelFields` (sur `TaskStatus`, réutilisé pour priorités et types), `TaskFields`. Requête `TasksData` : `tasks`, `contributors`, `taskStatuses` (+ `category`), `taskPriorities`, `taskTypes`, `taskCategories` (alias de la requête commune `categories`, fragment `CategoryFields`), `milestones`, `sprints`. Les contributeurs (fragment `ContributorFields`, type `Contributor`, `useContributors`, `useContributorMutations`, `writeContributor`) sont dans [Code web : personnes](../cross-cutting/people.md#api).
 
 Types exportés :
 
@@ -394,7 +394,7 @@ Internes : `TaskColumnExtras`, `STATUS_CATEGORY_COLORS` (À faire gris, En cours
 
 ### `lib/export.ts`
 
-- `TASK_MULTI_COLUMNS`, `TaskMultiColumn` (type), `isMultiColumn(column)` : colonnes des tâches à plusieurs valeurs (« Assignés », « Bénéficiaires », « Catégories » (colonne `tags`), « Sprints », « Sous-tâches », « Bloquée par », « Bloque », « Relative à »).
+- `TASK_MULTI_COLUMNS`, `TaskMultiColumn` (type), `isMultiColumn(column)` : colonnes des tâches à plusieurs valeurs (« Assignés », « Bénéficiaires », « Catégories » (colonne `categories`), « Sprints », « Sous-tâches », « Bloquée par », « Bloque », « Relative à »).
 - `taskValues(task, column, context)` : valeurs d’une de ces cellules (noms, catégories, sprints ; liens « #12 » avec le projet ailleurs, `taskShortRef`) ; `eventValues(event, column, context)` : celles d’un évènement (ses personnes, rien ailleurs) ; `eventAssigneeNames(event, context)` : ses assignés, ses contributeurs puis les relations qui lui sont assignées (`beneficiaryNames`), lus par `eventValues` et `eventSortValue`.
 - `taskCell(task, column, context)` : texte d’une cellule de tâche (exports, recherche) ; plusieurs valeurs jointes par « , » (`taskValues`).
 - `eventCell(event, column, context, comments?)` : texte d’une cellule d’évènement (ses personnes jointes par « , », `eventValues`).

@@ -124,7 +124,7 @@ describe('catégories : utilisable pour', () => {
     });
   });
 
-  it('the undo of a usage unchecked: the category and its sub-categories that lost it get it back at once, archived ones too; refused under a parent without it', async () => {
+  it('the undo of a usage unchecked: the category and its sub-categories that lost it get it back at once, archived ones too with their parent; refused under a parent without it, or archived on their own', async () => {
     await run(async () => {
       const home = await createCategory({ label: 'Maison', color: '#fd7e14', parentId: null, forTasks: true, forEvents: true });
       const garden = await createCategory({ label: 'Jardin', parentId: home.id, forTasks: true });
@@ -140,6 +140,15 @@ describe('catégories : utilisable pour', () => {
       await updateCategory(home.id, { forTasks: false });
       await expect(restoreCategoryUsage('TASKS', [garden.id, tools.id])).rejects.toThrow('La catégorie parente n’est pas utilisable pour les tâches.');
       expect((await usagesOf(garden.id)).forTasks).toBe(false);
+      // Archived without its parent listed (not a cascade undone), or archived at the top level: refused, nothing written.
+      await updateCategory(home.id, { forTasks: true });
+      await expect(restoreCategoryUsage('TASKS', [garden.id, tools.id])).rejects.toThrow('Élément archivé');
+      expect((await usagesOf(garden.id)).forTasks).toBe(false);
+      expect((await usagesOf(tools.id)).forTasks).toBe(false);
+      await updateCategory(home.id, { forTasks: false });
+      await setArchived('CATEGORY', [home.id], true);
+      await expect(restoreCategoryUsage('TASKS', [home.id])).rejects.toThrow('Élément archivé');
+      expect((await usagesOf(home.id)).forTasks).toBe(false);
     });
   });
 
@@ -169,7 +178,7 @@ describe('catégories : utilisable pour', () => {
       const both = await createCategory({ label: 'Santé', color: '#fa5252', parentId: null, forTasks: true, forRoutines: true });
       const tasksOnly = await createCategory({ label: 'Bug', color: '#e03131', parentId: null, forTasks: true });
       const task = await taskFactory.create({ label: 'Vitamines', categoryIds: [both.id, tasksOnly.id] });
-      await expect(convertTaskToRoutine(task.id, false)).rejects.toMatchObject({ extensions: { lost: expect.objectContaining({ tags: 1 }) } });
+      await expect(convertTaskToRoutine(task.id, false)).rejects.toMatchObject({ extensions: { lost: expect.objectContaining({ categories: 1 }) } });
       const routineId = await convertTaskToRoutine(task.id, true);
       expect((await prisma.routine.findUniqueOrThrow({ where: { id: routineId }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: both.id }]);
       const taskId = await convertRoutineToTask(routineId, true);

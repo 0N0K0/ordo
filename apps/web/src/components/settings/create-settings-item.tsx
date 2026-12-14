@@ -43,7 +43,7 @@ export function createInPanel(title: ReactNode, form: (done: (createdId?: string
 }
 
 /**
- * Creates an item of a settings list from a select (a tag, a status, a category, a store…): its settings form (label,
+ * Creates an item of a settings list from a select (a status, a category, a store…): its settings form (label,
  * color, image, fields of its list) opens in the side panel, the label typed filled in.
  * @param {ReactNode} title Title of the panel (« Nouvelle catégorie »).
  * @param {SettingsItemKind<C, E>} kind List and form of the item.

@@ -25,6 +25,8 @@ import { ActionButton } from '../actions/ActionButton';
 
 interface SettingsListProps<C extends SettingsItem, E extends object> extends SettingsItemKind<C, E> {
   title: string;
+  /** Short line under its title, telling it apart from a list of the same title (« Utilisables pour les listes »). Optional. */
+  subtitle?: ReactNode;
   description: ReactNode;
   /** « le statut », « la catégorie », « le magasin »: in the messages. */
   noun: string;
@@ -57,6 +59,11 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
   columns?: readonly TreeColumn<C>[];
   /** Entry of a row in place of « Supprimer » (a category taken from one feature only: « Retirer des tâches »); null: « Supprimer »; false: none. Optional. */
   deleteEntry?: (item: C, path: string) => RowMenuEntry | null;
+  /**
+   * Asked when « Supprimer » is clicked, before the confirmation: false, the deletion is not confirmed (the item handled
+   * otherwise: a category kept by items of another feature taken from this one only). Optional. Default = confirmed.
+   */
+  beforeDelete?: (item: C, path: string) => Promise<boolean>;
   /** Entries of the « … » menu of a row of its own (a conversion…), before « Supprimer ». Optional. */
   menuItems?: (item: C) => readonly RowMenuEntry[];
   /** Buttons of the header of the list of its own, before « Ajouter ». Optional. */
@@ -93,6 +100,7 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
 export function SettingsList<C extends SettingsItem, E extends object = Record<string, never>>({
   kind,
   title,
+  subtitle,
   description,
   noun,
   feminine = false,
@@ -119,6 +127,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   renderActions,
   columns,
   deleteEntry,
+  beforeDelete,
   menuItems,
   headerActions,
   undeletable,
@@ -368,7 +377,9 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
                     danger: true,
                     disabled: Boolean(undeletable?.(category)),
                     hint: undeletable?.(category) ?? undefined,
-                    onClick: () => confirmDelete(category, path),
+                    onClick: () => void (async () => {
+                      if (!beforeDelete || (await beforeDelete(category, path))) confirmDelete(category, path);
+                    })(),
                   },
                 ]}
               />
@@ -393,7 +404,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
       </SubSection>
     );
   return (
-    <SettingsSection title={title} description={description} actions={actions}>
+    <SettingsSection title={title} subtitle={subtitle} description={description} actions={actions}>
       {content}
     </SettingsSection>
   );

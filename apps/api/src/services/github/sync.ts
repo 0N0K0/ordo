@@ -498,7 +498,7 @@ type SentRelations = Set<string>;
  * @param {SyncFields} values Values pushed from the task.
  * @param {object} context Known logins before the change, categories of the task, repository labels.
  * @param {string[]} context.knownBefore Synchronized logins on GitHub before the change.
- * @param {{ label: string }[]} context.tags Categories of the task (labels as written in Ordo).
+ * @param {{ label: string }[]} context.categories Categories of the task (labels as written in Ordo).
  * @param {LabelCache} context.labels Labels of the repositories.
  * @param {MilestoneCache} context.milestones Milestones of the repositories.
  * @param {SentRelations} context.sent Relationships already sent in this sync.
@@ -513,7 +513,7 @@ async function pushValues(
   values: SyncFields,
   {
     knownBefore,
-    tags,
+    categories,
     labels,
     milestones,
     sent,
@@ -521,7 +521,7 @@ async function pushValues(
     issueFields,
   }: {
     knownBefore: string[];
-    tags: { label: string; color?: string }[];
+    categories: { label: string; color?: string }[];
     labels: LabelCache;
     milestones: MilestoneCache;
     sent: SentRelations;
@@ -554,9 +554,9 @@ async function pushValues(
       if (item.labels.some((label) => nameKey(label.name) === key)) continue;
       let id = repository.get(key);
       if (!id) {
-        // A tag without label in the repository: created with the tag's label and color.
-        const tag = tags.find((entry) => sameName(entry.label, key));
-        id = (await createLabel(token, item.repositoryId, tag?.label ?? key, (tag?.color ?? DEFAULT_LABEL_COLOR).replace('#', ''))).id;
+        // A category without label in the repository: created with the category's label and color.
+        const category = categories.find((entry) => sameName(entry.label, key));
+        id = (await createLabel(token, item.repositoryId, category?.label ?? key, (category?.color ?? DEFAULT_LABEL_COLOR).replace('#', ''))).id;
         repository.set(key, id);
       }
       add.push(id);
@@ -927,7 +927,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
      * @param {SyncedTask} task Task.
      * @returns {{ label: string, color?: string }[]} Labels.
      */
-    const shownTags = (task: SyncedTask) =>
+    const shownCategories = (task: SyncedTask) =>
       task.categories.map((category) => {
         const known = maps.categoryById.get(category.id);
         return { label: category.label, color: known ? shownCategoryColor(maps.categoryById, known) : undefined };
@@ -941,7 +941,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     const pushContext = (task: SyncedTask, knownBefore: string[]): Parameters<typeof pushValues>[4] => ({
       knownBefore,
       // The color shown in the app (its parent's when it has none).
-      tags: shownTags(task),
+      categories: shownCategories(task),
       labels,
       milestones,
       sent,

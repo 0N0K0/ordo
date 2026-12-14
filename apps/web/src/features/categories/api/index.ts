@@ -130,7 +130,17 @@ export type CategoryUses = CategoryUsesQuery['categoryUses'];
  * @returns {UseQueryResult<CategoryUses>} Query state.
  */
 export function useCategoryUses(id: string) {
-  return useCountOnOpen(['category-uses', id], async () => (await execute(CategoryUsesDocument, { id })).categoryUses, true);
+  return useCountOnOpen(['category-uses', id], () => fetchCategoryUses(id), true);
+}
+
+/**
+ * What uses a category in every feature, counted now (before « Supprimer » in a feature: items of another feature
+ * keeping it make it « Retirer »).
+ * @param {string} id Category.
+ * @returns {Promise<CategoryUses>} Counts.
+ */
+export async function fetchCategoryUses(id: string): Promise<CategoryUses> {
+  return (await execute(CategoryUsesDocument, { id })).categoryUses;
 }
 
 /**

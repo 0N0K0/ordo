@@ -107,9 +107,9 @@ describe('catégories : fusion', () => {
     await run(async () => {
       const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTasks: true, forTreasury: true });
       const meals = await createCategory({ label: 'Nourriture', color: '#fd7e14', parentId: null, forTasks: true, forTreasury: true });
-      const view = await prisma.taskView.create({ data: { label: 'Repas', config: { filter: { field: 'tags', value: [food.id, 'autre', meals.id] }, groupBy: ['tags', 'tags'] } } });
+      const view = await prisma.taskView.create({ data: { label: 'Repas', config: { filter: { field: 'categories', value: [food.id, 'autre', meals.id] }, groupBy: ['categories', 'categories'] } } });
       const rule = await prisma.taskAutomation.create({
-        data: { label: 'Repas', color: '#40c057', trigger: { event: 'CREATED' }, actions: [{ kind: 'ADD', field: 'TAGS', value: [food.id, meals.id] }] },
+        data: { label: 'Repas', color: '#40c057', trigger: { event: 'CREATED' }, actions: [{ kind: 'ADD', field: 'CATEGORIES', value: [food.id, meals.id] }] },
       });
       const dashboard = await createDashboard('Budget', null, 'TREASURY');
       const base = defaultChartConfig('treasury');
@@ -117,8 +117,8 @@ describe('catégories : fusion', () => {
 
       await mergeCategories(food.id, meals.id);
 
-      expect((await prisma.taskView.findUniqueOrThrow({ where: { id: view.id } })).config).toEqual({ filter: { field: 'tags', value: [meals.id, 'autre'] }, groupBy: ['tags', 'tags'] });
-      expect((await prisma.taskAutomation.findUniqueOrThrow({ where: { id: rule.id } })).actions).toEqual([{ kind: 'ADD', field: 'TAGS', value: [meals.id] }]);
+      expect((await prisma.taskView.findUniqueOrThrow({ where: { id: view.id } })).config).toEqual({ filter: { field: 'categories', value: [meals.id, 'autre'] }, groupBy: ['categories', 'categories'] });
+      expect((await prisma.taskAutomation.findUniqueOrThrow({ where: { id: rule.id } })).actions).toEqual([{ kind: 'ADD', field: 'CATEGORIES', value: [meals.id] }]);
       expect((await prisma.dashboardChart.findUniqueOrThrow({ where: { id: chart.id } })).config).toMatchObject({ treasury: { categories: [meals.id], detailCategoryId: meals.id } });
       // The rule still applies: a new task gets the kept category.
       const task = await taskFactory.create({ label: 'Pain' });
@@ -224,7 +224,7 @@ describe('catégories : fusion', () => {
       const urgent = await createCategory({ label: 'Urgent', color: '#e03131', parentId: null, forTasks: true });
       const task = await taskFactory.create({ label: 'Pain', categoryIds: [food.id] });
       await prisma.taskAutomation.create({
-        data: { label: 'Repas', color: '#40c057', trigger: { event: 'FIELD_CHANGED', field: 'TAGS', change: 'IS', value: meals.id }, actions: [{ kind: 'ADD', field: 'TAGS', value: [urgent.id] }] },
+        data: { label: 'Repas', color: '#40c057', trigger: { event: 'FIELD_CHANGED', field: 'CATEGORIES', change: 'IS', value: meals.id }, actions: [{ kind: 'ADD', field: 'CATEGORIES', value: [urgent.id] }] },
       });
 
       await mergeCategories(food.id, meals.id);
@@ -239,7 +239,7 @@ describe('catégories : fusion et règles des tâches', () => {
     await run(async () => {
       const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTasks: true });
       const meals = await createCategory({ label: 'Nourriture', color: '#fd7e14', parentId: null, forTasks: true });
-      await prisma.taskAutomation.create({ data: { label: 'Repas', color: '#40c057', trigger: { event: 'FIELD_CHANGED', field: 'TAGS', change: 'IS', value: meals.id }, actions: [{ kind: 'ADD', field: 'TAGS', value: [meals.id] }] } });
+      await prisma.taskAutomation.create({ data: { label: 'Repas', color: '#40c057', trigger: { event: 'FIELD_CHANGED', field: 'CATEGORIES', change: 'IS', value: meals.id }, actions: [{ kind: 'ADD', field: 'CATEGORIES', value: [meals.id] }] } });
       let release: () => void = () => undefined;
       const held = new Promise<void>((resolve) => {
         release = resolve;

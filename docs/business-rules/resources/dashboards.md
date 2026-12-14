@@ -89,7 +89,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 
 | Source      | Dates                                           | Champs                                                                                                         | Mesures                                              |
 | ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `tasks`     | `createdAt`, `closedAt`, `startDate`, `endDate` | `sprint`, `milestone`, `project`, `status`, `statusCategory`, `priority`, `type`, `assignees`, `tags`, `state` | `count`, `effort`, `trackedTime`                     |
+| `tasks`     | `createdAt`, `closedAt`, `startDate`, `endDate` | `sprint`, `milestone`, `project`, `status`, `statusCategory`, `priority`, `type`, `assignees`, `categories`, `state` | `count`, `effort`, `trackedTime`                     |
 | `documents` | `issueDate`, `dueDate`, `sentAt`, `acceptedAt`  | `documentType`, `trackingStatus`, `client`, `project`, `payment`, `documentState`, `origin`                    | `totalNet`, `totalGross`, `paid`, `balance`, `count` |
 | `treasury`  | `date`                                          | `category`, `categoryDetail`, `member`, `context`, `account`, `direction`, `project`, `entryStatus`            | `amount`, `income`, `expense`, `balance`, `count`    |
 | `budgets`   | `date` (le mois d’un budget)                    | `budget`, `member`, `context`, `direction`                                                                     | `budget`, `actual`, `forecast`, `gap`, `used`        |

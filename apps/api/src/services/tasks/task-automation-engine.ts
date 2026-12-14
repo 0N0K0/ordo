@@ -302,7 +302,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         STATUS: row.statusId,
         PRIORITY: effective.priorityId,
         TYPE: row.typeId,
-        TAGS: row.categories.map((category) => category.id),
+        CATEGORIES: row.categories.map((category) => category.id),
         ASSIGNEES: [...effective.assigneeIds],
         MILESTONE: effective.milestoneId,
         SPRINTS: [...effective.sprintIds],
@@ -458,8 +458,8 @@ function filterValue(field: TaskAutomationFilterField, task: TaskState, snapshot
       const assignees = ids(values.ASSIGNEES);
       return { kind: 'choices', value: meId && assignees.includes(meId) ? [...assignees, ME] : assignees };
     }
-    case 'tags':
-      return { kind: 'choices', value: ids(values.TAGS) };
+    case 'categories':
+      return { kind: 'choices', value: ids(values.CATEGORIES) };
     case 'sprint':
       return { kind: 'choices', value: sprintFilterValues(ids(values.SPRINTS), snapshot.relative) };
     case 'parent':
@@ -510,7 +510,7 @@ function meetsRule(condition: TaskAutomationCondition, task: TaskState, snapshot
 
 /** Keys of the change of several tasks adding to and removing from each list field. */
 const LIST_KEYS = {
-  TAGS: ['addCategoryIds', 'removeCategoryIds'],
+  CATEGORIES: ['addCategoryIds', 'removeCategoryIds'],
   ASSIGNEES: ['addAssigneeIds', 'removeAssigneeIds'],
   SPRINTS: ['addSprintIds', 'removeSprintIds'],
 } as const;
@@ -706,7 +706,7 @@ async function loadNames(): Promise<(field: TaskAutomationField, value: string) 
     STATUS: new Map(statuses.map((item) => [item.id, item.label])),
     PRIORITY: new Map(priorities.map((item) => [item.id, item.label])),
     TYPE: new Map(types.map((item) => [item.id, item.label])),
-    TAGS: new Map(categories.map((item) => [item.id, item.label])),
+    CATEGORIES: new Map(categories.map((item) => [item.id, item.label])),
     ASSIGNEES: new Map(contributors.map((item) => [item.id, item.name])),
     MILESTONE: new Map(milestones.map((item) => [item.id, item.label])),
     SPRINTS: new Map(sprints.map((item) => [item.id, item.label])),

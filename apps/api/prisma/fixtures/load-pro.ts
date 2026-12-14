@@ -57,7 +57,7 @@ async function seedAgenda(refs: Refs): Promise<void> {
  */
 async function seedSettings(refs: Refs, workspaceId: string): Promise<void> {
   await setTableColumnDefaults('tasks', {
-    columnOrder: ['title', 'status', 'priority', 'assignees', 'deadline', 'project', 'effort', 'trackedTime', 'tags', 'type', 'startDate', 'endDate', 'parent', 'milestone', 'sprint', 'blockedBy', 'blocking', 'related', 'comments', 'createdAt', 'updatedAt'],
+    columnOrder: ['title', 'status', 'priority', 'assignees', 'deadline', 'project', 'effort', 'trackedTime', 'categories', 'type', 'startDate', 'endDate', 'parent', 'milestone', 'sprint', 'blockedBy', 'blocking', 'related', 'comments', 'createdAt', 'updatedAt'],
     hiddenColumns: ['blocking', 'related', 'milestone', 'createdAt', 'updatedAt', 'type'],
   });
   await setWorkspaceNotifications(workspaceId, ['MAILS']);
@@ -80,7 +80,7 @@ async function seedSettings(refs: Refs, workspaceId: string): Promise<void> {
       config: { filter: filter(condition('mine', 'assignees', 'anyOf', [refs.me]), condition('open', 'closed', 'isFalse')), sorting: [{ id: 'deadline', desc: false }] },
     });
   }
-  await createView({ ...tasksView, label: 'En retard', config: { filter: filter(condition('late', 'overdue', 'isTrue')), groupBy: 'project', hiddenColumns: ['tags', 'effort', 'trackedTime'] } });
+  await createView({ ...tasksView, label: 'En retard', config: { filter: filter(condition('late', 'overdue', 'isTrue')), groupBy: 'project', hiddenColumns: ['categories', 'effort', 'trackedTime'] } });
   await createView({ ...tasksView, label: 'Par priorité', config: { filter: filter(condition('open', 'closed', 'isFalse')), groupBy: 'priority', options: { events: true, eventPeriod: 'next:30' } } });
   const fournil = idOf(refs.projects, 'fournil', 'projet');
   await createView({ ...tasksView, label: 'Tableau', projectId: fournil, config: { filter: emptyTableFilter(), groupBy: 'status' } });

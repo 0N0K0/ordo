@@ -91,7 +91,7 @@ export function scenarioIssues(space: DemoWorkspace & Partial<DemoPro>, today: s
   const documents = keyed(space.documents ?? [], 'Documents');
   const statuses = new Map(space.labels.statuses.map((status) => [status.label, status.category]));
   const labelled = (list: readonly { label: string }[]) => new Set(list.map((item) => item.label));
-  const [priorities, types, tags, projectStatuses, projectCategories] = [space.labels.priorities, space.labels.types, space.labels.tags, space.labels.projectStatuses, space.labels.projectCategories].map(labelled);
+  const [priorities, types, taskCategories, projectStatuses, projectCategories] = [space.labels.priorities, space.labels.types, space.labels.taskCategories, space.labels.projectStatuses, space.labels.projectCategories].map(labelled);
 
   // Projects as a tree (keys as ids): a project and its parents up to its root.
   const tree = new Map(space.projects.map((project) => [project.key, { ...project, id: project.key, parentId: project.parent ?? null }]));
@@ -135,7 +135,7 @@ export function scenarioIssues(space: DemoWorkspace & Partial<DemoPro>, today: s
     expect(statuses.has(task.status), `${what} : statut inconnu.`);
     expect(!task.priority || priorities.has(task.priority), `${what} : priorité inconnue.`);
     expect(!task.type || types.has(task.type), `${what} : type inconnu.`);
-    expect((task.tags ?? []).every((tag) => tags.has(tag)), `${what} : catégorie inconnue.`);
+    expect((task.categories ?? []).every((category) => taskCategories.has(category)), `${what} : catégorie inconnue.`);
     const allowed = contributorsOf(task.project);
     expect((task.assignees ?? []).every((person) => allowed.has(person)), `${what} : assignée hors des contributeurs de son projet.`);
     expect(!task.parent || tasks.get(task.parent)?.project === task.project, `${what} : sa parente est d’un autre projet.`);

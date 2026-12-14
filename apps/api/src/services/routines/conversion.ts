@@ -106,7 +106,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     number: flag(task.number),
     status: flag(task.statusId),
     // Its categories not usable for the routines (the others stay).
-    tags: task.categories.length - keptCategories.length,
+    categories: task.categories.length - keptCategories.length,
     milestone: flag(task.milestoneId),
     sprints: task.sprints.length,
     // An issue is closed, a draft deleted.

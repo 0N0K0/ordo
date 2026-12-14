@@ -289,7 +289,7 @@ export async function loadPerso(
       config: { filter: { ...emptyTableFilter(), children: [{ type: 'condition', id: 'mine', field: 'assignees', operator: 'anyOf', value: [refs.me] }] }, groupBy: 'project' },
     });
   }
-  await createView({ kind: 'TABLE', tableKey: 'tasks', label: 'Par catégorie', config: { filter: emptyTableFilter(), groupBy: 'tags' } });
+  await createView({ kind: 'TABLE', tableKey: 'tasks', label: 'Par catégorie', config: { filter: emptyTableFilter(), groupBy: 'categories' } });
   await setWorkspaceNotifications(workspaceId, []);
   await settleWorkspace(perso, refs, today);
   return { childcareTypeId: idOf(refs.scheduleKinds, 'childcare', 'type de créneau'), familyCalendarId: idOf(refs.calendars, 'family', 'calendrier') };

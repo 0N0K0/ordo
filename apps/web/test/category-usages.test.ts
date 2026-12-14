@@ -11,6 +11,7 @@ import {
   existingMadeUsable,
   fromUsage,
   keptBy,
+  keptElsewhere,
   removalIn,
   usableElsewhere,
   usageLockedByParent,
@@ -119,6 +120,23 @@ describe('usages of a category', () => {
     expect(removalIn({ ...of('garden'), archived: true }, 'TASKS')).toBe('NONE');
     expect(removalIn({ ...of('work'), archived: true }, 'TASKS')).toBe('DELETE');
     expect(removalIn({ ...of('work'), archived: false }, 'TASKS')).toBe('DELETE');
+  });
+
+  it('serving only a feature but kept by items of another one (counted): « Retirer » there, nothing when archived; kept by items of the feature only, the deletion', () => {
+    expect(removalIn({ ...of('work'), archived: false }, 'TASKS', { ...NONE, events: 2 })).toBe('REMOVE_USAGE');
+    expect(removalIn({ ...of('work'), archived: true }, 'TASKS', { ...NONE, products: 1 })).toBe('NONE');
+    expect(removalIn({ ...of('work'), archived: false }, 'TASKS', { ...NONE, tasks: 5, subCategories: 2 })).toBe('DELETE');
+    expect(removalIn({ ...of('work'), archived: false }, 'TASKS', NONE)).toBe('DELETE');
+    // Usable elsewhere: as without the counts.
+    expect(removalIn({ ...of('garden'), archived: false }, 'TASKS', NONE)).toBe('REMOVE_USAGE');
+    expect(removalIn({ ...of('garden'), archived: true }, 'TASKS', NONE)).toBe('NONE');
+  });
+
+  it('taken from a feature: what the items of the other features keep, in words', () => {
+    expect(keptElsewhere({ ...NONE, tasks: 12, events: 3 }, 'TASKS')).toBe('3 évènements la gardent aussi.');
+    expect(keptElsewhere({ ...NONE, events: 1 }, 'TASKS')).toBe('1 évènement la garde aussi.');
+    expect(keptElsewhere({ ...NONE, events: 1, products: 2 }, 'TASKS')).toBe('1 évènement et 2 produits la gardent aussi.');
+    expect(keptElsewhere({ ...NONE, tasks: 4 }, 'TASKS')).toBe('');
   });
 
   it('the undo of an uncheck gives the usage back to the category, then to its sub-categories that had it, parents first', () => {

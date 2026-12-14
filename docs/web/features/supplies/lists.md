@@ -120,7 +120,7 @@ Internes : `ListPickerProps`, `LIST_DESCRIPTION`, `LIST_ADDED`.
 
 | Export             | Rôle                                                                                                                                                                                                                                                              |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ListsSettings()` | Paramètres des listes : `CategoriesSettings` des catégories utilisables pour les listes (« Catégories de listes », couleur requise, usage par liste) puis `ShoppingCategories` et `ShoppingUnits` (ceux des achats), puis en dernier les `ColumnDefaults` des tableaux `lists` (« Listes »), `list-items` (« Une liste ») et `checklist` (« Listes à cocher »). Utilisé par `ListsPageSettings` et l’onglet « Listes » des paramètres d’un projet. |
+| `ListsSettings()` | Paramètres des listes : `CategoriesSettings` des catégories utilisables pour les listes (« Catégories », sous-titre « Utilisables pour les listes », couleur requise, usage par liste) puis `ShoppingCategories` et `ShoppingUnits` (ceux des achats), puis en dernier les `ColumnDefaults` des tableaux `lists` (« Listes »), `list-items` (« Une liste ») et `checklist` (« Listes à cocher »). Utilisé par `ListsPageSettings` et l’onglet « Listes » des paramètres d’un projet. |
 | `ListsPageSettings()` | `ListsSettings` dans la barre latérale (`PageSettings` « Paramètres des listes »). Utilisé par `ListsPage` et `ListPage`. |
 
 ## `hooks/`

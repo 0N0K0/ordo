@@ -172,7 +172,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
   });
   /**
    * Saves a task dragged to another place or level (before the task now following it, under its new parent), or into
-   * another group (its status, priority, type, milestone, an assignee, a tag or a sprint replaced by the group's).
+   * another group (its status, priority, type, milestone, an assignee, a category or a sprint replaced by the group's).
    * @param {RowMove} drop Drop.
    * @returns {void}
    */
@@ -195,7 +195,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
                 ? { milestoneId: to }
                 : column === 'assignees'
                   ? { addAssigneeIds: to ? [to] : [], removeAssigneeIds: from ? [from] : task.assigneeIds }
-                  : column === 'tags'
+                  : column === 'categories'
                     ? { addCategoryIds: to ? [to] : [], removeCategoryIds: from ? [from] : task.categoryIds }
                     : column === 'sprint'
                       ? { addSprintIds: to ? [to] : [], removeSprintIds: from ? [from] : task.sprintIds }
@@ -245,7 +245,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
       type: <LabelCell task={task} column="type" labels={context.types} />,
       assignees: <AssigneesCell task={task} context={context} />,
       beneficiaries: <TaskBeneficiariesCell task={task} />,
-      tags: <TaskCategoriesCell task={task} context={context} />,
+      categories: <TaskCategoriesCell task={task} context={context} />,
       effort: <EffortCell task={task} />,
       trackedTime: <TrackedCell task={task} />,
       minDate: <DateCell task={task} column="minDate" />,

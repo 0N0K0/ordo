@@ -13,7 +13,7 @@ Où se règle quoi : le panneau de paramètres de chaque page (barre latérale d
 
 ### Les listes de paramètres (comportement commun)
 
-Les catégories sont une seule liste pour tout l’espace, en arborescence : les paramètres de chaque fonctionnalité (agenda, tâches, routines, projets, listes, trésorerie, achats) en montrent celles utilisables pour elle, et une catégorie créée là l’est pour elle (celle de même libellé au même niveau le devient, au lieu d’un doublon) ; « Supprimer » d’une catégorie qui sert aussi ailleurs y devient « Retirer des … ». La page « Catégories » des paramètres de l’espace les montre toutes, avec ce pour quoi chacune est utilisable ([Catégories](../../business-rules/cross-cutting/categories.md)).
+Les catégories sont une seule liste pour tout l’espace, en arborescence : les paramètres de chaque fonctionnalité (agenda, tâches, routines, projets, listes, trésorerie, achats) en montrent celles utilisables pour elle, et une catégorie créée là l’est pour elle (celle de même libellé au même niveau le devient, au lieu d’un doublon) ; chacune de ces sections s’appelle « Catégories », avec en sous-titre son usage (« Utilisables pour les listes », « Utilisables pour les achats »…). « Supprimer » d’une catégorie qui sert aussi ailleurs (utilisable pour une autre fonctionnalité, ou gardée par des éléments d’une autre) y devient « Retirer des … ». La page « Catégories » des paramètres de l’espace les montre toutes, avec ce pour quoi chacune est utilisable ([Catégories](../../business-rules/cross-cutting/categories.md)).
 
 La plupart des sections sont des listes de paramètres (statuts, catégories, magasins…), qui se comportent toutes de la même façon :
 
@@ -38,7 +38,7 @@ Page `/tasks` ; aussi dans les paramètres d’un projet depuis son onglet « T�
 | « Statuts de tâche »            | Statuts, chacun avec sa catégorie (badge). La catégorie donne son sens au statut (filtres, tâches « en cours » de l’accueil) ; c’est l’état ouvert / fermé qui dit si la tâche est terminée. |
 | « Priorités »                   | Priorités, communes aux tâches et aux routines (leurs usages comptent les deux ; aussi dans les paramètres des routines) ; leur ordre est celui des listes et du tri par priorité. |
 | « Types »                       | Communs aux tâches et aux routines (leurs usages comptent les deux ; aussi dans les paramètres des routines) : bug, fonctionnalité, ménage, courses… |
-| « Catégories »                  | Plusieurs par tâche ; synchronisées avec les labels GitHub ; partagées avec les autres fonctionnalités pour lesquelles elles sont utilisables.                                                                                                                                  |
+| « Catégories » (« Utilisables pour les tâches ») | Plusieurs par tâche ; synchronisées avec les labels GitHub ; partagées avec les autres fonctionnalités pour lesquelles elles sont utilisables.                                                                                                                                  |
 | « Colonnes des nouvelles vues » | Du tableau des tâches, en dernier (voir [Colonnes des nouvelles vues](#colonnes-des-nouvelles-vues)).         |
 
 ### Projet — « Paramètres du projet »
@@ -93,7 +93,7 @@ Page `/treasury`. Sections empilées. Voir [Trésorerie](../finances/treasury.md
 | « Équipe » (PRO) / « Foyer » (PERSO)                | Membres entre lesquels les mouvements se répartissent ; chaque membre est aussi un contributeur.                                                                                                   |
 | « Relations » (PRO) / « Proches » (PERSO)           | Personnes hors de l’équipe ou du foyer pour qui une ligne ou un budget peut être (prêt, cadeau…) ; les organismes restent des tiers.                                                               |
 | « Contextes »                                       | Contextes de dépense (vacances…), types d’éphémérides de l’agenda « Sert de contexte au budget » : leurs éphémérides en sont les périodes (bouton « Périodes ») ; un mouvement ou une ligne sans contexte est du quotidien ; nombre de mouvements, lignes et budgets qui ont chaque contexte. |
-| « Catégories »                                      | Catégories en une seule arborescence, pour les entrées comme les sorties ; une sous-catégorie sans couleur prend celle de sa parente ; un mouvement, une ligne ou un budget en a plusieurs. |
+| « Catégories » (« Utilisables pour la trésorerie ») | Catégories en une seule arborescence, pour les entrées comme les sorties ; une sous-catégorie sans couleur prend celle de sa parente ; un mouvement, une ligne ou un budget en a plusieurs. |
 | « Factures et avoirs » (PRO seulement)              | Catégories des règlements des factures et des remboursements des avoirs (plusieurs chacun), pour les budgets ; « Aucune (hors budget) ».                                                          |
 | « Moyens de paiement »                              | Virement, carte, chèque…, pour les entrées, les sorties ou les deux.                                                                                                                               |
 | « Tiers »                                           | Émetteurs et destinataires qui ne sont pas des clients (fournisseurs, administrations, banques…) ; supprimer un tiers laisse ses mouvements sans émetteur ou destinataire (mieux vaut l’archiver). |
@@ -106,7 +106,7 @@ Page `/calendar`. Voir [Agenda](../activities/calendar.md).
 | Onglet                  | Ce qu’il gère                                                                                                                                                                                                                                                                                                                           |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Affichage et export » | « Affichage de la vue « X » » (réglages de la vue affichée, enregistrés avec elle) : calendriers et créneaux affichés ou masqués, « Aussi dans l’agenda » (Tâches, Routines, créneaux, Chronos, archivés), « Heures (semaine, jour) » « Par 5 minutes » (sinon par 30), « Dans les encarts (semaine, jour) » (champs des évènements, routines et tâches sous leur heure et leur libellé). « Exporter » : « Vue en PDF » (la vue affichée, ses filtres appliqués) et l’export ICS des calendriers.                                                                           |
-| « Paramètres »          | « Semaine » (« Semaine du … au … » de tout l’espace ; aussi dans les paramètres des chronos et de l’onglet « Temps » d’un projet), « Calendriers » et « Calendriers des autres espaces » (abonnements en lecture seule), « Catégories d’agenda » (arborescence ; filtrer sur une catégorie inclut ses sous-catégories), « Créneaux sans type », « Types de créneaux » (couleur et affichage), « Créneaux des autres espaces » (abonnement à un type de créneau d’un autre espace), puis en dernier « Colonnes des nouvelles vues » des tableaux des créneaux et des éphémérides. |
+| « Paramètres »          | « Semaine » (« Semaine du … au … » de tout l’espace ; aussi dans les paramètres des chronos et de l’onglet « Temps » d’un projet), « Calendriers » et « Calendriers des autres espaces » (abonnements en lecture seule), « Catégories » (« Utilisables pour les évènements », arborescence ; filtrer sur une catégorie inclut ses sous-catégories), « Créneaux sans type », « Types de créneaux » (couleur et affichage), « Créneaux des autres espaces » (abonnement à un type de créneau d’un autre espace), puis en dernier « Colonnes des nouvelles vues » des tableaux des créneaux et des éphémérides. |
 
 Les créneaux eux-mêmes se gèrent par un bouton de la page, pas dans le panneau.
 
@@ -132,7 +132,7 @@ Page `/mail` ; aussi dans les paramètres d’un projet depuis son onglet « Mai
 
 ### Routines — « Paramètres des routines »
 
-Page `/routines` ; aussi dans les paramètres d’un projet depuis son onglet « Routines ». Sections « Catégories » (arborescence des catégories utilisables pour les routines), puis « Priorités » et « Types » (les mêmes que dans les paramètres des tâches : communs aux deux), puis « Colonnes des nouvelles vues » du tableau des routines. Voir [Routines](../activities/routines.md).
+Page `/routines` ; aussi dans les paramètres d’un projet depuis son onglet « Routines ». Sections « Catégories » (« Utilisables pour les routines » : arborescence des catégories utilisables pour les routines), puis « Priorités » et « Types » (les mêmes que dans les paramètres des tâches : communs aux deux), puis « Colonnes des nouvelles vues » du tableau des routines. Voir [Routines](../activities/routines.md).
 
 ### Achats — « Paramètres des achats »
 
@@ -140,7 +140,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 | Section                   | Ce qu’elle gère                                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| « Catégories d’articles »  | Catégories utilisables pour les achats, en arborescence : elles rangent les produits (aussi dans les paramètres des listes et de l’inventaire) ; son usage compte les produits, les éléments des listes d’achats, des listes et des listes à cocher. |
+| « Catégories » (« Utilisables pour les achats ») | Catégories utilisables pour les achats, en arborescence : elles rangent les produits (aussi dans les paramètres des listes et de l’inventaire) ; son usage compte les produits, les éléments des listes d’achats, des listes et des listes à cocher. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
 | « Unités »                | Unités de quantité (aussi dans les paramètres des listes et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, listes et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
@@ -148,11 +148,11 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 ### Listes — « Paramètres des listes »
 
-Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories de listes » (plusieurs par liste), puis « Catégories d’articles » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/lists.md).
+Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories » (« Utilisables pour les listes » : plusieurs par liste), puis « Catégories » (« Utilisables pour les achats ») et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/lists.md).
 
 ### Inventaire — « Paramètres de l’inventaire »
 
-Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories d’articles » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Mouvements », « Historique d’un produit ». Voir [Inventaire](../supplies/stock.md).
+Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » (« Utilisables pour les achats ») et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Mouvements », « Historique d’un produit ». Voir [Inventaire](../supplies/stock.md).
 
 ### Chronos — « Paramètres des chronos »
 
@@ -218,7 +218,7 @@ Route `/settings` (lien « Paramètres » en bas du menu latéral). Réglages de
 
 | Onglet                                                                 | Ce qu’il gère                                                                                                                                                                                                           |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| « Projets »                                                            | « Statuts de projet » (au plus un par projet, l’ordre est celui des listes) et « Catégories de projet » (plusieurs par projet).                                                                                         |
+| « Projets »                                                            | « Statuts de projet » (au plus un par projet, l’ordre est celui des listes) et « Catégories » (« Utilisables pour les projets » : plusieurs par projet).                                                                                         |
 | « Équipe et contributeurs » (PRO) / « Foyer et contributeurs » (PERSO) | Membres de l’équipe ou du foyer, relations ou proches, et « Contributeurs » (personnes assignables aux tâches, à rattacher aux projets). Voir [Personnes](../../business-rules/cross-cutting/people.md).                |
 | « Lieux »                                                              | Lieux (carte et arborescence) : une adresse par lieu et des zones sans adresse ; ils situent évènements et routines et servent aux temps de trajet. Voir [Lieux](geo.md).                                               |
 | « Catégories »                                                         | Toutes les catégories de l’espace, en arborescence, avec une colonne par usage (Évènements, Tâches, Routines, Projets, Listes, Trésorerie, Achats) cochée sur place ; une sous-catégorie n’est utilisable que pour ce pour quoi sa parente l’est. Création, modification, archivage, fusion et suppression. Voir [Catégories](../../business-rules/cross-cutting/categories.md#dans-le-web). |

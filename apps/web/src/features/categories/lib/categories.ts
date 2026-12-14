@@ -61,10 +61,27 @@ const BUDGETS_PART = USE_PARTS[7];
  * @returns {string[]} Parts, empty without any.
  */
 export function usedBy(uses: CategoryUses, { budgets = false }: { budgets?: boolean } = {}): string[] {
-  return USE_PARTS.filter((part) => budgets || part !== BUDGETS_PART)
+  return partsWhere(uses, (part) => budgets || part !== BUDGETS_PART);
+}
+
+/**
+ * Parts of `USE_PARTS` kept by a test, in words, those without any item left out.
+ * @param {CategoryUses} uses What uses it.
+ * @param {(part: (typeof USE_PARTS)[number]) => boolean} keep Parts kept.
+ * @returns {string[]} Parts.
+ */
+function partsWhere(uses: CategoryUses, keep: (part: (typeof USE_PARTS)[number]) => boolean): string[] {
+  return USE_PARTS.filter(keep)
     .map((part) => part.words(uses))
     .filter(Boolean);
 }
+
+/**
+ * Whether parts in words name a single item (« 1 tâche »), for the agreement of the verb.
+ * @param {readonly string[]} parts Parts.
+ * @returns {boolean} A single item.
+ */
+const singleItem = (parts: readonly string[]): boolean => parts.length === 1 && /^1 /.test(parts[0]);
 
 /**
  * What a category no longer usable for a feature leaves to the items of that feature having it, in words: they keep it,
@@ -74,13 +91,33 @@ export function usedBy(uses: CategoryUses, { budgets = false }: { budgets?: bool
  * @returns {string} Text.
  */
 export function keptBy(uses: CategoryUses, usage: CategoryUsage): string {
-  const parts = USE_PARTS.filter((part) => part.usage === usage)
-    .map((part) => part.words(uses))
-    .filter(Boolean);
+  const parts = partsWhere(uses, (part) => part.usage === usage);
   if (!parts.length) return 'Elle n’est plus proposée.';
-  const one = parts.length === 1 && /^1 /.test(parts[0]);
+  const one = singleItem(parts);
   const text = parts.length === 1 && /^\d/.test(parts[0]) && !one ? `Les ${parts[0]}` : capitalize(joined(parts));
   return `${text} qui ${one ? 'l’a la garde' : 'l’ont la gardent'} ; elle n’est plus proposée.`;
+}
+
+/**
+ * Items of the other features than one having a category, in words (« 3 tâches », « 1 produit »): they keep it when it
+ * is taken from that feature.
+ * @param {CategoryUses} uses What uses it.
+ * @param {CategoryUsage} usage Feature.
+ * @returns {string[]} Parts, empty without any.
+ */
+export const keptElsewhereBy = (uses: CategoryUses, usage: CategoryUsage): string[] => partsWhere(uses, (part) => part.usage !== usage);
+
+/**
+ * What the items of the other features having a category keep when it is taken from one, in words (« 3 tâches et 1
+ * produit la gardent aussi. »); empty without any.
+ * @param {CategoryUses} uses What uses it.
+ * @param {CategoryUsage} usage Feature it is taken from.
+ * @returns {string} Text.
+ */
+export function keptElsewhere(uses: CategoryUses, usage: CategoryUsage): string {
+  const parts = keptElsewhereBy(uses, usage);
+  if (!parts.length) return '';
+  return `${capitalize(joined(parts))} ${singleItem(parts) ? 'la garde' : 'la gardent'} aussi.`;
 }
 
 /**
@@ -193,13 +230,15 @@ export const usableElsewhere = (category: Partial<CategoryUsageFlags>, usage: Ca
 
 /**
  * What « Supprimer » becomes in the settings of a feature: the deletion when the category serves only it; else, active,
- * « Retirer des … » (that usage only); archived, nothing (restored or deleted from the page « Catégories »).
+ * « Retirer des … » (that usage only); archived, nothing (restored or deleted from the page « Catégories »). It serves
+ * elsewhere when it is usable for another feature, or, its uses counted, when items of another feature keep it.
  * @param {Partial<CategoryUsageFlags> & { archived: boolean }} category Category.
  * @param {CategoryUsage} usage Feature of the settings.
+ * @param {CategoryUses} [uses] What uses it, once counted (`categoryUses`). Optional. Default = not counted: its usages only.
  * @returns {'DELETE' | 'REMOVE_USAGE' | 'NONE'} Action.
  */
-export function removalIn(category: Partial<CategoryUsageFlags> & { archived: boolean }, usage: CategoryUsage): 'DELETE' | 'REMOVE_USAGE' | 'NONE' {
-  if (!usableElsewhere(category, usage)) return 'DELETE';
+export function removalIn(category: Partial<CategoryUsageFlags> & { archived: boolean }, usage: CategoryUsage, uses?: CategoryUses): 'DELETE' | 'REMOVE_USAGE' | 'NONE' {
+  if (!usableElsewhere(category, usage) && !(uses && keptElsewhereBy(uses, usage).length)) return 'DELETE';
   return category.archived ? 'NONE' : 'REMOVE_USAGE';
 }
 

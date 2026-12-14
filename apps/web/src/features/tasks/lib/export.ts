@@ -11,8 +11,8 @@ import { beneficiaryNames } from '../../beneficiaries/hooks/use-beneficiaries';
 import { taskNumbered } from '../hooks/use-task-context';
 import { taskShortRef } from '../../../components/markdown/remark-references';
 
-/** Columns of the tasks whose cells hold several values (people, tags, sprints, linked tasks). */
-export const TASK_MULTI_COLUMNS = ['assignees', 'beneficiaries', 'tags', 'sprint', 'subtasks', 'blockedBy', 'blocking', 'related'] as const satisfies readonly TaskColumn[];
+/** Columns of the tasks whose cells hold several values (people, categories, sprints, linked tasks). */
+export const TASK_MULTI_COLUMNS = ['assignees', 'beneficiaries', 'categories', 'sprint', 'subtasks', 'blockedBy', 'blocking', 'related'] as const satisfies readonly TaskColumn[];
 export type TaskMultiColumn = (typeof TASK_MULTI_COLUMNS)[number];
 
 /**
@@ -53,7 +53,7 @@ export function taskValues(task: Task, column: TaskMultiColumn, context: TaskCon
       return beneficiaryNames(task, context);
     case 'assignees':
       return contributorNames(task.assigneeIds, context);
-    case 'tags':
+    case 'categories':
       return task.categoryIds.map((id) => context.categoryById.get(id)?.label).filter((label): label is string => Boolean(label));
     case 'sprint':
       return task.sprintIds

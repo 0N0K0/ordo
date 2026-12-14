@@ -68,10 +68,10 @@ function revertChanges(tasks: Task[], changes: BulkChanges): { ids: string[]; ch
     const removed = (changes.removeAssigneeIds ?? []).filter((id) => task.assigneeIds.includes(id));
     if (added.length) previous.removeAssigneeIds = added;
     if (removed.length) previous.addAssigneeIds = removed;
-    const addedTags = (changes.addCategoryIds ?? []).filter((id) => !task.categoryIds.includes(id));
-    const removedTags = (changes.removeCategoryIds ?? []).filter((id) => task.categoryIds.includes(id));
-    if (addedTags.length) previous.removeCategoryIds = addedTags;
-    if (removedTags.length) previous.addCategoryIds = removedTags;
+    const addedCategories = (changes.addCategoryIds ?? []).filter((id) => !task.categoryIds.includes(id));
+    const removedCategories = (changes.removeCategoryIds ?? []).filter((id) => task.categoryIds.includes(id));
+    if (addedCategories.length) previous.removeCategoryIds = addedCategories;
+    if (removedCategories.length) previous.addCategoryIds = removedCategories;
     const addedSprints = (changes.addSprintIds ?? []).filter((id) => !task.sprintIds.includes(id));
     const removedSprints = (changes.removeSprintIds ?? []).filter((id) => task.sprintIds.includes(id));
     if (addedSprints.length) previous.removeSprintIds = addedSprints;

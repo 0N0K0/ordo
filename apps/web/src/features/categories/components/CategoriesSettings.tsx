@@ -7,18 +7,17 @@ import { openModal } from '../../../components/panels/open-modal';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import type { TreeColumn } from '../../../components/tree/CategoryTree';
 import { ARCHIVED_MESSAGE } from '../../../lib/archive';
-import { useCategories, useCategoryMutations, type Category } from '../api';
+import { notifyInfo, onMutationError } from '../../../components/feedback/notify';
+import { fetchCategoryUses, useCategories, useCategoryMutations, type Category } from '../api';
 import { CategoryDeleteMessage } from './CategoryDeleteMessage';
 import { CategoryMergeDialog } from './CategoryMergeDialog';
 import { categoryItemsKind } from '../hooks/use-category-items';
 import { useCategoryUsageChanges } from '../hooks/use-category-usage-changes';
-import { fromUsage, removalIn, usableCategories, usageLockedByParent } from '../lib/categories';
+import { fromUsage, keptElsewhere, removalIn, usableCategories, usageLockedByParent } from '../lib/categories';
 
 interface CategoriesSettingsProps {
   /** Feature: the categories usable for it are listed, a new one is usable for it. Optional. Default = none: every category, with a column per usage (the page « Catégories »). */
   usage?: CategoryUsage;
-  /** Title of the list. Optional. Default = « Catégories ». */
-  title?: string;
   /** What they do in the feature. */
   description: ReactNode;
   /** A color is required. Optional. Default = not required (the one of its parent). */
@@ -42,7 +41,8 @@ const usageStates = (usage: CategoryUsage): YesNoStates => ({
 });
 
 /**
- * Settings of the categories, as every settings list, in a tree: in a feature, those usable for it; on the page
+ * Settings of the categories, as every settings list, in a tree, titled « Catégories »: in a feature, those usable for
+ * it (its subtitle says so: « Utilisables pour les listes »); on the page
  * « Catégories » (no `usage`), every one, with a state button per usage (« Évènements » … « Achats »), changed in place
  * (`useCategoryUsageChanges`: unchecked with an undo, announced when sub-categories lose it too; disabled, with why, on a
  * sub-category whose parent has not the usage, and on an archived one). Added (usable for the feature; also as a
@@ -50,12 +50,14 @@ const usageStates = (usage: CategoryUsage): YesNoStates => ({
  * it loses under its new parent announced first), merged with another one (any usage: « Fusionner avec… »,
  * `CategoryMergeDialog`), deleted (their sub-categories go up a level; the confirmation tells every item of every feature
  * it is taken off, `CategoryDeleteMessage`). In a feature, a category usable for another one too is not deleted but
- * taken from it (« Retirer des tâches », announced with what keeps it; archived, it has no deletion there). A category is shared by every feature it is
- * usable for: a change shows everywhere.
+ * taken from it (« Retirer des tâches », announced with what keeps it; archived, it has no deletion there); one usable
+ * for it only but kept by items of another feature (counted when « Supprimer » is clicked, `removalIn`) is taken from it
+ * the same way (archived: told, nothing done). A category is shared by every feature it is usable for: a change shows
+ * everywhere.
  * @param {CategoriesSettingsProps} props Component props.
  * @returns {JSX.Element} Settings.
  */
-export function CategoriesSettings({ usage, title = 'Catégories', description, colorRequired = false, counts, usageNoun, storageKey }: CategoriesSettingsProps) {
+export function CategoriesSettings({ usage, description, colorRequired = false, counts, usageNoun, storageKey }: CategoriesSettingsProps) {
   const { data, isPending } = useCategories();
   const categories = data ?? [];
   const mutations = useCategoryMutations(usage);
@@ -85,7 +87,8 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
     <SettingsList
       {...kind}
       nested
-      title={title}
+      title="Catégories"
+      subtitle={usage && `Utilisables pour ${CATEGORY_USAGE_WORDS[usage].of}`}
       description={description}
       noun="la catégorie"
       feminine
@@ -102,6 +105,24 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
         if (removal === 'NONE') return false;
         return { label: `Retirer ${fromUsage(usage)}`, icon: <MinusCircleIcon aria-hidden />, onClick: () => void toggleUsage(category, usage, false, { announce: true }) };
       }}
+      beforeDelete={
+        usage &&
+        (async (category, path) => {
+          // Kept by items of another feature (counted now): taken from this one only, deleted from the page « Catégories ».
+          let uses;
+          try {
+            uses = await fetchCategoryUses(category.id);
+          } catch (error) {
+            onMutationError(error as Error);
+            return false;
+          }
+          const removal = removalIn(category, usage, uses);
+          if (removal === 'DELETE') return true;
+          if (removal === 'NONE') notifyInfo({ title: `« ${path} » sert ailleurs`, lines: [`${keptElsewhere(uses, usage)} Restaurez-la ou supprimez-la depuis la page « Catégories ».`] });
+          else await toggleUsage(category, usage, false, { announce: true });
+          return false;
+        })
+      }
       storageKey={storageKey}
       remove={(id) => remove.mutateAsync(id)}
       menuItems={(category) => [

@@ -234,7 +234,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingCategories.tsx`
 
-- `ShoppingCategories()` : `CategoriesSettings` des catégories utilisables pour les achats (« Catégories d’articles ») ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/lists/components/ListsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
+- `ShoppingCategories()` : `CategoriesSettings` des catégories utilisables pour les achats (« Catégories », sous-titre « Utilisables pour les achats ») ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/lists/components/ListsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
 
 ### `components/ShoppingUnits.tsx`
 

@@ -15,7 +15,6 @@ export type ConversionDirection = 'TASK_TO_ROUTINE' | 'ROUTINE_TO_TASK';
 const LOSS_TEXT: Record<ConversionLossKind, (count: number) => string> = {
   number: () => 'son numéro',
   status: () => 'son statut',
-  tags: (count) => countWith(count, 'catégorie', ['sa', 'ses']),
   milestone: () => 'son jalon',
   sprints: (count) => countWith(count, 'sprint', ['son', 'ses']),
   github: () => 'son lien GitHub (l’item est retiré du tableau ; l’issue reste dans son dépôt, fermée comme « non prévue », ou comme la tâche si elle est fermée)',

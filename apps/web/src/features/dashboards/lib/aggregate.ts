@@ -52,7 +52,7 @@ export const DIMENSION_LABELS: Record<ChartDimension, string> = {
   priority: 'Priorité',
   type: 'Type',
   assignees: 'Assigné',
-  tags: 'Catégorie',
+  categories: 'Catégorie',
   state: 'État (ouverte / fermée)',
   documentType: 'Type de document',
   trackingStatus: 'Statut de suivi',
@@ -178,7 +178,7 @@ export interface Key {
 export interface ChartRecord {
   /** Day of a date field (YYYY-MM-DD), or null. */
   day: (dimension: ChartDimension) => string | null;
-  /** Values of a field (several for assignees or tags; a "none" value when empty). */
+  /** Values of a field (several for assignees or categories; a "none" value when empty). */
   keys: (dimension: ChartGroupDimension) => Key[];
   /** Value of a measure. */
   value: (measure: ChartMeasure) => number;

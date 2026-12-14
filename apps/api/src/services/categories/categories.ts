@@ -2,7 +2,7 @@ import { ancestorsOf, CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
-import { archivedRows, refuseArchived, type ArchiveWrites } from '../core/archive';
+import { archivedError, archivedRows, refuseArchived, type ArchiveWrites } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { CATEGORY_TREE_MESSAGES, treeListService, type TreeListRows } from '../core/trees';
@@ -150,9 +150,10 @@ export const updateCategory = automated(update);
 
 /**
  * Gives a usage back to categories that just lost it (the undo of a usage unchecked: the category and its
- * sub-categories the database unchecked with it), in one transaction, parents before their children; archived ones
- * too (their state is put back as it was). Refused, nothing written, when the parent of one of them, not listed, no
- * longer has the usage (« La catégorie parente n’est pas utilisable pour les tâches. »).
+ * sub-categories the database unchecked with it), in one transaction, parents before their children. An archived one
+ * only with its parent listed too (a sub-category the cascade unchecked: its state is put back as it was); otherwise
+ * refused (« Élément archivé : restaurez-le pour le modifier. »). Refused, nothing written, when the parent of one of
+ * them, not listed, no longer has the usage (« La catégorie parente n’est pas utilisable pour les tâches. »).
  * @param {CategoryUsage} usage Usage given back.
  * @param {readonly string[]} ids Categories.
  * @returns {Promise<void>}
@@ -165,9 +166,11 @@ export async function restoreCategoryUsage(usage: CategoryUsage, ids: readonly s
     const listed = new Set(ids);
     for (const id of listed) if (!byId.has(id)) throw notFound('Catégorie');
     for (const id of [...listed].sort((a, b) => ancestorsOf(byId, a).length - ancestorsOf(byId, b).length)) {
-      const parentId = byId.get(id)!.parentId;
+      const { parentId, archivedAt } = byId.get(id)!;
       const parent = parentId ? byId.get(parentId) : undefined;
       if (parent && !listed.has(parent.id) && !parent[field]) throw clientError('BAD_USER_INPUT', parentNotUsableMessage(usage));
+      // Archived: given back only as part of the cascade undone, its parent listed with it.
+      if (archivedAt && !(parent && listed.has(parent.id))) throw archivedError();
       await CATEGORY_ROWS.writeOne(id, { [field]: true });
     }
   });

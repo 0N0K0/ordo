@@ -50,7 +50,7 @@ export interface Refs {
   routineCategories: Map<string, string>;
   scheduleKinds: Map<string, string>;
   /** Labels by their label: statuses, priorities, types and categories of the tasks, statuses and categories of the projects. */
-  labels: Record<'statuses' | 'priorities' | 'types' | 'tags' | 'projectStatuses' | 'projectCategories', Map<string, string>>;
+  labels: Record<'statuses' | 'priorities' | 'types' | 'taskCategories' | 'projectStatuses' | 'projectCategories', Map<string, string>>;
 }
 
 /**
@@ -78,7 +78,7 @@ export function emptyRefs(): Refs {
     calendarCategories: map(),
     routineCategories: map(),
     scheduleKinds: map(),
-    labels: { statuses: map(), priorities: map(), types: map(), tags: map(), projectStatuses: map(), projectCategories: map() },
+    labels: { statuses: map(), priorities: map(), types: map(), taskCategories: map(), projectStatuses: map(), projectCategories: map() },
   };
 }
 
@@ -120,7 +120,7 @@ async function loadLabels(space: DemoWorkspace, refs: Refs): Promise<void> {
     for (const item of space.labels[list]) refs.labels[list].set(item.label, (await service.create(item)).id);
   }
   // Categories of the tasks and of the projects: shared with the other features where the labels meet.
-  for (const item of space.labels.tags) refs.labels.tags.set(item.label, await demoCategory('TASKS', item.label, item.color));
+  for (const item of space.labels.taskCategories) refs.labels.taskCategories.set(item.label, await demoCategory('TASKS', item.label, item.color));
   for (const item of space.labels.projectCategories) refs.labels.projectCategories.set(item.label, await demoCategory('PROJECTS', item.label, item.color));
 }
 
@@ -196,7 +196,7 @@ async function loadTasks(space: DemoWorkspace, refs: Refs): Promise<void> {
       statusId: idOf(refs.labels.statuses, task.status, 'statut'),
       priorityId: task.priority ? idOf(refs.labels.priorities, task.priority, 'priorité') : null,
       typeId: task.type ? idOf(refs.labels.types, task.type, 'type') : null,
-      categoryIds: (task.tags ?? []).map((tag) => idOf(refs.labels.tags, tag, 'catégorie de tâche')),
+      categoryIds: (task.categories ?? []).map((category) => idOf(refs.labels.taskCategories, category, 'catégorie de tâche')),
       assigneeIds: peopleIds(refs, task.assignees),
       effort: task.effort ?? null,
       startDate: task.start ?? null,

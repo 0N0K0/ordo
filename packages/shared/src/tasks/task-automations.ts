@@ -15,7 +15,7 @@ import { effortSchema, type TaskBulkChanges, type TaskLinksLost } from './tasks'
  */
 
 /** Fields of a task a rule watches or changes. */
-export const TASK_AUTOMATION_FIELDS = ['STATUS', 'PRIORITY', 'TYPE', 'TAGS', 'ASSIGNEES', 'MILESTONE', 'SPRINTS', 'PROJECT', 'MIN_DATE', 'DEADLINE', 'START_DATE', 'END_DATE', 'EFFORT'] as const;
+export const TASK_AUTOMATION_FIELDS = ['STATUS', 'PRIORITY', 'TYPE', 'CATEGORIES', 'ASSIGNEES', 'MILESTONE', 'SPRINTS', 'PROJECT', 'MIN_DATE', 'DEADLINE', 'START_DATE', 'END_DATE', 'EFFORT'] as const;
 export type TaskAutomationField = (typeof TASK_AUTOMATION_FIELDS)[number];
 
 /** Kind of value of a field of a rule: one item of a list, several, a day, a number. */
@@ -26,7 +26,7 @@ export const TASK_AUTOMATION_FIELD_META: Record<TaskAutomationField, { label: st
   STATUS: { label: 'statut', feminine: false, plural: false, kind: 'reference' },
   PRIORITY: { label: 'priorité', feminine: true, plural: false, kind: 'reference' },
   TYPE: { label: 'type', feminine: false, plural: false, kind: 'reference' },
-  TAGS: { label: 'catégories', feminine: true, plural: true, kind: 'list' },
+  CATEGORIES: { label: 'catégories', feminine: true, plural: true, kind: 'list' },
   ASSIGNEES: { label: 'assignés', feminine: false, plural: true, kind: 'list' },
   MILESTONE: { label: 'jalon', feminine: false, plural: false, kind: 'reference' },
   SPRINTS: { label: 'sprints', feminine: false, plural: true, kind: 'list' },
@@ -114,7 +114,7 @@ export const TASK_AUTOMATION_FILTER_KINDS = {
   priority: 'category',
   type: 'category',
   assignees: 'multiReference',
-  tags: 'multiReference',
+  categories: 'multiReference',
   milestone: 'category',
   sprint: 'multiReference',
   parent: 'multiReference',
@@ -319,7 +319,7 @@ export function taskAutomationMessage(report: TaskAutomationReport): string {
  * What an action does, in words: « statut « En cours » », « catégories + « Bug » », « échéance vidée », « fermée comme
  * terminée ».
  * @param {TaskAutomationAction} action Action.
- * @param {(field: TaskAutomationField, value: string) => string} nameOf Name of an item of a field (a status, a tag…).
+ * @param {(field: TaskAutomationField, value: string) => string} nameOf Name of an item of a field (a status, a category…).
  * @param {(day: string) => string} dayOf Text of a day value (« aujourd’hui », « 22 nov. 2026 »).
  * @returns {string} Words.
  */

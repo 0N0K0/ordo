@@ -143,7 +143,7 @@ export function useTaskContext() {
     const projectById = mapById(workspace.projects);
     const milestones = sortMilestones(data.milestones, milestoneOrder);
     const statusById = mapById(data.taskStatuses);
-    const taskCategories = categoriesShownFor(data.taskTags, 'TASKS');
+    const taskCategories = categoriesShownFor(data.taskCategories, 'TASKS');
     const children = new Map<string, Task[]>();
     for (const task of tasks) {
       if (task.parentId) children.set(task.parentId, [...(children.get(task.parentId) ?? []), task]);

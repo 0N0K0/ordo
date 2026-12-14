@@ -6,7 +6,6 @@ export const CONVERSION_LOSSES = [
   // Task → routine.
   'number',
   'status',
-  'tags',
   'milestone',
   'sprints',
   'github',
@@ -18,14 +17,14 @@ export const CONVERSION_LOSSES = [
   'alarms',
   'events',
   'hours',
-  // Both ways.
+  // Both ways (the categories: those not usable for what it becomes).
   'parent',
+  'categories',
   // Routine → task.
   'repetition',
   'checks',
   'beforeReminders',
   'routineLinks',
-  'categories',
   'travel',
   'comments',
   'checklists',

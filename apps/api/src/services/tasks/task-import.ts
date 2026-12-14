@@ -28,7 +28,7 @@ export interface TaskImportCheck {
   project: { id: string; label: string };
   table: TaskImportTable;
   /** Labels of the table with no value of that name yet: created by the import. */
-  created: { priorities: string[]; milestones: string[]; tags: string[] };
+  created: { priorities: string[]; milestones: string[]; categories: string[] };
   /** Sub-tasks with a priority or a milestone of their own (not those of their parent). */
   ownValues: number;
   /** Refusals of the table and of the destination: nothing is written while there is one. */
@@ -62,7 +62,7 @@ function matchLabels(labels: readonly string[], values: readonly Found[], what: 
 interface ValueIds {
   priorities: Map<string, string>;
   milestones: Map<string, string>;
-  tags: Map<string, string>;
+  categories: Map<string, string>;
 }
 
 /**
@@ -85,11 +85,11 @@ async function checkWithIds(text: string, projectId: string): Promise<{ check: T
   const select = { id: true, label: true, archivedAt: true } as const;
   const priorities = matchLabels(table.priorities, await prisma.taskPriority.findMany({ select }), 'Priorité', errors);
   const milestones = matchLabels(table.milestones, await prisma.milestone.findMany({ where: { projectId: project.id }, select, orderBy: BY_POSITION }), 'Jalon', errors);
-  const tags = matchLabels(table.tags, await prisma.category.findMany({ where: usableWhere('TASKS'), select }), 'Catégorie', errors, categoryKey);
+  const categories = matchLabels(table.categories, await prisma.category.findMany({ where: usableWhere('TASKS'), select }), 'Catégorie', errors, categoryKey);
   // A category missing among those of the tasks takes the one of its name at the top level (`categoryForLabel`): never
   // an archived one (restore it first).
   const top = await prisma.category.findMany({ where: { parentId: null }, select });
-  tags.missing = tags.missing.filter((label) => {
+  categories.missing = categories.missing.filter((label) => {
     const archived = top.find((category) => category.archivedAt !== null && categoryKey(category.label) === categoryKey(label));
     if (archived) errors.push({ line: null, key: null, message: `Catégorie « ${archived.label} » : ${ARCHIVED_MESSAGE}` });
     return !archived;
@@ -101,8 +101,8 @@ async function checkWithIds(text: string, projectId: string): Promise<{ check: T
     return inherits && !(inherits.priority && inherits.milestone);
   }).length;
   return {
-    check: { project: { id: project.id, label: project.label }, table, created: { priorities: priorities.missing, milestones: milestones.missing, tags: tags.missing }, ownValues, errors },
-    ids: { priorities: priorities.ids, milestones: milestones.ids, tags: tags.ids },
+    check: { project: { id: project.id, label: project.label }, table, created: { priorities: priorities.missing, milestones: milestones.missing, categories: categories.missing }, ownValues, errors },
+    ids: { priorities: priorities.ids, milestones: milestones.ids, categories: categories.ids },
   };
 }
 
@@ -137,7 +137,7 @@ function taskInput(
     label: task.label,
     description: task.description,
     effort: task.effort,
-    categoryIds: task.tag === null ? [] : [idOf(context.ids.tags, task.tag)!],
+    categoryIds: task.category === null ? [] : [idOf(context.ids.categories, task.category)!],
     ...(parent ? { parentId: context.parentId } : { projectId: context.projectId }),
     ...(!inherits.priority && { priorityId: idOf(context.ids.priorities, task.priority) }),
     ...(!inherits.milestone && { milestoneId: idOf(context.ids.milestones, task.milestone) }),
@@ -159,7 +159,7 @@ const importAutomated = automated(async function importTasks(text: string, proje
     const { check, ids } = await checkWithIds(text, projectId);
     if (check.errors.length) return { ...check, imported: false };
     for (const label of check.created.priorities) ids.priorities.set(nameKey(label), (await taskPriorities.create({ label, color: DEFAULT_LABEL_COLOR })).id);
-    for (const label of check.created.tags) ids.tags.set(nameKey(label), (await categoryForLabel('TASKS', label, DEFAULT_LABEL_COLOR)).id);
+    for (const label of check.created.categories) ids.categories.set(nameKey(label), (await categoryForLabel('TASKS', label, DEFAULT_LABEL_COLOR)).id);
     for (const label of check.created.milestones) ids.milestones.set(nameKey(label), (await createMilestone({ projectId, label })).id);
 
     const rows = new Map(check.table.tasks.map((task) => [task.key, task]));

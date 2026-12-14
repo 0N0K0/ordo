@@ -40,7 +40,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Tâche, sous-tâche | `Task` (`parentId`) | Travail à faire, fermé une fois fait ou annulé. | « issue » (le mot de GitHub) |
 | Statut | `TaskStatus` (`TaskStatusCategory`) | Étape d’une tâche, de catégorie fixe (à faire, en cours, terminé, annulé). | — |
 | Priorité, Type | `TaskPriority`, `TaskType` | Listes de réglages des tâches et des routines. | — |
-| Catégorie (d’une tâche) | `Category` (`categoryIds`) | Catégorie utilisable pour les tâches (plusieurs par tâche), synchronisée avec les labels GitHub. | « étiquette », « tag », « label » |
+| Catégorie (d’une tâche) | `Category` (`categoryIds` ; colonne `categories` du tableau des tâches, champ `CATEGORIES` des règles, regroupement `categories` des graphiques) | Catégorie utilisable pour les tâches (plusieurs par tâche), synchronisée avec les labels GitHub. | « étiquette », « tag », « label » |
 | Jalon | `Milestone` | Étape datée d’un projet. | — |
 | Sprint | `Sprint` | Période où sont planifiées des tâches. | « itération » (le mot de GitHub) |
 | Suppression de commentaire en attente sur GitHub | `GithubPendingCommentDeletion` (`githubPendingCommentDeletions`) | Commentaire de tâche supprimé dans Ordo et pas encore sur GitHub, réessayé à chaque synchronisation. | — |

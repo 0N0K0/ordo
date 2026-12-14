@@ -45,7 +45,7 @@ export function groupDefaults(groupBy: TaskGroupBy, key: string, context: TaskCo
       return context.typeById.get(key)?.archived ? {} : { typeId: key };
     case 'assignees':
       return context.contributorById.get(key)?.archived ? {} : { assigneeIds: [key] };
-    case 'tags':
+    case 'categories':
       return context.categoryById.get(key)?.archived ? {} : { categoryIds: [key] };
     case 'milestone': {
       const milestone = context.milestoneById.get(key);

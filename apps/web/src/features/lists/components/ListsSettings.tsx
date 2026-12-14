@@ -25,7 +25,6 @@ export function ListsSettings() {
       <CategoriesSettings
         usage="LISTS"
         colorRequired
-        title="Catégories de listes"
         storageKey="list-categories"
         description="Classent les listes (recettes, valises, trousses…) : une liste peut en avoir plusieurs. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
         usageNoun={{ one: 'de la liste', many: 'listes' }}

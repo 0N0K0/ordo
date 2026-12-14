@@ -249,7 +249,7 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
           value: (row) => (row.kind === 'task' ? withMe(row.task.assigneeIds) : eventAssigneeKeys(withMe(row.event.contributorIds), row.event.relationIds)),
           options: people,
         };
-      case 'tags':
+      case 'categories':
         return {
           kind: 'choices',
           value: (row) => task(row)?.categoryIds ?? [],
@@ -347,7 +347,7 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
       return typeof value === 'number' || typeof value === 'string' ? value : null;
     },
     text: (row) => (row.kind === 'task' ? taskCell(row.task, id, context) : eventCell(row.event, id, context, commentsOf(row))),
-    // Several values (people, tags, sprints, linked tasks): one under the other where the table draws no cell of its own.
+    // Several values (people, categories, sprints, linked tasks): one under the other where the table draws no cell of its own.
     values: isMultiColumn(id) ? (row: TaskTableRow) => (row.kind === 'task' ? taskValues(row.task, id, context) : eventValues(row.event, id, context)) : undefined,
     filter: filterOf(id),
     groupable: ['slots', 'hours', 'timer', 'subtasks', 'progress', 'alarms', 'shopping', 'comments'].includes(id) ? false : undefined,

@@ -59,7 +59,7 @@ Props (en plus du `SettingsItemKind`) :
 
 | Prop                                                | Rôle                                                                                                                                          |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`, `description`                              | En-tête de la section.                                                                                                                        |
+| `title`, `subtitle?`, `description`                 | En-tête de la section (le sous-titre sous le titre : « Utilisables pour les listes »).                                                        |
 | `noun`, `feminine?`                                 | « le statut », « la catégorie », « le magasin » : dans les titres (« Ajouter … », « Modifier … », « Supprimer … ») et les messages accordés. |
 | `items`                                             | Éléments.                                                                                                                                     |
 | `nested?`                                           | Arbre (défaut `false`).                                                                                                                       |
@@ -73,6 +73,7 @@ Props (en plus du `SettingsItemKind`) :
 | `storageKey?`                                       | Clé des plis mémorisés.                                                                                                                       |
 | `columns?`                                          | Colonnes propres d’une ligne après son nom, sous une ligne d’en-tête (`TreeColumn`, passées à `CategoryTree`) : les usages des catégories sur la page « Catégories ». |
 | `deleteEntry?(item, path)`                          | Entrée d’une ligne à la place de « Supprimer » (une catégorie seulement retirée d’une fonctionnalité : « Retirer des tâches ») ; `null` : « Supprimer » ; `false` : aucune. |
+| `beforeDelete?(item, path)`                         | Demandé au clic sur « Supprimer », avant la confirmation : `false`, la suppression n’est pas confirmée (l’élément est traité autrement : une catégorie gardée par des éléments d’une autre fonctionnalité, retirée de celle-ci). |
 | `menuItems?(item)`                                  | Entrées propres du menu « … » d’une ligne (une conversion…), avant « Supprimer » (`RowMenuEntry[]`).                                         |
 | `undeletable?(item)`                                | Raison pour laquelle un élément ne peut pas être supprimé (« le dernier agenda »…) : « Supprimer » désactivé avec cette raison en infobulle.  |
 | `loading?`                                          | Squelette (`ListSkeleton`, 3 lignes).                                                                                                         |
@@ -103,7 +104,7 @@ Utilisé par les réglages de `accounting`, `calendar`, `geo`, `mail`, `projects
 
 ## `SettingsSection.tsx`
 
-`SettingsSection({ title, description?, actions?, children? })` — section des réglages (et des autres pages faites de cartes) : un `Paper` bordé (`component="section"`), son en-tête `SectionHeader` (titre, description, actions à droite, voir [Page](page.md)), puis son contenu. Utilisé par `SettingsList` et `account`, `accounting`, `calendar`, `github`, `mail`, `projects`, `tasks`, `time`, `treasury`, `workspaces`.
+`SettingsSection({ title, subtitle?, description?, actions?, children? })` — section des réglages (et des autres pages faites de cartes) : un `Paper` bordé (`component="section"`), son en-tête `SectionHeader` (titre, sous-titre, description, actions à droite, voir [Page](page.md)), puis son contenu. Utilisé par `SettingsList` et `account`, `accounting`, `calendar`, `github`, `mail`, `projects`, `tasks`, `time`, `treasury`, `workspaces`.
 
 ## `SettingsScopeNote.tsx`
 

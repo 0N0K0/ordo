@@ -186,7 +186,7 @@ const TasksDataDocument = graphql(`
       iconUrl
       position
     }
-    taskTags: categories {
+    taskCategories: categories {
       ...CategoryFields
     }
     milestones {
@@ -394,7 +394,7 @@ const writeTask = (queryClient: QueryClient, task: TaskFieldsFragment) => patchQ
  */
 export function useUpdateTask() {
   return useInvalidatingMutation(async ({ id, input, restoring }: { id: string; input: TaskInputValues; restoring?: boolean }) => (await execute(UpdateTaskDocument, { id, input, restoring })).updateTask, {
-    // The task saved written from the answer; its texts, amounts, type, tags, documents, status and sprints touch nothing
+    // The task saved written from the answer; its texts, amounts, type, categories, documents, status and sprints touch nothing
     // else but what `TASK_FIELD_KEYS` lists (a rule applied reloads the tasks itself, `TaskAutomationToasts`), its other
     // fields what its sub-tasks, its dates and its slots follow. Reloaded in the background: the task shows as saved.
     invalidate: ({ input }) => touchedKeys(input, TASK_FIELD_KEYS, [tasksQueryKey]),
