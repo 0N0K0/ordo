@@ -1,8 +1,9 @@
 import { COUNTDOWN_MAX_SECONDS, countdownExtensionSchema, countdownInputSchema, countdownRemaining, parseOptionalDay, RING_KEPT_MS, RING_LATE_MS, type CountdownInput } from '@ordo/shared';
-import { prisma, unscopedPrisma } from '../../db';
+import { prisma } from '../../db';
 import type { Countdown } from '../../generated/prisma/client';
 import { notFound, orNotFound, parseInput } from '../../graphql/errors';
-import { assertExists } from '../core/lookup';
+import { assertExists, type FindByIdDelegate } from '../core/lookup';
+import { runInWorkspace } from '../../workspace-context';
 import { COUNTDOWN_ITEMS } from './saved-countdowns';
 
 /** Clock gap allowed between the device that rings a timer and the server, in milliseconds. */
@@ -17,14 +18,10 @@ const RING_CLOCK_GAP_MS = 5000;
  * goes on with its name and the link of its ring.
  */
 
-/** What the four item models share to check that an item exists. */
-interface ItemDelegate {
-  findFirst(args: { where: { id: string; workspaceId?: string }; select: { id: true } }): PromiseLike<unknown>;
-}
-
 /**
- * Checks that the item a timer is launched for exists, in the workspace of the timer when it has one (« Tâche
- * introuvable. », « Routine introuvable. », « Évènement introuvable. », « Liste introuvable. »).
+ * Checks that the item a timer is launched for exists in the workspace of the timer, looked up in that workspace only
+ * (the workspace-scoped client): an item needs the workspace of the timer, and one of another workspace is refused as
+ * one unknown (« Tâche introuvable. », « Routine introuvable. », « Évènement introuvable. », « Liste introuvable. »).
  * @param {Partial<Record<'taskId' | 'routineId' | 'eventId' | 'listId' | 'workspaceId', string | null>>} data Timer.
  * @returns {Promise<void>} Done.
  */
@@ -32,9 +29,9 @@ async function assertItemExists(data: Partial<Record<'taskId' | 'routineId' | 'e
   for (const { model, what, field } of Object.values(COUNTDOWN_ITEMS)) {
     const id = data[field];
     if (!id) continue;
-    const delegate = unscopedPrisma[model] as unknown as ItemDelegate;
-    const found = await delegate.findFirst({ where: { id, ...(data.workspaceId && { workspaceId: data.workspaceId }) }, select: { id: true } });
-    if (!found) throw notFound(what);
+    if (!data.workspaceId) throw notFound(what);
+    const workspace = await orNotFound(prisma.workspace.findUnique({ where: { id: data.workspaceId }, select: { id: true, kind: true } }), what);
+    await runInWorkspace(workspace, () => assertExists(prisma[model] as unknown as FindByIdDelegate, id, what));
   }
 }
 
@@ -73,8 +70,8 @@ function findCountdown(userId: string, id: string): Promise<Countdown> {
 }
 
 /**
- * Starts a timer: it ends after its duration; its workspace, when given, must exist (« Espace introuvable. »), and its
- * item, one at most, too, in that workspace. The timers rung more than 6 hours ago are removed on the way.
+ * Starts a timer: it ends after its duration; its workspace, when given, must exist (« Espace introuvable. »); its item,
+ * one at most, needs that workspace and must exist in it. The timers rung more than 6 hours ago are removed on the way.
  * @param {string} userId User.
  * @param {CountdownInput} input Timer (duration 1 minute to 24 hours, name, ringtone, item it is launched for).
  * @returns {Promise<Countdown>} Timer.
@@ -163,4 +160,27 @@ export async function ringCountdown(userId: string, id: string): Promise<boolean
  */
 export async function cancelCountdown(userId: string, id: string): Promise<void> {
   await prisma.countdown.deleteMany({ where: { id, userId } });
+}
+
+/** What a timer points to once its item has changed kind: the new item (a routine: with its occurrence) and the link of its ring. */
+export interface CountdownItemMoved {
+  taskId?: string;
+  routineId?: string;
+  occurrenceDate: Date | null;
+  path: string;
+  linkLabel: string;
+}
+
+/**
+ * Moves the timers of an item to the item it becomes (a task turned into a routine, or the reverse), in the transaction
+ * of the change, before the old item is deleted: they point to the new item and their ring links to it.
+ * @param {{ taskId: string } | { routineId: string }} from Old item.
+ * @param {CountdownItemMoved} to New item and the link of the ring.
+ * @returns {Promise<void>} Done.
+ */
+export async function moveCountdowns(from: { taskId: string } | { routineId: string }, to: CountdownItemMoved): Promise<void> {
+  await prisma.countdown.updateMany({
+    where: from,
+    data: { taskId: to.taskId ?? null, routineId: to.routineId ?? null, occurrenceDate: to.occurrenceDate, path: to.path, linkLabel: to.linkLabel },
+  });
 }
