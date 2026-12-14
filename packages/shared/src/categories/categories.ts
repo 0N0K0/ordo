@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { requiredText } from '../core/rules';
-import { optionalColorSchema } from '../core/workspace';
+import { nameKey } from '../core/text';
+import { lineageOf } from '../core/tree';
+import { DEFAULT_LABEL_COLOR, optionalColorSchema } from '../core/workspace';
 
 /** What a category may be used for (« Utilisable pour »), in the order of the menu. */
 export const CATEGORY_USAGES = ['EVENTS', 'TASKS', 'ROUTINES', 'PROJECTS', 'LISTS', 'TREASURY', 'SHOPPING'] as const;
@@ -17,6 +19,20 @@ export const CATEGORY_USAGE_FIELDS = {
   SHOPPING: 'forShopping',
 } as const satisfies Record<CategoryUsage, string>;
 export type CategoryUsageField = (typeof CATEGORY_USAGE_FIELDS)[CategoryUsage];
+
+/** Fields of the usages, in the order of the usages. */
+export const CATEGORY_USAGE_FIELD_LIST: readonly CategoryUsageField[] = CATEGORY_USAGES.map((usage) => CATEGORY_USAGE_FIELDS[usage]);
+
+/**
+ * Key of the label of a category: two categories of the same key under the same parent are the same category (refused
+ * by its service, merged by the migration that made the shared list). The key of a name (`nameKey`: spaces, case and
+ * accents aside), the ligatures spelt out (« Cœur » is « coeur »).
+ * @param {string} label Label.
+ * @returns {string} Key.
+ */
+export function categoryKey(label: string): string {
+  return nameKey(label).replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/ß/g, 'ss');
+}
 
 /** Words of each usage: its label (« Utilisable pour » : « Tâches ») and what it is for in a sentence (« les tâches »). */
 export const CATEGORY_USAGE_WORDS: Record<CategoryUsage, { label: string; of: string }> = {
@@ -60,7 +76,7 @@ export const parentNotUsableMessage = (usage: CategoryUsage): string => `La cat�
 export const CATEGORY_LABEL_TAKEN = 'Une catégorie porte déjà ce libellé.';
 
 /** Flags of the usages, each optional (none: not usable for it). */
-const usageFlags = Object.fromEntries(Object.values(CATEGORY_USAGE_FIELDS).map((field) => [field, z.boolean().optional()])) as Record<CategoryUsageField, z.ZodOptional<z.ZodBoolean>>;
+const usageFlags = Object.fromEntries(CATEGORY_USAGE_FIELD_LIST.map((field) => [field, z.boolean().optional()])) as Record<CategoryUsageField, z.ZodOptional<z.ZodBoolean>>;
 
 /**
  * Category (the shared list « Catégories »): a label, a color (none: the one of its parent), a parent (none: the top
@@ -73,3 +89,14 @@ export const categorySchema = z.object({
   ...usageFlags,
 });
 export type CategoryInput = z.input<typeof categorySchema>;
+
+/**
+ * Color a category is shown with (in the app, on GitHub): its own, else the one of its nearest ancestor that has one,
+ * else the default color.
+ * @param {ReadonlyMap<string, C>} byId Every category, by id.
+ * @param {C} category Category.
+ * @returns {string} Color.
+ */
+export function shownCategoryColor<C extends { id: string; parentId: string | null; color: string | null }>(byId: ReadonlyMap<string, C>, category: C): string {
+  return lineageOf(new Map([...byId, [category.id, category]]), category.id).find((item) => item.color)?.color ?? DEFAULT_LABEL_COLOR;
+}

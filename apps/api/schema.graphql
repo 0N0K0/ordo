@@ -1059,6 +1059,36 @@ enum CategoryUsage {
 }
 
 """
+What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level.
+"""
+type CategoryUses {
+  """Budgets it is the only category of: deleted with it."""
+  budgetsDeleted: Int!
+  events: Int!
+
+  """
+  Invoicing settings (payments of invoices, refunds of credit notes) having it.
+  """
+  invoiceSettings: Int!
+  lists: Int!
+  products: Int!
+  projects: Int!
+  routines: Int!
+
+  """Items of shopping lists, of lists and of checklists."""
+  shoppingItems: Int!
+
+  """Its sub-categories: they go up a level."""
+  subCategories: Int!
+  tasks: Int!
+
+  """Budgets having it, those it is the only category of included."""
+  treasuryBudgets: Int!
+  treasuryEntries: Int!
+  treasuryLines: Int!
+}
+
+"""
 Checklist made of the lists of a routine or an event (one per occurrence) or of a task.
 """
 type Checklist {
@@ -3195,7 +3225,7 @@ type Mutation {
   deleteCatalogItem(id: ID!): Boolean!
 
   """
-  Deletes a category: its sub-categories go up a level, its items lose it (a budget it was the only category of is deleted).
+  Deletes a category: its sub-categories go up a level (refused when one has the label of a category already there), its items lose it (a budget it was the only category of is deleted).
   """
   deleteCategory(id: ID!): Boolean!
   deleteChecklistItem(id: ID!): Boolean!
@@ -4746,6 +4776,9 @@ type Query {
   Categories of the workspace (archived ones included), in their order; with `usage`, those usable for it.
   """
   categories(usage: CategoryUsage): [Category!]!
+
+  """What uses a category, counted when its deletion is asked."""
+  categoryUses(id: ID!): CategoryUses!
 
   """
   Checklist of a routine or an event occurrence, or of a task: made of its lists the first time it is asked (none without lists).

@@ -1,6 +1,6 @@
 # Catégories
 
-Règles de la liste unique « Catégories » : un arbre par espace, partagé par les évènements, les tâches, les routines, les projets, les listes, la trésorerie et les achats ; ce pour quoi chaque catégorie est utilisable, la règle d’une sous-catégorie et de sa catégorie parente, le choix d’une catégorie sur un élément, la suppression. Sources : `apps/api/src/services/categories/categories.ts` (`createCategory`, `updateCategory`, `moveCategory`, `deleteCategory`, `categoryForLabel`, `CATEGORY_ROWS`, `CATEGORIES_ARCHIVE_WRITES`), `apps/api/src/services/categories/usable.ts` (`usableCategoryIds`, `assertUsableCategory`, `usableWhere`), `apps/api/src/graphql/modules/categories.ts`, `packages/shared/src/categories/categories.ts`, `apps/api/prisma/schema.prisma` (`Category`), migration `20261214150000_shared_categories` (déclencheurs `Category_usages_check` et `Category_usages_cascade`, index `Category_top_label_key`).
+Règles de la liste unique « Catégories » : un arbre par espace, partagé par les évènements, les tâches, les routines, les projets, les listes, la trésorerie et les achats ; ce pour quoi chaque catégorie est utilisable, la règle d’une sous-catégorie et de sa catégorie parente, le choix d’une catégorie sur un élément, la suppression. Sources : `apps/api/src/services/categories/categories.ts` (`createCategory`, `updateCategory`, `moveCategory`, `deleteCategory`, `liftedLabelTaken`, `categoryUses`, `categoryForLabel`, `categoriesForLabels`, `CATEGORY_ROWS`, `CATEGORIES_ARCHIVE_WRITES`), `apps/api/src/services/categories/usable.ts` (`usableCategoryIds`, `assertUsableCategory`, `usableAmong`, `usableWhere`), `apps/api/src/services/routines/conversion.ts`, `apps/api/src/graphql/modules/categories.ts`, `packages/shared/src/categories/categories.ts`, `apps/api/prisma/schema.prisma` (`Category`), migration `20261214150000_shared_categories` (déclencheurs `Category_usages_check` et `Category_usages_cascade`, index `Category_top_label_key`).
 
 Voir aussi : [Archivage](archiving.md), [Nommage](naming.md), [Ordre manuel](ordering.md), [Code partagé : catégories](../../shared/cross-cutting/categories.md), [Code web : catégories](../../web/features/cross-cutting/categories.md).
 
@@ -8,9 +8,9 @@ Voir aussi : [Archivage](archiving.md), [Nommage](naming.md), [Ordre manuel](ord
 
 - Une catégorie (`Category`) : un libellé, une couleur facultative, une image, une catégorie parente (aucune : le premier niveau), un ordre manuel parmi ses sœurs, une date d’archivage, et ce pour quoi elle est utilisable. Seul `services/categories` écrit la table (garde eslint `DOMAIN_WRITERS` : `category`).
 - Un seul arbre par espace, quelle que soit la fonctionnalité : une même catégorie (« Santé ») sert aux évènements, aux tâches et aux routines quand elle est utilisable pour eux.
-- Couleur facultative : sans couleur, une catégorie prend celle de sa parente la plus proche qui en a une, sinon la couleur par défaut (`DEFAULT_LABEL_COLOR`, dans le web : `shownColor`). Les réglages des évènements, des tâches, des projets et des listes demandent une couleur à la création, comme leurs catégories en avaient toujours une.
+- Couleur facultative : sans couleur, une catégorie prend celle de sa parente la plus proche qui en a une, sinon la couleur par défaut (`DEFAULT_LABEL_COLOR`) : `shownCategoryColor` (`@ordo/shared`), la même dans le web et sur GitHub. Les réglages des évènements, des tâches, des projets et des listes demandent une couleur à la création, comme leurs catégories en avaient toujours une.
 - Création : dernière parmi ses sœurs ; une catégorie créée depuis les réglages d’une fonctionnalité est utilisable pour elle. Modification (`updateCategory`, `CategoryPatch`) : les champs donnés sur ceux qu’elle a, vérifiés comme la catégorie entière ; un parent `null` la met au premier niveau, une couleur `null` l’efface. Déplacement (`moveCategory`) : sous une autre catégorie ou au premier niveau, à un rang parmi ses sœurs (dernière sans rang). Une catégorie ne va ni sous elle-même ni sous l’une de ses sous-catégories, ni sous une catégorie archivée (voir [Ordre manuel](ordering.md)).
-- Libellé unique parmi ses sœurs, premier niveau compris : « Une catégorie porte déjà ce libellé. » (vérifié par le service, `assertLabelFree`, puis par la base : index unique `Category_workspaceId_parentId_label_key` et, pour le premier niveau, `Category_top_label_key`). Le même libellé reste libre sous une autre parente.
+- Libellé unique parmi ses sœurs, premier niveau compris : « Une catégorie porte déjà ce libellé. ». Le service compare les libellés par leur clé (`categoryKey` : sans casse ni accents, espaces réduits, ligatures « œ », « æ », « ß » écrites « oe », « ae », « ss » : « Cœur » est « COEUR ») ; la base refuse un libellé exactement égal écrit en même temps (index unique `Category_workspaceId_parentId_label_key` et, pour le premier niveau, `Category_top_label_key`). Le même libellé reste libre sous une autre parente.
 - Archivage générique (type `CATEGORY` de `setArchived`) ; apparence et ordre par les listes de réglages (`setSettingsItemLook`, `reorderSettingsItems`, type `CATEGORY`).
 
 ## Utilisable pour
@@ -36,11 +36,22 @@ Inchangé d’une fonctionnalité à l’autre : un évènement, une tâche, une
 
 ## Suppression
 
+Ce qui utilise une catégorie est compté à l’ouverture de la confirmation (`categoryUses`, requête `categoryUses`) : évènements, tâches, routines, projets, listes, mouvements, lignes de répartition, budgets (et ceux qui n’avaient qu’elle, supprimés), réglages de facturation, produits, éléments des listes d’achats, des listes et des listes à cocher, sous-catégories. La confirmation, la même dans les réglages de chaque fonctionnalité, les cite tous, quelle que soit la fonctionnalité d’où l’on supprime (« « Santé » sera supprimée définitivement et retirée de ce qui l’a, qui est conservé : 3 évènements et 2 tâches ; 1 budget qui n’avait qu’elle sera supprimé. Ses 2 sous-catégories remontent d’un niveau. »).
+
+Une sous-catégorie qui remonterait à côté d’une catégorie de même libellé (même clé `categoryKey`) est refusée d’abord, rien n’est supprimé : « « Enfants » existe déjà au niveau au-dessus : renommez-la ou fusionnez-la d’abord. » (`liftedLabelTaken`).
+
 `deleteCategory`, en une transaction : ses sous-catégories remontent d’un niveau (sous sa parente) ; les éléments qui l’avaient la perdent (liens retirés des évènements, tâches, routines, projets, listes, mouvements, lignes, budgets et réglages de la société ; produits et éléments laissés sans catégorie) ; un budget dont c’était la seule catégorie est supprimé d’abord (`deleteBudgetsOnlyIn`, `services/treasury/treasury-settings.ts`). La modification et la suppression passent par les règles des tâches (`automated`).
 
 ## Libellés reçus d’ailleurs
 
-`categoryForLabel(usage, label, color)` donne la catégorie d’un libellé d’un label GitHub (synchronisation) ou d’une colonne d’un tableau importé de tâches : parmi celles utilisables pour l’usage, celle de même nom (`sameName`, libellé coupé à 250 caractères) ; sinon la catégorie de même nom du premier niveau, rendue utilisable pour l’usage ; sinon une nouvelle au premier niveau, utilisable pour lui.
+`categoryForLabel(usage, label, color, known?)` donne la catégorie d’un libellé d’un label GitHub (synchronisation) ou d’une colonne d’un tableau importé de tâches : parmi celles utilisables pour l’usage, celle de même clé (`categoryKey`, libellé coupé à 250 caractères ; celle du premier niveau d’abord) ; sinon la catégorie de même clé du premier niveau, rendue utilisable pour l’usage ; sinon une nouvelle au premier niveau, utilisable pour lui. Une synchronisation lit les catégories une fois (`known`) et les tient à jour.
+
+- Labels d’un item GitHub : `categoriesForLabels` garde d’abord la catégorie de ce nom que la tâche a déjà (même sous une parente), puis passe par `categoryForLabel`. La couleur envoyée à GitHub est celle montrée dans l’app (`shownCategoryColor`).
+- Import d’un tableau de tâches : une catégorie absente parmi celles des tâches dont le nom est celui d’une catégorie archivée du premier niveau est refusée au contrôle (« Catégorie « X » : Élément archivé… », restaurez-la d’abord).
+
+## Transformation d’une tâche en routine, et inversement
+
+L’élément créé garde les catégories utilisables pour lui (même archivées : valeurs déjà là) ; les autres sont perdues, comptées dans les pertes à confirmer (`tags` d’une tâche, `categories` d’une routine ; `usableAmong`).
 
 ## Dans le web
 
@@ -51,6 +62,6 @@ Les réglages de chaque fonctionnalité montrent les catégories utilisables pou
 La migration `20261214150000_shared_categories` a fait une seule table des catégories d’agenda, étiquettes de tâches, catégories de routines, de projets, de listes, de trésorerie et d’achats :
 
 1. Chaque catégorie copiée avec son identifiant (les liens restent justes), utilisable pour sa liste d’origine.
-2. Les catégories de même libellé (sans casse ni accents, espaces de bord retirés et internes réduits à un) sous la même parente dans le même espace fusionnées dans la plus ancienne (date de création, puis rang, puis identifiant), niveau après niveau : elle est utilisable pour tous les usages des fusionnées, active si l’une l’était, garde sa couleur et son image, reçoit leurs liens (chaque lien une fois) et leurs sous-catégories, fusionnées à leur tour.
-3. Les identifiants des fusionnées remplacés par le sien partout où une valeur de l’app les garde (règles des tâches, vues, graphiques, réglages).
+2. Les catégories de même libellé (sans casse ni accents, accents décomposés compris, ligatures « œ », « æ », « ß » écrites « oe », « ae », « ss », espaces de bord retirés et internes réduits à un : la clé `categoryKey`) sous la même parente dans le même espace fusionnées dans la plus ancienne (date de création, puis rang, puis identifiant), niveau après niveau : elle est utilisable pour tous les usages des fusionnées, active si l’une l’était, garde sa couleur et son image (sans elles, la première couleur et la première image des fusionnées, dans le même ordre), reçoit leurs liens (chaque lien une fois) et leurs sous-catégories, fusionnées à leur tour.
+3. Les identifiants des fusionnées remplacés par le sien partout où une valeur de l’app les garde (règles des tâches, vues, graphiques, réglages), une fois dans une liste (là où il était d’abord ; les autres valeurs des listes inchangées).
 4. Les anciennes tables supprimées.

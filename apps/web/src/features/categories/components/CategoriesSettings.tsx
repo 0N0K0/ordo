@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { CategoryUsage } from '@ordo/shared';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { useCategories, useCategoryMutations, type Category } from '../api';
+import { useCategories, useCategoryMutations } from '../api';
+import { CategoryDeleteMessage } from './CategoryDeleteMessage';
 import { useCategoryItems } from '../hooks/use-category-items';
 import { usableCategories } from '../lib/categories';
 
@@ -18,8 +19,6 @@ interface CategoriesSettingsProps {
   counts?: ReadonlyMap<string, number>;
   /** What the items are, in the deletion message (« de la tâche », « tâches »). Optional. */
   usageNoun?: { one: string; many: string };
-  /** Deletion message, instead of the default one. Optional. */
-  deleteMessage?: (category: Category, path: string) => ReactNode;
   /** Key remembering the folded categories in this browser. Optional. */
   storageKey?: string;
 }
@@ -27,12 +26,13 @@ interface CategoriesSettingsProps {
 /**
  * Settings of the categories in a feature, as every settings list, in a tree: those usable for the feature, added
  * (usable for it; also as a sub-category), edited (label, color, image, parent), archived, reordered and put under
- * another by drag and drop, deleted (their sub-categories go up a level). A category is shared by every feature it is
- * usable for: a change shows everywhere.
+ * another by drag and drop, deleted (their sub-categories go up a level; the confirmation tells every item of every
+ * feature it is taken off, `CategoryDeleteMessage`). A category is shared by every feature it is usable for: a change
+ * shows everywhere.
  * @param {CategoriesSettingsProps} props Component props.
  * @returns {JSX.Element} Settings.
  */
-export function CategoriesSettings({ usage, title = 'Catégories', description, colorRequired = false, counts, usageNoun, deleteMessage, storageKey }: CategoriesSettingsProps) {
+export function CategoriesSettings({ usage, title = 'Catégories', description, colorRequired = false, counts, usageNoun, storageKey }: CategoriesSettingsProps) {
   const { data, isPending } = useCategories();
   const { remove, move } = useCategoryMutations(usage);
   const kind = useCategoryItems(usage, { colorRequired });
@@ -48,7 +48,7 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
       loading={isPending}
       usage={counts}
       usageNoun={usageNoun}
-      deleteMessage={deleteMessage}
+      deleteMessage={(category, path) => <CategoryDeleteMessage id={category.id} path={path} />}
       storageKey={storageKey}
       remove={(id) => remove.mutateAsync(id)}
       move={(id, parentId, index) => move.mutateAsync({ id, parentId, index })}

@@ -1,17 +1,30 @@
-import { CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categorySchema, clipText, parentNotUsableMessage, sameName, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
+import { CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
-import { fieldError, parseInput, rethrowUnique } from '../../graphql/errors';
+import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { archivedRows, type ArchiveWrites } from '../core/archive';
-import { assertLabelFree } from '../core/labels';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { CATEGORY_TREE_MESSAGES, treeListService, type TreeListRows } from '../core/trees';
-import { deleteBudgetsOnlyIn } from '../treasury/treasury-settings';
+import { deleteBudgetsOnlyIn, soleBudgetCounts } from '../treasury/treasury-settings';
 import { automated } from '../tasks/task-automation-engine';
 
 /** Fields of the usages of a category, in the order of the usages. */
-const USAGE_FIELDS: readonly CategoryUsageField[] = CATEGORY_USAGES.map((usage) => CATEGORY_USAGE_FIELDS[usage]);
+const USAGE_FIELDS = CATEGORY_USAGE_FIELD_LIST;
+
+/**
+ * Refuses a label taken among the siblings of a category (the same key, `categoryKey`: case, accents and ligatures
+ * aside), under `label`; the database refuses the same label written meanwhile (its unique indexes).
+ * @param {string} label Label wanted.
+ * @param {string | null} parentId Parent of the category (null: the top level).
+ * @param {string} [exceptId] Category changed (left out). Optional.
+ * @returns {Promise<void>}
+ */
+async function assertLabelFree(label: string, parentId: string | null, exceptId?: string): Promise<void> {
+  const key = categoryKey(label);
+  const siblings = await prisma.category.findMany({ where: { parentId, ...(exceptId && { id: { not: exceptId } }) }, select: { label: true } });
+  if (siblings.some((sibling) => categoryKey(sibling.label) === key)) throw fieldError('label', CATEGORY_LABEL_TAKEN);
+}
 
 /** Category as validated. */
 type ParsedCategory = ReturnType<typeof categorySchema.parse>;
@@ -49,7 +62,7 @@ const categories = treeListService<Category, ParsedCategory, CategoryInput>('cat
   async parse(input, current) {
     const data = parseInput(categorySchema, input);
     const parentId = data.parentId ?? null;
-    await assertLabelFree('category', data.label, { message: CATEGORY_LABEL_TAKEN, exceptId: current?.id, where: { parentId } });
+    await assertLabelFree(data.label, parentId, current?.id);
     if (parentId) {
       const parent = await findOrNotFound(prisma.category, parentId, 'Catégorie parente');
       for (const usage of CATEGORY_USAGES) {
@@ -115,13 +128,30 @@ export async function moveCategory(id: string, parentId: string | null | undefin
 }
 
 /**
- * Deletes a category, in one transaction: its sub-categories go up a level (under its parent); the items that have it
+ * Message refusing the deletion of a category whose sub-category would go up a level next to a category of the same
+ * label.
+ * @param {string} label Label of the sub-category.
+ * @returns {string} Message.
+ */
+export const liftedLabelTaken = (label: string): string => `« ${label} » existe déjà au niveau au-dessus : renommez-la ou fusionnez-la d’abord.`;
+
+/**
+ * Deletes a category, in one transaction: its sub-categories go up a level (under its parent; refused when one of them
+ * has the label of a category already there, `liftedLabelTaken`); the items that have it
  * lose it (events, tasks, routines, projects, lists, entries, lines, invoicing settings; products and items of lists
  * are left without category); a budget it was the only category of is deleted with it.
  * @param {string} id Category id.
  * @returns {Promise<void>}
  */
 async function remove(id: string): Promise<void> {
+  const category = await findOrNotFound(prisma.category, id, 'Catégorie');
+  // Its sub-categories go up a level: one of the label of a category already there is refused first.
+  const tree = await prisma.category.findMany({ select: { id: true, parentId: true, label: true } });
+  const children = tree.filter((item) => item.parentId === id);
+  const siblings = tree.filter((item) => item.parentId === category.parentId && item.id !== id);
+  const taken = new Set(siblings.map((sibling) => categoryKey(sibling.label)));
+  const colliding = children.find((child) => taken.has(categoryKey(child.label)));
+  if (colliding) throw clientError('BAD_USER_INPUT', liftedLabelTaken(colliding.label));
   await inTransaction(async () => {
     await deleteBudgetsOnlyIn(id);
     await categories.remove(id);
@@ -138,21 +168,95 @@ export const CATEGORIES_ARCHIVE_WRITES = {
 
 /**
  * Category of a label for a usage, as an import or a synchronization gives it (a label of a GitHub item, of a table of
- * tasks): among those usable for it, the one of the same name (`sameName`, the label cut to its rule); else the
- * category of that name at the top level, made usable for it; else a new one at the top level, usable for it. Written
- * in the current transaction when there is one.
+ * tasks): among those usable for it, the one of the same key (`categoryKey`, the label cut to its rule); else the
+ * category of that key at the top level, made usable for it; else a new one at the top level, usable for it. Written
+ * in the current transaction when there is one. Given the categories read once (a synchronization of many items), it
+ * reads them there and keeps them up to date.
  * @param {CategoryUsage} usage Usage.
  * @param {string} label Label.
  * @param {string} color Color of a new category.
+ * @param {Category[]} [known] Every category of the workspace, read once by the caller (completed here). Optional. Default = read here.
  * @returns {Promise<Category>} Category.
  */
-export async function categoryForLabel(usage: CategoryUsage, label: string, color: string): Promise<Category> {
+export async function categoryForLabel(usage: CategoryUsage, label: string, color: string, known?: Category[]): Promise<Category> {
   const field = CATEGORY_USAGE_FIELDS[usage];
   const name = clipText(label);
-  const usable = await prisma.category.findMany({ where: { [field]: true }, orderBy: BY_POSITION });
-  const found = usable.find((category) => sameName(category.label, name));
+  const key = categoryKey(name);
+  const all = known ?? (await prisma.category.findMany({ orderBy: BY_POSITION }));
+  const same = all.filter((category) => categoryKey(category.label) === key);
+  const found = same.find((category) => category[field] && category.parentId === null) ?? same.find((category) => category[field]);
   if (found) return found;
-  const top = (await prisma.category.findMany({ where: { parentId: null } })).find((category) => sameName(category.label, name));
-  if (top) return CATEGORY_ROWS.writeOne(top.id, { [field]: true });
-  return CATEGORY_ROWS.insertOne({ label: name, color, parentId: null, [field]: true, position: await nextPositionIn('category', { parentId: null }) });
+  const top = same.find((category) => category.parentId === null);
+  const written = top ? await CATEGORY_ROWS.writeOne(top.id, { [field]: true }) : await CATEGORY_ROWS.insertOne({ label: name, color, parentId: null, [field]: true, position: await nextPositionIn('category', { parentId: null }) });
+  if (known) known.splice(0, known.length, ...known.filter((category) => category.id !== written.id), written);
+  return written;
+}
+
+/**
+ * Categories of labels given to an item (the labels of its GitHub item): for each label, the category the item already
+ * has of that key (`categoryKey`) stays; else `categoryForLabel`.
+ * @param {CategoryUsage} usage Usage of the item.
+ * @param {readonly string[]} labels Labels, as given.
+ * @param {readonly { id: string, label: string }[]} own Categories the item has.
+ * @param {string} color Color of a new category.
+ * @param {Category[]} [known] Every category of the workspace, read once by the caller (completed here). Optional. Default = read here.
+ * @returns {Promise<string[]>} Ids, in the order of the labels.
+ */
+export async function categoriesForLabels(usage: CategoryUsage, labels: readonly string[], own: readonly { id: string; label: string }[], color: string, known?: Category[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const label of labels) {
+    const kept = own.find((category) => categoryKey(category.label) === categoryKey(label));
+    ids.push(kept?.id ?? (await categoryForLabel(usage, label, color, known)).id);
+  }
+  return ids;
+}
+
+/** What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level. */
+export interface CategoryUses {
+  events: number;
+  tasks: number;
+  routines: number;
+  projects: number;
+  lists: number;
+  treasuryEntries: number;
+  treasuryLines: number;
+  /** Budgets having it (those it is the only category of included). */
+  treasuryBudgets: number;
+  /** Budgets it is the only category of: deleted with it. */
+  budgetsDeleted: number;
+  /** Invoicing settings (payments of invoices, refunds of credit notes) having it. */
+  invoiceSettings: number;
+  products: number;
+  /** Items of shopping lists, of lists and of checklists. */
+  shoppingItems: number;
+  subCategories: number;
+}
+
+/**
+ * What uses a category, counted when its deletion is asked: the items of every feature having it, the budgets deleted
+ * with it, its sub-categories.
+ * @param {string} id Category.
+ * @returns {Promise<CategoryUses>} Counts.
+ */
+export async function categoryUses(id: string): Promise<CategoryUses> {
+  const relations = ['events', 'tasks', 'routines', 'projects', 'lists', 'treasuryEntries', 'treasuryLines', 'treasuryBudgets', 'invoiceProfiles', 'creditNoteProfiles', 'products', 'shoppingItems', 'listItems', 'checklistItems', 'children'] as const;
+  const select = Object.fromEntries(relations.map((relation) => [relation, true])) as Record<(typeof relations)[number], true>;
+  const category = await orNotFound(prisma.category.findUnique({ where: { id }, select: { _count: { select } } }), 'Catégorie');
+  const counts = category._count;
+  const [budgetsDeleted] = await soleBudgetCounts([id]);
+  return {
+    events: counts.events,
+    tasks: counts.tasks,
+    routines: counts.routines,
+    projects: counts.projects,
+    lists: counts.lists,
+    treasuryEntries: counts.treasuryEntries,
+    treasuryLines: counts.treasuryLines,
+    treasuryBudgets: counts.treasuryBudgets,
+    budgetsDeleted,
+    invoiceSettings: counts.invoiceProfiles + counts.creditNoteProfiles,
+    products: counts.products,
+    shoppingItems: counts.shoppingItems + counts.listItems + counts.checklistItems,
+    subCategories: counts.children,
+  };
 }

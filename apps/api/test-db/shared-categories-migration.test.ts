@@ -16,6 +16,7 @@ interface CategoryRow {
   id: string;
   label: string;
   color: string | null;
+  iconId: string | null;
   parentId: string | null;
   archived: boolean;
   usages: string;
@@ -67,7 +68,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
    */
   const links = (tx: Prisma.TransactionClient, table: string) => tx.$queryRawUnsafe(`SELECT "A", "B" FROM "${table}" ORDER BY "A", "B"`) as Promise<{ A: string; B: string }[]>;
   return migratedRows(MIGRATION, write, async (tx) => {
-    const categories = await rowsOf<CategoryRow>(tx, `SELECT "id", "label", "color", "parentId", "archivedAt" IS NOT NULL AS "archived", ${USAGES} AS "usages" FROM "Category" WHERE "workspaceId" = $1 ORDER BY "id" COLLATE "C"`, workspaceId);
+    const categories = await rowsOf<CategoryRow>(tx, `SELECT "id", "label", "color", "iconId", "parentId", "archivedAt" IS NOT NULL AS "archived", ${USAGES} AS "usages" FROM "Category" WHERE "workspaceId" = $1 ORDER BY "id" COLLATE "C"`, workspaceId);
     // A sub-category usable for what its parent is not: refused by the database.
     const childRefused = await tx
       .$executeRawUnsafe(`INSERT INTO "Category" ("id", "label", "parentId", "forTasks", "workspaceId") VALUES ('x-child', 'Fruits', 'tr-food', true, $1)`, workspaceId)
@@ -75,7 +76,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
       .catch((error: Error) => error.message);
     // A usage unchecked on a category: unchecked on its sub-categories (and theirs).
     await tx.$executeRawUnsafe(`UPDATE "Category" SET "forRoutines" = false WHERE "id" = 'c-health'`);
-    const cascaded = (await tx.$queryRawUnsafe(`SELECT "id" FROM "Category" WHERE "forRoutines" ORDER BY "id"`)) as { id: string }[];
+    const cascaded = (await tx.$queryRawUnsafe(`SELECT "id" FROM "Category" WHERE "forRoutines" AND "id" IN ('c-health', 'c-kids', 'r-sport', 'r-teeth') ORDER BY "id"`)) as { id: string }[];
     return {
       categories,
       events: await links(tx, '_CalendarEventCategories'),
@@ -141,8 +142,15 @@ describe('migration des catégories partagées', { timeout: MIGRATION_TEST_TIMEO
       await run(
         `INSERT INTO "ShoppingCategory" ("id", "label", "color", "parentId", "position", "createdAt", "workspaceId") VALUES
          ('s-food', 'alimentation', '#82c91e', NULL, 0, '2026-02-01', $1),
-         ('s-old', 'ancien', NULL, NULL, 1, '2026-02-01', $1)`,
+         ('s-old', 'ancien', '#123456', NULL, 1, '2026-02-01', $1)`,
       );
+      // The image of « ancien » given to « Ancien », which has none.
+      await run(`INSERT INTO "Icon" ("id", "mimeType", "data", "workspaceId") VALUES ('m-icon', 'image/png', '\\x00', $1)`);
+      await tx.$executeRawUnsafe(`UPDATE "ShoppingCategory" SET "iconId" = 'm-icon' WHERE "id" = 's-old'`);
+      // Ligatures and decomposed accents: « Cœur » is « COEUR », « Santé » written with a combining accent is « Santé ».
+      await run(`INSERT INTO "RoutineCategory" ("id", "label", "color", "parentId", "position", "createdAt", "workspaceId") VALUES ('r-heart', 'Cœur', NULL, NULL, 2, '2026-02-01', $1)`);
+      await run(`INSERT INTO "TaskTag" ("id", "label", "color", "position", "createdAt", "workspaceId") VALUES ('t-heart', 'COEUR', '#aa0000', 2, '2026-03-01', $1)`);
+      await run(`INSERT INTO "ListCategory" ("id", "label", "color", "position", "createdAt", "workspaceId") VALUES ('l-health', 'Sante\u0301', '#000000', 1, '2026-03-02', $1)`);
       await run(`INSERT INTO "ShoppingCategory" ("id", "label", "color", "parentId", "position", "createdAt", "workspaceId") VALUES ('s-fresh', 'Frais', NULL, 's-food', 0, '2026-02-01', $1)`);
       // Their items and links.
       await run(`INSERT INTO "Calendar" ("id", "label", "color", "workspaceId") VALUES ('m-calendar', 'Famille', '#228be6', $1)`);
@@ -168,24 +176,27 @@ describe('migration des catégories partagées', { timeout: MIGRATION_TEST_TIMEO
          ('m-milk', 'Lait', 's-fresh', now(), $1), ('m-old', 'Vieux', 's-old', now(), $1), ('m-none', 'Sans', NULL, now(), $1)`,
       );
       // A view filtered on categories merged (their ids kept in a value of the app).
-      await run(`INSERT INTO "TaskView" ("id", "label", "kind", "tableKey", "config", "updatedAt", "workspaceId") VALUES ('m-view', 'Santé', 'TABLE', 'tasks', '{"filter": {"value": ["t-health", "s-fresh"]}}', now(), $1)`);
+      await run(`INSERT INTO "TaskView" ("id", "label", "kind", "tableKey", "config", "updatedAt", "workspaceId") VALUES ('m-view', 'Santé', 'TABLE', 'tasks', '{"filter": {"value": ["t-health", "s-fresh", "c-health-2", "c-health"]}, "groupBy": ["l-recipes", "l-recipes"]}', now(), $1)`);
     });
 
     expect(after.oldTables).toBe(0);
     expect(after.categories).toEqual([
       // The oldest of each label kept, usable for every usage of the merged ones, active when one of them was.
-      { id: 'c-health', label: 'Santé', color: '#fa5252', parentId: null, archived: false, usages: 'ETR' },
+      { id: 'c-health', label: 'Santé', color: '#fa5252', iconId: null, parentId: null, archived: false, usages: 'ETRL' },
       // Its sub-categories: met under it (« Enfants » / « enfants » merged), or moved under it.
-      { id: 'c-kids', label: 'Enfants', color: '#7950f2', parentId: 'c-health', archived: false, usages: 'ER' },
-      { id: 'c-work', label: 'Travail', color: '#228be6', parentId: null, archived: false, usages: 'EP' },
-      { id: 'l-recipes', label: 'Recettes', color: '#fd7e14', parentId: null, archived: false, usages: 'L' },
+      { id: 'c-kids', label: 'Enfants', color: '#7950f2', iconId: null, parentId: 'c-health', archived: false, usages: 'ER' },
+      { id: 'c-work', label: 'Travail', color: '#228be6', iconId: null, parentId: null, archived: false, usages: 'EP' },
+      { id: 'l-recipes', label: 'Recettes', color: '#fd7e14', iconId: null, parentId: null, archived: false, usages: 'L' },
+      // Without a color, the first one of the merged ones, by age.
+      { id: 'r-heart', label: 'Cœur', color: '#aa0000', iconId: null, parentId: null, archived: false, usages: 'TR' },
       // The sub-category of a merged one, under the category it went into.
-      { id: 'r-sport', label: 'Sport', color: null, parentId: 'c-health', archived: false, usages: 'R' },
-      { id: 'r-teeth', label: 'Dents', color: null, parentId: 'c-kids', archived: false, usages: 'R' },
-      { id: 't-urgent', label: 'Urgent', color: '#e03131', parentId: null, archived: false, usages: 'T' },
-      { id: 'tr-food', label: 'Alimentation', color: '#40c057', parentId: null, archived: false, usages: 'FS' },
-      { id: 'tr-fresh', label: 'Frais', color: null, parentId: 'tr-food', archived: false, usages: 'FS' },
-      { id: 'tr-old', label: 'Ancien', color: null, parentId: null, archived: false, usages: 'FS' },
+      { id: 'r-sport', label: 'Sport', color: null, iconId: null, parentId: 'c-health', archived: false, usages: 'R' },
+      { id: 'r-teeth', label: 'Dents', color: null, iconId: null, parentId: 'c-kids', archived: false, usages: 'R' },
+      { id: 't-urgent', label: 'Urgent', color: '#e03131', iconId: null, parentId: null, archived: false, usages: 'T' },
+      { id: 'tr-food', label: 'Alimentation', color: '#40c057', iconId: null, parentId: null, archived: false, usages: 'FS' },
+      { id: 'tr-fresh', label: 'Frais', color: null, iconId: null, parentId: 'tr-food', archived: false, usages: 'FS' },
+      // Without a color nor an image, those of the merged one; active as it was.
+      { id: 'tr-old', label: 'Ancien', color: '#123456', iconId: 'm-icon', parentId: null, archived: false, usages: 'FS' },
     ]);
     // The links follow, once each; the category is `A` everywhere but for the events (`CalendarEvent` before `Category`).
     expect(after.events).toEqual([
@@ -213,7 +224,8 @@ describe('migration des catégories partagées', { timeout: MIGRATION_TEST_TIMEO
       { id: 'm-none', categoryId: null },
       { id: 'm-old', categoryId: 'tr-old' },
     ]);
-    expect(after.views).toEqual([{ config: { filter: { value: ['c-health', 'tr-fresh'] } } }]);
+    // Each id of a category kept once in a list (where it first was); the other values of the lists as they were.
+    expect(after.views).toEqual([{ config: { filter: { value: ['c-health', 'tr-fresh'] }, groupBy: ['l-recipes', 'l-recipes'] } }]);
     // The rules of the database.
     expect(after.childRefused).toContain('usable only for what its parent is usable for');
     expect(after.cascaded).toEqual([]);

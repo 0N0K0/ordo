@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { CATEGORY_USAGE_FIELDS, type CategoryUsage } from '@ordo/shared';
 import { graphql } from '../../../graphql';
-import type { CategoriesQuery, CategoryInput, CategoryPatch } from '../../../graphql/graphql';
+import type { CategoriesQuery, CategoryInput, CategoryPatch, CategoryUsesQuery } from '../../../graphql/graphql';
+import { useCountOnOpen } from '../../../api/count-on-open';
 import { execute } from '../../../api/graphql-client';
 import { useInvalidatingMutation } from '../../../api/mutation';
 import { categoriesQueryKey, CATEGORY_HOLDING_KEYS } from '../../../api/query-keys';
@@ -57,6 +58,26 @@ const MoveCategoryDocument = graphql(`
   }
 `);
 
+const CategoryUsesDocument = graphql(`
+  query CategoryUses($id: ID!) {
+    categoryUses(id: $id) {
+      events
+      tasks
+      routines
+      projects
+      lists
+      treasuryEntries
+      treasuryLines
+      treasuryBudgets
+      budgetsDeleted
+      invoiceSettings
+      products
+      shoppingItems
+      subCategories
+    }
+  }
+`);
+
 const DeleteCategoryDocument = graphql(`
   mutation DeleteCategory($id: ID!) {
     deleteCategory(id: $id)
@@ -80,6 +101,19 @@ async function fetchCategories(): Promise<Category[]> {
  */
 export function useCategories() {
   return useQuery({ queryKey: categoriesQueryKey, queryFn: fetchCategories });
+}
+
+/** What uses a category, in every feature: what its deletion takes. */
+export type CategoryUses = CategoryUsesQuery['categoryUses'];
+
+/**
+ * What uses a category in every feature, counted when its deletion dialog opens (never an older count; a failure told
+ * in a toast, once).
+ * @param {string} id Category.
+ * @returns {UseQueryResult<CategoryUses>} Query state.
+ */
+export function useCategoryUses(id: string) {
+  return useCountOnOpen(['category-uses', id], async () => (await execute(CategoryUsesDocument, { id })).categoryUses, true);
 }
 
 /**

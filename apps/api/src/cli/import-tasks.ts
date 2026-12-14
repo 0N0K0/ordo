@@ -43,7 +43,7 @@ function errorLine(error: TaskImportError): string {
 
 /**
  * Labels of a column, those to create marked.
- * @param {string} what « Jalons », « Étiquettes », « Priorités ».
+ * @param {string} what « Jalons », « Catégories », « Priorités ».
  * @param {readonly string[]} labels Labels of the table.
  * @param {readonly string[]} created Those without a value yet.
  * @returns {string} Line.

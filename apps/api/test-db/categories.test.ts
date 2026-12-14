@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LABEL_COLOR } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { categoryForLabel, createCategory, deleteCategory, moveCategory, updateCategory } from '../src/services/categories/categories';
+import { categoriesForLabels, categoryForLabel, categoryUses, createCategory, deleteCategory, moveCategory, updateCategory } from '../src/services/categories/categories';
+import { convertRoutineToTask, convertTaskToRoutine } from '../src/services/routines/conversion';
 import { setArchived } from '../src/services/workspaces/archive';
 import { createProduct } from '../src/services/shopping/shopping';
 import { createBudget } from '../src/services/treasury/treasury-budgets';
-import { updateTask } from '../src/services/tasks/tasks';
+import { bulkUpdateTasks, updateTask } from '../src/services/tasks/tasks';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { calendarEventFactory, EMPTY_ARTICLE, taskFactory } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
@@ -84,12 +85,51 @@ describe('catégories : utilisable pour', () => {
     });
   });
 
-  it('a label unique among its siblings (the top level included), free under another parent', async () => {
+  it('a label unique among its siblings (the top level included; case, accents and ligatures aside), free under another parent', async () => {
     await run(async () => {
       const home = await createCategory({ label: 'Maison', color: '#fd7e14', parentId: null, forTasks: true });
       await expect(createCategory({ label: 'Maison', parentId: null, forEvents: true })).rejects.toThrow('Une catégorie porte déjà ce libellé.');
+      await expect(createCategory({ label: ' MAISON ', parentId: null, forEvents: true })).rejects.toThrow('Une catégorie porte déjà ce libellé.');
+      const heart = await createCategory({ label: 'Cœur', parentId: null, forEvents: true });
+      await expect(updateCategory(home.id, { label: 'coeur' })).rejects.toThrow('Une catégorie porte déjà ce libellé.');
+      await expect(updateCategory(heart.id, { label: 'CŒUR' })).resolves.toBeTruthy();
       await createCategory({ label: 'Divers', parentId: null, forTasks: true });
       await expect(createCategory({ label: 'Divers', parentId: home.id, forTasks: true })).resolves.toBeTruthy();
+    });
+  });
+
+  it('the labels of a GitHub item: the category of that name the task has stays, before any other', async () => {
+    await run(async () => {
+      const dev = await createCategory({ label: 'Dev', color: '#228be6', parentId: null, forTasks: true });
+      const own = await createCategory({ label: 'Bug', parentId: dev.id, forTasks: true });
+      const top = await createCategory({ label: 'bug', color: '#e03131', parentId: null, forTasks: true });
+      expect(await categoriesForLabels('TASKS', ['BUG'], [{ id: own.id, label: own.label }], DEFAULT_LABEL_COLOR)).toEqual([own.id]);
+      expect(await categoriesForLabels('TASKS', ['BUG'], [], DEFAULT_LABEL_COLOR)).toEqual([top.id]);
+    });
+  });
+
+  it('a task made a routine, and back: the categories usable for what it becomes stay, the others go (and are counted lost)', async () => {
+    await run(async () => {
+      const both = await createCategory({ label: 'Santé', color: '#fa5252', parentId: null, forTasks: true, forRoutines: true });
+      const tasksOnly = await createCategory({ label: 'Bug', color: '#e03131', parentId: null, forTasks: true });
+      const task = await taskFactory.create({ label: 'Vitamines', categoryIds: [both.id, tasksOnly.id] });
+      await expect(convertTaskToRoutine(task.id, false)).rejects.toMatchObject({ extensions: { lost: expect.objectContaining({ tags: 1 }) } });
+      const routineId = await convertTaskToRoutine(task.id, true);
+      expect((await prisma.routine.findUniqueOrThrow({ where: { id: routineId }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: both.id }]);
+      const taskId = await convertRoutineToTask(routineId, true);
+      expect((await prisma.task.findUniqueOrThrow({ where: { id: taskId }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: both.id }]);
+    });
+  });
+
+  it('several tasks given a category no longer usable: refused, unless one of them has it (the same change on the others, as for an archived value)', async () => {
+    await run(async () => {
+      const old = await createCategory({ label: 'Ancien', color: DEFAULT_LABEL_COLOR, parentId: null, forTasks: true });
+      const holder = await taskFactory.create({ label: 'A', categoryIds: [old.id] });
+      const other = await taskFactory.create({ label: 'B' });
+      await updateCategory(old.id, { forTasks: false });
+      await expect(bulkUpdateTasks([other.id], { addCategoryIds: [old.id] })).rejects.toThrow('Cette catégorie n’est pas utilisable pour les tâches.');
+      await bulkUpdateTasks([holder.id, other.id], { addCategoryIds: [old.id] });
+      expect((await prisma.task.findUniqueOrThrow({ where: { id: other.id }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: old.id }]);
     });
   });
 
@@ -107,6 +147,42 @@ describe('catégories : utilisable pour', () => {
 });
 
 describe('catégories : suppression', () => {
+  it('refused when a sub-category would go up next to a category of the same label (nothing deleted)', async () => {
+    await run(async () => {
+      const kids = await createCategory({ label: 'Enfants', color: '#7950f2', parentId: null, forEvents: true });
+      const family = await createCategory({ label: 'Famille', color: '#40c057', parentId: null, forEvents: true });
+      await createCategory({ label: 'enfants', parentId: family.id, forEvents: true });
+      await expect(deleteCategory(family.id)).rejects.toThrow('« enfants » existe déjà au niveau au-dessus : renommez-la ou fusionnez-la d’abord.');
+      expect(await prisma.category.count({ where: { id: { in: [kids.id, family.id] } } })).toBe(2);
+    });
+  });
+
+  it('what uses a category, in every feature, counted before its deletion', async () => {
+    await run(async () => {
+      const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forEvents: true, forTasks: true, forTreasury: true, forShopping: true });
+      await createCategory({ label: 'Frais', parentId: food.id, forShopping: true });
+      await calendarEventFactory.create({ categoryIds: [food.id] });
+      await taskFactory.create({ label: 'Courses', categoryIds: [food.id] });
+      await createProduct({ label: 'Pommes', categoryId: food.id, storeId: null, ...EMPTY_ARTICLE, unitId: null, missing: false });
+      await createBudget({ month: '2026-10', memberId: null, contextId: null, categoryIds: [food.id], amount: -100, repeatEvery: null, repeatUntil: null });
+      expect(await categoryUses(food.id)).toEqual({
+        events: 1,
+        tasks: 1,
+        routines: 0,
+        projects: 0,
+        lists: 0,
+        treasuryEntries: 0,
+        treasuryLines: 0,
+        treasuryBudgets: 1,
+        budgetsDeleted: 1,
+        invoiceSettings: 0,
+        products: 1,
+        shoppingItems: 0,
+        subCategories: 1,
+      });
+    });
+  });
+
   it('its sub-categories go up a level, its items lose it (a product left without one), a budget it was the only category of goes', async () => {
     await run(async () => {
       const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTreasury: true, forShopping: true, forEvents: true });

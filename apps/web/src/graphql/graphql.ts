@@ -3398,6 +3398,13 @@ export type MoveCategoryMutationVariables = Exact<{
 
 export type MoveCategoryMutation = { moveCategory: boolean };
 
+export type CategoryUsesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type CategoryUsesQuery = { categoryUses: { events: number, tasks: number, routines: number, projects: number, lists: number, treasuryEntries: number, treasuryLines: number, treasuryBudgets: number, budgetsDeleted: number, invoiceSettings: number, products: number, shoppingItems: number, subCategories: number } };
+
 export type DeleteCategoryMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -9716,6 +9723,25 @@ export const MoveCategoryDocument = new TypedDocumentString(`
   moveCategory(id: $id, parentId: $parentId, index: $index)
 }
     `) as unknown as TypedDocumentString<MoveCategoryMutation, MoveCategoryMutationVariables>;
+export const CategoryUsesDocument = new TypedDocumentString(`
+    query CategoryUses($id: ID!) {
+  categoryUses(id: $id) {
+    events
+    tasks
+    routines
+    projects
+    lists
+    treasuryEntries
+    treasuryLines
+    treasuryBudgets
+    budgetsDeleted
+    invoiceSettings
+    products
+    shoppingItems
+    subCategories
+  }
+}
+    `) as unknown as TypedDocumentString<CategoryUsesQuery, CategoryUsesQueryVariables>;
 export const DeleteCategoryDocument = new TypedDocumentString(`
     mutation DeleteCategory($id: ID!) {
   deleteCategory(id: $id)

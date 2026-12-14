@@ -151,6 +151,9 @@ export const meQueryKey = ['me'] as const;
 /** Key of the workspaces and of the one the app works in (`useWorkspaces`), read for the week of the workspace. */
 export const workspacesQueryKey = ['workspaces'] as const;
 
+/** Root key of the dashboards queries. */
+export const dashboardsKey = ['dashboards'] as const;
+
 /** Key of the categories (the one list « Catégories » of the events, tasks, routines, projects, lists, treasury and shopping). */
 export const categoriesQueryKey = ['categories'] as const;
 
@@ -158,4 +161,4 @@ export const categoriesQueryKey = ['categories'] as const;
  * Queries holding categories in their data or showing them on their items: reloaded when a category changes (a
  * category is shared by the features it is usable for).
  */
-export const CATEGORY_HOLDING_KEYS: readonly QueryKey[] = [categoriesQueryKey, calendarQueryKey, tasksQueryKey, routinesKey, projectTreeQueryKey, listsKey, accountingQueryKey, shoppingKey, stockKey, ['dashboards']];
+export const CATEGORY_HOLDING_KEYS: readonly QueryKey[] = [categoriesQueryKey, calendarQueryKey, tasksQueryKey, routinesKey, projectTreeQueryKey, listsKey, accountingQueryKey, shoppingKey, stockKey, dashboardsKey];

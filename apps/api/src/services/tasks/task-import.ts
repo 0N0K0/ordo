@@ -1,4 +1,4 @@
-import { countOf, DEFAULT_LABEL_COLOR, importedTaskInherits, nameKey, readTaskImport, taskReferenceLink, withTaskReferences, type ImportedTask, type TaskAutomationReport, type TaskImportError, type TaskImportTable } from '@ordo/shared';
+import { categoryKey, countOf, DEFAULT_LABEL_COLOR, importedTaskInherits, nameKey, readTaskImport, taskReferenceLink, withTaskReferences, type ImportedTask, type TaskAutomationReport, type TaskImportError, type TaskImportTable } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { IMPORT_TIMEOUT_REFUSAL, rethrowTimeout } from '../../graphql/errors';
 import { ARCHIVED_MESSAGE, findActive } from '../core/archive';
@@ -84,6 +84,14 @@ async function checkWithIds(text: string, projectId: string): Promise<{ check: T
   const priorities = matchLabels(table.priorities, await prisma.taskPriority.findMany({ select }), 'Priorité', errors);
   const milestones = matchLabels(table.milestones, await prisma.milestone.findMany({ where: { projectId: project.id }, select, orderBy: BY_POSITION }), 'Jalon', errors);
   const tags = matchLabels(table.tags, await prisma.category.findMany({ where: usableWhere('TASKS'), select }), 'Catégorie', errors);
+  // A category missing among those of the tasks takes the one of its name at the top level (`categoryForLabel`): never
+  // an archived one (restore it first).
+  const top = await prisma.category.findMany({ where: { parentId: null }, select });
+  tags.missing = tags.missing.filter((label) => {
+    const archived = top.find((category) => category.archivedAt !== null && categoryKey(category.label) === categoryKey(label));
+    if (archived) errors.push({ line: null, key: null, message: `Catégorie « ${archived.label} » : ${ARCHIVED_MESSAGE}` });
+    return !archived;
+  });
   const byKey = new Map(table.tasks.map((task) => [task.key, task]));
   const ownValues = table.tasks.filter((task) => {
     const parent = task.parentKey === null ? undefined : byKey.get(task.parentKey);

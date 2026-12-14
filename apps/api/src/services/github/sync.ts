@@ -9,6 +9,7 @@ import {
   isUnmapped,
   itemParentValue,
   mapById,
+  shownCategoryColor,
   mergeFields,
   changedAfter,
   itemIterationValue,
@@ -37,7 +38,7 @@ import {
   GITHUB_SEND_REFUSALS,
 } from '@ordo/shared';
 import { prisma } from '../../db';
-import { Prisma, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
+import { Prisma, type Category, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
 import { clientError, errorMessage, orNotFound } from '../../graphql/errors';
 import { LINK_OPTIONS, optionCorrespondences, type OptionCorrespondences } from './link-options';
 import { addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
@@ -73,12 +74,13 @@ import { deletePendingGithubComments, pendingGithubCommentDeletions } from './co
 import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
 import { connectIds } from '../core/relations';
+import { BY_POSITION } from '../core/ordering';
 import { toJson } from '../core/json';
 import { parisToday } from '../../today';
 import { adoptedTaskFields, effectiveTaskOf, freezeTaskInheritance, githubDeadline, loadTaskInheritance, settleEqualTaskValues } from '../tasks/task-inheritance';
 import { automated } from '../tasks/task-automation-engine';
 import { setTaskNumber, writePulledTaskValues, writeTaskGithubLink, writeTasksGithubLinks, type TaskGithubLink } from '../tasks/task-github';
-import { categoryForLabel } from '../categories/categories';
+import { categoriesForLabels } from '../categories/categories';
 import { addMilestoneOfGithub } from '../tasks/milestones';
 import { addAppTaskComments, addSyncedComment, deleteSyncedComment, forgetGithubComments, writeSyncedComment } from '../core/comments';
 
@@ -151,6 +153,8 @@ interface Maps extends OptionCorrespondences {
   taskByContent: Map<string, string>;
   /** Issue field of each board field showing one (issues only: drafts have none). */
   issueFields: Map<string, string>;
+  /** Every category of the workspace, read once (completed with those a label makes). */
+  categories: Category[];
 }
 
 /**
@@ -358,7 +362,7 @@ function acceptedValues(values: SyncFields, task: SyncedTask): SyncFields {
 const PULLED_INHERITED: Record<string, TaskInheritableField> = { priority: 'PRIORITY', deadline: 'DEADLINE', milestone: 'MILESTONE', assignees: 'ASSIGNEES' };
 
 /**
- * Prisma data writing synchronized values on a task (labels missing in Ordo get a category: `categoryForLabel`). A value taken from GitHub is the
+ * Prisma data writing synchronized values on a task (labels missing on the task get a category: `categoriesForLabels`). A value taken from GitHub is the
  * task's own. Detached from its parent by GitHub, what it inherited becomes its own; placed under a parent while
  * top-level, its empty fields inherit (as in Ordo).
  * @param {SyncFields} values Values pulled from the item.
@@ -408,12 +412,9 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
     data.assignees = { set: connectIds([...kept, ...synced]) };
   }
   if ('labels' in values) {
-    const ids: string[] = [];
-    for (const key of values.labels as string[]) {
-      // A label missing in Ordo: a category usable for the tasks of that name (made usable, or created).
-      const label = item.labels.find((entry) => nameKey(entry.name) === key);
-      ids.push((await categoryForLabel('TASKS', label?.name ?? key, DEFAULT_LABEL_COLOR)).id);
-    }
+    // The categories of the task of those names stay; the others are usable for the tasks (made usable, or created).
+    const names = (values.labels as string[]).map((key) => item.labels.find((entry) => nameKey(entry.name) === key)?.name ?? key);
+    const ids = await categoriesForLabels('TASKS', names, task.categories, DEFAULT_LABEL_COLOR, maps.categories);
     data.categories = { set: connectIds(ids) };
   }
   let inherited: readonly string[] = task.inheritedFields;
@@ -909,11 +910,24 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
       inheritance: await loadTaskInheritance(),
       taskByContent: new Map(linked.map((task) => [task.githubContentId!, task.id])),
       issueFields: new Map(board.fields.filter((field) => field.issueFieldId).map((field) => [field.id, field.issueFieldId!])),
+      categories: await prisma.category.findMany({ orderBy: BY_POSITION }),
     };
     const labels: LabelCache = new Map();
     const milestones: MilestoneCache = new Map();
     const sent: SentRelations = new Set();
-    const tagColors = new Map((await prisma.category.findMany({ where: { forTasks: true } })).map((category) => [nameKey(category.label), category.color ?? undefined]));
+    /**
+     * Categories of a task as sent to GitHub: their label and the color shown in the app (their parent's when they have
+     * none).
+     * @param {SyncedTask} task Task.
+     * @returns {{ label: string, color?: string }[]} Labels.
+     */
+    const shownTags = (task: SyncedTask) => {
+      const byId = mapById(maps.categories);
+      return task.categories.map((category) => {
+        const known = byId.get(category.id);
+        return { label: category.label, color: known ? shownCategoryColor(byId, known) : undefined };
+      });
+    };
     /**
      * What a push of the values of a task needs besides them: its categories, the caches of this sync.
      * @param {SyncedTask} task Task.
@@ -922,7 +936,8 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
      */
     const pushContext = (task: SyncedTask, knownBefore: string[]): Parameters<typeof pushValues>[4] => ({
       knownBefore,
-      tags: task.categories.map((category) => ({ label: category.label, color: tagColors.get(nameKey(category.label)) })),
+      // The color shown in the app (its parent's when it has none).
+      tags: shownTags(task),
       labels,
       milestones,
       sent,

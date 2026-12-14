@@ -1,4 +1,4 @@
-import { CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, type CategoryUsageField } from '@ordo/shared';
+import { CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGES } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as categories from '../../services/categories/categories';
 import { usableWhere } from '../../services/categories/usable';
@@ -10,7 +10,7 @@ import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
 
 /** Fields of the usages, in the order of the usages. */
-const USAGE_FIELDS: readonly CategoryUsageField[] = CATEGORY_USAGES.map((usage) => CATEGORY_USAGE_FIELDS[usage]);
+const USAGE_FIELDS = CATEGORY_USAGE_FIELD_LIST;
 
 const CategoryUsageEnum = builder.enumType('CategoryUsage', {
   description: 'What a category may be used for (« Utilisable pour »).',
@@ -57,7 +57,32 @@ const CategoryPatch = builder.inputType('CategoryPatch', {
   }),
 });
 
+const CategoryUsesRef = builder.objectRef<categories.CategoryUses>('CategoryUses').implement({
+  description: 'What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level.',
+  fields: (t) => ({
+    events: t.exposeInt('events'),
+    tasks: t.exposeInt('tasks'),
+    routines: t.exposeInt('routines'),
+    projects: t.exposeInt('projects'),
+    lists: t.exposeInt('lists'),
+    treasuryEntries: t.exposeInt('treasuryEntries'),
+    treasuryLines: t.exposeInt('treasuryLines'),
+    treasuryBudgets: t.exposeInt('treasuryBudgets', { description: 'Budgets having it, those it is the only category of included.' }),
+    budgetsDeleted: t.exposeInt('budgetsDeleted', { description: 'Budgets it is the only category of: deleted with it.' }),
+    invoiceSettings: t.exposeInt('invoiceSettings', { description: 'Invoicing settings (payments of invoices, refunds of credit notes) having it.' }),
+    products: t.exposeInt('products'),
+    shoppingItems: t.exposeInt('shoppingItems', { description: 'Items of shopping lists, of lists and of checklists.' }),
+    subCategories: t.exposeInt('subCategories', { description: 'Its sub-categories: they go up a level.' }),
+  }),
+});
+
 builder.queryFields((t) => ({
+  categoryUses: t.field({
+    type: CategoryUsesRef,
+    description: 'What uses a category, counted when its deletion is asked.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, { id }) => categories.categoryUses(id),
+  }),
   categories: t.prismaField({
     type: ['Category'],
     description: 'Categories of the workspace (archived ones included), in their order; with `usage`, those usable for it.',
@@ -88,7 +113,7 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, parentId, index }) => done(categories.moveCategory(id, parentId === undefined ? undefined : (parentId ?? null), index)),
   }),
   deleteCategory: t.boolean({
-    description: 'Deletes a category: its sub-categories go up a level, its items lose it (a budget it was the only category of is deleted).',
+    description: 'Deletes a category: its sub-categories go up a level (refused when one has the label of a category already there), its items lose it (a budget it was the only category of is deleted).',
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(categories.deleteCategory(id)),
   }),

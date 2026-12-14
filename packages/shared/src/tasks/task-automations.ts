@@ -26,7 +26,7 @@ export const TASK_AUTOMATION_FIELD_META: Record<TaskAutomationField, { label: st
   STATUS: { label: 'statut', feminine: false, plural: false, kind: 'reference' },
   PRIORITY: { label: 'priorité', feminine: true, plural: false, kind: 'reference' },
   TYPE: { label: 'type', feminine: false, plural: false, kind: 'reference' },
-  TAGS: { label: 'étiquettes', feminine: true, plural: true, kind: 'list' },
+  TAGS: { label: 'catégories', feminine: true, plural: true, kind: 'list' },
   ASSIGNEES: { label: 'assignés', feminine: false, plural: true, kind: 'list' },
   MILESTONE: { label: 'jalon', feminine: false, plural: false, kind: 'reference' },
   SPRINTS: { label: 'sprints', feminine: false, plural: true, kind: 'list' },
@@ -218,7 +218,7 @@ const actionValueSchema = z.union([z.string().max(VALUE_MAX), z.number(), z.arra
 function actionValueIssue(kind: TaskAutomationActionKind, fieldKind: TaskAutomationFieldKind, value: unknown): string | null {
   if (kind === 'CLEAR') return null;
   if (kind === 'ADD' || kind === 'REMOVE') {
-    if (fieldKind !== 'list') return 'Ajouter ou retirer se fait dans une liste (étiquettes, assignés, sprints).';
+    if (fieldKind !== 'list') return 'Ajouter ou retirer se fait dans une liste (catégories, assignés, sprints).';
     return Array.isArray(value) && value.length ? null : 'Choisissez au moins une valeur.';
   }
   switch (fieldKind) {
@@ -316,7 +316,7 @@ export function taskAutomationMessage(report: TaskAutomationReport): string {
 }
 
 /**
- * What an action does, in words: « statut « En cours » », « étiquettes + « Bug » », « échéance vidée », « fermée comme
+ * What an action does, in words: « statut « En cours » », « catégories + « Bug » », « échéance vidée », « fermée comme
  * terminée ».
  * @param {TaskAutomationAction} action Action.
  * @param {(field: TaskAutomationField, value: string) => string} nameOf Name of an item of a field (a status, a tag…).
