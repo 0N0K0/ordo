@@ -193,7 +193,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Définition** : un **minuteur** compte à rebours et sonne à sa fin (de l’utilisateur, partagé par ses espaces) ; un **minuteur enregistré** est un minuteur de l’espace prêt à relancer, lié à des tâches, routines, évènements ou listes.
 - **Où** : `Countdown` (`services/tasks/countdowns.ts`), `SavedCountdown` (`services/tasks/saved-countdowns.ts`).
 - **Forme** : `Countdown` : `durationSeconds`, `endsAt` (en cours) ou `remainingSeconds` (en pause), `rungAt`, l’élément d’où il part (`taskId`, `routineId`, `eventId`, `listId`, `occurrenceDate`), `subject`, `path`. `SavedCountdown` : `label`, durée, sonnerie.
-- **Invariants** : minuteur enregistré unique par libellé dans l’espace ; un minuteur part avec l’espace de son élément (`workspaceId`, clé étrangère, cascade).
+- **Invariants** : minuteur enregistré unique par libellé dans l’espace ; un minuteur part avec l’espace de son élément (`workspaceId`, clé étrangère, cascade) ; son élément est une clé étrangère (`taskId`, `routineId`, `eventId`, `listId`), un au plus (contrainte `Countdown_one_target_check`) ; supprimer l’élément vide le lien (`SetNull`) : le minuteur continue, avec son nom (`subject`) et le lien de sa sonnerie (`path`) ; l’élément est dans l’espace du minuteur (vérifié par le service : une clé étrangère composée viderait aussi `workspaceId`) ; une tâche transformée en routine, ou l’inverse, déplace ses minuteurs vers le nouvel élément (`moveCountdowns`).
 - **Règles** : [Alarmes](business-rules/activities/alarms.md), [Temps passé et chrono](business-rules/activities/time.md).
 
 ## Économat
