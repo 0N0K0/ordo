@@ -70,6 +70,25 @@ export function fromCents(cents: number): number {
 }
 
 /**
+ * Cents of a product of two numbers of up to 5 decimals (a quantity times a unit price): worked out exactly, on whole
+ * numbers (never on floating numbers, where 1 × 1,005 gives 1,00), and rounded to the cent, a half away from zero
+ * (1 × 1,005 € = 1,01 €; 3 × 0,725 € = 2,18 €; −1 × 1,005 € = −1,01 €). NaN when a number is not finite, as `toCents`.
+ * @param {number} a Number (a quantity).
+ * @param {number} b Number (a unit price).
+ * @returns {number} Cents (integer), or NaN.
+ */
+export function productCents(a: number, b: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return Number.NaN;
+  const scale = 10 ** NUMBER_DECIMALS;
+  const product = BigInt(Math.round(a * scale)) * BigInt(Math.round(b * scale));
+  // The product has twice the decimals; a cent is 10 ^ (2 × decimals − 2) of it.
+  const cent = 10n ** BigInt(2 * NUMBER_DECIMALS - 2);
+  const size = product < 0n ? -product : product;
+  const cents = (size + cent / 2n) / cent;
+  return Number(product < 0n ? -cents : cents);
+}
+
+/**
  * Amount rounded to the cent (or any value to 2 decimals).
  * @param {number} value Value.
  * @returns {number} Rounded value.

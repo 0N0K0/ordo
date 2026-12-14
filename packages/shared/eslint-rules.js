@@ -191,9 +191,10 @@ export const SMALL_BRICK_RULES = [
     message: 'Utiliser roundNumber(valeur) (@ordo/shared) : arrondi aux 5 décimales des nombres qui ne sont pas entiers.',
   },
   {
-    // toCents(quantity * unitPrice): a product of two numbers rounded on floating numbers (1 × 1,005 € gives 1,00 €).
-    selector: "CallExpression[callee.name='toCents'] > BinaryExpression.arguments[operator='*']",
-    message: 'Utiliser lineGross(quantité, prix unitaire) (@ordo/shared) : le brut d’une ligne calculé exactement, au centime.',
+    // toCents(quantity * unitPrice), round2(quantity * unitPrice): a product of two numbers rounded on floating numbers
+    // (1 × 1,005 € gives 1,00 €); a percentage (× 100) aside.
+    selector: ":matches(CallExpression[callee.name='toCents'], CallExpression[callee.name='round2']) > BinaryExpression.arguments[operator='*']:not([right.type='Literal'])",
+    message: 'Utiliser productCents(a, b) (@ordo/shared), ou lineGross(quantité, prix unitaire) pour une ligne : le produit calculé exactement, au centime.',
   },
 ];
 

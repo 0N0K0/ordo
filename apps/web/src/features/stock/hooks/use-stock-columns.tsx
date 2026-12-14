@@ -1,4 +1,4 @@
-import { STOCK_MOVEMENT_KINDS, STOCK_MOVEMENT_LABELS, type StockMovementKind, round2 } from '@ordo/shared';
+import { fromCents, productCents, STOCK_MOVEMENT_KINDS, STOCK_MOVEMENT_LABELS, type StockMovementKind } from '@ordo/shared';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { WARNING_YES_NEUTRAL_NO_ICONS, withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { monthColumn } from '../../../components/data-table/table/month-column';
@@ -119,7 +119,7 @@ export interface StockColumnsEnv {
 export function stockColumns({ locations, categories, people, today, comments }: StockColumnsEnv): DataColumn<StockRow>[] {
   const places = categoryPaths(locations);
   const whom = (row: StockRow) => [...row.memberIds.map((id) => people.members.get(id) ?? ''), ...row.relationIds.map((id) => people.relations.get(id) ?? '')].filter(Boolean);
-  const value = (row: StockRow) => (row.lastPrice === null ? null : round2(row.lastPrice * row.quantity));
+  const value = (row: StockRow) => (row.lastPrice === null ? null : fromCents(productCents(row.lastPrice, row.quantity)));
   const date = (row: StockRow) => row.expiresAt;
   return [
     { id: 'label', required: true, label: 'Produit', size: 220, locked: true, bulk: true, sortValue: (row) => row.label, text: (row) => row.label },

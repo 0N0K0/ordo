@@ -60,7 +60,7 @@ Aucun pour l’instant.
 
 ### Une notion à deux endroits
 
-- **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde.
+- **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde. C’est le cas du brut d’une ligne, désormais calculé exactement (`lineGross`) : une ligne émise avant, dont la moitié de centime avait été arrondie vers le bas par le calcul en nombres à virgule flottante (1 × 1,005 € compté 1,00 €), est recomptée 1 centime de plus ; le PDF (`documentPdf`, `apps/api/src/services/accounting/accounting-pdf.ts`), son Factur-X, la relance qui le joint (`apps/api/src/services/accounting/reminders.ts`) et l’export ZIP (`apps/api/src/services/accounting/accounting-zip.ts`) peuvent alors montrer 1 centime de plus que ses totaux enregistrés (`totalNet`, `totalGross`), que gardent le solde et le suivi.
 - **Facturation et trésorerie mêlées :** `packages/shared/src/accounting/treasury.ts` tient aussi les statuts de suivi, `documentPaymentSchema`, `reminderMail` et `sendRemindersSchema` (facturation) ; pas de dossier `packages/shared/src/treasury`, alors que l’API a `services/treasury`.
 
 ### Notion écrite hors des services de son domaine

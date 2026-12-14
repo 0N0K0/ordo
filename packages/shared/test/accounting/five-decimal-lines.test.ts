@@ -58,6 +58,7 @@ describe('lineGross', () => {
     // 999 999 × 0,12345 € = 123 449,87655 €.
     expect(lineGross(999_999, 0.12345)).toBe(12_344_988);
     expect(lineGross(0.00001, 0.00001)).toBe(0);
+    expect(lineGross(Number.NaN, 1)).toBeNaN();
   });
 
   it('rounds every half cent of a grid of quantities and prices as written by hand', () => {

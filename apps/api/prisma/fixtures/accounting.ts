@@ -309,6 +309,8 @@ export async function seedAccounting(pro: DemoPro, refs: Refs, settings: Treasur
   for (const { document, on, share } of payments) {
     const id = idOf(ids, document.key, 'document');
     const due = credited.has(document.key) ? Number((await prisma.accountingDocument.findUniqueOrThrow({ where: { id }, select: { totalGross: true } })).totalGross) : ((await documentBalances()).get(id)?.balance ?? 0) / 100;
+    // A share of what is due (a half, all of it), not a quantity times a price.
+    // eslint-disable-next-line no-restricted-syntax -- a share of an amount, rounded to the cent.
     const amount = round2(due * share);
     if (amount > 0) await recordPayment(id, { accountId: bank, date: on, amount, methodId: idOf(settings.methods, document.client === 'librairie' ? 'Chèque' : 'Virement', 'moyen de paiement') });
   }

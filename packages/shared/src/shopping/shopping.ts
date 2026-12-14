@@ -1,4 +1,4 @@
-import { round2, toCents } from '../core/numbers';
+import { fromCents, productCents, toCents } from '../core/numbers';
 import { z } from 'zod';
 import { markdownSchema, requiredText } from '../core/rules';
 import { nameKey } from '../core/text';
@@ -129,12 +129,12 @@ export const shoppingListLabelSchema = requiredText();
 export const shoppingListFormSchema = z.object({ label: shoppingListLabelSchema, taskIds: z.array(z.string()) });
 
 /**
- * Estimated cost of a product or an item: its quantity (1 without) times its unit price.
+ * Estimated cost of a product or an item: its quantity (1 without) times its unit price, to the cent (`productCents`).
  * @param {{ quantity: number | null, unitPrice: number | null }} item Product or item.
  * @returns {number | null} Cost, null without price.
  */
 export function shoppingCost({ quantity, unitPrice }: { quantity: number | null; unitPrice: number | null }): number | null {
-  return unitPrice === null ? null : round2((quantity ?? 1) * unitPrice);
+  return unitPrice === null ? null : fromCents(productCents(quantity ?? 1, unitPrice));
 }
 
 /**

@@ -5,7 +5,7 @@ import { lastDayOfMonth } from '../dates/months';
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, optionalLegalText, optionalPlainText, optionalText, requiredText, shortTextSchema } from '../core/rules';
 import { addDays } from '../dates/days';
-import { fromCents, LOCALE, NUMBER_DECIMALS, toCents } from '../core/numbers';
+import { fromCents, LOCALE, NUMBER_DECIMALS, productCents, toCents } from '../core/numbers';
 import { daySchema, startDaySchema } from '../dates/times';
 import { recurrenceSchema, type RecurrenceFrequency } from '../dates/recurrence';
 import { itemExceptionsSchema } from '../dates/rule-exceptions';
@@ -113,22 +113,14 @@ export const accountingDocumentInputSchema = z
 export type AccountingDocumentInput = z.input<typeof accountingDocumentInputSchema>;
 
 /**
- * Gross of a line in cents: its quantity times its unit price, each with its 5 decimals, worked out exactly (on whole
- * numbers, never on floating numbers: 1 × 1,005 € = 1,01 €, 3 × 0,725 € = 2,18 €) and rounded to the cent, a half away
- * from zero. The one product of a line of the editor, the API, the PDF and Factur-X.
+ * Gross of a line in cents: its quantity times its unit price, each with its 5 decimals, worked out exactly and rounded
+ * to the cent, a half away from zero (`productCents`: 1 × 1,005 € = 1,01 €, 3 × 0,725 € = 2,18 €). The one product of a
+ * line of the editor, the API, the PDF and Factur-X.
  * @param {number} quantity Quantity.
  * @param {number} unitPrice Unit price.
- * @returns {number} Cents (integer).
+ * @returns {number} Cents (integer; NaN when a number is not finite).
  */
-export function lineGross(quantity: number, unitPrice: number): number {
-  const scale = 10 ** NUMBER_DECIMALS;
-  const product = BigInt(Math.round(quantity * scale)) * BigInt(Math.round(unitPrice * scale));
-  // The product has twice the decimals; a cent is 10 ^ (2 × decimals − 2) of it.
-  const cent = 10n ** BigInt(2 * NUMBER_DECIMALS - 2);
-  const size = product < 0n ? -product : product;
-  const cents = (size + cent / 2n) / cent;
-  return Number(product < 0n ? -cents : cents);
-}
+export const lineGross = (quantity: number, unitPrice: number): number => productCents(quantity, unitPrice);
 
 /**
  * Percentage of an amount in cents, rounded to the cent.
