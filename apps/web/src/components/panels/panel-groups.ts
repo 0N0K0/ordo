@@ -5,6 +5,8 @@ export const PANEL_GROUPS = {
   comments: 'Commentaires',
   ranking: 'Classement',
   people: 'Parties prenantes',
+  /** Who a product or an item of the shopping is for. */
+  beneficiaries: 'Bénéficiaires',
   workload: 'Charge',
   planning: 'Planification',
   periods: 'Périodes',

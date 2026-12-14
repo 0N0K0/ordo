@@ -1,4 +1,4 @@
-import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
+import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -187,7 +187,8 @@ export type TaskInput = Omit<SharedTaskInput, 'slotCondition' | 'hours'> & {
 const detailsSchema = z.object({
   label: taskLabelSchema.optional(),
   description: markdownSchema.optional(),
-  effort: effortSchema.optional(),
+  // Stored with 5 decimals at most, as every number that is not whole.
+  effort: effortSchema.transform((effort) => (effort === null ? null : roundNumber(effort))).optional(),
   duration: taskDurationSchema.optional(),
   startDate: dateSchema.optional(),
   endDate: dateSchema.optional(),

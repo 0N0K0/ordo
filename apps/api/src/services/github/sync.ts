@@ -23,6 +23,7 @@ import {
   alreadyLinkedComment,
   commentToPublish,
   round2,
+  roundNumber,
   sameName,
   sumOf,
   taskParentValue,
@@ -288,6 +289,14 @@ function localFields(task: SyncedTask, link: GithubProjectLink, maps: Maps, type
 }
 
 /**
+ * Effort read on GitHub, kept to 5 decimals as every effort of Ordo: the task and the last-sync snapshot hold the same
+ * number, so a value of more decimals on GitHub is never written back at each sync.
+ * @param {string | number | null} value Value of the effort field of the item.
+ * @returns {number | null} Effort, none when the field is empty.
+ */
+export const pulledEffort = (value: string | number | null): number | null => (typeof value === 'number' ? roundNumber(value) : null);
+
+/**
  * Synchronized values of an item.
  * @param {RemoteItem} item Item.
  * @param {GithubProjectLink} link Board link.
@@ -324,7 +333,7 @@ function remoteFields(item: RemoteItem, link: GithubProjectLink, maps: Maps): Sy
   if (usable(link.startFieldId, maps, item.type)) fields.start = dayPart(fieldValue(item.fields[link.startFieldId]) as string | null);
   if (usable(link.endFieldId, maps, item.type)) fields.end = dayPart(fieldValue(item.fields[link.endFieldId]) as string | null);
   if (usable(link.deadlineFieldId, maps, item.type)) fields.deadline = dayPart(fieldValue(item.fields[link.deadlineFieldId]) as string | null);
-  if (usable(link.effortFieldId, maps, item.type)) fields.effort = (fieldValue(item.fields[link.effortFieldId]) as number | null) ?? null;
+  if (usable(link.effortFieldId, maps, item.type)) fields.effort = pulledEffort(fieldValue(item.fields[link.effortFieldId]));
   return fields;
 }
 

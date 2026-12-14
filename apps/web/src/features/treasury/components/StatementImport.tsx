@@ -3,7 +3,8 @@ import { toggledIn } from '../../../lib/sets';
 import { unarchived } from '../../../lib/archive';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { Badge, Checkbox, FileInput, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Badge, Checkbox, FileInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
+import { NumberField } from '../../../components/inputs/NumberField';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
@@ -296,7 +297,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
             onChange={(value) => value && remap({ encoding: value as StatementMapping['encoding'] })}
             allowDeselect={false}
           />
-          <NumberInput label="Lignes à ignorer au début" min={0} max={50} value={mapping.skipRows} onChange={(value) => remap({ skipRows: typeof value === 'number' ? value : 0 })} />
+          <NumberField label="Lignes à ignorer au début" allowDecimal={false} min={0} max={50} value={mapping.skipRows} onChange={(value) => remap({ skipRows: typeof value === 'number' ? value : 0 })} />
           <Select label="Date" data={columnOptions} value={String(mapping.dateColumn)} onChange={(value) => value && remap({ dateColumn: Number(value) })} allowDeselect={false} />
           <Select
             label="Format de date"

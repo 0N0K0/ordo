@@ -44,11 +44,14 @@ interface ItemNames {
  * Columns of a table of products or items. « Catégorie », « Magasin », « Conservation » and « Bénéficiaires » group as
  * any column (the categories as their tree, the stores, ways of keeping and people in their order), each with its
  * group « sans » (« Sans catégorie »…); a row dropped on one of their groups moves there.
+ * « Quantité » and « Date de péremption » are those of the items only (a product has neither: its lots in the stock
+ * have theirs, and its items once on a list).
  * @param {ItemNames} names Names of the categories, stores and people.
  * @param {DataColumn<T>[]} [extra] Columns of the products or of the items only, at the end. Optional.
+ * @param {{ items?: boolean }} [options] Columns of items of a list (their quantity and date). Optional. Default = those of the products.
  * @returns {DataColumn<T>[]} Columns.
  */
-export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: DataColumn<T>[] = []): DataColumn<T>[] {
+export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: DataColumn<T>[] = [], { items = false }: { items?: boolean } = {}): DataColumn<T>[] {
   const storeName = new Map(names.stores.map((store) => [store.id, store.label]));
   const storeOf = (item: T) => (item.storeId ? (storeName.get(item.storeId) ?? '') : '');
   const storageName = new Map((names.storages ?? []).map((storage) => [storage.id, storage.label]));
@@ -68,7 +71,7 @@ export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: D
       groupTree: flatGroups(names.stores),
       groupNoneLabel: NO_GROUP_NAME.store,
     },
-    quantityColumn<T>({ size: 88 }),
+    ...(items ? [quantityColumn<T>({ size: 110 })] : []),
     unitColumn<T>(names.units, { size: 100 }),
     {
       id: 'unitPrice',
@@ -78,7 +81,7 @@ export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: D
       numeric: true,
       sortValue: (item) => item.unitPrice ?? null,
       formatTotal: fmt.money,
-      text: (item) => (item.unitPrice == null ? '' : fmt.money(item.unitPrice)),
+      text: (item) => (item.unitPrice == null ? '' : fmt.price(item.unitPrice)),
       filter: { kind: 'number', value: (item) => item.unitPrice ?? null },
     },
     {
@@ -100,15 +103,19 @@ export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: D
       groupTree: flatGroups(names.storages ?? []),
       groupNoneLabel: NO_GROUP_NAME.storage,
     },
-    {
-      id: 'expiresAt',
-      bulk: true,
-      label: 'Date de péremption',
-      size: 140,
-      sortValue: (item) => item.expiresAt ?? null,
-      text: (item) => (item.expiresAt ? fmt.day(item.expiresAt) : ''),
-      filter: { kind: 'date', value: (item) => item.expiresAt ?? null },
-    },
+    ...(items
+      ? [
+          {
+            id: 'expiresAt',
+            bulk: true,
+            label: 'Date de péremption',
+            size: 140,
+            sortValue: (item: T) => item.expiresAt ?? null,
+            text: (item: T) => (item.expiresAt ? fmt.day(item.expiresAt) : ''),
+            filter: { kind: 'date' as const, value: (item: T) => item.expiresAt ?? null },
+          },
+        ]
+      : []),
     {
       id: 'people',
       bulk: true,

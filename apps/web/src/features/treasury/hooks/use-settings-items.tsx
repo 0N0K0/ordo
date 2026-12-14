@@ -1,6 +1,6 @@
 import { Checkbox, Group, SimpleGrid, Text, Textarea } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { treasuryAccountSchema, treasuryCategorySchema, treasuryCounterpartySchema, treasuryPaymentMethodSchema, type TreasuryDirection } from '@ordo/shared';
+import { treasuryAccountSchema, treasuryCategorySchema, treasuryCounterpartySchema, treasuryPaymentMethodSchema, type TreasuryDirection, MONEY_DECIMALS } from '@ordo/shared';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { itemMutations, treeItemInput, type TreeItemValues } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
@@ -48,7 +48,7 @@ export function useAccountItems(): SettingsItemKind<TreasuryAccount, AccountExtr
       render: (form) => (
         <>
           <SimpleGrid cols={2} spacing="sm">
-            <AmountInput label="Solde d’ouverture" {...form.getInputProps('openingBalance')} />
+            <AmountInput label="Solde d’ouverture" decimals={MONEY_DECIMALS} {...form.getInputProps('openingBalance')} />
             <DateField label="Au" required {...form.getInputProps('openingDate')} />
           </SimpleGrid>
           <Text size="xs" c="dimmed">

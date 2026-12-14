@@ -2,7 +2,7 @@ import { LabelField } from '../../../components/inputs/LabelField';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { Checkbox, Fieldset, FileInput, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType, importedDocumentSchema, round2 } from '@ordo/shared';
+import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType, importedDocumentSchema, round2, MONEY_DECIMALS } from '@ordo/shared';
 import { FilePdfIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
@@ -183,6 +183,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
             <AmountInput
               label="Total HT"
+              decimals={MONEY_DECIMALS}
               currency={values.currency}
               {...form.getInputProps('totalNet')}
               onBlur={() => commit(TOTALS)}
@@ -196,6 +197,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
             />
             <AmountInput
               label="TVA"
+              decimals={MONEY_DECIMALS}
               currency={values.currency}
               {...form.getInputProps('totalVat')}
               onBlur={() => commit(TOTALS)}
@@ -207,7 +209,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
                 });
               }}
             />
-            <AmountInput label="Total TTC" currency={values.currency} description="Débours compris" {...form.getInputProps('totalGross')} onBlur={() => commit(TOTALS)} />
+            <AmountInput label="Total TTC" decimals={MONEY_DECIMALS} currency={values.currency} description="Débours compris" {...form.getInputProps('totalGross')} onBlur={() => commit(TOTALS)} />
           </SimpleGrid>
           <FileInput
             label="Document"

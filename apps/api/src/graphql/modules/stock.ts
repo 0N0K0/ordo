@@ -44,6 +44,7 @@ builder.prismaObject('StockMovement', {
     id: t.exposeID('id'),
     productId: t.exposeID('productId'),
     productLabel: t.string({ select: { product: { select: { label: true } } }, resolve: (movement) => movement.product.label }),
+    unit: t.string({ nullable: true, description: 'Label of the unit of its product (none: no unit).', select: { product: { select: { unit: { select: { label: true } } } } }, resolve: (movement) => movement.product.unit?.label ?? null }),
     locationId: t.exposeID('locationId', { nullable: true, description: 'Place it was made at.' }),
     lotId: t.exposeID('lotId', { nullable: true }),
     kind: t.expose('kind', { type: StockMovementKindEnum }),
@@ -52,12 +53,11 @@ builder.prismaObject('StockMovement', {
     note: t.exposeString('note', { nullable: true }),
     source: t.string({
       nullable: true,
-      description: 'What it comes from: the shopping list (or the order without list), the list, the checklist, the count.',
+      description: 'What it comes from: the shopping list (or the order without list), the list, the checklist.',
       select: {
         shoppingItem: { select: { shoppingList: { select: { label: true } }, order: { select: { number: true, date: true, store: { select: { label: true } } } } } },
         list: { select: { label: true } },
         checklistItem: { select: { label: true } },
-        count: { select: { date: true } },
       },
       resolve: (movement) =>
         movement.shoppingItem
@@ -68,24 +68,10 @@ builder.prismaObject('StockMovement', {
             ? `Liste « ${movement.list.label} »`
             : movement.checklistItem
               ? 'Liste à cocher'
-              : movement.count
-                ? 'Comptage'
-                : null,
+              : null,
     }),
     shoppingListId: t.id({ nullable: true, select: { shoppingItem: { select: { shoppingListId: true } } }, resolve: (movement) => movement.shoppingItem?.shoppingListId ?? null }),
     listId: t.exposeID('listId', { nullable: true }),
-    countId: t.exposeID('countId', { nullable: true }),
-  }),
-});
-
-builder.prismaObject('StockCount', {
-  description: 'Inventory: the quantities counted on a day.',
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    date: t.expose('date', { type: 'DateTime' }),
-    locationId: t.exposeID('locationId', { nullable: true }),
-    note: t.exposeString('note', { nullable: true }),
-    lines: t.int({ select: { _count: { select: { movements: true } } }, resolve: (count) => count._count.movements }),
   }),
 });
 
@@ -100,8 +86,8 @@ const AddInput = builder.inputType('StockAddInput', {
   fields: (t) => ({
     productId: t.id({ required: true }),
     locationId: t.id(),
-    quantity: t.float({ description: 'Quantity it starts with.' }),
-    expiresAt: t.field({ type: 'Date', description: 'Date of its first lot (a perishable product).' }),
+    quantity: t.float({ description: 'Quantity of the lot (none: the product only followed in stock).' }),
+    expiresAt: t.field({ type: 'Date', description: 'Date of the lot.' }),
   }),
 });
 const MoveInput = builder.inputType('StockMoveInput', {
@@ -115,11 +101,9 @@ const MoveInput = builder.inputType('StockMoveInput', {
     note: t.string(),
   }),
 });
-const CountLineInput = builder.inputType('StockCountLineInput', {
-  fields: (t) => ({ productId: t.id({ required: true }), locationId: t.id({ description: 'Place of its stock (none: without place).' }), counted: t.float({ required: true }) }),
-});
-const CountInput = builder.inputType('StockCountInput', {
-  fields: (t) => ({ locationId: t.id(), note: t.string(), lines: t.field({ type: [CountLineInput], required: true }) }),
+const LotPatch = builder.inputType('StockLotPatch', {
+  description: 'Changes of a lot (omitted fields unchanged; a null place: without place; a null date: none).',
+  fields: (t) => ({ locationId: t.id(), expiresAt: t.field({ type: 'Date' }) }),
 });
 export const ProductStockPatch = builder.inputType('ProductStockPatch', {
   description: 'Changes of the stock settings of a product (omitted fields unchanged; a null place: none).',
@@ -160,11 +144,6 @@ builder.queryFields((t) => ({
     args: { productId: t.arg.id() },
     resolve: (query, _root, { productId }) => prisma.stockMovement.findMany({ ...query, where: productId ? { productId } : {}, orderBy: { date: 'desc' }, take: 2000 }),
   }),
-  stockCounts: t.prismaField({
-    type: ['StockCount'],
-    description: 'Inventories, latest first.',
-    resolve: (query) => prisma.stockCount.findMany({ ...query, orderBy: { date: 'desc' } }),
-  }),
   productStock: t.field({
     type: [ProductStockRef],
     description: 'Stock of the products that have some: quantities (for the shopping lists) and history.',
@@ -191,20 +170,28 @@ builder.mutationFields((t) => ({
   }),
   deleteStockLocation: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteLocation(id)) }),
   addToStock: t.boolean({
-    description: 'Puts a product in the stock at a place (followed in stock from now on), with what it starts with.',
+    description: 'Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date.',
     args: { input: t.arg({ type: AddInput, required: true }) },
     resolve: (_root, { input }) =>
       done(stock.addToStock({ productId: input.productId, locationId: input.locationId || null, quantity: input.quantity ?? null, expiresAt: input.expiresAt ?? null })),
   }),
-  relocateStock: t.boolean({
-    description: 'Moves the stock of a product from a place to another (all its lots there).',
-    args: { productId: t.arg.id({ required: true }), fromLocationId: t.arg.id(), toLocationId: t.arg.id() },
-    resolve: (_root, { productId, fromLocationId, toLocationId }) => done(stock.relocateStock({ productId, fromLocationId: fromLocationId || null, toLocationId: toLocationId || null })),
+  updateStockLot: t.boolean({
+    description: 'Changes some fields of a lot (its place, its date), checked as the whole lot.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: LotPatch, required: true }) },
+    resolve: (_root, { id, input }) => {
+      const changes = patchOf(input, ['locationId', 'expiresAt']);
+      return done(stock.updateLot(id, { ...changes, ...(changes.locationId !== undefined && { locationId: changes.locationId || null }) }));
+    },
   }),
-  deleteStockLine: t.boolean({
-    description: 'Takes a product out of the stock at a place: its lots there and their history deleted (no lot left: no longer followed in stock).',
-    args: { productId: t.arg.id({ required: true }), locationId: t.arg.id() },
-    resolve: (_root, { productId, locationId }) => done(stock.deleteStockLine(productId, locationId || null)),
+  setStockLotQuantity: t.float({
+    description: 'Sets the quantity of a lot (corrected by hand): the difference with its quantity now is written as a correction; returns it (signed).',
+    args: { id: t.arg.id({ required: true }), quantity: t.arg.float({ required: true }) },
+    resolve: (_root, { id, quantity }) => stock.setLotQuantity(id, quantity),
+  }),
+  deleteStockLot: t.boolean({
+    description: 'Takes a lot out of the stock: deleted with its history (the product stays followed in stock).',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, { id }) => done(stock.deleteLot(id)),
   }),
   moveStock: t.float({
     description: 'Quantity in or out of the stock of a product at a place by hand; returns the quantity moved (signed).',
@@ -219,21 +206,6 @@ builder.mutationFields((t) => ({
         expiresAt: input.expiresAt ?? null,
         note: input.note ?? null,
       }),
-  }),
-  setStockLotExpiry: t.boolean({
-    args: { id: t.arg.id({ required: true }), expiresAt: t.arg({ type: 'Date' }) },
-    resolve: (_root, { id, expiresAt }) => done(stock.setLotExpiry(id, expiresAt ?? null)),
-  }),
-  recordStockCount: t.id({
-    args: { input: t.arg({ type: CountInput, required: true }) },
-    resolve: async (_root, { input }) =>
-      (
-        await stock.recordCount({
-          locationId: input.locationId || null,
-          note: input.note ?? null,
-          lines: input.lines.map((line) => ({ productId: line.productId, locationId: line.locationId || null, counted: line.counted })),
-        })
-      ).id,
   }),
   setProductStock: t.boolean({
     description: 'Changes some stock settings of a product, checked as all of them.',

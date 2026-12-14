@@ -174,6 +174,19 @@ export interface RoutineTickOccurrence extends RoutineDayOccurrence {
 export const momentPossible = (slot: { windows?: unknown }): boolean => !Array.isArray(slot.windows) || slot.windows.length > 0;
 
 /**
+ * Times of the day of an occurrence possible in it (`possible` not false: possible on some day of it), each at its rank:
+ * those that get a check. A moment of a day of the week its occurrence does not fall on (morning and evening on Monday,
+ * noon on Saturday: the Saturday occurrence) is left out, as a case not due that day has none.
+ * @template {{ possible?: boolean }} S
+ * @param {readonly S[]} slots Times of the day of the occurrence, at their ranks.
+ * @returns {S[]} Those possible in it, in order.
+ */
+export function possibleSlots<S extends { possible?: boolean }>(slots: readonly S[]): S[] {
+  // eslint-disable-next-line no-restricted-syntax -- the one pick of the moments possible in an occurrence.
+  return slots.filter((slot) => slot.possible !== false);
+}
+
+/**
  * Whether the times of the day of an occurrence are done, the one test of « faite »: each required one ticked; a moment
  * possible on no day of the occurrence (`windows` empty: its condition or its days leave it none) does not count, never
  * required, never late, never reminded.
@@ -193,7 +206,7 @@ export function momentsDone(slots: readonly { optional: boolean; windows?: unkno
  * @returns {RoutineTickSlot[]} Required times of the day.
  */
 function requiredSlots(slots: readonly RoutineTickSlot[]): RoutineTickSlot[] {
-  return slots.filter((slot) => !slot.optional && slot.possible !== false);
+  return possibleSlots(slots).filter((slot) => !slot.optional);
 }
 
 /**

@@ -26,7 +26,7 @@ export function MovementsTable({ productId = null }: { productId?: string | null
       empty={<EmptyState compact message="Aucun mouvement." />}
       getKey={(movement) => movement.id}
       cells={(movement) => ({
-        quantity: <SignedAmount value={movement.quantity} format={(quantity) => fmt.quantity({ quantity: quantity })} />,
+        quantity: <SignedAmount value={movement.quantity} format={(quantity) => fmt.quantity({ quantity, unit: movement.unit })} />,
         source:
           movement.shoppingListId || movement.listId ? (
             <Anchor component={Link} to={movement.shoppingListId ? shoppingListPath(movement.shoppingListId) : listPath(movement.listId ?? '')} size="sm">

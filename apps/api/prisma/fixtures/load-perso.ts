@@ -8,7 +8,7 @@ import { addFiles, addLink, createFolder } from '../../src/services/library/libr
 import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
 import { addItem, createCategory as createShoppingCategory, createShoppingList, createProduct, setItemPurchased, setShoppingListClosed, shoppingStorages, shoppingStores } from '../../src/services/shopping/shopping';
 import { addListItem, addListProducts, checklist, createList, setChecklistItemsChecked, setListLinks, listCategories } from '../../src/services/shopping/lists';
-import { addToStock, createLocation, moveStock, recordCount, setProductStock, useList } from '../../src/services/shopping/stock';
+import { addToStock, createLocation, moveStock, setProductStock, useList } from '../../src/services/shopping/stock';
 import { createView } from '../../src/services/tasks/task-views';
 import { setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
 import { asItem, calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
@@ -53,10 +53,9 @@ async function seedAgenda(refs: Refs): Promise<void> {
  * from the missing products; the party's, attached to its task; last Saturday's, bought and attached to its payment.
  * @param {Refs} refs References.
  * @param {Map<string, string>} entries Movements of the story by key.
- * @param {string} today Today.
  * @returns {Promise<Map<string, { id: string, categoryId: string, unitId: string | null }>>} Products by label.
  */
-async function seedShopping(refs: Refs, entries: Map<string, string>, today: string): Promise<Map<string, { id: string; categoryId: string; unitId: string | null }>> {
+async function seedShopping(refs: Refs, entries: Map<string, string>): Promise<Map<string, { id: string; categoryId: string; unitId: string | null }>> {
   const market = (await shoppingStores.create({ label: 'Marché', color: '#40c057' })).id;
   const supermarket = (await shoppingStores.create({ label: 'Supermarché', color: '#228be6' })).id;
   const pharmacy = (await shoppingStores.create({ label: 'Pharmacie', color: '#fa5252' })).id;
@@ -86,17 +85,17 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
   const products = new Map<string, { id: string; categoryId: string; unitId: string | null }>();
   const grouped = new Map<string, string[]>();
   for (const [list, item, missing] of [
-    [usual, article('Fruits de saison', fresh, market, { quantity: 2, unit: 'kg', unitPrice: 3.5 }), true],
-    [usual, article('Lait', fresh, supermarket, { quantity: 6, unit: 'L', unitPrice: 1.1, perishable: true, storageId: fridge, expiresAt: addDays(today, 6) }), true],
-    [usual, article('Poisson pané', fresh, supermarket, { quantity: 1, unitPrice: 4.2, perishable: true, storageId: freezer, expiresAt: addDays(today, 90), memberIds: [tom] }), false],
-    [usual, article('Pâtes', grocery, supermarket, { quantity: 3, unit: 'paquets', unitPrice: 1.3 }), true],
-    [usual, article('Céréales', grocery, supermarket, { quantity: 2, unitPrice: 3.9, memberIds: [lea, tom] }), false],
-    [medicine, article('Paracétamol', care, pharmacy, { quantity: 1, unit: 'boîte', unitPrice: 2.2 }), true],
-    [medicine, article('Pansements', care, pharmacy, { quantity: 1, unitPrice: 3.5 }), false],
+    [usual, article('Fruits de saison', fresh, market, { unit: 'kg', unitPrice: 3.5 }), true],
+    [usual, article('Lait', fresh, supermarket, { unit: 'L', unitPrice: 1.1, perishable: true, storageId: fridge }), true],
+    [usual, article('Poisson pané', fresh, supermarket, { unitPrice: 4.2, perishable: true, storageId: freezer, memberIds: [tom] }), false],
+    [usual, article('Pâtes', grocery, supermarket, { unit: 'paquets', unitPrice: 1.3 }), true],
+    [usual, article('Céréales', grocery, supermarket, { unitPrice: 3.9, memberIds: [lea, tom] }), false],
+    [medicine, article('Paracétamol', care, pharmacy, { unit: 'boîte', unitPrice: 2.2 }), true],
+    [medicine, article('Pansements', care, pharmacy, { unitPrice: 3.5 }), false],
     // The ingredients of the crêpes, in the cupboard and the fridge.
-    [usual, article('Farine', grocery, supermarket, { quantity: 1, unit: 'kg', unitPrice: 1.2 }), false],
-    [usual, article('Sucre', grocery, supermarket, { quantity: 1, unit: 'kg', unitPrice: 1.5 }), false],
-    [usual, article('Œufs', fresh, market, { quantity: 12, unitPrice: 0.35, perishable: true, storageId: fridge, expiresAt: addDays(today, 12) }), false],
+    [usual, article('Farine', grocery, supermarket, { unit: 'kg', unitPrice: 1.2 }), false],
+    [usual, article('Sucre', grocery, supermarket, { unit: 'kg', unitPrice: 1.5 }), false],
+    [usual, article('Œufs', fresh, market, { unitPrice: 0.35, perishable: true, storageId: fridge }), false],
   ] as const) {
     // Flour and sugar are bought when a recipe asks for them; the milk is missing under 2 L.
     const renewal = ['Farine', 'Sucre'].includes(item.label) ? 'OCCASIONAL' : 'REGULAR';
@@ -127,8 +126,8 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
  * Lists and stock of the household, their days told by the story (never after now): a recipe of crêpes made of the
  * products, used once last Sunday; the suitcase for the Ardèche, the list of the task « Préparer les valises », its
  * checklist begun; the kitchen's places (cupboard, fridge, freezer), its stock started three weeks ago (eggs that
- * expire in two days), the cupboard counted last Monday (pasta and flour short of what was expected), last Saturday's
- * milk and pasta put in.
+ * expire in two days), the cupboard checked last Monday (a packet of pasta and half the flour gone without being noted:
+ * corrections), last Saturday's milk and pasta put in.
  * @param {Refs} refs References.
  * @param {Map<string, { id: string, categoryId: string, unitId: string | null }>} products Products by label.
  * @param {string} today Today.
@@ -138,18 +137,16 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
 async function seedListsAndStock(refs: Refs, products: Map<string, { id: string; categoryId: string; unitId: string | null }>, today: string, now: Date): Promise<void> {
   const w = weekDay(today);
   /**
-   * Runs a step of the stock, its movements (and inventory) dated as the story tells it.
+   * Runs a step of the stock, its movements dated as the story tells it.
    * @param {Date} at Instant of the step (now when later).
    * @param {() => Promise<unknown>} step Step.
    * @returns {Promise<void>}
    */
   const datedAt = async (at: Date, step: () => Promise<unknown>): Promise<void> => {
     const before = new Set((await prisma.stockMovement.findMany({ select: { id: true } })).map((move) => move.id));
-    const counts = new Set((await prisma.stockCount.findMany({ select: { id: true } })).map((count) => count.id));
     await step();
     const date = at.getTime() > now.getTime() ? now : at;
     await prisma.stockMovement.updateMany({ where: { id: { notIn: [...before] } }, data: { date } });
-    await prisma.stockCount.updateMany({ where: { id: { notIn: [...counts] } }, data: { date } });
   };
 
   // --- Places and stock -----------------------------------------------------------------------------------------
@@ -186,19 +183,15 @@ async function seedListsAndStock(refs: Refs, products: Map<string, { id: string;
       await addToStock({ productId: product.id, locationId, quantity, expiresAt });
     }
   });
-  // The cupboard counted: a packet of pasta and half the flour gone without being noted.
-  await datedAt(parisAt(w(-1, 1), 20), () =>
-    recordCount({
-      locationId: cupboard,
-      note: 'Inventaire du placard.',
-      lines: [
-        { productId: idOf(products, 'Pâtes', 'produit').id, locationId: cupboard, counted: 1 },
-        { productId: idOf(products, 'Farine', 'produit').id, locationId: cupboard, counted: 0.5 },
-        { productId: idOf(products, 'Sucre', 'produit').id, locationId: cupboard, counted: 1 },
-        { productId: idOf(products, 'Céréales', 'produit').id, locationId: cupboard, counted: 1 },
-      ],
-    }),
-  );
+  // The cupboard checked: a packet of pasta and half the flour gone without being noted.
+  await datedAt(parisAt(w(-1, 1), 20), async () => {
+    for (const [label, quantity] of [
+      ['Pâtes', -1],
+      ['Farine', -0.5],
+    ] as const) {
+      await moveStock({ productId: idOf(products, label, 'produit').id, locationId: cupboard, kind: 'CORRECTION', quantity, lotId: null, expiresAt: null, note: 'Inventaire du placard.' });
+    }
+  });
   // Last Saturday's groceries: the milk and the pasta put away.
   await datedAt(parisAt(w(-1, 6), 12), async () => {
     for (const [label, locationId, quantity, expiresAt] of [
@@ -267,7 +260,7 @@ export async function loadPerso(
   await subscribe(proCalendarId);
   await subscribeScheduleKind(proWorkspaceId, null);
   const entries = await loadTreasury(perso, refs, await loadTreasurySettings(perso), today);
-  await seedListsAndStock(refs, await seedShopping(refs, entries, today), today, now);
+  await seedListsAndStock(refs, await seedShopping(refs, entries), today, now);
 
   // --- Library ---------------------------------------------------------------------------------------------
   const health = await createFolder('Santé', null);

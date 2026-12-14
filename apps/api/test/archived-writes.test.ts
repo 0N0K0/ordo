@@ -8,7 +8,7 @@ import { createCalendarEvent } from '../src/services/calendar/calendar-events';
 import { setClientFavorite } from '../src/services/projects/clients';
 import { setProjectFavorite } from '../src/services/projects/projects';
 import { addListProducts, setListLinks } from '../src/services/shopping/lists';
-import { OCCASIONAL_MISSING_MESSAGE, setProductsMissing } from '../src/services/shopping/shopping';
+import { setProductsMissing } from '../src/services/shopping/shopping';
 import { addPurchase, setProductStock, useList } from '../src/services/shopping/stock';
 import { createAlarm, patchAlarm } from '../src/services/tasks/alarms';
 import { deleteMilestone } from '../src/services/tasks/milestones';
@@ -215,13 +215,10 @@ describe('writes on archived elements and on elements of archived parents', () =
     expect(counter.queries.map((query) => `${query.model}.${query.operation}`)).toContain('shoppingProduct.updateMany');
   });
 
-  it('an occasional product: never marked missing (the write keeps those renewed regularly, refused when one is left out), but marked not missing', async () => {
-    await expect(run(() => setProductsMissing(['open', 'occasional'], true))).rejects.toThrow(OCCASIONAL_MISSING_MESSAGE);
+  it('an occasional product: marked missing by hand like any other, in one write', async () => {
+    await run(() => setProductsMissing(['open', 'occasional'], true));
     const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'updateMany');
-    expect((write?.args as { where: Record<string, unknown> }).where).toMatchObject({ renewal: 'REGULAR' });
-    counter.reset();
-    await run(() => setProductsMissing(['occasional'], false));
-    expect(counter.queries.map((query) => `${query.model}.${query.operation}`)).toContain('shoppingProduct.updateMany');
+    expect(write?.args).toEqual({ where: { id: { in: ['open', 'occasional'] } }, data: { missing: true } });
   });
 
   it('« Ajouter au stock » from an archived shopping list: refused', async () => {

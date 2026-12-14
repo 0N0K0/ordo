@@ -73,8 +73,8 @@ export function purchaseInput(input: { storeId?: string | null; url?: string | n
   return { storeId: input.storeId || null, url: input.url ?? null, storageId: input.storageId || null };
 }
 
-/** Fields of a product a null empties (the others: unchanged), in a patch of a shopping product or item. */
-export const PRODUCT_EMPTIED = ['categoryId', 'storeId', 'url', 'note', 'quantity', 'unitId', 'unitPrice', 'storageId', 'expiresAt'] as const;
+/** Fields of a shopping product a null empties (the others: unchanged), also in a patch of a shopping item. */
+export const PRODUCT_EMPTIED = ['categoryId', 'storeId', 'url', 'note', 'unitId', 'unitPrice', 'storageId'] as const;
 
 /**
  * Ids of a product patch as the services read them: an empty id given is none (null), as in a whole input.

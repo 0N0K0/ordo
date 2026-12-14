@@ -226,7 +226,7 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
     categoriesColumn<LineRow>(env.settings?.treasuryCategories ?? [], env.paths, (row) => row.line.categoryIds),
     contextColumn<LineRow>(env.settings?.treasuryContexts ?? [], (row) => [row.line.contextId], { required: true }),
     { id: 'mode', bulk: true, label: 'Unité', size: 80, sortValue: (row) => row.line.mode, text: (row) => (row.line.mode === 'PERCENT' ? '%' : '€'), filter: false },
-    { id: 'value', bulk: true, label: 'Valeur', size: 110, numeric: true, sortValue: (row) => row.line.value, text: (row) => fmt.number(row.line.value, 4), filter: false },
+    { id: 'value', bulk: true, label: 'Valeur', size: 110, numeric: true, sortValue: (row) => row.line.value, text: (row) => fmt.number(row.line.value), filter: false },
     {
       id: 'amount',
       label: 'Montant',

@@ -170,8 +170,8 @@ describe('links of the lines moved', () => {
 describe('a line in percent of no amount once rounded', () => {
   it('is kept, in percent of the target, of the same share', () => {
     const [kept] = movedLines(entry({ amount: -1, lines: [line({ mode: 'PERCENT', value: 0.1 })] }), TARGET);
-    expect(kept).toMatchObject({ mode: 'PERCENT', value: 0.0007 });
-    expect(relativePercent(0.001, 1, 1000)).toBe(0.0001);
+    expect(kept).toMatchObject({ mode: 'PERCENT', value: 0.00067 });
+    expect(relativePercent(0.001, 1, 1000)).toBe(0.00001);
   });
 });
 

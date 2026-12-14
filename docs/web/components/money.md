@@ -11,7 +11,7 @@ Affichage et saisie d'un montant signé (mouvement d'argent ou de stock) : entr�
 ## `SignedAmount.tsx`
 
 - `SignedAmount` : montant signé sur une ligne, en monospace, vert avec « + » pour une entrée, orange avec « − » pour une sortie (`signedColor`, `signedText`). Props : `value`, `format` (défaut montant en euros ; une quantité avec son format), et les props de `Text`. Utilisé par la trésorerie, le stock, les achats, l'accueil. eslint interdit la couleur `red` / `green` choisie à la main sur un test `< 0`.
-- `SignedAmountCell` : montant signé saisi en place dans un tableau (`EditableNumber` de `data-table`, « - » pour une sortie), vert ou orange selon le signe ; 0 refusé (« Le montant ne peut pas être nul. ») ; enregistre `{ direction: directionOf(amount), amount: |amount| }` (`directionOf` de `@ordo/shared` : entrée au-dessus de 0). Props : `value`, `label`, `onSave`. Utilisé par la trésorerie.
+- `SignedAmountCell` : montant signé saisi en place dans un tableau (`EditableNumber` de `data-table`, au centime : `MONEY_DECIMALS`, « - » pour une sortie), vert ou orange selon le signe ; 0 refusé (« Le montant ne peut pas être nul. ») ; enregistre `{ direction: directionOf(amount), amount: |amount| }` (`directionOf` de `@ordo/shared` : entrée au-dessus de 0). Props : `value`, `label`, `onSave`. Utilisé par la trésorerie.
 
 ## `AmountTile.tsx`
 

@@ -4,7 +4,7 @@ import { FormSkeleton } from '../../../components/feedback/Skeletons';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { Anchor, Select, Stack } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { documentPaymentSchema } from '@ordo/shared';
+import { documentPaymentSchema, MONEY_DECIMALS } from '@ordo/shared';
 import { Link } from 'react-router';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
@@ -101,7 +101,7 @@ function PaymentFields({ document, accounts, methods, onDone }: PaymentFieldsPro
       <Stack gap="sm">
         <Select label="Compte" required {...itemSelectProps(open, form.values.accountId)} allowDeselect={false} {...form.getInputProps('accountId')} />
         <DateField label="Date" required {...form.getInputProps('date')} />
-        <AmountInput label="Montant" required min={0} {...form.getInputProps('amount')} />
+        <AmountInput label="Montant" decimals={MONEY_DECIMALS} required min={0} {...form.getInputProps('amount')} />
         <Select
           label="Moyen de paiement"
           clearable

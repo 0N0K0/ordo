@@ -24,6 +24,11 @@ const RESTRICTED_PATHS = [
   },
   {
     name: '@mantine/core',
+    importNames: ['NumberInput'],
+    message: 'Utiliser NumberField (components/inputs/NumberField) ou une brique faite dessus (DecimalInput, AmountInput, QuantityInput, CountInput, DurationInput) : un calcul simple se tape dans tout champ de nombre.',
+  },
+  {
+    name: '@mantine/core',
     importNames: ['Menu'],
     message: 'Utiliser ActionsMenu (components/actions/ActionsMenu) : les mêmes menus partout (entrées, sections, coches, cible au choix).',
   },
@@ -333,7 +338,7 @@ const RESTRICTED_SYNTAX = [
   },
   // A day of the month chosen (a repetition, a duration, an « Ouverture »): one field, with its last day.
   {
-    selector: "JSXOpeningElement[name.name='NumberInput']:has(JSXAttribute[name.name='max'] > JSXExpressionContainer > Literal[value=31])",
+    selector: "JSXOpeningElement[name.name='NumberField']:has(JSXAttribute[name.name='max'] > JSXExpressionContainer > Literal[value=31])",
     message: 'Utiliser MonthDayField (components/recurrence/MonthDayField) pour un jour du mois : numéro ou « Le dernier jour du mois ».',
   },
   // A question waited for in a modal: one brick (answerInModal, askChoice), not a promise around openModal by hand.
@@ -791,7 +796,7 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser {...FRENCH_NUMBER_FORMAT} (components/inputs/number-format) : « 1 000,5 » partout.',
   },
   {
-    selector: "JSXOpeningElement[name.name='NumberInput'] > JSXAttribute[name.name='decimalScale']",
+    selector: "JSXOpeningElement[name.name='NumberField'] > JSXAttribute[name.name='decimalScale']",
     message: 'Utiliser DecimalInput (components/inputs/DecimalInput) : « 12, » et « 1,50 » gardés pendant la saisie, un nombre transmis.',
   },
   // A click on the map: one rule (its address, else its coordinates; a failure in a toast).
@@ -1905,7 +1910,7 @@ export default defineConfig([
         'error',
         ...RESTRICTED_SYNTAX,
         {
-          selector: "JSXOpeningElement[name.name=/^(TextInput|NumberInput|Textarea)$/]:not(:has(JSXAttribute[name.name='onBlur']))",
+          selector: "JSXOpeningElement[name.name=/^(TextInput|NumberField|Textarea)$/]:not(:has(JSXAttribute[name.name='onBlur']))",
           message: 'Champ saisi d’un filtre : useTypedField (components/filters/FilterBuilder), sa valeur transmise en quittant le champ (ou Entrée), pas à chaque touche.',
         },
       ],
@@ -1928,6 +1933,11 @@ export default defineConfig([
     // operatorsFor reads the operators of each kind.
     files: ['src/components/filters/filter-meta.ts'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: SHARED_PATTERNS }] },
+  },
+  {
+    // NumberField wraps NumberInput.
+    files: ['src/components/inputs/NumberField.tsx'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('NumberInput')), patterns: SHARED_PATTERNS }] },
   },
   {
     // ActionsMenu wraps Menu.

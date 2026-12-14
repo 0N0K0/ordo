@@ -1,7 +1,8 @@
-import { Group, SegmentedControl, type NumberInputProps } from '@mantine/core';
+import { Group, SegmentedControl } from '@mantine/core';
 import type { DiscountType } from '@ordo/shared';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import * as fmt from '../../../lib/format';
+import type { NumberFieldProps } from '../../../components/inputs/NumberField';
 
 /** Value and type of a discount (or a deposit): both null when there is none. */
 export interface Discount {
@@ -9,7 +10,7 @@ export interface Discount {
   type: DiscountType | null;
 }
 
-interface DiscountInputProps extends Omit<NumberInputProps, 'value' | 'onChange' | 'type'> {
+interface DiscountInputProps extends Omit<NumberFieldProps, 'value' | 'onChange' | 'type'> {
   value: number | null;
   type: DiscountType | null;
   /** Currency of the document (the unit of an amount). */

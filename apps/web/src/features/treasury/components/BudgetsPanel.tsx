@@ -579,7 +579,7 @@ export function BudgetsPanel() {
                       <ArchivedBadge size="xs" />
                     </Group>
                   ),
-                  amount: signedText(budget.amount),
+                  amount: signedText(budget.amount, fmt.price),
                   repeat: repeatLabel(budget.repeatEvery ?? null),
                   until: budget.repeatEvery ? (budget.repeatUntil ? monthText(budget.repeatUntil) : 'Sans fin') : monthText(budget.month),
                 }

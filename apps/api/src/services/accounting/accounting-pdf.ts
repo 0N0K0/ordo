@@ -11,7 +11,7 @@ import {
   paidOnReceipt,
   printedDay,
   sumOf,
-  toCents,
+  formatPrice,
   UNIT_LABELS,
   isInvoice,
   DOCUMENT_TYPE_LABELS,
@@ -207,9 +207,9 @@ interface Column {
  */
 function tableColumns(width: number, vatApplicable: boolean, discounts: boolean): (Column & { x: number })[] {
   const fixed: Column[] = [
-    { key: 'quantity', label: 'Qté', width: 42, align: 'right' },
+    { key: 'quantity', label: 'Qté', width: 52, align: 'right' },
     { key: 'unit', label: 'Unité', width: 52, align: 'left' },
-    { key: 'price', label: 'PU HT', width: 72, align: 'right' },
+    { key: 'price', label: 'PU HT', width: 84, align: 'right' },
     ...(discounts
       ? [
           {
@@ -324,18 +324,22 @@ function writeLines(doc: PdfDoc, flow: Flow, document: DocumentWithLines, totals
     if (line.kind !== 'TEXT') {
       const values: Record<Column['key'], string> = {
         label: '',
-        quantity: formatNumber(line.quantity, 3),
+        quantity: formatNumber(line.quantity),
         unit: line.kind === 'DEDUCTION' ? '' : UNIT_LABELS[line.unit].short,
-        price: money(toCents(line.unitPrice)),
+        price: formatPrice(line.unitPrice, document.currency),
         // A percentage as such, an amount as the amount taken off.
-        discount: !total.discount ? '' : line.discountType === 'PERCENT' ? formatPercent(line.discountValue ?? 0, 3) : `−${money(total.discount)}`,
-        vat: line.kind === 'DISBURSEMENT' ? '—' : formatPercent(line.vatRate, 3),
+        discount: !total.discount ? '' : line.discountType === 'PERCENT' ? formatPercent(line.discountValue ?? 0) : `−${money(total.discount)}`,
+        vat: line.kind === 'DISBURSEMENT' ? '—' : formatPercent(line.vatRate),
         total: money(total.net),
       };
-      doc.font('regular').fontSize(9).fillColor(COLORS.text);
+      doc.font('regular').fillColor(COLORS.text);
       for (const column of columns.slice(1)) {
+        // One line always: a value too long for its column (« 999 999,12345 ») is written smaller, never wrapped.
+        const room = column.width - 2 * pad;
+        const wide = doc.fontSize(9).widthOfString(values[column.key]);
+        doc.fontSize(wide > room ? (9 * room) / wide : 9);
         doc.text(values[column.key], column.x + pad, flow.y + pad + 1, {
-          width: column.width - 2 * pad,
+          width: room,
           align: column.align,
           lineBreak: false,
         });
@@ -371,7 +375,7 @@ function writeTotals(doc: PdfDoc, flow: Flow, document: DocumentWithLines, total
     ...(totals.globalDiscount
       ? [
           {
-            label: `Remise${document.globalDiscountType === 'PERCENT' && discountValue ? ` (${formatPercent(discountValue, 3)})` : ''}`,
+            label: `Remise${document.globalDiscountType === 'PERCENT' && discountValue ? ` (${formatPercent(discountValue)})` : ''}`,
             value: `−${money(totals.globalDiscount)}`,
           },
         ]
@@ -387,7 +391,7 @@ function writeTotals(doc: PdfDoc, flow: Flow, document: DocumentWithLines, total
       : []),
     ...(document.vatApplicable
       ? totals.vat.map((item) => ({
-          label: `TVA ${formatPercent(item.rate, 3)} sur ${money(item.base)}`,
+          label: `TVA ${formatPercent(item.rate)} sur ${money(item.base)}`,
           value: money(item.vat),
         }))
       : []),
@@ -994,7 +998,7 @@ export async function documentPdf(id: string, options: { paid?: boolean } = {}):
           label: 'Acompte à la commande',
           value:
             document.depositType === 'PERCENT'
-              ? `${formatPercent(fromDecimal(document.depositValue) ?? 0, 3)}, soit ${formatMoney(deposit, document.currency)}`
+              ? `${formatPercent(fromDecimal(document.depositValue) ?? 0)}, soit ${formatMoney(deposit, document.currency)}`
               : formatMoney(deposit, document.currency),
         }
       : null,

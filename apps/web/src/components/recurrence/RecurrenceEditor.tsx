@@ -1,4 +1,5 @@
-import { Group, NumberInput, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { NumberField } from '../inputs/NumberField';
 import { DateField } from '../inputs/DateField';
 import { DayChips } from '../inputs/DayChips';
 import {
@@ -227,9 +228,10 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
         />
         {rule?.frequency === 'WEEKLY' && rule.weekParity && (
           // One week of that parity out of n (the interval is not used then).
-          <NumberInput
+          <NumberField
             label="Toutes les"
             suffix={` ${plural(rule.parityInterval ?? 1, `semaine ${WEEK_PARITY_WORDS[rule.weekParity]}`, `semaines ${WEEK_PARITY_WORDS[rule.weekParity]}s`)}`}
+            allowDecimal={false}
             min={1}
             max={999}
             w={210}

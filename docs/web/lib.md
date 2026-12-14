@@ -68,13 +68,14 @@ Un format par rôle (importé en `fmt`) ; à l'écran la forme lisible, la forme
 | `capitalize`                   | « Novembre 2026 »                       | Première lettre en capitale                                       |
 | `money(amount, currency)`      | « 1 234,50 € »                          | Montant en unités                                                 |
 | `moneyCents(cents, currency)`  | « 1 234,50 € »                          | Montant en centimes (documents comptables), `formatMoney` partagé |
+| `price(amount, currency)`      | « 1,50 € », « 0,12345 € »               | Prix (prix unitaire, budget) : centimes toujours, jusqu’à 5 décimales (`formatPrice` partagé) |
 | `currencySymbol(currency)`     | « € »                                   | Symbole après un montant saisi (code ISO pour les autres devises) |
 | `moneyCompact`                 | « 1,2 k€ »                              | Montant où la place manque                                        |
 | `moneyRound`                   | « 1 235 € »                             | Montant sans centimes (graphique)                                 |
 | `count(value)`                 | « 3 », « »                              | Compte dans une colonne ou un export, vide pour 0 (un montant exporté vaut « 0 »)|
-| `number(value, decimals = 2)`  | « 1 234,5 »                             | Nombre                                                            |
-| `quantity({ quantity, unit })` | « 250 g », « 1,5 kg »                   | Quantité (3 décimales) et unité                                   |
-| `percent(value, decimals = 2)` | « 12,5 % »                              | Taux donné en pour cent                                           |
+| `number(value, decimals = 5)`  | « 1 234,5 », « 0,12345 »                | Nombre (5 décimales au plus : `NUMBER_DECIMALS`)                  |
+| `quantity({ quantity, unit })` | « 250 g », « 1,5 kg »                   | Quantité (5 décimales) et unité                                   |
+| `percent(value, decimals = 5)` | « 12,5 % »                              | Taux donné en pour cent                                           |
 | `fileSize(bytes)`              | « 12 Ko », « 1,5 Mo »                   | Taille de fichier (1 Ko au moins)                                 |
 | `daysAgo(days)`                | « aujourd'hui », « il y a 3 jours »     | Ancienneté en jours                                               |
 | `daysLate(due, today)`         | « 3 j de retard »                       | Retard                                                            |

@@ -1,4 +1,4 @@
-import { formatDay, fromCents, joinedKey } from '@ordo/shared';
+import { formatDay, fromCents, joinedKey, roundNumber } from '@ordo/shared';
 import type { AccountingUnit, Address, DocumentTotals } from '@ordo/shared';
 import type { AccountingDocumentType } from '../../generated/prisma/client';
 import { lineInput, type Buyer, type DocumentWithLines, type Seller } from './accounting-documents';
@@ -80,11 +80,11 @@ const amount = (cents: number) => fromCents(cents).toFixed(2);
 const day = (date: Date) => formatDay(date).replace(/-/g, '');
 
 /**
- * Number without trailing zeros ("2.5", "20").
+ * Number to 5 decimals at most, without trailing zeros ("2.5", "20", "0.12345").
  * @param {number} value Number.
  * @returns {string} Decimal.
  */
-const decimal = (value: number) => String(Number(value.toFixed(4)));
+const decimal = (value: number) => String(roundNumber(value));
 
 /**
  * Postal address of a party (the country is required: France when unknown).

@@ -49,7 +49,7 @@ Vue `list-items`. Chaque cellule se modifie sur place, et sur une sélection de 
 | `label`        | « Élément »              | Libellé (250 caractères au plus).                                                                                            |
 | `product`      | « Produit »              | Produit des achats ; les produits archivés ne sont plus proposés (sauf celui déjà choisi). |
 | `category`     | « Catégorie »            | Catégorie des achats (groupée en arbre, « Sans catégorie »).                                                                                                        |
-| `quantity`     | « Quantité »             | Nombre, 3 décimales.                                                                                                         |
+| `quantity`     | « Quantité »             | Nombre, 5 décimales.                                                                                                         |
 | `unit`         | « Unité »                | Unité.                                                                                                                       |
 | `consumable`   | « Consommable »          | Coché : consommé quand la liste est utilisée (une recette) ; décoché : revient (une valise). Groupes « Consommable » / « Permanent ».                                 |
 | `store`        | « Magasin »              | Comme les éléments des listes d'achats.                                                                                      |
@@ -70,7 +70,7 @@ Vue `list-items`. Chaque cellule se modifie sur place, et sur une sélection de 
 
 ## Utiliser une liste
 
-Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 2 décimales, préfixe « × » ; une liste qui a des portions : « Portions », préfixe « pour », « pour 6 » d'une liste pour 4 l'utilise 1,5 fois ; le multiplicateur est arrondi au centième, 5 portions d'une liste pour 3 : 1,67 fois), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés (ceux des listes qu'elle contient aussi, les quantités d'un même produit additionnées), les lots qui périment le plus tôt d'abord.
+Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 5 décimales, préfixe « × » ; une liste qui a des portions : « Portions », préfixe « pour », « pour 6 » d'une liste pour 4 l'utilise 1,5 fois ; le multiplicateur est arrondi à 5 décimales, 5 portions d'une liste pour 3 : 1,66667 fois), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés (ceux des listes qu'elle contient aussi, les quantités d'un même produit additionnées), les lots qui périment le plus tôt d'abord.
 
 - Tout retiré : toast « 3 éléments retirés du stock. » (un élément par produit).
 - Sinon : toast d'information « 2 éléments retirés du stock » / « Rien n'a été retiré du stock », avec « Pas assez en stock : … » ou « Aucun élément consommable de cette liste n'est suivi en stock. ».
@@ -86,7 +86,7 @@ Sur la page d'une liste d'achats, « Ajouter » › « Depuis une liste… » ou
 - « Liste » (les archivées ne sont pas proposées) et « Fois » (« Portions », « pour 6 », quand la liste choisie a des portions).
 - Une liste qui en contient d'autres y est dépliée : leurs éléments s'ajoutent aussi, multipliés, notés comme venant de la liste ajoutée.
 - Texte : « Ses éléments s’ajoutent à ceux déjà présents : un même produit (ou un même libellé dans la même unité) n'y figure qu'une fois, quantités additionnées et listes indiquées. Un produit suivi en stock n’ajoute que ce qui manque au stock. »
-- Un produit suivi en stock (régulier ou occasionnel), dans son unité, n'est à acheter que pour ce qui manque au stock pour toute la liste d’achats, lu à chaque chargement (3 kg de farine en stock, une recette de 5 kg puis une de 2 kg : 4 kg) ; entièrement couvert, sa ligne reste à 0, grisée, avec le badge « déjà en stock ». Retirer une liste, utiliser le stock : la quantité à acheter suit. Un élément dans une autre unité que celle du produit est à acheter pour ce que demandent ses listes.
+- Un produit suivi en stock (régulier ou occasionnel), dans son unité, n'est à acheter que pour ce qui manque au stock pour toute la liste d’achats, lu à chaque chargement (3 kg de farine en stock, une recette de 5 kg puis une de 2 kg : 4 kg) ; entièrement couvert, sa ligne reste à 0, grisée, avec le badge « déjà en stock ». Retirer une liste, utiliser le stock : la quantité calculée suit (pas une quantité tapée à la main). Un élément dans une autre unité que celle du produit est à acheter pour ce que demandent ses listes.
 - « Listes déjà ajoutées » : chaque liste déjà ajoutée (pas celles supprimées depuis), avec « Retirer » (« Retirer « … » de la liste d’achats », ou « … de la commande ») ; confirmation : d'une liste d'achats ou d'une commande sans liste, « La part de « … » sera retirée des quantités de la liste d’achats (de la commande), et les éléments qu’elle seule apportait (pas encore achetés ou cochés) seront supprimés. » ; d'une commande d'une liste d'achats, « La part de « … » quittera la commande : elle revient sur la liste d’achats, dans aucune commande. ».
 - Toasts « Liste ajoutée. », « Liste retirée. » ; quand le stock en couvre une part : « Liste ajoutée : 2 éléments ajoutés, 3 déjà en stock. ».
 

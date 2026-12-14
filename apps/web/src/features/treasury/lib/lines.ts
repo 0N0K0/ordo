@@ -1,5 +1,5 @@
 import { signedText } from '../../../components/money/signed-text';
-import { type SplitTargetKind, type TreasuryLineMode, fromCents, LEVEL, lineCents, round2, splitAmounts } from '@ordo/shared';
+import { type SplitTargetKind, type TreasuryLineMode, fromCents, LEVEL, lineCents, roundNumber, splitAmounts } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { taggedKey } from '../../../lib/tagged-key';
 import { ellipsis } from '../../../lib/text';
@@ -132,7 +132,7 @@ export const shortLink = (link: LineLink) => `${ellipsis(link.entryLabel, 20)}${
  * @param {number} entryAmount Amount of the entry, positive.
  * @returns {number} Amount, or percentage of the entry (0 for an entry of 0).
  */
-export const valueInMode = (mode: TreasuryLineMode, share: number, entryAmount: number) => (mode === 'PERCENT' ? (entryAmount ? round2((share * 100) / entryAmount) : 0) : share);
+export const valueInMode = (mode: TreasuryLineMode, share: number, entryAmount: number) => (mode === 'PERCENT' ? (entryAmount ? roundNumber((share * 100) / entryAmount) : 0) : share);
 
 /** Line or whole entry found to link, with the account of its entry. */
 export type LinkCandidate = LineLink & { accountLabel: string };
@@ -151,11 +151,11 @@ export const linkKey = (link: Pick<LineLink, 'kind' | 'id'>) => taggedKey(link.k
  * @returns {LineValues[]} Lines.
  */
 export function equalShares(members: readonly { id: string }[], contextId: string | null): LineValues[] {
-  const share = round2(100 / members.length);
+  const share = roundNumber(100 / members.length);
   return members.map((member, index) =>
     newSplitLine({
       mode: 'PERCENT',
-      value: index === members.length - 1 ? round2(100 - share * (members.length - 1)) : share,
+      value: index === members.length - 1 ? roundNumber(100 - share * (members.length - 1)) : share,
       memberId: member.id,
       contextId,
     }),

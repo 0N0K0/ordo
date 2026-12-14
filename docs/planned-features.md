@@ -217,8 +217,31 @@ Une fenêtre de rédaction flottante propre aux mails, qui garde les brouillons 
 
 ### Ce qui existe
 
-Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel (jamais en manque) et peut avoir un seuil de stock. Un produit à renouveler et suivi en stock manque quand son stock, tous emplacements confondus, passe sous son seuil (sans seuil, à 0) ; non suivi, « Manque » se coche à la main. La liste (`List`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble ; une ligne de liste est un produit avec une quantité, un libellé, ou une autre liste avec un multiplicateur (un lien vivant, dépliée partout où la liste sert, une boucle refusée) ; une liste peut avoir un nombre de portions (demandée pour 6 quand elle est faite pour 4 : × 1,5). Le stock est celui des produits : ses lots sont rangés par produit et par emplacement ; entrées : les achats, les réceptions et la mise en stock à la main ; sorties : les coches des listes à cocher, l’usage d’une liste et les retours. Une liste d’achats se fait des produits en manque et / ou de listes ; une liste ajoutée n’y met, d’un produit suivi en stock (régulier ou occasionnel), que ce qui manque au stock. Une commande (un magasin, un jour, un numéro, un lien, le mouvement de trésorerie qui la paie) commande des éléments d’une liste d’achats (une liste d’achats en a plusieurs) ou ses propres produits (sans liste d’achats) ; ses livraisons (colis ou retraits, chacun avec ses éléments, son lieu sur la carte, sa période attendue et son suivi) ont un état lu : « À venir », « En retard », « Livrée le … », « À retirer avant le … », « Retirée le … » ; une livraison se réceptionne en un clic (ses éléments reçus comme prévu) ou élément par élément : quantité reçue, « Manquant » (remis à acheter), « Remplacé par… » (un autre produit, dont le stock reçoit l’achat) ; un élément acheté peut être renvoyé : la quantité renvoyée ressort du stock, le retour est lié à son remboursement en trésorerie. Les livraisons attendues sont dans l’agenda et dans « Ma journée » ; la carte « Bientôt périmés » (accueil, inventaire, « Ma journée ») lit les dates des lots.
+Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel et peut avoir un seuil de stock ; « Manque » se coche à la main sur tout produit, et un produit à renouveler et suivi en stock manque aussi quand son stock, tous emplacements confondus, passe sous son seuil (sans seuil, à 0) ; un produit occasionnel ne manque que coché à la main. Le stock se saisit lot par lot (un produit, un emplacement, une quantité, une date). La liste (`List`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble ; une ligne de liste est un produit avec une quantité, un libellé, ou une autre liste avec un multiplicateur (un lien vivant, dépliée partout où la liste sert, une boucle refusée) ; une liste peut avoir un nombre de portions (demandée pour 6 quand elle est faite pour 4 : × 1,5). Le stock est celui des produits : ses lots sont rangés par produit et par emplacement ; entrées : les achats, les réceptions et la mise en stock à la main ; sorties : les coches des listes à cocher, l’usage d’une liste et les retours. Une liste d’achats se fait des produits en manque et / ou de listes ; une liste ajoutée n’y met, d’un produit suivi en stock (régulier ou occasionnel), que ce qui manque au stock. Une commande (un magasin, un jour, un numéro, un lien, le mouvement de trésorerie qui la paie) commande des éléments d’une liste d’achats (une liste d’achats en a plusieurs) ou ses propres produits (sans liste d’achats) ; ses livraisons (colis ou retraits, chacun avec ses éléments, son lieu sur la carte, sa période attendue et son suivi) ont un état lu : « À venir », « En retard », « Livrée le … », « À retirer avant le … », « Retirée le … » ; une livraison se réceptionne en un clic (ses éléments reçus comme prévu) ou élément par élément : quantité reçue, « Manquant » (remis à acheter), « Remplacé par… » (un autre produit, dont le stock reçoit l’achat) ; un élément acheté peut être renvoyé : la quantité renvoyée ressort du stock, le retour est lié à son remboursement en trésorerie. Les livraisons attendues sont dans l’agenda et dans « Ma journée » ; la carte « Bientôt périmés » (accueil, « Ma journée », lien vers l’onglet « Stock » de l’inventaire) lit les dates des lots.
 
 ### Ce qu’il faut changer
 
 **Listes d’achats.** Remplies depuis les listes (multipliées, les listes imbriquées dépliées), les produits un par un, ou « les produits en manque ». Le mode collecte, les quantités additionnées par produit, le lien avec la trésorerie et les bénéficiaires restent.
+
+## Fonctionnalités activables
+
+### Besoin
+
+Chaque espace n’utilise pas tout Ordo. On active ou désactive une fonctionnalité de l’app : par exemple la
+synchronisation avec GitHub, les créneaux, les routines. Désactivée, elle disparaît des menus, des formulaires, des
+colonnes et des réglages ; ses données restent, et reviennent telles quelles quand on la réactive.
+
+### Ce qui existe
+
+Rien de général : seuls le type d’un espace (professionnel ou personnel) et quelques réglages propres à un domaine
+(un lien GitHub, une alarme activée) changent ce qui s’affiche.
+
+### Ce qu’il faut changer
+
+1. **Liste des fonctionnalités activables**, une seule fois dans le code partagé, avec leurs dépendances (sans
+   créneaux, pas de réglage de créneau dans les routines…).
+2. **Réglage de chaque espace**, en base, écrit par le service des espaces : une fonctionnalité peut être active dans un espace et désactivée dans un autre.
+3. **Web** : une seule brique qui dit si une fonctionnalité est active, utilisée par le menu, les routes, les formulaires,
+   les colonnes et les réglages ; une route d’une fonctionnalité désactivée mène à une page claire.
+4. **API** : les tâches de fond d’une fonctionnalité désactivée ne tournent pas (synchronisation GitHub…), ses
+   écritures sont refusées avec un message clair ; ses données ne sont ni supprimées ni modifiées.

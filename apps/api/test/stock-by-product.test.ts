@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../src/generated/prisma/client';
-import { deleteStockLine, isMissing, moveStock, recordCount, relocateStock, stockByProduct, stockLines, syncPurchaseStock } from '../src/services/shopping/stock';
-import { deleteProduct } from '../src/services/shopping/shopping';
+import { ADDED_NOTE, addToStock, deleteLot, isMissing, moveStock, setLotQuantity, stockByProduct, stockLines, syncPurchaseStock, updateLot } from '../src/services/shopping/stock';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
 
@@ -23,6 +22,7 @@ const ROWS = {
     { id: 'kitchen', parentId: null, archivedAt: null },
     { id: 'pantry', parentId: 'kitchen', archivedAt: null },
     { id: 'fridge', parentId: null, archivedAt: null },
+    { id: 'cellar', parentId: null, archivedAt: null },
   ],
   stockLot: [
     { id: 'lot-fridge', productId: 'milk', locationId: 'fridge', quantity: decimal(2), expiresAt: null, createdAt: new Date('2026-11-01T00:00:00Z') },
@@ -47,27 +47,41 @@ vi.mock('../src/services/core/delegate', () => ({
 }));
 
 const rows = rowsAnswer(ROWS);
+/** Quantity the lot of the fridge has when it is read again (under the lock): none, as in the rows; else changed meanwhile. */
+const fridgeNow: { quantity: number | null } = { quantity: null };
+/** Times the lot of the fridge was read by its id. */
+const fridgeReads = { count: 0 };
 /** Movement taken back by the test of an item unticked: 2 bought into the cellar, its lot gone since. */
-const BOUGHT = { id: 'bought', productId: 'milk', locationId: 'cellar', quantity: decimal(2), lotId: null, lot: null, lotExpiresAt: null, product: { id: 'milk', perishable: true } };
+const BOUGHT = { id: 'bought', productId: 'milk', locationId: 'cellar', quantity: decimal(2), lotId: null, lot: null, lotExpiresAt: null, product: { id: 'milk' } };
 
 /**
  * Answer of the fake database: the products followed in stock or with lots (the milk with lots, the salt followed
  * without any), the archived ones among those counted; the lots of a product (at a place, when one is asked); the
- * movement of an item unticked, and an inventory among the movements deleted; the rows of the test otherwise.
+ * movement of an item unticked; a lot of the milk and one of the archived product; the rows of the test otherwise.
  * @param {string} model Model.
  * @param {string} operation Operation.
  * @param {unknown} args Arguments.
  * @returns {unknown} Answer.
  */
 const answer = (model: string, operation: string, args: unknown): unknown => {
-  const where = (args as { where?: { OR?: unknown; archivedAt?: unknown; id?: { in?: string[] }; productId?: string; locationId?: string | null; shoppingItemId?: string; countId?: unknown } } | undefined)
+  const where = (args as { where?: { OR?: unknown; archivedAt?: unknown; id?: { in?: string[] }; productId?: string; locationId?: string | null; shoppingItemId?: string } } | undefined)
     ?.where;
   if (model === 'stockLot' && operation === 'findMany' && where?.productId)
     return ROWS.stockLot.filter((lot) => lot.productId === where.productId && (!('locationId' in where) || lot.locationId === where.locationId));
-  // The salt has no lot: none moved.
-  if (model === 'stockLot' && operation === 'updateMany' && where?.productId === 'salt') return { count: 0 };
   if (model === 'stockMovement' && operation === 'findMany' && where?.shoppingItemId) return [BOUGHT];
-  if (model === 'stockMovement' && operation === 'findMany' && where?.countId) return [{ countId: 'count' }];
+  // Another lot of the product at a place and date (a lot moved there merges into it).
+  const other = (where as { id?: { not?: string } } | undefined)?.id?.not;
+  if (model === 'stockLot' && operation === 'findFirst' && other) {
+    const at = where as { productId: string; locationId: string | null; expiresAt: Date | null };
+    return ROWS.stockLot.find((lot) => lot.id !== other && lot.productId === at.productId && lot.locationId === at.locationId && ((lot.expiresAt as Date | null)?.getTime() ?? null) === (at.expiresAt?.getTime() ?? null)) ?? null;
+  }
+  if (model === 'stockLot' && operation === 'findUnique') {
+    const id = (args as { where: { id: string } }).where.id;
+    if (id === 'lot-fridge' && fridgeNow.quantity !== null && fridgeReads.count++ > 0) return { ...ROWS.stockLot[0], quantity: decimal(fridgeNow.quantity), product: { archivedAt: null } };
+    if (id === 'lot-old') return { id, productId: 'old', locationId: null, expiresAt: null, product: { archivedAt: new Date('2026-11-01T00:00:00Z') } };
+    const lot = ROWS.stockLot.find((row) => row.id === id);
+    return lot && { ...lot, product: { archivedAt: null } };
+  }
   if (model === 'stockLot' && operation === 'groupBy') return [{ productId: 'milk', _sum: { quantity: decimal(9) } }];
   if (model === 'stockMovement' && operation === 'groupBy') return [{ productId: 'milk' }, { productId: 'old' }];
   if (model === 'shoppingProduct' && operation === 'findMany' && where?.OR) return ROWS.shoppingProduct.filter((product) => product.id !== 'old');
@@ -84,7 +98,17 @@ fake.client = counter.client;
  */
 const run = <T>(work: () => Promise<T>): Promise<T> => runInWorkspace({ id: 'workspace', kind: 'PERSO' }, work);
 
-beforeEach(() => counter.reset());
+beforeEach(() => {
+  counter.reset();
+  fridgeNow.quantity = null;
+  fridgeReads.count = 0;
+});
+
+/**
+ * Queries sent, as « model.operation » (the lock: `$raw.$executeRaw`).
+ * @returns {string[]} Queries.
+ */
+const sent = () => counter.queries.map((query) => `${query.model}.${query.operation}`);
 
 describe('stock par produit', () => {
   it('lists a line per product and place it has lots at, and a product followed without lots at its place', async () => {
@@ -107,44 +131,78 @@ describe('stock par produit', () => {
     await expect(run(() => moveStock({ productId: 'old', locationId: null, kind: 'PURCHASE', quantity: 1, lotId: null, expiresAt: null, note: null }))).rejects.toThrow('Élément archivé');
   });
 
-  it('counts a place: its lines and those of its sub-places only, none without place', async () => {
-    const outside = { locationId: 'kitchen', note: null, lines: [{ productId: 'milk', locationId: 'fridge', counted: 1 }] };
-    await expect(run(() => recordCount(outside))).rejects.toThrow('Un produit compté n’est pas dans cet emplacement (ni dans l’un de ses sous-emplacements).');
-    const without = { locationId: 'kitchen', note: null, lines: [{ productId: 'salt', locationId: null, counted: 1 }] };
-    await expect(run(() => recordCount(without))).rejects.toThrow('Un produit compté n’est pas dans cet emplacement (ni dans l’un de ses sous-emplacements).');
-    counter.reset();
-    await run(() => recordCount({ locationId: 'kitchen', note: null, lines: [{ productId: 'salt', locationId: 'pantry', counted: 1 }] }));
-    expect(counter.queries.map((query) => `${query.model}.${query.operation}`)).toContain('stockCount.create');
-  });
-
-  it('refuses a count of an archived product', async () => {
-    await expect(run(() => recordCount({ locationId: null, note: null, lines: [{ productId: 'old', locationId: null, counted: 1 }] }))).rejects.toThrow('Élément archivé');
+  it('puts a lot in the stock: the product followed, the quantity entered as a correction into a lot of its date', async () => {
+    await run(() => addToStock({ productId: 'salt', locationId: 'pantry', quantity: 1, expiresAt: '2026-12-25' }));
+    const read = counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'findFirst');
+    expect((read?.args as { where: object }).where).toEqual({ productId: 'salt', locationId: 'pantry', expiresAt: new Date('2026-12-25T00:00:00Z') });
+    const movement = counter.queries.find((query) => query.model === 'stockMovement' && query.operation === 'create');
+    expect((movement?.args as { data: object }).data).toMatchObject({ kind: 'CORRECTION', note: ADDED_NOTE, productId: 'salt', locationId: 'pantry' });
+    // Its mark « Manque » by hand stays.
+    const track = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'updateMany');
+    expect((track?.args as { data: object }).data).toEqual({ stockTracked: true });
   });
 });
 
-describe('stock d’une ligne déplacé, retiré, repris', () => {
-  it('moves the lots of a product there only; without lots, its place by default goes along', async () => {
-    await run(() => relocateStock({ productId: 'milk', fromLocationId: 'fridge', toLocationId: 'kitchen' }));
-    expect(counter.queries.filter((query) => query.model === 'shoppingProduct' && query.operation === 'updateMany')).toEqual([]);
-    counter.reset();
-    await run(() => relocateStock({ productId: 'salt', fromLocationId: 'pantry', toLocationId: 'fridge' }));
-    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'updateMany');
-    expect(write?.args).toEqual({ where: { id: 'salt', stockTracked: true, stockLocationId: 'pantry' }, data: { stockLocationId: 'fridge' } });
+describe('lot déplacé, retiré, repris', () => {
+  it('moves a lot to another place: that lot only, its date and its movements left as they are', async () => {
+    await run(() => updateLot('lot-fridge', { locationId: 'kitchen' }));
+    const write = counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'update');
+    expect(write?.args).toEqual({ where: { id: 'lot-fridge' }, data: { locationId: 'kitchen' } });
+    expect(counter.queries.filter((query) => query.model === 'stockMovement')).toEqual([]);
   });
 
-  it('deletes the lots of a line, the movements of those lots and those made there without lot, and an inventory left empty', async () => {
-    await run(() => deleteStockLine('milk', 'fridge'));
+  it('changes the date of a lot: its movements take it', async () => {
+    await run(() => updateLot('lot-fridge', { expiresAt: '2027-01-02' }));
+    const date = new Date('2027-01-02T00:00:00Z');
+    expect(counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'update')?.args).toEqual({ where: { id: 'lot-fridge' }, data: { expiresAt: date } });
+    expect(counter.queries.find((query) => query.model === 'stockMovement' && query.operation === 'updateMany')?.args).toEqual({ where: { lotId: 'lot-fridge' }, data: { lotExpiresAt: date } });
+  });
+
+  it('merges a lot moved onto the place and date of another lot of its product, under the lock of the product', async () => {
+    await run(() => updateLot('lot-fridge', { locationId: 'cellar' }));
+    // Locked before the lots are read again.
+    expect(sent().indexOf('$raw.$executeRaw')).toBeLessThan(sent().lastIndexOf('stockLot.findUnique'));
     const of = (model: string, operation: string) => counter.queries.find((query) => query.model === model && query.operation === operation)?.args;
-    expect(of('stockMovement', 'deleteMany')).toEqual({ where: { productId: 'milk', OR: [{ lotId: { in: ['lot-fridge'] } }, { lotId: null, locationId: 'fridge' }] } });
-    expect(of('stockLot', 'deleteMany')).toEqual({ where: { id: { in: ['lot-fridge'] } } });
-    expect(of('stockCount', 'deleteMany')).toEqual({ where: { id: { in: ['count'] }, movements: { none: {} } } });
+    expect(of('stockLot', 'update')).toEqual({ where: { id: 'lot-cellar' }, data: { quantity: new Prisma.Decimal(8) } });
+    expect(of('stockMovement', 'updateMany')).toEqual({ where: { lotId: 'lot-fridge' }, data: { lotId: 'lot-cellar', lotExpiresAt: null } });
+    expect(of('stockLot', 'delete')).toEqual({ where: { id: 'lot-fridge' } });
   });
 
-  it('deletes a product, then the inventories its movements leave empty', async () => {
-    await run(() => deleteProduct('milk'));
-    const sent = counter.queries.map((query) => `${query.model}.${query.operation}`).filter((query) => /^(stockMovement|shoppingProduct|stockCount)\./.test(query));
-    expect(sent).toEqual(['stockMovement.findMany', 'shoppingProduct.deleteMany', 'stockCount.deleteMany']);
-    expect(counter.queries.find((query) => query.model === 'stockCount')?.args).toEqual({ where: { id: { in: ['count'] }, movements: { none: {} } } });
+  it('corrects a lot to the quantity typed: the difference with the lot read under the lock, written as a correction', async () => {
+    expect(await run(() => setLotQuantity('lot-fridge', 5))).toBe(3);
+    expect(sent().indexOf('$raw.$executeRaw')).toBeLessThan(sent().lastIndexOf('stockLot.findUnique'));
+    const movement = counter.queries.find((query) => query.model === 'stockMovement' && query.operation === 'create');
+    expect((movement?.args as { data: object }).data).toMatchObject({ kind: 'CORRECTION', lotId: 'lot-fridge', quantity: new Prisma.Decimal(3) });
+    counter.reset();
+    expect(await run(() => setLotQuantity('lot-fridge', 0.5))).toBe(-1.5);
+    const out = counter.queries.find((query) => query.model === 'stockMovement' && query.operation === 'create');
+    expect((out?.args as { data: object }).data).toMatchObject({ kind: 'CORRECTION', lotId: 'lot-fridge', quantity: new Prisma.Decimal(-1.5) });
+  });
+
+  it('counts a correction from the lot as it is once locked (changed meanwhile), nothing when it already has it', async () => {
+    fridgeNow.quantity = 4;
+    expect(await run(() => setLotQuantity('lot-fridge', 5))).toBe(1);
+    counter.reset();
+    fridgeReads.count = 0;
+    expect(await run(() => setLotQuantity('lot-fridge', 4))).toBe(0);
+    expect(counter.queries.filter((query) => query.model === 'stockMovement')).toEqual([]);
+  });
+
+  it('refuses a correction of a lot of an archived product, or a negative quantity', async () => {
+    await expect(run(() => setLotQuantity('lot-old', 1))).rejects.toThrow('Élément archivé');
+    await expect(run(() => setLotQuantity('lot-fridge', -1))).rejects.toThrow();
+  });
+
+  it('refuses a change of a lot of an archived product', async () => {
+    await expect(run(() => updateLot('lot-old', { expiresAt: null }))).rejects.toThrow('Élément archivé');
+  });
+
+  it('deletes a lot with its movements, the product left followed in stock', async () => {
+    await run(() => deleteLot('lot-fridge'));
+    const of = (model: string, operation: string) => counter.queries.find((query) => query.model === model && query.operation === operation)?.args;
+    expect(of('stockMovement', 'deleteMany')).toEqual({ where: { lotId: 'lot-fridge' } });
+    expect(of('stockLot', 'delete')).toEqual({ where: { id: 'lot-fridge' } });
+    expect(counter.queries.filter((query) => query.model === 'shoppingProduct')).toEqual([]);
   });
 
   it('gives the stock of each product with lots or a history', async () => {
@@ -168,5 +226,10 @@ describe('produit en manque lu de l’API', () => {
     const product = { renewal: 'REGULAR' as const, stockTracked: true, missing: false, stockThreshold: new Prisma.Decimal(3) };
     expect(isMissing(product, 2.5)).toBe(true);
     expect(isMissing(product, 3)).toBe(false);
+    // Marked by hand: missing whatever its stock.
+    expect(isMissing({ ...product, missing: true }, 3)).toBe(true);
+    // Occasional: only marked by hand, never by its stock.
+    expect(isMissing({ ...product, renewal: 'OCCASIONAL' }, 0)).toBe(false);
+    expect(isMissing({ ...product, renewal: 'OCCASIONAL', missing: true }, 10)).toBe(true);
   });
 });

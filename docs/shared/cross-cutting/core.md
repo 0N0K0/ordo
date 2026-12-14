@@ -131,11 +131,23 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | Export                               | Rôle                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------- |
 | `LOCALE`                             | `'fr-FR'` : locale de tous les textes du web et de l'API.                              |
-| `formatNumber(value, decimals = 2)`  | « 1 234,5 » : au plus `decimals` décimales (formats mis en cache).                     |
-| `formatPercent(value, decimals = 2)` | « 12,5 % » (taux donné en pourcents).                                                  |
+| `NUMBER_DECIMALS`                    | 5 : décimales de tout nombre qui n’est pas entier (prix unitaire, quantité, multiplicateur, taux, remise, effort, budget, pourcentage d’une ligne de répartition), saisi, enregistré, calculé et affiché. |
+| `SMALLEST_DECIMAL`                   | 0,00001 : le plus petit nombre positif à 5 décimales, minimum d’une quantité ou d’un pourcentage qui doit être positif (stock, retour, achat, acompte) et d’un pourcentage gardé par `relativePercent`. |
+| `MONEY_DECIMALS`                     | 2 : décimales de l’argent qui bouge (montant d’un mouvement de trésorerie, d’une ligne de répartition en montant, d’un règlement, solde d’ouverture) et des totaux d’un document comptable. |
+| `formatNumber(value, decimals = NUMBER_DECIMALS)`  | « 1 234,5 », « 0,12345 » : au plus `decimals` décimales, sans zéros inutiles (formats mis en cache). |
+| `formatPercent(value, decimals = NUMBER_DECIMALS)` | « 12,5 % » (taux donné en pourcents).                                                  |
 | `twoDigits(value)`                   | Nombre sur deux chiffres (« 07 ») : heures, minutes, jours, mois, canaux hexadécimaux. |
 | `toCents(value)`, `fromCents(cents)` | Conversion unités ↔ centimes (arrondi au centime) : montants de la facturation, de la trésorerie, des achats. |
+| `productCents(a, b)`                 | Centimes d’un produit de deux nombres à 5 décimales (une quantité × un prix unitaire), calculé exactement sur des entiers (`BigInt`) puis arrondi au centime, une moitié loin de zéro (1 × 1,005 € = 1,01 € ; 3 × 0,725 € = 2,18 €) ; `NaN` pour un nombre non fini, comme `toCents`. Utilisé par `lineGross`, `shoppingCost`, la valeur du stock (web) ; eslint refuse `toCents(a * b)` et `round2(a * b)` (un pourcentage `× 100` à part, `SMALL_BRICK_RULES`). |
 | `round2(value)`                      | Arrondi à 2 décimales (au centime) ; eslint refuse `Math.round(x * 100) / 100` écrit à la main (`SMALL_BRICK_RULES`). |
+| `roundNumber(value, decimals = NUMBER_DECIMALS)` | Arrondi à 5 décimales (une moitié vers le haut, comme `round2`) : quantités du stock, des achats et des listes, multiplicateurs, temps facturé, pourcentages d’une répartition ; eslint refuse `Math.round(x * 1000) / 1000` (et 10 000, 100 000) écrit à la main (`SMALL_BRICK_RULES`). |
+| `decimalsOf(value, most = NUMBER_DECIMALS)` | Nombre de décimales d’un nombre, `most` au plus (1,5 : 1 ; 12 : 0) : `AmountInput` hors du champ. |
+
+## `calculation.ts` — calculs tapés dans un champ de nombre
+
+| Export                                  | Rôle |
+| --------------------------------------- | ---- |
+| `evaluateCalculation(text, decimals?)`  | Résultat d’un calcul simple tapé dans un champ de nombre : nombres (virgule ou point décimal, espaces entre groupes de trois chiffres : « 1 000,5 »), les quatre opérations `+ - * /` (multiplication et division d’abord), parenthèses, signe moins devant un nombre ou une parenthèse, espaces partout entre eux. Calculé exactement en fractions (0,1 + 0,2 = 0,3), jamais évalué comme du code ; arrondi à `decimals` décimales (une moitié loin de zéro) quand il est donné. `null` : pas un calcul (vide, `3 +`, `2 ** 3`, une lettre, une parenthèse non fermée) ou une division par zéro. Le point est toujours décimal et l’espace ne sépare que des groupes de trois chiffres : « 1.000 » vaut 1, « 100 200 » vaut 100200 (deux nombres sans opération entre eux sont sinon refusés : « 1 2 »). Utilisé par `settleCalculation` (web, `components/inputs/number-format`). |
 
 ## `text.ts` — textes, noms, fichiers, accords
 

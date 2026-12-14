@@ -1,11 +1,12 @@
 import { IconAction } from '../../actions/IconAction';
-import { Anchor, Popover, Group, NumberInput, Text, TextInput, type ComboboxItem, type ComboboxLikeRenderOptionInput, type OptionsFilter } from '@mantine/core';
+import { Anchor, Popover, Group, Text, TextInput, type ComboboxItem, type ComboboxLikeRenderOptionInput, type OptionsFilter } from '@mantine/core';
+import { NumberField } from '../../inputs/NumberField';
 import { TimePicker } from '@mantine/dates';
 import { DateField } from '../../inputs/DateField';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import classes from './EditableCells.module.css';
-import { markdownSchema } from '@ordo/shared';
+import { markdownSchema, NUMBER_DECIMALS } from '@ordo/shared';
 import { MarkdownEditor, type MarkdownSuggestions } from '../../markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../markdown/remark-references';
 import { BatchMultiSelect } from '../../inputs/BatchMultiSelect';
@@ -96,9 +97,9 @@ export function EditableText({ value, label, nullable = false, validate, schema,
 interface EditableNumberProps {
   value: number | null;
   label: string;
-  /** Decimals (0: whole numbers). Optional. Default = 2. */
+  /** Most decimals (0: whole numbers; 2 for an amount of money moved). Optional. Default = NUMBER_DECIMALS (5). */
   decimals?: number;
-  /** An amount: typed with up to 4 decimals, shown rounded to 2, followed by « € » (AmountInput). Optional. Default = false. */
+  /** An amount: typed with up to its decimals, shown with its cents at least, followed by « € » (AmountInput). Optional. Default = false. */
   amount?: boolean;
   /** After the number (« % », « min »…; an amount: « € » by default). Optional. */
   suffix?: string;
@@ -125,7 +126,7 @@ interface EditableNumberProps {
 export function EditableNumber({
   value,
   label,
-  decimals = 2,
+  decimals = NUMBER_DECIMALS,
   amount = false,
   suffix,
   signed = false,
@@ -160,7 +161,7 @@ export function EditableNumber({
     if (next !== value || saveUnchanged) onSave(next);
   };
 
-  const Field = amount ? AmountInput : NumberInput;
+  const Field = amount ? AmountInput : NumberField;
   const unit = suffix ?? (amount ? currencySymbol() : undefined);
   return (
     <Field
@@ -168,7 +169,7 @@ export function EditableNumber({
       aria-label={label}
       placeholder={readOnly ? undefined : '—'}
       readOnly={readOnly}
-      decimalScale={decimals}
+      {...(amount ? { decimals } : { decimalScale: decimals })}
       allowDecimal={decimals > 0}
       {...FRENCH_NUMBER_FORMAT}
       suffix={unit ? ` ${unit}` : undefined}

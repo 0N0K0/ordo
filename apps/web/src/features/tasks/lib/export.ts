@@ -116,7 +116,7 @@ export function taskCell(task: Task, column: TaskColumn, context: TaskContext): 
     case 'type':
       return (task.typeId && context.typeById.get(task.typeId)?.label) || '';
     case 'effort':
-      return task.effort === null ? '' : fmt.number(task.effort, 2);
+      return task.effort === null ? '' : fmt.number(task.effort);
     case 'trackedTime':
       return task.trackedSeconds > 0 ? formatDuration(task.trackedSeconds) : '';
     case 'startDate':

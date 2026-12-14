@@ -5,7 +5,7 @@ import { updateMailAccount } from '../src/services/mail/accounts';
 import { updateSearch } from '../src/services/mail/searches';
 import { updateChecklistItem, updateList, updateListItem } from '../src/services/shopping/lists';
 import { updateItem, updateShoppingList, updateProduct } from '../src/services/shopping/shopping';
-import { relocateStock, setProductStock } from '../src/services/shopping/stock';
+import { setProductStock, updateLot } from '../src/services/shopping/stock';
 import { updateDelivery, updateOrder } from '../src/services/shopping/orders';
 import { updateRingSettings } from '../src/services/tasks/alarm-rings';
 import { runInWorkspace } from '../src/workspace-context';
@@ -59,7 +59,8 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   checklistItem: { id: 'checklist-item', checklistId: 'checklist', productId: 'product', label: 'Lait', categoryId: 'category', quantity: decimal(1), unitId: 'litre', note: null, consumable: true, checkedAt: new Date('2026-12-01T10:00:00Z') },
   checklist: { id: 'checklist', routineId: null, eventId: null, taskId: 'task' },
   stockLocation: { id: 'cellar', archivedAt: null },
-  shoppingItem: { ...BOUGHT, wanted: decimal(1), id: 'item', shoppingListId: 'list', orderId: null, holderId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
+  stockLot: { id: 'lot', productId: 'product', locationId: 'fridge', quantity: decimal(1), expiresAt: null, createdAt: new Date('2026-12-01T00:00:00Z'), product: { archivedAt: null } },
+  shoppingItem: { ...BOUGHT, typedQuantity: decimal(1), id: 'item', shoppingListId: 'list', orderId: null, holderId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
   shoppingOrder: { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, storeId: 'shop', date: new Date('2026-12-10T00:00:00Z'), number: null, url: null, entryId: null },
   shoppingDelivery: { id: 'delivery', orderId: 'order', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
@@ -182,16 +183,14 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['label']);
   });
 
-  it('a product made not perishable: its storage mode and date taken away with it', async () => {
+  it('a product made not perishable: its storage mode taken away with it (a product has no date: its lots have)', async () => {
     const { written } = await saveOf('shoppingProduct', () => updateProduct('product', { perishable: false }));
-    expect(written.sort()).toEqual(['expiresAt', 'perishable', 'storageId']);
+    expect(written.sort()).toEqual(['perishable', 'storageId']);
   });
 
-  it('a product made occasional: no longer missing, written with it', async () => {
+  it('a product made occasional: its renewal only, its mark « Manque » kept', async () => {
     const { written, queries } = await saveOf('shoppingProduct', () => updateProduct('product', { renewal: 'OCCASIONAL' }));
-    expect(written.sort()).toEqual(['missing', 'renewal']);
-    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
-    expect((write?.args as { data: Record<string, unknown> }).data).toMatchObject({ renewal: 'OCCASIONAL', missing: false });
+    expect(written).toEqual(['renewal']);
     expect(queries.filter((query) => /^(shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit)\./.test(query))).toEqual([]);
   });
 
@@ -210,9 +209,9 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['note']);
   });
 
-  it('the date of an item bought: the date of its product follows', async () => {
+  it('the date of an item bought: its product left as it is', async () => {
     const { queries, written } = await saveOf('shoppingItem', () => updateItem('item', { expiresAt: '2026-12-12' }));
-    expect(queries).toContain('shoppingProduct.update');
+    expect(queries).not.toContain('shoppingProduct.update');
     expect(written.sort()).toEqual(['expiresAt', 'perishable', 'storageId']);
   });
 
@@ -289,20 +288,20 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written).toEqual(['startFieldId']);
   });
 
-  it('the stock of a product moved to another place: the place checked, its lots there only moved, the product left as it is', async () => {
+  it('a lot moved to another place: the place checked, that lot only written, the product left as it is', async () => {
     counter.reset();
-    await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => relocateStock({ productId: 'product', fromLocationId: 'fridge', toLocationId: 'cellar' }));
+    await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateLot('lot', { locationId: 'cellar' }));
     const queries = counter.queries.map((query) => `${query.model}.${query.operation}`);
     expect(queries).toContain('stockLocation.findUnique');
     expect(queries.filter((query) => query.startsWith('shoppingProduct.update'))).toEqual([]);
-    const move = counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'updateMany');
-    expect(move?.args).toEqual({ where: { productId: 'product', locationId: 'fridge' }, data: { locationId: 'cellar' } });
+    const move = counter.queries.find((query) => query.model === 'stockLot' && query.operation === 'update');
+    expect(move?.args).toEqual({ where: { id: 'lot' }, data: { locationId: 'cellar' } });
   });
 
-  it('a product followed in stock: « Manque » never written by hand (its stock tells it)', async () => {
+  it('a product followed in stock: « Manque » written by hand too (missing by its stock as well)', async () => {
     await saveOf('shoppingProduct', () => updateProduct('product', { missing: true }));
     const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
-    expect((write?.args as { data: Record<string, unknown> }).data.missing).toBe(false);
+    expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ missing: true });
   });
 
   it('a stock setting of a reference: that setting only; not followed any more, no longer added by itself', async () => {
@@ -313,10 +312,10 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: false, autoStock: false });
   });
 
-  it('a product followed in stock from now on: no longer marked missing by hand', async () => {
+  it('a product followed in stock from now on: its mark « Manque » by hand kept', async () => {
     await saveOf('shoppingProduct', () => setProductStock('product', { stockTracked: true }));
     const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
-    expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: true, autoStock: true, missing: false });
+    expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: true, autoStock: true });
   });
 
   it('a list item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {

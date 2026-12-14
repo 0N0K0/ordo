@@ -150,7 +150,7 @@ Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet 
 
 ### Inventaire — « Paramètres de l’inventaire »
 
-Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Lots d’un produit », « Mouvements », « Historique d’un produit », « Comptages », « Compter ». Voir [Inventaire](../supplies/stock.md).
+Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Mouvements », « Historique d’un produit ». Voir [Inventaire](../supplies/stock.md).
 
 ### Chronos — « Paramètres des chronos »
 
@@ -201,7 +201,7 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | `routines` | Paramètres des routines ; projet, onglet « Routines » |
 | `shopping-products` (« Produits »), `shopping-lists` (« Listes d’achats »), `shopping-list` (« Une liste d’achats ») | Paramètres des achats ; projet, onglet « Achats » ; `shopping-products` aussi dans les paramètres de l’inventaire |
 | `lists` (« Listes »), `list-items` (« Une liste »), `checklist` (« Listes à cocher ») | Paramètres des listes ; projet, onglet « Listes » |
-| `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
+| `stock`, `stock-movements`, `stock-item-movements` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |
 | `work-schedules` (créneaux et éphémérides) | Paramètres de l’agenda, onglet « Paramètres » |
 | `treasury-forecast`, `treasury-entries`, `treasury-entry-lines`, `treasury-budget-report`, `treasury-budget-outside`, `treasury-budgets`, `treasury-loans` | Paramètres de la trésorerie |

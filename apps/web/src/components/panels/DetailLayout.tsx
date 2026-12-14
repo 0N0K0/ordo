@@ -1,5 +1,5 @@
 import { Collapse, Fieldset, Group, Title, type TextInputProps } from '@mantine/core';
-import { useId, useState, type ReactNode } from 'react';
+import { memo, useId, useState, type ReactNode } from 'react';
 import { FoldHeading } from '../actions/FoldHeading';
 import type { FoldSummary } from '../actions/fold-summary';
 import { SaveStatus } from '../feedback/SaveStatus';
@@ -110,6 +110,19 @@ export function DetailLayout({ status, title, focusTitle = false, menu, project,
   );
 }
 
+/**
+ * Fields of a folded group: kept mounted (their saves go on) but not drawn again while folded, the panel redrawing on
+ * each key typed in another field (the label, for example); unfolded, they are drawn again with the values of the form.
+ * @param {{ folded: boolean, children: ReactNode }} props Folded, and the fields.
+ * @returns {JSX.Element} Fields.
+ */
+const FoldedFields = memo(
+  function FoldedFields({ children }: { folded: boolean; children: ReactNode }) {
+    return <>{children}</>;
+  },
+  (_previous, next) => next.folded,
+);
+
 interface PanelGroupProps {
   /** Title of the group (« Classement », « Parties prenantes »…). Optional: a field alone (the place of a task). */
   title?: ReactNode;
@@ -129,7 +142,8 @@ interface PanelGroupProps {
 /**
  * Group of fields of a panel laid out by `DetailLayout`: a rule above it, its title, then its fields. Collapsible, its
  * title folds and unfolds it (`FoldHeading`, `aria-expanded` and `aria-controls`), and shows its summary while folded;
- * its fields stay mounted (hidden), their saves go on; a field in error unfolds it (`invalid`).
+ * its fields stay mounted (hidden), their saves go on, but are not drawn again while folded (`FoldedFields`: the panel
+ * stays quick while typing); a field in error unfolds it (`invalid`).
  * @param {PanelGroupProps} props Component props.
  * @returns {JSX.Element} Group.
  */
@@ -164,7 +178,9 @@ export function PanelGroup({ title, action, collapsible = false, defaultExpanded
         {expanded && action}
       </Group>
       <Collapse id={id} expanded={expanded} transitionDuration={150} keepMountedMode="display-none">
-        <div className={classes.groupFields}>{children}</div>
+        <div className={classes.groupFields}>
+          <FoldedFields folded={!expanded}>{children}</FoldedFields>
+        </div>
       </Collapse>
     </section>
   );

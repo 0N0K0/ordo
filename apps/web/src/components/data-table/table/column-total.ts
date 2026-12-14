@@ -79,8 +79,9 @@ const totalOf = (numeric: boolean, values: readonly TotalPart[]): ColumnTotal =>
  * a sum, an average, a median of its total values (`totalValue`, else the values shown), « — » without number; a sum
  * written by the column itself in parts (`sumParts`: money in and money out apart); an amount column with a `currency`,
  * one total per currency (each in its own); else its `formatTotal`, else an amount in euros when its cells show euros,
- * else a number with 2 decimals. Each part keeps its number (the total, or its `exportTotal`: what an export writes). The
- * one total of the footers of the tables and of their groups, shown and exported.
+ * else a number with up to 5 decimals. Each part keeps its number (the total, or its `exportTotal`: what an export
+ * writes), marked `money` when its cells show money (exported to the cent; any other number to 5 decimals). The one
+ * total of the footers of the tables and of their groups, shown and exported.
  * @param {DataColumn<R>} column Column.
  * @param {readonly R[]} rows Rows.
  * @param {TableAggregate | undefined} chosen Total chosen.
@@ -91,21 +92,28 @@ export function columnTotal<R>(column: DataColumn<R>, rows: readonly R[], chosen
   // Numbers as the cells show them: « Somme » stays offered on rows its total values leave out (quotes).
   const numeric = shown.some((value) => typeof value === 'number');
   if (!chosen) return totalOf(numeric, []);
+  // Amounts (their cells show money) stay to the cent; other numbers keep up to 5 decimals.
+  const money = Boolean(column.currency) || rows.some((row) => column.text?.(row).includes('€'));
+  /**
+   * Total of the column from its parts, each marked as money or not (what its export rounds to).
+   * @param {readonly TotalPart[]} parts Parts.
+   * @returns {ColumnTotal} Total.
+   */
+  const marked = (parts: readonly TotalPart[]): ColumnTotal => totalOf(numeric, money ? parts.map((part) => ({ ...part, money })) : parts);
   if (chosen === 'count') {
     const count = aggregateValues('count', shown) ?? 0;
     return totalOf(numeric, [{ value: count, text: fmt.number(count, 0) }]);
   }
-  if (chosen === 'sum' && column.sumParts) return totalOf(numeric, column.sumParts(rows));
+  if (chosen === 'sum' && column.sumParts) return marked(column.sumParts(rows));
   const values = totalValues(column, rows);
   const { currency } = column;
-  if (currency) return totalOf(numeric, currencyTotals({ ...column, currency }, rows, values, chosen));
+  if (currency) return marked(currencyTotals({ ...column, currency }, rows, values, chosen));
   const total = aggregateValues(chosen, values);
   if (total === null) return totalOf(numeric, []);
   const value = column.exportTotal ? column.exportTotal.number(total) : total;
-  if (column.formatTotal) return totalOf(numeric, [{ value, text: column.formatTotal(total) }]);
-  // Amounts (their cells show euros) as money, by default.
-  const money = rows.some((row) => column.text?.(row).includes('€'));
-  return totalOf(numeric, [{ value, text: money ? fmt.money(total) : fmt.number(total, 2) }]);
+  if (column.formatTotal) return marked([{ value, text: column.formatTotal(total) }]);
+  // Amounts as money, by default; other numbers with up to 5 decimals, as their cells.
+  return marked([{ value, text: money ? fmt.money(total) : fmt.number(total) }]);
 }
 
 /** Names of the totals offered under a column. */

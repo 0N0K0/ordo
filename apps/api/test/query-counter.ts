@@ -12,7 +12,7 @@ export type FakeAnswer = (model: string, operation: string, args: unknown) => un
 
 /**
  * Default answer of the fake database: the rows the test gives by model (one row, or several); a row asked by its id
- * is the one of that id (the first without id asked, null without row), a list holds them all (those of the ids asked,
+ * is the one of that id (one other than an id asked by `not`; the first without id asked, null without row), a list holds them all (those of the ids asked,
  * when it asks some), a count is zero, a write gives back the row with what it writes.
  * @param {Record<string, Record<string, unknown> | Record<string, unknown>[]>} rows Rows of each model (`task`, `timeEntry`…).
  * @returns {FakeAnswer} Answer.
@@ -22,7 +22,9 @@ export function rowsAnswer(rows: Record<string, Record<string, unknown> | Record
     const given = rows[model];
     const list = given === undefined ? [] : Array.isArray(given) ? given : [given];
     const where = (args as { where?: { id?: unknown } } | undefined)?.where;
-    const row = (typeof where?.id === 'string' ? list.find((item) => item.id === where.id) : list[0]) ?? null;
+    // A row asked by its id; one other than an id (`{ not }`); else the first.
+    const not = (where?.id as { not?: unknown } | undefined)?.not;
+    const row = (typeof where?.id === 'string' ? list.find((item) => item.id === where.id) : typeof not === 'string' ? list.find((item) => item.id !== not) : list[0]) ?? null;
     const data = (args as { data?: Record<string, unknown> } | undefined)?.data ?? {};
     const ids = (where?.id as { in?: unknown } | undefined)?.in;
     if (operation === 'findMany') return Array.isArray(ids) ? list.filter((item) => ids.includes(item.id)) : list;

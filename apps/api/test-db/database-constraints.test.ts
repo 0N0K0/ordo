@@ -114,9 +114,10 @@ describe('cible et origine', () => {
     await inWorkspace(async () => {
       const item = await prisma.shoppingProduct.create({ data: { label: 'Riz' } });
       const list = await prisma.list.create({ data: { label: 'Crêpes' } });
-      const count = await prisma.stockCount.create({ data: {} });
-      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'COUNT', quantity: 1, listId: list.id, countId: count.id } })).rejects.toThrow();
-      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'COUNT', quantity: 1, countId: count.id } })).resolves.toBeTruthy();
+      const drive = await prisma.shoppingList.create({ data: { label: 'Drive' } });
+      const bought = await prisma.shoppingItem.create({ data: { shoppingListId: drive.id, holderId: drive.id, label: 'Riz' } });
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'PURCHASE', quantity: 1, listId: list.id, shoppingItemId: bought.id } })).rejects.toThrow();
+      await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'PURCHASE', quantity: 1, shoppingItemId: bought.id } })).resolves.toBeTruthy();
       await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'CONSUMPTION', quantity: -1, listId: list.id } })).resolves.toBeTruthy();
       await expect(prisma.stockMovement.create({ data: { productId: item.id, kind: 'CORRECTION', quantity: 1 } })).resolves.toBeTruthy();
     });

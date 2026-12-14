@@ -13,7 +13,7 @@ Flux : PR vers `main` → CI → merge → déploiement staging. PR `main` → `
 
 ## Contraintes de l'hébergement
 
-- **PostgreSQL 9.6** : les migrations ne doivent utiliser aucune fonctionnalité de PostgreSQL 10+ (`gen_random_uuid()`, `EXECUTE FUNCTION` dans les triggers, colonnes `GENERATED`/`IDENTITY`, index `INCLUDE`, procédures, `NULLS NOT DISTINCT`, `jsonb_path_*`…). La CI applique les migrations sur un PostgreSQL 9.6 et bloque sinon.
+- **PostgreSQL 9.6** : les migrations ne doivent utiliser aucune fonctionnalité de PostgreSQL 10+ (`gen_random_uuid()`, `EXECUTE FUNCTION` dans les triggers, colonnes `GENERATED`/`IDENTITY`, index `INCLUDE`, procédures, `NULLS NOT DISTINCT`, `jsonb_path_*`…). La base de développement (`docker-compose.yml`) et la CI sont aussi en PostgreSQL 9.6 : une migration refusée par cette version échoue en local, et la CI bloque.
 - **glibc ancienne** : une dépendance avec module natif doit fournir un binaire compatible (d'où `@node-rs/argon2` plutôt que `argon2`).
 - **npm de cPanel inutilisable** : le `npm` de l'environnement Node de cPanel (`~/nodevenv/…`) installe dans son propre dossier et ignore les workspaces. On utilise le vrai npm : `/opt/alt/alt-nodejs24/root/usr/bin`. Ne jamais cliquer sur « Run NPM Install » dans cPanel.
 - **npm 11.19+** bloque les scripts d'installation des dépendances non listées dans `allowScripts` (`package.json` racine). Une nouvelle dépendance qui en a besoin doit y être ajoutée.
