@@ -9,6 +9,7 @@ import { attachEntry, ENTRY_SHARED, entryShared } from '../src/services/shopping
 import { addItem, addProducts, createShoppingList, deleteShoppingList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
 import { addToStock } from '../src/services/shopping/stock';
 import { createAccount } from '../src/services/treasury/treasury';
+import { createContributor } from '../src/services/people/contributors';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
@@ -263,7 +264,7 @@ describe('commande payée', () => {
     const { entryId } = await inWorkspace(async () => {
       const { id: accountId } = await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' });
       const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-11', label: 'Drive', amount: -20, categoryIds: [], methodId: null });
-      const member = await prisma.contributor.findFirstOrThrow({ select: { id: true } });
+      const member = await createContributor({ name: 'Paul', handle: 'paul' });
       const store = await prisma.shoppingStore.create({ data: { label: 'Drive Leclerc', color: '#336699' } });
       const order = await createOrder(null, { ...ORDER, storeId: store.id, number: '4521' });
       await addItem({ orderId: order.id }, { ...ITEM, label: 'Café', wanted: 2, unitPrice: 5, memberIds: [member.id] });
