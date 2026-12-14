@@ -332,10 +332,14 @@ function writeLines(doc: PdfDoc, flow: Flow, document: DocumentWithLines, totals
         vat: line.kind === 'DISBURSEMENT' ? '—' : formatPercent(line.vatRate),
         total: money(total.net),
       };
-      doc.font('regular').fontSize(9).fillColor(COLORS.text);
+      doc.font('regular').fillColor(COLORS.text);
       for (const column of columns.slice(1)) {
+        // One line always: a value too long for its column (« 999 999,12345 ») is written smaller, never wrapped.
+        const room = column.width - 2 * pad;
+        const wide = doc.fontSize(9).widthOfString(values[column.key]);
+        doc.fontSize(wide > room ? (9 * room) / wide : 9);
         doc.text(values[column.key], column.x + pad, flow.y + pad + 1, {
-          width: column.width - 2 * pad,
+          width: room,
           align: column.align,
           lineBreak: false,
         });

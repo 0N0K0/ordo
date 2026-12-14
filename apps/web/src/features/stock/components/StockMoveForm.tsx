@@ -1,6 +1,6 @@
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { SegmentedControl, Stack, Text } from '@mantine/core';
-import { STOCK_MOVEMENT_LABELS, type StockMovementKind } from '@ordo/shared';
+import { SMALLEST_DECIMAL, STOCK_MOVEMENT_LABELS, type StockMovementKind } from '@ordo/shared';
 import { useState } from 'react';
 import * as fmt from '../../../lib/format';
 import { useStockMutations } from '../api';
@@ -34,7 +34,7 @@ export function StockMoveForm({ row, kind: initial = 'CONSUMPTION', onDone }: { 
         {row.expiresAt && `, à consommer avant le ${fmt.day(row.expiresAt)}`}.
       </Text>
       <SegmentedControl data={KINDS} value={kind} onChange={(value) => setKind(value as Kind)} />
-      <QuantityInput label="Quantité" min={0.001} value={quantity} onChange={(value) => setQuantity(typeof value === 'number' ? value : 0)} unit={row.unit} data-autofocus />
+      <QuantityInput label="Quantité" min={SMALLEST_DECIMAL} value={quantity} onChange={(value) => setQuantity(typeof value === 'number' ? value : 0)} unit={row.unit} data-autofocus />
       <MarkdownEditor label="Note" value={note} onChange={setNote} suggestions={NO_SUGGESTIONS} minRows={2} />
       <FormActions
         onCancel={onDone}

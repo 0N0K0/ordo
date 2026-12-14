@@ -198,6 +198,8 @@ export interface TotalPart {
   text: string;
   /** What the part counts among the parts of a total. Optional. Default = none (a total of one part). */
   label?: string;
+  /** An amount of money: exported to the cent; any other number to 5 decimals. Optional. Default = false. */
+  money?: boolean;
 }
 
 /** Column of a data table. */

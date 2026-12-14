@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTotals, formatPrice } from '../../src/accounting/accounting-documents';
+import { computeTotals, formatPrice, lineGross } from '../../src/accounting/accounting-documents';
 import { splitAmounts } from '../../src/accounting/treasury';
 
 // Lines of a document typed with up to 5 decimals (a unit price of 0,12345 €, a quantity of 1,33333 h, a rate of
@@ -45,6 +45,33 @@ describe('totals of lines with 5 decimals', () => {
     expect(totals.totalNet).toBe(87654);
     expect(totals.totalVat).toBe(4870);
     expect(totals.totalGross).toBe(92524);
+  });
+});
+
+describe('lineGross', () => {
+  it('multiplies exactly, then rounds a half cent away from zero', () => {
+    // On floating numbers, 1 × 1,005 gives 1,00 € and 3 × 0,725 gives 2,17 €.
+    expect(lineGross(1, 1.005)).toBe(101);
+    expect(lineGross(3, 0.725)).toBe(218);
+    expect(lineGross(-1, 1.005)).toBe(-101);
+    expect(lineGross(1, -0.125)).toBe(-13);
+    // 999 999 × 0,12345 € = 123 449,87655 €.
+    expect(lineGross(999_999, 0.12345)).toBe(12_344_988);
+    expect(lineGross(0.00001, 0.00001)).toBe(0);
+  });
+
+  it('rounds every half cent of a grid of quantities and prices as written by hand', () => {
+    for (let quantity = 1; quantity <= 20; quantity += 1) {
+      for (let thousandths = 0; thousandths <= 2000; thousandths += 1) {
+        // quantity × price in thousandths of a cent: rounded half up, as on paper.
+        const exact = quantity * thousandths;
+        expect(lineGross(quantity, thousandths / 1000)).toBe(Math.floor((exact + 5) / 10));
+      }
+    }
+  });
+
+  it('a document totals its lines through it', () => {
+    expect(computeTotals({ lines: [item(1, 1.005), item(3, 0.725)], globalDiscountType: null, globalDiscountValue: null, vatApplicable: false }).totalNet).toBe(319);
   });
 });
 

@@ -1,4 +1,4 @@
-import { type AccountingDocumentInput, accountingDocumentInputSchema, documentName, type AccountingDocumentType, type AccountingLineInput, addDays, byPosition, computeTotals, documentNumber, dueDateForTerms, formatDay, formatMoney, formatOptionalDay, formatPercent, fromCents, parseDay, parseOptionalDay, percentOf, percentSplit, VAT_RATES, printedDay, sumOf, toCents, INVOICE_TYPES, isInvoice, withoutBlankLines, CARD } from '@ordo/shared';
+import { type AccountingDocumentInput, accountingDocumentInputSchema, documentName, type AccountingDocumentType, type AccountingLineInput, addDays, byPosition, computeTotals, documentNumber, dueDateForTerms, formatDay, formatMoney, formatOptionalDay, formatPercent, fromCents, parseDay, parseOptionalDay, percentOf, percentSplit, VAT_RATES, printedDay, sumOf, lineGross, INVOICE_TYPES, isInvoice, withoutBlankLines, CARD } from '@ordo/shared';
 import { prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type AccountingDocument, type AccountingLine, type CompanyProfile } from '../../generated/prisma/client';
@@ -462,7 +462,7 @@ async function assertDeductedLeft(document: DocumentWithLines, db: Prisma.Transa
     if (line.kind !== 'DEDUCTION' || !line.deductedDocumentId) continue;
     const rates = deducted.get(line.deductedDocumentId) ?? new Map<number, number>();
     const rate = document.vatApplicable ? fromDecimal(line.vatRate) : 0;
-    rates.set(rate, (rates.get(rate) ?? 0) + toCents(fromDecimal(line.quantity) * fromDecimal(line.unitPrice)));
+    rates.set(rate, (rates.get(rate) ?? 0) + lineGross(fromDecimal(line.quantity), fromDecimal(line.unitPrice)));
     deducted.set(line.deductedDocumentId, rates);
   }
   if (!deducted.size) return;
@@ -717,7 +717,7 @@ export async function createDepositInvoice(input: { quoteId?: string | null; imp
     const lines =
       bases.length <= 1
         ? [depositLine(percent, reference, percentOf(totals.totalNet, percent), bases[0]?.rate ?? 0)]
-        : percentSplit(sumOf(bases, (item) => item.base), bases, percent).map((item) => ({ ...depositLine(percent, reference, item.amount, item.rate), description: `Part soumise à la TVA à ${formatPercent(item.rate, 3)}` }));
+        : percentSplit(sumOf(bases, (item) => item.base), bases, percent).map((item) => ({ ...depositLine(percent, reference, item.amount, item.rate), description: `Part soumise à la TVA à ${formatPercent(item.rate)}` }));
     const defaults = await defaultFields('DEPOSIT_INVOICE', quote.clientId, issueDate);
     // A deposit keeps the terms agreed on its quote.
     const paymentTerms = quote.paymentTerms ?? defaults.paymentTerms;
@@ -920,7 +920,7 @@ export async function deductibleDeposits(clientId: string, documentId: string | 
       if (credit && line.document.status !== 'FINAL') continue;
       // Its rate as its document counts it (none without VAT), as the deposit's own rates are.
       const rate = line.document.vatApplicable ? fromDecimal(line.vatRate) : 0;
-      const amount = toCents(fromDecimal(line.quantity) * fromDecimal(line.unitPrice));
+      const amount = lineGross(fromDecimal(line.quantity), fromDecimal(line.unitPrice));
       left.set(rate, (left.get(rate) ?? 0) + (credit ? amount : -amount));
     }
     const remaining = [...left.entries()].filter(([, base]) => base > 0).map(([rate, base]) => ({ rate, base }));

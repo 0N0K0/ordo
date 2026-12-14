@@ -65,6 +65,10 @@ describe('columnTotal: totals of the documents', () => {
   it('a column without currency: its own format, else euros when its cells show « € », else a number', () => {
     const plain: DataColumn<{ value: number }> = { id: 'v', label: 'V', size: 80, numeric: true, sortValue: (row) => row.value, text: (row) => String(row.value) };
     expect(columnTotal(plain, [{ value: 1.5 }, { value: 2 }], 'sum').text).toBe(fmt.number(3.5, 2));
+    // A quantity keeps its decimals, up to 5, not money; an amount is money (exported to the cent).
+    expect(columnTotal(plain, [{ value: 0.12345 }, { value: 1 }], 'sum').values).toEqual([{ value: 1.12345, text: '1,12345' }]);
+    expect(columnTotal({ ...plain, text: (row) => fmt.money(row.value) }, [{ value: 1.5 }], 'sum').values[0].money).toBe(true);
+    expect(columnTotal(totalColumn([INVOICE]), [INVOICE], 'sum').values[0].money).toBe(true);
     expect(columnTotal({ ...plain, text: (row) => fmt.money(row.value) }, [{ value: 1.5 }], 'sum').text).toBe(fmt.money(1.5));
     expect(columnTotal({ ...plain, formatTotal: (total) => `${total} h` }, [{ value: 2 }], 'sum').text).toBe('2 h');
   });

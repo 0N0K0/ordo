@@ -8,6 +8,9 @@ export const LOCALE = 'fr-FR';
  */
 export const NUMBER_DECIMALS = 5;
 
+/** Smallest positive number with 5 decimals (0,00001): the least of a quantity or a percentage that must be positive. */
+export const SMALLEST_DECIMAL = 10 ** -NUMBER_DECIMALS;
+
 /** Decimals of an amount of money moved and of the totals of an accounting document: the cent. */
 export const MONEY_DECIMALS = 2;
 

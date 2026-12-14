@@ -23,6 +23,7 @@ import {
   alreadyLinkedComment,
   commentToPublish,
   round2,
+  roundNumber,
   sameName,
   sumOf,
   taskParentValue,
@@ -398,7 +399,7 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
   }
   if ('start' in values) data.startDate = parseOptionalDay((values.start as string | null) || null);
   if ('end' in values) data.endDate = parseOptionalDay((values.end as string | null) || null);
-  if ('effort' in values) data.effort = typeof values.effort === 'number' ? values.effort : null;
+  if ('effort' in values) data.effort = typeof values.effort === 'number' ? roundNumber(values.effort) : null;
   if ('assignees' in values) {
     // Assignees without GitHub login stay (those it went by, inherited ones included).
     const kept = inheritedValues(task, maps).assigneeIds.filter((id) => !maps.loginByContributor.has(id));

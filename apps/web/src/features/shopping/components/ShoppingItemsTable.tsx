@@ -1,5 +1,5 @@
 import { Badge, Group, Stack, Text } from '@mantine/core';
-import { byPosition, type ItemTarget, shoppingPurchaseSchema } from '@ordo/shared';
+import { byPosition, type ItemTarget, shoppingPurchaseSchema, SMALLEST_DECIMAL } from '@ordo/shared';
 import { ArchiveIcon, ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, CalendarPlusIcon, ClipboardTextIcon, EyeIcon, ListPlusIcon, PencilSimpleIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -200,7 +200,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 <EditableNumber
                   value={item.quantity ?? null}
                   label={cellLabelOf('quantity', item, 'Quantité achetée')}
-                  min={0.001}
+                  min={SMALLEST_DECIMAL}
                   schema={shoppingPurchaseSchema.shape.quantity}
                   readOnly={purchaseLocked}
                   onSave={(quantity) => reception.updatePurchase.mutate({ id: item.id, input: { quantity } }, ON_ERROR)}

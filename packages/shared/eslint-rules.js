@@ -190,6 +190,11 @@ export const SMALL_BRICK_RULES = [
     selector: "BinaryExpression[operator='/']:matches([right.value=1000], [right.value=10000], [right.value=100000])[left.callee.object.name='Math'][left.callee.property.name='round']",
     message: 'Utiliser roundNumber(valeur) (@ordo/shared) : arrondi aux 5 décimales des nombres qui ne sont pas entiers.',
   },
+  {
+    // toCents(quantity * unitPrice): a product of two numbers rounded on floating numbers (1 × 1,005 € gives 1,00 €).
+    selector: "CallExpression[callee.name='toCents'] > BinaryExpression.arguments[operator='*']",
+    message: 'Utiliser lineGross(quantité, prix unitaire) (@ordo/shared) : le brut d’une ligne calculé exactement, au centime.',
+  },
 ];
 
 /** Words of the glossary (docs/glossary.md) in the texts of the app: for the shared code, the API and the web. */

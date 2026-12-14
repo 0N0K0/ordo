@@ -132,6 +132,7 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | ------------------------------------ | -------------------------------------------------------------------------------------- |
 | `LOCALE`                             | `'fr-FR'` : locale de tous les textes du web et de l'API.                              |
 | `NUMBER_DECIMALS`                    | 5 : décimales de tout nombre qui n’est pas entier (prix unitaire, quantité, multiplicateur, taux, remise, effort, budget, pourcentage d’une ligne de répartition), saisi, enregistré, calculé et affiché. |
+| `SMALLEST_DECIMAL`                   | 0,00001 : le plus petit nombre positif à 5 décimales, minimum d’une quantité ou d’un pourcentage qui doit être positif (stock, retour, achat, acompte) et d’un pourcentage gardé par `relativePercent`. |
 | `MONEY_DECIMALS`                     | 2 : décimales de l’argent qui bouge (montant d’un mouvement de trésorerie, d’une ligne de répartition en montant, d’un règlement, solde d’ouverture) et des totaux d’un document comptable. |
 | `formatNumber(value, decimals = NUMBER_DECIMALS)`  | « 1 234,5 », « 0,12345 » : au plus `decimals` décimales, sans zéros inutiles (formats mis en cache). |
 | `formatPercent(value, decimals = NUMBER_DECIMALS)` | « 12,5 % » (taux donné en pourcents).                                                  |

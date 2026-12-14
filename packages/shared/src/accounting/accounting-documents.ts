@@ -113,6 +113,24 @@ export const accountingDocumentInputSchema = z
 export type AccountingDocumentInput = z.input<typeof accountingDocumentInputSchema>;
 
 /**
+ * Gross of a line in cents: its quantity times its unit price, each with its 5 decimals, worked out exactly (on whole
+ * numbers, never on floating numbers: 1 × 1,005 € = 1,01 €, 3 × 0,725 € = 2,18 €) and rounded to the cent, a half away
+ * from zero. The one product of a line of the editor, the API, the PDF and Factur-X.
+ * @param {number} quantity Quantity.
+ * @param {number} unitPrice Unit price.
+ * @returns {number} Cents (integer).
+ */
+export function lineGross(quantity: number, unitPrice: number): number {
+  const scale = 10 ** NUMBER_DECIMALS;
+  const product = BigInt(Math.round(quantity * scale)) * BigInt(Math.round(unitPrice * scale));
+  // The product has twice the decimals; a cent is 10 ^ (2 × decimals − 2) of it.
+  const cent = 10n ** BigInt(2 * NUMBER_DECIMALS - 2);
+  const size = product < 0n ? -product : product;
+  const cents = (size + cent / 2n) / cent;
+  return Number(product < 0n ? -cents : cents);
+}
+
+/**
  * Percentage of an amount in cents, rounded to the cent.
  * @param {number} cents Amount in cents.
  * @param {number} percent Percentage (20 for 20 %).
@@ -205,8 +223,8 @@ export function computeTotals(document: {
   let disbursements = 0;
   const lines = document.lines.map((line) => {
     if (line.kind === 'TEXT') return { gross: 0, discount: 0, net: 0 };
-    // The unit price keeps its decimals (1,879 €): rounded to the cent once multiplied.
-    const gross = toCents(line.quantity * line.unitPrice);
+    // The quantity and the unit price keep their decimals (1,879 €): rounded to the cent once multiplied.
+    const gross = lineGross(line.quantity, line.unitPrice);
     const rate = document.vatApplicable ? line.vatRate : 0;
     if (line.kind === 'DEDUCTION') {
       deductionsByRate.set(rate, (deductionsByRate.get(rate) ?? 0) + gross);

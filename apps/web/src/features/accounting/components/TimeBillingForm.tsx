@@ -4,7 +4,7 @@ import { countOf } from '../../../lib/text';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { Checkbox, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { type AccountingLineInput, formatDuration, toCents, sumOf } from '@ordo/shared';
+import { type AccountingLineInput, formatDuration, lineGross, sumOf } from '@ordo/shared';
 import { useState } from 'react';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useTimeEntries } from '../../time/api';
@@ -76,7 +76,7 @@ export function TimeBillingForm({ projectId: initialProject, projects, excludeId
     .filter((entry) => (!from || entry.day >= from) && (!to || entry.day <= to));
   const selected = billable.filter((entry) => !unchecked.has(entry.id));
   const lines = timeLines(selected, { grouping, unit, hoursPerDay, unitPrice, vatRate, label: lineLabel.trim() || 'Prestation', roundQuarter });
-  const total = sumOf(lines, (line) => toCents(line.quantity * line.unitPrice));
+  const total = sumOf(lines, (line) => lineGross(line.quantity, line.unitPrice));
   const days = selected.map((entry) => entry.day).sort();
   const view = useDataView({ tableKey: 'time-billing', columns: BILLING_COLUMNS, rows: billable, title: 'Temps à facturer', startFooter: TIME_BILLING_START_FOOTER, getKey: (entry) => entry.id });
 

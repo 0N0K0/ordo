@@ -1,5 +1,5 @@
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
-import { type AccountingLineInput, toCents, sumOf, fromCents, joinedKey } from '@ordo/shared';
+import { type AccountingLineInput, lineGross, toCents, sumOf, fromCents, joinedKey } from '@ordo/shared';
 import { MinusCircleIcon } from '@phosphor-icons/react';
 import { useDeductibleDeposits } from '../api/documents';
 import * as fmt from '../../../lib/format';
@@ -28,7 +28,7 @@ export function DeductDepositMenu({ clientId, documentId, lines, currency, vatAp
   for (const line of lines) {
     if (line.kind !== 'DEDUCTION' || !line.deductedDocumentId) continue;
     const key = joinedKey(line.deductedDocumentId, line.vatRate);
-    deducted.set(key, (deducted.get(key) ?? 0) + toCents(line.quantity * line.unitPrice));
+    deducted.set(key, (deducted.get(key) ?? 0) + lineGross(line.quantity, line.unitPrice));
   }
   const offered = (deposits ?? []).flatMap((deposit) => {
     const remaining = deposit.remaining.map((item) => ({ rate: item.rate, cents: toCents(item.amount) - (deducted.get(joinedKey(deposit.id, item.rate)) ?? 0) })).filter((item) => item.cents > 0);

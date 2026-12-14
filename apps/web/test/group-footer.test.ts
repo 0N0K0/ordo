@@ -195,7 +195,8 @@ describe('totals of a group footer: the footer of the table over the rows of the
       { value: -1, text: 'out', label: 'out' },
     ];
     const signed: DataColumn<Row> = { ...AMOUNT, sumParts: values, formatTotal: (total) => signedText(total) };
-    expect(columnTotal(signed, GROUP, 'sum')).toEqual({ numeric: true, values: values(GROUP), parts: ['in 3', 'out'], text: 'in 3 · out' });
+    // Its cells show money: every part is money (exported to the cent).
+    expect(columnTotal(signed, GROUP, 'sum')).toEqual({ numeric: true, values: values(GROUP).map((part) => ({ ...part, money: true })), parts: ['in 3', 'out'], text: 'in 3 · out' });
     expect(columnTotal(signed, GROUP, 'avg').text).toBe(signedText(75.125));
     expect(columnTotal({ ...AMOUNT, sumParts: () => [] }, GROUP, 'sum').text).toBe(NO_TOTAL);
   });

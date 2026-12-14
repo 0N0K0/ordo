@@ -5,12 +5,12 @@ import {
   groupEntriesSchema,
   MARKDOWN_MAX,
   MARKDOWN_TOO_LONG,
-  NUMBER_DECIMALS,
   moveIntoSplitSchema,
   parseDay,
   parseOptionalDay,
   roundNumber,
   SETTLED_OVER_AMOUNT,
+  SMALLEST_DECIMAL,
   splitAmounts,
   splitTargetKind,
   storedRepetition,
@@ -124,7 +124,7 @@ export interface MovedLine extends LineFields {
  */
 export function relativePercent(percent: number, sourceAmount: number, targetAmount: number): number {
   const share = (percent * sourceAmount) / targetAmount;
-  return roundNumber(share) || Math.sign(share) * 10 ** -NUMBER_DECIMALS;
+  return roundNumber(share) || Math.sign(share) * SMALLEST_DECIMAL;
 }
 
 /**

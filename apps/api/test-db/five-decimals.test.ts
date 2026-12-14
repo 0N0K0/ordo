@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDocument, defaultFields } from '../src/services/accounting/accounting-documents';
 import { createClient } from '../src/services/projects/clients';
+import { createTask, updateTask } from '../src/services/tasks/tasks';
 import { DEMO_COMPANY_PROFILE } from '../prisma/fixtures/accounting';
 import { updateCompanyProfile } from '../src/services/accounting/company';
 import { prisma } from '../src/db';
@@ -123,5 +124,17 @@ describe('totaux d’un document aux lignes à 5 décimales', () => {
     // VAT at 5,5 % of 124,45 €: 6,84 €.
     expect(document.totalVat.toString()).toBe('6.84');
     expect(document.totalGross.toString()).toBe('131.29');
+  });
+});
+
+describe('effort d’une tâche', () => {
+  it('is stored with 5 decimals at most, rounded by the API', async () => {
+    const effort = await runInWorkspace(workspace, async () => {
+      const task = await createTask({ label: 'Maquettes', effort: 1.234567 });
+      const created = (await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).effort;
+      await updateTask(task.id, { effort: 2.000004 });
+      return [created, (await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).effort];
+    });
+    expect(effort).toEqual([1.23457, 2]);
   });
 });
