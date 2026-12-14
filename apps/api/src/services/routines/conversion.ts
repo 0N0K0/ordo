@@ -1,4 +1,4 @@
-import { type EffectiveTask, conversionLoss, momentsOfTaskDuration, taskDurationOfMoments, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens } from '@ordo/shared';
+import { type EffectiveTask, conversionLoss, momentsOfTaskDuration, taskDurationOfMoments, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens, alarmTarget, routinesRingPage } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
@@ -17,6 +17,7 @@ import { effectiveTasks } from '../tasks/task-inheritance';
 import { effectiveRoutineOf, loadRoutineInheritance } from './routine-inheritance';
 import { parisToday } from '../../today';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
+import { moveCountdowns } from '../tasks/countdowns';
 import { automated } from '../tasks/task-automation-engine';
 import { firstOccurrence, occurrenceOn, occurrencesOf, placeLegacyRoutineComments, ROUTINE_LINKS, slotsOf } from './routines';
 import { assertTimingReadable, LATEST_CHECKS, loadScheduleContext, storedCases, storedCondition, storedMoments, type RoutineTiming } from './routine-occurrences';
@@ -191,6 +192,9 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     await moveConvertedLists({ taskId: id }, { routineId: routine.id }, checklist && { id: checklist.id, occurrenceDate: firstDate });
     // A one-off event: the routine of that day done during it.
     await linkEventsOnTheirDay(routine.id, oneOff);
+    // Its timers follow it, on its first occurrence.
+    const ring = routinesRingPage();
+    await moveCountdowns({ taskId: id }, { routineId: routine.id, occurrenceDate: firstDate, path: ring.path, linkLabel: ring.label });
     // Alarms stay, without their task (as they stay without their project).
     await deleteTaskMadeRoutine(id);
     return routine.id;
@@ -307,6 +311,11 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     });
     if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null);
     await moveConvertedLists({ routineId: id }, { taskId: task.id }, checklist && { id: checklist.id, occurrenceDate: null });
+    // Its timers follow it, their ring linking to the task as an alarm of the task does (« Site #12 Maquette »).
+    const project = task.projectId ? await prisma.project.findUnique({ where: { id: task.projectId }, select: { id: true, label: true } }) : null;
+    // The task is given: its link is always found.
+    const ring = alarmTarget({ taskId: task.id, projectId: null }, () => task, () => project ?? undefined)!;
+    await moveCountdowns({ routineId: id }, { taskId: task.id, occurrenceDate: null, path: ring.to, linkLabel: ring.label });
     await prisma.routine.delete({ where: { id } });
     return task.id;
   });

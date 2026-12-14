@@ -1,6 +1,6 @@
 import { effectiveRoutineTiming, formatDay, occurrenceDueDay, relinkedOccurrence, type InheritingRoutine } from '@ordo/shared';
 import { prisma } from '../../db';
-import type { Routine } from '../../generated/prisma/client';
+import type { Prisma, Routine } from '../../generated/prisma/client';
 import { liveExceptions, loadScheduleContext, occurrenceSpansBetween, type RoutineTiming, type ScheduleContext } from '../routines/routine-occurrences';
 
 /**
@@ -37,14 +37,32 @@ const LEVEL = {
 /** What tells the exceptions a routine goes by: its own, else those of its parents (four levels up). */
 const EXCEPTIONS_CHAIN = { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: { ...LEVEL, parent: { select: LEVEL } } } } } } } } as const;
 
-/** Prisma `select` of a link of an event with a routine: the routine, its day, and what tells the day it shows on. */
-export const ROUTINE_LINK_SELECT = { routineId: true, date: true, routine: { select: EXCEPTIONS_CHAIN } } as const;
+/**
+ * Prisma `select` of a link of an event with a routine: the routine and its day; what tells the day it shows on is read
+ * after, for the links read only (`withLinkedRoutines`).
+ */
+export const ROUTINE_LINK_SELECT = { routineId: true, date: true } as const;
 
-/** A link of an event with an occurrence of a routine, as `ROUTINE_LINK_SELECT` reads it. */
+/** A link of an event with an occurrence of a routine, as `ROUTINE_LINK_SELECT` reads it, its routine given by `withLinkedRoutines`. */
 export interface RoutineLinkRow {
   routineId: string;
   date: Date;
   routine?: ExceptionsChain;
+}
+
+/**
+ * Gives links of events with routines, read with `ROUTINE_LINK_SELECT`, what tells the day each one shows on: its routine
+ * with its « quand » and that of its parents (`EXCEPTIONS_CHAIN`), read once for all of them, none read without link.
+ * @param {readonly RoutineLinkRow[]} links Links (those given their routine already left as they are).
+ * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<void>}
+ */
+export async function withLinkedRoutines(links: readonly RoutineLinkRow[], client: Prisma.TransactionClient = prisma): Promise<void> {
+  const bare = links.filter((link) => link.routine === undefined);
+  if (!bare.length) return;
+  const routines = await client.routine.findMany({ where: { id: { in: [...new Set(bare.map((link) => link.routineId))] } }, select: EXCEPTIONS_CHAIN });
+  const byId = new Map<string, ExceptionsChain>(routines.map((routine) => [routine.id, routine]));
+  for (const link of bare) link.routine = byId.get(link.routineId);
 }
 
 /**

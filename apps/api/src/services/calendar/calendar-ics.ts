@@ -2,6 +2,7 @@ import { addDays, dayOfMonthOf, daysBetween, eventHoursOffered, fileName, firstH
 import { prisma } from '../../db';
 import { orNotFound } from '../../graphql/errors';
 import { eventRule, occurrenceInclude, toOccurrence, type EventWithRelations } from './calendar-events';
+import { withLinkedRoutines } from './routine-link-days';
 import { readLinks } from '../core/links';
 import { PARIS } from '../../today';
 
@@ -392,6 +393,7 @@ export async function calendarIcs(calendarId: string | null): Promise<{ filename
     include: { ...occurrenceInclude, categories: { select: { id: true, label: true } } },
     orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
   });
+  await withLinkedRoutines(events.flatMap((event) => event.routineLinks));
   const name = calendar?.label ?? 'Agenda';
   const stamp = new Date();
   const lines = [

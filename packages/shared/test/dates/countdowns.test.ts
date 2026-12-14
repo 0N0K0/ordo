@@ -18,6 +18,10 @@ describe('timers', () => {
     expect(countdownInputSchema.parse({ seconds: 600, ringtone: 'gone' })).toMatchObject({ label: null, seconds: 600, ringtone: null });
   });
 
+  it('an empty workspace or item id reads as none', () => {
+    expect(countdownInputSchema.parse({ seconds: 600, workspaceId: '', taskId: '' })).toMatchObject({ workspaceId: null, taskId: null });
+  });
+
   it('extended by 1 to 60 minutes', () => {
     expect(countdownExtensionSchema.safeParse(0).error?.issues[0].message).toBe('Au moins 1 minute.');
     expect(countdownExtensionSchema.safeParse(61).error?.issues[0].message).toBe('60 minutes maximum.');

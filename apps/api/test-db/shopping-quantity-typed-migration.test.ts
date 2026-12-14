@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes the quantity typed by hand of an item replace its computed quantity: its own SQL (read from
 // the migration file, never copied here) run over items, stock and saved views written as they were before it, on the
@@ -11,7 +11,7 @@ import { migratedRows } from './migration-run';
 /** Folder of the migration tested. */
 const MIGRATION = '20261213120000_shopping_quantity_typed';
 
-describe('migration de la quantité tapée à la main d’un élément', () => {
+describe('migration de la quantité tapée à la main d’un élément', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('keeps what every item not bought yet is to buy: typed by hand when it would change, computed otherwise', async () => {
     const workspace = await freshWorkspace();
     const after = await migratedRows(

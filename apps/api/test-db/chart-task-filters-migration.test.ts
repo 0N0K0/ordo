@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { unscopedPrisma } from '../src/db';
+import { MIGRATION_TEST_TIMEOUT } from './migration-run';
 
 // The migration that writes the task filters of the dashboard charts in the words of the task table: its own SQL
 // functions (read from the migration file, never copied here) applied to known configurations, in one transaction
@@ -59,7 +60,7 @@ const condition = (field: string, operator: string, value?: unknown) => ({ type:
  */
 const group = (...children: object[]) => ({ type: 'group', id: 'g', combinator: 'and', children });
 
-describe('migration des filtres de tâches des graphiques', () => {
+describe('migration des filtres de tâches des graphiques', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('finds its functions in the migration file', () => {
     expect(FUNCTIONS).toHaveLength(3);
   });

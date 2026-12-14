@@ -1,4 +1,4 @@
-import { tasksQueryKey } from '../../tasks/api';
+import { sprintTaskStatusesKey } from '../../../api/query-keys';
 import { joinedKey, type DashboardSection } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveToIndex, useInvalidatingMutation } from '../../../api/mutation';
@@ -43,7 +43,7 @@ const SprintTaskStatusesDocument = graphql(`
 export function useSprintTaskStatuses(today: string, enabled: boolean) {
   return useQuery({
     enabled,
-    queryKey: [...tasksQueryKey, 'sprint-statuses', today],
+    queryKey: [...sprintTaskStatusesKey, today],
     queryFn: async () => new Map((await execute(SprintTaskStatusesDocument, { today })).sprintTaskStatuses.map((item) => [sprintTaskKey(item.sprintId, item.taskId), item])),
   });
 }

@@ -67,10 +67,28 @@ async function saveOf(model: string, save: () => Promise<unknown>): Promise<{ qu
 describe('save of one field: the queries it sends, the fields it writes', () => {
   beforeEach(() => counter.reset());
 
-  it('a task label: the task read and written, its lists neither read nor set again', async () => {
+  it('a task label: the task read and written, its lists neither read nor set again; no rule read (none watches it)', async () => {
     const { queries, written } = await saveOf('task', () => updateTask('task', { label: 'Relire' }));
-    expect(queries).toEqual(['taskAutomation.findMany', 'task.findUnique', 'task.update']);
-    expect(written).toEqual(['label', 'inheritedFields']);
+    expect(queries).toEqual(['task.findUnique', 'task.update']);
+    // Its inherited fields as they are: not written again (a save of another field made meanwhile keeps its own).
+    expect(written).toEqual(['label']);
+  });
+
+  it('fields no rule watches (a description, links): no rule read', async () => {
+    const { queries } = await saveOf('task', () => updateTask('task', { description: 'Texte', links: [] }));
+    expect(queries).not.toContain('taskAutomation.findMany');
+  });
+
+  it('a field a rule may watch (a status emptied), one inherited again or emptied on purpose, an inherited field: the rules read', async () => {
+    expect((await saveOf('task', () => updateTask('task', { statusId: null }))).queries[0]).toBe('taskAutomation.findMany');
+    expect((await saveOf('task', () => updateTask('task', { label: 'Relire', inherit: [] }))).queries[0]).toBe('taskAutomation.findMany');
+    // Inherited fields (what it inherits afterwards is read from rows this fake database does not hold: only its first
+    // query is looked at). Its place and its beneficiaries: their save waits for the other writes, as the others.
+    for (const input of [{ clear: ['PRIORITY' as const] }, { location: null }, { beneficiaryIds: [] }]) {
+      counter.reset();
+      await updateTask('task', input).catch(() => undefined);
+      expect(counter.queries[0]).toMatchObject({ model: 'taskAutomation', operation: 'findMany' });
+    }
   });
 
   it('a time description: its project tree not checked, its tasks and routines not set again', async () => {

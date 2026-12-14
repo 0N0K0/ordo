@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that leaves the stock without inventories and the products without quantity nor date: its own SQL
 // (read from the migration file, never copied here) run over inventories, movements, lots, products and saved views
@@ -20,7 +20,7 @@ interface After {
   kinds: string[];
 }
 
-describe('migration du stock sans comptages', () => {
+describe('migration du stock sans comptages', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('makes the movements of the inventories corrections, keeps the lots, drops the inventories and the quantity and date of the products', async () => {
     const workspace = await freshWorkspace();
     const after = await migratedRows<After>(
