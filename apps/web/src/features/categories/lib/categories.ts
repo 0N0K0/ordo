@@ -1,4 +1,4 @@
-import { capitalize, CATEGORY_USAGES, CATEGORY_USAGE_WORDS, countOf, countWith, shownCategoryColor, subtreeOf, usableFor, type CategoryUsage, type CategoryUsageFlags } from '@ordo/shared';
+import { capitalize, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, CATEGORY_USAGE_WORDS, countOf, countWith, shownCategoryColor, subtreeOf, usableFor, type CategoryUsage, type CategoryUsageFlags } from '@ordo/shared';
 import type { CategoryUses } from '../api';
 
 /** A category as a feature reads it: its usages, whether it is archived, its parent and its color (none: its parent's). */
@@ -183,13 +183,72 @@ export function usageLossMessage(path: string, usages: readonly CategoryUsage[],
 export const fromUsage = (usage: CategoryUsage): string => CATEGORY_USAGE_WORDS[usage].of.replace(/^les /, 'des ').replace(/^la /, 'de la ');
 
 /**
- * Whether « Supprimer » in the settings of a feature only takes the category from it (« Retirer des tâches »): it is
- * usable for another feature too. Else it is deleted, as from the page of every category.
+ * Whether a category is usable for another feature than one (« Retirer des tâches » instead of « Supprimer » in its
+ * settings).
  * @param {Partial<CategoryUsageFlags>} category Category.
  * @param {CategoryUsage} usage Feature of the settings.
  * @returns {boolean} Usable elsewhere too.
  */
 export const usableElsewhere = (category: Partial<CategoryUsageFlags>, usage: CategoryUsage): boolean => CATEGORY_USAGES.some((other) => other !== usage && usableFor(category, other));
+
+/**
+ * What « Supprimer » becomes in the settings of a feature: the deletion when the category serves only it; else, active,
+ * « Retirer des … » (that usage only); archived, nothing (restored or deleted from the page « Catégories »).
+ * @param {Partial<CategoryUsageFlags> & { archived: boolean }} category Category.
+ * @param {CategoryUsage} usage Feature of the settings.
+ * @returns {'DELETE' | 'REMOVE_USAGE' | 'NONE'} Action.
+ */
+export function removalIn(category: Partial<CategoryUsageFlags> & { archived: boolean }, usage: CategoryUsage): 'DELETE' | 'REMOVE_USAGE' | 'NONE' {
+  if (!usableElsewhere(category, usage)) return 'DELETE';
+  return category.archived ? 'NONE' : 'REMOVE_USAGE';
+}
+
+/**
+ * Categories a usage unchecked on a category is given back to by its undo: it, then its sub-categories that had it
+ * (archived ones too), parents before their children.
+ * @param {readonly C[]} categories Every category.
+ * @param {string} id Category unchecked.
+ * @param {CategoryUsage} usage Usage.
+ * @returns {string[]} Ids.
+ */
+export const usageUndoIds = <C extends UsageNode>(categories: readonly C[], id: string, usage: CategoryUsage): string[] => [id, ...descendantsLosing(categories, id, usage).map((child) => child.id)];
+
+/**
+ * Categories with a usage checked or unchecked on one, as shown at once: unchecked, on its sub-categories too (as the
+ * database does).
+ * @param {readonly C[]} categories Every category.
+ * @param {{ id: string, usage: CategoryUsage, value: boolean }} change Category, usage, checked.
+ * @returns {C[]} Categories.
+ */
+export function withUsage<C extends UsageNode>(categories: readonly C[], { id, usage, value }: { id: string; usage: CategoryUsage; value: boolean }): C[] {
+  const touched = value ? new Set([id]) : subtreeOf(categories, id);
+  return categories.map((category) => (touched.has(category.id) ? { ...category, [CATEGORY_USAGE_FIELDS[usage]]: value } : category));
+}
+
+/**
+ * Categories with a usage given back to some (an undo), as shown at once.
+ * @param {readonly C[]} categories Every category.
+ * @param {{ usage: CategoryUsage, ids: readonly string[] }} change Usage, categories.
+ * @returns {C[]} Categories.
+ */
+export function withUsageRestored<C extends UsageNode>(categories: readonly C[], { usage, ids }: { usage: CategoryUsage; ids: readonly string[] }): C[] {
+  const touched = new Set(ids);
+  return categories.map((category) => (touched.has(category.id) ? { ...category, [CATEGORY_USAGE_FIELDS[usage]]: true } : category));
+}
+
+/**
+ * Update of a category whose parent changes only once what it loses is confirmed (`confirmMove`): declined, it throws
+ * (`ActionDeclined`) and nothing is sent; the form puts the field back.
+ * @param {(id: string, changes: V, saved: S) => Promise<unknown>} update Update.
+ * @param {(id: string, parentId: string | null) => Promise<void>} confirmMove Announcement of what a move loses.
+ * @returns {(id: string, changes: V, saved: S) => Promise<unknown>} Update confirming a move first.
+ */
+export const confirmingMove =
+  <V extends { parentId?: string | null }, S>(update: (id: string, changes: V, saved: S) => Promise<unknown>, confirmMove: (id: string, parentId: string | null) => Promise<void>) =>
+  async (id: string, changes: V, saved: S): Promise<unknown> => {
+    if (changes.parentId !== undefined) await confirmMove(id, changes.parentId ?? null);
+    return update(id, changes, saved);
+  };
 
 /**
  * Message of a creation in a feature that found a category of the same label at the same level, made usable for it.
@@ -198,3 +257,14 @@ export const usableElsewhere = (category: Partial<CategoryUsageFlags>, usage: Ca
  * @returns {string} Message.
  */
 export const existingMadeUsable = (label: string, usage: CategoryUsage): string => `« ${label} » existait déjà : elle est maintenant utilisable pour ${CATEGORY_USAGE_WORDS[usage].of}.`;
+
+/**
+ * Message of a creation in a feature given back a category already known (one of the same label at the same level,
+ * made usable for it); null for a new one.
+ * @param {readonly { id: string }[]} known Categories known before the creation.
+ * @param {{ id: string, label: string }} created Category given back.
+ * @param {CategoryUsage} usage Feature.
+ * @returns {string | null} Message.
+ */
+export const createdMessage = (known: readonly { id: string }[], created: { id: string; label: string }, usage: CategoryUsage): string | null =>
+  known.some((category) => category.id === created.id) ? existingMadeUsable(created.label, usage) : null;

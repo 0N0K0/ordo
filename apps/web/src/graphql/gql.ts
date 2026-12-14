@@ -176,6 +176,7 @@ type Documents = {
     "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n": typeof types.CategoriesDocument,
     "\n  mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {\n    createCategory(input: $input, usage: $usage) {\n      id\n      label\n    }\n  }\n": typeof types.CreateCategoryDocument,
     "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateCategoryDocument,
+    "\n  mutation RestoreCategoryUsage($usage: CategoryUsage!, $ids: [ID!]!) {\n    restoreCategoryUsage(usage: $usage, ids: $ids)\n  }\n": typeof types.RestoreCategoryUsageDocument,
     "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveCategoryDocument,
     "\n  query CategoryUses($id: ID!) {\n    categoryUses(id: $id) {\n      events\n      tasks\n      routines\n      projects\n      lists\n      treasuryEntries\n      treasuryLines\n      treasuryBudgets\n      budgetsDeleted\n      invoiceSettings\n      products\n      shoppingItems\n      subCategories\n    }\n  }\n": typeof types.CategoryUsesDocument,
     "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n": typeof types.DeleteCategoryDocument,
@@ -716,6 +717,7 @@ const documents: Documents = {
     "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n": types.CategoriesDocument,
     "\n  mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {\n    createCategory(input: $input, usage: $usage) {\n      id\n      label\n    }\n  }\n": types.CreateCategoryDocument,
     "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateCategoryDocument,
+    "\n  mutation RestoreCategoryUsage($usage: CategoryUsage!, $ids: [ID!]!) {\n    restoreCategoryUsage(usage: $usage, ids: $ids)\n  }\n": types.RestoreCategoryUsageDocument,
     "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveCategoryDocument,
     "\n  query CategoryUses($id: ID!) {\n    categoryUses(id: $id) {\n      events\n      tasks\n      routines\n      projects\n      lists\n      treasuryEntries\n      treasuryLines\n      treasuryBudgets\n      budgetsDeleted\n      invoiceSettings\n      products\n      shoppingItems\n      subCategories\n    }\n  }\n": types.CategoryUsesDocument,
     "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n": types.DeleteCategoryDocument,
@@ -1739,6 +1741,10 @@ export function graphql(source: "\n  mutation CreateCategory($input: CategoryInp
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RestoreCategoryUsage($usage: CategoryUsage!, $ids: [ID!]!) {\n    restoreCategoryUsage(usage: $usage, ids: $ids)\n  }\n"): typeof import('./graphql').RestoreCategoryUsageDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

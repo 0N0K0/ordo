@@ -3705,6 +3705,11 @@ type Mutation {
   resetPassword(password: String!, token: String!): Boolean!
 
   """
+  Gives a usage back to categories that just lost it (the undo of a usage unchecked), parents first, archived ones too; refused when the parent of one of them, not listed, no longer has it.
+  """
+  restoreCategoryUsage(ids: [ID!]!, usage: CategoryUsage!): Boolean!
+
+  """
   Puts mails moved to the trash back into the folder they come from (a deletion undone); returns how many.
   """
   restoreMails(accountId: ID!, folder: String!, messageIds: [String!]!, uidValidity: String, uids: [Int!]!): Int!

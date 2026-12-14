@@ -3,21 +3,21 @@ import { CATEGORY_USAGE_WORDS, type CategoryUsage } from '@ordo/shared';
 import { askChoice } from '../../../components/dialogs/ask-choice';
 import { ActionDeclined, notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { categoryPaths } from '../../../components/tree/category-tree';
-import { useCategories, useCategoryMutations, type Category } from '../api';
+import { useCategories, type Category, type useCategoryMutations } from '../api';
 import { CategoryUsageRemoval } from '../components/CategoryUsageRemoval';
-import { descendantsLosing, fromUsage, usageLossMessage, usagesLostByMove } from '../lib/categories';
+import { descendantsLosing, fromUsage, usageLossMessage, usageUndoIds, usagesLostByMove } from '../lib/categories';
 
 /**
  * Changes of what the categories are usable for, as every screen makes them (the page « Catégories », the settings of
  * a feature): a usage checked at once; a usage unchecked at once with an undo, announced first when sub-categories lose
- * it too (or always, for « Retirer des … »), the undo checking it back on each of them; a category put under another
- * parent announced first when it loses usages (declined: `ActionDeclined`, nothing moves).
- * @param {CategoryUsage} [usage] Feature of the screen. Optional. Default = none (the page « Catégories »).
+ * it too (or always, for « Retirer des … »), the undo giving it back to it and to them in one request
+ * (`restoreUsage`, `usageUndoIds`); a category put under another parent announced first when it loses usages (declined:
+ * `ActionDeclined`, nothing moves).
+ * @param {Pick<ReturnType<typeof useCategoryMutations>, 'setUsage' | 'restoreUsage'>} mutations Mutations of the screen (`useCategoryMutations`).
  * @returns {{ toggleUsage: Function, confirmMove: Function }} Changes.
  */
-export function useCategoryUsageChanges(usage?: CategoryUsage) {
+export function useCategoryUsageChanges({ setUsage, restoreUsage }: Pick<ReturnType<typeof useCategoryMutations>, 'setUsage' | 'restoreUsage'>) {
   const { data: categories = [] } = useCategories();
-  const { setUsage } = useCategoryMutations(usage);
   const paths = categoryPaths(categories);
 
   /**
@@ -36,6 +36,7 @@ export function useCategoryUsageChanges(usage?: CategoryUsage) {
     }
     const path = paths.get(category.id) ?? category.label;
     const losing = descendantsLosing(categories, category.id, changed);
+    const undone = usageUndoIds(categories, category.id, changed);
     if (announce || losing.length) {
       const label = `Retirer ${fromUsage(changed)}`;
       const confirmed = await askChoice(label, <CategoryUsageRemoval id={category.id} message={usageLossMessage(path, [changed], losing.length)} usage={changed} />, [
@@ -49,10 +50,7 @@ export function useCategoryUsageChanges(usage?: CategoryUsage) {
       onMutationError(error as Error);
       return;
     }
-    notifyWithUndo(`« ${path} » n’est plus utilisable pour ${CATEGORY_USAGE_WORDS[changed].of}.`, () => {
-      // The category first, then its sub-categories (a parent before its children: a child is usable only for what its parent is).
-      void [category, ...losing].reduce<Promise<unknown>>((done, each) => done.then(() => setUsage.mutateAsync({ id: each.id, usage: changed, value: true })), Promise.resolve()).catch(onMutationError);
-    });
+    notifyWithUndo(`« ${path} » n’est plus utilisable pour ${CATEGORY_USAGE_WORDS[changed].of}.`, () => restoreUsage.mutate({ usage: changed, ids: undone }, ON_ERROR));
   };
 
   /**

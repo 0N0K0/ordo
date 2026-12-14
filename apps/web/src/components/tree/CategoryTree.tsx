@@ -12,12 +12,15 @@ import { DragHandle } from '../dnd/DragHandle';
 import { FoldButton } from '../actions/FoldButton';
 import { agreed } from '@ordo/shared';
 
-/** Column of a tree of its own, after the label (a usage of a category): its header and its cell in each row, centered. */
+/** Column of a tree of its own, after the label: its header and its cell in each row, centered. */
 export interface TreeColumn<C extends TreeCategory> {
   key: string;
   header: ReactNode;
   cell: (placed: PlacedCategory<C>) => ReactNode;
 }
+
+/** Width under which a tree with columns of its own scrolls sideways, inside its card (the page never does). */
+const COLUMNS_MIN_WIDTH = 720;
 
 interface CategoryRowProps<C extends TreeCategory> {
   placed: PlacedCategory<C>;
@@ -95,7 +98,7 @@ interface CategoryTreeProps<C extends TreeCategory> {
   renderBadges?: (category: C) => ReactNode;
   /** Color of the avatar of a row, instead of its own (or its parent's): the color it is shown in elsewhere. Optional. */
   colorOf?: (category: C) => string | null | undefined;
-  /** Columns of its own after the label, with a header row (the usages of the categories). Optional. */
+  /** Columns of its own after the label, under a header row; the table then scrolls sideways when narrow. Optional. */
   columns?: readonly TreeColumn<C>[];
   /** Buttons at the end of a row. */
   renderActions: (placed: PlacedCategory<C>) => ReactNode;
@@ -173,54 +176,64 @@ export function CategoryTree<C extends TreeCategory>({
 
   const active = dragged ? tree.find((item) => item.category.id === dragged) : undefined;
 
+  const table = (
+    <Table verticalSpacing={4}>
+      {columns && (
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th w={32} px={4} />
+            <Table.Th fz="xs">{noun}</Table.Th>
+            {renderMeta && <Table.Th />}
+            {columns.map((column) => (
+              <Table.Th key={column.key} ta="center" fz="xs">
+                {column.header}
+              </Table.Th>
+            ))}
+            <Table.Th w={1} />
+          </Table.Tr>
+        </Table.Thead>
+      )}
+      <Table.Tbody>
+        {shown.map((placed) => {
+          const { id } = placed.category;
+          const body = renderBody?.(placed);
+          return (
+            <Fragment key={id}>
+              <CategoryRow
+                placed={placed}
+                meta={renderMeta?.(placed)}
+                columns={columns}
+                badges={renderBadges?.(placed.category)}
+                actions={renderActions(placed)}
+                drop={dropOn(id)}
+                folded={parents.has(id) ? folded.has(id) : undefined}
+                onToggle={() => toggle(id)}
+                nested={nested}
+                locked={locked?.(placed.category)}
+              />
+              {body && (
+                <Table.Tr>
+                  <Table.Td colSpan={(renderMeta ? 4 : 3) + (columns?.length ?? 0)} pb="sm">
+                    {body}
+                  </Table.Td>
+                </Table.Tr>
+              )}
+            </Fragment>
+          );
+        })}
+      </Table.Tbody>
+    </Table>
+  );
+
   return (
     <DndContext {...dndProps}>
-      <Table verticalSpacing={4}>
-        {columns && (
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th w={32} px={4} />
-              <Table.Th />
-              {renderMeta && <Table.Th />}
-              {columns.map((column) => (
-                <Table.Th key={column.key} ta="center" fz="xs">
-                  {column.header}
-                </Table.Th>
-              ))}
-              <Table.Th w={1} />
-            </Table.Tr>
-          </Table.Thead>
-        )}
-        <Table.Tbody>
-          {shown.map((placed) => {
-            const { id } = placed.category;
-            const body = renderBody?.(placed);
-            return (
-              <Fragment key={id}>
-                <CategoryRow
-                  placed={placed}
-                  meta={renderMeta?.(placed)}
-                  columns={columns}
-                  badges={renderBadges?.(placed.category)}
-                  actions={renderActions(placed)}
-                  drop={dropOn(id)}
-                  folded={parents.has(id) ? folded.has(id) : undefined}
-                  onToggle={() => toggle(id)}
-                  nested={nested}
-                  locked={locked?.(placed.category)}
-                />
-                {body && (
-                  <Table.Tr>
-                    <Table.Td colSpan={(renderMeta ? 4 : 3) + (columns?.length ?? 0)} pb="sm">
-                      {body}
-                    </Table.Td>
-                  </Table.Tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </Table.Tbody>
-      </Table>
+      {columns ? (
+        <Table.ScrollContainer minWidth={COLUMNS_MIN_WIDTH} type="native">
+          {table}
+        </Table.ScrollContainer>
+      ) : (
+        table
+      )}
       <DragOverlay dropAnimation={null}>{active && <DragLabel label={active.category.label} />}</DragOverlay>
     </DndContext>
   );

@@ -1,7 +1,7 @@
-import { CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, nameKey, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
+import { ancestorsOf, CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, nameKey, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
-import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
+import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { archivedRows, refuseArchived, type ArchiveWrites } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
@@ -147,6 +147,31 @@ async function update(id: string, input: Partial<CategoryInput>): Promise<Catego
 
 /** Updates a category (`update`), through the rules of the tasks (the label of a category they have). */
 export const updateCategory = automated(update);
+
+/**
+ * Gives a usage back to categories that just lost it (the undo of a usage unchecked: the category and its
+ * sub-categories the database unchecked with it), in one transaction, parents before their children; archived ones
+ * too (their state is put back as it was). Refused, nothing written, when the parent of one of them, not listed, no
+ * longer has the usage (« La catégorie parente n’est pas utilisable pour les tâches. »).
+ * @param {CategoryUsage} usage Usage given back.
+ * @param {readonly string[]} ids Categories.
+ * @returns {Promise<void>}
+ */
+export async function restoreCategoryUsage(usage: CategoryUsage, ids: readonly string[]): Promise<void> {
+  const field = CATEGORY_USAGE_FIELDS[usage];
+  await inTransaction(async () => {
+    const all = await prisma.category.findMany();
+    const byId = new Map(all.map((category) => [category.id, category]));
+    const listed = new Set(ids);
+    for (const id of listed) if (!byId.has(id)) throw notFound('Catégorie');
+    for (const id of [...listed].sort((a, b) => ancestorsOf(byId, a).length - ancestorsOf(byId, b).length)) {
+      const parentId = byId.get(id)!.parentId;
+      const parent = parentId ? byId.get(parentId) : undefined;
+      if (parent && !listed.has(parent.id) && !parent[field]) throw clientError('BAD_USER_INPUT', parentNotUsableMessage(usage));
+      await CATEGORY_ROWS.writeOne(id, { [field]: true });
+    }
+  });
+}
 
 /**
  * Moves a category under another parent (or to the top level), keeping only the usages its new parent has, then at an

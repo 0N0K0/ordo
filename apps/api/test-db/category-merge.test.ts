@@ -257,6 +257,8 @@ describe('catégories : fusion et règles des tâches', () => {
       })();
       await running;
       const merge = mergeCategories(food.id, meals.id).then(() => steps.push('merge'));
+      // Holding the turn, the write keeps the merge from starting whatever the delay: the wait can only let a missing turn
+      // pass unseen, never fail a right one.
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(steps).toEqual([]);
       expect(await prisma.category.count({ where: { id: food.id } })).toBe(1);

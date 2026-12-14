@@ -109,6 +109,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryPatch, required: true }) },
     resolve: (query, _root, { id, input }) => reloaded(prisma.category, query, categories.updateCategory(id, patchOf(input as Record<string, unknown>, ['color', 'parentId']))),
   }),
+  restoreCategoryUsage: t.boolean({
+    description: 'Gives a usage back to categories that just lost it (the undo of a usage unchecked), parents first, archived ones too; refused when the parent of one of them, not listed, no longer has it.',
+    args: { usage: t.arg({ type: CategoryUsageEnum, required: true }), ids: t.arg.idList({ required: true }) },
+    resolve: (_root, { usage, ids }) => done(categories.restoreCategoryUsage(usage, ids.map(String))),
+  }),
   moveCategory: t.boolean({
     description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without); it keeps only the usages of its new parent.',
     args: { id: t.arg.id({ required: true }), parentId: t.arg.id(), index: t.arg.int() },

@@ -3400,6 +3400,14 @@ export type UpdateCategoryMutationVariables = Exact<{
 
 export type UpdateCategoryMutation = { updateCategory: { id: string } };
 
+export type RestoreCategoryUsageMutationVariables = Exact<{
+  usage: CategoryUsage;
+  ids: Array<string | number> | string | number;
+}>;
+
+
+export type RestoreCategoryUsageMutation = { restoreCategoryUsage: boolean };
+
 export type MoveCategoryMutationVariables = Exact<{
   id: string | number;
   parentId?: string | number | null | undefined;
@@ -9738,6 +9746,11 @@ export const UpdateCategoryDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<UpdateCategoryMutation, UpdateCategoryMutationVariables>;
+export const RestoreCategoryUsageDocument = new TypedDocumentString(`
+    mutation RestoreCategoryUsage($usage: CategoryUsage!, $ids: [ID!]!) {
+  restoreCategoryUsage(usage: $usage, ids: $ids)
+}
+    `) as unknown as TypedDocumentString<RestoreCategoryUsageMutation, RestoreCategoryUsageMutationVariables>;
 export const MoveCategoryDocument = new TypedDocumentString(`
     mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {
   moveCategory(id: $id, parentId: $parentId, index: $index)

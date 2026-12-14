@@ -72,7 +72,7 @@ Props (en plus du `SettingsItemKind`) :
 | `reversibleDelete?(item, path)`                     | Suppression qui ne perd rien (l’action inverse la défait) : sans « Cette action est irréversible. », toast rendu à la place de « « X » supprimé. ». |
 | `storageKey?`                                       | Clé des plis mémorisés.                                                                                                                       |
 | `columns?`                                          | Colonnes propres d’une ligne après son nom, sous une ligne d’en-tête (`TreeColumn`, passées à `CategoryTree`) : les usages des catégories sur la page « Catégories ». |
-| `deleteEntry?(item, path)`                          | Entrée d’une ligne à la place de « Supprimer » (une catégorie seulement retirée d’une fonctionnalité : « Retirer des tâches ») ; `null` : « Supprimer ». |
+| `deleteEntry?(item, path)`                          | Entrée d’une ligne à la place de « Supprimer » (une catégorie seulement retirée d’une fonctionnalité : « Retirer des tâches ») ; `null` : « Supprimer » ; `false` : aucune. |
 | `menuItems?(item)`                                  | Entrées propres du menu « … » d’une ligne (une conversion…), avant « Supprimer » (`RowMenuEntry[]`).                                         |
 | `undeletable?(item)`                                | Raison pour laquelle un élément ne peut pas être supprimé (« le dernier agenda »…) : « Supprimer » désactivé avec cette raison en infobulle.  |
 | `loading?`                                          | Squelette (`ListSkeleton`, 3 lignes).                                                                                                         |

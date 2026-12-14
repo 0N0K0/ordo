@@ -55,7 +55,7 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
   renderActions?: (item: C) => ReactNode;
   /** Columns of a row of its own after its name, under a header row (the usages of a category). Optional. */
   columns?: readonly TreeColumn<C>[];
-  /** Entry of a row in place of « Supprimer » (a category taken from one feature only: « Retirer des tâches »); null: « Supprimer ». Optional. */
+  /** Entry of a row in place of « Supprimer » (a category taken from one feature only: « Retirer des tâches »); null: « Supprimer »; false: none. Optional. */
   deleteEntry?: (item: C, path: string) => RowMenuEntry | null;
   /** Entries of the « … » menu of a row of its own (a conversion…), before « Supprimer ». Optional. */
   menuItems?: (item: C) => readonly RowMenuEntry[];

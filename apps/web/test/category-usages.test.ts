@@ -1,6 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { MutationObserver, QueryClient } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
+import { invalidatingMutationOptions } from '../src/api/mutation';
+import { categoriesQueryKey } from '../src/api/query-keys';
+import { ActionDeclined } from '../src/components/feedback/notify';
 import type { CategoryUses } from '../src/features/categories/api';
-import { descendantsLosing, existingMadeUsable, fromUsage, keptBy, usableElsewhere, usageLockedByParent, usageLossMessage, usagesLostByMove } from '../src/features/categories/lib/categories';
+import {
+  confirmingMove,
+  createdMessage,
+  descendantsLosing,
+  existingMadeUsable,
+  fromUsage,
+  keptBy,
+  removalIn,
+  usableElsewhere,
+  usageLockedByParent,
+  usageLossMessage,
+  usagesLostByMove,
+  usageUndoIds,
+  withUsage,
+  withUsageRestored,
+} from '../src/features/categories/lib/categories';
 
 // The usages of the categories edited from the page « Catégories » and from the settings of each feature: a box of a
 // sub-category disabled for a usage its parent has not, a usage unchecked on a parent announced with the sub-categories
@@ -93,5 +112,56 @@ describe('usages of a category', () => {
 
   it('created in a feature on a label already there: the message telling it is now usable there', () => {
     expect(existingMadeUsable('Santé', 'TASKS')).toBe('« Santé » existait déjà : elle est maintenant utilisable pour les tâches.');
+  });
+
+  it('in a feature, an archived category usable elsewhere has neither « Supprimer » nor « Retirer »; serving only it, the deletion', () => {
+    expect(removalIn({ ...of('garden'), archived: false }, 'TASKS')).toBe('REMOVE_USAGE');
+    expect(removalIn({ ...of('garden'), archived: true }, 'TASKS')).toBe('NONE');
+    expect(removalIn({ ...of('work'), archived: true }, 'TASKS')).toBe('DELETE');
+    expect(removalIn({ ...of('work'), archived: false }, 'TASKS')).toBe('DELETE');
+  });
+
+  it('the undo of an uncheck gives the usage back to the category, then to its sub-categories that had it, parents first', () => {
+    expect(usageUndoIds(TREE, 'home', 'TASKS')).toEqual(['home', 'garden', 'tools']);
+    expect(usageUndoIds(TREE, 'kitchen', 'EVENTS')).toEqual(['kitchen']);
+  });
+
+  it('shown at once: an uncheck on the sub-categories too, a check on the category only, an undo on the ids given', () => {
+    const unchecked = withUsage(TREE, { id: 'home', usage: 'TASKS', value: false });
+    expect(unchecked.filter((category) => category.forTasks).map((category) => category.id)).toEqual(['work']);
+    expect(withUsage(unchecked, { id: 'home', usage: 'TASKS', value: true }).filter((category) => category.forTasks).map((category) => category.id)).toEqual(['home', 'work']);
+    expect(withUsageRestored(unchecked, { usage: 'TASKS', ids: ['home', 'garden', 'tools'] }).filter((category) => category.forTasks).map((category) => category.id)).toEqual(['home', 'garden', 'tools', 'work']);
+  });
+
+  it('an uncheck refused by the server: the categories shown as before', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(categoriesQueryKey, TREE);
+    const options = invalidatingMutationOptions(queryClient, () => Promise.reject(new Error('Refusé.')), {
+      invalidate: [],
+      holds: [categoriesQueryKey],
+      optimistic: (client, change: { id: string; usage: 'TASKS'; value: boolean }) => client.setQueryData<typeof TREE>(categoriesQueryKey, (data) => withUsage(data ?? [], change)),
+    });
+    await new MutationObserver(queryClient, options).mutate({ id: 'home', usage: 'TASKS', value: false }).catch(() => undefined);
+    expect(queryClient.getQueryData(categoriesQueryKey)).toEqual(TREE);
+  });
+
+  it('a move under another parent declined: nothing sent (the form puts the field back); confirmed or no parent change: sent', async () => {
+    const update = vi.fn(async () => true);
+    const declined = confirmingMove(update, async () => {
+      throw new ActionDeclined();
+    });
+    await expect(declined('garden', { parentId: 'work' }, {})).rejects.toBeInstanceOf(ActionDeclined);
+    expect(update).not.toHaveBeenCalled();
+    const confirmMove = vi.fn(async () => undefined);
+    const confirmed = confirmingMove(update, confirmMove);
+    await confirmed('garden', { parentId: 'work' }, {});
+    await confirmed('garden', { label: 'Potager' } as { parentId?: string | null }, {});
+    expect(confirmMove).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a creation given back a category already known tells it; a new one tells nothing', () => {
+    expect(createdMessage([{ id: 'home' }], { id: 'home', label: 'Maison' }, 'ROUTINES')).toBe('« Maison » existait déjà : elle est maintenant utilisable pour les routines.');
+    expect(createdMessage([{ id: 'home' }], { id: 'new', label: 'Voyages' }, 'ROUTINES')).toBeNull();
   });
 });

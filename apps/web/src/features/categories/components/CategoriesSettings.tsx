@@ -10,9 +10,9 @@ import { ARCHIVED_MESSAGE } from '../../../lib/archive';
 import { useCategories, useCategoryMutations, type Category } from '../api';
 import { CategoryDeleteMessage } from './CategoryDeleteMessage';
 import { CategoryMergeDialog } from './CategoryMergeDialog';
-import { useCategoryItems } from '../hooks/use-category-items';
+import { categoryItemsKind } from '../hooks/use-category-items';
 import { useCategoryUsageChanges } from '../hooks/use-category-usage-changes';
-import { fromUsage, usableCategories, usableElsewhere, usageLockedByParent } from '../lib/categories';
+import { fromUsage, removalIn, usableCategories, usageLockedByParent } from '../lib/categories';
 
 interface CategoriesSettingsProps {
   /** Feature: the categories usable for it are listed, a new one is usable for it. Optional. Default = none: every category, with a column per usage (the page « Catégories »). */
@@ -50,7 +50,7 @@ const usageStates = (usage: CategoryUsage): YesNoStates => ({
  * it loses under its new parent announced first), merged with another one (any usage: « Fusionner avec… »,
  * `CategoryMergeDialog`), deleted (their sub-categories go up a level; the confirmation tells every item of every feature
  * it is taken off, `CategoryDeleteMessage`). In a feature, a category usable for another one too is not deleted but
- * taken from it (« Retirer des tâches », announced with what keeps it). A category is shared by every feature it is
+ * taken from it (« Retirer des tâches », announced with what keeps it; archived, it has no deletion there). A category is shared by every feature it is
  * usable for: a change shows everywhere.
  * @param {CategoriesSettingsProps} props Component props.
  * @returns {JSX.Element} Settings.
@@ -58,9 +58,10 @@ const usageStates = (usage: CategoryUsage): YesNoStates => ({
 export function CategoriesSettings({ usage, title = 'Catégories', description, colorRequired = false, counts, usageNoun, storageKey }: CategoriesSettingsProps) {
   const { data, isPending } = useCategories();
   const categories = data ?? [];
-  const { remove, move, merge } = useCategoryMutations(usage);
-  const kind = useCategoryItems(usage, { colorRequired });
-  const { toggleUsage, confirmMove } = useCategoryUsageChanges(usage);
+  const mutations = useCategoryMutations(usage);
+  const { remove, move, merge } = mutations;
+  const { toggleUsage, confirmMove } = useCategoryUsageChanges(mutations);
+  const kind = categoryItemsKind(mutations, confirmMove, { colorRequired });
   const columns: TreeColumn<Category>[] | undefined = usage
     ? undefined
     : CATEGORY_USAGES.map((each) => ({
@@ -94,11 +95,13 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
       usageNoun={usageNoun}
       columns={columns}
       deleteMessage={(category, path) => <CategoryDeleteMessage id={category.id} path={path} />}
-      deleteEntry={(category) =>
-        usage && !category.archived && usableElsewhere(category, usage)
-          ? { label: `Retirer ${fromUsage(usage)}`, icon: <MinusCircleIcon aria-hidden />, onClick: () => void toggleUsage(category, usage, false, { announce: true }) }
-          : null
-      }
+      deleteEntry={(category) => {
+        const removal = usage ? removalIn(category, usage) : 'DELETE';
+        if (removal === 'DELETE' || !usage) return null;
+        // Archived and usable elsewhere: restored or deleted from the page « Catégories ».
+        if (removal === 'NONE') return false;
+        return { label: `Retirer ${fromUsage(usage)}`, icon: <MinusCircleIcon aria-hidden />, onClick: () => void toggleUsage(category, usage, false, { announce: true }) };
+      }}
       storageKey={storageKey}
       remove={(id) => remove.mutateAsync(id)}
       menuItems={(category) => [

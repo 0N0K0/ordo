@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LABEL_COLOR } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { categoriesForLabels, categoryForLabel, categoryUses, createCategory, deleteCategory, moveCategory, updateCategory } from '../src/services/categories/categories';
+import { categoriesForLabels, categoryForLabel, categoryUses, createCategory, deleteCategory, moveCategory, restoreCategoryUsage, updateCategory } from '../src/services/categories/categories';
 import { convertRoutineToTask, convertTaskToRoutine } from '../src/services/routines/conversion';
 import { setArchived } from '../src/services/workspaces/archive';
 import { createProduct } from '../src/services/shopping/shopping';
@@ -121,6 +121,25 @@ describe('catégories : utilisable pour', () => {
       await setArchived('CATEGORY', [other.id], true);
       await expect(createCategory({ label: 'Dents', parentId: null }, 'LISTS')).rejects.toThrow('Élément archivé');
       expect((await prisma.category.findUniqueOrThrow({ where: { id: other.id } })).forLists).toBe(false);
+    });
+  });
+
+  it('the undo of a usage unchecked: the category and its sub-categories that lost it get it back at once, archived ones too; refused under a parent without it', async () => {
+    await run(async () => {
+      const home = await createCategory({ label: 'Maison', color: '#fd7e14', parentId: null, forTasks: true, forEvents: true });
+      const garden = await createCategory({ label: 'Jardin', parentId: home.id, forTasks: true });
+      const tools = await createCategory({ label: 'Outils', parentId: garden.id, forTasks: true });
+      const kitchen = await createCategory({ label: 'Cuisine', parentId: home.id, forTasks: true });
+      await setArchived('CATEGORY', [garden.id], true);
+      await updateCategory(home.id, { forTasks: false });
+      expect((await usagesOf(tools.id)).forTasks).toBe(false);
+      // Children listed first: written parents first all the same.
+      await restoreCategoryUsage('TASKS', [tools.id, kitchen.id, garden.id, home.id]);
+      for (const id of [home.id, garden.id, tools.id, kitchen.id]) expect((await usagesOf(id)).forTasks).toBe(true);
+      // Its parent no longer has it: refused, nothing written.
+      await updateCategory(home.id, { forTasks: false });
+      await expect(restoreCategoryUsage('TASKS', [garden.id, tools.id])).rejects.toThrow('La catégorie parente n’est pas utilisable pour les tâches.');
+      expect((await usagesOf(garden.id)).forTasks).toBe(false);
     });
   });
 
