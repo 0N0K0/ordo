@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../src/db';
 import { LINK_OPTIONS, linkOptions, optionCorrespondences, writeLinkOptions } from '../src/services/github/link-options';
-import { unlinkGithubProject, updateGithubLink } from '../src/services/github/links-admin';
+import { saveGithubLink, unlinkGithubProject, updateGithubLink } from '../src/services/github/links-admin';
 import { taskPriorities, taskStatuses, taskTypes } from '../src/services/tasks/task-labels';
 import { setArchived } from '../src/services/workspaces/archive';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -152,5 +152,43 @@ describe('correspondances d’une liaison GitHub', () => {
     expect(await pulled()).toBe(ids.done);
     await inWorkspace(() => setArchived('TASK_STATUS', [ids.done], true));
     expect(await pulled()).toBe(ids.todo);
+  });
+
+  it('lets two first saves of a project without link at once both pass, the second changing the link the first created', async () => {
+    const { other, input } = await inWorkspace(async () => ({
+      other: await projectFactory.create({ label: 'Autre site' }),
+      input: {
+        url: 'https://github.com/orgs/a/projects/1',
+        statusFieldId: 'status',
+        priorityFieldId: null,
+        iterationFieldId: null,
+        startFieldId: null,
+        endFieldId: null,
+        effortFieldId: null,
+        deadlineFieldId: null,
+        timeSpentFieldId: null,
+        typeSource: null,
+        typeFieldId: null,
+        priorityOptions: {},
+        typeOptions: {},
+        syncAssignees: true,
+        syncLabels: true,
+        repositoryName: null,
+        pushExisting: false,
+        enabled: true,
+        writeIterations: false,
+      },
+    }));
+    // The board of the mock is that of the link of the test: unlinked first, so the other project may take it.
+    await inWorkspace(() => unlinkGithubProject(projectId));
+    const first = { [ids.todo]: 'opt-todo' };
+    const second = { [ids.todo]: 'opt-done' };
+    const saved = await inWorkspace(() =>
+      Promise.all([saveGithubLink(other.id, { ...input, statusOptions: first }), saveGithubLink(other.id, { ...input, statusOptions: second })]),
+    );
+    expect(saved[0].id).toBe(saved[1].id);
+    const links = await inWorkspace(() => prisma.githubProjectLink.findMany({ where: { projectId: other.id }, select: { ...LINK_OPTIONS, id: true } }));
+    expect(links).toHaveLength(1);
+    expect([first, second]).toContainEqual(linkOptions(links[0]!).statusOptions);
   });
 });

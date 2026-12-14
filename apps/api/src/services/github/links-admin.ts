@@ -164,24 +164,25 @@ async function checkedLink(projectId: string, input: GithubLinkInput) {
   return { data, descendants };
 }
 
+/** Columns of a link and the correspondences given with it (a correspondence left undefined stays as stored). */
+type LinkWrite = Partial<LinkOptions> & Partial<Omit<Prisma.GithubProjectLinkUncheckedCreateInput, keyof LinkOptions | 'projectId'>>;
+
 /**
- * Writes the link of a project (a new one, or its columns changed) and the correspondences given with it, in one
- * transaction, under the lock of the link of the project (`LOCKS.githubLink`): a second write of it at once waits for
- * the first, then writes over it (the last wins).
+ * Writes the link of a project and the correspondences given with it, in one transaction, under the lock of the link
+ * of the project (`LOCKS.githubLink`): the link as stored is read under the lock, what to write is made from it
+ * (`change`, which may also clear what the link knew), then the link is created when there is none, changed otherwise.
+ * A second write of it at once waits for the first, then reads and writes over it (the last wins): two first saves of
+ * a project both pass, the second changing the link the first created.
  * @param {string} projectId Project.
- * @param {boolean} exists The project has a link already (changed), or not (created).
- * @param {object} data Columns and correspondences (a correspondence left undefined stays as stored).
+ * @param {(current: GithubProjectLink | null) => Promise<LinkWrite>} change What to write, from the link as stored (null: none yet).
  * @returns {Promise<GithubProjectLink>} Link.
  */
-function writeLink(
-  projectId: string,
-  exists: boolean,
-  data: Partial<LinkOptions> & Partial<Omit<Prisma.GithubProjectLinkUncheckedCreateInput, keyof LinkOptions | 'projectId'>>,
-): Promise<GithubProjectLink> {
-  const { statusOptions, priorityOptions, typeOptions, ...columns } = data;
+function writeLink(projectId: string, change: (current: GithubProjectLink | null) => Promise<LinkWrite>): Promise<GithubProjectLink> {
   return inTransaction(async () => {
     await lockUntilCommit(prisma, LOCKS.githubLink, projectId);
-    const link = exists
+    const current = await prisma.githubProjectLink.findUnique({ where: { projectId } });
+    const { statusOptions, priorityOptions, typeOptions, ...columns } = await change(current);
+    const link = current
       ? await prisma.githubProjectLink.update({ where: { projectId }, data: columns })
       : await prisma.githubProjectLink.create({ data: { ...(columns as Omit<Prisma.GithubProjectLinkUncheckedCreateInput, 'projectId'>), projectId } });
     await writeLinkOptions(link.id, { statusOptions, priorityOptions, typeOptions });
@@ -194,20 +195,22 @@ const FORGOTTEN_ITERATIONS = { iterationIds: [], iterationWritePending: Prisma.D
 
 /**
  * Links a project (and its sub-projects) to a GitHub board, or changes all its settings. The fields must be of the
- * board and of the right kind; a project tree has one board.
+ * board and of the right kind; a project tree has one board. Whether the project has a link already is read under the
+ * lock of its link (`writeLink`): two first saves at once both pass, the second changing the link the first created.
  * @param {string} projectId Project.
  * @param {GithubLinkInput} input Settings.
  * @returns {Promise<GithubProjectLink>} Link.
  */
 export async function saveGithubLink(projectId: string, input: GithubLinkInput): Promise<GithubProjectLink> {
   const { data, descendants } = await checkedLink(projectId, input);
-  const current = await prisma.githubProjectLink.findUnique({ where: { projectId } });
-  // Another board: the tasks of the previous one are no longer linked. Another iteration field: the sprints are paired
-  // again with its iterations, by name. Either way, what the link knew of the iteration writes concerned the former field.
-  if (current && current.githubProjectId !== data.githubProjectId) await forgetLinks(projectId);
-  else if (current && current.iterationFieldId !== input.iterationFieldId) await forgetSprintsGithubLinks([projectId, ...descendants]);
-  const forgotten = current && (current.githubProjectId !== data.githubProjectId || current.iterationFieldId !== input.iterationFieldId);
-  return writeLink(projectId, Boolean(current), { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) });
+  return writeLink(projectId, async (current) => {
+    // Another board: the tasks of the previous one are no longer linked. Another iteration field: the sprints are paired
+    // again with its iterations, by name. Either way, what the link knew of the iteration writes concerned the former field.
+    if (current && current.githubProjectId !== data.githubProjectId) await forgetLinks(projectId);
+    else if (current && current.iterationFieldId !== input.iterationFieldId) await forgetSprintsGithubLinks([projectId, ...descendants]);
+    const forgotten = current && (current.githubProjectId !== data.githubProjectId || current.iterationFieldId !== input.iterationFieldId);
+    return { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) };
+  });
 }
 
 /** Settings of a link checked on its board (read on GitHub): its fields, its type and their correspondences. */
@@ -283,9 +286,13 @@ export async function updateGithubLink(projectId: string, changes: Partial<Omit<
     ...(token && repository && (await checkedRepository(token, input.repositoryName))),
     ...givenColumns(switchColumns(input), given),
   };
-  const forgotten = data.iterationFieldId !== undefined && data.iterationFieldId !== current.iterationFieldId;
-  if (forgotten) await forgetSprintsGithubLinks([projectId, ...descendants]);
-  return writeLink(projectId, true, { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) });
+  // The link read again under its lock: gone meanwhile, nothing written; its iteration field compared as it is now.
+  return writeLink(projectId, async (stored) => {
+    const link = await orNotFound(Promise.resolve(stored), 'Lien GitHub');
+    const forgotten = data.iterationFieldId !== undefined && data.iterationFieldId !== link.iterationFieldId;
+    if (forgotten) await forgetSprintsGithubLinks([projectId, ...descendants]);
+    return { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) };
+  });
 }
 
 /**
