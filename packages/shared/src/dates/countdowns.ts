@@ -81,8 +81,8 @@ export function storedDeadTimes(deadTimes: readonly DeadTime[]): DeadTime[] {
   return deadTimes.map(({ ringtone, ...deadTime }) => (ringtone ? { ...deadTime, ringtone } : deadTime));
 }
 
-/** Id of the item of a timer: an empty one reads as none. */
-const itemId = z
+/** Id of the workspace or of the item of a timer: an empty one reads as none. */
+const optionalId = z
   .string()
   .nullish()
   .transform((id) => id || null);
@@ -96,12 +96,12 @@ export const countdownInputSchema = z.object({
   seconds: durationSchema,
   ringtone: optionalRingtone,
   /** Workspace of its item (its link opens it there); none: the one open. */
-  workspaceId: z.string().nullish(),
+  workspaceId: optionalId,
   /** Item it is launched for: a task, a routine and its occurrence, an event (and its occurrence when recurring), a list. */
-  taskId: itemId,
-  routineId: itemId,
-  eventId: itemId,
-  listId: itemId,
+  taskId: optionalId,
+  routineId: optionalId,
+  eventId: optionalId,
+  listId: optionalId,
   occurrenceDate: daySchema().nullish(),
   /** Name of its item, shown with it (kept when the item is deleted). */
   subject: shortTextSchema.nullish(),
