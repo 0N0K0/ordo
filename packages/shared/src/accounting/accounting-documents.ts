@@ -5,7 +5,7 @@ import { lastDayOfMonth } from '../dates/months';
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, optionalLegalText, optionalPlainText, optionalText, requiredText, shortTextSchema } from '../core/rules';
 import { addDays } from '../dates/days';
-import { fromCents, LOCALE, toCents } from '../core/numbers';
+import { fromCents, LOCALE, NUMBER_DECIMALS, productCents, toCents } from '../core/numbers';
 import { daySchema, startDaySchema } from '../dates/times';
 import { recurrenceSchema, type RecurrenceFrequency } from '../dates/recurrence';
 import { itemExceptionsSchema } from '../dates/rule-exceptions';
@@ -113,6 +113,16 @@ export const accountingDocumentInputSchema = z
 export type AccountingDocumentInput = z.input<typeof accountingDocumentInputSchema>;
 
 /**
+ * Gross of a line in cents: its quantity times its unit price, each with its 5 decimals, worked out exactly and rounded
+ * to the cent, a half away from zero (`productCents`: 1 × 1,005 € = 1,01 €, 3 × 0,725 € = 2,18 €). The one product of a
+ * line of the editor, the API, the PDF and Factur-X.
+ * @param {number} quantity Quantity.
+ * @param {number} unitPrice Unit price.
+ * @returns {number} Cents (integer; NaN when a number is not finite).
+ */
+export const lineGross = (quantity: number, unitPrice: number): number => productCents(quantity, unitPrice);
+
+/**
  * Percentage of an amount in cents, rounded to the cent.
  * @param {number} cents Amount in cents.
  * @param {number} percent Percentage (20 for 20 %).
@@ -205,8 +215,8 @@ export function computeTotals(document: {
   let disbursements = 0;
   const lines = document.lines.map((line) => {
     if (line.kind === 'TEXT') return { gross: 0, discount: 0, net: 0 };
-    // The unit price keeps its decimals (1,879 €): rounded to the cent once multiplied.
-    const gross = toCents(line.quantity * line.unitPrice);
+    // The quantity and the unit price keep their decimals (1,879 €): rounded to the cent once multiplied.
+    const gross = lineGross(line.quantity, line.unitPrice);
     const rate = document.vatApplicable ? line.vatRate : 0;
     if (line.kind === 'DEDUCTION') {
       deductionsByRate.set(rate, (deductionsByRate.get(rate) ?? 0) + gross);
@@ -279,6 +289,17 @@ export function moneyFormat(currency: string, options: Intl.NumberFormatOptions 
  */
 export function formatMoney(cents: number, currency = 'EUR', format: Intl.NumberFormat = moneyFormat(currency)): string {
   return format.format(fromCents(cents));
+}
+
+/**
+ * Formats a price (a unit price, a budget…) typed with up to 5 decimals: the cents always, the other decimals it has
+ * (« 1,50 € », « 0,12345 € »).
+ * @param {number} amount Amount in units of its currency.
+ * @param {string} [currency] ISO currency. Optional. Default = EUR.
+ * @returns {string} Amount.
+ */
+export function formatPrice(amount: number, currency = 'EUR'): string {
+  return moneyFormat(currency, { maximumFractionDigits: NUMBER_DECIMALS }).format(amount);
 }
 
 export const UNIT_LABELS: Record<AccountingUnit, { label: string; short: string }> = {

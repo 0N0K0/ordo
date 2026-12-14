@@ -207,9 +207,12 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
     ]);
   });
 
-  it('CSV: a total of one part keeps one line, rounded to the hundredth', () => {
-    expect(csvTotalLines('Total', [{ column: { ...AMOUNT, width: 1 }, chosen: 'avg', total: { numeric: true, values: [{ value: 1 / 3, text: '0,33 €', label: 'EUR' }], parts: ['0,33 €'], text: '0,33 €' } }])).toEqual([
+  it('CSV: a total of one part keeps one line, money rounded to the cent, any other number to 5 decimals', () => {
+    expect(csvTotalLines('Total', [{ column: { ...AMOUNT, width: 1 }, chosen: 'avg', total: { numeric: true, values: [{ value: 1 / 3, text: '0,33 €', label: 'EUR', money: true }], parts: ['0,33 €'], text: '0,33 €' } }])).toEqual([
       ['Total (EUR ; Moyenne : Montant)', 0.33],
+    ]);
+    expect(csvTotalLines('Total', [{ column: { ...AMOUNT, width: 1 }, chosen: 'avg', total: { numeric: true, values: [{ value: 1 / 3, text: '0,33333' }], parts: ['0,33333'], text: '0,33333' } }])).toEqual([
+      ['Total (Moyenne : Montant)', 0.33333],
     ]);
   });
 

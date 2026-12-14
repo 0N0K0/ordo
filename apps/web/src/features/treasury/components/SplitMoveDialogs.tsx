@@ -1,5 +1,5 @@
 import { Checkbox, Group, List, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
-import { directionOf, splitTargetKind } from '@ordo/shared';
+import { directionOf, splitTargetKind, MONEY_DECIMALS } from '@ordo/shared';
 import { ArrowsInIcon, ArrowsMergeIcon } from '@phosphor-icons/react';
 import { useState, type JSX, type ReactNode } from 'react';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -192,7 +192,7 @@ export function GroupEntriesDialog({ entries, accounts, onDone }: GroupEntriesDi
       </SimpleGrid>
       <Group gap="sm" align="flex-end" wrap="nowrap">
         <SegmentedControl aria-label="Sens" data={DIRECTION_OPTIONS} value={direction} onChange={setDirection} />
-        <AmountInput label="Montant" required min={0} style={{ flex: 1 }} value={amount} onChange={(value) => setAmount(typeof value === 'number' ? value : 0)} />
+        <AmountInput label="Montant" decimals={MONEY_DECIMALS} required min={0} style={{ flex: 1 }} value={amount} onChange={(value) => setAmount(typeof value === 'number' ? value : 0)} />
       </Group>
       <MoveActions
         kept={copy}

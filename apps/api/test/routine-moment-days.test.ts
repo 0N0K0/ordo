@@ -1,4 +1,4 @@
-import { DEFAULT_RECURRENCE, momentsDone, parisInstant, routineCountsOn, type RoutineInput } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, momentPossible, momentsDone, parisInstant, possibleSlots, routineCountsOn, type RoutineInput } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import { dayMoments, ruleSpans, type RoutineTiming, type ScheduleContext } from '../src/services/routines/routine-occurrences';
 import { occurrenceEndOf, occurrencesBetween, patchedInput, slotsOf, slotsOnDay, withMomentsInOpening } from '../src/services/routines/routines';
@@ -198,5 +198,74 @@ describe('days of the own moments of a sub-routine taking its « Ouverture » fr
     expect(withMomentsInOpening({ ...heir, parentId: null }).moments).toEqual([{ fromTime: '09:00', dueTime: '12:00', optional: false, onWeekdays: undefined }]);
     const cases = [{ from: null, recurrence: heir.recurrence, slots: [{ fromTime: null, dueTime: null, optional: false }], condition: null, opens: null }];
     expect(withMomentsInOpening({ ...heir, parentId: null, cases }).moments).toEqual(heir.moments);
+  });
+});
+
+describe('checks of a routine whose moments go by day', () => {
+  /**
+   * Moments of an occurrence that get a check, as the API gives them (`possible`) and the app keeps them (`possibleSlots`).
+   * @param {RoutineTiming} routine Routine.
+   * @param {string} due Due day of the occurrence.
+   * @returns {{ index: number, fromTime: string | null }[]} Checks: rank and start.
+   */
+  const checks = (routine: RoutineTiming, due: string) =>
+    possibleSlots(slotsOf(routine, due, NONE).map((slot, index) => ({ index, fromTime: slot.fromTime, possible: momentPossible(slot) }))).map(({ index, fromTime }) => ({ index, fromTime }));
+
+  /** Weekly on Monday and Saturday: morning and evening on Monday, noon on Saturday (days of its moments). */
+  const BY_DAYS: RoutineTiming = {
+    ...SHOPPING,
+    startDate: new Date('2026-11-30T00:00:00Z'),
+    recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1, 6] },
+    opensOn: null,
+    moments: [
+      { fromTime: '08:00', dueTime: '09:00', optional: false, onWeekdays: [1] },
+      { fromTime: '19:00', dueTime: '20:00', optional: false, onWeekdays: [1] },
+      { fromTime: '12:00', dueTime: '13:00', optional: false, onWeekdays: [6] },
+    ],
+  };
+  /** The same moments, without their days. */
+  const PLAIN_MOMENTS = [
+    { fromTime: '08:00', dueTime: '09:00', optional: false },
+    { fromTime: '19:00', dueTime: '20:00', optional: false },
+    { fromTime: '12:00', dueTime: '13:00', optional: false },
+  ];
+
+  /** The same with cases: Monday morning and evening, Saturday noon. */
+  const BY_CASES: RoutineTiming = {
+    ...BY_DAYS,
+    moments: [],
+    cases: [
+      {
+        recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1] },
+        slots: [
+          { fromTime: '08:00', dueTime: '09:00', optional: false },
+          { fromTime: '19:00', dueTime: '20:00', optional: false },
+        ],
+      },
+      { recurrence: { ...DEFAULT_RECURRENCE, weekdays: [6] }, slots: [{ fromTime: '12:00', dueTime: '13:00', optional: false }] },
+    ],
+  };
+
+  it('moments by day: two checks on Monday, one on Saturday at its own rank (its ticks)', () => {
+    expect(checks(BY_DAYS, '2026-11-30')).toEqual([
+      { index: 0, fromTime: '08:00' },
+      { index: 1, fromTime: '19:00' },
+    ]);
+    expect(checks(BY_DAYS, '2026-12-05')).toEqual([{ index: 2, fromTime: '12:00' }]);
+    // Ticking that one check does the Saturday occurrence.
+    expect(momentsDone(slotsOf(BY_DAYS, '2026-12-05', NONE), (index) => index === 2)).toBe(true);
+  });
+
+  it('cases by day: the moments of the case due that day only', () => {
+    expect(checks(BY_CASES, '2026-11-30')).toEqual([
+      { index: 0, fromTime: '08:00' },
+      { index: 1, fromTime: '19:00' },
+    ]);
+    expect(checks(BY_CASES, '2026-12-05')).toEqual([{ index: 0, fromTime: '12:00' }]);
+  });
+
+  it('without days nor cases: every moment, as before', () => {
+    const plain: RoutineTiming = { ...BY_DAYS, moments: PLAIN_MOMENTS };
+    expect(checks(plain, '2026-12-05').map((slot) => slot.index)).toEqual([0, 1, 2]);
   });
 });

@@ -154,7 +154,7 @@ Un lien suivi depuis l’aperçu (une référence « #12 » de sa description ou
 
 ### `components/RoutineOccurrenceTick.tsx`
 
-`RoutineOccurrenceTick({ occurrence, movedFrom, followed? })` : bouton d’état du moment d’une occurrence de routine ouverte depuis l’agenda (`RoutineTickButton` sur l’occurrence du cache, `useCachedOccurrence` : « Faite le » pour la cocher, l’horloge « Changer l’heure de réalisation », un clic pour la décocher), désactivé avant son premier jour (« Pas encore ouverte »), tant que l’occurrence n’est pas dans le cache et pour une routine à sous-routines ; nommé d’après le moment pour une routine à plusieurs moments (« …, 7:00–9:00 » ; un moment sans heures : « …, fois 2 »), suivi de « Faite le 5 nov. à 08:12 » (`doneAtText`), « À faire » ou « Pas encore ouverte ». Utilisé par `RoutineOccurrenceForm` et `CalendarItemPreview`.
+`RoutineOccurrenceTick({ occurrence, movedFrom, followed? })` : bouton d’état du moment d’une occurrence de routine ouverte depuis l’agenda (`RoutineTickButton` sur l’occurrence du cache, `useCachedOccurrence` : « Faite le » pour la cocher, l’horloge « Changer l’heure de réalisation », un clic pour la décocher), désactivé avant son premier jour (« Pas encore ouverte »), tant que l’occurrence n’est pas dans le cache et pour une routine à sous-routines ; nommé d’après le moment pour une occurrence à plusieurs moments possibles (`possibleSlots` ; « …, 7:00–9:00 » ; un moment sans heures : « …, fois 2 »), suivi de « Faite le 5 nov. à 08:12 » (`doneAtText`), « À faire » ou « Pas encore ouverte ». Utilisé par `RoutineOccurrenceForm` et `CalendarItemPreview`.
 
 ### `components/CalendarBlock.tsx`
 

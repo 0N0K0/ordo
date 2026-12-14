@@ -8,7 +8,8 @@ import { listSelectProps } from '../../../components/items/item-look';
 
 import { PAGES, listPath } from '../../../app/pages';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
-import { NumberInput, Paper, SimpleGrid, Stack, Text, Textarea } from '@mantine/core';
+import { Paper, SimpleGrid, Stack, Text, Textarea } from '@mantine/core';
+import { NumberField } from '../../../components/inputs/NumberField';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { BasketIcon, ClipboardTextIcon, CookingPotIcon, ListPlusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { ListToShoppingList } from '../components/ListToShoppingList';
@@ -165,7 +166,7 @@ function ListFields({ list }: { list: ListDetail }) {
             />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            <NumberInput
+            <NumberField
               label="Portions"
               description="Pour combien elle est faite : demandée pour 6, une liste pour 4 compte 1,5 fois."
               placeholder="Aucune"
@@ -278,7 +279,6 @@ export function ListPage() {
           value={item.multiplier ?? 1}
           readOnly={locked}
           label={cellLabelOf('quantity', item, 'Multiplicateur')}
-          decimals={2}
           suffix="fois"
           min={LIST_MULTIPLIER_MIN}
           max={999}
@@ -429,7 +429,6 @@ export function ListPage() {
                     value={item.quantity ?? null}
                     readOnly={locked}
                     label={cellLabelOf('quantity', item, 'Quantité')}
-                    decimals={3}
                     nullable
                     onSave={(quantity) => bulk('quantity')(item, { quantity })}
                   />

@@ -1,7 +1,7 @@
 import { routinesKey } from '../../../api/query-keys';
 import { linkInputs } from '../../../lib/links';
 import { untilNextParisDay } from '../../../lib/dates';
-import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type DeadTime, type ItemLink, type RoutineInheritableField } from '@ordo/shared';
+import { ancestorsOf, momentsDone, possibleSlots, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type DeadTime, type ItemLink, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
 import { withOwnListed } from '../lib/routine-format';
@@ -895,7 +895,8 @@ export function useRoutineMutations() {
               ? withSlotsDone(
                   routine,
                   // Those ticked already keep their time; ticks given, only those.
-                  routine.slots.filter((slot) => (!done || !slot.done) && (!done || !ticks || given(routine.id, slot.index))).map((slot) => slot.index),
+                  // A moment possible on no day of the occurrence is not ticked with the others (as the API does).
+                  (done && !ticks ? possibleSlots(routine.slots) : routine.slots).filter((slot) => (!done || !slot.done) && (!done || !ticks || given(routine.id, slot.index))).map((slot) => slot.index),
                   done,
                   (slot) => given(routine.id, slot.index) ?? (doneOn ? routineBulkDoneAt(doneOn, slot, now).toISOString() : null),
                 )

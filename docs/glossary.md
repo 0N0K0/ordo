@@ -18,7 +18,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Membre | `Contributor` (`teamMember`) | Contributeur qui fait partie de l’équipe ou du foyer, dans la trésorerie. | — |
 | Équipe / Foyer | `teamWords` (web) | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
 | Relation (PRO) / Proche (PERSO) | `TreasuryRelation` | Personne hors de l’équipe ou du foyer (ami, famille, partenaire). | « contact » (c’est la personne d’un client) |
-| Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise. | « Pour », « membre » |
+| Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` ; `memberIds`, `relationIds` d’un produit ou d’un élément d’achats | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise ; aussi le titre du groupe d’un produit ou d’un élément d’achats. | « Pour », « membre », « Parties prenantes » pour un produit ou un élément (le groupe des tâches, routines et évènements, assignés compris) |
 | Assignés | `assigneeIds`, `assignees` | Qui fait une tâche, une routine, un évènement. | « participants » |
 | Commentaire | `Comment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
 | Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |
@@ -76,14 +76,16 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 
 | Interface | Code | Définition | À ne pas employer |
 | --- | --- | --- | --- |
-| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » de l’inventaire) ; « À renouveler régulièrement » (manquant : selon son stock s’il est suivi en stock, marqué à la main sinon) ou « Occasionnel » (jamais en manque) ; tout ce qui est en stock est un produit. | « article », « référence », « catalogue » (c’est celui de la facturation) |
+| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » de l’inventaire) ; « À renouveler régulièrement » (manquant : marqué à la main, ou selon son stock s’il est suivi en stock) ou « Occasionnel » (manquant seulement marqué à la main, jamais selon son stock) ; tout ce qui est en stock est un produit. | « article », « référence », « catalogue » (c’est celui de la facturation) |
 | Renouvellement | `renewal` (`REGULAR`, `OCCASIONAL`) | « À renouveler régulièrement » ou « Occasionnel ». | — |
+| Occasionnel | `OCCASIONAL` | Produit acheté quand une liste en demande (la pâte feuilletée) : « Manque » seulement coché à la main, jamais selon son stock ; un achat décoché ne le recoche pas. | « ponctuel » |
 | Seuil de stock | `stockThreshold` | Quantité en stock d’un produit, tous emplacements confondus, sous laquelle il manque. | — |
 | Liste d’achats | `ShoppingList` | Liste d’éléments à acheter ; achetée en magasin, payée par un mouvement de trésorerie (ses éléments achetés qui ne sont dans aucune commande) ; « Payée » quand chacun de ses éléments qui comptent a un payeur, « Partiellement payée » quand certains seulement (`shoppingListPayment`). Un produit peut y avoir plusieurs éléments au même endroit (une autre date, après un achat, revenu d'une commande, plusieurs commandes) ; un ajout reprend son élément pas encore acheté. | « liste de courses » ; « liste » seule là où une liste (réutilisable) peut se lire aussi ; « Payée » pour une liste dont une seule commande est payée |
 | Élément | `ShoppingItem`, `ListItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une liste ou d’une liste à cocher. | « article » |
-| Quantité voulue | `ShoppingItem.wanted` (saisie : `wanted`) | Quantité d’un élément d’une liste d’achats tapée à la main, voulue en tout stock compris ; les listes ajoutent leurs besoins en plus. | « supplément » |
-| À acheter (quantité à acheter) | `ShoppingItem.quantity` (lu seulement, jamais saisi) | Quantité d’un élément d’une liste d’achats lue, jamais enregistrée : ce qui est voulu (quantité voulue et besoins des listes) moins le stock d’un produit suivi en stock ; une fois acheté, ce qui a été acheté. | « besoin » (c’est ce que demande une liste) |
-| Déjà en stock | `covered` | Élément d’une liste d’achats que le stock couvre : rien à acheter alors que quelque chose est voulu. | « couvert » à l’écran |
+| Quantité (d’un élément d’une liste d’achats) | `ShoppingItem.quantity` (lue, jamais saisie) | Ce qu’un élément est à acheter, lu, jamais enregistré : sa quantité tapée à la main, sinon sa quantité calculée ; une fois acheté, ce qui a été acheté. | « à acheter », « quantité voulue » |
+| Quantité calculée | `computedQuantity` (lue) | Ce que demandent les listes d’un élément moins le stock d’un produit suivi en stock. | « besoin » (c’est ce que demande une liste) |
+| Quantité tapée à la main, « modifiée » | `ShoppingItem.typedQuantity` (saisie : `typedQuantity`) | Quantité tapée sur un élément à la place de la quantité calculée ; vidée, la calculée revient. Marquée « Quantité modifiée à la main ». | « supplément », « quantité voulue » |
+| Déjà en stock | `covered` | Élément d’une liste d’achats que le stock couvre : sans quantité tapée à la main, rien à acheter alors qu’une de ses listes demande quelque chose. | « couvert » à l’écran |
 | Magasin | `ShoppingStore` | Où un produit s’achète. | — |
 | Conservation | `ShoppingStorage` | Mode de conservation d’un produit périssable. | — |
 | Unité | `ShoppingUnit` | Unité de quantité (« kg », « boîte »). | — |
@@ -98,10 +100,9 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Remboursement | `ShoppingItem.refundEntryId` | Mouvement de trésorerie qui rembourse un retour, lié à lui. | — |
 | Inventaire | page `stock` | La page du stock. | — |
 | Emplacement | `StockLocation` | Où les choses sont rangées, en arbre. | « lieu » (c’est un lieu enregistré) |
-| Lot | `StockLot` | Quantité d’un produit à un emplacement, avec sa date limite. | — |
+| Lot | `StockLot` | Quantité d’un produit à un emplacement, avec sa date limite : une ligne de l’onglet « Stock ». | « comptage » (le stock s’entre lot par lot) |
 | Ligne du stock | `StockLine` | Un produit à un emplacement, avec ses lots. | « article » (tout ce qui est en stock est un produit) |
 | Mouvement (de stock) | `StockMovement` | Changement d’une quantité du stock. | — |
-| Comptage, Compter | `StockCount` | Quantités comptées un jour (« Compter » : l’action). | « inventaire » pour lui (c’est la page) |
 | Liste | `List` | Liste réutilisable : produits, éléments et autres listes utilisés ou achetés ensemble (recette, valise, courses de la semaine), ajoutée à une liste d’achats ou faite liste à cocher. « Liste » seule la nomme ; la liste d’achats et la liste à cocher gardent leur nom entier là où on pourrait les confondre avec elle. Dans le code aussi : `List`, et `listId` ne nomme qu’elle (champs, colonnes, arguments, variables) ; une liste d’achats est `shoppingListId` (`ShoppingItem.shoppingListId`, `ShoppingOrder.shoppingListId`, arguments de `addShoppingItem`, `addShoppingProducts`, `createShoppingOrder`, `shoppingOrders`, et `shoppingListId` à côté de `listId` dans `addListToShoppingList` et `removeListFromShoppingList`), une liste à cocher `checklistId` (`ChecklistItem.checklistId`, argument de `addChecklistItem`). | « fiche », « référence » |
 | Portions | `List.portions` | Nombre de portions pour lequel une liste est faite ; demandée pour un autre nombre, elle est multipliée d’autant. | « parts », « couverts » |
 | Liste à cocher | `Checklist` | Liste faite des listes d’une routine, d’un évènement ou d’une tâche. | « checklist » |

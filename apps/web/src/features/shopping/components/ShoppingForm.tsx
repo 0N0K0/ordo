@@ -5,16 +5,16 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
 import { PeopleField } from './PeopleField';
-import { shoppingListClosed, listSourceText } from '../lib/shopping-format';
+import { shoppingListClosed, listSourceText, quantityFieldWords } from '../lib/shopping-format';
 import { conservationKeeper } from '../lib/conservation';
 import { useState } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { Anchor, Checkbox, SegmentedControl, Text, TextInput } from '@mantine/core';
 import { Link } from 'react-router';
-import { canBeMissing, type ProductStockInput, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal, type ItemTarget } from '@ordo/shared';
+import { missingByStock, type ProductStockInput, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal, type ItemTarget } from '@ordo/shared';
 import { ProductStockFields } from './ProductStockFields';
-import { useProductStock, useStockMutations } from '../../stock/api';
+import { useProductStockState, useStockMutations } from '../../stock/api';
 import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../components/feedback/notify';
 
@@ -39,16 +39,15 @@ import { useActiveWorkspace } from '../../workspaces/api';
 import { relationNoun } from '../../../components/people/people-options';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
 
-type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 'note' | 'unitId' | 'perishable' | 'storageId' | 'expiresAt' | 'renewal' | 'stockThreshold'> & {
+type FormValues = Omit<ShoppingProductInput, 'unitPrice' | 'url' | 'note' | 'unitId' | 'perishable' | 'storageId' | 'expiresAt' | 'renewal' | 'stockThreshold'> & {
   renewal: ShoppingRenewal;
   stockThreshold: number | null;
   perishable: boolean;
   storageId: string | null;
+  /** Item of a list: its date (a product has none: its lots have theirs). */
   expiresAt: string | null;
-  /** Product: its usual quantity. */
-  quantity: number | null;
-  /** Item of a list: its quantity wanted, typed by hand, wanted in all the stock included (its lists add their needs; what it is to buy is read). */
-  wanted: number | null;
+  /** Item of a list: its quantity typed by hand, to buy in place of the computed one (none: the computed one, its lists less the stock). */
+  typedQuantity: number | null;
   unitPrice: number | null;
   url: string;
   note: string;
@@ -67,7 +66,7 @@ export interface ShoppingFormProps {
 }
 
 /** Fields of a product or an item saved on leaving them, in its panel: texts and numbers. */
-const ON_BLUR = ['label', 'url', 'note', 'quantity', 'wanted', 'unitPrice', 'stockThreshold'] as const;
+const ON_BLUR = ['label', 'url', 'note', 'typedQuantity', 'unitPrice', 'stockThreshold'] as const;
 
 /**
  * Values of the form of a product or an item, as it is (a new one: empty; a product renewed regularly, « Manque »).
@@ -81,15 +80,14 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
   storeId: current?.storeId ?? null,
   url: current?.url ?? '',
   note: current?.note ?? '',
-  quantity: (current && !('wanted' in current) ? current.quantity : null) ?? null,
-  wanted: (current && 'wanted' in current ? current.wanted : null) ?? null,
+  typedQuantity: (current && 'typedQuantity' in current ? current.typedQuantity : null) ?? null,
   unitId: current?.unitId ?? null,
   unitPrice: current?.unitPrice ?? null,
   memberIds: current?.memberIds ?? [],
   relationIds: current?.relationIds ?? [],
   perishable: current?.perishable ?? false,
   storageId: current?.storageId ?? null,
-  expiresAt: current?.expiresAt ?? null,
+  expiresAt: (current && 'expiresAt' in current ? current.expiresAt : null) ?? null,
   renewal: (current as ShoppingProduct | undefined)?.renewal ?? 'REGULAR',
   // A new product is usually added because it is missing.
   missing: target.kind === 'product' ? ((current as ShoppingProduct | undefined)?.missing ?? true) : false,
@@ -97,25 +95,26 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
 });
 
 /**
- * Input of an item of a list from the values of the form, or from the fields changed (without the fields of a product,
- * its quantity among them: an item has its quantity wanted).
+ * Input of an item of a list from the values of the form, or from the fields changed (without the fields of a
+ * product).
  * @param {V} values Values, or fields changed.
- * @returns {Omit<V, 'missing' | 'renewal' | 'stockThreshold' | 'quantity'>} Input.
+ * @returns {Omit<V, 'missing' | 'renewal' | 'stockThreshold'>} Input.
  */
-const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'renewal' | 'stockThreshold' | 'quantity'> => {
+const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'renewal' | 'stockThreshold'> => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { missing: _missing, renewal: _renewal, stockThreshold: _stockThreshold, quantity: _quantity, ...input } = values;
+  const { missing: _missing, renewal: _renewal, stockThreshold: _stockThreshold, ...input } = values;
   return input;
 };
 
 /**
- * Input of a product from the values of the form, or from the fields changed (without the quantity wanted of an item).
+ * Input of a product from the values of the form, or from the fields changed (without the quantity typed by hand and the date
+ * of an item).
  * @param {V} values Values, or fields changed.
- * @returns {Omit<V, 'wanted'>} Input.
+ * @returns {Omit<V, 'typedQuantity' | 'expiresAt'>} Input.
  */
-const productInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'wanted'> => {
+const productInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'typedQuantity' | 'expiresAt'> => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { wanted: _wanted, ...input } = values;
+  const { typedQuantity: _typedQuantity, expiresAt: _expiresAt, ...input } = values;
   return input;
 };
 
@@ -138,10 +137,10 @@ const stockOf = (product: ShoppingProduct): ProductStockInput => ({
 const RENEWAL_OPTIONS = SHOPPING_RENEWALS.map((value) => ({ value, label: SHOPPING_RENEWAL_LABELS[value] }));
 
 /**
- * Product or item of a list: name, category, store, quantity and unit, unit price, link, description
- * and the people it is for; a product also says how often it is renewed, its stock settings (`ProductStockFields`) and
- * threshold, and is marked missing or not by hand (renewed regularly and not followed in stock only: an occasional
- * product is never missing, one followed in stock is missing by its stock, told beside). A new one is a form with
+ * Product or item of a list: name, category, store, unit (an item: its quantity typed by hand and its date), unit price, link,
+ * description and the people it is for; a product also says how often it is renewed, its stock settings
+ * (`ProductStockFields`) and threshold, and is marked missing or not by hand (any product; one renewed regularly,
+ * followed in stock and missing by its stock shows it, ticked and locked). A new one is a form with
  * « Ajouter » (its stock settings sent with it); an existing one, its stock settings saved one by one
  * (`setProductStock`), and
  * its panel, saves each field as soon as it changes, that field only (texts and numbers on leaving them,
@@ -154,7 +153,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const { data } = useShoppingData();
   const mutations = useShoppingMutations();
   const { setProductStock } = useStockMutations();
-  const inStock = useProductStock();
+  const { quantities: inStock, isPending: stockPending } = useProductStockState();
   // Stock settings of a new product, sent with it.
   const [newStock, setNewStock] = useState<ProductStockInput>(NEW_STOCK);
   const stores = useStoreItems();
@@ -187,7 +186,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   // An archived product, an item of a closed or archived list (elsewhere too, the panel open): read only (its comments too).
   const readOnly = target.kind === 'product' ? Boolean((current as ShoppingProduct | undefined)?.archived) : Boolean(cachedList && (shoppingListClosed(cachedList, context) || cachedList.archived));
   // Its storage mode and date, kept when it is made not perishable, sent again when it is made perishable again.
-  const [keepConservation] = useState(() => conservationKeeper({ storageId: edited?.storageId ?? null, expiresAt: edited?.expiresAt ?? null }));
+  const [keepConservation] = useState(() => conservationKeeper({ storageId: edited?.storageId ?? null, expiresAt: (edited && 'expiresAt' in edited ? edited.expiresAt : null) ?? null }));
   const { form, saving, fieldProps, commit } = useFieldSave(base, {
     // The fields changed only (an item has neither « Manque », renewal nor threshold).
     save: edited
@@ -218,6 +217,10 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   // The product edited, as the cache holds it, and its stock settings (a new one: those chosen in the form).
   const product = target.kind === 'product' ? (current as ShoppingProduct | undefined) : undefined;
   const stock = product ? stockOf(product) : newStock;
+  // Renewed regularly, followed in stock and under its threshold: missing by its stock, whatever its mark by hand (not
+  // known while the stock loads).
+  const quantityInStock = (product && inStock.get(product.id)) ?? 0;
+  const byStock = !stockPending && missingByStock({ renewal: values.renewal, stockTracked: stock.stockTracked, stockThreshold: values.stockThreshold }, quantityInStock);
   return (
     <form onSubmit={handleSubmit} noValidate>
       <DetailLayout
@@ -272,18 +275,22 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
               />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.quantity}>
-              <QuantityInput
-                label={target.kind === 'item' ? 'Quantité voulue' : 'Quantité'}
-                description={target.kind === 'item' && current ? `À acheter : ${current.quantity == null ? '—' : fmt.quantity({ quantity: current.quantity, unit: current.unit })}` : undefined}
-                min={0}
-                allowNegative={false}
-                {...optionalNumberProps(form, target.kind === 'item' ? 'wanted' : 'quantity')}
-              />
+              {target.kind === 'item' &&
+                (current && 'purchasedAt' in current && current.purchasedAt ? (
+                  // Bought: what was bought, changed in the table of its list (the quantity received).
+                  <QuantityInput label="Quantité" readOnly value={current.quantity ?? ''} description={quantityFieldWords(current).description} />
+                ) : (
+                  <QuantityInput label="Quantité" min={0} allowNegative={false} {...quantityFieldWords(current && 'typedQuantity' in current ? current : undefined)} {...optionalNumberProps(form, 'typedQuantity')} />
+                ))}
               <UnitField current={edited?.unitId} {...form.getInputProps('unitId')} value={values.unitId ?? null} />
               <AmountInput label="Prix unitaire estimé" min={0} allowNegative={false} {...optionalNumberProps(form, 'unitPrice')} />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.conservation}>
-              <Checkbox label="Périssable" description="À conserver d’une certaine façon, jusqu’à une date de péremption." {...form.getInputProps('perishable', { type: 'checkbox' })} />
+              <Checkbox
+                label="Périssable"
+                description={target.kind === 'item' ? 'À conserver d’une certaine façon, jusqu’à une date de péremption.' : 'À conserver d’une certaine façon ; ses lots en stock ont leur date de péremption.'}
+                {...form.getInputProps('perishable', { type: 'checkbox' })}
+              />
               {values.perishable && (
                 <>
                   <CreatableSelect
@@ -295,11 +302,11 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                     {...itemSelectProps(data?.shoppingStorages ?? [], values.storageId, undefined, edited?.storageId)}
                     {...form.getInputProps('storageId')}
                   />
-                  <DateField label="Date de péremption" placeholder="Aucune" clearable {...form.getInputProps('expiresAt')} />
+                  {target.kind === 'item' && <DateField label="Date de péremption" placeholder="Aucune" clearable {...form.getInputProps('expiresAt')} />}
                 </>
               )}
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.people}>
+            <PanelGroup title={PANEL_GROUPS.beneficiaries}>
               <PeopleField
                 form={form}
                 label="Bénéficiaires"
@@ -308,7 +315,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
             </PanelGroup>
             {target.kind === 'product' && (
               <PanelGroup title={PANEL_GROUPS.stock}>
-                <LabeledField label="Renouvellement" description="Un produit occasionnel (acheté quand une liste d’achats en demande) n’est jamais en manque de lui-même.">
+                <LabeledField label="Renouvellement" description="Un produit occasionnel est acheté quand une liste d’achats en demande, ou quand il est marqué « Manque » à la main (jamais selon son stock).">
                   <SegmentedControl data={RENEWAL_OPTIONS} {...form.getInputProps('renewal')} />
                 </LabeledField>
                 <ProductStockFields
@@ -324,12 +331,20 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                     {...optionalNumberProps(form, 'stockThreshold')}
                   />
                 </ProductStockFields>
-                {canBeMissing({ renewal: values.renewal, stockTracked: stock.stockTracked }) && (
-                  <Checkbox label="Manque" description="Il sera mis sur la prochaine liste d’achats faite des produits en manque." {...form.getInputProps('missing', { type: 'checkbox' })} />
-                )}
-                {values.renewal === 'REGULAR' && stock.stockTracked && (
+                <Checkbox
+                  label="Manque"
+                  description={
+                    byStock
+                      ? `Manque selon son stock (${fmt.quantity({ quantity: quantityInStock, unit: product?.unit })} en stock) : il sera mis sur la prochaine liste d’achats faite des produits en manque.`
+                      : 'Il sera mis sur la prochaine liste d’achats faite des produits en manque ; acheté, il ne manque plus.'
+                  }
+                  {...form.getInputProps('missing', { type: 'checkbox' })}
+                  checked={byStock || values.missing}
+                  disabled={byStock || readOnly}
+                />
+                {stock.stockTracked && !byStock && (
                   <Text size="sm" c="dimmed">
-                    {product?.missing ? 'Manque' : 'Pourvu'} selon son stock : {fmt.quantity({ quantity: (product && inStock.get(product.id)) ?? 0, unit: product?.unit })} en stock.
+                    {fmt.quantity({ quantity: quantityInStock, unit: product?.unit })} en stock.
                   </Text>
                 )}
               </PanelGroup>

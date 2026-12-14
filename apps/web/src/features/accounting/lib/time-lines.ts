@@ -1,4 +1,4 @@
-import { round2 } from '@ordo/shared';
+import { roundNumber } from '@ordo/shared';
 import type { AccountingLineInput } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { taggedKey } from '../../../lib/tagged-key';
@@ -30,7 +30,7 @@ interface TimeLineOptions {
 }
 
 /**
- * Quantity of a duration in the billed unit: hours (2 decimals) or days (3 decimals).
+ * Quantity of a duration in the billed unit: hours or days, to 5 decimals (`roundNumber`).
  * @param {number} seconds Duration.
  * @param {TimeLineOptions} options Unit, day length and rounding.
  * @returns {number} Quantity.
@@ -38,7 +38,7 @@ interface TimeLineOptions {
 function quantityOf(seconds: number, options: TimeLineOptions): number {
   let hours = seconds / 3600;
   if (options.roundQuarter) hours = Math.ceil(hours * 4 - 1e-9) / 4;
-  return options.unit === 'DAY' ? Math.round((hours / options.hoursPerDay) * 1000) / 1000 : round2(hours);
+  return roundNumber(options.unit === 'DAY' ? hours / options.hoursPerDay : hours);
 }
 
 /**

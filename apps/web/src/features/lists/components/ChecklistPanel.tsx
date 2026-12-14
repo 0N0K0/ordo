@@ -143,7 +143,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: ListOw
           done: <StateButton {...CHECKLIST_DONE_STATES} value={Boolean(item.checkedAt)} label={cellLabelOf('done', item, 'Fait')} onChange={(checked) => bulk('done')(item, { checked })} />,
           label: <EditableText value={item.label} label={cellLabelOf('label', item, 'Libellé')} onSave={(next) => next && bulk('label')(item, { label: next })} />,
           quantity: (
-            <EditableNumber value={item.quantity ?? null} label={cellLabelOf('quantity', item, 'Quantité')} decimals={3} nullable onSave={(quantity) => bulk('quantity')(item, { quantity })} />
+            <EditableNumber value={item.quantity ?? null} label={cellLabelOf('quantity', item, 'Quantité')} nullable onSave={(quantity) => bulk('quantity')(item, { quantity })} />
           ),
           unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} onSave={(unitId) => bulk('unit')(item, { unitId })} />,
           category: (

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { canBeMissing, productMissing, shoppingCategorySchema, shoppingProductSchema } from '../../src/shopping/shopping';
-import { stockCountSchema, stockMoveSchema } from '../../src/shopping/stock';
+import { missingByStock, productMissing, shoppingCategorySchema, shoppingProductSchema } from '../../src/shopping/shopping';
+import { STOCK_MOVEMENT_KINDS, stockLotSchema, stockMoveSchema } from '../../src/shopping/stock';
 
 /** A product with its required fields only. */
-const PRODUCT = { label: 'Lait', categoryId: null, storeId: null, url: null, note: null, quantity: null, unitPrice: null, missing: true };
+const PRODUCT = { label: 'Lait', categoryId: null, storeId: null, url: null, note: null, unitPrice: null, missing: true };
 
 describe('produit des achats', () => {
   it('is renewed regularly and without threshold by default', () => {
@@ -20,11 +20,10 @@ describe('produit des achats', () => {
     expect(shoppingProductSchema.safeParse({ ...PRODUCT, renewal: 'WEEKLY' }).success).toBe(false);
   });
 
-  it('may be marked missing by hand only when renewed regularly and not followed in stock', () => {
-    expect(canBeMissing({ renewal: 'REGULAR' })).toBe(true);
-    expect(canBeMissing({ renewal: 'REGULAR', stockTracked: false })).toBe(true);
-    expect(canBeMissing({ renewal: 'REGULAR', stockTracked: true })).toBe(false);
-    expect(canBeMissing({ renewal: 'OCCASIONAL' })).toBe(false);
+  it('may be marked missing by hand whatever its renewal, and has no quantity nor date of its own (those of its lots)', () => {
+    expect(shoppingProductSchema.parse({ ...PRODUCT, renewal: 'OCCASIONAL', missing: true })).toMatchObject({ renewal: 'OCCASIONAL', missing: true });
+    expect(shoppingProductSchema.parse({ ...PRODUCT, quantity: 2, expiresAt: '2026-12-25' })).not.toHaveProperty('quantity');
+    expect(shoppingProductSchema.parse({ ...PRODUCT, quantity: 2, expiresAt: '2026-12-25' })).not.toHaveProperty('expiresAt');
   });
 
   it('no longer belongs to a base list, nor a category to base lists', () => {
@@ -53,8 +52,10 @@ describe('produit en manque', () => {
     expect(productMissing({ ...TRACKED, stockThreshold: 3 }, 3)).toBe(false);
   });
 
-  it('followed in stock: its mark by hand is not read', () => {
-    expect(productMissing({ ...TRACKED, missing: true }, 5)).toBe(false);
+  it('followed in stock: its mark by hand stays read, its stock aside', () => {
+    expect(productMissing({ ...TRACKED, missing: true }, 5)).toBe(true);
+    expect(missingByStock(TRACKED, 5)).toBe(false);
+    expect(missingByStock(TRACKED, 0)).toBe(true);
   });
 
   it('not followed in stock: its mark by hand, whatever the stock', () => {
@@ -62,17 +63,22 @@ describe('produit en manque', () => {
     expect(productMissing({ ...TRACKED, stockTracked: false, missing: false }, 0)).toBe(false);
   });
 
-  it('occasional: never missing', () => {
+  it('not followed in stock: never missing by its stock', () => {
+    expect(missingByStock({ ...TRACKED, stockTracked: false }, 0)).toBe(false);
+  });
+
+  it('occasional: missing only when marked by hand, never by its stock', () => {
+    expect(missingByStock({ ...TRACKED, renewal: 'OCCASIONAL' }, 0)).toBe(false);
     expect(productMissing({ ...TRACKED, renewal: 'OCCASIONAL' }, 0)).toBe(false);
-    expect(productMissing({ ...TRACKED, renewal: 'OCCASIONAL', stockTracked: false, missing: true }, 0)).toBe(false);
+    expect(productMissing({ ...TRACKED, renewal: 'OCCASIONAL', missing: true }, 10)).toBe(true);
   });
 });
 
 describe('stock d’un produit à un emplacement', () => {
-  it('moves and counts name a product and its place (none: without place)', () => {
+  it('moves name a product and its place (none: without place); a lot changes its place and its date', () => {
     expect(stockMoveSchema.parse({ productId: 'p', locationId: null, kind: 'CONSUMPTION', quantity: 1, lotId: null, expiresAt: null, note: null })).toMatchObject({ productId: 'p', locationId: null });
     expect(stockMoveSchema.safeParse({ itemId: 'i', locationId: null, kind: 'CONSUMPTION', quantity: 1, lotId: null, expiresAt: null, note: null }).success).toBe(false);
-    expect(stockCountSchema.parse({ locationId: null, note: null, lines: [{ productId: 'p', locationId: 'l', counted: 2 }] }).lines[0]).toEqual({ productId: 'p', locationId: 'l', counted: 2 });
-    expect(stockCountSchema.safeParse({ locationId: null, note: null, lines: [] }).error?.issues[0]?.message).toBe('Comptez au moins un produit.');
+    expect(stockLotSchema.parse({ locationId: 'l', expiresAt: '2026-12-25' })).toEqual({ locationId: 'l', expiresAt: '2026-12-25' });
+    expect(STOCK_MOVEMENT_KINDS).not.toContain('COUNT');
   });
 });

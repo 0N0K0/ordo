@@ -45,7 +45,7 @@ Toute modification d'un élément archivé, ou d'un sous-élément d'un élémen
 - Un contact archivé n'est pas modifié (il reste supprimable) ; un contact d'un client archivé n'est ni modifié ni supprimé.
 - Le favori d’un projet ou d’un client archivé ne change pas (ni ajouté, ni retiré).
 - Les sous-éléments d’un projet archivé : ses ressources, ses tableaux de bord et leurs graphiques (ni renommés, déplacés, archivés, restaurés ou supprimés ; aucun graphique créé, modifié, dupliqué, transféré ou supprimé), ses jalons et ses sprints (ni créés, modifiés, déplacés, archivés, restaurés ni supprimés).
-- Un produit archivé : ni modifié, « Manquant », réglé pour le stock, ajouté à une liste d’achats ou à une liste, nouvellement choisi pour un élément de liste, ni commenté ; son stock est en lecture seule (ni mise en stock, déplacement, mouvement, comptage, date de lot, achat ni consommation) ; il reste supprimable (`activeProducts`, `assertProductsActive`, voir [Achats](../supplies/shopping.md)).
+- Un produit archivé : ni modifié, « Manquant », réglé pour le stock, ajouté à une liste d’achats ou à une liste, nouvellement choisi pour un élément de liste, ni commenté ; son stock est en lecture seule (ni mise en stock, déplacement ou date d'un lot, mouvement, achat ni consommation) ; il reste supprimable (`activeProducts`, `assertProductsActive`, voir [Achats](../supplies/shopping.md)).
 - Une liste d’achats archivée : rien de ses éléments n’entre dans le stock par « Ajouter au stock » (voir [Stock](../supplies/stock.md)).
 
 ## Valeur archivée choisie dans un formulaire

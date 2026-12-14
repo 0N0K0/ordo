@@ -1,9 +1,9 @@
-import { round2, type TableAggregate } from '@ordo/shared';
+import { round2, roundNumber, type TableAggregate } from '@ordo/shared';
 import { downloadCsv } from '../../../lib/download';
 import { postTablePdf } from '../../../api/exports';
 import type { PdfTableRow } from '../../../lib/pdf-table';
 import { footerTotals, hasChosenTotal, TOTAL_LABELS, type FooterTotal } from './column-total';
-import type { ShownColumn } from './data-table';
+import type { ShownColumn, TotalPart } from './data-table';
 import { manualOrdered, viewItems, type Item, type ViewGroups } from './table-rows';
 import type { DataView } from '../views/use-data-view';
 
@@ -147,7 +147,7 @@ function totalNote<R>({ column, chosen }: FooterTotal<R>): string | null {
  * Lines of the totals of a group (or of the table) in a CSV: one line when every total has one part (named by the names
  * of its parts, a currency: « Total (USD) »); else one line per
  * kind of part (a currency, money in, money out), named after it, those of one part on a line of their own, first.
- * Each cell a number (`exportTotal` of its column, rounded to the hundredth), empty without total; the name of a line
+ * Each cell a number (`exportTotal` of its column; money rounded to the cent, any other number to 5 decimals), empty without total; the name of a line
  * says the calculations other than a sum and the units other than those of the cells of the totals it holds
  * (« Total — Courses (Moyenne : Durée en h) »).
  * @param {string} label Name of the lines (« Total — Courses »).
@@ -157,11 +157,11 @@ function totalNote<R>({ column, chosen }: FooterTotal<R>): string | null {
 export function csvTotalLines<R>(label: string, totals: readonly FooterTotal<R>[]): (string | number | null)[][] {
   const parts = totals.map(({ chosen, total }) => (chosen && total ? total.values : []));
   /**
-   * Number of a cell: rounded to the hundredth, null for none.
-   * @param {number | undefined} value Value.
+   * Number of a cell: money rounded to the cent, any other number to 5 decimals; null for none.
+   * @param {TotalPart | undefined} part Part of a total.
    * @returns {number | null} Number.
    */
-  const number = (value: number | undefined) => (value === undefined ? null : round2(value));
+  const number = (part: TotalPart | undefined) => (part === undefined ? null : part.money ? round2(part.value) : roundNumber(part.value));
   /**
    * A line: its name (the part it holds, the notes of its totals), then its numbers.
    * @param {string | null} part Name of the part it holds, null for none.
@@ -175,13 +175,13 @@ export function csvTotalLines<R>(label: string, totals: readonly FooterTotal<R>[
   if (parts.every((own) => own.length <= 1)) {
     // A total of one part keeps its name (its currency): « Total (USD) ».
     const names = [...new Set(parts.flatMap((own) => (own[0]?.label === undefined ? [] : [own[0].label])))];
-    return [line(names.length ? names.join(' ; ') : null, parts.map((own) => number(own[0]?.value)))];
+    return [line(names.length ? names.join(' ; ') : null, parts.map((own) => number(own[0])))];
   }
   const single = parts.some((own) => own.length === 1 && own[0].label === undefined);
   const named = [...new Set(parts.flatMap((own) => own.flatMap((part) => (part.label === undefined ? [] : [part.label]))))];
   return [
-    ...(single ? [line(null, parts.map((own) => number(own.length === 1 && own[0].label === undefined ? own[0].value : undefined)))] : []),
-    ...named.map((name) => line(name, parts.map((own) => number(own.find((part) => part.label === name)?.value)))),
+    ...(single ? [line(null, parts.map((own) => number(own.length === 1 && own[0].label === undefined ? own[0] : undefined)))] : []),
+    ...named.map((name) => line(name, parts.map((own) => number(own.find((part) => part.label === name))))),
   ];
 }
 

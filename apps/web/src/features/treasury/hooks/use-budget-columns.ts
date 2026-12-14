@@ -147,7 +147,7 @@ export function budgetColumns(settings: ReturnType<typeof useTreasurySettings>['
       text: (budget: TreasuryBudget) => monthText(budget.month),
       filter: { kind: 'date', value: (budget: TreasuryBudget) => `${budget.month}-01` },
     },
-    amountColumn<TreasuryBudget>('amount', 'Montant', (budget) => budget.amount, { bulk: true }),
+    amountColumn<TreasuryBudget>('amount', 'Montant', (budget) => budget.amount, { bulk: true, text: (budget) => signedText(budget.amount, fmt.price) }),
     ...keyColumns<TreasuryBudget>(),
     {
       id: 'repeat',

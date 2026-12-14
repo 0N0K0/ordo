@@ -20,7 +20,7 @@ import type { ShoppingDelivery } from '../api/orders';
 import { paidAmountColumn } from '../lib/order-format';
 import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
-import { consumableColumn, quantityColumn } from '../lib/product-columns';
+import { consumableColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
 import { leftToBuy, shoppingListClosed, shoppingListTasks, shoppingProgress } from '../lib/shopping-format';
 import { usePeople } from './use-people';
@@ -272,19 +272,6 @@ export const itemSourceLists = (items: readonly ShoppingItem[]) => [
 ];
 
 /**
- * « Quantité voulue » of the items of a list: the quantity typed (by hand), edited in place and in bulk, next to « À
- * acheter » (the quantity to buy, read: what is wanted in all, the needs of the lists added, less the stock).
- */
-const WANTED_COLUMN: DataColumn<ShoppingItem> = {
-  ...quantityColumn<ShoppingItem>({ size: 120 }),
-  id: 'wanted',
-  label: 'Quantité voulue',
-  sortValue: (item) => item.wanted ?? null,
-  text: (item) => fmt.quantity({ quantity: item.wanted }),
-  filter: { kind: 'number', value: (item) => item.wanted ?? null },
-};
-
-/**
  * What was sent back of an item: « 2 kg renvoyés le 12 déc. 2026 » (« Tout renvoyé » without quantity), and its refund;
  * nothing when it was not.
  * @param {ShoppingItem} item Item.
@@ -411,7 +398,8 @@ export function useShoppingItemColumns(source: ItemsSource | undefined): DataCol
         (item) => item.note,
       ),
     ],
-  ).flatMap((column) => (column.id === 'quantity' ? [{ ...column, label: 'À acheter', bulk: false }, WANTED_COLUMN] : [column]));
+    { items: true },
+  );
 }
 
 /**
@@ -442,7 +430,7 @@ export function useProductColumns(products: readonly ShoppingProduct[]): DataCol
         label: 'Dernier achat',
         size: 120,
         sortValue: (product) => product.lastPurchasedAt ?? null,
-        text: (product) => (product.lastPurchasedAt ? `${fmt.day(product.lastPurchasedAt)}${product.lastPrice !== null ? ` · ${fmt.money(product.lastPrice)}` : ''}` : ''),
+        text: (product) => (product.lastPurchasedAt ? `${fmt.day(product.lastPurchasedAt)}${product.lastPrice !== null ? ` · ${fmt.price(product.lastPrice)}` : ''}` : ''),
         filter: { kind: 'date', value: (product) => (product.lastPurchasedAt ? parisDay(product.lastPurchasedAt) : null) },
       },
       stateColumn<ShoppingProduct, ShoppingRenewal>({ id: 'renewal', label: 'Renouvellement', size: 190, bulk: true, groupable: true, states: RENEWAL_STATES, value: (product) => product.renewal }),

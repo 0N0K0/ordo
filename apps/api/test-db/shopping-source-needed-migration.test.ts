@@ -69,9 +69,9 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
         const toBuy = await itemsToBuy(['t-list'], tx);
         return {
           toBuy: Object.fromEntries(Object.keys(TO_BUY_BEFORE).map((id) => [id, toBuy.get(id)?.quantity ?? null])),
-          items: ((await tx.$queryRawUnsafe(`SELECT "id", "wanted", "quantity" FROM "ShoppingItem" WHERE "workspaceId" = $1 ORDER BY "position"`, workspaceId)) as { id: string; wanted: unknown; quantity: unknown }[]).map((row) => [
+          items: ((await tx.$queryRawUnsafe(`SELECT "id", "typedQuantity", "quantity" FROM "ShoppingItem" WHERE "workspaceId" = $1 ORDER BY "position"`, workspaceId)) as { id: string; typedQuantity: unknown; quantity: unknown }[]).map((row) => [
             row.id,
-            numberOf(row.wanted),
+            numberOf(row.typedQuantity),
             numberOf(row.quantity),
           ]),
           needs: ((await tx.$queryRawUnsafe(`SELECT "id", "needed" FROM "ShoppingItemSource" WHERE "workspaceId" = $1 ORDER BY "id"`, workspaceId)) as { id: string; needed: unknown }[]).map((row) => [row.id, numberOf(row.needed)]),
@@ -84,11 +84,12 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
     );
     // Every item not bought yet is to buy what it was.
     expect(after.toBuy).toEqual(TO_BUY_BEFORE);
-    // The 3 of stock left (5, less the 2 the purchase in stock claims) go to the first item that wants flour; the items
-    // bought keep what was bought; those not bought yet keep no quantity.
+    // The 3 of stock left (5, less the 2 the purchase in stock claims) went to the first item that wants flour; the
+    // later migration (`20261213120000_shopping_quantity_typed`) made each quantity typed by hand of an item not bought
+    // yet what it is to buy; the items bought keep what was bought; those not bought yet keep no quantity.
     expect(after.items).toEqual([
-      ['t-list-only', 3, null],
-      ['t-hand', 3, null],
+      ['t-list-only', 2, null],
+      ['t-hand', 4, null],
       ['t-bought-in', 2, 2],
       ['t-bought-out', 1, 1],
       ['t-other-unit', 5, null],
@@ -153,8 +154,8 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
       },
       async (tx) => {
         const toBuy = await itemsToBuy(['t-one', 't-two'], tx);
-        const wanted = ((await tx.$queryRawUnsafe(`SELECT "id", "wanted" FROM "ShoppingItem" WHERE "workspaceId" = $1`, workspaceId)) as { id: string; wanted: unknown }[]).map((row) => [row.id, numberOf(row.wanted)]);
-        return { toBuy: Object.fromEntries([...toBuy].map(([id, item]) => [id, [item.quantity, item.covered]])), wanted: Object.fromEntries(wanted) };
+        const typedQuantity = ((await tx.$queryRawUnsafe(`SELECT "id", "typedQuantity" FROM "ShoppingItem" WHERE "workspaceId" = $1`, workspaceId)) as { id: string; typedQuantity: unknown }[]).map((row) => [row.id, numberOf(row.typedQuantity)]);
+        return { toBuy: Object.fromEntries([...toBuy].map(([id, item]) => [id, [item.quantity, item.covered]])), typedQuantity: Object.fromEntries(typedQuantity) };
       },
       { later: true },
     );
@@ -172,6 +173,7 @@ describe('migration du besoin des parts des listes et de la quantité voulue', (
       // Milk: the purchase claims what it wants (2), the 3 more that entered go to J.
       't-j': [4, false],
     });
-    expect(after.wanted).toMatchObject({ 't-b': null, 't-c': null, 't-e': 0, 't-f': 7, 't-g': 8, 't-h': 4, 't-j': 7 });
+    // Each quantity typed by hand then made what it is to buy (`20261213120000_shopping_quantity_typed`).
+    expect(after.typedQuantity).toMatchObject({ 't-b': null, 't-c': null, 't-e': 0, 't-f': 2, 't-g': 3, 't-h': 4, 't-j': 4 });
   });
 });

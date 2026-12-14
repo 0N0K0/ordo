@@ -126,7 +126,6 @@ async function workspaceIssues(workspaceId: string): Promise<string[]> {
   if (listItemsCrossed) issues.push(`${listItemsCrossed} éléments de listes liés à un produit d’un autre espace.`);
   for (const lot of await prisma.stockLot.findMany({ where: { quantity: { lt: 0 } }, select: { product: { select: { label: true } } } })) issues.push(`Stock « ${lot.product.label} » : lot négatif.`);
   if (await prisma.stockMovement.count({ where: { date: { gt: now } } })) issues.push('Mouvements de stock dans le futur.');
-  if (await prisma.stockCount.count({ where: { date: { gt: now } } })) issues.push('Comptage dans le futur.');
   if (await prisma.checklistItem.count({ where: { checkedAt: { gt: now } } })) issues.push('Éléments de checklist cochés dans le futur.');
 
   // --- Alarms: at an hour that makes sense ---------------------------------------------------------------------

@@ -157,7 +157,7 @@ export async function shoppingListPayments(shoppingListIds: readonly string[]): 
           orderId: item.orderId,
           bought: item.purchasedAt !== null,
           optional: item.optional,
-          // Covered by the stock, or nothing wanted (0 to buy); none to buy is still to buy (one, without quantity).
+          // Covered by the stock, 0 typed by hand, or nothing asked (0 to buy); none to buy is still to buy (one, without quantity).
           nothingToBuy: !item.purchasedAt && toBuy.get(item.id)?.quantity === 0,
           returnedInFull: returnedInFull({ returnedAt: item.returnedAt, returnedQuantity: fromDecimal(item.returnedQuantity), quantity: fromDecimal(item.quantity) }),
         })),

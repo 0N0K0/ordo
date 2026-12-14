@@ -1,4 +1,4 @@
-import { roundQuantity } from '@ordo/shared';
+import { roundNumber } from '@ordo/shared';
 import { prisma } from '../../db';
 import { fromDecimal } from '../core/decimal';
 import type { Prisma } from '../../generated/prisma/client';
@@ -13,5 +13,5 @@ import type { Prisma } from '../../generated/prisma/client';
 export async function quantitiesInStock(productIds?: readonly string[], client: Prisma.TransactionClient = prisma): Promise<Map<string, number>> {
   // eslint-disable-next-line no-restricted-syntax -- quantitiesInStock itself.
   const sums = await client.stockLot.groupBy({ by: ['productId'], ...(productIds && { where: { productId: { in: [...productIds] } } }), _sum: { quantity: true } });
-  return new Map(sums.map((sum) => [sum.productId, roundQuantity(fromDecimal(sum._sum.quantity) ?? 0)]));
+  return new Map(sums.map((sum) => [sum.productId, roundNumber(fromDecimal(sum._sum.quantity) ?? 0)]));
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  possibleSlots,
   routineBulkDoneAt,
   routineCountsOn,
   routineDoneDay,
@@ -21,6 +22,31 @@ import { schedule, scheduleCase } from '../calendar/schedules';
 
 /** 25 Nov 2026, 14:30 in Paris (UTC+1 in winter). */
 const NOW = new Date('2026-11-25T13:30:00Z');
+
+describe('possibleSlots', () => {
+  it('keeps the moments possible in the occurrence, each at its rank: one left gives one check, on its own rank', () => {
+    const slots = [
+      { index: 0, optional: false, possible: false },
+      { index: 1, optional: false, possible: false },
+      { index: 2, optional: false, possible: true },
+    ];
+    expect(possibleSlots(slots).map((slot) => slot.index)).toEqual([2]);
+  });
+
+  it('two moments possible: two checks', () => {
+    const slots = [
+      { index: 0, optional: false, possible: true },
+      { index: 1, optional: true, possible: true },
+      { index: 2, optional: false, possible: false },
+    ];
+    expect(possibleSlots(slots).map((slot) => slot.index)).toEqual([0, 1]);
+  });
+
+  it('`possible` not given (a routine without days nor cases): every moment, unchanged', () => {
+    const slots: { index: number; possible?: boolean }[] = [{ index: 0 }, { index: 1 }];
+    expect(possibleSlots(slots)).toEqual(slots);
+  });
+});
 
 describe('routineTickPrefill', () => {
   it('proposes now while its scheduled time is still to come', () => {

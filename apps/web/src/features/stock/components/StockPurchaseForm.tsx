@@ -2,7 +2,7 @@ import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { useLocationSelect } from '../hooks/use-location-select';
 
 import { ClockIcon } from '@phosphor-icons/react';
-import { mapById, stockedProductId } from '@ordo/shared';
+import { mapById, SMALLEST_DECIMAL, stockedProductId } from '@ordo/shared';
 import { Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { useState } from 'react';
@@ -73,7 +73,7 @@ export function StockPurchaseForm({ items, onDone }: { items: ShoppingItem[]; on
               <QuantityInput
                 size="xs"
                 label="Quantité"
-                min={0.001}
+                min={SMALLEST_DECIMAL}
                 unit={line.item.unit}
                 value={line.quantity}
                 onChange={(value) => change(index, { quantity: typeof value === 'number' ? value : 0 })}

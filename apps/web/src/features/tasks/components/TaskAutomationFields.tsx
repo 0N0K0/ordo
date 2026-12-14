@@ -1,4 +1,5 @@
-import { Fieldset, Group, NumberInput, Select, Stack, Switch, Text } from '@mantine/core';
+import { Fieldset, Group, Select, Stack, Switch, Text } from '@mantine/core';
+import { DecimalInput } from '../../../components/inputs/DecimalInput';
 import {
   capitalize,
   ME,
@@ -26,7 +27,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { tableFilterFields } from '../../../components/data-table/table/table-engine';
 import { DayValue, FieldsFilterBuilder, type FilterFields } from '../../../components/filters/FilterBuilder';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
-import { FRENCH_NUMBER_FORMAT, optionalNumber } from '../../../components/inputs/number-format';
+import { optionalNumber } from '../../../components/inputs/number-format';
 import { parisToday } from '../../../lib/dates';
 import { useTaskColumns } from '../hooks/use-task-columns';
 import type { TaskContext } from '../hooks/use-task-context';
@@ -126,7 +127,7 @@ function ValueEditor({ fields, field, multiple, value, error, onChange }: ValueE
       </Stack>
     );
   if (kind === 'number')
-    return <NumberInput size="xs" aria-label="Valeur" {...FRENCH_NUMBER_FORMAT} min={0} value={typeof value === 'number' ? value : ''} error={error} onChange={(next) => onChange(optionalNumber(next))} w={120} />;
+    return <DecimalInput size="xs" aria-label="Valeur" min={0} value={typeof value === 'number' ? value : ''} error={error} onChange={(next) => onChange(optionalNumber(next))} w={120} />;
   const values = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
   const choices = choicesOf(fields, field, values);
   if (multiple) return <BatchMultiSelect size="xs" aria-label="Valeurs" placeholder="Choisir…" {...choices} value={values} error={error} onChange={onChange} />;

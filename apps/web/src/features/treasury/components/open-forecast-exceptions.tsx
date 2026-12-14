@@ -1,4 +1,4 @@
-import type { Recurrence, RuleExceptionKind } from '@ordo/shared';
+import { MONEY_DECIMALS, type Recurrence, type RuleExceptionKind } from '@ordo/shared';
 import type { EntryValues } from '../lib/entry-values';
 import { signedAmount } from '../lib/direction';
 import { AmountInput } from '../../../components/inputs/AmountInput';
@@ -42,6 +42,7 @@ export function openForecastExceptions({
       <AmountInput
         size="xs"
         label="Montant"
+        decimals={MONEY_DECIMALS}
         w={160}
         min={0}
         allowNegative={false}

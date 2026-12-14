@@ -1,4 +1,4 @@
-import { percentOf, toCents } from '@ordo/shared';
+import { percentOf, SMALLEST_DECIMAL, toCents } from '@ordo/shared';
 import { Paper, Select, Stack, Text } from '@mantine/core';
 import { ClientSelect } from '../../projects/components/ClientSelect';
 import { useState } from 'react';
@@ -136,9 +136,8 @@ export function DepositInvoiceForm({ quoteId, importedQuoteId, clientId: initial
         description="En pourcentage du total HT du devis."
         required
         suffix=" %"
-        min={0.01}
+        min={SMALLEST_DECIMAL}
         max={100}
-        decimalScale={2}
         value={rate}
         onChange={(value) => setPercent(optionalNumber(value))}
       />

@@ -103,6 +103,13 @@ export const RECURRENCE_RULES = [
     message: 'Occurrence d’une routine faite : momentsDone(slots, ticked) (@ordo/shared), un moment possible aucun jour de l’occurrence ne compte pas.',
   },
   {
+    // slots.filter((slot) => slot.possible !== false), slots.filter((slot) => slot.possible): the moments possible in an
+    // occurrence picked by hand.
+    selector:
+      "BinaryExpression[operator=/^[!=]==$/][left.property.name='possible'][right.value=false], CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > MemberExpression.body[property.name='possible']",
+    message: 'Moments possibles dans une occurrence (ceux qui ont une coche) : possibleSlots(slots) (@ordo/shared).',
+  },
+  {
     // moment.onWeekdays.includes(weekday), range.onDays?.includes(place): the days chosen tested by hand (only a
     // call on the field itself is seen, not on a variable holding it).
     selector: "CallExpression[callee.property.name='includes'][callee.object.property.name=/^(onWeekdays|onDays)$/]",
@@ -177,6 +184,17 @@ export const SMALL_BRICK_RULES = [
     // Math.round(value * 100) / 100: a rounding to 2 decimals written by hand.
     selector: "BinaryExpression[operator='/'][right.value=100][left.callee.object.name='Math'][left.callee.property.name='round']",
     message: 'Utiliser round2(valeur) (@ordo/shared) : arrondi à 2 décimales, ou fromCents(centimes) pour des centimes.',
+  },
+  {
+    // Math.round(value * 1000) / 1000: a rounding to 3, 4 or 5 decimals written by hand.
+    selector: "BinaryExpression[operator='/']:matches([right.value=1000], [right.value=10000], [right.value=100000])[left.callee.object.name='Math'][left.callee.property.name='round']",
+    message: 'Utiliser roundNumber(valeur) (@ordo/shared) : arrondi aux 5 décimales des nombres qui ne sont pas entiers.',
+  },
+  {
+    // toCents(quantity * unitPrice), round2(quantity * unitPrice): a product of two numbers rounded on floating numbers
+    // (1 × 1,005 € gives 1,00 €); a percentage (× 100) aside.
+    selector: ":matches(CallExpression[callee.name='toCents'], CallExpression[callee.name='round2']) > BinaryExpression.arguments[operator='*']:not([right.type='Literal'])",
+    message: 'Utiliser productCents(a, b) (@ordo/shared), ou lineGross(quantité, prix unitaire) pour une ligne : le produit calculé exactement, au centime.',
   },
 ];
 

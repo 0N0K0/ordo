@@ -35,6 +35,7 @@ import {
   isOwnException,
   boundByParent,
   withOwnExceptions,
+  possibleSlots,
 } from '@ordo/shared';
 import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
 import { describeSlotCondition } from '../../calendar/lib/slot-condition-text';
@@ -273,9 +274,9 @@ export function momentsAtHour(routine: Pick<Routine, 'slots' | 'currentDate' | '
   if (!routine.currentDate || routine.currentDueDate !== today) return NO_MOMENTS_AT_HOUR;
   let missedAfter: string | null = null;
   let next: DayWindow | null = null;
-  for (const slot of routine.slots) {
+  for (const slot of possibleSlots(routine.slots)) {
     const windows = Array.isArray(slot.windows) ? (slot.windows as DayWindow[]) : [];
-    if (slot.done || slot.optional || slot.possible === false || !windows.length) continue;
+    if (slot.done || slot.optional || !windows.length) continue;
     // A window is over once its end has passed (no end: until midnight, never over that day).
     const coming = windows.find((window) => window.dueTime === null || window.dueTime > hour);
     if (!coming) {

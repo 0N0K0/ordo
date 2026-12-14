@@ -14,7 +14,7 @@ ordo/
 ## Prérequis
 
 - Node 22+ (voir `.nvmrc` — `nvm use`)
-- Docker + Docker Compose (base PostgreSQL)
+- Docker + Docker Compose (base PostgreSQL 9.6, la version de la production)
 
 ## Installation
 
@@ -52,7 +52,15 @@ cd ../..
 
 # 5. Création du compte (identifiant, email, mot de passe saisis dans le terminal)
 npm run user:create
+
+# 6. Données de démo, facultatif (dans le compte créé)
+cd apps/api && npx prisma db seed && cd ../..
 ```
+
+La base de `npm run db:up` est un PostgreSQL 9.6, comme la production : une migration ou une requête que cette version
+refuse échoue dès le poste de développement. Ses données vivent dans le volume Docker `ordo_pgdata96`. Une base d'une
+autre version ne se lit pas en 9.6 : en changeant de version, la base repart vide (étapes 4 à 6) ; l'ancien volume
+reste tant qu'il n'est pas supprimé (`docker volume rm ordo_pgdata`).
 
 Ordo n'a qu'un seul compte : `user:create` refuse d'en créer un second. Identifiant, email et mot de passe se modifient ensuite depuis la page **Mon compte**, et un mot de passe oublié se réinitialise depuis l'écran de connexion.
 

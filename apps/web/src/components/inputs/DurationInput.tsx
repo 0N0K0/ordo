@@ -1,4 +1,5 @@
-import { Group, Input, NumberInput, Text, type MantineSize } from '@mantine/core';
+import { Group, Input, Text, type MantineSize } from '@mantine/core';
+import { NumberField } from './NumberField';
 import { DAY_MINUTES } from '@ordo/shared';
 import { useId, type ReactNode } from 'react';
 
@@ -65,9 +66,9 @@ export function DurationInput({ value, onChange, onBlur, onFocus, label = 'Duré
     <Input.Wrapper labelElement="div" label={label} labelProps={{ id }} error={error} size={size}>
       <Group gap={4} wrap="nowrap" role="group" aria-labelledby={id}>
         {withDays && (
-          <NumberInput {...common} w={64} aria-label={named('jours')} rightSection={<Text size="xs">j</Text>} max={366} value={total === null ? '' : days} onChange={(amount) => setPart('days', amount)} />
+          <NumberField {...common} w={64} aria-label={named('jours')} rightSection={<Text size="xs">j</Text>} max={366} value={total === null ? '' : days} onChange={(amount) => setPart('days', amount)} />
         )}
-        <NumberInput
+        <NumberField
           {...common}
           w={64}
           aria-label={named('heures')}
@@ -77,7 +78,7 @@ export function DurationInput({ value, onChange, onBlur, onFocus, label = 'Duré
           onChange={(amount) => setPart('hours', amount)}
         />
         {/* eslint-disable-next-line no-restricted-syntax -- DurationInput itself. */}
-        <NumberInput {...common} w={72} aria-label={named('minutes')} rightSection={<Text size="xs">min</Text>} max={59} step={5} value={total === null ? '' : minutes} onChange={(amount) => setPart('minutes', amount)} />
+        <NumberField {...common} w={72} aria-label={named('minutes')} rightSection={<Text size="xs">min</Text>} max={59} step={5} value={total === null ? '' : minutes} onChange={(amount) => setPart('minutes', amount)} />
       </Group>
     </Input.Wrapper>
   );

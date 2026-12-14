@@ -183,6 +183,9 @@ export const shoppingOrderPath = (id: string): string => `/shopping/orders/${id}
 /** The products tab of the inventory page. */
 export const STOCK_PRODUCTS_PATH = `${PAGES.stock.path}?tab=products`;
 
+/** Tab « Stock » of the inventory (its lots, a row each): where « Bientôt périmés » leads. */
+export const STOCK_LOTS_PATH = `${PAGES.stock.path}?tab=stock`;
+
 /** The orders tab of the shopping page. */
 export const SHOPPING_ORDERS_PATH = `${PAGES.shopping.path}?tab=orders`;
 

@@ -1,4 +1,5 @@
-import { NumberInput, SegmentedControl, SimpleGrid, Stack, Switch, Text, Textarea } from '@mantine/core';
+import { SegmentedControl, SimpleGrid, Stack, Switch, Text, Textarea } from '@mantine/core';
+import { NumberField } from '../../../components/inputs/NumberField';
 import { DateTimeField } from '../../../components/inputs/DateTimeField';
 import { alarmInputSchema, alarmRule, type AlarmType, type Recurrence } from '@ordo/shared';
 import { z } from 'zod';
@@ -194,7 +195,7 @@ export function AlarmForm({ context, alarm, defaults, onDone }: AlarmFormProps) 
         </Stack>
 
         {tracking ? (
-          <NumberInput label="Toutes les" suffix=" min de chrono" min={1} max={24 * 60} required {...optionalNumberProps(form, 'minutes')} />
+          <NumberField label="Toutes les" suffix=" min de chrono" allowDecimal={false} min={1} max={24 * 60} required {...optionalNumberProps(form, 'minutes')} />
         ) : (
           <AlarmTimingFields
             value={{ startDate: form.values.startDate, time: form.values.time, recurrence: form.values.recurrence }}

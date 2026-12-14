@@ -51,3 +51,15 @@ export async function withDisposableUser(name: string, test: (user: { id: string
     await unscopedPrisma.user.delete({ where: { id: user.id } });
   }
 }
+
+/**
+ * Gives an item of a shopping list what a list of its own asks for (a share, as a list added to it brings): its quantity
+ * is then computed from it, less the stock of its product followed in stock. In the current workspace.
+ * @param {string} itemId Item.
+ * @param {number} needed What the list asks for.
+ * @returns {Promise<void>} Once given.
+ */
+export async function needOf(itemId: string, needed: number): Promise<void> {
+  const list = await prisma.list.create({ data: { label: `Besoin de ${needed}` } });
+  await prisma.shoppingItemSource.create({ data: { itemId, listId: list.id, label: list.label, needed } });
+}

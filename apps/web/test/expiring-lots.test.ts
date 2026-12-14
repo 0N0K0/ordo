@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { orderArchived } from '../src/features/shopping/lib/order-format';
-import { EXPIRY_SOON_DAYS, EXPIRY_STATES, expiringLots, expiryStatus, lineExpiryStatus } from '../src/features/stock/lib/stock-format';
+import { EXPIRY_SOON_DAYS, EXPIRY_STATES, expiringLots, expiryStatus, lotExpiryStatus } from '../src/features/stock/lib/stock-format';
 
 const TODAY = '2026-12-11';
 
@@ -46,13 +46,11 @@ describe('commande archivée', () => {
 });
 
 describe('colonne « Péremption » du stock', () => {
-  it('the state of the first date of the lots of a line: none without date', () => {
-    const line = (...dates: (string | null)[]) => ({ lots: dates.map((expiresAt) => ({ expiresAt })) });
-    expect(lineExpiryStatus(line('2026-12-20', '2026-12-09'), TODAY)).toBe('EXPIRED');
-    expect(lineExpiryStatus(line(null, '2026-12-14'), TODAY)).toBe('SOON');
-    expect(lineExpiryStatus(line('2026-12-15'), TODAY)).toBe('LATER');
-    expect(lineExpiryStatus(line(null), TODAY)).toBeNull();
-    expect(lineExpiryStatus(line(), TODAY)).toBeNull();
+  it('the state of the date of a lot: none without date', () => {
+    expect(lotExpiryStatus({ expiresAt: '2026-12-09' }, TODAY)).toBe('EXPIRED');
+    expect(lotExpiryStatus({ expiresAt: '2026-12-14' }, TODAY)).toBe('SOON');
+    expect(lotExpiryStatus({ expiresAt: '2026-12-15' }, TODAY)).toBe('LATER');
+    expect(lotExpiryStatus({ expiresAt: null }, TODAY)).toBeNull();
   });
 });
 

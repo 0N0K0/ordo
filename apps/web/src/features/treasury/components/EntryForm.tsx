@@ -6,7 +6,7 @@ import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { Divider, Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { EVERYDAY_CONTEXT, treasuryEntrySchema, type TreasuryAllocationInput, sumOf } from '@ordo/shared';
+import { EVERYDAY_CONTEXT, treasuryEntrySchema, type TreasuryAllocationInput, sumOf, MONEY_DECIMALS } from '@ordo/shared';
 import { createInPanel } from '../../../components/settings/create-settings-item';
 import { ContextForm } from './TeamPanel';
 
@@ -278,7 +278,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                   )
                 }
               />
-              <AmountInput label="Montant" required min={0} style={{ flex: 1 }} {...form.getInputProps('amount')} />
+              <AmountInput label="Montant" decimals={MONEY_DECIMALS} required min={0} style={{ flex: 1 }} {...form.getInputProps('amount')} />
             </Group>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               {!split && (
@@ -445,6 +445,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                       }}
                     />
                     <AmountInput
+                      decimals={MONEY_DECIMALS}
                       aria-label={`Montant réglé ${index + 1}`}
                       w={130}
                       min={0}

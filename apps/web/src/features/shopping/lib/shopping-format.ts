@@ -1,7 +1,7 @@
 import { idsOfKind, peopleKeys } from '../../../components/people/people-keys';
 import { categoryTree } from '../../../components/tree/category-tree';
 import { type TaskContext, taskNumbered } from '../../tasks/hooks/use-task-context';
-import type { ShoppingItemInput, ShoppingProductInput } from '@ordo/shared';
+import type { ShoppingItemInput } from '@ordo/shared';
 import type { ShoppingCategory, ShoppingStore } from '../api';
 import * as fmt from '../../../lib/format';
 import { countOf, plural } from '../../../lib/text';
@@ -48,44 +48,80 @@ export function offeredProducts<T extends { id: string; archived: boolean }>(dat
   return unarchived(data?.shoppingProducts ?? [], keep);
 }
 
-/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out). */
-type CoverFields = { purchasedAt?: unknown; covered?: boolean | null };
+/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out), or with 0 typed by hand (`typedQuantity`). */
+type CoverFields = { purchasedAt?: unknown; covered?: boolean | null; typedQuantity?: number | null };
 
 /**
- * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, nothing to
- * buy while something is wanted (its quantity wanted, or what one of its lists asks for). Shown greyed with « déjà en
+ * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, without a
+ * quantity typed by hand, nothing to buy while one of its lists asks for something. Shown greyed with « déjà en
  * stock », its « Acheté » disabled, left out of what is to buy.
  * @param {CoverFields} item Item.
  * @returns {boolean} Covered by the stock.
  */
 export const stockCovered = (item: CoverFields): boolean => !item.purchasedAt && Boolean(item.covered);
 
+/** Words of a quantity of an item typed by hand, in place of the computed one: on its mark, in its form. */
+export const TYPED_QUANTITY = 'Quantité modifiée à la main';
+
 /**
- * Items of a list still to buy: not bought, not optional (bought if possible), not covered by the stock.
+ * What the mark of a quantity typed by hand says: « Quantité modifiée à la main (calculée : 2 kg) », « (calculée :
+ * aucune) » when its lists give none.
+ * @param {{ computedQuantity?: number | null, unit?: string | null }} item Item.
+ * @returns {string} Text.
+ */
+export const typedQuantityText = (item: { computedQuantity?: number | null; unit?: string | null }): string =>
+  `${TYPED_QUANTITY} (calculée : ${item.computedQuantity == null ? 'aucune' : fmt.quantity({ quantity: item.computedQuantity, unit: item.unit })})`;
+
+/**
+ * Placeholder and description of the « Quantité » field of an item in its form: bought, what was bought; else the
+ * computed quantity as placeholder (empty: it applies), and whether a quantity is typed by hand in its place.
+ * @param {{ purchasedAt?: unknown, typedQuantity?: number | null, computedQuantity?: number | null, unit?: string | null }} [item] Item (none: a new one).
+ * @returns {{ placeholder?: string, description: string }} Words.
+ */
+export function quantityFieldWords(item?: { purchasedAt?: unknown; typedQuantity?: number | null; computedQuantity?: number | null; unit?: string | null }): { placeholder?: string; description: string } {
+  if (item?.purchasedAt) return { description: 'Achetée : elle se change dans le tableau de sa liste (la quantité reçue).' };
+  const computed = item?.computedQuantity == null ? undefined : fmt.quantity({ quantity: item.computedQuantity, unit: item.unit });
+  if (item && item.typedQuantity != null) return { placeholder: computed, description: `${typedQuantityText(item)} : videz-la pour revenir à la quantité calculée.` };
+  return { placeholder: computed, description: 'Vide : la quantité calculée (ce que demandent ses listes, moins le stock). Une quantité tapée la remplace.' };
+}
+
+/**
+ * Whether an item of a list has nothing to buy, not bought: covered by the stock, or 0 typed by hand. Its « Acheté »
+ * disabled, left out of what is to buy and of the progress (the API refuses to tick it).
+ * @param {CoverFields} item Item.
+ * @returns {boolean} Nothing to buy.
+ */
+export const nothingToBuy = (item: CoverFields): boolean => stockCovered(item) || (!item.purchasedAt && item.typedQuantity === 0);
+
+/** Why « Acheté » of an item with nothing to buy is disabled: « Déjà en stock », « Quantité à 0 »; none otherwise. */
+export const nothingToBuyHint = (item: CoverFields): string | null => (stockCovered(item) ? 'Déjà en stock' : nothingToBuy(item) ? 'Quantité à 0' : null);
+
+/**
+ * Items of a list still to buy: not bought, not optional (bought if possible), with something to buy (`nothingToBuy`).
  * @param {readonly T[]} items Items.
  * @returns {T[]} Items.
  */
-export const leftToBuy = <T extends { optional?: boolean | null } & CoverFields>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional && !stockCovered(item));
+export const leftToBuy = <T extends { optional?: boolean | null } & CoverFields>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional && !nothingToBuy(item));
 
 /** What the progress of a list reads of an item: bought, optional, covered by the stock. */
 export type ProgressItem = { optional?: boolean | null } & CoverFields;
 
 /**
- * Progress of a list: its required items bought, out of all of them (the optional ones and those covered by the stock apart).
+ * Progress of a list: its required items bought, out of all of them (the optional ones and those with nothing to buy apart).
  * @param {readonly ProgressItem[]} items Items.
  * @returns {{ bought: number, total: number }} Counts.
  */
 export function shoppingProgress(items: readonly ProgressItem[]): { bought: number; total: number } {
-  const required = items.filter((item) => !item.optional && !stockCovered(item));
+  const required = items.filter((item) => !item.optional && !nothingToBuy(item));
   return { bought: required.filter((item) => item.purchasedAt).length, total: required.length };
 }
 
-/** Fields of a product or an item changed in a shared table or form: those they share, a product's quantity, an item's quantity wanted and « optional ». */
-export type ShoppingRowPatch = Partial<ShoppingItemInput> & Partial<Pick<ShoppingProductInput, 'quantity'>>;
+/** Fields of a product or an item changed in a shared table or form: those they share, an item's date, quantity typed by hand and « optional ». */
+export type ShoppingRowPatch = Partial<ShoppingItemInput>;
 
 /**
- * Input of a new product or item with only a label, in a category (or store): the fields they share (a product adds its
- * quantity, an item its quantity wanted, both empty by default).
+ * Input of a new product or item with only a label, in a category (or store): the fields they share (an item's date
+ * and quantity typed by hand left empty: the computed one).
  * @param {string} label Label.
  * @param {{ categoryId: string | null, storeId: string | null }} place Category and store.
  * @returns {ShoppingItemInput} Input.
@@ -102,7 +138,6 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   relationIds: [],
   perishable: false,
   storageId: null,
-  expiresAt: null,
   ...place,
 });
 

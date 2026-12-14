@@ -1,10 +1,11 @@
 import { signedText } from '../../../components/money/signed-text';
 import { useActiveWorkspace } from '../../workspaces/api';
+import { useLiveSource } from '../../../hooks/use-live-value';
 import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
 import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
-import { TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { splitAmounts, splitOverrun, type TreasuryLineMode, fromCents } from '@ordo/shared';
+import { EqualsIcon, TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { splitAmounts, splitOverrun, splitTotalAmount, type TreasuryLineMode, fromCents, MONEY_DECIMALS, NUMBER_DECIMALS } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
@@ -24,7 +25,7 @@ import { entryPatch, lineListChanges, linePatch, linePayload } from '../lib/entr
 import { lineChoices } from '../lib/line-choices';
 import { useEntryLineMutations, useTreasuryMutations } from '../api';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
-import { onMutationError } from '../../../components/feedback/notify';
+import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -43,6 +44,9 @@ import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
 
+/** Why « Appliquer au mouvement » is disabled under an occurrence of a forecast with an amount of its own. */
+const OWN_AMOUNT_HINT = 'Cette occurrence a son propre montant, qui se change depuis son menu : la répartition et ce bouton sont ceux de la série.';
+
 /** Key of the line of "me" (no member nor relation). */
 const ME = ME_KEY;
 
@@ -53,12 +57,15 @@ const ME = ME_KEY;
  * project, documents and links go to its first line), equal shares (they replace its lines) and the unlinking of what
  * its lines leave save the entry, in the same queue; what the lines leave
  * (« Non réparti ») is told in its toolbar (in the warning colour, with how much, when the split goes past the amount:
- * `splitOverrun`; never refused), with the lines of other entries linked to it (« Non réparti lié à : »,
- * each unlinked from its cross). An entry that is not split yet shows how to start.
- * @param {{ entry: AnyEntry, env: EntryEnv }} props Component props.
+ * `splitOverrun`; never refused), followed by « Appliquer au mouvement », which gives the entry the total of its split
+ * as its amount (`splitTotalAmount`; disabled, with why, when no amount is), with the lines of other entries linked to
+ * it (« Non réparti lié à : », each unlinked from its cross). An entry that is not split yet shows how to start.
+ * @param {{ entry: AnyEntry, env: EntryEnv, ownAmount?: boolean }} props Component props: `ownAmount`, unfolded under an
+ *   occurrence of a forecast with an amount of its own (« modifiée »), whose amount does not follow the series: « Appliquer
+ *   au mouvement » is disabled there (it would change the amount of the series). Optional. Default = false.
  * @returns {JSX.Element} Table.
  */
-export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv }) {
+export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyEntry; env: EntryEnv; ownAmount?: boolean }) {
   const values = entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId });
   const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
   const sign = entry.amount < 0 ? -1 : 1;
@@ -90,10 +97,35 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
   /**
    * Saves fields of the entry itself, in the queue of its lines (its fields changed only: `entryPatch`).
    * @param {Partial<EntryValues>} change Fields changed.
+   * @param {() => void} [onSaved] Once saved (a toast with « Annuler »). Optional.
    * @returns {void}
    */
-  const saveEntry = (change: Partial<EntryValues>) => {
-    updateEntry.mutateAsync({ id: entry.id, input: entryPatch(change, values) }).catch(onMutationError);
+  const saveEntry = (change: Partial<EntryValues>, onSaved?: () => void) => {
+    updateEntry
+      .mutateAsync({ id: entry.id, input: entryPatch(change, values) })
+      .then(onSaved)
+      .catch(onMutationError);
+  };
+
+  // Amount of the entry equal to the total of its split (`splitTotalAmount`), or why there is none; null: equal already.
+  const total = splitTotalAmount(entry.amount, entry.lines);
+  // Its signed amount as last loaded: what the undo of « Appliquer au mouvement » reads its direction from.
+  const liveAmount = useLiveSource(entry.amount);
+
+  /**
+   * Gives the entry the total of its split as its amount, its direction kept (its amount alone saved, as when typed),
+   * then a toast with « Annuler », which saves back the amount it had.
+   * @param {number} amount New signed amount.
+   * @returns {void}
+   */
+  const applyTotal = (amount: number) => {
+    const before = Math.abs(entry.amount);
+    saveEntry({ amount: Math.abs(amount) }, () =>
+      notifyWithUndo(`Montant de « ${entry.label} » : ${signedText(amount, fmt.money)}.`, () =>
+        // Its amount alone, in the direction it has by then (never its direction back).
+        updateEntry.mutateAsync({ id: entry.id, input: { amount: liveAmount.get() < 0 ? -before : before } }).catch(onMutationError),
+      ),
+    );
   };
 
   /**
@@ -217,6 +249,21 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
                 {over > 0 && ` — ${splitOverText(over)}`}
               </Text>
             )}
+            {total && (
+              <ActionButton
+                priority="tertiary"
+                icon={<EqualsIcon aria-hidden />}
+                disabled={ownAmount || total.refusal !== undefined}
+                hint={
+                  ownAmount
+                    ? OWN_AMOUNT_HINT
+                    : (total.refusal ?? `Le montant du mouvement devient ${signedText(total.amount, fmt.money)}, le total de la répartition.`)
+                }
+                onClick={() => !ownAmount && total.amount !== undefined && applyTotal(total.amount)}
+              >
+                Appliquer au mouvement
+              </ActionButton>
+            )}
             {linkedToRemainder.length > 0 && (
               <Group gap={4}>
                 <Text size="sm" c="dimmed">
@@ -330,6 +377,7 @@ export function EntryLinesTable({ entry, env }: { entry: AnyEntry; env: EntryEnv
           value: (
             <EditableNumber
               amount={line.mode === 'AMOUNT'}
+              decimals={line.mode === 'AMOUNT' ? MONEY_DECIMALS : NUMBER_DECIMALS}
               value={line.value}
               label={cellLabelOf('value', row, 'Valeur')}
               suffix={line.mode === 'PERCENT' ? '%' : undefined}

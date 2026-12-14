@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { formatOptionalDay, sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { addListToChecklist, deleteChecklistItem, duplicateList, resetChecklist, setChecklistItemsChecked, updateChecklistItem } from '../src/services/shopping/lists';
-import { setLotExpiry } from '../src/services/shopping/stock';
+import { updateLot } from '../src/services/shopping/stock';
 import { setDeliveryReceived } from '../src/services/shopping/orders';
 import { fromDecimal } from '../src/services/core/decimal';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -113,14 +113,14 @@ describe('reprise d’un mouvement', () => {
     await inWorkspace(() => prisma.shoppingProduct.updateMany({ data: { perishable: true } }));
     await inWorkspace(() => setChecklistItemsChecked([itemId], true));
     const lot = await inWorkspace(() => prisma.stockLot.findFirstOrThrow());
-    await inWorkspace(() => setLotExpiry(lot.id, '2027-02-28'));
+    await inWorkspace(() => updateLot(lot.id, { expiresAt: '2027-02-28' }));
     const movement = await inWorkspace(() => prisma.stockMovement.findFirstOrThrow());
     expect(formatOptionalDay(movement.lotExpiresAt)).toBe('2027-02-28');
   });
 });
 
 describe('livraison réceptionnée', () => {
-  it('buys its items as a ticked item: the date of the product follows', async () => {
+  it('buys its items as a ticked item: the product no longer missing', async () => {
     const productId = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', perishable: true, missing: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Drive' } });
@@ -132,7 +132,7 @@ describe('livraison réceptionnée', () => {
     const deliveryId = await inWorkspace(async () => (await prisma.shoppingDelivery.findFirstOrThrow()).id);
     await inWorkspace(() => setDeliveryReceived(deliveryId, true));
     const product = await inWorkspace(() => prisma.shoppingProduct.findUniqueOrThrow({ where: { id: productId } }));
-    expect({ missing: product.missing, expiresAt: formatOptionalDay(product.expiresAt) }).toEqual({ missing: false, expiresAt: '2026-11-20' });
+    expect(product.missing).toBe(false);
   });
 });
 

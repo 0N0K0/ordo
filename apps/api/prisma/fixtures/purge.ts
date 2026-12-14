@@ -28,7 +28,6 @@ export async function purgeWorkspace(): Promise<void> {
     'checklist',
     'list',
     'listCategory',
-    'stockCount',
     'stockMovement',
     'stockLot',
     'stockLocation',

@@ -15,22 +15,21 @@ export type StockLocationInput = z.infer<typeof stockLocationSchema>;
 /** Stock of a product at a place (none: without place): the product, the place. */
 const stockLineFields = { productId: z.string().min(1), locationId: z.string().nullable() };
 
-/** Product put in the stock at a place, with what it starts with (a first lot, dated when it is perishable). */
+/** Lot put in the stock: a product at a place, its quantity (none: the product only followed in stock) and its date. */
 export const stockAddSchema = z.object({ ...stockLineFields, quantity: quantity.nullable(), expiresAt: daySchema().nullable() });
 export type StockAddInput = z.infer<typeof stockAddSchema>;
 
-/** Stock of a product moved from a place to another (all its lots there). */
-export const stockRelocateSchema = z.object({ productId: z.string().min(1), fromLocationId: z.string().nullable(), toLocationId: z.string().nullable() });
-export type StockRelocateInput = z.infer<typeof stockRelocateSchema>;
+/** Lot of the stock as it is changed in place: its place (none: without place) and its date. */
+export const stockLotSchema = z.object({ locationId: z.string().nullable(), expiresAt: daySchema().nullable() });
+export type StockLotInput = z.infer<typeof stockLotSchema>;
 
-export const STOCK_MOVEMENT_KINDS = ['PURCHASE', 'CONSUMPTION', 'COUNT', 'LOSS', 'CORRECTION', 'RETURN'] as const;
+export const STOCK_MOVEMENT_KINDS = ['PURCHASE', 'CONSUMPTION', 'LOSS', 'CORRECTION', 'RETURN'] as const;
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number];
 
 /** Names of the kinds of movements. */
 export const STOCK_MOVEMENT_LABELS: Record<StockMovementKind, string> = {
   PURCHASE: 'Achat',
   CONSUMPTION: 'Consommation',
-  COUNT: 'Comptage',
   LOSS: 'Perte',
   CORRECTION: 'Correction',
   RETURN: 'Retour',
@@ -59,18 +58,6 @@ export const stockMoveSchema = z
   })
   .refine((move) => move.kind === 'CORRECTION' || move.quantity > 0, { path: ['quantity'], message: 'Quantité positive attendue.' });
 export type StockMoveInput = z.infer<typeof stockMoveSchema>;
-
-/** Inventory: the quantities counted (of a place, or of everything). */
-export const stockCountSchema = z.object({
-  locationId: z.string().nullable(),
-  /** Markdown. */
-  note: markdownSchema,
-  lines: z
-    .array(z.object({ ...stockLineFields, counted: quantity }))
-    .min(1, 'Comptez au moins un produit.')
-    .max(2000),
-});
-export type StockCountInput = z.infer<typeof stockCountSchema>;
 
 /** Stock settings of a product. */
 export const productStockSchema = z.object({

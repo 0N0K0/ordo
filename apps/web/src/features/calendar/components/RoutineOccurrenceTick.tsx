@@ -1,4 +1,5 @@
 import { Group, Text } from '@mantine/core';
+import { possibleSlots } from '@ordo/shared';
 import { useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
 import { RoutineTickButton } from '../../routines/components/RoutineTick';
@@ -24,7 +25,7 @@ export function RoutineOccurrenceTick({ occurrence, movedFrom, followed = null }
     <Group gap="xs" wrap="nowrap">
       <RoutineTickButton
         tick={{ id: occurrence.routine.id, date: current?.date ?? date, slot }}
-        label={(current?.slots.length ?? 1) > 1 ? `${occurrence.routine.label}, ${windowText(occurrence.slot) || `fois ${occurrence.slot.index + 1}`}` : occurrence.routine.label}
+        label={possibleSlots(current?.slots ?? []).length > 1 ? `${occurrence.routine.label}, ${windowText(occurrence.slot) || `fois ${occurrence.slot.index + 1}`}` : occurrence.routine.label}
         hint={opened ? ROUTINE_DONE_STATES.toggleLabels.yes : 'Pas encore ouverte'}
         done={Boolean(currentSlot?.done)}
         doneAt={currentSlot?.doneAt ?? null}

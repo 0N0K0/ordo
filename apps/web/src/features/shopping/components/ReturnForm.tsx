@@ -1,5 +1,5 @@
 import { Group, Paper, Stack, Text } from '@mantine/core';
-import { shoppingReturnSchema, type ShoppingReturnInput } from '@ordo/shared';
+import { shoppingReturnSchema, SMALLEST_DECIMAL, type ShoppingReturnInput } from '@ordo/shared';
 import { BankIcon, LinkBreakIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { IconAction } from '../../../components/actions/IconAction';
@@ -66,7 +66,7 @@ export function ReturnForm({ item, onDone }: { item: ShoppingItem; onDone: () =>
           label="Quantité renvoyée"
           description={item.quantity === null ? 'Vide : tout.' : `Achetée : ${fmt.quantity({ quantity: item.quantity, unit: item.unit })} ; vide : tout.`}
           unit={item.unit}
-          min={0.001}
+          min={SMALLEST_DECIMAL}
           allowNegative={false}
           {...optionalNumberProps(form, 'quantity')}
         />

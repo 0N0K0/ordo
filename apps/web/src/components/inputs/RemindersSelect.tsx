@@ -1,4 +1,5 @@
-import { Checkbox, Collapse, Group, NumberInput, Select, Stack, Text } from '@mantine/core';
+import { Checkbox, Collapse, Group, Select, Stack, Text } from '@mantine/core';
+import { NumberField } from './NumberField';
 import { TimePicker } from '@mantine/dates';
 import { BellRingingIcon } from '@phosphor-icons/react';
 import {
@@ -330,7 +331,7 @@ export function RemindersSelect({
               )}
               {!draft.onDay && (
                 <>
-                  <NumberInput
+                  <NumberField
                     aria-label={`Nombre (${name})`}
                     w={72}
                     min={draft.unit === 'days' ? 1 : 0}
