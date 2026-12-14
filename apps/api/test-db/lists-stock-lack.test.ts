@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { addItem, addProducts, createShoppingList, deleteItem, duplicateItem, duplicateShoppingList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
-import { addListItem, addListToShoppingList, createShoppingListFrom, createList, removeListFromShoppingList } from '../src/services/shopping/lists';
+import { addListItem, addListToShoppingList, createShoppingListFrom, createList, deleteList, removeListFromShoppingList } from '../src/services/shopping/lists';
 import { addPurchase, addToStock, useList } from '../src/services/shopping/stock';
 import { createDelivery, createOrder, setDeliveryReceived } from '../src/services/shopping/orders';
-import { COVERED_MESSAGE, SOURCES_ORDER } from '../src/services/shopping/list-parts';
+import { COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER } from '../src/services/shopping/list-parts';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { fromDecimal } from '../src/services/core/decimal';
@@ -462,16 +462,16 @@ describe('liste d’achats dupliquée : les parts de ses listes copiées', () =>
   /**
    * A shopping list with the cake added (5 flour of the 3 in stock: 2 to buy; 6 eggs), changed by a function, then
    * duplicated.
-   * @param {(items: { flour: string, eggs: string }) => Promise<void>} [change] Change made before the copy. Optional. Default = none.
+   * @param {(items: { flour: string, eggs: string, cake: string }) => Promise<void>} [change] Change made before the copy. Optional. Default = none.
    * @returns {Promise<{ original: string, copy: string, cake: string }>} Original, copy and the list added.
    */
-  const duplicatedCake = (change: (items: { flour: string; eggs: string }) => Promise<void> = async () => {}) =>
+  const duplicatedCake = (change: (items: { flour: string; eggs: string; cake: string }) => Promise<void> = async () => {}) =>
     inWorkspace(async () => {
       const { cake } = await recipes();
       const original = await newList();
       await addListToShoppingList({ shoppingListId: original }, cake, 1);
       const item = async (label: string) => (await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: original, label } })).id;
-      await change({ flour: await item('Farine'), eggs: await item('Œufs') });
+      await change({ flour: await item('Farine'), eggs: await item('Œufs'), cake });
       return { original, copy: (await duplicateShoppingList(original)).id, cake };
     });
 
@@ -541,6 +541,71 @@ describe('liste d’achats dupliquée : les parts de ses listes copiées', () =>
     expect(await itemsOf(copy)).toEqual([
       ['Farine', 2, false, [5]],
       ['Œufs', 6, false, [6]],
+    ]);
+  });
+
+  /**
+   * An item of a shopping list by its label.
+   * @param {string} shoppingListId Shopping list.
+   * @param {string} label Label.
+   * @returns {Promise<string>} Item.
+   */
+  const itemOf = async (shoppingListId: string, label: string): Promise<string> => (await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId, label } })).id;
+
+  it('an item typed at 0 is copied typed at 0: nothing to buy', async () => {
+    const { copy } = await duplicatedCake(async ({ eggs }) => {
+      await updateItem(eggs, { typedQuantity: 0 });
+    });
+    expect(await storedOf(copy)).toMatchObject([{ label: 'Farine', typedQuantity: null }, { label: 'Œufs', typedQuantity: 0 }]);
+    expect((await itemsOf(copy))[1]).toEqual(['Œufs', 0, false, [6]]);
+    await expect(inWorkspace(async () => setItemPurchased(await itemOf(copy, 'Œufs'), true))).rejects.toThrow(NOTHING_TO_BUY_MESSAGE);
+  });
+
+  it('buying or typing on the copy leaves the original as it was', async () => {
+    const { original, copy } = await duplicatedCake();
+    const before = { stored: await storedOf(original), read: await itemsOf(original) };
+    await inWorkspace(async () => {
+      await setItemPurchased(await itemOf(copy, 'Farine'), true);
+      await updateItem(await itemOf(copy, 'Œufs'), { typedQuantity: 9 });
+    });
+    expect(await storedOf(copy)).toMatchObject([{ label: 'Farine', quantity: 2, stockTaken: 3 }, { label: 'Œufs', typedQuantity: 9 }]);
+    expect({ stored: await storedOf(original), read: await itemsOf(original) }).toEqual(before);
+  });
+
+  it('a share whose list was deleted is copied with its label and its need', async () => {
+    const { copy } = await duplicatedCake(async ({ cake }) => {
+      await deleteList(cake);
+    });
+    const sources = await inWorkspace(() => prisma.shoppingItemSource.findMany({ where: { item: { shoppingListId: copy } }, orderBy: { needed: 'asc' } }));
+    expect(sources.map((source) => [source.listId, source.label, fromDecimal(source.needed)])).toEqual([
+      [null, 'Gâteau', 5],
+      [null, 'Gâteau', 6],
+    ]);
+    expect(await itemsOf(copy)).toEqual([
+      ['Farine', 2, false, [5]],
+      ['Œufs', 6, false, [6]],
+    ]);
+  });
+
+  it('counts the stock of today as a new list: the purchases of the original claim nothing on the copy', async () => {
+    const { original, copy } = await inWorkspace(async () => {
+      const flour = (await prisma.shoppingProduct.create({ data: { label: 'Farine', stockTracked: true, autoStock: true } })).id;
+      const list = await newList();
+      // 3 asked, none in stock, bought: the 3 entered the stock, claimed by it; another item asks for 2.
+      const bought = await itemNeeding(list, flour, 3);
+      await setItemPurchased(bought, true);
+      await itemNeeding(list, flour, 2);
+      return { original: list, copy: (await duplicateShoppingList(list)).id };
+    });
+    // On the original the 3 in stock are its purchase: 2 to buy for the other.
+    expect(await itemsOf(original)).toEqual([
+      ['Farine', 3, false, [3]],
+      ['Farine', 2, false, [2]],
+    ]);
+    // On the copy nothing is bought: the 3 in stock cover the first, the other has 2 to buy.
+    expect(await itemsOf(copy)).toEqual([
+      ['Farine', 0, true, [3]],
+      ['Farine', 2, false, [2]],
     ]);
   });
 });

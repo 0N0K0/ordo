@@ -578,18 +578,19 @@ const shownQuantity = (item: { id: string; purchasedAt: Date | null; quantity: P
   item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null);
 
 /**
- * Copies a list, open, with its items not bought yet, attached to no task, without its orders; each copy keeps the
- * quantity typed by hand of its original (none: none) and the shares of its lists (`copiedSourceRows`): the copy holds
- * the same lists added, its quantities computed from them and its own count of the stock.
+ * Copies a list, open, attached to no task, without its orders: all its items, none bought on the copy; each copy keeps
+ * the quantity typed by hand of its original (none: none) and the shares of its lists (`copiedSourceRows`): the copy
+ * holds the same lists added with the same needs, its quantities computed from them against the stock of today, as a
+ * new list where nothing is bought yet (the purchases of the original claim nothing there). Refused when archived.
  * @param {string} id List id.
  * @returns {Promise<ShoppingList>} Copy.
  */
 export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
-  refuseArchived(await findOrNotFound(prisma.shoppingList, id, 'Liste d’achats'));
   return inTransaction(async () => {
-    // Its items and their sources read under the lock of its items: as they are now.
+    // The list, its items and their sources read under the lock of its items: as they are now.
     await lockHolderItems(prisma, id);
     const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
+    refuseArchived(list);
     const copy = await prisma.shoppingList.create({ data: { label: list.label } });
     await createItems(
       shoppingListPlace(copy.id),
