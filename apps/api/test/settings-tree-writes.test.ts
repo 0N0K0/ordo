@@ -113,7 +113,7 @@ describe('rows of the settings lists and trees written by their domain', () => {
     await expect(run(() => service.remove('missing'))).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
   });
 
-  it('a category: created, changed, moved, deleted with its children going up a level (the budgets left without category, its tasks changed)', async () => {
+  it('a category: created, changed, moved, deleted with its children going up a level (the budgets left without category, its tasks changed when renamed or deleted)', async () => {
     await run(() => createCategory({ label: 'C', color: '#445566', parentId: null, forEvents: false }));
     await run(() => updateCategory('child', { label: 'D' }));
     await run(() => moveCategory('row', undefined, 0));
@@ -121,6 +121,8 @@ describe('rows of the settings lists and trees written by their domain', () => {
     expect(writes()).toEqual([
       { query: 'category.create', args: { data: { label: 'C', color: '#445566', parentId: null, forEvents: false, position: 0 } } },
       { query: 'category.update', args: { where: { id: 'child' }, data: { label: 'D', color: '#112233', parentId: 'row', ...NO_USAGE } } },
+      // Renamed: its tasks changed now (their labels go to GitHub).
+      { query: 'task.updateMany', args: { where: { id: { in: ['row', 'child'] } }, data: { updatedAt: expect.any(Date) } } },
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.
       { query: 'category.update', args: { where: { id: 'row' }, data: { position: 0 } } },
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.

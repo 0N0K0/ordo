@@ -30,8 +30,8 @@ export function writeTasksGithubLinks(where: Prisma.TaskWhereInput, data: TaskGi
 }
 
 /**
- * Gives tasks whose categories changed without a write of their own (a category of theirs merged into another, or
- * deleted) the date of that change as their last change, as any change of their categories: the GitHub sync takes
+ * Gives tasks whose categories changed without a write of their own (a category of theirs merged into another,
+ * deleted or renamed) the date of that change as their last change, as any change of their categories: the GitHub sync takes
  * their labels as changed in Ordo then (sent to the issue, winning over a change of the issue made before).
  * @param {readonly string[]} ids Tasks.
  * @returns {Promise<void>}

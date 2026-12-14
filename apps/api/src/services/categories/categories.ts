@@ -93,9 +93,17 @@ export async function createCategory(input: CategoryInput): Promise<Category> {
 }
 
 /**
+ * Tasks having a category.
+ * @param {string} id Category.
+ * @returns {Promise<string[]>} Tasks.
+ */
+const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prisma.task.findMany({ where: { categories: { some: { id } } }, select: { id: true } }));
+
+/**
  * Updates a category, the fields given over those it has, checked as the whole category: under another parent it goes
  * last and keeps only the usages its new parent has (those not given); a usage unchecked is unchecked on its
- * sub-categories (by the database); the items that have it keep it.
+ * sub-categories (by the database); the items that have it keep it; renamed, its tasks are marked changed
+ * (`markCategoriesChanged`: their labels go to GitHub).
  * @param {string} id Category id.
  * @param {Partial<CategoryInput>} input Fields given.
  * @returns {Promise<Category>} Category.
@@ -108,11 +116,16 @@ async function update(id: string, input: Partial<CategoryInput>): Promise<Catego
     // A missing parent is refused by the check of the whole category.
     if (parent) for (const field of USAGE_FIELDS) if (input[field] === undefined) clamped[field] = current[field] && parent[field];
   }
+  let written: Category;
   try {
-    return await categories.update(id, clamped);
+    written = await categories.update(id, clamped);
   } catch (error) {
     rethrowUnique(error, CATEGORY_LABEL_TAKEN);
   }
+  // Renamed: the labels of its tasks change (a label is the category's own label, not its path), sent to GitHub as any
+  // change of their categories.
+  if (written.label !== current.label) await markCategoriesChanged(await taskIdsHaving(id));
+  return written;
 }
 
 /** Updates a category (`update`), through the rules of the tasks (the label of a category they have). */
@@ -158,11 +171,11 @@ async function remove(id: string): Promise<void> {
   const colliding = children.find((child) => taken.has(categoryKey(child.label)));
   if (colliding) throw clientError('BAD_USER_INPUT', liftedLabelTaken(colliding.label));
   await inTransaction(async () => {
-    const tasks = await prisma.task.findMany({ where: { categories: { some: { id } } }, select: { id: true } });
+    const tasks = await taskIdsHaving(id);
     await deleteBudgetsOnlyIn(id);
     await categories.remove(id);
     // Its tasks lose it: their labels go to GitHub as any change of the categories of a task.
-    await markCategoriesChanged(idsOf(tasks));
+    await markCategoriesChanged(tasks);
   });
 }
 
