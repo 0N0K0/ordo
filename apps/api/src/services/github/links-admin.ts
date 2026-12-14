@@ -324,14 +324,18 @@ export async function resumeGithubIterations(projectId: string): Promise<void> {
 }
 
 /**
- * Unlinks a project from its board: tasks and sprints stay in Ordo, items stay on GitHub.
+ * Unlinks a project from its board: tasks and sprints stay in Ordo, items stay on GitHub. Under the lock of the link
+ * of the project, in one transaction, as its saves.
  * @param {string} projectId Project.
  * @returns {Promise<void>}
  */
 export async function unlinkGithubProject(projectId: string): Promise<void> {
-  await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId } }), 'Lien GitHub');
-  await forgetLinks(projectId);
-  await prisma.githubProjectLink.delete({ where: { projectId } });
+  await inTransaction(async () => {
+    await lockUntilCommit(prisma, LOCKS.githubLink, projectId);
+    await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId } }), 'Lien GitHub');
+    await forgetLinks(projectId);
+    await prisma.githubProjectLink.delete({ where: { projectId } });
+  });
 }
 
 /**
