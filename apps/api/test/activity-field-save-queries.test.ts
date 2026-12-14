@@ -125,9 +125,9 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     timeEntryLinks: [],
   },
   calendar: { id: 'calendar', label: 'Perso', archivedAt: null },
-  calendarCategory: [
-    { id: 'work', archivedAt: null },
-    { id: 'health', archivedAt: null },
+  category: [
+    { id: 'work', archivedAt: null, forEvents: true },
+    { id: 'health', archivedAt: null, forEvents: true },
   ],
   alarm: {
     id: 'alarm',

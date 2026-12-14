@@ -180,7 +180,7 @@ describe('save of one field of a supply or a resource: the queries it sends, the
 
   it('a product label: its category, store, storage, unit and people not checked again, the label only written', async () => {
     const { queries, written } = await saveOf('shoppingProduct', () => updateProduct('product', { label: 'Lait entier' }));
-    expect(queries.filter((query) => /^(shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
+    expect(queries.filter((query) => /^(category|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
     expect(written).toEqual(['label']);
   });
 
@@ -192,7 +192,7 @@ describe('save of one field of a supply or a resource: the queries it sends, the
   it('a product made occasional: its renewal only, its mark « Manque » kept', async () => {
     const { written, queries } = await saveOf('shoppingProduct', () => updateProduct('product', { renewal: 'OCCASIONAL' }));
     expect(written).toEqual(['renewal']);
-    expect(queries.filter((query) => /^(shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit)\./.test(query))).toEqual([]);
+    expect(queries.filter((query) => /^(category|shoppingStore|shoppingStorage|shoppingUnit)\./.test(query))).toEqual([]);
   });
 
   it('a product stock threshold: written alone; a negative one refused', async () => {
@@ -332,7 +332,7 @@ describe('save of one field of a supply or a resource: the queries it sends, the
 
   it('a list item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {
     const { queries, written } = await saveOf('listItem', () => updateListItem('list-item', { note: 'Entier' }));
-    expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
+    expect(queries.filter((query) => /^(shoppingProduct|category|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
     expect(written).toEqual(['note']);
   });
 
