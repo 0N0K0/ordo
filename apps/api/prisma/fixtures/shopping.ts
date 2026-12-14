@@ -123,8 +123,8 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
    */
   const wantUsual = async (shoppingListId: string) => {
     for (const item of await prisma.shoppingItem.findMany({ where: { shoppingListId }, select: { id: true, productId: true } })) {
-      const wanted = item.productId ? usual.get(item.productId) : undefined;
-      if (wanted) await updateItem(item.id, { wanted });
+      const typedQuantity = item.productId ? usual.get(item.productId) : undefined;
+      if (typedQuantity) await updateItem(item.id, { typedQuantity });
     }
   };
   // The week's: the missing products, their quantities filled in, a few of them bought.

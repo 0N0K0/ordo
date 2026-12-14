@@ -13,7 +13,7 @@ import { expectedDeliveriesKey, shoppingCategoryUsageKey, shoppingDataKey, shopp
  * @returns {QueryKey[]} Keys.
  */
 export function itemTouchedKeys(input: Partial<ShoppingItemInput>): QueryKey[] {
-  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey, shoppingListsKey, shoppingOrdersKey], categoryId: [shoppingCategoryUsageKey], wanted: [shoppingListsKey, shoppingOrdersKey], label: [expectedDeliveriesKey] }, []);
+  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey, shoppingListsKey, shoppingOrdersKey], categoryId: [shoppingCategoryUsageKey], typedQuantity: [shoppingListsKey, shoppingOrdersKey], label: [expectedDeliveriesKey] }, []);
 }
 
 /**

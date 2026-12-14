@@ -6481,7 +6481,7 @@ type ShoppingItem {
   purchasedAt: DateTime
 
   """
-  To buy: the quantity typed by hand (`wanted`), else the computed one (`computedQuantity`), read now (`itemsToBuy`); once bought, what was bought. Never given.
+  To buy: the quantity typed by hand (`typedQuantity`), else the computed one (`computedQuantity`), read now (`itemsToBuy`); once bought, what was bought. Never given.
   """
   quantity: Float
 
@@ -6508,16 +6508,16 @@ type ShoppingItem {
   storageId: ID
   storeId: ID
 
+  """
+  Quantity typed by hand: to buy in place of the computed one (none: the computed one; `typedQuantity` of its input).
+  """
+  typedQuantity: Float
+
   """Label of its unit (none: no unit)."""
   unit: String
   unitId: ID
   unitPrice: Float
   url: String
-
-  """
-  Quantity typed by hand: to buy in place of the computed one (none: the computed one; `wanted` of its input).
-  """
-  wanted: Float
 }
 
 input ShoppingItemInput {
@@ -6534,15 +6534,15 @@ input ShoppingItemInput {
   storageId: ID
   storeId: ID
 
+  """
+  Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).
+  """
+  typedQuantity: Float
+
   """Unit of its quantity (none: no unit)."""
   unitId: ID
   unitPrice: Float
   url: String
-
-  """
-  Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).
-  """
-  wanted: Float
 }
 
 """
@@ -6562,15 +6562,15 @@ input ShoppingItemPatch {
   storageId: ID
   storeId: ID
 
+  """
+  Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).
+  """
+  typedQuantity: Float
+
   """Unit of its quantity (none: no unit)."""
   unitId: ID
   unitPrice: Float
   url: String
-
-  """
-  Quantity typed by hand: to buy in place of the one computed from its lists and the stock (null: the computed one).
-  """
-  wanted: Float
 }
 
 """

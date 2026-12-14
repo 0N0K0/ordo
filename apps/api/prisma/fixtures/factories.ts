@@ -81,13 +81,13 @@ export async function paidOrder(shoppingListId: string, entryId: string, storeId
 }
 
 /**
- * An article of the fixtures given to a list as an item: its quantity is the quantity typed by hand (`wanted`).
+ * An article of the fixtures given to a list as an item: its quantity is the quantity typed by hand (`typedQuantity`).
  * @param {T} input Article (its quantity: that of a product).
- * @returns {Omit<T, 'quantity'> & { wanted: number | null }} Item.
+ * @returns {Omit<T, 'quantity'> & { typedQuantity: number | null }} Item.
  */
-export function asItem<T extends { quantity?: number | null }>(input: T): Omit<T, 'quantity'> & { wanted: number | null } {
+export function asItem<T extends { quantity?: number | null }>(input: T): Omit<T, 'quantity'> & { typedQuantity: number | null } {
   const { quantity, ...rest } = input;
-  return { ...rest, wanted: quantity ?? null };
+  return { ...rest, typedQuantity: quantity ?? null };
 }
 
 /**

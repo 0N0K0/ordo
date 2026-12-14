@@ -65,7 +65,7 @@ async function assertStorage(storageId: string | null): Promise<void> {
 }
 
 /** Fields of a product or an item as validated (the date, the quantity typed by hand and « optional » of an item apart). */
-type Parsed = Omit<ReturnType<typeof shoppingItemSchema.parse>, 'optional' | 'wanted' | 'expiresAt'>;
+type Parsed = Omit<ReturnType<typeof shoppingItemSchema.parse>, 'optional' | 'typedQuantity' | 'expiresAt'>;
 
 /**
  * Row fields of a product or an item (people apart; the date of an item: `itemFields`).
@@ -388,10 +388,10 @@ export async function deleteUnit(id: string): Promise<void> {
  * @param {ShoppingProduct | ShoppingItem} source Product or item, with its people.
  * @param {string | null} productId Product the item comes from.
  * @param {number} position Position in the list.
- * @param {Prisma.Decimal | null} [wanted] Quantity typed by hand. Optional. Default = none.
+ * @param {Prisma.Decimal | null} [typedQuantity] Quantity typed by hand. Optional. Default = none.
  * @returns {object} Nested item creation.
  */
-export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, productId: string | null, position: number, wanted: Prisma.Decimal | null = null) => ({
+export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, productId: string | null, position: number, typedQuantity: Prisma.Decimal | null = null) => ({
   productId,
   label: source.label,
   categoryId: source.categoryId,
@@ -399,7 +399,7 @@ export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, pr
   url: source.url,
   note: source.note,
   quantity: null,
-  wanted,
+  typedQuantity,
   unitId: source.unitId,
   unitPrice: source.unitPrice,
   perishable: source.perishable,
@@ -629,7 +629,7 @@ export async function addItem(target: ItemTarget, input: ShoppingItemInput): Pro
   const place = await editablePlace(target);
   const data = await parseShopping(shoppingItemSchema, input);
   return prisma.shoppingItem.create({
-    data: { ...itemFields(data), wanted: toDecimal(data.wanted), optional: data.optional, ...place, position: await nextPositionIn('shoppingItem', holderItems(place.holderId)), ...peopleData(data, 'connect') },
+    data: { ...itemFields(data), typedQuantity: toDecimal(data.typedQuantity), optional: data.optional, ...place, position: await nextPositionIn('shoppingItem', holderItems(place.holderId)), ...peopleData(data, 'connect') },
   });
 }
 
@@ -689,14 +689,14 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
     await lockHolderItems(prisma, found.holderId);
     const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
     await assertItemEditable(current);
-    const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), expiresAt: formatOptionalDay(current.expiresAt), wanted: fromDecimal(current.wanted), optional: current.optional }, changes);
+    const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), expiresAt: formatOptionalDay(current.expiresAt), typedQuantity: fromDecimal(current.typedQuantity), optional: current.optional }, changes);
     await assertGivenRefs(values, changes, current);
     // Replaced by another product: its unit stays that of the product received (the stock is counted in it).
     if (current.replacementId && patchGives(changes, ['unitId']) && values.unitId !== current.unitId) throw fieldError('unitId', REPLACEMENT_UNIT_MESSAGE);
     // Its quantity typed by hand only: what was bought stays (a purchase is a fact).
     const item = await prisma.shoppingItem.update({
       where: { id },
-      data: { ...givenShoppingColumns(itemFields(values), values, changes), ...givenColumns({ wanted: toDecimal(values.wanted) }, changes), ...givenColumns({ optional: values.optional }, changes) },
+      data: { ...givenShoppingColumns(itemFields(values), values, changes), ...givenColumns({ typedQuantity: toDecimal(values.typedQuantity) }, changes), ...givenColumns({ optional: values.optional }, changes) },
     });
     return item;
   });

@@ -99,13 +99,13 @@ describe('linesAfterStock', () => {
 
 describe('coveredByStock', () => {
   it('is true when nothing is to buy while a list asks for something, the item not bought and without a quantity typed by hand', () => {
-    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(true);
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, typedQuantity: null, sources: [{ needed: 2 }] })).toBe(true);
     // A quantity typed by hand is what is bought: never covered, even 0.
-    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 0, sources: [{ needed: 2 }] })).toBe(false);
-    expect(coveredByStock({ purchasedAt: null, quantity: 2, wanted: 2, sources: [{ needed: 2 }] })).toBe(false);
-    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 0, sources: [{ needed: 0 }] })).toBe(false);
-    expect(coveredByStock({ purchasedAt: null, quantity: null, wanted: null, sources: [{ needed: null }] })).toBe(false);
-    expect(coveredByStock({ purchasedAt: new Date(), quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, typedQuantity: 0, sources: [{ needed: 2 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: 2, typedQuantity: 2, sources: [{ needed: 2 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, typedQuantity: 0, sources: [{ needed: 0 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: null, typedQuantity: null, sources: [{ needed: null }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: new Date(), quantity: 0, typedQuantity: null, sources: [{ needed: 2 }] })).toBe(false);
   });
 });
 

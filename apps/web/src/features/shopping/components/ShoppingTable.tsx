@@ -192,12 +192,12 @@ export function ShoppingTable<T extends ShoppingFields>({
       ),
       // An item of a list: what it is to buy, typed by hand in place of the computed one (emptied: the computed one);
       // in bulk, the items not bought yet only (a bought one keeps what was bought: no change, nothing sent, `saveCell`).
-      quantity: 'wanted' in item && (
+      quantity: 'typedQuantity' in item && (
         <QuantityCell
           item={item as QuantityItem}
           label={cellLabelOf('quantity', item, 'Quantité')}
           readOnly={readOnly}
-          onSave={(wanted) => save('quantity', (target) => ('purchasedAt' in target && target.purchasedAt ? {} : { wanted }))}
+          onSave={(typedQuantity) => save('quantity', (target) => ('purchasedAt' in target && target.purchasedAt ? {} : { typedQuantity }))}
         />
       ),
       unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unitId) => save('unit', { unitId })} />,

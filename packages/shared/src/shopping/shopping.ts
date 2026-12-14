@@ -110,7 +110,7 @@ export function productMissing(product: { renewal: ShoppingRenewal; stockTracked
 }
 
 /**
- * Item of a list: its fields, its quantity typed by hand (`wanted`: what is bought in place of the quantity computed
+ * Item of a list: its fields, its quantity typed by hand (`typedQuantity`: what is bought in place of the quantity computed
  * from the needs of its lists less the stock; none: the computed one), and whether it is optional (bought if possible,
  * the list done without it).
  */
@@ -118,7 +118,7 @@ export const shoppingItemSchema = z.object({
   ...shoppingFields,
   /** "Best before" date of what is bought, YYYY-MM-DD (perishable). */
   expiresAt: dateSchema.default(null),
-  wanted: quantitySchema.nullable().default(null),
+  typedQuantity: quantitySchema.nullable().default(null),
   optional: z.boolean().default(false),
 });
 export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;

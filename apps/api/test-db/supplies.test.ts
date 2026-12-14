@@ -31,7 +31,7 @@ describe('achat décoché', () => {
     const itemId = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true, autoStock: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
-      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Riz', productId: product.id, wanted: 2 } })).id;
+      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Riz', productId: product.id, typedQuantity: 2 } })).id;
     });
     // Ticked: 2 go in by themselves; then 1 more added by hand.
     await inWorkspace(() => setItemPurchased(itemId, true));
@@ -53,7 +53,7 @@ describe('achat décoché', () => {
     const itemId = await inWorkspace(async () => {
       const product = await prisma.shoppingProduct.create({ data: { label: 'Pâtes', stockTracked: true, autoStock: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
-      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Pâtes', productId: product.id, wanted: 1 } })).id;
+      return (await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Pâtes', productId: product.id, typedQuantity: 1 } })).id;
     });
     await inWorkspace(() => setItemPurchased(itemId, true));
     // A correction typed by hand on the same product, with the same note, a moment before.
@@ -236,7 +236,7 @@ describe('stock par produit', () => {
       const product = await createProduct({ label: 'Pâte feuilletée', categoryId: null, storeId: null, ...EMPTY_ARTICLE, renewal: 'OCCASIONAL', missing: true });
       const list = await createShoppingList({ label: 'Semaine', taskIds: [], missing: true });
       const items = await prisma.shoppingItem.findMany({ where: { shoppingListId: list.id } });
-      expect(items.map((item) => ({ productId: item.productId, wanted: item.wanted }))).toEqual([{ productId: product.id, wanted: null }]);
+      expect(items.map((item) => ({ productId: item.productId, typedQuantity: item.typedQuantity }))).toEqual([{ productId: product.id, typedQuantity: null }]);
     });
   });
 
@@ -245,7 +245,7 @@ describe('stock par produit', () => {
       const [fridge, cellar] = [await prisma.stockLocation.create({ data: { label: 'Frigo' } }), await prisma.stockLocation.create({ data: { label: 'Cave' } })];
       const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', perishable: true, stockTracked: true, autoStock: true, stockLocationId: fridge.id } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
-      const item = await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Lait', productId: product.id, wanted: 2, perishable: true, expiresAt: new Date('2027-02-28') } });
+      const item = await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Lait', productId: product.id, typedQuantity: 2, perishable: true, expiresAt: new Date('2027-02-28') } });
       return { itemId: item.id, productId: product.id, fridgeId: fridge.id, cellarId: cellar.id };
     });
     // Bought with no stock: the 2 it wants go in by themselves, at the place of the product.

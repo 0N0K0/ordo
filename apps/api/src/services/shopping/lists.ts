@@ -568,8 +568,8 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
                 ...place,
                 categoryId: part.categoryId ?? product.categoryId,
                 note: part.note ?? product.note,
-                // Wanted by its list only.
-                wanted: null,
+                // Asked for by its list only: no quantity typed by hand.
+                typedQuantity: null,
                 unitId: part.unitId ?? product.unitId,
                 // The fields of the list item, those of the product without them.
                 storeId: part.storeId ?? product.storeId,
@@ -682,7 +682,7 @@ export async function createShoppingListFrom({ listIds, ...input }: { label: str
 /**
  * Takes a list out of a shopping list or an order: its share leaves their items (its row removed), those of the list
  * (in an order or not), or those of the order only; an item bought keeps what was bought (its share removed); an item
- * not bought yet it alone brought (nothing wanted by hand) is removed (an item with comments stays, without quantity).
+ * not bought yet it alone brought (no quantity typed by hand) is removed (an item with comments stays, without quantity).
  * Taken out of an order of a list, its share goes back to the list from each item of the order not bought yet
  * (`partBackToList`): the need stays on the list, out of the order. What the others are to buy is read from what is
  * left (`itemsToBuy`). Under the lock of the holder (`LOCKS.shoppingListItems`), as the lists added.
@@ -703,7 +703,7 @@ export async function removeListFromShoppingList(target: ItemTarget, listId: str
     const back = place.orderId && place.shoppingListId ? { shoppingListId: place.shoppingListId, free: await freeItemsOf(place.shoppingListId), position: await nextPositionIn('shoppingItem', holderItems(place.shoppingListId)) } : null;
     for (const item of items) {
       const rest = item.sources.filter((source) => source.listId !== listId);
-      const alone = !item.purchasedAt && !rest.length && !fromDecimal(item.wanted);
+      const alone = !item.purchasedAt && !rest.length && !fromDecimal(item.typedQuantity);
       if (back && !item.purchasedAt) await partBackToList(item, listId, alone, back);
       // An item with comments stays (without quantity).
       else if (alone && !item._count.comments) await prisma.shoppingItem.delete({ where: { id: item.id } });
@@ -752,7 +752,7 @@ async function freeItemsOf(shoppingListId: string): Promise<Map<string, FreeItem
  * The share of a list taken out of an order of a list, from an item of the order not bought yet: it goes back to the
  * list, in no order, whether the item wants something else or not. It joins the item of its product (or label and
  * unit) not bought yet in no order on the list (added to the share of the same list, or a source after the others),
- * else a new item in no order (the fields of the item, nothing wanted by hand); an item it alone brought, without
+ * else a new item in no order (the fields of the item, no quantity typed by hand); an item it alone brought, without
  * comments and without such an item, simply leaves the order (and its delivery). The item of the order keeps its other
  * wants; with nothing left, it is deleted, unless it has comments (it stays in the order, with nothing). The items in
  * no order kept up to date for the next parts. In the transaction of the caller, under the lock of the list.

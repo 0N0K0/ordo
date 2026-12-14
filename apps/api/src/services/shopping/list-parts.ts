@@ -135,8 +135,8 @@ export const NOTHING_TO_BUY_MESSAGE = 'Quantité à 0 : rien à acheter.';
 
 /**
  * Whether an item has 0 typed by hand: nothing to buy, never ticked bought (nor by the reception of its delivery).
- * @param {{ wanted: Prisma.Decimal | null }} item Item.
+ * @param {{ typedQuantity: Prisma.Decimal | null }} item Item.
  * @returns {boolean} Typed 0.
  */
-export const typedZero = (item: { wanted: Prisma.Decimal | null }): boolean => fromDecimal(item.wanted) === 0;
+export const typedZero = (item: { typedQuantity: Prisma.Decimal | null }): boolean => fromDecimal(item.typedQuantity) === 0;
 

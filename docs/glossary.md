@@ -84,7 +84,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Élément | `ShoppingItem`, `ListItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une liste ou d’une liste à cocher. | « article » |
 | Quantité (d’un élément d’une liste d’achats) | `ShoppingItem.quantity` (lue, jamais saisie) | Ce qu’un élément est à acheter, lu, jamais enregistré : sa quantité tapée à la main, sinon sa quantité calculée ; une fois acheté, ce qui a été acheté. | « à acheter », « quantité voulue » |
 | Quantité calculée | `computedQuantity` (lue) | Ce que demandent les listes d’un élément moins le stock d’un produit suivi en stock. | « besoin » (c’est ce que demande une liste) |
-| Quantité tapée à la main, « modifiée » | `ShoppingItem.wanted` (saisie : `wanted`) | Quantité tapée sur un élément à la place de la quantité calculée ; vidée, la calculée revient. Marquée « Quantité modifiée à la main ». | « supplément », « quantité voulue » |
+| Quantité tapée à la main, « modifiée » | `ShoppingItem.typedQuantity` (saisie : `typedQuantity`) | Quantité tapée sur un élément à la place de la quantité calculée ; vidée, la calculée revient. Marquée « Quantité modifiée à la main ». | « supplément », « quantité voulue » |
 | Déjà en stock | `covered` | Élément d’une liste d’achats que le stock couvre : sans quantité tapée à la main, rien à acheter alors qu’une de ses listes demande quelque chose. | « couvert » à l’écran |
 | Magasin | `ShoppingStore` | Où un produit s’achète. | — |
 | Conservation | `ShoppingStorage` | Mode de conservation d’un produit périssable. | — |

@@ -47,7 +47,7 @@ type FormValues = Omit<ShoppingProductInput, 'unitPrice' | 'url' | 'note' | 'uni
   /** Item of a list: its date (a product has none: its lots have theirs). */
   expiresAt: string | null;
   /** Item of a list: its quantity typed by hand, to buy in place of the computed one (none: the computed one, its lists less the stock). */
-  wanted: number | null;
+  typedQuantity: number | null;
   unitPrice: number | null;
   url: string;
   note: string;
@@ -66,7 +66,7 @@ export interface ShoppingFormProps {
 }
 
 /** Fields of a product or an item saved on leaving them, in its panel: texts and numbers. */
-const ON_BLUR = ['label', 'url', 'note', 'wanted', 'unitPrice', 'stockThreshold'] as const;
+const ON_BLUR = ['label', 'url', 'note', 'typedQuantity', 'unitPrice', 'stockThreshold'] as const;
 
 /**
  * Values of the form of a product or an item, as it is (a new one: empty; a product renewed regularly, « Manque »).
@@ -80,7 +80,7 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
   storeId: current?.storeId ?? null,
   url: current?.url ?? '',
   note: current?.note ?? '',
-  wanted: (current && 'wanted' in current ? current.wanted : null) ?? null,
+  typedQuantity: (current && 'typedQuantity' in current ? current.typedQuantity : null) ?? null,
   unitId: current?.unitId ?? null,
   unitPrice: current?.unitPrice ?? null,
   memberIds: current?.memberIds ?? [],
@@ -110,11 +110,11 @@ const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' 
  * Input of a product from the values of the form, or from the fields changed (without the quantity typed by hand and the date
  * of an item).
  * @param {V} values Values, or fields changed.
- * @returns {Omit<V, 'wanted' | 'expiresAt'>} Input.
+ * @returns {Omit<V, 'typedQuantity' | 'expiresAt'>} Input.
  */
-const productInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'wanted' | 'expiresAt'> => {
+const productInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'typedQuantity' | 'expiresAt'> => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { wanted: _wanted, expiresAt: _expiresAt, ...input } = values;
+  const { typedQuantity: _typedQuantity, expiresAt: _expiresAt, ...input } = values;
   return input;
 };
 
@@ -137,7 +137,7 @@ const stockOf = (product: ShoppingProduct): ProductStockInput => ({
 const RENEWAL_OPTIONS = SHOPPING_RENEWALS.map((value) => ({ value, label: SHOPPING_RENEWAL_LABELS[value] }));
 
 /**
- * Product or item of a list: name, category, store, unit (an item: its quantity wanted and its date), unit price, link,
+ * Product or item of a list: name, category, store, unit (an item: its quantity typed by hand and its date), unit price, link,
  * description and the people it is for; a product also says how often it is renewed, its stock settings
  * (`ProductStockFields`) and threshold, and is marked missing or not by hand (any product; one renewed regularly,
  * followed in stock and missing by its stock shows it, ticked and locked). A new one is a form with
@@ -280,7 +280,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                   // Bought: what was bought, changed in the table of its list (the quantity received).
                   <QuantityInput label="Quantité" readOnly value={current.quantity ?? ''} description={quantityFieldWords(current).description} />
                 ) : (
-                  <QuantityInput label="Quantité" min={0} allowNegative={false} {...quantityFieldWords(current && 'wanted' in current ? current : undefined)} {...optionalNumberProps(form, 'wanted')} />
+                  <QuantityInput label="Quantité" min={0} allowNegative={false} {...quantityFieldWords(current && 'typedQuantity' in current ? current : undefined)} {...optionalNumberProps(form, 'typedQuantity')} />
                 ))}
               <UnitField current={edited?.unitId} {...form.getInputProps('unitId')} value={values.unitId ?? null} />
               <AmountInput label="Prix unitaire estimé" min={0} allowNegative={false} {...optionalNumberProps(form, 'unitPrice')} />

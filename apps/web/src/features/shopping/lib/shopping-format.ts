@@ -48,8 +48,8 @@ export function offeredProducts<T extends { id: string; archived: boolean }>(dat
   return unarchived(data?.shoppingProducts ?? [], keep);
 }
 
-/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out), or with 0 typed by hand (`wanted`). */
-type CoverFields = { purchasedAt?: unknown; covered?: boolean | null; wanted?: number | null };
+/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out), or with 0 typed by hand (`typedQuantity`). */
+type CoverFields = { purchasedAt?: unknown; covered?: boolean | null; typedQuantity?: number | null };
 
 /**
  * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, without a
@@ -75,13 +75,13 @@ export const typedQuantityText = (item: { computedQuantity?: number | null; unit
 /**
  * Placeholder and description of the « Quantité » field of an item in its form: bought, what was bought; else the
  * computed quantity as placeholder (empty: it applies), and whether a quantity is typed by hand in its place.
- * @param {{ purchasedAt?: unknown, wanted?: number | null, computedQuantity?: number | null, unit?: string | null }} [item] Item (none: a new one).
+ * @param {{ purchasedAt?: unknown, typedQuantity?: number | null, computedQuantity?: number | null, unit?: string | null }} [item] Item (none: a new one).
  * @returns {{ placeholder?: string, description: string }} Words.
  */
-export function quantityFieldWords(item?: { purchasedAt?: unknown; wanted?: number | null; computedQuantity?: number | null; unit?: string | null }): { placeholder?: string; description: string } {
+export function quantityFieldWords(item?: { purchasedAt?: unknown; typedQuantity?: number | null; computedQuantity?: number | null; unit?: string | null }): { placeholder?: string; description: string } {
   if (item?.purchasedAt) return { description: 'Achetée : elle se change dans le tableau de sa liste (la quantité reçue).' };
   const computed = item?.computedQuantity == null ? undefined : fmt.quantity({ quantity: item.computedQuantity, unit: item.unit });
-  if (item && item.wanted != null) return { placeholder: computed, description: `${typedQuantityText(item)} : videz-la pour revenir à la quantité calculée.` };
+  if (item && item.typedQuantity != null) return { placeholder: computed, description: `${typedQuantityText(item)} : videz-la pour revenir à la quantité calculée.` };
   return { placeholder: computed, description: 'Vide : la quantité calculée (ce que demandent ses listes, moins le stock). Une quantité tapée la remplace.' };
 }
 
@@ -91,7 +91,7 @@ export function quantityFieldWords(item?: { purchasedAt?: unknown; wanted?: numb
  * @param {CoverFields} item Item.
  * @returns {boolean} Nothing to buy.
  */
-export const nothingToBuy = (item: CoverFields): boolean => stockCovered(item) || (!item.purchasedAt && item.wanted === 0);
+export const nothingToBuy = (item: CoverFields): boolean => stockCovered(item) || (!item.purchasedAt && item.typedQuantity === 0);
 
 /** Why « Acheté » of an item with nothing to buy is disabled: « Déjà en stock », « Quantité à 0 »; none otherwise. */
 export const nothingToBuyHint = (item: CoverFields): string | null => (stockCovered(item) ? 'Déjà en stock' : nothingToBuy(item) ? 'Quantité à 0' : null);

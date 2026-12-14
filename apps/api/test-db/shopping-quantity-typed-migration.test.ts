@@ -5,7 +5,8 @@ import { migratedRows } from './migration-run';
 
 // The migration that makes the quantity typed by hand of an item replace its computed quantity: its own SQL (read from
 // the migration file, never copied here) run over items, stock and saved views written as they were before it, on the
-// database as it was right before it (`migratedRows`: a schema of its own, dropped at the end; nothing stays).
+// database as it was right before it; the items then read by today's services, after every later migration
+// (`migratedRows`: a schema of its own, dropped at the end; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261213120000_shopping_quantity_typed';
@@ -55,12 +56,13 @@ describe('migration de la quantité tapée à la main d’un élément', () => {
       },
       async (tx) => {
         const toBuy = await itemsToBuy(['t-list'], tx);
-        const items = await tx.$queryRawUnsafe<{ id: string; wanted: string | null; stockTaken: string | null }[]>(
-          `SELECT "id", "wanted"::text AS "wanted", "stockTaken"::text AS "stockTaken" FROM "ShoppingItem" WHERE "workspaceId" = $1 ORDER BY "position"`,
+        const items = await tx.$queryRawUnsafe<{ id: string; typedQuantity: string | null; stockTaken: string | null }[]>(
+          `SELECT "id", "typedQuantity"::text AS "typedQuantity", "stockTaken"::text AS "stockTaken" FROM "ShoppingItem" WHERE "workspaceId" = $1 ORDER BY "position"`,
           workspace.id,
         );
-        return items.map((item) => [item.id, item.wanted, item.stockTaken, toBuy.get(item.id)?.quantity ?? null]);
+        return items.map((item) => [item.id, item.typedQuantity, item.stockTaken, toBuy.get(item.id)?.quantity ?? null]);
       },
+      { later: true },
     );
     // What each item not bought yet was to buy before: flour, 3 free (5 less the 2 claimed) for what they want in all
     // in their order: 3 typed + 2 asked: 2; 2 asked: 2; 1 typed: 1; salt (not counted against a stock): 1 typed + 2
@@ -70,14 +72,14 @@ describe('migration de la quantité tapée à la main d’un élément', () => {
     // purchase typed 2 with a list asking for 1 took 1 of the stock: it still claims 3, 1 free, the item asking for 2
     // still buys 1, computed. A purchase typed took what its lists ask for (none: 0).
     expect(after).toEqual([
-      ['t-bought', '2.000', '0.000', null],
-      ['t-typed', '2.000', null, 2],
-      ['t-computed', '2.000', null, 2],
-      ['t-last', '1.000', null, 1],
-      ['t-salt', '3.000', null, 3],
+      ['t-bought', '2.00000', '0.00000', null],
+      ['t-typed', '2.00000', null, 2],
+      ['t-computed', '2.00000', null, 2],
+      ['t-last', '1.00000', null, 1],
+      ['t-salt', '3.00000', null, 3],
       ['t-rice-asked', null, null, 0],
-      ['t-rice-covered', '0.000', null, 0],
-      ['t-oil-bought', '2.000', '1.000', null],
+      ['t-rice-covered', '0.00000', null, 0],
+      ['t-oil-bought', '2.00000', '1.00000', null],
       ['t-oil-asked', null, null, 1],
     ]);
   });

@@ -138,11 +138,11 @@ export interface StockedLine {
  * Whether an item of a shopping list is covered by the stock: not bought, without a quantity typed by hand, nothing to
  * buy (0) while one of its lists asks for something: the stock of its product has it all. A quantity typed by hand
  * (even 0) is what is bought: never covered.
- * @param {{ purchasedAt: unknown, quantity: number | null, wanted: number | null, sources: readonly { needed: number | null }[] }} item Item (`quantity`: to buy, `wanted`: typed by hand) and its sources.
+ * @param {{ purchasedAt: unknown, quantity: number | null, typedQuantity: number | null, sources: readonly { needed: number | null }[] }} item Item (`quantity`: to buy, `typedQuantity`: typed by hand) and its sources.
  * @returns {boolean} Covered by the stock.
  */
-export const coveredByStock = (item: { purchasedAt: unknown; quantity: number | null; wanted: number | null; sources: readonly { needed: number | null }[] }): boolean =>
-  !item.purchasedAt && item.wanted === null && item.quantity === 0 && item.sources.some((source) => (source.needed ?? 0) > 0);
+export const coveredByStock = (item: { purchasedAt: unknown; quantity: number | null; typedQuantity: number | null; sources: readonly { needed: number | null }[] }): boolean =>
+  !item.purchasedAt && item.typedQuantity === null && item.quantity === 0 && item.sources.some((source) => (source.needed ?? 0) > 0);
 
 /**
  * Lines of a shopping list of one product once its stock is counted: the stock (all places together) covers what they

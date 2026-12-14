@@ -92,7 +92,7 @@ graphql(`
       needed
     }
     covered
-    wanted
+    typedQuantity
     computedQuantity
     position
     memberIds
@@ -594,7 +594,7 @@ export function useShoppingMutations() {
       holds: [shoppingListsKey, shoppingOrdersKey],
       // Its quantity typed by hand shown at once (emptied: the computed one), the answer bringing what it is to buy.
       optimistic: (client, { id, input }) =>
-        patchItem(client, id, (item) => ({ ...item, ...cached(input, client), ...(input.wanted !== undefined && !item.purchasedAt && { quantity: input.wanted ?? item.computedQuantity ?? null }) })),
+        patchItem(client, id, (item) => ({ ...item, ...cached(input, client), ...(input.typedQuantity !== undefined && !item.purchasedAt && { quantity: input.typedQuantity ?? item.computedQuantity ?? null }) })),
       written: (client, saved) => patchItem(client, saved.id, () => saved),
     }),
     duplicateItem: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DuplicateItem, { id })).duplicateShoppingItem),

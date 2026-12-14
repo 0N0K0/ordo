@@ -22,7 +22,7 @@ export interface QuantityItem {
   /** To buy: typed by hand, else computed. */
   quantity?: number | null;
   /** Typed by hand (none: the computed one). */
-  wanted?: number | null;
+  typedQuantity?: number | null;
   /** Computed: what its lists ask for less the stock. */
   computedQuantity?: number | null;
   unit?: string | null;
@@ -33,7 +33,7 @@ interface QuantityCellProps {
   label: string;
   readOnly?: boolean;
   /** Saves the quantity typed by hand (null: the computed one again). */
-  onSave: (wanted: number | null) => void;
+  onSave: (typedQuantity: number | null) => void;
 }
 
 /**
@@ -44,7 +44,7 @@ interface QuantityCellProps {
  * @returns {JSX.Element} Cell.
  */
 export function QuantityCell({ item, label, readOnly = false, onSave }: QuantityCellProps) {
-  const typed = item.wanted !== null && item.wanted !== undefined;
+  const typed = item.typedQuantity !== null && item.typedQuantity !== undefined;
   return (
     <div className={classes.quantityCell}>
       {typed && (
@@ -52,7 +52,7 @@ export function QuantityCell({ item, label, readOnly = false, onSave }: Quantity
           <PencilSimpleIcon className={classes.typedMark} role="img" aria-label={typedQuantityText(item)} />
         </Tooltip>
       )}
-      <EditableNumber value={item.quantity ?? null} label={label} min={0} schema={shoppingItemSchema.shape.wanted} readOnly={readOnly} onSave={onSave} />
+      <EditableNumber value={item.quantity ?? null} label={label} min={0} schema={shoppingItemSchema.shape.typedQuantity} readOnly={readOnly} onSave={onSave} />
     </div>
   );
 }
