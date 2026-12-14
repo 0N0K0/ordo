@@ -1,29 +1,13 @@
-import { calendarCategoryFormSchema, DEFAULT_SCHEDULE_DISPLAY, labelFormSchema, readScheduleDisplay, type ScheduleDisplay } from '@ordo/shared';
-import { itemMutations, treeItemInput, type TreeItemValues } from '../../../components/settings/settings-api';
+import { DEFAULT_SCHEDULE_DISPLAY, labelFormSchema, readScheduleDisplay, type ScheduleDisplay } from '@ordo/shared';
+import { itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
 import { Checkbox, Stack, Switch } from '@mantine/core';
-import { useCalendarCategoryMutations, useScheduleTypes, useWorkScheduleMutations, type CalendarCategory, type ScheduleType, type ScheduleTypeFields } from '../api';
+import { useScheduleTypes, useWorkScheduleMutations, type ScheduleType, type ScheduleTypeFields } from '../api';
 import { ScheduleLookEditor } from '../components/ScheduleLookEditor';
 import { UnavailableSwitch } from '../components/UnavailableSwitch';
 import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { subscribersArchiveRisk } from '../lib/layer-label';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS, treasuryKey } from '../../../api/query-keys';
-
-/**
- * Categories of the calendar, for their settings list and their form (a creation from a select too): label, color
- * (required), image and parent.
- * @returns {SettingsItemKind<CalendarCategory>} List and form.
- */
-export function useCalendarCategoryItems(): SettingsItemKind<CalendarCategory> {
-  const { create, update } = useCalendarCategoryMutations();
-  return {
-    kind: 'CALENDAR_CATEGORY',
-    shownIn: [calendarQueryKey],
-    colorRequired: true,
-    schema: calendarCategoryFormSchema,
-    ...itemMutations({ create, update }, (values: TreeItemValues) => ({ ...treeItemInput(values), color: values.color })),
-  };
-}
 
 /**
  * Fields of the form of a kind beyond its label and color: its display, « Indisponible », and the budget fields of a

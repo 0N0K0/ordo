@@ -49,7 +49,7 @@ vi.mock('../src/db', async (importOriginal) => ({
       findMany: async ({ where }: { where: { id: { in: string[] } } }) => fake.tasks.filter((task) => where.id.in.includes(task.id)),
     },
     taskPriority: { findMany: async () => fake.priorities },
-    taskTag: { findMany: async () => fake.tags },
+    category: { findMany: async () => fake.tags },
     milestone: { findMany: async () => fake.milestones },
   },
 }));
@@ -70,11 +70,12 @@ vi.mock('../src/services/tasks/task-labels', () => ({
       return { id: `priority:${input.label}` };
     },
   },
-  taskTags: {
-    create: async (input: { label: string; color: string }) => {
-      write('tag', input);
-      return { id: `tag:${input.label}` };
-    },
+}));
+
+vi.mock('../src/services/categories/categories', () => ({
+  categoryForLabel: async (usage: string, label: string, color: string) => {
+    write('tag', { usage, label, color });
+    return { id: `tag:${label}` };
   },
 }));
 
@@ -144,16 +145,16 @@ describe('import of a table of tasks', () => {
     const tasks = fake.writes.filter(([name]) => name === 'task').map(([, input]) => input);
     expect(fake.writes.slice(0, 3)).toEqual([
       ['priority', { label: 'Basse', color: DEFAULT_LABEL_COLOR }],
-      ['tag', { label: 'Écrans', color: DEFAULT_LABEL_COLOR }],
+      ['tag', { usage: 'TASKS', label: 'Écrans', color: DEFAULT_LABEL_COLOR }],
       ['milestone', { projectId: 'project', label: 'Phase B' }],
     ]);
     expect(tasks).toEqual([
-      { label: 'Parente', description: 'Ensemble ; voir 1.002, pas `1.002`', effort: null, tagIds: ['base'], projectId: 'project', priorityId: 'high', milestoneId: 'phase-a' },
+      { label: 'Parente', description: 'Ensemble ; voir 1.002, pas `1.002`', effort: null, categoryIds: ['base'], projectId: 'project', priorityId: 'high', milestoneId: 'phase-a' },
       // Same priority and milestone as its parent: it follows them (its project too).
-      { label: 'Modèle', description: null, effort: 0.5, tagIds: ['base'], parentId: 'task-1' },
+      { label: 'Modèle', description: null, effort: 0.5, categoryIds: ['base'], parentId: 'task-1' },
       // Its own priority and milestone.
-      { label: 'Branchement', description: 'Après 1.001.1,\npuis 1.002.', effort: 3, tagIds: ['base'], parentId: 'task-1', priorityId: 'priority:Basse', milestoneId: 'milestone:Phase B' },
-      { label: 'Écran', description: null, effort: 2, tagIds: ['tag:Écrans'], projectId: 'project', priorityId: null, milestoneId: 'milestone:Phase B' },
+      { label: 'Branchement', description: 'Après 1.001.1,\npuis 1.002.', effort: 3, categoryIds: ['base'], parentId: 'task-1', priorityId: 'priority:Basse', milestoneId: 'milestone:Phase B' },
+      { label: 'Écran', description: null, effort: 2, categoryIds: ['tag:Écrans'], projectId: 'project', priorityId: null, milestoneId: 'milestone:Phase B' },
     ]);
   });
 

@@ -13,14 +13,16 @@ Où se règle quoi : le panneau de paramètres de chaque page (barre latérale d
 
 ### Les listes de paramètres (comportement commun)
 
-La plupart des sections sont des listes de paramètres (statuts, catégories, étiquettes…), qui se comportent toutes de la même façon :
+Les catégories sont une seule liste pour tout l’espace, en arborescence : les paramètres de chaque fonctionnalité (agenda, tâches, routines, projets, listes, trésorerie, achats) en montrent celles utilisables pour elle, et une catégorie créée là l’est pour elle ([Catégories](../../business-rules/cross-cutting/categories.md)).
+
+La plupart des sections sont des listes de paramètres (statuts, catégories, magasins…), qui se comportent toutes de la même façon :
 
 - Chaque élément montre son avatar (image, ou initiales sur sa couleur), son nom et son nombre d’utilisations.
 - Tout se fait sur place, dans la liste, jamais dans le panneau latéral : « Ajouter » ouvre le formulaire en haut de la liste (nom, couleur, image, parent pour une arborescence, champs propres à la liste ; « Créer » et « Annuler », toast « Ajout enregistré. ») ; « Ajouter un sous-élément », sous son parent ; « Modifier » ouvre le même formulaire sous l’élément, dans sa ligne (à nouveau, ou « Terminer la modification » : il se referme), enregistré champ par champ : chaque champ dès qu’il change (nom, textes et nombres en les quittant ; couleur dès qu’elle est choisie dans le nuancier ou le sélecteur, en la quittant quand elle est tapée ; adresse d’un lieu dès qu’elle est choisie, effacée ou quittée), « Enregistrement… » / « Enregistré » en haut, sans bouton ; un élément changé ailleurs pendant que son formulaire est ouvert (glissé sous un autre parent, une autre fenêtre) y prend ses nouvelles valeurs, sauf un champ en cours de saisie ; archivé, son formulaire se ferme (archivé ailleurs : caché tant qu’il le reste). Une confirmation demandée par la liste (catégorie d’un statut de tâche qui ferme ou rouvre ses tâches) passe avant l’enregistrement ; refusée, le champ revient à sa valeur.
 - Réordonner par glisser-déposer ; dans une arborescence, glisser un élément sur un autre l’y range ; menu « Ajouter un sous-élément ».
 - Actions de chaque élément : icônes « Ajouter un sous-élément » (arborescence), « Modifier », puis le menu « … » avec « Archiver » / « Restaurer » (avec annulation) et les actions propres à la liste ; les archivés sont masqués derrière « Afficher les archivés », en lecture seule.
 - « Supprimer » (icône corbeille rouge, à côté du menu) après confirmation : « « X » sera supprimé définitivement et retiré des N … qui l’utilisent. » ; dans une arborescence : « Ses sous-éléments remonteront d’un niveau. »
-- Depuis un champ de sélection (étiquettes, statuts, catégories, unités, magasins, lieux…), « Créer « … » » ouvre ce même formulaire dans le panneau latéral, le libellé tapé déjà rempli, couleur et image comprises ; la nouvelle valeur est alors choisie.
+- Depuis un champ de sélection (statuts, catégories, unités, magasins, lieux…), « Créer « … » » ouvre ce même formulaire dans le panneau latéral, le libellé tapé déjà rempli, couleur et image comprises ; la nouvelle valeur est alors choisie.
 - États vides : « Aucun élément pour le moment. », « Tous les éléments sont archivés. »
 
 Règles détaillées : [Nommage](../../business-rules/cross-cutting/naming.md), [Archivage](../../business-rules/cross-cutting/archiving.md), [Ordre](../../business-rules/cross-cutting/ordering.md).
@@ -36,7 +38,7 @@ Page `/tasks` ; aussi dans les paramètres d’un projet depuis son onglet « T�
 | « Statuts de tâche »            | Statuts, chacun avec sa catégorie (badge). La catégorie donne son sens au statut (filtres, tâches « en cours » de l’accueil) ; c’est l’état ouvert / fermé qui dit si la tâche est terminée. |
 | « Priorités »                   | Priorités, communes aux tâches et aux routines (leurs usages comptent les deux ; aussi dans les paramètres des routines) ; leur ordre est celui des listes et du tri par priorité. |
 | « Types »                       | Communs aux tâches et aux routines (leurs usages comptent les deux ; aussi dans les paramètres des routines) : bug, fonctionnalité, ménage, courses… |
-| « Étiquettes »                  | Plusieurs par tâche ; synchronisées avec les labels GitHub.                                                                                                                                  |
+| « Catégories »                  | Plusieurs par tâche ; synchronisées avec les labels GitHub ; partagées avec les autres fonctionnalités pour lesquelles elles sont utilisables.                                                                                                                                  |
 | « Colonnes des nouvelles vues » | Du tableau des tâches, en dernier (voir [Colonnes des nouvelles vues](#colonnes-des-nouvelles-vues)).         |
 
 ### Projet — « Paramètres du projet »
@@ -130,7 +132,7 @@ Page `/mail` ; aussi dans les paramètres d’un projet depuis son onglet « Mai
 
 ### Routines — « Paramètres des routines »
 
-Page `/routines` ; aussi dans les paramètres d’un projet depuis son onglet « Routines ». Sections « Catégories » (arborescence des catégories de routines), puis « Priorités » et « Types » (les mêmes que dans les paramètres des tâches : communs aux deux), puis « Colonnes des nouvelles vues » du tableau des routines. Voir [Routines](../activities/routines.md).
+Page `/routines` ; aussi dans les paramètres d’un projet depuis son onglet « Routines ». Sections « Catégories » (arborescence des catégories utilisables pour les routines), puis « Priorités » et « Types » (les mêmes que dans les paramètres des tâches : communs aux deux), puis « Colonnes des nouvelles vues » du tableau des routines. Voir [Routines](../activities/routines.md).
 
 ### Achats — « Paramètres des achats »
 
@@ -138,7 +140,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 | Section                   | Ce qu’elle gère                                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| « Catégories »            | Catégories des produits, en arborescence : elles rangent les produits (aussi dans les paramètres des listes et de l’inventaire) ; son usage compte les produits, les éléments des listes d’achats, des listes et des listes à cocher. |
+| « Catégories d’articles »  | Catégories utilisables pour les achats, en arborescence : elles rangent les produits (aussi dans les paramètres des listes et de l’inventaire) ; son usage compte les produits, les éléments des listes d’achats, des listes et des listes à cocher. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
 | « Unités »                | Unités de quantité (aussi dans les paramètres des listes et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, listes et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
@@ -146,11 +148,11 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 ### Listes — « Paramètres des listes »
 
-Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories de listes » (plusieurs par liste), puis « Catégories » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/lists.md).
+Pages `/lists` et page d’une liste ; aussi dans les paramètres d’un projet depuis son onglet « Listes ». Sections « Catégories de listes » (plusieurs par liste), puis « Catégories d’articles » et « Unités » des éléments (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (celles des tâches, routines et évènements). Voir [Listes](../supplies/lists.md).
 
 ### Inventaire — « Paramètres de l’inventaire »
 
-Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Mouvements », « Historique d’un produit ». Voir [Inventaire](../supplies/stock.md).
+Page `/stock`. Sections « Emplacements » (où sont rangés les produits, en arborescence : Cuisine › Frigo), puis « Catégories d’articles » et « Unités » des produits (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Produits » (le même réglage que dans les paramètres des achats), « Mouvements », « Historique d’un produit ». Voir [Inventaire](../supplies/stock.md).
 
 ### Chronos — « Paramètres des chronos »
 
@@ -166,7 +168,7 @@ Portée : « espace » = un réglage de tout l’espace, le même partout où il
 
 | Section                                                                   | Portée      | Où elle apparaît                                                                                   |
 | ------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
-| Paramètres des tâches (statuts, priorités, types, étiquettes, automatisations, colonnes des nouvelles vues) | espace | Tâches ; projet, onglet « Tâches » |
+| Paramètres des tâches (statuts, priorités, types, catégories, automatisations, colonnes des nouvelles vues) | espace | Tâches ; projet, onglet « Tâches » |
 | Colonnes des nouvelles vues (une section par tableau, toujours en dernier) | espace | Le panneau de la page de chaque tableau, et l’onglet du projet qui montre ce tableau : voir [ci-dessous](#colonnes-des-nouvelles-vues) |
 | Priorités et types                                                        | espace      | Tâches ; Routines ; projet, onglets « Tâches » et « Routines »                                      |
 | Paramètres des routines (catégories, priorités, types)                    | espace      | Routines ; projet, onglet « Routines »                                                              |
@@ -179,7 +181,7 @@ Portée : « espace » = un réglage de tout l’espace, le même partout où il
 | Export ZIP de la facturation                                              | espace (PRO) | Facturation                                                                                        |
 | Boîtes mail, drapeaux                                                     | espace      | Mails (et la page elle-même sans boîte active) ; projet, onglet « Mails »                           |
 | Affichage de la vue de l’agenda (calendriers et créneaux affichés, « Aussi dans l’agenda », archivés, « Par 5 minutes », champs des encarts) | vue | Agenda |
-| Calendriers, catégories d’agenda, créneaux, types, anniversaires          | espace      | Agenda                                                                                              |
+| Calendriers, catégories des évènements, créneaux, types, anniversaires    | espace      | Agenda                                                                                              |
 | Paramètres de la trésorerie                                               | espace      | Trésorerie (« Équipe » / « Foyer » et « Relations » / « Proches » aussi dans la page Paramètres)    |
 | Paramètres de l’inventaire (emplacements, catégories des produits, unités) | espace     | Inventaire                                                                                          |
 | Minuteurs enregistrés                                                     | espace      | Alarmes, colonne « Minuteurs »                                                                      |

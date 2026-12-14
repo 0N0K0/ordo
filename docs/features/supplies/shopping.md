@@ -9,7 +9,7 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produ
 | « Produit »                   | `ShoppingProduct`               | Ce qu'on achète, parmi les produits de l'espace ; « À renouveler régulièrement » ou « Occasionnel » (acheté quand une liste en demande) ; « Manque » quand il faut en racheter (coché à la main, ou, à renouveler régulièrement et suivi en stock, selon son stock) ; ses quantités et ses dates sont celles de ses lots en stock et de ses éléments. |
 | « Liste d’achats »                     | `ShoppingList`                  | Liste d'achats concrète, faite des produits en manque, de listes ou à la main.          |
 | « Élément »                   | `ShoppingItem`                  | Ligne d'une liste ou d'une commande : copie d'un produit, ou « autre élément ».     |
-| « Catégorie »                 | `ShoppingCategory`              | Classement des produits, en arbre.                                                        |
+| « Catégorie »                 | `Category` (`forShopping`)      | Classement des produits, en arbre : une des [catégories](../../business-rules/cross-cutting/categories.md) utilisables pour les achats. |
 | « Magasin »                   | `ShoppingStore`                 | Magasin ou fournisseur où l'on achète.                                                  |
 | « Unité »                     | `ShoppingUnit`                  | Unité de quantité (« kg », « boîte »…), désignée par les produits et éléments (renommée : partout).               |
 | « Mode de conservation »      | `ShoppingStorage`               | Comment se conserve un produit périssable (frais, congélation…).                        |
@@ -203,7 +203,7 @@ Onglet « Commandes » de la page « Achats » (`/shopping?tab=orders`), toutes 
 
 Barre latérale « Paramètres des achats » (pages `/shopping`, `/shopping/:id` et `/shopping/orders/:id`, et paramètres d’un projet depuis son onglet « Achats » ; les catégories et les unités aussi dans les paramètres des listes et de l’inventaire) :
 
-- « Catégories » : arbre, qui range les produits ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; nombre de lignes qui l'utilisent, partout (produits, listes d’achats, stock, listes, listes à cocher), comme les unités.
+- « Catégories d’articles » : celles utilisables pour les achats, partagées avec les autres fonctionnalités ([Catégories](../../business-rules/cross-cutting/categories.md)) ; arbre, qui range les produits ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; nombre de lignes qui l'utilisent, partout (produits, listes d’achats, stock, listes, listes à cocher), comme les unités.
 - « Magasins » : nom, couleur, image ; usage en nombre de produits et éléments.
 - « Unités » : nom et image, sans couleur ; usage en nombre d’éléments qui l’ont, partout (produits, listes d’achats, stock, listes, listes à cocher) ; « Renommer une unité la renomme partout : achats, stock, listes et listes à cocher. » ; un nouvel espace commence avec « pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire ».
 - « Modes de conservation » : « Comment se conservent les produits périssables : frais, congélation, à l'abri de la lumière… ».

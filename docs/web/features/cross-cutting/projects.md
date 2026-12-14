@@ -10,7 +10,7 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 
 | Export                                                                                   | Rôle                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Client`, `Project`, `ProjectCategory`, `ProjectStatus`, `ProjectTree`                   | Types issus des fragments GraphQL `ClientFields`, `ProjectFields`, `LabelFields` (catégorie), `ProjectStatusFields` et de la requête `ProjectTree`.                 |
+| `Client`, `Project`, `ProjectCategory`, `ProjectStatus`, `ProjectTree`                   | Types issus des fragments GraphQL `ClientFields`, `ProjectFields`, `ProjectStatusFields` et de la requête `ProjectTree` ; ses catégories (`projectCategories`, alias de la requête commune `categories`, fragment `CategoryFields`) et celles de chaque projet passées par `categoriesShownFor` (couleur affichée ; non utilisables pour les projets : lues comme archivées), interne `withShownCategories`. |
 | `projectTreeQueryKey`, `projectLossesQueryKey`                                                                  | Réexportées de `api/query-keys.ts` : clé de cache `['workspace']`, lue aussi par `use-entity-actions` (comptes de projets dans les dialogues) et `features/treasury/api` ; clé de ce qu’une suppression de projets emporte (`useProjectLosses`), hors de l’arbre.                               |
 | `useProjectTree()`                                                                       | Requête de tout l’arbre ; utilisée par la barre latérale, les pages, les formulaires et une vingtaine de fichiers d’autres features (tâches, trésorerie, alarmes…). |
 | `useCreateClient()`                                                                      | Crée un client (`{ name, color?, icon? }`).                                                                                                                         |
@@ -27,7 +27,6 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 | `useClientDocumentCount(clientId, paused?)` | Nombre de documents comptables d’un client (requête `ClientDocumentCount`, champ `documentCount`), compté à l’ouverture de la fenêtre de suppression comme `useProjectLosses` (même interne `useCountOnOpen` : recompté à chaque ouverture, une seule fois, un échec dit dans un toast) ; clé `clientDocumentCountQueryKey`. Utilisé par `DeleteClientDialog`. |
 | `useDeleteProject()`                                                                     | Supprime un projet et son sous-arbre, optimiste.                                                                                                                    |
 | `useMoveProject()`                                                                       | Déplace un projet (`{ id, parentId, clientId, index }`), optimiste : nouvelle place parmi les frères actifs, client hérité du parent et propagé aux descendants.    |
-| `useCreateProjectCategory()`, `useUpdateProjectCategory()`, `useDeleteProjectCategory()` | CRUD des catégories (`LabelColorInput` / `LabelColorPatch`).                                                                                                        |
 | `useCreateProjectStatus()`, `useUpdateProjectStatus()`, `useDeleteProjectStatus()`       | CRUD des statuts.                                                                                                                                                   |
 
 Internes : `useProjectTreeMutation` (mutation invalidant l’arbre, et les requêtes `also` données — `tasksQueryKey` pour `useDeleteProject` et `useDeleteClient`, dont les tâches sortent des projets —, avec un patch optimiste annulé en cas d’erreur, via `useInvalidatingMutation` et `patchQuery` de `api/mutation` ; avec `written`, l’élément rendu écrit dans l’arbre et seules les requêtes que touchent ses champs rechargées, `touches`), `reposition` (place un élément à un index parmi des frères et renumérote), `ProjectInputValues`.
@@ -69,7 +68,7 @@ Ouverts par `useEntityActions.confirmDelete` dans `openModal`.
 
 ### `components/labels.tsx`
 
-- `CategoriesInput({ categories, value, onChange, error? })` : `BatchMultiSelect` « Catégories » avec création à la volée (`itemCreator('Nouvelle catégorie', …)`).
+- `CategoriesInput({ categories, value, onChange, error? })` : `BatchMultiSelect` « Catégories » avec création à la volée (`itemCreator('Nouvelle catégorie', useCategoryItems('PROJECTS', { colorRequired: true }))`).
 - `StatusInput({ statuses, value, onChange, error? })` : `CreatableSelect` « Statut » trié par position, avec création à la volée (« Nouveau statut »).
 
 Utilisés par `ProjectForm`.
@@ -134,7 +133,6 @@ Interne : `leaveIfOn` (retour à l’accueil si la page ouverte est celle de l�
 ### `hooks/use-label-items.tsx`
 
 - `useProjectStatusItems()` : liste `PROJECT_STATUS` pour `SettingsList` et la création à la volée (`listMutations`, schéma `labelFormSchema`), plus `remove`.
-- `useProjectCategoryItems()` : idem pour `PROJECT_CATEGORY`.
 
 Utilisés par `labels.tsx` et `SettingsPage`.
 
@@ -192,4 +190,4 @@ Internes : `formatDate`, `PROJECT_TABS`, `ProjectTab` (type), `TAB_LOOK` (libell
 
 ### `pages/SettingsPage.tsx`
 
-`SettingsPage()` : route `/settings`, onglets `projects` (deux `SettingsList` : statuts et catégories, avec usage compté par `countBy`), `contributors` (`TeamMembers`, `TeamRelations`, `ContributorsManager`), `places` (`PlacesManager`), `github` (`GithubSettings`), `workspaces` (`WorkspacesManager`). Redirige les anciens onglets (`tracking`, `company`, `calendar`, `mail`, `tasks`) vers les paramètres de leur vue (`settingsPath`). Constante interne `SETTINGS_PAGE_TABS`. Elle se trouve dans `features/projects` bien qu’elle couvre tout l’espace : voir [Paramètres](../../../features/cross-cutting/settings.md).
+`SettingsPage()` : route `/settings`, onglets `projects` (`SettingsList` des statuts et `CategoriesSettings` des catégories utilisables pour les projets, avec usage compté par `countBy`), `contributors` (`TeamMembers`, `TeamRelations`, `ContributorsManager`), `places` (`PlacesManager`), `github` (`GithubSettings`), `workspaces` (`WorkspacesManager`). Redirige les anciens onglets (`tracking`, `company`, `calendar`, `mail`, `tasks`) vers les paramètres de leur vue (`settingsPath`). Constante interne `SETTINGS_PAGE_TABS`. Elle se trouve dans `features/projects` bien qu’elle couvre tout l’espace : voir [Paramètres](../../../features/cross-cutting/settings.md).

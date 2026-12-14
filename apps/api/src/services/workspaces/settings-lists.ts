@@ -1,45 +1,36 @@
+import { CATEGORY_ROWS } from '../categories/categories';
 import { changeLook, saveOrder, type SettingsListKind, type SettingsListWrites } from '../core/settings-lists';
 import { PLACE_ROWS } from '../core/geo';
 import { DOCUMENT_STATUS_ROWS } from '../accounting/document-statuses';
-import { CALENDAR_CATEGORY_ROWS } from '../calendar/calendar-categories';
 import { CALENDAR_ROWS } from '../calendar/calendars';
 import { SCHEDULE_TYPE_ROWS } from '../calendar/work-schedules';
 import { MAIL_LABEL_ROWS } from '../mail/organize';
-import { PROJECT_CATEGORY_ROWS } from '../projects/project-categories';
 import { PROJECT_STATUS_ROWS } from '../projects/project-statuses';
-import { ROUTINE_CATEGORY_ROWS } from '../routines/routines';
-import { LIST_CATEGORY_ROWS } from '../shopping/lists';
-import { SHOPPING_CATEGORY_ROWS, SHOPPING_STORAGE_ROWS, SHOPPING_STORE_ROWS, SHOPPING_UNIT_ROWS } from '../shopping/shopping';
+import { SHOPPING_STORAGE_ROWS, SHOPPING_STORE_ROWS, SHOPPING_UNIT_ROWS } from '../shopping/shopping';
 import { STOCK_LOCATION_ROWS } from '../shopping/stock';
 import { SAVED_COUNTDOWN_ROWS } from '../tasks/saved-countdowns';
 import { TASK_AUTOMATION_ROWS } from '../tasks/task-automations';
-import { TASK_PRIORITY_ROWS, TASK_STATUS_ROWS, TASK_TAG_ROWS, TASK_TYPE_ROWS } from '../tasks/task-labels';
+import { TASK_PRIORITY_ROWS, TASK_STATUS_ROWS, TASK_TYPE_ROWS } from '../tasks/task-labels';
 import { TREASURY_ACCOUNT_ROWS } from '../treasury/treasury';
-import { TREASURY_CATEGORY_ROWS, TREASURY_COUNTERPARTY_ROWS, TREASURY_PAYMENT_METHOD_ROWS } from '../treasury/treasury-settings';
+import { TREASURY_COUNTERPARTY_ROWS, TREASURY_PAYMENT_METHOD_ROWS } from '../treasury/treasury-settings';
 
 /** Writes of the rows of every settings list, each given by the domain of its rows. */
 const SETTINGS_LIST_WRITES: SettingsListWrites = {
+  CATEGORY: CATEGORY_ROWS,
   PROJECT_STATUS: PROJECT_STATUS_ROWS,
-  PROJECT_CATEGORY: PROJECT_CATEGORY_ROWS,
   TASK_STATUS: TASK_STATUS_ROWS,
   TASK_PRIORITY: TASK_PRIORITY_ROWS,
   TASK_TYPE: TASK_TYPE_ROWS,
-  TASK_TAG: TASK_TAG_ROWS,
   DOCUMENT_STATUS: DOCUMENT_STATUS_ROWS,
-  LIST_CATEGORY: LIST_CATEGORY_ROWS,
   SHOPPING_STORE: SHOPPING_STORE_ROWS,
   SHOPPING_UNIT: SHOPPING_UNIT_ROWS,
   SHOPPING_STORAGE: SHOPPING_STORAGE_ROWS,
-  SHOPPING_CATEGORY: SHOPPING_CATEGORY_ROWS,
   MAIL_LABEL: MAIL_LABEL_ROWS,
   CALENDAR: CALENDAR_ROWS,
-  CALENDAR_CATEGORY: CALENDAR_CATEGORY_ROWS,
   SCHEDULE_TYPE: SCHEDULE_TYPE_ROWS,
   TREASURY_ACCOUNT: TREASURY_ACCOUNT_ROWS,
   TREASURY_PAYMENT_METHOD: TREASURY_PAYMENT_METHOD_ROWS,
   TREASURY_COUNTERPARTY: TREASURY_COUNTERPARTY_ROWS,
-  TREASURY_CATEGORY: TREASURY_CATEGORY_ROWS,
-  ROUTINE_CATEGORY: ROUTINE_CATEGORY_ROWS,
   STOCK_LOCATION: STOCK_LOCATION_ROWS,
   SAVED_COUNTDOWN: SAVED_COUNTDOWN_ROWS,
   TASK_AUTOMATION: TASK_AUTOMATION_ROWS,

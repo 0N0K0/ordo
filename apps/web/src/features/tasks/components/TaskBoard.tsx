@@ -41,7 +41,7 @@ import {
   MilestoneCell,
   ParentCell,
   SprintCell,
-  TagsCell,
+  TaskCategoriesCell,
   TaskBeneficiariesCell,
   TaskLinksCell,
   TaskHoursCell,
@@ -196,7 +196,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
                 : column === 'assignees'
                   ? { addAssigneeIds: to ? [to] : [], removeAssigneeIds: from ? [from] : task.assigneeIds }
                   : column === 'tags'
-                    ? { addTagIds: to ? [to] : [], removeTagIds: from ? [from] : task.tagIds }
+                    ? { addCategoryIds: to ? [to] : [], removeCategoryIds: from ? [from] : task.categoryIds }
                     : column === 'sprint'
                       ? { addSprintIds: to ? [to] : [], removeSprintIds: from ? [from] : task.sprintIds }
                       : null;
@@ -245,7 +245,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
       type: <LabelCell task={task} column="type" labels={context.types} />,
       assignees: <AssigneesCell task={task} context={context} />,
       beneficiaries: <TaskBeneficiariesCell task={task} />,
-      tags: <TagsCell task={task} context={context} />,
+      tags: <TaskCategoriesCell task={task} context={context} />,
       effort: <EffortCell task={task} />,
       trackedTime: <TrackedCell task={task} />,
       minDate: <DateCell task={task} column="minDate" />,

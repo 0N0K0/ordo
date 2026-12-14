@@ -4,8 +4,6 @@ import {
   type ProductStockInput,
   productStockSchema,
   parseOptionalDay,
-  type ShoppingCategoryInput,
-  shoppingCategorySchema,
   type ItemTarget,
   type ShoppingItemInput,
   shoppingItemSchema,
@@ -16,7 +14,6 @@ import {
   shoppingUnitSchema,
   sumOf,
 } from '@ordo/shared';
-import { CATEGORY_TREE_MESSAGES, colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
 import { productsMissing, productStockColumns } from './stock';
@@ -28,7 +25,6 @@ import { itemsToBuy, itemToBuy, type ItemToBuy } from './list-stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
   type Prisma,
-  type ShoppingCategory,
   type ShoppingItem,
   type ShoppingList,
   type ShoppingProduct,
@@ -51,7 +47,7 @@ import { checkedPatch, givenColumns, patchGives } from '../core/patch';
  * @returns {Promise<void>}
  */
 async function assertPlaces({ categoryId, storeId }: { categoryId: string | null; storeId: string | null }): Promise<void> {
-  await assertExists(prisma.shoppingCategory, categoryId, 'Catégorie');
+  await assertExists(prisma.category, categoryId, 'Catégorie');
   await assertExists(prisma.shoppingStore, storeId, 'Magasin');
 }
 
@@ -170,34 +166,6 @@ const givenShoppingColumns = (data: ReturnType<typeof fields>, values: Parsed, c
   ...givenColumns(data, changes, PERISHABLE_COLUMNS),
   ...(patchGives(changes, ['memberIds', 'relationIds']) && peopleData(values, 'set')),
 });
-
-// Categories ------------------------------------------------------------------------------------------------------
-
-/** Category of products as validated. */
-type ParsedCategory = ReturnType<typeof shoppingCategorySchema.parse>;
-
-/** Writes of the categories of products. */
-export const SHOPPING_CATEGORY_ROWS: TreeListRows<ShoppingCategory> = {
-  insertOne: (data) => prisma.shoppingCategory.create({ data: data as Prisma.ShoppingCategoryCreateInput }),
-  writeOne: (id, data) => prisma.shoppingCategory.update({ where: { id }, data }),
-  liftChildren: (id, parentId) => prisma.shoppingCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
-  removeOne: (id) => prisma.shoppingCategory.delete({ where: { id } }),
-};
-
-/** Categories of products, in a tree: they file the products; a deleted one's sub-categories go up a level, its products and items are left without one. */
-const categories = treeListService<ShoppingCategory, ParsedCategory, ShoppingCategoryInput>(
-  'shoppingCategory',
-  SHOPPING_CATEGORY_ROWS,
-  CATEGORY_TREE_MESSAGES,
-  colorTreeHooks(shoppingCategorySchema),
-);
-
-/**
- * A category: created last among its siblings, updated (under another parent, it goes last), moved under another one
- * (or to the top level) keeping its name and color, deleted (its sub-categories go up a level, its products and items
- * are left without one).
- */
-export const { create: createCategory, update: updateCategory, move: moveCategory, remove: deleteCategory } = categories;
 
 // Stores and storage modes --------------------------------------------------------------------------------------
 
@@ -349,7 +317,7 @@ export async function unitUsage(): Promise<ShoppingUsage[]> {
  * @returns {Promise<ShoppingUsage[]>} Count of each category.
  */
 export async function categoryUsage(): Promise<ShoppingUsage[]> {
-  return usageOf(await prisma.shoppingCategory.findMany({ select: { id: true, _count: { select: { products: true, items: true, listItems: true, checklistItems: true } } } }));
+  return usageOf(await prisma.category.findMany({ select: { id: true, _count: { select: { products: true, shoppingItems: true, listItems: true, checklistItems: true } } } }));
 }
 
 /**
@@ -793,10 +761,8 @@ export const SHOPPING_ARCHIVE_WRITES = {
   SHOPPING_ORDER: (ids, archivedAt) => prisma.shoppingOrder.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_PRODUCT: (ids, archivedAt) => prisma.shoppingProduct.updateMany(archivedRows(ids, archivedAt)),
   LIST: (ids, archivedAt) => prisma.list.updateMany(archivedRows(ids, archivedAt)),
-  LIST_CATEGORY: (ids, archivedAt) => prisma.listCategory.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_STORE: (ids, archivedAt) => prisma.shoppingStore.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_UNIT: (ids, archivedAt) => prisma.shoppingUnit.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_STORAGE: (ids, archivedAt) => prisma.shoppingStorage.updateMany(archivedRows(ids, archivedAt)),
-  SHOPPING_CATEGORY: (ids, archivedAt) => prisma.shoppingCategory.updateMany(archivedRows(ids, archivedAt)),
   STOCK_LOCATION: (ids, archivedAt) => prisma.stockLocation.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;

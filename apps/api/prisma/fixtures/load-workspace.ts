@@ -6,20 +6,19 @@ import { addComment } from '../../src/services/core/comments';
 import { savePlace } from '../../src/services/core/geo';
 import { setClientArchived } from '../../src/services/projects/clients';
 import { createContributor, ensureMeContributor, freeHandle, meContributorId, setProjectContributors, updateContributor } from '../../src/services/people/contributors';
-import { projectCategories } from '../../src/services/projects/project-categories';
 import { projectStatuses } from '../../src/services/projects/project-statuses';
 import { setProjectArchived, setProjectFavorite } from '../../src/services/projects/projects';
 import { bulkSetRoutinesArchived, occurrencesBetween, setRoutineDone, slotsOf } from '../../src/services/routines/routines';
 import { LATEST_CHECKS, loadScheduleContext } from '../../src/services/routines/routine-occurrences';
 import { createMilestone } from '../../src/services/tasks/milestones';
 import { createSprint } from '../../src/services/tasks/sprints';
-import { taskPriorities, taskStatuses, taskTags, taskTypes } from '../../src/services/tasks/task-labels';
+import { taskPriorities, taskStatuses, taskTypes } from '../../src/services/tasks/task-labels';
 import { addTaskBlock, setTaskArchived, setTasksClosed } from '../../src/services/tasks/tasks';
 import { createAccount, realizeForecast } from '../../src/services/treasury/treasury';
 import { createCounterparty, createPaymentMethod } from '../../src/services/treasury/treasury-settings';
 import { createBudget } from '../../src/services/treasury/treasury-budgets';
 import { addMember, saveContext, saveRelation } from '../../src/services/treasury/treasury-team';
-import { alarmFactory, calendarEventFactory, contextPeriod, createEntry, EMPTY_ENTRY, projectFactory, routineFactory, rule, taskFactory, timeEntryFactory, treasuryCategoryMaker, workScheduleFactory } from './factories';
+import { alarmFactory, calendarEventFactory, contextPeriod, createEntry, EMPTY_ENTRY, projectFactory, routineFactory, rule, taskFactory, timeEntryFactory, treasuryCategoryMaker, workScheduleFactory, demoCategory } from './factories';
 import { rebuildHistory } from './history';
 import { initialsFile } from './images';
 import { ME, parisAt, type DemoEvent, type DemoMoment, type DemoPro, type DemoWorkspace } from './scenario';
@@ -50,7 +49,7 @@ export interface Refs {
   calendarCategories: Map<string, string>;
   routineCategories: Map<string, string>;
   scheduleKinds: Map<string, string>;
-  /** Labels by their label: statuses, priorities, types and tags of the tasks, statuses and categories of the projects. */
+  /** Labels by their label: statuses, priorities, types and categories of the tasks, statuses and categories of the projects. */
   labels: Record<'statuses' | 'priorities' | 'types' | 'tags' | 'projectStatuses' | 'projectCategories', Map<string, string>>;
 }
 
@@ -106,7 +105,7 @@ export const peopleIds = (refs: Refs, keys: readonly string[] | undefined): stri
   (keys ?? []).flatMap((key) => (key === ME ? (refs.me ? [refs.me] : []) : [idOf(refs.people, key, 'personne')]));
 
 /**
- * Labels of the tasks and the projects, by their services.
+ * Labels of the tasks and the projects, by their services (their categories: `demoCategory`).
  * @param {DemoWorkspace} space Workspace.
  * @param {Refs} refs References (filled).
  * @returns {Promise<void>}
@@ -116,12 +115,13 @@ async function loadLabels(space: DemoWorkspace, refs: Refs): Promise<void> {
   for (const [list, service] of [
     ['priorities', taskPriorities],
     ['types', taskTypes],
-    ['tags', taskTags],
     ['projectStatuses', projectStatuses],
-    ['projectCategories', projectCategories],
   ] as const) {
     for (const item of space.labels[list]) refs.labels[list].set(item.label, (await service.create(item)).id);
   }
+  // Categories of the tasks and of the projects: shared with the other features where the labels meet.
+  for (const item of space.labels.tags) refs.labels.tags.set(item.label, await demoCategory('TASKS', item.label, item.color));
+  for (const item of space.labels.projectCategories) refs.labels.projectCategories.set(item.label, await demoCategory('PROJECTS', item.label, item.color));
 }
 
 /**
@@ -196,7 +196,7 @@ async function loadTasks(space: DemoWorkspace, refs: Refs): Promise<void> {
       statusId: idOf(refs.labels.statuses, task.status, 'statut'),
       priorityId: task.priority ? idOf(refs.labels.priorities, task.priority, 'priorité') : null,
       typeId: task.type ? idOf(refs.labels.types, task.type, 'type') : null,
-      tagIds: (task.tags ?? []).map((tag) => idOf(refs.labels.tags, tag, 'étiquette')),
+      categoryIds: (task.tags ?? []).map((tag) => idOf(refs.labels.tags, tag, 'catégorie de tâche')),
       assigneeIds: peopleIds(refs, task.assignees),
       effort: task.effort ?? null,
       startDate: task.start ?? null,

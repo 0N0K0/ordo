@@ -80,3 +80,4 @@ export * from './core/csv';
 export * from './core/page-version';
 export * from './dates/reminder-rings';
 export * from './dates/upcoming-reminders';
+export * from './categories/categories';

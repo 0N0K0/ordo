@@ -157,7 +157,6 @@ type Documents = {
     "\n  mutation DeleteWorkSchedule($id: ID!, $confirmLoss: Boolean) {\n    deleteWorkSchedule(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteWorkScheduleDocument,
     "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetCalendarEventCalledOffDocument,
     "\n  mutation PostponeCalendarEvent($id: ID!, $occurrenceDate: Date, $input: CalendarEventInput!) {\n    postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input)\n  }\n": typeof types.PostponeCalendarEventDocument,
-    "\n  query CalendarCategories {\n    calendarCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": typeof types.CalendarCategoriesDocument,
     "\n  query CalendarEvents($from: Date!, $to: Date!) {\n    calendarEvents(from: $from, to: $to) {\n      ...CalendarEventOccurrenceFields\n    }\n    calendars {\n      id\n      archived\n    }\n  }\n": typeof types.CalendarEventsDocument,
     "\n  query Calendars {\n    calendars {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      subscriberCount\n    }\n    calendarSubscriptions {\n      id\n      calendarId\n      label\n      color\n      workspace {\n        id\n        label\n        kind\n      }\n    }\n  }\n": typeof types.CalendarsDocument,
     "\n  query SubscribableCalendars {\n    subscribableCalendars {\n      id\n      label\n      color\n      subscribed\n      workspace {\n        id\n        label\n        kind\n      }\n    }\n  }\n": typeof types.SubscribableCalendarsDocument,
@@ -167,16 +166,18 @@ type Documents = {
     "\n  mutation DeleteCalendar($id: ID!) {\n    deleteCalendar(id: $id)\n  }\n": typeof types.DeleteCalendarDocument,
     "\n  mutation SubscribeCalendar($calendarId: ID!) {\n    subscribeCalendar(calendarId: $calendarId)\n  }\n": typeof types.SubscribeCalendarDocument,
     "\n  mutation UnsubscribeCalendar($calendarId: ID!) {\n    unsubscribeCalendar(calendarId: $calendarId)\n  }\n": typeof types.UnsubscribeCalendarDocument,
-    "\n  mutation CreateCalendarCategory($input: CalendarCategoryInput!) {\n    createCalendarCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateCalendarCategoryDocument,
-    "\n  mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {\n    updateCalendarCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateCalendarCategoryDocument,
-    "\n  mutation DeleteCalendarCategory($id: ID!) {\n    deleteCalendarCategory(id: $id)\n  }\n": typeof types.DeleteCalendarCategoryDocument,
-    "\n  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {\n    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)\n  }\n": typeof types.MoveCalendarCategoryDocument,
     "\n  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {\n    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)\n  }\n": typeof types.CreateCalendarEventDocument,
     "\n  mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON, $exceptions: CalendarEventExceptionsChange) {\n    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions)\n  }\n": typeof types.UpdateCalendarEventDocument,
     "\n  mutation DeleteCalendarEvent($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date) {\n    deleteCalendarEvent(id: $id, scope: $scope, occurrenceDate: $occurrenceDate)\n  }\n": typeof types.DeleteCalendarEventDocument,
     "\n  mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {\n    patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...CalendarEventOccurrenceFields\n    }\n  }\n": typeof types.PatchCalendarEventDocument,
     "\n  query Birthdays {\n    birthdays(archived: true) {\n      id\n      contributorId\n      relationId\n      name\n      birthDate\n      archived\n      aliases\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": typeof types.BirthdaysDocument,
     "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n": typeof types.BirthdayPersonNamesDocument,
+    "\n  fragment CategoryFields on Category {\n    id\n    archived\n    label\n    color\n    iconUrl\n    parentId\n    position\n    forEvents\n    forTasks\n    forRoutines\n    forProjects\n    forLists\n    forTreasury\n    forShopping\n  }\n": typeof types.CategoryFieldsFragmentDoc,
+    "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n": typeof types.CategoriesDocument,
+    "\n  mutation CreateCategory($input: CategoryInput!) {\n    createCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateCategoryDocument,
+    "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateCategoryDocument,
+    "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveCategoryDocument,
+    "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n": typeof types.DeleteCategoryDocument,
     "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": typeof types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": typeof types.CommentCountsDocument,
     "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": typeof types.AddCommentDocument,
@@ -248,7 +249,6 @@ type Documents = {
     "\n  mutation DeleteLibraryDocuments($ids: [ID!]!) {\n    deleteLibraryDocuments(ids: $ids)\n  }\n": typeof types.DeleteLibraryDocumentsDocument,
     "\n  query Lists($projectId: ID) {\n    lists(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": typeof types.ListsDocument,
     "\n  query List($id: ID!) {\n    list(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": typeof types.ListDocument,
-    "\n  query ListCategories {\n    listCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n": typeof types.ListCategoriesDocument,
     "\n  query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      listId\n      multiplier\n    }\n  }\n": typeof types.ListLinksDocument,
     "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          listId\n          label\n          quantity\n        }\n      }\n    }\n  }\n": typeof types.ChecklistDocument,
     "\n  mutation CreateList($input: ListInput!) {\n    createList(input: $input)\n  }\n": typeof types.CreateListDocument,
@@ -260,9 +260,6 @@ type Documents = {
     "\n  mutation UpdateListItem($id: ID!, $input: ListItemPatch!) {\n    updateListItem(id: $id, input: $input)\n  }\n": typeof types.UpdateListItemDocument,
     "\n  mutation DeleteListItems($ids: [ID!]!) {\n    deleteListItems(ids: $ids)\n  }\n": typeof types.DeleteListItemsDocument,
     "\n  mutation UseList($id: ID!, $multiplier: Float!) {\n    useList(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": typeof types.UseListDocument,
-    "\n  mutation CreateListCategory($input: LabelColorInput!) {\n    createListCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateListCategoryDocument,
-    "\n  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {\n    updateListCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateListCategoryDocument,
-    "\n  mutation DeleteListCategory($id: ID!) {\n    deleteListCategory(id: $id)\n  }\n": typeof types.DeleteListCategoryDocument,
     "\n  mutation DuplicateList($id: ID!) {\n    duplicateList(id: $id)\n  }\n": typeof types.DuplicateListDocument,
     "\n  mutation DeleteList($id: ID!) {\n    deleteList(id: $id)\n  }\n": typeof types.DeleteListDocument,
     "\n  mutation AddListToShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!, $multiplier: Float!) {\n    addListToShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n": typeof types.AddListToShoppingListDocument,
@@ -336,10 +333,9 @@ type Documents = {
     "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n": typeof types.SetProjectContributorsDocument,
     "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteContributorDocument,
     "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n": typeof types.ClientFieldsFragmentDoc,
-    "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n": typeof types.LabelFieldsFragmentDoc,
     "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": typeof types.ProjectStatusFieldsFragmentDoc,
-    "\n  fragment ProjectFields on Project {\n    id\n    label\n    clientId\n    parentId\n    iconUrl\n    description\n    statusId\n    startDate\n    endDate\n    color\n    position\n    favorite\n    archived\n    categories {\n      ...LabelFields\n    }\n  }\n": typeof types.ProjectFieldsFragmentDoc,
-    "\n  query ProjectTree {\n    clients {\n      ...ClientFields\n    }\n    projects {\n      ...ProjectFields\n    }\n    projectCategories {\n      ...LabelFields\n    }\n    projectStatuses {\n      ...ProjectStatusFields\n    }\n  }\n": typeof types.ProjectTreeDocument,
+    "\n  fragment ProjectFields on Project {\n    id\n    label\n    clientId\n    parentId\n    iconUrl\n    description\n    statusId\n    startDate\n    endDate\n    color\n    position\n    favorite\n    archived\n    categories {\n      ...CategoryFields\n    }\n  }\n": typeof types.ProjectFieldsFragmentDoc,
+    "\n  query ProjectTree {\n    clients {\n      ...ClientFields\n    }\n    projects {\n      ...ProjectFields\n    }\n    projectCategories: categories {\n      ...CategoryFields\n    }\n    projectStatuses {\n      ...ProjectStatusFields\n    }\n  }\n": typeof types.ProjectTreeDocument,
     "\n  mutation CreateClient($input: ClientInput!) {\n    createClient(input: $input) {\n      ...ClientFields\n    }\n  }\n": typeof types.CreateClientDocument,
     "\n  mutation UpdateClient($id: ID!, $input: ClientUpdateInput!) {\n    updateClient(id: $id, input: $input) {\n      ...ClientFields\n    }\n  }\n": typeof types.UpdateClientDocument,
     "\n  mutation SetClientFavorite($id: ID!, $favorite: Boolean!) {\n    setClientFavorite(id: $id, favorite: $favorite) {\n      ...ClientFields\n    }\n  }\n": typeof types.SetClientFavoriteDocument,
@@ -356,18 +352,11 @@ type Documents = {
     "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": typeof types.ClientProjectsLossesDocument,
     "\n  query ClientDocumentCount($id: ID!) {\n    client(id: $id) {\n      id\n      documentCount\n    }\n  }\n": typeof types.ClientDocumentCountDocument,
     "\n  mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {\n    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)\n  }\n": typeof types.MoveProjectDocument,
-    "\n  mutation CreateProjectCategory($input: LabelColorInput!) {\n    createProjectCategory(input: $input) {\n      ...LabelFields\n    }\n  }\n": typeof types.CreateProjectCategoryDocument,
-    "\n  mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {\n    updateProjectCategory(id: $id, input: $input) {\n      ...LabelFields\n    }\n  }\n": typeof types.UpdateProjectCategoryDocument,
-    "\n  mutation DeleteProjectCategory($id: ID!) {\n    deleteProjectCategory(id: $id)\n  }\n": typeof types.DeleteProjectCategoryDocument,
     "\n  mutation CreateProjectStatus($input: LabelColorInput!) {\n    createProjectStatus(input: $input) {\n      ...ProjectStatusFields\n    }\n  }\n": typeof types.CreateProjectStatusDocument,
     "\n  mutation UpdateProjectStatus($id: ID!, $input: LabelColorPatch!) {\n    updateProjectStatus(id: $id, input: $input) {\n      ...ProjectStatusFields\n    }\n  }\n": typeof types.UpdateProjectStatusDocument,
     "\n  mutation DeleteProjectStatus($id: ID!) {\n    deleteProjectStatus(id: $id)\n  }\n": typeof types.DeleteProjectStatusDocument,
     "\n  fragment RoutineFields on Routine {\n    id\n    label\n    description\n    categoryIds\n    priorityId\n    typeId\n    parentId\n    startDate\n    recurrence\n    fromTime\n    dueTime\n    slotCondition\n    moments\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n    reminderOccurrences {\n      date\n      dueDate\n      day\n      firstDay\n      slots {\n        slot\n        fromTime\n        dueTime\n        endDays\n      }\n      openingSlots {\n        slot\n        fromTime\n        dueTime\n        endDays\n      }\n    }\n    cases\n    exceptions\n    done\n    hasSubRoutines\n    slots {\n      index\n      fromTime\n      dueTime\n      optional\n      done\n      doneAt\n      windows\n      possible\n      endDays\n      endTime\n      duration\n      at\n    }\n    windowFrom\n    windowTo\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    travelBefore\n    travelAfter\n    projectId\n    position\n    archived\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    requiredIds\n    relatedIds\n    currentDate\n    currentDueDate\n    currentLateFrom\n    currentRuleDueDate\n    firstDate\n    nextDate\n    nextDueDate\n    nextRuleDueDate\n    doneDates\n    lastDoneAt\n    trackedSeconds\n    opensOn\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      categoryIds\n      priorityId\n      slotCondition\n      opensOn\n      location\n      locationLat\n      locationLon\n      startDate\n      recurrence\n      cases\n      moments\n      exceptions\n    }\n  }\n": typeof types.RoutineFieldsFragmentDoc,
-    "\n  query RoutinesData {\n    routineCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    routines {\n      ...RoutineFields\n    }\n  }\n": typeof types.RoutinesDataDocument,
-    "\n  mutation CreateRoutineCategory($input: RoutineCategoryInput!) {\n    createRoutineCategory(input: $input)\n  }\n": typeof types.CreateRoutineCategoryDocument,
-    "\n  mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {\n    updateRoutineCategory(id: $id, input: $input)\n  }\n": typeof types.UpdateRoutineCategoryDocument,
-    "\n  mutation MoveRoutineCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveRoutineCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveRoutineCategoryDocument,
-    "\n  mutation DeleteRoutineCategory($id: ID!) {\n    deleteRoutineCategory(id: $id)\n  }\n": typeof types.DeleteRoutineCategoryDocument,
+    "\n  query RoutinesData {\n    routineCategories: categories {\n      ...CategoryFields\n    }\n    routines {\n      ...RoutineFields\n    }\n  }\n": typeof types.RoutinesDataDocument,
     "\n  mutation CopySubRoutines($fromId: ID!, $toId: ID!) {\n    copySubRoutines(fromId: $fromId, toId: $toId)\n  }\n": typeof types.CopySubRoutinesDocument,
     "\n  mutation ConvertTaskToRoutine($id: ID!, $confirm: Boolean) {\n    convertTaskToRoutine(id: $id, confirm: $confirm)\n  }\n": typeof types.ConvertTaskToRoutineDocument,
     "\n  mutation ConvertRoutineToTask($id: ID!, $confirm: Boolean) {\n    convertRoutineToTask(id: $id, confirm: $confirm)\n  }\n": typeof types.ConvertRoutineToTaskDocument,
@@ -387,12 +376,8 @@ type Documents = {
     "\n  query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {\n    routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {\n      routineId\n      date\n      dueDate\n      ruleDueDate\n      startDate\n      lastDate\n      lateFrom\n      shownDate\n      movedFrom\n      cancelled\n      reason\n      archived\n      slots {\n        index\n        fromTime\n        dueTime\n        optional\n        done\n        doneAt\n        windows\n        possible\n        endDays\n        endTime\n        duration\n        at\n      }\n    }\n  }\n": typeof types.RoutineOccurrencesDocument,
     "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n": typeof types.ShoppingProductFieldsFragmentDoc,
     "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    shoppingListId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    listSources {\n      id\n      listId\n      label\n      quantity\n      needed\n    }\n    covered\n    typedQuantity\n    computedQuantity\n    position\n    memberIds\n    relationIds\n  }\n": typeof types.ShoppingItemFieldsFragmentDoc,
-    "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": typeof types.ShoppingDataDocument,
+    "\n  query ShoppingData {\n    shoppingCategories: categories {\n      ...CategoryFields\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": typeof types.ShoppingDataDocument,
     "\n  query ShoppingLists($taskId: ID) {\n    shoppingLists(taskId: $taskId) {\n      id\n      archived\n      label\n      taskIds\n      closed\n      closedAt\n      createdAt\n      entryId\n      entry {\n        ...ShoppingPaidEntryFields\n      }\n      entryShared\n      payment\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": typeof types.ShoppingListsDocument,
-    "\n  mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {\n    createShoppingCategory(input: $input)\n  }\n": typeof types.CreateShoppingCategoryDocument,
-    "\n  mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryPatch!) {\n    updateShoppingCategory(id: $id, input: $input)\n  }\n": typeof types.UpdateShoppingCategoryDocument,
-    "\n  mutation DeleteShoppingCategory($id: ID!) {\n    deleteShoppingCategory(id: $id)\n  }\n": typeof types.DeleteShoppingCategoryDocument,
-    "\n  mutation MoveShoppingCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveShoppingCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveShoppingCategoryDocument,
     "\n  mutation CreateShoppingUnit($input: LabelInput!) {\n    createShoppingUnit(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateShoppingUnitDocument,
     "\n  mutation UpdateShoppingUnit($id: ID!, $input: LabelPatch!) {\n    updateShoppingUnit(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateShoppingUnitDocument,
     "\n  mutation DeleteShoppingUnit($id: ID!) {\n    deleteShoppingUnit(id: $id)\n  }\n": typeof types.DeleteShoppingUnitDocument,
@@ -463,8 +448,8 @@ type Documents = {
     "\n  fragment MilestoneFields on Milestone {\n    id\n    archived\n    projectId\n    label\n    description\n    dueDate\n    position\n  }\n": typeof types.MilestoneFieldsFragmentDoc,
     "\n  fragment TaskLabelFields on TaskStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": typeof types.TaskLabelFieldsFragmentDoc,
     "\n  fragment FieldOriginFields on FieldOrigin {\n    field\n    state\n    source\n    sourceId\n  }\n": typeof types.FieldOriginFieldsFragmentDoc,
-    "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    tagIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n": typeof types.TaskFieldsFragmentDoc,
-    "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n": typeof types.TasksDataDocument,
+    "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    categoryIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n": typeof types.TaskFieldsFragmentDoc,
+    "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags: categories {\n      ...CategoryFields\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n": typeof types.TasksDataDocument,
     "\n  mutation CreateTask($input: TaskInput!) {\n    createTask(input: $input) {\n      ...TaskFields\n    }\n  }\n": typeof types.CreateTaskDocument,
     "\n  mutation UpdateTask($id: ID!, $input: TaskUpdateInput!, $restoring: Boolean) {\n    updateTask(id: $id, input: $input, restoring: $restoring) {\n      ...TaskFields\n    }\n  }\n": typeof types.UpdateTaskDocument,
     "\n  mutation DuplicateTask($id: ID!, $includeSubtasks: Boolean!) {\n    duplicateTask(id: $id, includeSubtasks: $includeSubtasks) {\n      id\n      number\n    }\n  }\n": typeof types.DuplicateTaskDocument,
@@ -482,9 +467,6 @@ type Documents = {
     "\n      mutation CreateTaskType($input: TaskLabelInput!) {\n        createTaskType(input: $input) {\n          id\n        }\n      }\n    ": typeof types.CreateTaskTypeDocument,
     "\n      mutation UpdateTaskType($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskType(id: $id, input: $input) {\n          id\n        }\n      }\n    ": typeof types.UpdateTaskTypeDocument,
     "\n      mutation DeleteTaskType($id: ID!) {\n        deleteTaskType(id: $id)\n      }\n    ": typeof types.DeleteTaskTypeDocument,
-    "\n      mutation CreateTaskTag($input: TaskLabelInput!) {\n        createTaskTag(input: $input) {\n          id\n        }\n      }\n    ": typeof types.CreateTaskTagDocument,
-    "\n      mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskTag(id: $id, input: $input) {\n          id\n        }\n      }\n    ": typeof types.UpdateTaskTagDocument,
-    "\n      mutation DeleteTaskTag($id: ID!) {\n        deleteTaskTag(id: $id)\n      }\n    ": typeof types.DeleteTaskTagDocument,
     "\n  mutation SetTasksClosed($ids: [ID!]!, $closed: Boolean!, $reason: TaskCloseReason, $restoring: Boolean) {\n    setTasksClosed(ids: $ids, closed: $closed, reason: $reason, restoring: $restoring)\n  }\n": typeof types.SetTasksClosedDocument,
     "\n  mutation BulkUpdateTasks($ids: [ID!]!, $changes: BulkTaskInput!, $restoring: Boolean) {\n    bulkUpdateTasks(ids: $ids, changes: $changes, restoring: $restoring)\n  }\n": typeof types.BulkUpdateTasksDocument,
     "\n  mutation BulkTransferTasks($ids: [ID!]!, $projectId: ID) {\n    bulkTransferTasks(ids: $ids, projectId: $projectId) {\n      removedLinks\n      lost\n    }\n  }\n": typeof types.BulkTransferTasksDocument,
@@ -517,12 +499,8 @@ type Documents = {
     "\n  query ForecastEntries {\n    forecastEntries {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.ForecastEntriesDocument,
     "\n  query TreasuryProjection($from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {\n    treasuryProjection(from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {\n      balance\n      series {\n        date\n        balance\n        forecast\n      }\n      accounts {\n        accountId\n        balance\n        series {\n          date\n          balance\n          forecast\n        }\n      }\n      items {\n        date\n        dueDate\n        label\n        payerName\n        amount\n        kind\n        overdue\n        entryId\n        documentId\n        importedDocumentId\n        recurringInvoiceId\n        occurrenceDate\n        accountId\n        archived\n        parts {\n          amount\n          contextId\n        }\n      }\n    }\n  }\n": typeof types.TreasuryProjectionDocument,
     "\n  fragment TreasuryRelationFields on TreasuryRelation {\n    id\n    archived\n    name\n    note\n    contributorId\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    lineCount\n    loanLineCount\n    budgetCount\n    commentCount\n  }\n": typeof types.TreasuryRelationFieldsFragmentDoc,
-    "\n  query TreasurySettings {\n    treasuryCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n      entryCount\n      lineCount\n      budgetCount\n      soleBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n": typeof types.TreasurySettingsDocument,
+    "\n  query TreasurySettings {\n    treasuryCategories: categories {\n      ...CategoryFields\n      treasuryEntryCount\n      treasuryLineCount\n      treasuryBudgetCount\n      soleBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n": typeof types.TreasurySettingsDocument,
     "\n  query TreasuryEntrySearch($text: String!) {\n    treasuryEntrySearch(text: $text, limit: 20) {\n      id\n      date\n      label\n      amount\n      status\n      recurrence\n      archived\n      accountLabel\n      lines {\n        id\n        label\n        mode\n        value\n      }\n    }\n  }\n": typeof types.TreasuryEntrySearchDocument,
-    "\n  mutation CreateTreasuryCategory($input: TreasuryCategoryInput!) {\n    createTreasuryCategory(input: $input)\n  }\n": typeof types.CreateTreasuryCategoryDocument,
-    "\n  mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {\n    updateTreasuryCategory(id: $id, input: $input)\n  }\n": typeof types.UpdateTreasuryCategoryDocument,
-    "\n  mutation MoveTreasuryCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveTreasuryCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveTreasuryCategoryDocument,
-    "\n  mutation DeleteTreasuryCategory($id: ID!) {\n    deleteTreasuryCategory(id: $id)\n  }\n": typeof types.DeleteTreasuryCategoryDocument,
     "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input)\n  }\n": typeof types.CreateTreasuryPaymentMethodDocument,
     "\n  mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {\n    updateTreasuryPaymentMethod(id: $id, input: $input)\n  }\n": typeof types.UpdateTreasuryPaymentMethodDocument,
     "\n  mutation DeleteTreasuryPaymentMethod($id: ID!) {\n    deleteTreasuryPaymentMethod(id: $id)\n  }\n": typeof types.DeleteTreasuryPaymentMethodDocument,
@@ -717,7 +695,6 @@ const documents: Documents = {
     "\n  mutation DeleteWorkSchedule($id: ID!, $confirmLoss: Boolean) {\n    deleteWorkSchedule(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteWorkScheduleDocument,
     "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff, confirmLoss: $confirmLoss)\n  }\n": types.SetCalendarEventCalledOffDocument,
     "\n  mutation PostponeCalendarEvent($id: ID!, $occurrenceDate: Date, $input: CalendarEventInput!) {\n    postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input)\n  }\n": types.PostponeCalendarEventDocument,
-    "\n  query CalendarCategories {\n    calendarCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": types.CalendarCategoriesDocument,
     "\n  query CalendarEvents($from: Date!, $to: Date!) {\n    calendarEvents(from: $from, to: $to) {\n      ...CalendarEventOccurrenceFields\n    }\n    calendars {\n      id\n      archived\n    }\n  }\n": types.CalendarEventsDocument,
     "\n  query Calendars {\n    calendars {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      subscriberCount\n    }\n    calendarSubscriptions {\n      id\n      calendarId\n      label\n      color\n      workspace {\n        id\n        label\n        kind\n      }\n    }\n  }\n": types.CalendarsDocument,
     "\n  query SubscribableCalendars {\n    subscribableCalendars {\n      id\n      label\n      color\n      subscribed\n      workspace {\n        id\n        label\n        kind\n      }\n    }\n  }\n": types.SubscribableCalendarsDocument,
@@ -727,16 +704,18 @@ const documents: Documents = {
     "\n  mutation DeleteCalendar($id: ID!) {\n    deleteCalendar(id: $id)\n  }\n": types.DeleteCalendarDocument,
     "\n  mutation SubscribeCalendar($calendarId: ID!) {\n    subscribeCalendar(calendarId: $calendarId)\n  }\n": types.SubscribeCalendarDocument,
     "\n  mutation UnsubscribeCalendar($calendarId: ID!) {\n    unsubscribeCalendar(calendarId: $calendarId)\n  }\n": types.UnsubscribeCalendarDocument,
-    "\n  mutation CreateCalendarCategory($input: CalendarCategoryInput!) {\n    createCalendarCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateCalendarCategoryDocument,
-    "\n  mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {\n    updateCalendarCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateCalendarCategoryDocument,
-    "\n  mutation DeleteCalendarCategory($id: ID!) {\n    deleteCalendarCategory(id: $id)\n  }\n": types.DeleteCalendarCategoryDocument,
-    "\n  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {\n    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)\n  }\n": types.MoveCalendarCategoryDocument,
     "\n  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {\n    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)\n  }\n": types.CreateCalendarEventDocument,
     "\n  mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON, $exceptions: CalendarEventExceptionsChange) {\n    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions)\n  }\n": types.UpdateCalendarEventDocument,
     "\n  mutation DeleteCalendarEvent($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date) {\n    deleteCalendarEvent(id: $id, scope: $scope, occurrenceDate: $occurrenceDate)\n  }\n": types.DeleteCalendarEventDocument,
     "\n  mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {\n    patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...CalendarEventOccurrenceFields\n    }\n  }\n": types.PatchCalendarEventDocument,
     "\n  query Birthdays {\n    birthdays(archived: true) {\n      id\n      contributorId\n      relationId\n      name\n      birthDate\n      archived\n      aliases\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": types.BirthdaysDocument,
     "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n": types.BirthdayPersonNamesDocument,
+    "\n  fragment CategoryFields on Category {\n    id\n    archived\n    label\n    color\n    iconUrl\n    parentId\n    position\n    forEvents\n    forTasks\n    forRoutines\n    forProjects\n    forLists\n    forTreasury\n    forShopping\n  }\n": types.CategoryFieldsFragmentDoc,
+    "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n": types.CategoriesDocument,
+    "\n  mutation CreateCategory($input: CategoryInput!) {\n    createCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateCategoryDocument,
+    "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateCategoryDocument,
+    "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveCategoryDocument,
+    "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n": types.DeleteCategoryDocument,
     "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": types.CommentCountsDocument,
     "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": types.AddCommentDocument,
@@ -808,7 +787,6 @@ const documents: Documents = {
     "\n  mutation DeleteLibraryDocuments($ids: [ID!]!) {\n    deleteLibraryDocuments(ids: $ids)\n  }\n": types.DeleteLibraryDocumentsDocument,
     "\n  query Lists($projectId: ID) {\n    lists(projectId: $projectId) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      position\n      createdAt\n      updatedAt\n      usedBy\n      containedBy\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": types.ListsDocument,
     "\n  query List($id: ID!) {\n    list(id: $id) {\n      id\n      archived\n      label\n      color\n      iconUrl\n      note\n      portions\n      projectId\n      categoryIds\n      savedCountdownIds\n      usedBy\n      containedBy\n      updatedAt\n      items {\n        id\n        productId\n        childListId\n        multiplier\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        storeId\n        url\n        perishable\n        storageId\n        memberIds\n        relationIds\n        optional\n        position\n      }\n    }\n  }\n": types.ListDocument,
-    "\n  query ListCategories {\n    listCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n": types.ListCategoriesDocument,
     "\n  query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      listId\n      multiplier\n    }\n  }\n": types.ListLinksDocument,
     "\n  query Checklist($routineId: ID, $eventId: ID, $taskId: ID, $occurrenceDate: Date) {\n    checklist(routineId: $routineId, eventId: $eventId, taskId: $taskId, occurrenceDate: $occurrenceDate) {\n      id\n      routineId\n      eventId\n      taskId\n      occurrenceDate\n      items {\n        id\n        productId\n        label\n        categoryId\n        quantity\n        unitId\n        unit\n        note\n        consumable\n        checkedAt\n        position\n        sources {\n          id\n          listId\n          label\n          quantity\n        }\n      }\n    }\n  }\n": types.ChecklistDocument,
     "\n  mutation CreateList($input: ListInput!) {\n    createList(input: $input)\n  }\n": types.CreateListDocument,
@@ -820,9 +798,6 @@ const documents: Documents = {
     "\n  mutation UpdateListItem($id: ID!, $input: ListItemPatch!) {\n    updateListItem(id: $id, input: $input)\n  }\n": types.UpdateListItemDocument,
     "\n  mutation DeleteListItems($ids: [ID!]!) {\n    deleteListItems(ids: $ids)\n  }\n": types.DeleteListItemsDocument,
     "\n  mutation UseList($id: ID!, $multiplier: Float!) {\n    useList(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": types.UseListDocument,
-    "\n  mutation CreateListCategory($input: LabelColorInput!) {\n    createListCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateListCategoryDocument,
-    "\n  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {\n    updateListCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateListCategoryDocument,
-    "\n  mutation DeleteListCategory($id: ID!) {\n    deleteListCategory(id: $id)\n  }\n": types.DeleteListCategoryDocument,
     "\n  mutation DuplicateList($id: ID!) {\n    duplicateList(id: $id)\n  }\n": types.DuplicateListDocument,
     "\n  mutation DeleteList($id: ID!) {\n    deleteList(id: $id)\n  }\n": types.DeleteListDocument,
     "\n  mutation AddListToShoppingList($shoppingListId: ID, $orderId: ID, $listId: ID!, $multiplier: Float!) {\n    addListToShoppingList(shoppingListId: $shoppingListId, orderId: $orderId, listId: $listId, multiplier: $multiplier) {\n      added\n      covered\n    }\n  }\n": types.AddListToShoppingListDocument,
@@ -896,10 +871,9 @@ const documents: Documents = {
     "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n": types.SetProjectContributorsDocument,
     "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteContributorDocument,
     "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n": types.ClientFieldsFragmentDoc,
-    "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n": types.LabelFieldsFragmentDoc,
     "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": types.ProjectStatusFieldsFragmentDoc,
-    "\n  fragment ProjectFields on Project {\n    id\n    label\n    clientId\n    parentId\n    iconUrl\n    description\n    statusId\n    startDate\n    endDate\n    color\n    position\n    favorite\n    archived\n    categories {\n      ...LabelFields\n    }\n  }\n": types.ProjectFieldsFragmentDoc,
-    "\n  query ProjectTree {\n    clients {\n      ...ClientFields\n    }\n    projects {\n      ...ProjectFields\n    }\n    projectCategories {\n      ...LabelFields\n    }\n    projectStatuses {\n      ...ProjectStatusFields\n    }\n  }\n": types.ProjectTreeDocument,
+    "\n  fragment ProjectFields on Project {\n    id\n    label\n    clientId\n    parentId\n    iconUrl\n    description\n    statusId\n    startDate\n    endDate\n    color\n    position\n    favorite\n    archived\n    categories {\n      ...CategoryFields\n    }\n  }\n": types.ProjectFieldsFragmentDoc,
+    "\n  query ProjectTree {\n    clients {\n      ...ClientFields\n    }\n    projects {\n      ...ProjectFields\n    }\n    projectCategories: categories {\n      ...CategoryFields\n    }\n    projectStatuses {\n      ...ProjectStatusFields\n    }\n  }\n": types.ProjectTreeDocument,
     "\n  mutation CreateClient($input: ClientInput!) {\n    createClient(input: $input) {\n      ...ClientFields\n    }\n  }\n": types.CreateClientDocument,
     "\n  mutation UpdateClient($id: ID!, $input: ClientUpdateInput!) {\n    updateClient(id: $id, input: $input) {\n      ...ClientFields\n    }\n  }\n": types.UpdateClientDocument,
     "\n  mutation SetClientFavorite($id: ID!, $favorite: Boolean!) {\n    setClientFavorite(id: $id, favorite: $favorite) {\n      ...ClientFields\n    }\n  }\n": types.SetClientFavoriteDocument,
@@ -916,18 +890,11 @@ const documents: Documents = {
     "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": types.ClientProjectsLossesDocument,
     "\n  query ClientDocumentCount($id: ID!) {\n    client(id: $id) {\n      id\n      documentCount\n    }\n  }\n": types.ClientDocumentCountDocument,
     "\n  mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {\n    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)\n  }\n": types.MoveProjectDocument,
-    "\n  mutation CreateProjectCategory($input: LabelColorInput!) {\n    createProjectCategory(input: $input) {\n      ...LabelFields\n    }\n  }\n": types.CreateProjectCategoryDocument,
-    "\n  mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {\n    updateProjectCategory(id: $id, input: $input) {\n      ...LabelFields\n    }\n  }\n": types.UpdateProjectCategoryDocument,
-    "\n  mutation DeleteProjectCategory($id: ID!) {\n    deleteProjectCategory(id: $id)\n  }\n": types.DeleteProjectCategoryDocument,
     "\n  mutation CreateProjectStatus($input: LabelColorInput!) {\n    createProjectStatus(input: $input) {\n      ...ProjectStatusFields\n    }\n  }\n": types.CreateProjectStatusDocument,
     "\n  mutation UpdateProjectStatus($id: ID!, $input: LabelColorPatch!) {\n    updateProjectStatus(id: $id, input: $input) {\n      ...ProjectStatusFields\n    }\n  }\n": types.UpdateProjectStatusDocument,
     "\n  mutation DeleteProjectStatus($id: ID!) {\n    deleteProjectStatus(id: $id)\n  }\n": types.DeleteProjectStatusDocument,
     "\n  fragment RoutineFields on Routine {\n    id\n    label\n    description\n    categoryIds\n    priorityId\n    typeId\n    parentId\n    startDate\n    recurrence\n    fromTime\n    dueTime\n    slotCondition\n    moments\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n    reminderOccurrences {\n      date\n      dueDate\n      day\n      firstDay\n      slots {\n        slot\n        fromTime\n        dueTime\n        endDays\n      }\n      openingSlots {\n        slot\n        fromTime\n        dueTime\n        endDays\n      }\n    }\n    cases\n    exceptions\n    done\n    hasSubRoutines\n    slots {\n      index\n      fromTime\n      dueTime\n      optional\n      done\n      doneAt\n      windows\n      possible\n      endDays\n      endTime\n      duration\n      at\n    }\n    windowFrom\n    windowTo\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    travelBefore\n    travelAfter\n    projectId\n    position\n    archived\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    requiredIds\n    relatedIds\n    currentDate\n    currentDueDate\n    currentLateFrom\n    currentRuleDueDate\n    firstDate\n    nextDate\n    nextDueDate\n    nextRuleDueDate\n    doneDates\n    lastDoneAt\n    trackedSeconds\n    opensOn\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      categoryIds\n      priorityId\n      slotCondition\n      opensOn\n      location\n      locationLat\n      locationLon\n      startDate\n      recurrence\n      cases\n      moments\n      exceptions\n    }\n  }\n": types.RoutineFieldsFragmentDoc,
-    "\n  query RoutinesData {\n    routineCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    routines {\n      ...RoutineFields\n    }\n  }\n": types.RoutinesDataDocument,
-    "\n  mutation CreateRoutineCategory($input: RoutineCategoryInput!) {\n    createRoutineCategory(input: $input)\n  }\n": types.CreateRoutineCategoryDocument,
-    "\n  mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {\n    updateRoutineCategory(id: $id, input: $input)\n  }\n": types.UpdateRoutineCategoryDocument,
-    "\n  mutation MoveRoutineCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveRoutineCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveRoutineCategoryDocument,
-    "\n  mutation DeleteRoutineCategory($id: ID!) {\n    deleteRoutineCategory(id: $id)\n  }\n": types.DeleteRoutineCategoryDocument,
+    "\n  query RoutinesData {\n    routineCategories: categories {\n      ...CategoryFields\n    }\n    routines {\n      ...RoutineFields\n    }\n  }\n": types.RoutinesDataDocument,
     "\n  mutation CopySubRoutines($fromId: ID!, $toId: ID!) {\n    copySubRoutines(fromId: $fromId, toId: $toId)\n  }\n": types.CopySubRoutinesDocument,
     "\n  mutation ConvertTaskToRoutine($id: ID!, $confirm: Boolean) {\n    convertTaskToRoutine(id: $id, confirm: $confirm)\n  }\n": types.ConvertTaskToRoutineDocument,
     "\n  mutation ConvertRoutineToTask($id: ID!, $confirm: Boolean) {\n    convertRoutineToTask(id: $id, confirm: $confirm)\n  }\n": types.ConvertRoutineToTaskDocument,
@@ -947,12 +914,8 @@ const documents: Documents = {
     "\n  query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {\n    routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {\n      routineId\n      date\n      dueDate\n      ruleDueDate\n      startDate\n      lastDate\n      lateFrom\n      shownDate\n      movedFrom\n      cancelled\n      reason\n      archived\n      slots {\n        index\n        fromTime\n        dueTime\n        optional\n        done\n        doneAt\n        windows\n        possible\n        endDays\n        endTime\n        duration\n        at\n      }\n    }\n  }\n": types.RoutineOccurrencesDocument,
     "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    label\n    categoryId\n    storeId\n    url\n    note\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    renewal\n    missing\n    stockThreshold\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n    updatedAt\n  }\n": types.ShoppingProductFieldsFragmentDoc,
     "\n  fragment ShoppingItemFields on ShoppingItem {\n    id\n    shoppingListId\n    orderId\n    productId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    purchasedAt\n    optional\n    deliveryId\n    missingFromDelivery\n    replacementId\n    returnedAt\n    returnedQuantity\n    refundEntryId\n    refundEntry {\n      id\n      date\n      label\n      amount\n    }\n    listSources {\n      id\n      listId\n      label\n      quantity\n      needed\n    }\n    covered\n    typedQuantity\n    computedQuantity\n    position\n    memberIds\n    relationIds\n  }\n": types.ShoppingItemFieldsFragmentDoc,
-    "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": types.ShoppingDataDocument,
+    "\n  query ShoppingData {\n    shoppingCategories: categories {\n      ...CategoryFields\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n": types.ShoppingDataDocument,
     "\n  query ShoppingLists($taskId: ID) {\n    shoppingLists(taskId: $taskId) {\n      id\n      archived\n      label\n      taskIds\n      closed\n      closedAt\n      createdAt\n      entryId\n      entry {\n        ...ShoppingPaidEntryFields\n      }\n      entryShared\n      payment\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n": types.ShoppingListsDocument,
-    "\n  mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {\n    createShoppingCategory(input: $input)\n  }\n": types.CreateShoppingCategoryDocument,
-    "\n  mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryPatch!) {\n    updateShoppingCategory(id: $id, input: $input)\n  }\n": types.UpdateShoppingCategoryDocument,
-    "\n  mutation DeleteShoppingCategory($id: ID!) {\n    deleteShoppingCategory(id: $id)\n  }\n": types.DeleteShoppingCategoryDocument,
-    "\n  mutation MoveShoppingCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveShoppingCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveShoppingCategoryDocument,
     "\n  mutation CreateShoppingUnit($input: LabelInput!) {\n    createShoppingUnit(input: $input) {\n      id\n    }\n  }\n": types.CreateShoppingUnitDocument,
     "\n  mutation UpdateShoppingUnit($id: ID!, $input: LabelPatch!) {\n    updateShoppingUnit(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateShoppingUnitDocument,
     "\n  mutation DeleteShoppingUnit($id: ID!) {\n    deleteShoppingUnit(id: $id)\n  }\n": types.DeleteShoppingUnitDocument,
@@ -1023,8 +986,8 @@ const documents: Documents = {
     "\n  fragment MilestoneFields on Milestone {\n    id\n    archived\n    projectId\n    label\n    description\n    dueDate\n    position\n  }\n": types.MilestoneFieldsFragmentDoc,
     "\n  fragment TaskLabelFields on TaskStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": types.TaskLabelFieldsFragmentDoc,
     "\n  fragment FieldOriginFields on FieldOrigin {\n    field\n    state\n    source\n    sourceId\n  }\n": types.FieldOriginFieldsFragmentDoc,
-    "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    tagIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n": types.TaskFieldsFragmentDoc,
-    "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n": types.TasksDataDocument,
+    "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    categoryIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n": types.TaskFieldsFragmentDoc,
+    "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags: categories {\n      ...CategoryFields\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n": types.TasksDataDocument,
     "\n  mutation CreateTask($input: TaskInput!) {\n    createTask(input: $input) {\n      ...TaskFields\n    }\n  }\n": types.CreateTaskDocument,
     "\n  mutation UpdateTask($id: ID!, $input: TaskUpdateInput!, $restoring: Boolean) {\n    updateTask(id: $id, input: $input, restoring: $restoring) {\n      ...TaskFields\n    }\n  }\n": types.UpdateTaskDocument,
     "\n  mutation DuplicateTask($id: ID!, $includeSubtasks: Boolean!) {\n    duplicateTask(id: $id, includeSubtasks: $includeSubtasks) {\n      id\n      number\n    }\n  }\n": types.DuplicateTaskDocument,
@@ -1042,9 +1005,6 @@ const documents: Documents = {
     "\n      mutation CreateTaskType($input: TaskLabelInput!) {\n        createTaskType(input: $input) {\n          id\n        }\n      }\n    ": types.CreateTaskTypeDocument,
     "\n      mutation UpdateTaskType($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskType(id: $id, input: $input) {\n          id\n        }\n      }\n    ": types.UpdateTaskTypeDocument,
     "\n      mutation DeleteTaskType($id: ID!) {\n        deleteTaskType(id: $id)\n      }\n    ": types.DeleteTaskTypeDocument,
-    "\n      mutation CreateTaskTag($input: TaskLabelInput!) {\n        createTaskTag(input: $input) {\n          id\n        }\n      }\n    ": types.CreateTaskTagDocument,
-    "\n      mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskTag(id: $id, input: $input) {\n          id\n        }\n      }\n    ": types.UpdateTaskTagDocument,
-    "\n      mutation DeleteTaskTag($id: ID!) {\n        deleteTaskTag(id: $id)\n      }\n    ": types.DeleteTaskTagDocument,
     "\n  mutation SetTasksClosed($ids: [ID!]!, $closed: Boolean!, $reason: TaskCloseReason, $restoring: Boolean) {\n    setTasksClosed(ids: $ids, closed: $closed, reason: $reason, restoring: $restoring)\n  }\n": types.SetTasksClosedDocument,
     "\n  mutation BulkUpdateTasks($ids: [ID!]!, $changes: BulkTaskInput!, $restoring: Boolean) {\n    bulkUpdateTasks(ids: $ids, changes: $changes, restoring: $restoring)\n  }\n": types.BulkUpdateTasksDocument,
     "\n  mutation BulkTransferTasks($ids: [ID!]!, $projectId: ID) {\n    bulkTransferTasks(ids: $ids, projectId: $projectId) {\n      removedLinks\n      lost\n    }\n  }\n": types.BulkTransferTasksDocument,
@@ -1077,12 +1037,8 @@ const documents: Documents = {
     "\n  query ForecastEntries {\n    forecastEntries {\n      ...TreasuryEntryFields\n    }\n  }\n": types.ForecastEntriesDocument,
     "\n  query TreasuryProjection($from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {\n    treasuryProjection(from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {\n      balance\n      series {\n        date\n        balance\n        forecast\n      }\n      accounts {\n        accountId\n        balance\n        series {\n          date\n          balance\n          forecast\n        }\n      }\n      items {\n        date\n        dueDate\n        label\n        payerName\n        amount\n        kind\n        overdue\n        entryId\n        documentId\n        importedDocumentId\n        recurringInvoiceId\n        occurrenceDate\n        accountId\n        archived\n        parts {\n          amount\n          contextId\n        }\n      }\n    }\n  }\n": types.TreasuryProjectionDocument,
     "\n  fragment TreasuryRelationFields on TreasuryRelation {\n    id\n    archived\n    name\n    note\n    contributorId\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    lineCount\n    loanLineCount\n    budgetCount\n    commentCount\n  }\n": types.TreasuryRelationFieldsFragmentDoc,
-    "\n  query TreasurySettings {\n    treasuryCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n      entryCount\n      lineCount\n      budgetCount\n      soleBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n": types.TreasurySettingsDocument,
+    "\n  query TreasurySettings {\n    treasuryCategories: categories {\n      ...CategoryFields\n      treasuryEntryCount\n      treasuryLineCount\n      treasuryBudgetCount\n      soleBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n": types.TreasurySettingsDocument,
     "\n  query TreasuryEntrySearch($text: String!) {\n    treasuryEntrySearch(text: $text, limit: 20) {\n      id\n      date\n      label\n      amount\n      status\n      recurrence\n      archived\n      accountLabel\n      lines {\n        id\n        label\n        mode\n        value\n      }\n    }\n  }\n": types.TreasuryEntrySearchDocument,
-    "\n  mutation CreateTreasuryCategory($input: TreasuryCategoryInput!) {\n    createTreasuryCategory(input: $input)\n  }\n": types.CreateTreasuryCategoryDocument,
-    "\n  mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {\n    updateTreasuryCategory(id: $id, input: $input)\n  }\n": types.UpdateTreasuryCategoryDocument,
-    "\n  mutation MoveTreasuryCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveTreasuryCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveTreasuryCategoryDocument,
-    "\n  mutation DeleteTreasuryCategory($id: ID!) {\n    deleteTreasuryCategory(id: $id)\n  }\n": types.DeleteTreasuryCategoryDocument,
     "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input)\n  }\n": types.CreateTreasuryPaymentMethodDocument,
     "\n  mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {\n    updateTreasuryPaymentMethod(id: $id, input: $input)\n  }\n": types.UpdateTreasuryPaymentMethodDocument,
     "\n  mutation DeleteTreasuryPaymentMethod($id: ID!) {\n    deleteTreasuryPaymentMethod(id: $id)\n  }\n": types.DeleteTreasuryPaymentMethodDocument,
@@ -1706,10 +1662,6 @@ export function graphql(source: "\n  mutation PostponeCalendarEvent($id: ID!, $o
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query CalendarCategories {\n    calendarCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n"): typeof import('./graphql').CalendarCategoriesDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  query CalendarEvents($from: Date!, $to: Date!) {\n    calendarEvents(from: $from, to: $to) {\n      ...CalendarEventOccurrenceFields\n    }\n    calendars {\n      id\n      archived\n    }\n  }\n"): typeof import('./graphql').CalendarEventsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -1746,22 +1698,6 @@ export function graphql(source: "\n  mutation UnsubscribeCalendar($calendarId: I
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateCalendarCategory($input: CalendarCategoryInput!) {\n    createCalendarCategory(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateCalendarCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {\n    updateCalendarCategory(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateCalendarCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteCalendarCategory($id: ID!) {\n    deleteCalendarCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteCalendarCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {\n    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)\n  }\n"): typeof import('./graphql').MoveCalendarCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {\n    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)\n  }\n"): typeof import('./graphql').CreateCalendarEventDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -1783,6 +1719,30 @@ export function graphql(source: "\n  query Birthdays {\n    birthdays(archived: 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n"): typeof import('./graphql').BirthdayPersonNamesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment CategoryFields on Category {\n    id\n    archived\n    label\n    color\n    iconUrl\n    parentId\n    position\n    forEvents\n    forTasks\n    forRoutines\n    forProjects\n    forLists\n    forTreasury\n    forShopping\n  }\n"): typeof import('./graphql').CategoryFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n"): typeof import('./graphql').CategoriesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateCategory($input: CategoryInput!) {\n    createCategory(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n"): typeof import('./graphql').MoveCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteCategoryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2070,10 +2030,6 @@ export function graphql(source: "\n  query List($id: ID!) {\n    list(id: $id) {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query ListCategories {\n    listCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n  }\n"): typeof import('./graphql').ListCategoriesDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {\n    listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {\n      id\n      listId\n      multiplier\n    }\n  }\n"): typeof import('./graphql').ListLinksDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -2115,18 +2071,6 @@ export function graphql(source: "\n  mutation DeleteListItems($ids: [ID!]!) {\n 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation UseList($id: ID!, $multiplier: Float!) {\n    useList(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n"): typeof import('./graphql').UseListDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateListCategory($input: LabelColorInput!) {\n    createListCategory(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateListCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {\n    updateListCategory(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateListCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteListCategory($id: ID!) {\n    deleteListCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteListCategoryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2422,19 +2366,15 @@ export function graphql(source: "\n  fragment ClientFields on Client {\n    id\n
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n"): typeof import('./graphql').LabelFieldsFragmentDoc;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n"): typeof import('./graphql').ProjectStatusFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ProjectFields on Project {\n    id\n    label\n    clientId\n    parentId\n    iconUrl\n    description\n    statusId\n    startDate\n    endDate\n    color\n    position\n    favorite\n    archived\n    categories {\n      ...LabelFields\n    }\n  }\n"): typeof import('./graphql').ProjectFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ProjectFields on Project {\n    id\n    label\n    clientId\n    parentId\n    iconUrl\n    description\n    statusId\n    startDate\n    endDate\n    color\n    position\n    favorite\n    archived\n    categories {\n      ...CategoryFields\n    }\n  }\n"): typeof import('./graphql').ProjectFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query ProjectTree {\n    clients {\n      ...ClientFields\n    }\n    projects {\n      ...ProjectFields\n    }\n    projectCategories {\n      ...LabelFields\n    }\n    projectStatuses {\n      ...ProjectStatusFields\n    }\n  }\n"): typeof import('./graphql').ProjectTreeDocument;
+export function graphql(source: "\n  query ProjectTree {\n    clients {\n      ...ClientFields\n    }\n    projects {\n      ...ProjectFields\n    }\n    projectCategories: categories {\n      ...CategoryFields\n    }\n    projectStatuses {\n      ...ProjectStatusFields\n    }\n  }\n"): typeof import('./graphql').ProjectTreeDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2502,18 +2442,6 @@ export function graphql(source: "\n  mutation MoveProject($id: ID!, $parentId: I
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateProjectCategory($input: LabelColorInput!) {\n    createProjectCategory(input: $input) {\n      ...LabelFields\n    }\n  }\n"): typeof import('./graphql').CreateProjectCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {\n    updateProjectCategory(id: $id, input: $input) {\n      ...LabelFields\n    }\n  }\n"): typeof import('./graphql').UpdateProjectCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteProjectCategory($id: ID!) {\n    deleteProjectCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteProjectCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  mutation CreateProjectStatus($input: LabelColorInput!) {\n    createProjectStatus(input: $input) {\n      ...ProjectStatusFields\n    }\n  }\n"): typeof import('./graphql').CreateProjectStatusDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -2530,23 +2458,7 @@ export function graphql(source: "\n  fragment RoutineFields on Routine {\n    id
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query RoutinesData {\n    routineCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    routines {\n      ...RoutineFields\n    }\n  }\n"): typeof import('./graphql').RoutinesDataDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateRoutineCategory($input: RoutineCategoryInput!) {\n    createRoutineCategory(input: $input)\n  }\n"): typeof import('./graphql').CreateRoutineCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {\n    updateRoutineCategory(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateRoutineCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation MoveRoutineCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveRoutineCategory(id: $id, parentId: $parentId, index: $index)\n  }\n"): typeof import('./graphql').MoveRoutineCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteRoutineCategory($id: ID!) {\n    deleteRoutineCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteRoutineCategoryDocument;
+export function graphql(source: "\n  query RoutinesData {\n    routineCategories: categories {\n      ...CategoryFields\n    }\n    routines {\n      ...RoutineFields\n    }\n  }\n"): typeof import('./graphql').RoutinesDataDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2626,27 +2538,11 @@ export function graphql(source: "\n  fragment ShoppingItemFields on ShoppingItem
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query ShoppingData {\n    shoppingCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n"): typeof import('./graphql').ShoppingDataDocument;
+export function graphql(source: "\n  query ShoppingData {\n    shoppingCategories: categories {\n      ...CategoryFields\n    }\n    shoppingStorages {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingUnits {\n      id\n      archived\n      label\n      iconUrl\n      position\n    }\n    shoppingStores {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    shoppingProducts {\n      ...ShoppingProductFields\n    }\n  }\n"): typeof import('./graphql').ShoppingDataDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query ShoppingLists($taskId: ID) {\n    shoppingLists(taskId: $taskId) {\n      id\n      archived\n      label\n      taskIds\n      closed\n      closedAt\n      createdAt\n      entryId\n      entry {\n        ...ShoppingPaidEntryFields\n      }\n      entryShared\n      payment\n      items {\n        ...ShoppingItemFields\n      }\n    }\n  }\n"): typeof import('./graphql').ShoppingListsDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {\n    createShoppingCategory(input: $input)\n  }\n"): typeof import('./graphql').CreateShoppingCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryPatch!) {\n    updateShoppingCategory(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateShoppingCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteShoppingCategory($id: ID!) {\n    deleteShoppingCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteShoppingCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation MoveShoppingCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveShoppingCategory(id: $id, parentId: $parentId, index: $index)\n  }\n"): typeof import('./graphql').MoveShoppingCategoryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2930,11 +2826,11 @@ export function graphql(source: "\n  fragment FieldOriginFields on FieldOrigin {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    tagIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n"): typeof import('./graphql').TaskFieldsFragmentDoc;
+export function graphql(source: "\n  fragment TaskFields on Task {\n    id\n    number\n    label\n    description\n    projectId\n    statusId\n    priorityId\n    typeId\n    effort\n    duration\n    startDate\n    endDate\n    parentId\n    milestoneId\n    sprintIds\n    deadline\n    minDate\n    effectiveDeadline\n    effectiveMinDate\n    dueDay\n    deadlineSource\n    minDateSource\n    inheritedFields\n    inheritance {\n      ...FieldOriginFields\n    }\n    effective {\n      projectId\n      priorityId\n      milestoneId\n      assigneeIds\n      beneficiaryIds\n      beneficiaryRelationIds\n      slotCondition\n      hours\n      location\n      locationLat\n      locationLon\n      minDate\n      deadline\n    }\n    cancelled\n    position\n    archived\n    createdAt\n    updatedAt\n    assigneeIds\n    beneficiaryIds\n    beneficiaryRelationIds\n    libraryDocumentIds\n    projectResourceIds\n    categoryIds\n    blockingIds\n    blockedByIds\n    relatedIds\n    commentCount\n    trackedSeconds\n    closed\n    closedAt\n    closeReason\n    githubLinked\n    githubUrl\n    githubNumber\n    githubState\n    githubSendable\n    slotCondition\n    hours\n    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.\n    ownHours: hours\n    location\n    locationLat\n    locationLon\n    links {\n      url\n      label\n    }\n    reminders {\n      ...ReminderFields\n    }\n    deadTimes {\n      ...DeadTimeFields\n    }\n    savedCountdownIds\n  }\n"): typeof import('./graphql').TaskFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n"): typeof import('./graphql').TasksDataDocument;
+export function graphql(source: "\n  query TasksData {\n    tasks {\n      ...TaskFields\n    }\n    contributors {\n      ...ContributorFields\n    }\n    taskStatuses {\n      ...TaskLabelFields\n      category\n    }\n    taskPriorities {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTypes {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n    }\n    taskTags: categories {\n      ...CategoryFields\n    }\n    milestones {\n      ...MilestoneFields\n    }\n    sprints {\n      ...SprintFields\n    }\n  }\n"): typeof import('./graphql').TasksDataDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3003,18 +2899,6 @@ export function graphql(source: "\n      mutation UpdateTaskType($id: ID!, $inpu
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n      mutation DeleteTaskType($id: ID!) {\n        deleteTaskType(id: $id)\n      }\n    "): typeof import('./graphql').DeleteTaskTypeDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n      mutation CreateTaskTag($input: TaskLabelInput!) {\n        createTaskTag(input: $input) {\n          id\n        }\n      }\n    "): typeof import('./graphql').CreateTaskTagDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n      mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskTag(id: $id, input: $input) {\n          id\n        }\n      }\n    "): typeof import('./graphql').UpdateTaskTagDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n      mutation DeleteTaskTag($id: ID!) {\n        deleteTaskTag(id: $id)\n      }\n    "): typeof import('./graphql').DeleteTaskTagDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3146,27 +3030,11 @@ export function graphql(source: "\n  fragment TreasuryRelationFields on Treasury
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query TreasurySettings {\n    treasuryCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n      entryCount\n      lineCount\n      budgetCount\n      soleBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n"): typeof import('./graphql').TreasurySettingsDocument;
+export function graphql(source: "\n  query TreasurySettings {\n    treasuryCategories: categories {\n      ...CategoryFields\n      treasuryEntryCount\n      treasuryLineCount\n      treasuryBudgetCount\n      soleBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n"): typeof import('./graphql').TreasurySettingsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query TreasuryEntrySearch($text: String!) {\n    treasuryEntrySearch(text: $text, limit: 20) {\n      id\n      date\n      label\n      amount\n      status\n      recurrence\n      archived\n      accountLabel\n      lines {\n        id\n        label\n        mode\n        value\n      }\n    }\n  }\n"): typeof import('./graphql').TreasuryEntrySearchDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateTreasuryCategory($input: TreasuryCategoryInput!) {\n    createTreasuryCategory(input: $input)\n  }\n"): typeof import('./graphql').CreateTreasuryCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {\n    updateTreasuryCategory(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateTreasuryCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation MoveTreasuryCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveTreasuryCategory(id: $id, parentId: $parentId, index: $index)\n  }\n"): typeof import('./graphql').MoveTreasuryCategoryDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteTreasuryCategory($id: ID!) {\n    deleteTreasuryCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteTreasuryCategoryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

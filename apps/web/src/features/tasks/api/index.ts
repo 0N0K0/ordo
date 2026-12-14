@@ -123,7 +123,7 @@ graphql(`
     beneficiaryRelationIds
     libraryDocumentIds
     projectResourceIds
-    tagIds
+    categoryIds
     blockingIds
     blockedByIds
     relatedIds
@@ -186,13 +186,8 @@ const TasksDataDocument = graphql(`
       iconUrl
       position
     }
-    taskTags {
-      id
-      archived
-      label
-      color
-      iconUrl
-      position
+    taskTags: categories {
+      ...CategoryFields
     }
     milestones {
       ...MilestoneFields
@@ -319,27 +314,6 @@ const LabelDocuments = {
     remove: graphql(`
       mutation DeleteTaskType($id: ID!) {
         deleteTaskType(id: $id)
-      }
-    `),
-  },
-  tag: {
-    create: graphql(`
-      mutation CreateTaskTag($input: TaskLabelInput!) {
-        createTaskTag(input: $input) {
-          id
-        }
-      }
-    `),
-    update: graphql(`
-      mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {
-        updateTaskTag(id: $id, input: $input) {
-          id
-        }
-      }
-    `),
-    remove: graphql(`
-      mutation DeleteTaskTag($id: ID!) {
-        deleteTaskTag(id: $id)
       }
     `),
   },
@@ -494,7 +468,7 @@ interface LabelInput {
 }
 
 /**
- * CRUD and ordering of a task label table (status, priority, type or tag).
+ * CRUD and ordering of a task label table (status, priority or type).
  * @param {TaskLabelKind} kind Label table.
  * @returns {object} Label mutations, shaped for the settings label manager.
  */

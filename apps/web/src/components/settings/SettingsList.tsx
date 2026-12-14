@@ -26,7 +26,7 @@ import { ActionButton } from '../actions/ActionButton';
 interface SettingsListProps<C extends SettingsItem, E extends object> extends SettingsItemKind<C, E> {
   title: string;
   description: ReactNode;
-  /** « le statut », « la catégorie », « l’étiquette »: in the messages. */
+  /** « le statut », « la catégorie », « le magasin »: in the messages. */
   noun: string;
   /** The noun is feminine: the messages agree with it (« archivée », « supprimée »). Optional. Default = false. */
   feminine?: boolean;

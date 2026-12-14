@@ -54,7 +54,7 @@ export function taskValues(task: Task, column: TaskMultiColumn, context: TaskCon
     case 'assignees':
       return contributorNames(task.assigneeIds, context);
     case 'tags':
-      return task.tagIds.map((id) => context.tagById.get(id)?.label).filter((label): label is string => Boolean(label));
+      return task.categoryIds.map((id) => context.categoryById.get(id)?.label).filter((label): label is string => Boolean(label));
     case 'sprint':
       return task.sprintIds
         .map((id) => {

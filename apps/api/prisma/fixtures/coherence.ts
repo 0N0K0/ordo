@@ -135,7 +135,7 @@ export function scenarioIssues(space: DemoWorkspace & Partial<DemoPro>, today: s
     expect(statuses.has(task.status), `${what} : statut inconnu.`);
     expect(!task.priority || priorities.has(task.priority), `${what} : priorité inconnue.`);
     expect(!task.type || types.has(task.type), `${what} : type inconnu.`);
-    expect((task.tags ?? []).every((tag) => tags.has(tag)), `${what} : étiquette inconnue.`);
+    expect((task.tags ?? []).every((tag) => tags.has(tag)), `${what} : catégorie inconnue.`);
     const allowed = contributorsOf(task.project);
     expect((task.assignees ?? []).every((person) => allowed.has(person)), `${what} : assignée hors des contributeurs de son projet.`);
     expect(!task.parent || tasks.get(task.parent)?.project === task.project, `${what} : sa parente est d’un autre projet.`);

@@ -17,7 +17,7 @@ const TYPES = Object.values(lists.SETTINGS_LISTS)
   .map((model) => capitalize(model));
 
 for (const type of TYPES) {
-  builder.prismaObjectField(type as 'TaskTag', 'iconUrl', (t) =>
+  builder.prismaObjectField(type as 'Category', 'iconUrl', (t) =>
     t.string({ nullable: true, description: 'Image shown as its avatar (none: its initials on its color).', select: { iconId: true }, resolve: (item) => iconUrl(item.iconId) }),
   );
 }

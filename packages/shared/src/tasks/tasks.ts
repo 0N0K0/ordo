@@ -38,7 +38,7 @@ export const taskFormSchema = z
     priorityId: z.string().nullable(),
     typeId: z.string().nullable(),
     assigneeIds: z.array(z.string()),
-    tagIds: z.array(z.string()),
+    categoryIds: z.array(z.string()),
     effort: effortFieldSchema,
     startDate: dateSchema,
     endDate: dateSchema,
@@ -101,7 +101,7 @@ export interface TaskInput {
   priorityId?: string | null;
   typeId?: string | null;
   assigneeIds?: string[] | null;
-  tagIds?: string[] | null;
+  categoryIds?: string[] | null;
   effort?: number | null;
   /** « Durée »: the time doing it takes, in minutes (1 minute to 24 hours); not inherited. */
   duration?: number | null;
@@ -180,8 +180,8 @@ export interface TaskBulkChanges {
   minDate?: string | null;
   addAssigneeIds?: string[];
   removeAssigneeIds?: string[];
-  addTagIds?: string[];
-  removeTagIds?: string[];
+  addCategoryIds?: string[];
+  removeCategoryIds?: string[];
   /** Fields made inherited again (« Rétablir l'héritage »). */
   inheritFields?: TaskInheritableField[];
   /** Fields emptied on purpose (« Vider »; never the project). */

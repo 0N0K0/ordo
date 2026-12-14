@@ -50,7 +50,7 @@ import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
 import type { TreasuryAccount } from '../../generated/prisma/client';
 import { batchedBy } from '../batch';
 import { builder, type InputFields } from '../builder';
-import { LabelColorInput, treeItemObject } from '../label-inputs';
+import { LabelColorInput } from '../label-inputs';
 import { parisToday } from '../../today';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
@@ -281,11 +281,10 @@ const BudgetPatch = builder.inputType('TreasuryBudgetPatch', {
 
 /** Budgets a category is the only category of, for every category of a request at once. */
 const soleBudgetCountOf = batchedBy(settings.soleBudgetCounts);
-treeItemObject('TreasuryCategory', { description: 'Category of the treasury entries, lines and budgets (one tree, for money in and out alike).', positionDescription: 'Manual order among its siblings.' });
-builder.prismaObjectFields('TreasuryCategory', (t) => ({
-  entryCount: t.relationCount('entries', { description: 'Entries having it.' }),
-  lineCount: t.relationCount('lines', { description: 'Lines of split entries having it.' }),
-  budgetCount: t.relationCount('budgets', { description: 'Budgets having it.' }),
+builder.prismaObjectFields('Category', (t) => ({
+  treasuryEntryCount: t.relationCount('treasuryEntries', { description: 'Treasury entries having it.' }),
+  treasuryLineCount: t.relationCount('treasuryLines', { description: 'Lines of split treasury entries having it.' }),
+  treasuryBudgetCount: t.relationCount('treasuryBudgets', { description: 'Budgets having it.' }),
   soleBudgetCount: t.int({ description: 'Budgets it is the only category of: deleted with it.', resolve: (category, _args, ctx) => soleBudgetCountOf(ctx, category.id) }),
 }));
 
@@ -925,23 +924,6 @@ const EntryPatch = builder.inputType('TreasuryEntryPatch', {
   fields: (t) => entryFields(t, false),
 });
 
-const CategoryInput = builder.inputType('TreasuryCategoryInput', {
-  fields: (t) => ({
-    label: t.string({ required: true }),
-    color: t.string({ description: 'Hex color; empty clears it, omitted leaves it.' }),
-    parentId: t.id(),
-  }),
-});
-
-const CategoryPatch = builder.inputType('TreasuryCategoryPatch', {
-  description: 'Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it).',
-  fields: (t) => ({
-    label: t.string(),
-    color: t.string(),
-    parentId: t.id(),
-  }),
-});
-
 const PaymentMethodInput = builder.inputType('TreasuryPaymentMethodInput', {
   fields: (t) => ({
     label: t.string({ required: true }),
@@ -1156,10 +1138,6 @@ builder.queryFields((t) => ({
     description: 'One entry (an actual entry or a forecast), to open it from a link.',
     args: { id: t.arg.id({ required: true }) },
     resolve: (query, _root, { id }) => prisma.treasuryEntry.findUnique({ ...query, where: { id } }),
-  }),
-  treasuryCategories: t.prismaField({
-    type: ['TreasuryCategory'],
-    resolve: (query) => prisma.treasuryCategory.findMany({ ...query, orderBy: BY_POSITION }),
   }),
   treasuryPaymentMethods: t.prismaField({
     type: ['TreasuryPaymentMethod'],
@@ -1394,27 +1372,6 @@ builder.mutationFields((t) => ({
     args: { invoiceCategoryIds: t.arg.idList(), creditNoteCategoryIds: t.arg.idList() },
     resolve: (_root, { invoiceCategoryIds, creditNoteCategoryIds }) =>
       done(settings.setInvoiceCategories({ invoiceCategoryIds: invoiceCategoryIds ?? undefined, creditNoteCategoryIds: creditNoteCategoryIds ?? undefined })),
-  }),
-  createTreasuryCategory: t.id({
-    args: { input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: async (_root, { input }) => (await settings.createCategory(unchecked(input))).id,
-  }),
-  updateTreasuryCategory: t.boolean({
-    description: 'Changes some fields of a category, checked as the whole category.',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryPatch, required: true }) },
-    resolve: (_root, { id, input }) =>
-      done(
-        settings.updateCategory(id, patchOf(input, ['color', 'parentId'])),
-      ),
-  }),
-  moveTreasuryCategory: t.boolean({
-    description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
-    args: { id: t.arg.id({ required: true }), parentId: t.arg.id(), index: t.arg.int() },
-    resolve: (_root, { id, parentId, index }) => done(settings.moveCategory(id, parentId ?? null, index)),
-  }),
-  deleteTreasuryCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(settings.deleteCategory(id)),
   }),
   createTreasuryPaymentMethod: t.id({
     args: { input: t.arg({ type: PaymentMethodInput, required: true }) },

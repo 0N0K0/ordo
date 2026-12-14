@@ -1,16 +1,15 @@
 # Paquet partagé : `calendar`
 
-Schémas des évènements, calendriers et catégories d'agenda, calcul de disponibilité (évènements qui occupent quelqu'un), créneaux planifiés (horaires de travail et autres types de créneaux) et condition de créneaux des tâches et routines, placement de « Ma journée ». Source : `packages/shared/src/calendar/`.
+Schémas des évènements et calendriers (leurs catégories : [`categories`](../cross-cutting/categories.md)), calcul de disponibilité (évènements qui occupent quelqu'un), créneaux planifiés (horaires de travail et autres types de créneaux) et condition de créneaux des tâches et routines, placement de « Ma journée ». Source : `packages/shared/src/calendar/`.
 
 Voir aussi : [Règles : calendrier](../../business-rules/activities/calendar.md), [Dates](../../business-rules/cross-cutting/dates.md), [dates](../cross-cutting/dates.md) (répétitions), [Personnes](../../business-rules/cross-cutting/people.md).
 
-## `calendar.ts` — évènements, calendriers, catégories
+## `calendar.ts` — évènements, calendriers
 
 | Export                                                      | Rôle                                                                                                                                          |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `calendarEventInputSchema` / `CalendarEventInput`           | Champs d'un évènement (tableau ci-dessous). Les heures sont des heures de Paris ; un évènement « journée entière » n'en a pas. |
 | `EVENT_SCOPES` / `EventScope`                               | Portée d'une modification d'un évènement répété : `THIS` (cette occurrence), `FOLLOWING` (celle-ci et les suivantes), `ALL` (toute la série). |
-| `calendarCategoryFormSchema` / `CalendarCategoryFormValues` | Catégorie d'agenda : `label` (requis, 250), `color` (requise), `parentId` (catégories en arbre).                                              |
 | `calendarFormSchema` / `CalendarFormValues`                 | Calendrier de l'espace (chaque évènement appartient à un calendrier) : `label` (requis, 250), `color`.                                                |
 | `CALENDAR_PDF_KINDS` / `CalendarPdfKind`                    | Aspects des éléments d'une vue de l'agenda imprimée en PDF, la même liste pour l'application qui les envoie et l'API qui les dessine : `event`, `task`, `time`, `travel`, `slot`, `background`, `line` (fine ligne d'un créneau ou d'une éphéméride) (voir [Règles : export PDF](../../business-rules/activities/calendar.md#export-pdf)). |
 | `occurrenceKey(id, date?)`                                  | Clé d'une occurrence d'un élément répété (évènement, routine) un jour : « id\|date » (date vide si aucune). Identique API / web.              |

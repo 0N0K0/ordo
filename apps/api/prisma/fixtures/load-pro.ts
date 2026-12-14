@@ -1,12 +1,11 @@
 import { emptyTableFilter } from '@ordo/shared';
 import { createCalendar } from '../../src/services/calendar/calendars';
 import { saveScheduleType } from '../../src/services/calendar/work-schedules';
-import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
 import { createView } from '../../src/services/tasks/task-views';
 import { setTableColumnDefaults, setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
 import { loadClients, seedAccounting } from './accounting';
 import { seedDashboards } from './dashboards';
-import { calendarCategory } from './factories';
+import { calendarCategory, demoCategory } from './factories';
 import { seedLibrary } from './library';
 import { emptyRefs, idOf, loadTreasury, loadTreasurySettings, loadWorkspace, settleWorkspace, type Refs } from './load-workspace';
 import { setInvoiceCategories } from '../../src/services/treasury/treasury-settings';
@@ -39,7 +38,7 @@ async function seedAgenda(refs: Refs): Promise<void> {
    * @returns {Promise<string>} Category id.
    */
   const category = async (key: string, label: string, color: string, parentId: string | null = null): Promise<string> => {
-    const { id } = await createRoutineCategory({ label, color, parentId });
+    const id = await demoCategory('ROUTINES', label, color, parentId);
     refs.routineCategories.set(key, id);
     return id;
   };

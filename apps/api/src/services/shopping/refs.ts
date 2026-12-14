@@ -1,6 +1,7 @@
 import { prisma } from '../../db';
 import { type ActiveOptions, activeIds, assertNoneArchived, assertNotArchived, type ChosenOptions } from '../core/archive';
 import { assertExists } from '../core/lookup';
+import { assertUsableCategory } from '../categories/usable';
 
 /** Settings items and product an item of a list or of a list, or a stock item, points to. */
 export interface ShoppingRefs {
@@ -13,15 +14,16 @@ export interface ShoppingRefs {
 }
 
 /**
- * Refuses the archived settings items (and product) newly given to an element: those it has already stay valid;
+ * Refuses the archived settings items (and product) newly given to an element, and a category not usable for the
+ * shopping: those it has already stay valid;
  * a unit must be one of the workspace.
  * @param {ShoppingRefs} next Values given.
  * @param {ShoppingRefs | null} [current] Values it has now. Optional. Default = none (a new element).
  * @returns {Promise<void>}
  */
 export async function assertActiveRefs(next: ShoppingRefs, current?: ShoppingRefs | null): Promise<void> {
+  await assertUsableCategory('SHOPPING', next.categoryId, { keep: current?.categoryId, field: 'categoryId' });
   for (const [kind, key] of [
-    ['SHOPPING_CATEGORY', 'categoryId'],
     ['SHOPPING_STORE', 'storeId'],
     ['SHOPPING_STORAGE', 'storageId'],
     ['STOCK_LOCATION', 'locationId'],

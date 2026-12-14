@@ -23,6 +23,8 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Commentaire | `Comment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
 | Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |
 | Lieu, zone | `Place` (`parentId`) | Adresse enregistrée et ses zones. | — |
+| Catégorie, sous-catégorie | `Category` (`parentId`) | Élément de la liste unique « Catégories » de l’espace, en arbre, partagée par les évènements, les tâches, les routines, les projets, les listes, la trésorerie et les achats ; les catégories de la trésorerie se combinent sur un mouvement (« Équipement + Informatique »). | « étiquette », « tag », « label » (pour une tâche) |
+| Utilisable pour | `forEvents` … `forShopping`, `CategoryUsage` | Fonctionnalités dont les éléments peuvent recevoir une catégorie ; une sous-catégorie n’a que ceux de sa parente. | — |
 | Libellé | `label` | Texte qui identifie un élément qui n’est pas une personne. | « Nom », « Titre » |
 | Nom | `name` | Nom d’une personne physique ou morale. | « Libellé » |
 | Archiver / Restaurer | `archivedAt`, `setArchived` | Retirer un élément des listes sans le supprimer. | — |
@@ -37,7 +39,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Tâche, sous-tâche | `Task` (`parentId`) | Travail à faire, fermé une fois fait ou annulé. | « issue » (le mot de GitHub) |
 | Statut | `TaskStatus` (`TaskStatusCategory`) | Étape d’une tâche, de catégorie fixe (à faire, en cours, terminé, annulé). | — |
 | Priorité, Type | `TaskPriority`, `TaskType` | Listes de réglages des tâches et des routines. | — |
-| Étiquette | `TaskTag` | Étiquette d’une tâche (plusieurs), synchronisée avec les labels GitHub. | « tag », « label » |
+| Catégorie (d’une tâche) | `Category` (`categoryIds`) | Catégorie utilisable pour les tâches (plusieurs par tâche), synchronisée avec les labels GitHub. | « étiquette », « tag », « label » |
 | Jalon | `Milestone` | Étape datée d’un projet. | — |
 | Sprint | `Sprint` | Période où sont planifiées des tâches. | « itération » (le mot de GitHub) |
 | Suppression de commentaire en attente sur GitHub | `GithubPendingCommentDeletion` (`githubPendingCommentDeletions`) | Commentaire de tâche supprimé dans Ordo et pas encore sur GitHub, réessayé à chaque synchronisation. | — |
@@ -58,7 +60,6 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Évènement | `CalendarEvent` | Moment de l’agenda, unique ou répété. | « événement » |
 | Agenda | page `calendar` | La page et la vue des évènements, créneaux, tâches et routines. | — |
 | Calendrier | `Calendar` | Ensemble d’évènements de l’espace, affiché ou masqué dans l’agenda. | « agenda » pour lui |
-| Catégorie d’agenda | `CalendarCategory` | Catégorie des évènements, en arbre. | — |
 | Créneau (PERSO) / Créneau de travail (PRO) | `WorkSchedule` | Horaire prévu de l’agenda. | « plage » (une heure de début et de fin d’un cas) |
 | Éphéméride | `WorkSchedule` (`ephemeris`) | Créneau d’une autre nature (vacances, jours fériés, anniversaires). | — |
 | Type de créneau / Type d’éphémérides | `ScheduleType` | Regroupe des créneaux ou des éphémérides (couleur, affichage, indisponible). | « catégorie » |
@@ -139,7 +140,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Compte d’encaissement | `collectionAccountId` (document, document importé) | Compte sur lequel une facture ou un avoir doit être encaissé (ou remboursé). | « compte de paiement » |
 | Compte d’encaissement par défaut | `defaultCollection` (compte) | Compte que prennent les nouvelles factures et les nouveaux avoirs. | — |
 | Compte du badge | `navBadge` (compte) | Compte dont le badge de « Trésorerie » dans le menu montre le solde du jour. | — |
-| Catégorie | `TreasuryCategory` | Catégorie des mouvements, des lignes et des budgets, en un seul arbre pour les entrées comme les sorties ; chacun en a plusieurs, qui se combinent (« Équipement + Informatique »). Détail d’une catégorie (graphiques) : une part par combinaison de ses autres catégories. | — |
+| Catégorie | `Category` (`forTreasury`) | Catégorie utilisable pour la trésorerie : des mouvements, des lignes et des budgets, en un seul arbre pour les entrées comme les sorties ; chacun en a plusieurs, qui se combinent (« Équipement + Informatique »). Détail d’une catégorie (graphiques) : une part par combinaison de ses autres catégories. | — |
 | Moyen de paiement | `TreasuryPaymentMethod` | Virement, carte, chèque… | « mode de paiement » |
 | Tiers | `TreasuryCounterparty` | Payeur ou bénéficiaire qui n’est pas un client. | « contrepartie » dans l’interface |
 | Budget | `TreasuryBudget` | Montant prévu d’un mois (signé : sorties permises ou entrées attendues) pour un bénéficiaire, un contexte et un ensemble de catégories ; il compte les mouvements qui ont exactement ces catégories. | — |
@@ -159,5 +160,5 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Boîte mail | `MailAccount` | Boîte lue en IMAP et envoyant en SMTP. | « compte mail » |
 | Mail lié, Lier à un projet | `MailMessage` (`linkMail`, `unlinkMail`) | Copie d’un mail liée à un projet ; « Détacher » la retire. | « rattacher », « rattaché » pour un mail |
 | Dossier de recherche | `MailSearch` | Mails qui répondent à des critères, gardés dans Ordo. | — |
-| Drapeau | `MailLabel` | Marque posée sur des mails. | « étiquette » (c’est celle d’une tâche), « libellé » |
+| Drapeau | `MailLabel` | Marque posée sur des mails (pas une catégorie). | « étiquette », « catégorie », « libellé » |
 | Envoi programmé | `ScheduledMail` | Mail envoyé plus tard, à son heure. | « mail programmé » |

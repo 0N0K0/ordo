@@ -1,9 +1,10 @@
 import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
 import type { Prisma, Project } from '../../generated/prisma/client';
 import { fieldError, notFound, parseField, parseInput } from '../../graphql/errors';
-import { activeIds, assertActive, refuseArchived, isArchivedAs, cascadeArchive, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { assertActive, refuseArchived, isArchivedAs, cascadeArchive, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInOrder, nextPositionIn } from '../core/ordering';
 import { findOrNotFound } from '../core/lookup';
@@ -131,14 +132,15 @@ function assertParent(tree: ProjectTree, parentId: string, movedId: string | nul
 }
 
 /**
- * Checks that every category exists and is not archived (those the project already has stay valid).
+ * Checks that every category exists, and that one newly given is neither archived nor unusable for the projects (those
+ * the project already has stay valid).
  * @param {string[]} categoryIds Category ids.
  * @param {string | null} [projectId] Project updated: its current categories are kept. Optional.
  * @returns {Promise<void>}
  */
 async function assertCategories(categoryIds: string[], projectId: string | null = null): Promise<void> {
-  const keep = projectId ? (await prisma.projectCategory.findMany({ where: { projects: { some: { id: projectId } } }, select: { id: true } })).map((category) => category.id) : [];
-  await activeIds(prisma.projectCategory, categoryIds, 'Catégorie', { keep, field: 'categoryIds' });
+  const keep = projectId ? (await prisma.category.findMany({ where: { projects: { some: { id: projectId } } }, select: { id: true } })).map((category) => category.id) : [];
+  await usableCategoryIds('PROJECTS', categoryIds, { keep, field: 'categoryIds' });
 }
 
 /**
@@ -504,8 +506,7 @@ export const moveProject = automated(async function moveProject(id: string, { pa
   await placeProject(await ProjectTree.load(), project, parentId, clientId, index);
 });
 
-/** Writes of the archive of the elements of the projects (their statuses and categories) archived through the generic mutation (`setArchived`). */
+/** Writes of the archive of the elements of the projects (their statuses) archived through the generic mutation (`setArchived`). */
 export const PROJECTS_ARCHIVE_WRITES = {
   PROJECT_STATUS: (ids, archivedAt) => prisma.projectStatus.updateMany(archivedRows(ids, archivedAt)),
-  PROJECT_CATEGORY: (ids, archivedAt) => prisma.projectCategory.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;

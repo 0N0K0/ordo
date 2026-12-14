@@ -15,7 +15,8 @@ import { TeamMembers, TeamRelations } from '../../treasury/components/TeamPanel'
 import { useActiveWorkspace } from '../../workspaces/api';
 import { WorkspacesManager } from '../../workspaces/components/WorkspacesManager';
 import { useProjectTree } from '../api';
-import { useProjectCategoryItems, useProjectStatusItems } from '../hooks/use-label-items';
+import { useProjectStatusItems } from '../hooks/use-label-items';
+import { CategoriesSettings } from '../../categories/components/CategoriesSettings';
 import { SettingsGrid } from '../../../components/settings/SettingsGrid';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 
@@ -32,7 +33,6 @@ const SETTINGS_PAGE_TABS = ['projects', 'contributors', 'places', 'github', 'wor
 export function SettingsPage() {
   const { data } = useProjectTree();
   const statusItems = useProjectStatusItems();
-  const categoryItems = useProjectCategoryItems();
 
   const { data: taskData } = useTasksData();
   const { perso } = useActiveWorkspace();
@@ -86,15 +86,13 @@ export function SettingsPage() {
               usage={statusUsage}
               {...statusItems}
             />
-            <SettingsList
-              title="Catégories de projet"
-              description="Un projet peut avoir plusieurs catégories."
-              noun="la catégorie"
-              feminine
+            <CategoriesSettings
+              usage="PROJECTS"
+              colorRequired
+              storageKey="project-categories"
+              description="Un projet peut avoir plusieurs catégories. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
               usageNoun={{ one: 'du projet', many: 'projets' }}
-              items={data?.projectCategories ?? []}
-              usage={categoryUsage}
-              {...categoryItems}
+              counts={categoryUsage}
             />
           </SettingsGrid>
         </PageTabs.Panel>

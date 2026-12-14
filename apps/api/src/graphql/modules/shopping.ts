@@ -8,7 +8,7 @@ import { createShoppingListFrom, type ListsAdded } from '../../services/shopping
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
-import { LABEL_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
+import { LABEL_INPUTS, labelMutations, labelObject } from '../label-inputs';
 import { ListsAddedRef, ListSourceRef } from './lists';
 import { readSources, SOURCES_ORDER } from '../../services/shopping/list-parts';
 import { itemsToBuy, type ItemToBuy } from '../../services/shopping/list-stock';
@@ -19,8 +19,6 @@ import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
 import { itemTarget } from '../item-target';
 import { attachEntry, ENTRY_SHARED, entryShared, shoppingListPayments } from '../../services/shopping/entry-links';
-
-treeItemObject('ShoppingCategory', { description: 'Category of the shopping products, in a tree: it files the products of the workspace.', positionDescription: 'Manual order among its siblings.' });
 
 labelObject('ShoppingStorage', { description: 'Storage mode of perishable products (fresh, frozen…).' });
 
@@ -200,10 +198,6 @@ builder.prismaObject('ShoppingList', {
   }),
 });
 
-const CategoryInput = builder.inputType('ShoppingCategoryInput', {
-  fields: (t) => ({ label: t.string({ required: true }), color: t.string(), parentId: t.id() }),
-});
-
 /**
  * Fields of a shopping product and of a shopping item: its label and people required for a new one (`required`), or
  * every field optional for a change of some of them (omitted: unchanged).
@@ -247,11 +241,6 @@ const ItemPatch = builder.inputType('ShoppingItemPatch', {
   fields: (t) => shoppingItemFields(t, false),
 });
 
-const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
-  description: 'Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).',
-  fields: (t) => ({ label: t.string(), color: t.string(), parentId: t.id() }),
-});
-
 /**
  * Fields of a product or an item input with omitted optional fields as null (an empty id too, as in the lists and the
  * stock).
@@ -273,23 +262,7 @@ const itemInput = (input: typeof ItemInput.$inferInput) => ({ ...shoppingInput(i
 /** Fields of an item a null empties (the others: unchanged): those of a product, its date and its quantity typed by hand. */
 const ITEM_EMPTIED = [...PRODUCT_EMPTIED, 'expiresAt', 'typedQuantity'] as const;
 
-/**
- * Category input with omitted optional fields as null.
- * @param {typeof CategoryInput.$inferInput} input GraphQL input.
- * @returns {object} Service input.
- */
-const categoryInput = (input: typeof CategoryInput.$inferInput) => ({
-  label: input.label,
-  color: input.color ?? null,
-  parentId: input.parentId || null,
-});
-
 builder.queryFields((t) => ({
-  shoppingCategories: t.prismaField({
-    type: ['ShoppingCategory'],
-    description: 'Categories of the shopping products (a tree).',
-    resolve: (query) => prisma.shoppingCategory.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
   shoppingStores: t.prismaField({
     type: ['ShoppingStore'],
     resolve: (query) => prisma.shoppingStore.findMany({ ...query, orderBy: BY_POSITION }),
@@ -336,27 +309,6 @@ const NewShoppingListRef = builder.objectRef<{ id: string; lists: ListsAdded }>(
 });
 
 builder.mutationFields((t) => ({
-  createShoppingCategory: t.id({
-    args: { input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: async (_root, { input }) => (await shopping.createCategory(categoryInput(input))).id,
-  }),
-  updateShoppingCategory: t.boolean({
-    description: 'Changes some fields of a category, checked as the whole category.',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryPatch, required: true }) },
-    resolve: (_root, { id, input }) => {
-      const changes = patchOf(input, ['color', 'parentId']);
-      return done(shopping.updateCategory(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
-    },
-  }),
-  moveShoppingCategory: t.boolean({
-    description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
-    args: { id: t.arg.id({ required: true }), parentId: t.arg.id(), index: t.arg.int() },
-    resolve: (_root, { id, parentId, index }) => done(shopping.moveCategory(id, parentId || null, index)),
-  }),
-  deleteShoppingCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(shopping.deleteCategory(id)),
-  }),
   createShoppingProduct: t.id({
     description: 'Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).',
     args: { input: t.arg({ type: ProductInput, required: true }), stock: t.arg({ type: ProductStockPatch }) },

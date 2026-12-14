@@ -11,7 +11,7 @@ import { createAccount, deleteEntry, realizeForecast, treasuryProjection, update
 import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { linkableEntry } from '../src/services/treasury/treasury-pdf';
 import { setArchived } from '../src/services/workspaces/archive';
-import { createCategory } from '../src/services/treasury/treasury-settings';
+import { createCategory } from '../src/services/categories/categories';
 import { fromDecimal } from '../src/services/core/decimal';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -214,7 +214,7 @@ describe('mettre des prévisions dans une prévision', () => {
   it('a forecast target not split with categories of its own: what it keeps is its first line, at 0 when nothing is kept', async () => {
     await runInWorkspace(workspace, async () => {
       const accountId = await account();
-      const category = (await createCategory({ label: 'Voyage', parentId: null })).id;
+      const category = (await createCategory({ label: 'Voyage', parentId: null, forTreasury: true })).id;
       // Nothing kept: its line is written at 0, its categories on it.
       const paid = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Séjour prévu', amount: -100, categoryIds: [category], methodId: null });
       const whole = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-20', label: 'Forfait', amount: -100, categoryIds: [], methodId: null });
@@ -381,7 +381,7 @@ describe('copier dans une répartition', () => {
   it('a target not split with categories of its own keeps them on what is left of it, a line; nothing is given to the lines; nothing left: a line at 0', async () => {
     await runInWorkspace(workspace, async () => {
       const accountId = await account();
-      const category = (await createCategory({ label: 'Carte', parentId: null })).id;
+      const category = (await createCategory({ label: 'Carte', parentId: null, forTreasury: true })).id;
       const card = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement carte', amount: -80, categoryIds: [category], methodId: null });
       const book = await actual(accountId, 'Livre', -50);
       await moveEntriesIntoSplit({ entryIds: [book.id], targetId: card.id });
@@ -804,7 +804,7 @@ describe('lignes liées au non réparti d’un mouvement décomposé', () => {
       await moveEntriesIntoSplit({ entryIds: [(await actual(accountId, 'Livre', -40)).id], targetId: card.id });
       expect(await remainderLinks(card.id)).toEqual([linking]);
       expect(await linksOfLines(card.id)).toEqual([[-40, [], []]]);
-      const category = (await createCategory({ label: 'Carte', parentId: null })).id;
+      const category = (await createCategory({ label: 'Carte', parentId: null, forTreasury: true })).id;
       const withOwn = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement', amount: -100, categoryIds: [category], methodId: null });
       const ownLinking = await linkingLine(accountId, withOwn.id);
       await moveEntriesIntoSplit({ entryIds: [(await actual(accountId, 'Disque', -40)).id], targetId: withOwn.id });

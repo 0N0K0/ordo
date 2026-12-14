@@ -1,11 +1,10 @@
 import { Stack } from '@mantine/core';
-import { countBy, labelFormSchema } from '@ordo/shared';
-import { listMutations } from '../../../components/settings/settings-api';
-import { SettingsList } from '../../../components/settings/SettingsList';
+import { countBy } from '@ordo/shared';
+import { CategoriesSettings } from '../../categories/components/CategoriesSettings';
 import { PageSettings } from '../../../components/page/PageSettings';
 import { ShoppingCategories } from '../../shopping/components/ShoppingCategories';
 import { ShoppingUnits } from '../../shopping/components/ShoppingUnits';
-import { listsKey, useListCategories, useListMutations, useLists } from '../api';
+import { useLists } from '../api';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { useChecklistColumns, useListColumns, useListItemColumns } from '../hooks/use-list-columns';
 
@@ -17,26 +16,20 @@ import { useChecklistColumns, useListColumns, useListItemColumns } from '../hook
  */
 export function ListsSettings() {
   const { data: lists } = useLists();
-  const { data: listCategories } = useListCategories();
-  const mutations = useListMutations();
   const listUsage = countBy(lists ?? [], (list) => list.categoryIds);
   const listColumns = useListColumns(false);
   const itemColumns = useListItemColumns(null);
   const checklistColumns = useChecklistColumns(null);
   return (
     <Stack gap="md">
-      <SettingsList
-        kind="LIST_CATEGORY"
-        shownIn={[listsKey]}
+      <CategoriesSettings
+        usage="LISTS"
+        colorRequired
         title="Catégories de listes"
-        description="Classent les listes (recettes, valises, trousses…) : une liste peut en avoir plusieurs."
-        noun="la catégorie"
-        feminine
+        storageKey="list-categories"
+        description="Classent les listes (recettes, valises, trousses…) : une liste peut en avoir plusieurs. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
         usageNoun={{ one: 'de la liste', many: 'listes' }}
-        items={listCategories ?? []}
-        usage={listUsage}
-        schema={labelFormSchema}
-        {...listMutations({ create: mutations.createCategory, update: mutations.updateCategory, remove: mutations.deleteCategory }, undefined)}
+        counts={listUsage}
       />
       <ShoppingCategories />
       <ShoppingUnits />

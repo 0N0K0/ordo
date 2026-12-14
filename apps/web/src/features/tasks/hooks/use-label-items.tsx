@@ -8,7 +8,7 @@ import { tasksQueryKey, useTaskLabelMutations, type TaskLabel, type TaskLabelKin
 const STATUS_CATEGORY_OPTIONS: { value: TaskStatusCategory; label: string }[] = TASK_STATUS_CATEGORIES.map((value) => ({ value, label: TASK_STATUS_CATEGORY_LABELS.status[value] }));
 
 /** Settings lists of the task labels (the status has its category). */
-const LIST_KINDS = { status: 'TASK_STATUS', priority: 'TASK_PRIORITY', type: 'TASK_TYPE', tag: 'TASK_TAG' } as const;
+const LIST_KINDS = { status: 'TASK_STATUS', priority: 'TASK_PRIORITY', type: 'TASK_TYPE' } as const;
 
 /**
  * Statuses of the tasks, for their settings list and their form (a creation from a select too): name, color, image and
@@ -31,7 +31,7 @@ export function useTaskStatusItems(): SettingsItemKind<TaskStatus, { category: T
 }
 
 /**
- * Priorities, types or tags of the tasks, for their settings list and their form (a creation from a select too): name,
+ * Priorities or types of the tasks, for their settings list and their form (a creation from a select too): name,
  * color and image.
  * @param {Exclude<TaskLabelKind, 'status'>} kind Kind of label.
  * @returns {SettingsItemKind<TaskLabel> & { remove: (id: string) => Promise<unknown> }} List and form, and the deletion.

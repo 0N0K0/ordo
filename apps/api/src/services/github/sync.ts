@@ -37,7 +37,6 @@ import {
   GITHUB_SEND_REFUSALS,
 } from '@ordo/shared';
 import { prisma } from '../../db';
-import { nextPositionIn } from '../core/ordering';
 import { Prisma, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
 import { clientError, errorMessage, orNotFound } from '../../graphql/errors';
 import { addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
@@ -78,7 +77,7 @@ import { parisToday } from '../../today';
 import { adoptedTaskFields, effectiveTaskOf, freezeTaskInheritance, githubDeadline, loadTaskInheritance, settleEqualTaskValues } from '../tasks/task-inheritance';
 import { automated } from '../tasks/task-automation-engine';
 import { setTaskNumber, writePulledTaskValues, writeTaskGithubLink, writeTasksGithubLinks, type TaskGithubLink } from '../tasks/task-github';
-import { TASK_TAG_ROWS } from '../tasks/task-labels';
+import { categoryForLabel } from '../categories/categories';
 import { addMilestoneOfGithub } from '../tasks/milestones';
 import { addAppTaskComments, addSyncedComment, deleteSyncedComment, forgetGithubComments, writeSyncedComment } from '../core/comments';
 
@@ -112,7 +111,7 @@ interface SyncSummary {
 const linkedTask = { select: { id: true, githubContentId: true, githubContentType: true } } as const;
 const include = {
   assignees: { select: { id: true, githubLogin: true } },
-  tags: { select: { id: true, label: true } },
+  categories: { select: { id: true, label: true } },
   sprints: { select: { id: true, startDate: true, githubIterationId: true } },
   parent: { select: { githubContentId: true, githubContentType: true } },
   blockedBy: { select: { blocker: linkedTask } },
@@ -127,7 +126,7 @@ interface LinkedTask {
 }
 type SyncedTask = Task & {
   assignees: { id: string; githubLogin: string | null }[];
-  tags: { id: string; label: string }[];
+  categories: { id: string; label: string }[];
   sprints: { id: string; startDate: Date; githubIterationId: string | null }[];
   parent: { githubContentId: string | null; githubContentType: string | null } | null;
   blockedBy: { blocker: LinkedTask }[];
@@ -264,7 +263,7 @@ function localFields(task: SyncedTask, link: GithubProjectLink, maps: Maps, type
   if (type === 'ISSUE') {
     // Closed as done or as cancelled (the state reason of the issue), or open.
     fields.closed = task.closedAt !== null ? (task.closeReason ?? 'COMPLETED') : false;
-    if (link.syncLabels) fields.labels = labelKeys(task.tags.map((tag) => tag.label));
+    if (link.syncLabels) fields.labels = labelKeys(task.categories.map((category) => category.label));
     // The parent is an issue of the board (archived or not: both sides always show the same parent), or has no counterpart.
     fields.parent = taskParentValue(task.parentId, task.parent?.githubContentType === 'ISSUE' ? task.parent.githubContentId : null);
     fields.milestone = inherited.milestoneId ? (maps.milestoneLabel.get(inherited.milestoneId) ?? null) : null;
@@ -365,7 +364,7 @@ function acceptedValues(values: SyncFields, task: SyncedTask): SyncFields {
 const PULLED_INHERITED: Record<string, TaskInheritableField> = { priority: 'PRIORITY', deadline: 'DEADLINE', milestone: 'MILESTONE', assignees: 'ASSIGNEES' };
 
 /**
- * Prisma data writing synchronized values on a task (tags missing in Ordo are created). A value taken from GitHub is the
+ * Prisma data writing synchronized values on a task (labels missing in Ordo get a category: `categoryForLabel`). A value taken from GitHub is the
  * task's own. Detached from its parent by GitHub, what it inherited becomes its own; placed under a parent while
  * top-level, its empty fields inherit (as in Ordo).
  * @param {SyncFields} values Values pulled from the item.
@@ -415,20 +414,13 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
     data.assignees = { set: connectIds([...kept, ...synced]) };
   }
   if ('labels' in values) {
-    const tags = await prisma.taskTag.findMany();
     const ids: string[] = [];
     for (const key of values.labels as string[]) {
-      // Names cut to the rule of the tags: a long label is found again by its cut name.
-      let tag = tags.find((item) => sameName(item.label, clipText(key)));
-      if (!tag) {
-        const label = item.labels.find((entry) => nameKey(entry.name) === key);
-        const position = await nextPositionIn('taskTag');
-        tag = await TASK_TAG_ROWS.insertOne({ label: clipText(label?.name ?? key), color: DEFAULT_LABEL_COLOR, position });
-        tags.push(tag);
-      }
-      ids.push(tag.id);
+      // A label missing in Ordo: a category usable for the tasks of that name (made usable, or created).
+      const label = item.labels.find((entry) => nameKey(entry.name) === key);
+      ids.push((await categoryForLabel('TASKS', label?.name ?? key, DEFAULT_LABEL_COLOR)).id);
     }
-    data.tags = { set: connectIds(ids) };
+    data.categories = { set: connectIds(ids) };
   }
   let inherited: readonly string[] = task.inheritedFields;
   if ('parent' in values) {
@@ -506,9 +498,9 @@ type SentRelations = Set<string>;
  * @param {GithubProjectLink} link Board link.
  * @param {RemoteItem} item Item, as read before the change.
  * @param {SyncFields} values Values pushed from the task.
- * @param {object} context Known logins before the change, tags of the task, repository labels.
+ * @param {object} context Known logins before the change, categories of the task, repository labels.
  * @param {string[]} context.knownBefore Synchronized logins on GitHub before the change.
- * @param {{ label: string }[]} context.tags Tags of the task (labels as written in Ordo).
+ * @param {{ label: string }[]} context.tags Categories of the task (labels as written in Ordo).
  * @param {LabelCache} context.labels Labels of the repositories.
  * @param {MilestoneCache} context.milestones Milestones of the repositories.
  * @param {SentRelations} context.sent Relationships already sent in this sync.
@@ -786,7 +778,7 @@ async function isolated(summary: SyncSummary, work: () => Promise<void>, failed?
 /**
  * Synchronizes a project with its GitHub board, both ways: sprints and iterations mirror each other; items new on the board
  * become tasks of the project, tasks new in the project tree become items (draft issues, or issues of the
- * chosen repository); linked pairs are merged field by field against the last sync (labels with tags,
+ * chosen repository); linked pairs are merged field by field against the last sync (labels with categories,
  * sub-issues with sub-tasks, the archive of a task with the archive of its item), then the comments of issues;
  * archived tasks too. A task whose item left the board is kept, unlinked, not sent again, and archived with a
  * comment saying so. Tasks asked for (« Envoyer sur GitHub ») are also sent when not on GitHub, created before the
@@ -947,16 +939,16 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     const labels: LabelCache = new Map();
     const milestones: MilestoneCache = new Map();
     const sent: SentRelations = new Set();
-    const tagColors = new Map((await prisma.taskTag.findMany()).map((tag) => [nameKey(tag.label), tag.color]));
+    const tagColors = new Map((await prisma.category.findMany({ where: { forTasks: true } })).map((category) => [nameKey(category.label), category.color ?? undefined]));
     /**
-     * What a push of the values of a task needs besides them: its tags, the caches of this sync.
+     * What a push of the values of a task needs besides them: its categories, the caches of this sync.
      * @param {SyncedTask} task Task.
      * @param {string[]} knownBefore Assignees of the item before the push.
      * @returns {Parameters<typeof pushValues>[4]} Push context.
      */
     const pushContext = (task: SyncedTask, knownBefore: string[]): Parameters<typeof pushValues>[4] => ({
       knownBefore,
-      tags: task.tags.map((tag) => ({ label: tag.label, color: tagColors.get(nameKey(tag.label)) })),
+      tags: task.categories.map((category) => ({ label: category.label, color: tagColors.get(nameKey(category.label)) })),
       labels,
       milestones,
       sent,

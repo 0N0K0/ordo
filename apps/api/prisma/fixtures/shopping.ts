@@ -3,7 +3,6 @@ import { prisma } from '../../src/db';
 import {
   addItem,
   addProducts,
-  createCategory,
   createShoppingList,
   createProduct,
   shoppingStorages,
@@ -14,7 +13,7 @@ import {
 } from '../../src/services/shopping/shopping';
 import { addListProducts, createList } from '../../src/services/shopping/lists';
 import { createEntry } from '../../src/services/treasury/treasury';
-import { asItem, EMPTY_ARTICLE, EMPTY_ENTRY, paidOrder, treasuryCategoryIds, withUnitId } from './factories';
+import { asItem, demoCategory, EMPTY_ARTICLE, EMPTY_ENTRY, paidOrder, treasuryCategoryIds, withUnitId } from './factories';
 import { idOf, type Refs } from './load-workspace';
 import { itemsTotal } from './scenario';
 import { BY_POSITION } from '../../src/services/core/ordering';
@@ -59,7 +58,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   // --- Categories -------------------------------------------------------------------------------------
   const categories = new Map<string, string>();
   const category = async (label: string, color: string | null, parent?: string) => {
-    categories.set(label, (await createCategory({ label, color, parentId: parent ? (categories.get(parent) ?? null) : null })).id);
+    categories.set(label, await demoCategory('SHOPPING', label, color, parent ? (categories.get(parent) ?? null) : null));
   };
   await category('Alimentation', '#40c057');
   await category('Boissons', '#15aabf', 'Alimentation');

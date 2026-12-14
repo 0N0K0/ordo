@@ -5,13 +5,12 @@ import { saveDefaultScheduleKind, saveScheduleType, subscribeScheduleKind } from
 import { BY_POSITION } from '../../src/services/core/ordering';
 import { createChart, createDashboard } from '../../src/services/dashboards/dashboards';
 import { addFiles, addLink, createFolder } from '../../src/services/library/library';
-import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
-import { addItem, createCategory as createShoppingCategory, createShoppingList, createProduct, setItemPurchased, setShoppingListClosed, shoppingStorages, shoppingStores } from '../../src/services/shopping/shopping';
-import { addListItem, addListProducts, checklist, createList, setChecklistItemsChecked, setListLinks, listCategories } from '../../src/services/shopping/lists';
+import { addItem, createShoppingList, createProduct, setItemPurchased, setShoppingListClosed, shoppingStorages, shoppingStores } from '../../src/services/shopping/shopping';
+import { addListItem, addListProducts, checklist, createList, setChecklistItemsChecked, setListLinks } from '../../src/services/shopping/lists';
 import { addToStock, createLocation, moveStock, setProductStock, useList } from '../../src/services/shopping/stock';
 import { createView } from '../../src/services/tasks/task-views';
 import { setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
-import { asItem, calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
+import { asItem, calendarCategory, chart, demoCategory, EMPTY_ARTICLE, withUnitId } from './factories';
 import { attachEntry } from '../../src/services/shopping/entry-links';
 import { emptyRefs, idOf, loadTreasury, loadTreasurySettings, loadWorkspace, settleWorkspace, type Refs } from './load-workspace';
 import { pdfFile } from './mail';
@@ -44,7 +43,7 @@ async function seedAgenda(refs: Refs): Promise<void> {
     ['kids', 'Enfants', '#7950f2'],
     ['health', 'Santé', '#fa5252'],
   ] as const) {
-    refs.routineCategories.set(key, (await createRoutineCategory({ label, color, parentId: null })).id);
+    refs.routineCategories.set(key, await demoCategory('ROUTINES', label, color));
   }
 }
 
@@ -68,7 +67,7 @@ async function seedShopping(refs: Refs, entries: Map<string, string>): Promise<M
    * @param {string} color Color.
    * @returns {Promise<string>} Category id.
    */
-  const shopCategory = async (label: string, color: string) => (await createShoppingCategory({ label, color, parentId: null })).id;
+  const shopCategory = (label: string, color: string) => demoCategory('SHOPPING', label, color);
   const fresh = await shopCategory('Frais', '#82c91e');
   const grocery = await shopCategory('Épicerie', '#fab005');
   const care = await shopCategory('Soins', '#fa5252');
@@ -203,8 +202,8 @@ async function seedListsAndStock(refs: Refs, products: Map<string, { id: string;
   });
 
   // --- Lists -----------------------------------------------------------------------------------------------------
-  const recipes = (await listCategories.create({ label: 'Recettes', color: '#fd7e14' })).id;
-  const luggage = (await listCategories.create({ label: 'Bagages', color: '#fab005' })).id;
+  const recipes = await demoCategory('LISTS', 'Recettes', '#fd7e14');
+  const luggage = await demoCategory('LISTS', 'Bagages', '#fab005');
   const crepes = await createList({ label: 'Crêpes', note: 'Pour 4 personnes. Laisser reposer la pâte une heure.', projectId: null, categoryIds: [recipes] });
   for (const [label, quantity] of [
     ['Farine', 0.25],
@@ -290,7 +289,7 @@ export async function loadPerso(
       config: { filter: { ...emptyTableFilter(), children: [{ type: 'condition', id: 'mine', field: 'assignees', operator: 'anyOf', value: [refs.me] }] }, groupBy: 'project' },
     });
   }
-  await createView({ kind: 'TABLE', tableKey: 'tasks', label: 'Par étiquette', config: { filter: emptyTableFilter(), groupBy: 'tags' } });
+  await createView({ kind: 'TABLE', tableKey: 'tasks', label: 'Par catégorie', config: { filter: emptyTableFilter(), groupBy: 'tags' } });
   await setWorkspaceNotifications(workspaceId, []);
   await settleWorkspace(perso, refs, today);
   return { childcareTypeId: idOf(refs.scheduleKinds, 'childcare', 'type de créneau'), familyCalendarId: idOf(refs.calendars, 'family', 'calendrier') };

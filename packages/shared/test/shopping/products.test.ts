@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { missingByStock, productMissing, shoppingCategorySchema, shoppingProductSchema } from '../../src/shopping/shopping';
+import { missingByStock, productMissing, shoppingProductSchema } from '../../src/shopping/shopping';
+import { categorySchema } from '../../src/categories/categories';
 import { STOCK_MOVEMENT_KINDS, stockLotSchema, stockMoveSchema } from '../../src/shopping/stock';
 
 /** A product with its required fields only. */
@@ -28,7 +29,7 @@ describe('produit des achats', () => {
 
   it('no longer belongs to a base list, nor a category to base lists', () => {
     expect(shoppingProductSchema.parse({ ...PRODUCT, baseListId: 'old' })).not.toHaveProperty('baseListId');
-    expect(shoppingCategorySchema.parse({ label: 'Frais', color: null, parentId: null, baseListIds: ['old'] })).not.toHaveProperty('baseListIds');
+    expect(categorySchema.parse({ label: 'Frais', color: null, parentId: null, baseListIds: ['old'] })).not.toHaveProperty('baseListIds');
   });
 });
 

@@ -1,3 +1,4 @@
+import { mapById } from '@ordo/shared';
 import { TreasuryColumnDefaults } from './TreasuryColumnDefaults';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { toastCallbacks } from '../../../components/feedback/notify';
@@ -13,7 +14,8 @@ import { treeSelectProps } from '../../../components/tree/tree-select';
 import { AccountsSettings } from './AccountsSettings';
 import { BadgeAccountSetting } from './BadgeAccountSetting';
 import { countOf, plural } from '../../../lib/text';
-import { useCategoryItems, useCounterpartyItems, useMethodItems } from '../hooks/use-settings-items';
+import { useCounterpartyItems, useMethodItems } from '../hooks/use-settings-items';
+import { CategoriesSettings } from '../../categories/components/CategoriesSettings';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 
 /**
@@ -31,7 +33,7 @@ const entries = (count: number) => countOf(count, 'mouvement');
  */
 const budgetLoss = (category: TreasuryCategory): string => {
   const sole = category.soleBudgetCount;
-  const others = category.budgetCount - sole;
+  const others = category.treasuryBudgetCount - sole;
   return [
     others ? `${countOf(others, 'budget')} ${plural(others, 'perd', 'perdent')} cette catégorie` : '',
     sole ? `${countOf(sole, 'budget')} qui n’${plural(sole, 'avait', 'avaient')} qu’elle ${plural(sole, 'sera supprimé', 'seront supprimés')}` : '',
@@ -42,36 +44,32 @@ const budgetLoss = (category: TreasuryCategory): string => {
 };
 
 /**
- * Categories (one tree, for money in and out alike), as every settings list: added (also as a sub-category), edited
- * (name, color, image, parent), put under another or reordered by drag and drop, deleted (taken off its entries and
- * lines and budgets, a budget it was the only category of deleted). Each one tells how many entries, lines and budgets
- * have it.
- * @param {{ categories: TreasuryCategory[] }} props All categories.
+ * Categories usable for the treasury (one tree, for money in and out alike), as every list of categories
+ * (`CategoriesSettings`): deleted, a category is taken off its entries, lines and budgets, a budget it was the only
+ * category of deleted. Each one tells how many entries, lines and budgets have it.
+ * @param {{ categories: TreasuryCategory[] }} props Categories with their counts.
  * @returns {JSX.Element} List.
  */
 function CategoryList({ categories }: { categories: TreasuryCategory[] }) {
-  const { deleteCategory, moveCategory } = useTreasuryMutations();
-  const definition = useCategoryItems();
+  const byId = mapById(categories);
   return (
-    <SettingsList
-      {...definition}
-      nested
-      title="Catégories"
-      description="Pour les entrées comme pour les sorties, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente. Un mouvement, une ligne ou un budget peut en avoir plusieurs."
-      noun="la catégorie"
-      feminine
-      items={categories}
-      usage={new Map(categories.map((category) => [category.id, category.entryCount + category.lineCount + category.budgetCount]))}
-      deleteMessage={(category, path) => (
-        <>
-          « {path} » sera supprimée définitivement
-          {category.entryCount + category.lineCount ? ` et retirée de ${[category.entryCount ? entries(category.entryCount) : '', category.lineCount ? countOf(category.lineCount, 'ligne') : ''].filter(Boolean).join(' et ')}` : ''}
-          {budgetLoss(category)}. Ses sous-catégories remonteront d’un niveau.
-        </>
-      )}
+    <CategoriesSettings
+      usage="TREASURY"
       storageKey="treasury-categories"
-      remove={(id) => deleteCategory.mutateAsync(id)}
-      move={(id, parentId, index) => moveCategory.mutateAsync({ id, parentId, index })}
+      description="Pour les entrées comme pour les sorties, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente. Un mouvement, une ligne ou un budget peut en avoir plusieurs. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
+      counts={new Map(categories.map((category) => [category.id, category.treasuryEntryCount + category.treasuryLineCount + category.treasuryBudgetCount]))}
+      deleteMessage={(item, path) => {
+        const category = byId.get(item.id);
+        return (
+          <>
+            « {path} » sera supprimée définitivement
+            {category && category.treasuryEntryCount + category.treasuryLineCount
+              ? ` et retirée de ${[category.treasuryEntryCount ? entries(category.treasuryEntryCount) : '', category.treasuryLineCount ? countOf(category.treasuryLineCount, 'ligne') : ''].filter(Boolean).join(' et ')}`
+              : ''}
+            {category ? budgetLoss(category) : ''}. Ses sous-catégories remonteront d’un niveau.
+          </>
+        );
+      }}
     />
   );
 }

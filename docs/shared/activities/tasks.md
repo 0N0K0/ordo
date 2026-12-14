@@ -29,7 +29,7 @@ Champs de `taskFormSchema` :
 | `projectId`                                   | Vide : tâche sans projet (`null`).                                                                            |
 | `description`                                 | Texte.                                                                                                        |
 | `statusId`, `priorityId`, `typeId`            | Facultatifs.                                                                                                  |
-| `assigneeIds`, `tagIds`, `sprintIds`          | Listes d'ids.                                                                                                 |
+| `assigneeIds`, `categoryIds`, `sprintIds`     | Listes d'ids.                                                                                                 |
 | `effort`                                      | `effortFieldSchema` : `''` devient `null`, puis `effortSchema`.                                               |
 | `startDate`, `endDate`, `deadline`, `minDate` | Jours facultatifs ; « Ouverture » : pas avant ce jour.                                                         |
 | `parentId`, `milestoneId`                     | Facultatifs.                                                                                                  |
@@ -43,7 +43,7 @@ Champs de `taskFormSchema` :
 
 - `taskRef(task)` (« #12 », vide sans projet) et `taskNumbered(task)` (« #12 Libellé ») : pour le web et les sonneries poussées par le serveur ; le web les réexporte (`use-task-context`).
 - `taskReferenceLink(task, label?)` : référence d'une tâche dans un texte, liée par son id : « `[#12](?task=<id>)` » (`taskRef`, `taskReferenceUrl`), le texte du lien donné sinon (« Projet #12 ») ; l'écrivent l'éditeur markdown (web, `MarkdownEditor`) et l'import d'un tableau de tâches.
-- `TaskBulkChanges` : mêmes changements faits à plusieurs tâches (statut, priorité, type, jalon, effort, dates, ajouts / retraits d'assignés, d'étiquettes, de sprints, `inheritFields`, `clearFields`) : la modification en masse du web (`BulkChanges`), son annulation, l'annulation d'une automatisation.
+- `TaskBulkChanges` : mêmes changements faits à plusieurs tâches (statut, priorité, type, jalon, effort, dates, ajouts / retraits d'assignés, de catégories (`addCategoryIds`, `removeCategoryIds`), de sprints, `inheritFields`, `clearFields`) : la modification en masse du web (`BulkChanges`), son annulation, l'annulation d'une automatisation.
 - `taskLinksLostSchema`, `TaskLinksLost`, `taskLinksLostCount(lost)` : liens qu'un transfert a retirés en sortant de l'arborescence (blocages, relations, parent avec les champs hérités, jalons, sprints, documents de projet), avec les sous-tâches d'un autre projet que leur parent (`projects`) et les tâches dont le projet n'est plus hérité (`inheritedProjects`), renvoyés par `bulkTransferTasks` (`lost`) et remis par `undoTaskTransfer` ; `mergeTaskLinksLost(lists)` : ceux de plusieurs transferts réunis, dans leur ordre (une annulation qui en défait plusieurs : règle « Projet » sur plusieurs tâches, déplacements de l’annulation elle-même) ; `hasTaskLinksLost(lost)` : si un transfert a retiré quelque chose que son annulation redonne (lien, sous-tâche d’un autre projet, projet hérité) ; `subtaskProjects(tasks, rootIds)` : sous-tâches (à toute profondeur) dans un autre projet que leur parent, parents d'abord (l'annulation les remet dans le leur, niveau par niveau) ; leur nombre (`removedLinks`) ; `NO_TASK_LINKS_LOST` : aucun lien retiré.
 
 ## `task-import.ts` — import d'un tableau de tâches
@@ -53,7 +53,7 @@ La lecture et les vérifications d'un tableau de tâches en CSV, sans base : la 
 | Export | Rôle |
 | --- | --- |
 | `TASK_IMPORT_COLUMNS`, `TASK_IMPORT_SEPARATOR` | En-têtes des colonnes lues (`ID`, `Parente`, `Phase`, `Domaine`, `Tâche`, `Priorité`, `Points`, `Dépend de`, `Relative à`, `Description`), trouvées par leur nom quelle que soit leur place ; séparateur `;`. |
-| `ImportedTask`, `TaskImportError`, `TaskImportTable` | Ligne lue (ligne du tableur, lignes vides comptées, ID, ID de la parente, libellé, description, effort, priorité, jalon, étiquette, dépendances, tâches liées) ; refus (ligne et ID, ou aucun pour le tableau entier) ; tableau lu : tâches dans l'ordre, liens « bloque » et « relative à », libellés des priorités, jalons et étiquettes, IDs trouvés dans les descriptions, refus. |
+| `ImportedTask`, `TaskImportError`, `TaskImportTable` | Ligne lue (ligne du tableur, lignes vides comptées, ID, ID de la parente, libellé, description, effort, priorité, jalon, catégorie (colonne « Domaine », `tag`), dépendances, tâches liées) ; refus (ligne et ID, ou aucun pour le tableau entier) ; tableau lu : tâches dans l'ordre, liens « bloque » et « relative à », libellés des priorités, jalons et catégories (`tags`), IDs trouvés dans les descriptions, refus. |
 | `readTaskImport(text)` | Lit et vérifie tout le tableau (voir la règle) ; un texte qui contient U+FFFD (fichier non UTF-8) est refusé d'emblée. |
 | `withTaskReferences(text, references)` | Texte markdown dont chaque ID de `references` (une `Map` ID → référence), quelle que soit sa forme, est remplacé par sa référence, les plus longs d'abord, seulement seul (voir la [règle](../../business-rules/activities/tasks.md#import-dun-tableau-de-tâches)) et hors des blocs de code, du code en ligne, des liens et des adresses ; avec le nombre de remplacements. |
 | `importedTaskInherits(task, parent)` | Une sous-tâche suit la priorité et le jalon de sa parente quand ils portent le même nom (`nameKey`) ; sinon (aucun compris) la valeur est la sienne. |
@@ -123,7 +123,7 @@ Règles « quand … alors … » d'un espace (voir [Règles métier — Automat
 
 | Export | Rôle |
 | ------ | ---- |
-| `TASK_AUTOMATION_FIELDS` / `TaskAutomationField`, `TASK_AUTOMATION_FIELD_META` | Champs surveillés ou changés (statut, priorité, type, étiquettes, assignés, jalon, sprints, projet, ouverture, échéance, début, fin, effort), avec leur nom en minuscules, leur genre et nombre (« vidée », « vidés ») et leur type (`TaskAutomationFieldKind` : `reference`, `list`, `day`, `number`). |
+| `TASK_AUTOMATION_FIELDS` / `TaskAutomationField`, `TASK_AUTOMATION_FIELD_META` | Champs surveillés ou changés (statut, priorité, type, catégories — champ `TAGS` —, assignés, jalon, sprints, projet, ouverture, échéance, début, fin, effort), avec leur nom en minuscules, leur genre et nombre (« vidée », « vidés ») et leur type (`TaskAutomationFieldKind` : `reference`, `list`, `day`, `number`). |
 | `TASK_AUTOMATION_EVENTS` / `TaskAutomationEvent`, `TASK_AUTOMATION_EVENT_LABELS` | Déclencheurs : `FIELD_CHANGED` « Un champ change », `CREATED`, `CLOSED` (terminée ou annulée), `CLOSED_COMPLETED` « La tâche est fermée comme terminée », `CLOSED_NOT_PLANNED` « La tâche est fermée comme annulée », `REOPENED`, `ARCHIVED`, `SUBTASKS_CLOSED` « Toutes ses sous-tâches sont fermées », `TIMER_STARTED` « Un chrono démarre sur elle ». |
 | `TASK_AUTOMATION_CHANGES` / `TaskAutomationChange`, `TASK_AUTOMATION_CHANGE_LABELS` | Changements d'un champ : `CHANGED` « change », `SET` « est renseigné », `CLEARED` « est vidé », `IS` « prend la valeur ». |
 | `TASK_AUTOMATION_ACTIONS` / `TaskAutomationActionKind`, `TASK_AUTOMATION_ACTION_LABELS`, `TASK_AUTOMATION_FIELD_ACTIONS` | Actions : `SET` « Donner une valeur », `ADD` « Ajouter », `REMOVE` « Retirer », `CLEAR` « Vider » (sur un champ), `CLOSE` « Fermer comme terminée », `CLOSE_NOT_PLANNED` « Fermer comme annulée », `REOPEN`, `ARCHIVE` (sur la tâche). |
@@ -135,7 +135,7 @@ Règles « quand … alors … » d'un espace (voir [Règles métier — Automat
 | `taskAutomationSchema` / `TaskAutomationInput` | Règle : libellé (« Le libellé est requis. »), couleur, `enabled` (vrai par défaut), déclencheur, condition (`null` par défaut), actions. Formulaire du web et API. |
 | `TaskAutomationRevert`, `TaskAutomationReport`, `TASK_AUTOMATIONS_EXTENSION` | Ce qui remet une tâche comme avant une règle (projet et liens retirés par son transfert `links`, `TaskBulkChanges`, état fermé et `closeReason`, restauration) ; une règle appliquée pendant une requête (nom, ce qu'elle a fait, tâches, annulations, ou erreur), renvoyée dans les extensions `taskAutomations` de la réponse. |
 | `taskAutomationMessage(report)` | « Règle « Démarrage » : statut « En cours » » (« (3 tâches) » pour plusieurs) ; refusée : « Règle « … » non appliquée : <raison> Le changement qui l’a déclenchée est gardé. ». |
-| `taskAutomationActionText(action, nameOf, dayOf)` | Une action en mots : « statut « En cours » », « étiquettes + « Bug » », « échéance vidée », « fermée comme terminée », « fermée comme annulée ». |
+| `taskAutomationActionText(action, nameOf, dayOf)` | Une action en mots : « statut « En cours » », « catégories + « Bug » », « échéance vidée », « fermée comme terminée », « fermée comme annulée ». |
 
 ## `time.ts` — temps passé et alarmes
 

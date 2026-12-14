@@ -60,7 +60,7 @@ const pickInherited = (task: EffectiveTask) => ({
  * occurrence (none: its « Ouverture », else today), its « Ouverture » the routine's « Ouverture » when it differs. It
  * repeats every day (chosen afterwards in its panel). A closed task (« Fermée », cancelled included) ticks that first
  * occurrence, each of its times of the day, when it closed (not when it is still to come: not late either). Refused for an archived task or one with sub-tasks. What it loses
- * (number, status, tags, milestone, sprints, GitHub item, effort, dates, links with tasks, shopping
+ * (number, status, categories, milestone, sprints, GitHub item, effort, dates, links with tasks, shopping
  * lists, alarms' link, recurring events, parent) is asked first (`confirm`).
  * @param {string} id Task id.
  * @param {boolean} confirm Losses confirmed (false: CONFIRMATION_REQUIRED with them, nothing changed).
@@ -102,7 +102,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
   const lost = conversionLoss({
     number: flag(task.number),
     status: flag(task.statusId),
-    tags: task.tags.length,
+    tags: task.categories.length,
     milestone: flag(task.milestoneId),
     sprints: task.sprints.length,
     // An issue is closed, a draft deleted.

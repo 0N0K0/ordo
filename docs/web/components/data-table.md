@@ -94,7 +94,7 @@ Deux sélections, exclusives :
 - **Cellules d’une colonne** (colonnes `bulk`) : Ctrl / ⌘ + clic ajoute ou retire une cellule, Maj + clic sélectionne les cellules depuis la dernière, « Sélectionner la colonne » prend toutes les cellules affichées ; un clic simple hors de la sélection ou Échap la quitte.
 - **Lignes cochées** (cases à cocher en tête de ligne, présentes dès qu’une colonne est `bulk` ou qu’il y a des `bulkColumns`) : tous les champs `bulk` de ces lignes se modifient ensemble ; elles restent cochées jusqu’à être décochées.
 
-Une modification faite dans une cellule de la sélection s’applique à toutes les lignes sélectionnées (`bulkSaver`, `useEntityCellEdit`), avec le toast « Modification appliquée à N lignes. » (ou le message de la feature, avec annulation). Les listes (étiquettes…) appliquent la différence (`applyDiff`) : ce qui est ajouté est ajouté, ce qui est retiré est retiré, le reste de chaque ligne est gardé. `BulkHint` explique la sélection en cours ; seules les lignes affichées restent sélectionnées.
+Une modification faite dans une cellule de la sélection s’applique à toutes les lignes sélectionnées (`bulkSaver`, `useEntityCellEdit`), avec le toast « Modification appliquée à N lignes. » (ou le message de la feature, avec annulation). Les listes (catégories…) appliquent la différence (`applyDiff`) : ce qui est ajouté est ajouté, ce qui est retiré est retiré, le reste de chaque ligne est gardé. `BulkHint` explique la sélection en cours ; seules les lignes affichées restent sélectionnées.
 
 Les actions que les colonnes ne font pas (archiver, dupliquer, supprimer…) sont dans la `SelectionBar`, collée en bas de la fenêtre, construite avec les fabriques de `selection-actions.tsx`.
 

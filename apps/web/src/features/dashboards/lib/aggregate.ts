@@ -52,7 +52,7 @@ export const DIMENSION_LABELS: Record<ChartDimension, string> = {
   priority: 'Priorité',
   type: 'Type',
   assignees: 'Assigné',
-  tags: 'Étiquette',
+  tags: 'Catégorie',
   state: 'État (ouverte / fermée)',
   documentType: 'Type de document',
   trackingStatus: 'Statut de suivi',

@@ -157,7 +157,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
   });
 
   // Category paths ("Parent › Enfant").
-  const categories = await prisma.treasuryCategory.findMany({ select: { id: true, label: true, parentId: true } });
+  const categories = await prisma.category.findMany({ select: { id: true, label: true, parentId: true } });
   const categoryById = mapById(categories);
   /**
    * Full paths of some categories, one under the other.

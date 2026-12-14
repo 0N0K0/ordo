@@ -146,23 +146,23 @@ export function MilestoneCell({ task, context }: { task: Task; context: TaskCont
  * @param {{ task: Task, context: TaskContext }} props Component props.
  * @returns {JSX.Element} Cell.
  */
-export function TagsCell({ task, context }: { task: Task; context: TaskContext }) {
+export function TaskCategoriesCell({ task, context }: { task: Task; context: TaskContext }) {
   const { apply, count } = useCellEdit(task, 'tags');
   return (
     <EditableMultiSelect
-      label={fieldLabel('Étiquettes', task, count)}
-      items={task.tagIds.flatMap((id) => {
-        const tag = context.tagById.get(id);
+      label={fieldLabel('Catégories', task, count)}
+      items={task.categoryIds.flatMap((id) => {
+        const tag = context.categoryById.get(id);
         return tag ? [{ id, label: tag.label, icon: <ItemAvatar name={tag.label} iconUrl={tag.iconUrl} color={tag.color} size={14} /> }] : [];
       })}
-      {...listSelectProps(context.tags, undefined, task.tagIds)}
-      value={task.tagIds}
+      {...listSelectProps(context.categories, undefined, task.categoryIds)}
+      value={task.categoryIds}
       readOnly={task.archived}
-      onSave={(tagIds) => {
-        const { added, removed } = listDiff(task.tagIds, tagIds);
-        apply({ tagIds }, { addTagIds: added, removeTagIds: removed });
+      onSave={(categoryIds) => {
+        const { added, removed } = listDiff(task.categoryIds, categoryIds);
+        apply({ categoryIds }, { addCategoryIds: added, removeCategoryIds: removed });
       }}
-      nothingFoundMessage="Aucune étiquette (Paramètres › Tâches)"
+      nothingFoundMessage="Aucune catégorie (Paramètres › Tâches)"
     />
   );
 }

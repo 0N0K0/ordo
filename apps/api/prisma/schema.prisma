@@ -15,134 +15,128 @@ datasource db {
 
 /// Separate space of the app (professional or personal): every row but the accounts belongs to one.
 model Workspace {
-  id                        String                     @id @default(cuid())
-  label                     String
-  kind                      WorkspaceKind              @default(PRO)
+  id                            String                         @id @default(cuid())
+  label                         String
+  kind                          WorkspaceKind                  @default(PRO)
   /// Order in the switcher.
-  position                  Int                        @default(0)
+  position                      Int                            @default(0)
   /// Notifications this workspace still gives while another one is open.
-  notifyElsewhere           NotificationSource[]       @default([])
+  notifyElsewhere               NotificationSource[]           @default([])
   /// Columns new views of each data table start with, by table key: { [tableKey]: { columnOrder, hiddenColumns } };
   /// a table left out (or none at all): the app's.
-  tableColumns              Json?
+  tableColumns                  Json?
   /// First and last days of its weeks (1 = Monday … 7 = Sunday), both included: the same day twice makes weeks of
   /// 8 days that overlap (Wednesday to Wednesday). Calendar week view, « cette semaine »…
-  weekStart                 Int                        @default(1)
-  weekEnd                   Int                        @default(7)
-  places                    Place[]
+  weekStart                     Int                            @default(1)
+  weekEnd                       Int                            @default(7)
+  places                        Place[]
   /// Schedules without kind: their name (none: "Travail"), color (none: the green of working hours) and display.
-  scheduleLabel             String?
-  scheduleColor             String?
-  scheduleDayDisplay        String                     @default("SLOT_BACKGROUND")
-  scheduleDayBar            Boolean                    @default(true)
-  scheduleMonthDisplay      String                     @default("BACKGROUND")
+  scheduleLabel                 String?
+  scheduleColor                 String?
+  scheduleDayDisplay            String                         @default("SLOT_BACKGROUND")
+  scheduleDayBar                Boolean                        @default(true)
+  scheduleMonthDisplay          String                         @default("BACKGROUND")
   /// Birthdays of its people in its calendar, shown as all-day events: shown or not (hidden, their reminders
   /// still ring) and color (none: the gray of the éphémérides).
-  birthdayShown             Boolean                    @default(true)
-  birthdayColor             String?
-  createdAt                 DateTime                   @default(now())
-  updatedAt                 DateTime                   @updatedAt
-  icons                     Icon[]
-  clients                   Client[]
-  clientServices            ClientService[]
-  clientContacts            ClientContact[]
-  projects                  Project[]
-  projectCategories         ProjectCategory[]
-  projectStatuses           ProjectStatus[]
-  contributors              Contributor[]
-  taskStatuses              TaskStatus[]
-  taskPriorities            TaskPriority[]
-  taskTypes                 TaskType[]
-  taskTags                  TaskTag[]
-  tasks                     Task[]
-  taskStatusChanges         TaskStatusChange[]
-  taskBlocks                TaskBlock[]
-  taskRelations             TaskRelation[]
-  taskViews                 TaskView[]
-  milestones                Milestone[]
-  sprints                   Sprint[]
-  githubConnections         GithubConnection[]
-  githubProjectLinks        GithubProjectLink[]
+  birthdayShown                 Boolean                        @default(true)
+  birthdayColor                 String?
+  createdAt                     DateTime                       @default(now())
+  updatedAt                     DateTime                       @updatedAt
+  icons                         Icon[]
+  clients                       Client[]
+  clientServices                ClientService[]
+  clientContacts                ClientContact[]
+  projects                      Project[]
+  categories                    Category[]
+  projectStatuses               ProjectStatus[]
+  contributors                  Contributor[]
+  taskStatuses                  TaskStatus[]
+  taskPriorities                TaskPriority[]
+  taskTypes                     TaskType[]
+  tasks                         Task[]
+  taskStatusChanges             TaskStatusChange[]
+  taskBlocks                    TaskBlock[]
+  taskRelations                 TaskRelation[]
+  taskViews                     TaskView[]
+  milestones                    Milestone[]
+  sprints                       Sprint[]
+  githubConnections             GithubConnection[]
+  githubProjectLinks            GithubProjectLink[]
   githubPendingCommentDeletions GithubPendingCommentDeletion[]
-  dashboards                Dashboard[]
-  dashboardCharts           DashboardChart[]
-  documentFolders           DocumentFolder[]
-  libraryDocuments          LibraryDocument[]
-  attachments               Attachment[]
-  timeEntries               TimeEntry[]
-  timeEntryEvents           TimeEntryEvent[]
-  alarms                    Alarm[]
-  userSettings              UserWorkspaceSettings[]
-  mailAccounts              MailAccount[]
-  mailMessages              MailMessage[]
-  mailLabels                MailLabel[]
-  mailSearchs               MailSearch[]
-  mailMarks                 MailMark[]
-  mailMarkLabels            MailMarkLabel[]
-  scheduledMails            ScheduledMail[]
-  mailFolderCursors         MailFolderCursor[]
-  calendars                 Calendar[]
-  calendarSubscriptions     CalendarSubscription[]
-  calendarCategories        CalendarCategory[]
-  treasuryEntryLines        TreasuryEntryLine[]
-  treasuryContexts          TreasuryContext[]
-  treasuryBudgets           TreasuryBudget[]
-  treasuryRelations         TreasuryRelation[]
-  scheduleTypes             ScheduleType[]
-  workScheduleSubscriptions WorkScheduleSubscription[] @relation("ScheduleSubscriptions")
+  dashboards                    Dashboard[]
+  dashboardCharts               DashboardChart[]
+  documentFolders               DocumentFolder[]
+  libraryDocuments              LibraryDocument[]
+  attachments                   Attachment[]
+  timeEntries                   TimeEntry[]
+  timeEntryEvents               TimeEntryEvent[]
+  alarms                        Alarm[]
+  userSettings                  UserWorkspaceSettings[]
+  mailAccounts                  MailAccount[]
+  mailMessages                  MailMessage[]
+  mailLabels                    MailLabel[]
+  mailSearchs                   MailSearch[]
+  mailMarks                     MailMark[]
+  mailMarkLabels                MailMarkLabel[]
+  scheduledMails                ScheduledMail[]
+  mailFolderCursors             MailFolderCursor[]
+  calendars                     Calendar[]
+  calendarSubscriptions         CalendarSubscription[]
+  treasuryEntryLines            TreasuryEntryLine[]
+  treasuryContexts              TreasuryContext[]
+  treasuryBudgets               TreasuryBudget[]
+  treasuryRelations             TreasuryRelation[]
+  scheduleTypes                 ScheduleType[]
+  workScheduleSubscriptions     WorkScheduleSubscription[]     @relation("ScheduleSubscriptions")
   /// Subscriptions of other workspaces to its schedules.
-  scheduleSubscribers       WorkScheduleSubscription[] @relation("ScheduleSubscriptionSources")
-  calendarEvents            CalendarEvent[]
-  calendarEventExceptions   CalendarEventException[]
-  workSchedules             WorkSchedule[]
-  companyProfiles           CompanyProfile[]
-  documentSequences         DocumentSequence[]
-  accountingDocuments       AccountingDocument[]
-  accountingLines           AccountingLine[]
-  recurringInvoices         RecurringInvoice[]
-  catalogItems              CatalogItem[]
-  projectResources          ProjectResource[]
-  importedDocuments         ImportedDocument[]
-  documentStatuses          DocumentStatus[]
-  documentReminders         DocumentReminder[]
-  treasuryAccounts          TreasuryAccount[]
-  treasuryCategories        TreasuryCategory[]
-  treasuryPaymentMethods    TreasuryPaymentMethod[]
-  treasuryCounterparties    TreasuryCounterparty[]
-  treasuryEntries           TreasuryEntry[]
-  treasuryAllocations       TreasuryAllocation[]
-  shoppingCategories        ShoppingCategory[]
-  shoppingStores            ShoppingStore[]
-  shoppingStorages          ShoppingStorage[]
-  shoppingUnits             ShoppingUnit[]
-  calendarEventRoutines     CalendarEventRoutine[]
-  comments                  Comment[]
-  shoppingProducts          ShoppingProduct[]
-  shoppingLists             ShoppingList[]
-  shoppingItems             ShoppingItem[]
-  routineCategories         RoutineCategory[]
-  routines                  Routine[]
-  routineDependencies       RoutineDependency[]
-  routineRelations          RoutineRelation[]
-  routineChecks             RoutineCheck[]
-  lists                     List[]
-  listItems                 ListItem[]
-  listLinks                 ListLink[]
-  checklists                Checklist[]
-  checklistItems            ChecklistItem[]
-  shoppingItemSources       ShoppingItemSource[]
-  checklistItemSources      ChecklistItemSource[]
-  stockLocations            StockLocation[]
-  listCategories            ListCategory[]
-  savedCountdowns           SavedCountdown[]
-  taskAutomations           TaskAutomation[]
+  scheduleSubscribers           WorkScheduleSubscription[]     @relation("ScheduleSubscriptionSources")
+  calendarEvents                CalendarEvent[]
+  calendarEventExceptions       CalendarEventException[]
+  workSchedules                 WorkSchedule[]
+  companyProfiles               CompanyProfile[]
+  documentSequences             DocumentSequence[]
+  accountingDocuments           AccountingDocument[]
+  accountingLines               AccountingLine[]
+  recurringInvoices             RecurringInvoice[]
+  catalogItems                  CatalogItem[]
+  projectResources              ProjectResource[]
+  importedDocuments             ImportedDocument[]
+  documentStatuses              DocumentStatus[]
+  documentReminders             DocumentReminder[]
+  treasuryAccounts              TreasuryAccount[]
+  treasuryPaymentMethods        TreasuryPaymentMethod[]
+  treasuryCounterparties        TreasuryCounterparty[]
+  treasuryEntries               TreasuryEntry[]
+  treasuryAllocations           TreasuryAllocation[]
+  shoppingStores                ShoppingStore[]
+  shoppingStorages              ShoppingStorage[]
+  shoppingUnits                 ShoppingUnit[]
+  calendarEventRoutines         CalendarEventRoutine[]
+  comments                      Comment[]
+  shoppingProducts              ShoppingProduct[]
+  shoppingLists                 ShoppingList[]
+  shoppingItems                 ShoppingItem[]
+  routines                      Routine[]
+  routineDependencies           RoutineDependency[]
+  routineRelations              RoutineRelation[]
+  routineChecks                 RoutineCheck[]
+  lists                         List[]
+  listItems                     ListItem[]
+  listLinks                     ListLink[]
+  checklists                    Checklist[]
+  checklistItems                ChecklistItem[]
+  shoppingItemSources           ShoppingItemSource[]
+  checklistItemSources          ChecklistItemSource[]
+  stockLocations                StockLocation[]
+  savedCountdowns               SavedCountdown[]
+  taskAutomations               TaskAutomation[]
   /// Rings and countdowns of the users opening an item of the workspace.
-  alarmRings                AlarmRing[]
-  countdowns                Countdown[]
-  stockLots                 StockLot[]
-  stockMovements            StockMovement[]
-  shoppingDeliveries        ShoppingDelivery[]
-  shoppingOrders            ShoppingOrder[]
+  alarmRings                    AlarmRing[]
+  countdowns                    Countdown[]
+  stockLots                     StockLot[]
+  stockMovements                StockMovement[]
+  shoppingDeliveries            ShoppingDelivery[]
+  shoppingOrders                ShoppingOrder[]
 }
 
 /// Kind of notification a workspace can give while another one is open (its alarms and reminders always ring).
@@ -404,6 +398,66 @@ model RateLimit {
   expire DateTime?
 }
 
+/// Category of the items of the workspace, in one tree: events, tasks, routines, projects, lists, treasury (entries,
+/// lines, budgets, invoicing settings) and shopping (products, items of shopping lists, of lists and of checklists).
+/// What it is usable for is checked per usage (`for…`); a sub-category is usable only for what its parent is (trigger
+/// "Category_usages_check"; unchecking a usage on a category unchecks it on its sub-categories, trigger
+/// "Category_usages_cascade"). A usage unchecked leaves the items that have it as they are: it is only no longer
+/// offered. Its label is unique among its siblings ("Category_top_label_key" of the migrations for the top level: a
+/// null parent is never equal).
+model Category {
+  id                 String              @id @default(cuid())
+  label              String
+  /// Image shown as its avatar (none: its initials on its color).
+  iconId             String?
+  icon               Icon?               @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  /// Hex color, e.g. #228be6 (none: the one of its parent).
+  color              String?
+  parentId           String?
+  parent             Category?           @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children           Category[]          @relation("CategoryTree")
+  /// Manual order among its siblings.
+  position           Int                 @default(0)
+  /// « Utilisable pour » : events.
+  forEvents          Boolean             @default(false)
+  /// « Utilisable pour » : tasks.
+  forTasks           Boolean             @default(false)
+  /// « Utilisable pour » : routines.
+  forRoutines        Boolean             @default(false)
+  /// « Utilisable pour » : projects.
+  forProjects        Boolean             @default(false)
+  /// « Utilisable pour » : lists.
+  forLists           Boolean             @default(false)
+  /// « Utilisable pour » : treasury (entries, lines, budgets, invoicing settings).
+  forTreasury        Boolean             @default(false)
+  /// « Utilisable pour » : shopping (products, items of shopping lists, of lists and of checklists).
+  forShopping        Boolean             @default(false)
+  /// Archived: hidden by default and read only until restored.
+  archivedAt         DateTime?
+  createdAt          DateTime            @default(now())
+  events             CalendarEvent[]     @relation("CalendarEventCategories")
+  tasks              Task[]              @relation("TaskCategories")
+  routines           Routine[]           @relation("RoutineCategories")
+  projects           Project[]           @relation("ProjectCategories")
+  lists              List[]              @relation("ListCategories")
+  treasuryEntries    TreasuryEntry[]     @relation("TreasuryEntryCategories")
+  treasuryLines      TreasuryEntryLine[] @relation("TreasuryLineCategories")
+  treasuryBudgets    TreasuryBudget[]    @relation("TreasuryBudgetCategories")
+  /// Invoicing settings giving it to the payments of invoices, or to the refunds of credit notes.
+  invoiceProfiles    CompanyProfile[]    @relation("InvoiceCategories")
+  creditNoteProfiles CompanyProfile[]    @relation("CreditNoteCategories")
+  products           ShoppingProduct[]
+  shoppingItems      ShoppingItem[]
+  listItems          ListItem[]
+  checklistItems     ChecklistItem[]
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, parentId, label])
+  @@index([parentId])
+}
+
 /// Uploaded image, stored apart so lists never load the bytes.
 model Icon {
   id                     String                  @id @default(cuid())
@@ -414,13 +468,11 @@ model Icon {
   projects               Project[]
   contributors           Contributor[]
   projectStatuses        ProjectStatus[]
-  projectCategories      ProjectCategory[]
+  categories             Category[]
   taskStatuses           TaskStatus[]
   taskPriorities         TaskPriority[]
   taskTypes              TaskType[]
-  taskTags               TaskTag[]
   documentStatuses       DocumentStatus[]
-  listCategories         ListCategory[]
   lists                  List[]
   savedCountdowns        SavedCountdown[]
   taskAutomations        TaskAutomation[]
@@ -433,11 +485,7 @@ model Icon {
   treasuryAccounts       TreasuryAccount[]
   treasuryPaymentMethods TreasuryPaymentMethod[]
   treasuryCounterparties TreasuryCounterparty[]
-  treasuryCategories     TreasuryCategory[]
-  shoppingCategories     ShoppingCategory[]
-  routineCategories      RoutineCategory[]
   stockLocations         StockLocation[]
-  calendarCategories     CalendarCategory[]
   places                 Place[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId            String                  @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -544,33 +592,33 @@ model ClientContact {
 }
 
 model Project {
-  id                String            @id @default(cuid())
+  id                String         @id @default(cuid())
   label             String
   /// Client of the project tree, inherited by sub-projects.
   clientId          String?
-  client            Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client            Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
   /// Parent project (null for a root project). Deleting a project deletes its sub-projects.
   parentId          String?
-  parent            Project?          @relation("ProjectTree", fields: [parentId], references: [id], onDelete: Cascade)
-  children          Project[]         @relation("ProjectTree")
+  parent            Project?       @relation("ProjectTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children          Project[]      @relation("ProjectTree")
   iconId            String?
-  icon              Icon?             @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  icon              Icon?          @relation(fields: [iconId], references: [id], onDelete: SetNull)
   description       String?
   statusId          String?
-  status            ProjectStatus?    @relation(fields: [statusId], references: [id], onDelete: SetNull)
-  startDate         DateTime?         @db.Date
-  endDate           DateTime?         @db.Date
+  status            ProjectStatus? @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  startDate         DateTime?      @db.Date
+  endDate           DateTime?      @db.Date
   /// Hex color, e.g. #228be6.
   color             String?
   /// Manual order among siblings (same parent, or same client for root projects).
-  position          Int               @default(0)
-  favorite          Boolean           @default(false)
+  position          Int            @default(0)
+  favorite          Boolean        @default(false)
   archivedAt        DateTime?
   /// Archived along with its client or a parent project: restoring that ancestor restores it.
-  archivedByCascade Boolean           @default(false)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  categories        ProjectCategory[]
+  archivedByCascade Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  categories        Category[]     @relation("ProjectCategories")
   tasks             Task[]
 
   milestones     Milestone[]
@@ -601,28 +649,6 @@ model Project {
   @@index([clientId])
   @@index([parentId])
   @@index([workspaceId])
-}
-
-/// Category of projects (other kinds of categories get their own table).
-model ProjectCategory {
-  id          String    @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  /// Manual order among its siblings (then by label).
-  position    Int       @default(0)
-  /// Hex color, e.g. #228be6.
-  color       String
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  projects    Project[]
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@unique([workspaceId, label])
 }
 
 /// Configurable project status (e.g. Prospect, In progress, Done).
@@ -791,27 +817,6 @@ model TaskType {
   @@unique([workspaceId, label])
 }
 
-/// Tag of tasks (several per task), synchronized with the GitHub labels.
-model TaskTag {
-  id          String    @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  /// Hex color, e.g. #228be6.
-  color       String
-  position    Int       @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  tasks       Task[]    @relation("TaskTags")
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@unique([workspaceId, label])
-}
-
 model Task {
   id                   String             @id @default(cuid())
   /// Human-readable number (#12) within its project, given by the database (trigger "task_project_number"): the
@@ -894,7 +899,7 @@ model Task {
   /// « Bénéficiaires »: whom the task is for (contributors, and relations out of the team or household).
   beneficiaries        Contributor[]      @relation("TaskBeneficiaries")
   beneficiaryRelations TreasuryRelation[] @relation("TaskBeneficiaryRelations")
-  tags                 TaskTag[]          @relation("TaskTags")
+  categories           Category[]         @relation("TaskCategories")
   /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]   @relation("TaskSavedCountdowns")
   /// Sprints of the project tree the task is planned in (it may run over several).
@@ -1714,30 +1719,6 @@ model CalendarSubscription {
   @@index([calendarId])
 }
 
-/// Category of calendar events, in a tree.
-model CalendarCategory {
-  id          String             @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?              @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  color       String
-  parentId    String?
-  parent      CalendarCategory?  @relation("CalendarCategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
-  children    CalendarCategory[] @relation("CalendarCategoryTree")
-  position    Int                @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  events      CalendarEvent[]
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([parentId])
-  @@index([workspaceId])
-}
-
 /// Calendar event, possibly recurring. Times are Paris times (no time zone of its own); all-day events have no times.
 model CalendarEvent {
   id                   String                   @id @default(cuid())
@@ -1782,7 +1763,7 @@ model CalendarEvent {
   /// « Bénéficiaires »: whom the event is for (« l’anniversaire est pour mon fils »), not those taking part.
   beneficiaries        Contributor[]            @relation("EventBeneficiaries")
   beneficiaryRelations TreasuryRelation[]       @relation("EventBeneficiaryRelations")
-  categories           CalendarCategory[]
+  categories           Category[]               @relation("CalendarEventCategories")
   exceptions           CalendarEventException[]
   /// Cancelled but kept in the calendar (struck through); can be restored.
   calledOff            Boolean                  @default(false)
@@ -1986,8 +1967,8 @@ model WorkSchedule {
 
 /// The user's business, shown on the accounting documents (a single row).
 model CompanyProfile {
-  id                   String             @id @default(cuid())
-  name                 String             @default("")
+  id                   String      @id @default(cuid())
+  name                 String      @default("")
   contact              String?
   /// Legal form (SASU, EURL, EI, micro-entreprise…).
   legalForm            String?
@@ -2000,37 +1981,37 @@ model CompanyProfile {
   activityCode         String?
   vatNumber            String?
   /// Off: "TVA non applicable" (franchise), no VAT on the documents.
-  vatApplicable        Boolean            @default(true)
+  vatApplicable        Boolean     @default(true)
   /// Mention printed when VAT does not apply.
-  vatExemptionText     String             @default("TVA non applicable, art. 293 B du CGI")
+  vatExemptionText     String      @default("TVA non applicable, art. 293 B du CGI")
   address              Json?
   email                String?
   phone                String?
   website              String?
   logoId               String?
-  logo                 Attachment?        @relation("CompanyLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  logo                 Attachment? @relation("CompanyLogo", fields: [logoId], references: [id], onDelete: SetNull)
   bankName             String?
   accountHolder        String?
   iban                 String?
   bic                  String?
   /// Defaults of new documents.
-  paymentTerms         String             @default("À 30 jours")
-  paymentDays          Int                @default(30)
-  paymentMethods       String             @default("Virement bancaire")
-  lateInterest         String             @default("Trois fois le taux d’intérêt légal")
+  paymentTerms         String      @default("À 30 jours")
+  paymentDays          Int         @default(30)
+  paymentMethods       String      @default("Virement bancaire")
+  lateInterest         String      @default("Trois fois le taux d’intérêt légal")
   /// Other mentions printed on every document.
-  otherMentions        String             @default("Pas d’escompte pour paiement anticipé.")
+  otherMentions        String      @default("Pas d’escompte pour paiement anticipé.")
   /// Label of the client's internal reference ("Référence dossier", "Bon de commande"…).
-  referenceLabel       String             @default("Référence dossier")
-  quoteValidityDays    Int                @default(30)
-  updatedAt            DateTime           @updatedAt
+  referenceLabel       String      @default("Référence dossier")
+  quoteValidityDays    Int         @default(30)
+  updatedAt            DateTime    @updatedAt
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   /// Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out), each
   /// a set (none: out of budget): the budgets their expected and actual movements count in.
-  invoiceCategories    TreasuryCategory[] @relation("InvoiceCategories")
-  creditNoteCategories TreasuryCategory[] @relation("CreditNoteCategories")
-  workspaceId          String             @unique @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace            Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceCategories    Category[]  @relation("InvoiceCategories")
+  creditNoteCategories Category[]  @relation("CreditNoteCategories")
+  workspaceId          String      @unique @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace            Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 enum AccountingDocumentType {
@@ -2500,7 +2481,7 @@ model TreasuryEntryLine {
   /// card), on its own: the pointing of its entry is another one. Its amount or its day changed, it is no longer.
   pointed            Boolean               @default(false)
   /// Its categories, a set (none: no category).
-  categories         TreasuryCategory[]    @relation("TreasuryLineCategories")
+  categories         Category[]            @relation("TreasuryLineCategories")
   contextId          String?
   context            TreasuryContext?      @relation(fields: [contextId], references: [id], onDelete: SetNull)
   projectId          String?
@@ -2616,32 +2597,32 @@ model TreasuryRelation {
 /// Budget of a month for a member (none: the app user), a context (none: everyday spending) and a set of categories
 /// (it counts the movements having all of them, not those of their sub-categories); possibly repeated every n months.
 model TreasuryBudget {
-  id          String             @id @default(cuid())
+  id          String            @id @default(cuid())
   /// First day of its (first) month.
-  month       DateTime           @db.Date
+  month       DateTime          @db.Date
   memberId    String?
-  member      Contributor?       @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  member      Contributor?      @relation(fields: [memberId], references: [id], onDelete: SetNull)
   /// Someone out of the team or household it is for (loan, gift…), instead of a member, never with one (the check
   /// "TreasuryBudget_member_or_relation_check" of the migrations).
   relationId  String?
-  relation    TreasuryRelation?  @relation(fields: [relationId], references: [id], onDelete: Cascade)
+  relation    TreasuryRelation? @relation(fields: [relationId], references: [id], onDelete: Cascade)
   contextId   String?
-  context     TreasuryContext?   @relation(fields: [contextId], references: [id], onDelete: Cascade)
+  context     TreasuryContext?  @relation(fields: [contextId], references: [id], onDelete: Cascade)
   /// At least one (checked by its service); deleting one of them deletes the budget (its service).
-  categories  TreasuryCategory[] @relation("TreasuryBudgetCategories")
+  categories  Category[]        @relation("TreasuryBudgetCategories")
   /// Signed, each month: negative for money out allowed, positive for money in expected.
-  amount      Decimal            @db.Decimal(15, 5)
+  amount      Decimal           @db.Decimal(15, 5)
   /// Repeated every n months (none: that month only), until a month included (none: no end).
   repeatEvery Int?
-  repeatUntil DateTime?          @db.Date
+  repeatUntil DateTime?         @db.Date
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime          @default(now())
   /// Comments (markdown).
   comments    Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, month])
   @@index([memberId])
@@ -2654,36 +2635,6 @@ enum TreasuryEntryStatus {
   ACTUAL
   /// Expected (possibly repeated).
   FORECAST
-}
-
-/// Category of the treasury entries, lines and budgets (one tree, for money in and out alike), possibly under a parent.
-model TreasuryCategory {
-  id                 String              @id @default(cuid())
-  label              String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId             String?
-  icon               Icon?               @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  color              String?
-  parentId           String?
-  parent             TreasuryCategory?   @relation("TreasuryCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children           TreasuryCategory[]  @relation("TreasuryCategoryTree")
-  /// Manual order among siblings.
-  position           Int                 @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt         DateTime?
-  createdAt          DateTime            @default(now())
-  entries            TreasuryEntry[]     @relation("TreasuryEntryCategories")
-  lines              TreasuryEntryLine[] @relation("TreasuryLineCategories")
-  budgets            TreasuryBudget[]    @relation("TreasuryBudgetCategories")
-  /// Invoicing settings giving it to the payments of invoices, or to the refunds of credit notes.
-  invoiceProfiles    CompanyProfile[]    @relation("InvoiceCategories")
-  creditNoteProfiles CompanyProfile[]    @relation("CreditNoteCategories")
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([parentId])
-  @@index([workspaceId])
 }
 
 /// Payment method (transfer, card, cheque…), usable for money in, out or both.
@@ -2749,7 +2700,7 @@ model TreasuryEntry {
   /// Signed amount: positive for money in.
   amount             Decimal                @db.Decimal(14, 4)
   /// Its categories, a set (none: no category; a split entry has them on its lines).
-  categories         TreasuryCategory[]     @relation("TreasuryEntryCategories")
+  categories         Category[]             @relation("TreasuryEntryCategories")
   /// Its context (none: everyday spending, « Quotidien »); a split entry has its contexts on its lines.
   contextId          String?
   context            TreasuryContext?       @relation(fields: [contextId], references: [id], onDelete: SetNull)
@@ -2884,34 +2835,6 @@ model Place {
   @@unique([workspaceId, parentId, label])
 }
 
-/// Category of the shopping products, in a tree (as the treasury categories).
-model ShoppingCategory {
-  id             String             @id @default(cuid())
-  label          String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId         String?
-  icon           Icon?              @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  color          String?
-  parentId       String?
-  parent         ShoppingCategory?  @relation("ShoppingCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children       ShoppingCategory[] @relation("ShoppingCategoryTree")
-  /// Manual order among siblings.
-  position       Int                @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt     DateTime?
-  createdAt      DateTime           @default(now())
-  products       ShoppingProduct[]
-  items          ShoppingItem[]
-  listItems      ListItem[]
-  checklistItems ChecklistItem[]
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId    String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([parentId])
-  @@index([workspaceId])
-}
-
 /// Store (or supplier) a product is bought at.
 model ShoppingStore {
   id          String            @id @default(cuid())
@@ -2996,7 +2919,7 @@ model ShoppingProduct {
   id              String             @id @default(cuid())
   label           String
   categoryId      String?
-  category        ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category        Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   storeId         String?
   store           ShoppingStore?     @relation(fields: [storeId], references: [id], onDelete: SetNull)
   /// Page of the product on the internet.
@@ -3145,7 +3068,7 @@ model ShoppingItem {
   product             ShoppingProduct?     @relation("ShoppingItemProduct", fields: [productId], references: [id], onDelete: SetNull)
   label               String
   categoryId          String?
-  category            ShoppingCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category            Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   storeId             String?
   store               ShoppingStore?       @relation(fields: [storeId], references: [id], onDelete: SetNull)
   url                 String?
@@ -3319,7 +3242,6 @@ model StockMovement {
   @@index([workspaceId])
 }
 
-
 /// Delivery of a remote order: its tracking, where it arrives (to pick up, or delivered), when, received or not.
 /// Parcel or pickup of an order: the items it brings, where, when it is expected (between two instants); its state is
 /// read from them and from its reception (never stored).
@@ -3353,29 +3275,6 @@ model ShoppingDelivery {
   @@index([workspaceId])
 }
 
-/// List: products and other items used together, a recipe, the content of a suitcase…, added to
-/// shopping lists (summed with the other lists) or made a checklist of for a routine, an event or a task.
-/// Category of the lists (flat, set in the settings): « Recettes », « Valises »…
-model ListCategory {
-  id          String    @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  color       String
-  position    Int       @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  lists       List[]    @relation("ListCategories")
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@unique([workspaceId, label])
-  @@index([workspaceId])
-}
-
 model List {
   id               String                @id @default(cuid())
   label            String
@@ -3403,7 +3302,7 @@ model List {
   shoppingSources  ShoppingItemSource[]
   checklistSources ChecklistItemSource[]
   /// Categories it is filed in (flat, set in the settings).
-  categories       ListCategory[]        @relation("ListCategories")
+  categories       Category[]            @relation("ListCategories")
   /// Saved countdowns launched from it.
   savedCountdowns  SavedCountdown[]      @relation("ListSavedCountdowns")
   stockMovements   StockMovement[]
@@ -3433,7 +3332,7 @@ model ListItem {
   multiplier  Decimal?           @db.Decimal(11, 5)
   /// Category of the shopping products (the item of a shopping list made of it takes it).
   categoryId  String?
-  category    ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category    Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   quantity    Decimal?           @db.Decimal(14, 5)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
   unitId      String?
@@ -3577,7 +3476,7 @@ model ChecklistItem {
   product        ShoppingProduct?      @relation(fields: [productId], references: [id], onDelete: SetNull)
   label          String
   categoryId     String?
-  category       ShoppingCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category       Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   quantity       Decimal?              @db.Decimal(14, 5)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
   unitId         String?
@@ -3602,31 +3501,6 @@ model ChecklistItem {
   @@index([workspaceId])
 }
 
-/// Category of the routines, in a tree (as the shopping categories).
-model RoutineCategory {
-  id          String            @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?             @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  color       String?
-  parentId    String?
-  parent      RoutineCategory?  @relation("RoutineCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children    RoutineCategory[] @relation("RoutineCategoryTree")
-  /// Manual order among siblings.
-  position    Int               @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime          @default(now())
-  routines    Routine[]         @relation("RoutineCategories")
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([parentId])
-  @@index([workspaceId])
-}
-
 /// Task repeating on a calendar rule, simply ticked once done for its current occurrence.
 model Routine {
   id                   String                 @id @default(cuid())
@@ -3634,7 +3508,7 @@ model Routine {
   /// Plain text, several lines.
   description          String?
   /// Categories it is shown in (a sub-routine is shown under its parent).
-  categories           RoutineCategory[]      @relation("RoutineCategories")
+  categories           Category[]             @relation("RoutineCategories")
   /// Priority and type, from the lists of the tasks (shared by both); a deleted one is cleared.
   priorityId           String?
   priority             TaskPriority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)

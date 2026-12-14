@@ -78,7 +78,7 @@ function report(check: TaskImportCheck, apply: boolean, automations: readonly Ta
     title,
     `Tâches : ${table.tasks.length} (${table.tasks.length - subtasks} du premier niveau, ${countOf(subtasks, 'sous-tâche')} ; ${countOf(check.ownValues, 'sous-tâche')} avec une priorité ou un jalon autres que ceux de sa parente)`,
     labelsLine('Jalons', table.milestones, created.milestones),
-    labelsLine('Étiquettes', table.tags, created.tags),
+    labelsLine('Catégories', table.tags, created.tags),
     labelsLine('Priorités', table.priorities, created.priorities),
     `Liens « bloque » : ${table.blocks.length} ; liens « relative à » : ${table.relations.length}`,
     `IDs du tableau remplacés par un numéro de tâche dans les descriptions : ${table.references}`,

@@ -2,7 +2,6 @@ import { linkedDocumentsInputFields } from '../document-fields';
 import { done } from '../errors';
 import { EVENT_SCOPES, readReminders, RULE_EXCEPTION_KINDS, type CalendarEventInput as CalendarEventInputValues } from '@ordo/shared';
 import { prisma } from '../../db';
-import * as categories from '../../services/calendar/calendar-categories';
 import * as calendars from '../../services/calendar/calendars';
 import * as events from '../../services/calendar/calendar-events';
 import * as schedules from '../../services/calendar/work-schedules';
@@ -15,20 +14,10 @@ import { ReminderInput, ReminderRef } from '../reminder-fields';
 import { BIRTH_DATE_DESCRIPTION } from '../person-fields';
 import * as birthdays from '../../services/calendar/birthdays';
 import { chosenRule, CONFIRM_LOSS_DESCRIPTION, MOVED_RULE_DESCRIPTION } from '../occurrence-fields';
-import { LabelColorInput, LabelColorPatch, labelMutations, labelObject, TreeItemPatch } from '../label-inputs';
+import { LabelColorInput, LabelColorPatch, labelMutations, labelObject } from '../label-inputs';
 import { reloaded } from '../reload';
 import { unchecked } from '../unchecked';
 import { patchOf } from '../patch-input';
-
-builder.prismaObject('CalendarCategory', {
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    label: t.exposeString('label'),
-    color: t.exposeString('color'),
-    parentId: t.exposeID('parentId', { nullable: true }),
-    position: t.exposeInt('position'),
-  }),
-});
 
 labelObject('Calendar', { description: 'Calendar of the workspace: every event belongs to one.' });
 builder.prismaObjectField('Calendar', 'subscriberCount', (t) =>
@@ -534,10 +523,6 @@ const CalendarEventPatch = builder.inputType('CalendarEventPatch', {
   }),
 });
 
-const CalendarCategoryInput = builder.inputType('CalendarCategoryInput', {
-  fields: (t) => ({ label: t.string({ required: true }), color: t.string({ required: true }), parentId: t.id() }),
-});
-
 /**
  * Event input with omitted optional fields as null.
  * @param {typeof CalendarEventInput.$inferInput} input GraphQL input.
@@ -621,10 +606,6 @@ builder.queryFields((t) => ({
     args: { from: t.arg({ type: 'Date', required: true }), to: t.arg({ type: 'Date', required: true }) },
     resolve: (_root, { from, to }) => events.subscribedOccurrences(from, to),
   }),
-  calendarCategories: t.prismaField({
-    type: ['CalendarCategory'],
-    resolve: (query) => prisma.calendarCategory.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
   scheduleTypes: t.prismaField({
     type: ['ScheduleType'],
     resolve: (query) => prisma.scheduleType.findMany({ ...query, orderBy: BY_POSITION }),
@@ -698,36 +679,6 @@ builder.mutationFields((t) => ({
     description: 'Stops showing a calendar of another workspace.',
     args: { calendarId: t.arg.id({ required: true }) },
     resolve: (_root, { calendarId }) => done(calendars.unsubscribe(calendarId)),
-  }),
-  createCalendarCategory: t.prismaField({
-    type: 'CalendarCategory',
-    args: { input: t.arg({ type: CalendarCategoryInput, required: true }) },
-    resolve: async (query, _root, { input }) =>
-      reloaded(prisma.calendarCategory, query, categories.createCalendarCategory({ ...input, parentId: input.parentId ?? null })),
-  }),
-  updateCalendarCategory: t.prismaField({
-    type: 'CalendarCategory',
-    description: 'Changes some fields of a category, checked as the whole category.',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: TreeItemPatch, required: true }) },
-    resolve: async (query, _root, { id, input }) =>
-      reloaded(
-        prisma.calendarCategory,
-        query,
-        categories.updateCalendarCategory(id, {
-          label: input.label ?? undefined,
-          color: input.color ?? undefined,
-          ...(input.parentId !== undefined && { parentId: input.parentId ?? null }),
-        }),
-      ),
-  }),
-  deleteCalendarCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(categories.deleteCalendarCategory(id)),
-  }),
-  moveCalendarCategory: t.boolean({
-    description: 'Moves a category at an index among its siblings; with parentId, under another category first (null: top level).',
-    args: { id: t.arg.id({ required: true }), index: t.arg.int({ required: true }), parentId: t.arg.id() },
-    resolve: (_root, { id, index, parentId }) => done(categories.moveCalendarCategory(id, parentId === undefined ? undefined : (parentId ?? null), index)),
   }),
   createCalendarEvent: t.id({
     args: {

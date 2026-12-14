@@ -1,3 +1,4 @@
+import { categoriesShownFor } from '../../categories/lib/categories';
 import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
@@ -6,7 +7,7 @@ import { notifyWithUndo, onMutationError } from '../../../components/feedback/no
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
 import type { LineListChanges } from '../lib/entry-patch';
-import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryEntryLineInput, TreasuryPaymentMethodInput } from '@ordo/shared';
+import type { TreasuryBudgetInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryEntryLineInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
   ForecastEntriesQuery,
@@ -279,17 +280,11 @@ graphql(`
 
 const SettingsDocument = graphql(`
   query TreasurySettings {
-    treasuryCategories {
-      id
-      archived
-      label
-      color
-      iconUrl
-      parentId
-      position
-      entryCount
-      lineCount
-      budgetCount
+    treasuryCategories: categories {
+      ...CategoryFields
+      treasuryEntryCount
+      treasuryLineCount
+      treasuryBudgetCount
       soleBudgetCount
     }
     treasuryPaymentMethods {
@@ -360,26 +355,6 @@ const EntrySearchDocument = graphql(`
   }
 `);
 
-const CreateCategory = graphql(`
-  mutation CreateTreasuryCategory($input: TreasuryCategoryInput!) {
-    createTreasuryCategory(input: $input)
-  }
-`);
-const UpdateCategory = graphql(`
-  mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {
-    updateTreasuryCategory(id: $id, input: $input)
-  }
-`);
-const MoveCategory = graphql(`
-  mutation MoveTreasuryCategory($id: ID!, $parentId: ID, $index: Int) {
-    moveTreasuryCategory(id: $id, parentId: $parentId, index: $index)
-  }
-`);
-const DeleteCategory = graphql(`
-  mutation DeleteTreasuryCategory($id: ID!) {
-    deleteTreasuryCategory(id: $id)
-  }
-`);
 const CreateMethod = graphql(`
   mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {
     createTreasuryPaymentMethod(input: $input)
@@ -556,7 +531,14 @@ export function useInvoiceTreasuryCategories() {
 }
 
 /** Query of the treasury settings (also fetched on demand: a relation opened from its birthday). */
-export const treasurySettingsQuery = { queryKey: treasurySettingsKey, queryFn: () => execute(SettingsDocument) };
+export const treasurySettingsQuery = {
+  queryKey: treasurySettingsKey,
+  // Every category, those not usable for the treasury read as archived (shown on the entries having them, never offered).
+  queryFn: async (): Promise<TreasurySettingsQuery> => {
+    const settings = await execute(SettingsDocument);
+    return { ...settings, treasuryCategories: categoriesShownFor(settings.treasuryCategories, 'TREASURY') };
+  },
+};
 
 /**
  * Treasury settings: categories, payment methods and counterparties.
@@ -836,10 +818,6 @@ export function useTreasuryMutations() {
     }),
     point,
     deleteEntry: useTreasuryMutation(async (id: string) => (await execute(DeleteEntry, { id })).deleteTreasuryEntry),
-    createCategory: useTreasuryMutation(async (input: TreasuryCategoryInput) => (await execute(CreateCategory, { input })).createTreasuryCategory),
-    updateCategory: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryCategoryInput> }) => (await execute(UpdateCategory, variables)).updateTreasuryCategory),
-    moveCategory: useTreasuryMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategory, variables)).moveTreasuryCategory),
-    deleteCategory: useTreasuryMutation(async (id: string) => (await execute(DeleteCategory, { id })).deleteTreasuryCategory),
     createMethod: useTreasuryMutation(async (input: TreasuryPaymentMethodInput) => (await execute(CreateMethod, { input })).createTreasuryPaymentMethod),
     updateMethod: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryPaymentMethodInput> }) => (await execute(UpdateMethod, variables)).updateTreasuryPaymentMethod),
     deleteMethod: useTreasuryMutation(async (id: string) => (await execute(DeleteMethod, { id })).deleteTreasuryPaymentMethod),

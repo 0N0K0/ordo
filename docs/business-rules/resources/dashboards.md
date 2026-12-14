@@ -150,7 +150,7 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 - Période (`chartReadsPeriod`) : sur un axe de dates, quelle que soit la source ; sur un autre axe, seules la trésorerie et les budgets comptent leur période (lue par `useChartData`), les tâches et la facturation comptent tout ; dans un graphique d’une autre source avec un jeu de trésorerie ou de budgets, seul ce jeu suit la période (`treasuryOnlyPeriod`), et la description et la navigation le nomment (`periodOnlySources` : « trésorerie », « budgets »). La description du graphique nomme la période dès qu’il la lit, pour la trésorerie seule dans ce cas (« Tâches · Nombre · par statut · trésorerie : 3 derniers mois ») ; sa navigation le dit aussi (« Période précédente de la trésorerie », « Revenir à la période enregistrée de la trésorerie »).
 - Axe de dates : seuls les éléments dont la date tombe dans la période (`[début, fin[`) comptent ; regroupés par jour, semaine (7 jours depuis le premier jour de semaine de l’espace), mois, trimestre ou année. Toutes les tranches de la période apparaissent, même vides.
-- Un élément qui a plusieurs valeurs d’un champ (assignés, étiquettes, sprints) compte pour chacune.
+- Un élément qui a plusieurs valeurs d’un champ (assignés, catégories, sprints) compte pour chacune.
 - Valeur absente : une valeur « Sans … » (« Sans sprint », « Non assignées », « Sans catégorie »…) placée en dernier.
 - Cumulé : total courant par série le long d’un axe de dates.
 - Valeurs arrondies à 2 décimales ; les parts nulles d’un anneau sont retirées.

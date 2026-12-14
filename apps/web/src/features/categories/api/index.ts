@@ -1,0 +1,100 @@
+import { useQuery } from '@tanstack/react-query';
+import { CATEGORY_USAGE_FIELDS, type CategoryUsage } from '@ordo/shared';
+import { graphql } from '../../../graphql';
+import type { CategoriesQuery, CategoryInput, CategoryPatch } from '../../../graphql/graphql';
+import { execute } from '../../../api/graphql-client';
+import { useInvalidatingMutation } from '../../../api/mutation';
+import { categoriesQueryKey, CATEGORY_HOLDING_KEYS } from '../../../api/query-keys';
+
+export { categoriesQueryKey, CATEGORY_HOLDING_KEYS };
+
+graphql(`
+  fragment CategoryFields on Category {
+    id
+    archived
+    label
+    color
+    iconUrl
+    parentId
+    position
+    forEvents
+    forTasks
+    forRoutines
+    forProjects
+    forLists
+    forTreasury
+    forShopping
+  }
+`);
+
+const CategoriesDocument = graphql(`
+  query Categories {
+    categories {
+      ...CategoryFields
+    }
+  }
+`);
+
+const CreateCategoryDocument = graphql(`
+  mutation CreateCategory($input: CategoryInput!) {
+    createCategory(input: $input) {
+      id
+    }
+  }
+`);
+
+const UpdateCategoryDocument = graphql(`
+  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {
+    updateCategory(id: $id, input: $input) {
+      id
+    }
+  }
+`);
+
+const MoveCategoryDocument = graphql(`
+  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {
+    moveCategory(id: $id, parentId: $parentId, index: $index)
+  }
+`);
+
+const DeleteCategoryDocument = graphql(`
+  mutation DeleteCategory($id: ID!) {
+    deleteCategory(id: $id)
+  }
+`);
+
+/** A category, as every feature reads it. */
+export type Category = CategoriesQuery['categories'][number];
+
+/**
+ * Every category of the workspace (archived ones included), in their order.
+ * @returns {Promise<Category[]>} Categories.
+ */
+async function fetchCategories(): Promise<Category[]> {
+  return (await execute(CategoriesDocument)).categories;
+}
+
+/**
+ * Every category of the workspace (archived ones included), in their order.
+ * @returns {UseQueryResult<Category[]>} Query state.
+ */
+export function useCategories() {
+  return useQuery({ queryKey: categoriesQueryKey, queryFn: fetchCategories });
+}
+
+/**
+ * Edition of the categories from the settings of a feature: a category created there is usable for it; every change
+ * reloads the queries holding categories (a category is shared by the features it is usable for), a deletion those of
+ * the items losing it too.
+ * @param {CategoryUsage} usage Feature.
+ * @returns {object} Mutations: create, update, move, remove.
+ */
+export function useCategoryMutations(usage: CategoryUsage) {
+  const invalidate = CATEGORY_HOLDING_KEYS;
+  return {
+    create: useInvalidatingMutation(async (input: CategoryInput) => (await execute(CreateCategoryDocument, { input: { ...input, [CATEGORY_USAGE_FIELDS[usage]]: true } })).createCategory, { invalidate }),
+    update: useInvalidatingMutation(async (variables: { id: string; input: CategoryPatch }) => (await execute(UpdateCategoryDocument, variables)).updateCategory, { invalidate }),
+    move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate }),
+    remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate }),
+  };
+}

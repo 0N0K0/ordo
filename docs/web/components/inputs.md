@@ -53,7 +53,7 @@ Props : celles de `MultiSelect` (`value` / `onChange` = la valeur enregistrée),
 
 ### `CreatableSelect`
 
-`Select` d'un réglage (catégorie, magasin, unité…) qui crée aussi ce qui est saisi : « Créer « … » » quand le texte n'est aucun des choix ; le nouveau choix est alors sélectionné. Sans `onCreate`, un `Select` simple. Utilisé par la trésorerie, le stock, les achats, les tâches, les projets, l'agenda : la création à la volée est offerte partout où l'on choisit un réglage (étiquettes, statuts, catégories, unités, magasins, lieux…).
+`Select` d'un réglage (catégorie, magasin, unité…) qui crée aussi ce qui est saisi : « Créer « … » » quand le texte n'est aucun des choix ; le nouveau choix est alors sélectionné. Sans `onCreate`, un `Select` simple. Utilisé par la trésorerie, le stock, les achats, les tâches, les projets, l'agenda : la création à la volée est offerte partout où l'on choisit un réglage (statuts, catégories, unités, magasins, lieux…).
 
 ### `creatable.ts`
 

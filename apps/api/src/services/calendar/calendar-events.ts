@@ -71,6 +71,7 @@ import {
   type WeekdayHours,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
 import { PARIS } from '../../today';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { Prisma, type CalendarEvent, type CalendarEventException } from '../../generated/prisma/client';
@@ -625,7 +626,7 @@ async function parseEvent(
   await assertProjectContributors(event.projectId ?? null, event.contributorIds, keep, 'contributorIds');
   await assertBeneficiaries({ contributorIds: event.beneficiaryIds, relationIds: event.beneficiaryRelationIds }, { keep: { contributorIds: keepBeneficiaries, relationIds: keepRelations } });
   await activeIds(prisma.treasuryRelation, event.relationIds, 'Relation', { keep: keepRelations, field: 'relationIds' });
-  await activeIds(prisma.calendarCategory, event.categoryIds, 'Catégorie', { keep: keepCategories, field: 'categoryIds' });
+  await usableCategoryIds('EVENTS', event.categoryIds, { keep: keepCategories, field: 'categoryIds' });
   const tasks = await prisma.task.findMany({ where: { id: { in: event.taskIds } }, select: { id: true, label: true, projectId: true, archivedAt: true } });
   if (tasks.length !== new Set(event.taskIds).size) throw notFound('Tâche');
   // Tasks added: not archived; with a project, of its project, its sub-projects or of none (those already linked stay).

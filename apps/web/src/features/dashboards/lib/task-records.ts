@@ -126,7 +126,7 @@ function groupKeys(task: Task, dimension: ChartGroupDimension, context: TaskCont
         : none('Non assignées');
     }
     case 'tags': {
-      const tags = task.tagIds.map((id) => context.tagById.get(id)).filter((tag) => tag !== undefined);
+      const tags = task.categoryIds.map((id) => context.categoryById.get(id)).filter((tag) => tag !== undefined);
       return tags.length
         ? tags.map((tag) => ({
             key: tag.id,
@@ -134,7 +134,7 @@ function groupKeys(task: Task, dimension: ChartGroupDimension, context: TaskCont
             order: tag.position,
             color: tag.color,
           }))
-        : none('Sans étiquette');
+        : none('Sans catégorie');
     }
     case 'state':
       return context.isClosed(task) ? [{ key: 'closed', label: 'Fermées', order: 1, color: 'violet.6' }] : [{ key: 'open', label: 'Ouvertes', order: 0, color: 'green.6' }];

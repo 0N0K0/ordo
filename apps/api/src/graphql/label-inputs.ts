@@ -33,9 +33,9 @@ export const LabelPatch = builder.inputType('LabelPatch', {
   fields: (t) => ({ label: t.string() }),
 });
 
-/** Changes of an item of a settings tree (a category): omitted fields unchanged. */
+/** Changes of an item of a settings tree (a place of the stock): omitted fields unchanged. */
 export const TreeItemPatch = builder.inputType('TreeItemPatch', {
-  description: 'Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar).',
+  description: 'Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent).',
   fields: (t) => ({ label: t.string(), color: t.string(), parentId: t.id() }),
 });
 
@@ -103,7 +103,7 @@ type TreeItemModel = {
 export function treeItemObject(name: TreeItemModel, options: { description?: string; positionDescription?: string } = {}): void {
   const { description, positionDescription } = options;
   // Every TreeItemModel has the exposed fields, so typing the fields with one of them checks the others too.
-  modelObject(name, description, (t: ObjectFields<'RoutineCategory'>) => ({
+  modelObject(name, description, (t: ObjectFields<'StockLocation'>) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     color: t.exposeString('color', { nullable: true }),

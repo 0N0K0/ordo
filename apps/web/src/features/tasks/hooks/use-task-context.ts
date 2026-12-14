@@ -1,3 +1,4 @@
+import { categoriesShownFor } from '../../categories/lib/categories';
 import { mapById, byPosition, LEVEL, lineageOf, taskNumbered, taskRef } from '@ordo/shared';
 import { useMemo } from 'react';
 import type { MarkdownSuggestions } from '../../../components/markdown/MarkdownEditor';
@@ -20,8 +21,8 @@ export interface TaskContext {
   statuses: TaskStatus[];
   priorities: TaskLabel[];
   types: TaskLabel[];
-  /** Tags, several per task. */
-  tags: TaskLabel[];
+  /** Categories, several per task: every category, those not usable for the tasks read as archived. */
+  categories: TaskLabel[];
   projects: Project[];
   /** Milestones, in the order chosen by the user. */
   milestones: Milestone[];
@@ -48,7 +49,7 @@ export interface TaskContext {
   statusById: Map<string, TaskStatus>;
   priorityById: Map<string, TaskLabel>;
   typeById: Map<string, TaskLabel>;
-  tagById: Map<string, TaskLabel>;
+  categoryById: Map<string, TaskLabel>;
   contributorById: Map<string, Contributor>;
   projectById: Map<string, Project>;
   /** "Client › Parent › Projet"; "Sans projet" for none. */
@@ -142,6 +143,7 @@ export function useTaskContext() {
     const projectById = mapById(workspace.projects);
     const milestones = sortMilestones(data.milestones, milestoneOrder);
     const statusById = mapById(data.taskStatuses);
+    const taskCategories = categoriesShownFor(data.taskTags, 'TASKS');
     const children = new Map<string, Task[]>();
     for (const task of tasks) {
       if (task.parentId) children.set(task.parentId, [...(children.get(task.parentId) ?? []), task]);
@@ -214,8 +216,8 @@ export function useTaskContext() {
       statusById,
       priorityById: mapById(data.taskPriorities),
       typeById: mapById(data.taskTypes),
-      tags: [...data.taskTags].sort(byPosition),
-      tagById: mapById(data.taskTags),
+      categories: [...taskCategories].sort(byPosition),
+      categoryById: mapById(taskCategories),
       contributorById: mapById(data.contributors),
       projectById,
       projectLabel: placeOf,

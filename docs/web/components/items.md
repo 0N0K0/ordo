@@ -1,6 +1,6 @@
 # Éléments des listes de réglages : avatars, badges, options
 
-Affichage des éléments des listes paramétrables (statuts, catégories, étiquettes, drapeaux…), des fichiers et des liens : avatars, badges, options de sélection avec avatar, archivés exclus. Source : `apps/web/src/components/items/` ; aussi la carte des listes de cartes (`ListCard`). Les listes elles-mêmes (`SettingsList`) sont dans [Réglages](settings.md).
+Affichage des éléments des listes paramétrables (statuts, catégories, drapeaux…), des fichiers et des liens : avatars, badges, options de sélection avec avatar, archivés exclus. Source : `apps/web/src/components/items/` ; aussi la carte des listes de cartes (`ListCard`). Les listes elles-mêmes (`SettingsList`) sont dans [Réglages](settings.md).
 
 ## `ListCard.tsx` et `ListCard.module.css`
 

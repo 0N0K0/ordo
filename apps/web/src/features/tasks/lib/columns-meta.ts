@@ -8,7 +8,7 @@ export const COLUMN_LABELS: Record<TaskColumn, string> = {
   type: 'Type',
   assignees: 'Assignés',
   beneficiaries: 'Bénéficiaires',
-  tags: 'Étiquettes',
+  tags: 'Catégories',
   effort: 'Effort',
   trackedTime: 'Temps passé',
   startDate: 'Début',

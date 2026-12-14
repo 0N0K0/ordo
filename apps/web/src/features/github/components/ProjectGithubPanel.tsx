@@ -244,7 +244,7 @@ function LinkForm({ projectId, board, initial, saved, context, onDone }: LinkFor
       </SimpleGrid>
       <Group gap="xl">
         <Switch label="Assignés (assignees GitHub)" checked={values.syncAssignees} onChange={(event) => change({ syncAssignees: event.currentTarget.checked })} />
-        <Switch label="Étiquettes (labels des issues)" checked={values.syncLabels} onChange={(event) => change({ syncLabels: event.currentTarget.checked })} />
+        <Switch label="Catégories (labels des issues)" checked={values.syncLabels} onChange={(event) => change({ syncLabels: event.currentTarget.checked })} />
       </Group>
       {values.iterationFieldId && (
         <Stack gap="xs">

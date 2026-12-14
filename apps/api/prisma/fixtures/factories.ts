@@ -1,11 +1,11 @@
-import { chartConfigSchema, emptyTableFilter, formatOptionalDay, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
+import { CATEGORY_USAGE_FIELDS, type CategoryUsage, chartConfigSchema, emptyTableFilter, formatOptionalDay, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
 import type { z } from 'zod';
 import { Factory } from 'fishery';
 import { randomUUID } from 'node:crypto';
 import { prisma, unscopedPrisma } from '../../src/db';
 import { BY_POSITION } from '../../src/services/core/ordering';
 import { createCalendarEvent, type EventExceptionWritten } from '../../src/services/calendar/calendar-events';
-import { createCalendarCategory } from '../../src/services/calendar/calendar-categories';
+import { createCategory, updateCategory } from '../../src/services/categories/categories';
 import { createWorkSchedule } from '../../src/services/calendar/work-schedules';
 import { createProject } from '../../src/services/projects/projects';
 import { createUnit } from '../../src/services/shopping/shopping';
@@ -19,7 +19,6 @@ import { createWorkspace } from '../../src/services/workspaces/workspaces';
 import { parisToday } from '../../src/today';
 import { createAccount } from '../../src/services/account/account';
 import { createEntry as saveEntry } from '../../src/services/treasury/treasury';
-import { createCategory as createTreasuryCategory } from '../../src/services/treasury/treasury-settings';
 import { toJson } from '../../src/services/core/json';
 import type { Alarm, CalendarEvent, Project, Routine, Task, TimeEntry, WorkSchedule, Workspace } from '../../src/generated/prisma/client';
 import type { WorkspaceKind } from '../../src/generated/prisma/enums';
@@ -240,41 +239,62 @@ export const workspaceOf = async (kind: WorkspaceKind, label: string): Promise<W
   (await unscopedPrisma.workspace.findFirst({ where: { kind }, orderBy: BY_POSITION })) ?? (await createWorkspace({ label, kind }));
 
 /**
+ * Category of the demo for a usage, by its service: the category of that label under that parent made usable for it
+ * when it exists (a category shared by several features, « Santé » for the events and the routines), else a new one
+ * usable for it.
+ * @param {CategoryUsage} usage Usage.
+ * @param {string} label Label.
+ * @param {string | null} color Color (none: the one of its parent).
+ * @param {string | null} [parentId] Parent. Optional. Default = top level.
+ * @returns {Promise<string>} Category id.
+ */
+export async function demoCategory(usage: CategoryUsage, label: string, color: string | null, parentId: string | null = null): Promise<string> {
+  const field = CATEGORY_USAGE_FIELDS[usage];
+  // eslint-disable-next-line no-restricted-syntax -- the helper itself.
+  const same = await prisma.category.findFirst({ where: { label, parentId } });
+  if (same) {
+    if (!same[field]) await updateCategory(same.id, { [field]: true });
+    return same.id;
+  }
+  return (await createCategory({ label, color, parentId, [field]: true })).id;
+}
+
+/**
  * Maker of treasury categories (with sub-categories), and their ids by label.
- * @returns {{ ids: Map<string, string>, category: Function }} Ids, and `category(label, parent?)` that creates one.
+ * @returns {{ ids: Map<string, string>, category: Function }} Ids, and `category(label, parent?)` that makes one.
  */
 export function treasuryCategoryMaker() {
   const ids = new Map<string, string>();
   /**
-   * Creates a treasury category, under a parent already made.
+   * Makes a treasury category, under a parent already made.
    * @param {string} label Label.
    * @param {string} [parent] Label of the parent. Optional. Default = top level.
    * @returns {Promise<void>}
    */
   const category = async (label: string, parent?: string): Promise<void> => {
-    ids.set(label, (await createTreasuryCategory({ label, parentId: parent ? (ids.get(parent) ?? null) : null })).id);
+    ids.set(label, await demoCategory('TREASURY', label, null, parent ? (ids.get(parent) ?? null) : null));
   };
   return { ids, category };
 }
 
 /**
- * The treasury categories of the workspace, found by label.
+ * The categories of the workspace usable for the treasury, found by label.
  * @returns {Promise<(label: string) => string[]>} The category of a label, as a set (empty when unknown).
  */
 export async function treasuryCategoryIds(): Promise<(label: string) => string[]> {
   // eslint-disable-next-line no-restricted-syntax -- the helper itself.
-  const categories = await prisma.treasuryCategory.findMany({ select: { id: true, label: true } });
+  const categories = await prisma.category.findMany({ where: { forTreasury: true }, select: { id: true, label: true } });
   return (label) => categories.filter((item) => item.label === label).map((item) => item.id);
 }
 
 /**
- * Creates an agenda category by its service.
+ * Makes an agenda category (`demoCategory`).
  * @param {string} label Label.
  * @param {string} color Color.
  * @param {string | null} [parentId] Parent. Optional. Default = top level.
  * @returns {Promise<string>} Category id.
  */
-export const calendarCategory = async (label: string, color: string, parentId: string | null = null): Promise<string> => (await createCalendarCategory({ label, color, parentId })).id;
+export const calendarCategory = (label: string, color: string, parentId: string | null = null): Promise<string> => demoCategory('EVENTS', label, color, parentId);
 
 /**
  * Period of a context of the treasury: a whole-day éphéméride of its kind, every day from the first to the

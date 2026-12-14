@@ -252,8 +252,8 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
       case 'tags':
         return {
           kind: 'choices',
-          value: (row) => task(row)?.tagIds ?? [],
-          options: itemChoices(context.tags),
+          value: (row) => task(row)?.categoryIds ?? [],
+          options: itemChoices(context.categories),
         };
       case 'milestone':
         return {

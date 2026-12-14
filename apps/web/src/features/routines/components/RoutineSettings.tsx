@@ -1,10 +1,9 @@
 import { Stack } from '@mantine/core';
 import { countBy } from '@ordo/shared';
 import { useMemo } from 'react';
-import { useRoutineCategoryItems } from '../hooks/use-category-items';
-import { SettingsList } from '../../../components/settings/SettingsList';
+import { CategoriesSettings } from '../../categories/components/CategoriesSettings';
 import { PriorityTypeSettings } from '../../tasks/components/PriorityTypeSettings';
-import { useRoutineMutations, useRoutinesData } from '../api';
+import { useRoutinesData } from '../api';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { parisToday } from '../../../lib/dates';
 import { useRoutineColumns } from '../hooks/use-routine-columns';
@@ -17,26 +16,17 @@ import { useRoutineColumns } from '../hooks/use-routine-columns';
  */
 export function RoutineSettings() {
   const { data } = useRoutinesData();
-  const { moveCategory, deleteCategory } = useRoutineMutations();
-  const kind = useRoutineCategoryItems();
   const routines = useMemo(() => data?.routines ?? [], [data]);
   const categories = useMemo(() => data?.routineCategories ?? [], [data]);
   const usage = countBy(routines, (routine) => routine.categoryIds);
   const { columns } = useRoutineColumns(routines, categories, parisToday());
   return (
     <Stack gap="md">
-      <SettingsList
-        {...kind}
-        nested
-        title="Catégories"
-        description="Classent les routines, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente."
-        noun="la catégorie"
-        feminine
-        items={categories}
-        usage={usage}
+      <CategoriesSettings
+        usage="ROUTINES"
+        description="Classent les routines, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
+        counts={usage}
         usageNoun={{ one: 'de la routine', many: 'routines' }}
-        remove={(id) => deleteCategory.mutateAsync(id)}
-        move={(id, parentId, index) => moveCategory.mutateAsync({ id, parentId, index })}
       />
       <PriorityTypeSettings />
       {/* Last: the columns of new views (a long list). */}

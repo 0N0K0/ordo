@@ -141,7 +141,7 @@ describe('copie d’une liste', () => {
     const id = await inWorkspace(async () => {
       const project = await projectFactory.create({ label: 'Vacances' });
       await setProjectArchived(project.id, true);
-      const category = await prisma.listCategory.create({ data: { label: 'Valises', color: '#fab005', archivedAt: new Date() } });
+      const category = await prisma.category.create({ data: { label: 'Valises', color: '#fab005', forLists: true, archivedAt: new Date() } });
       return (await prisma.list.create({ data: { label: 'Valise', projectId: project.id, categories: { connect: { id: category.id } }, items: { create: { label: 'Lampe', position: 0 } } } })).id;
     });
     const copy = await inWorkspace(() => duplicateList(id));
