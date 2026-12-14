@@ -1,6 +1,7 @@
 services:
+  # PostgreSQL 9.6, the version of the production: a migration or a query it refuses fails here first.
   db:
-    image: postgres:17
+    image: postgres:9.6
     environment:
       POSTGRES_USER: ordo
       POSTGRES_PASSWORD: ordo
@@ -8,7 +9,7 @@ services:
     ports:
       - '5432:5432'
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata96:/var/lib/postgresql/data
 
   # Dev SMTP server: catches every email, web UI on http://localhost:8025
   mailpit:
@@ -29,4 +30,4 @@ services:
       - '3143:3143'
 
 volumes:
-  pgdata:
+  pgdata96:
