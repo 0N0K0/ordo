@@ -164,12 +164,18 @@ export function taskAutomationReports(): TaskAutomationReport[] {
 
 /**
  * Write of tasks through the rules of the workspace: the write, then the rules its changes trigger. Inside another
- * write (an action, a sync creating tasks), it is the write alone: the outer one applies the rules once.
+ * write (an action, a sync creating tasks), it is the write alone: the outer one applies the rules once. A write that
+ * cannot change anything the rules watch (`watched`: a label, a description) is the write alone too: no rule is read,
+ * none can be triggered.
  * @param {(...args: A) => Promise<R>} write Write.
- * @param {(...args: A) => readonly string[]} [timerTasks] Tasks a chrono starts on with it. Optional. Default = none.
+ * @param {{ timerTasks?: (...args: A) => readonly string[], watched?: (...args: A) => boolean }} [options] Tasks a chrono
+ * starts on with it (default = none), and whether it may change what the rules watch (default = always). Optional.
  * @returns {(...args: A) => Promise<R>} Write applying the rules.
  */
-export function automated<A extends unknown[], R>(write: (...args: A) => Promise<R>, timerTasks?: (...args: A) => readonly string[]): (...args: A) => Promise<R> {
+export function automated<A extends unknown[], R>(
+  write: (...args: A) => Promise<R>,
+  { timerTasks, watched }: { timerTasks?: (...args: NoInfer<A>) => readonly string[]; watched?: (...args: NoInfer<A>) => boolean } = {},
+): (...args: A) => Promise<R> {
   return async (...args: A): Promise<R> => {
     const started = timerTasks?.(...args) ?? [];
     const scope = scopes.getStore();
@@ -178,6 +184,8 @@ export function automated<A extends unknown[], R>(write: (...args: A) => Promise
       scope.timerTaskIds.push(...started);
       return result;
     }
+    // Nothing a rule watches can change, and no chrono starts: no rule to read nor to apply.
+    if (watched && !started.length && !watched(...args)) return write(...args);
     const rules = await activeRules();
     if (!rules.length) return write(...args);
     // One change of the workspace at a time (a background sync, another request): what changed between the two

@@ -334,7 +334,7 @@ export const startTimer = automated(async function startTimer(input: Omit<TimeEn
   return prisma.timeEntry.create({
     data: { projectId, description, startedAt: new Date(), ...createLinks(subjects, events) },
   });
-}, (input) => input.taskIds ?? []);
+}, { timerTasks: (input) => input.taskIds ?? [] });
 
 /**
  * Pauses or resumes a running timer, only while it still runs as read (changed meanwhile: read again; stopped

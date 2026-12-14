@@ -364,6 +364,35 @@ export const createTask = automated(async function createTask(given: TaskInput &
 });
 
 /**
+ * Fields of a task that no rule of the tasks watches nor follows (`TASK_AUTOMATION_FIELDS`, the values inherited
+ * included): a change of these alone triggers none.
+ */
+const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>([
+  'label',
+  'description',
+  'links',
+  'duration',
+  'location',
+  'locationLat',
+  'locationLon',
+  'beneficiaryIds',
+  'beneficiaryRelationIds',
+  'libraryDocumentIds',
+  'projectResourceIds',
+  'reminders',
+  'deadTimes',
+]);
+
+/**
+ * Whether a change of a task may change what the rules of the tasks watch: one field given out of `RULE_BLIND_TASK_INPUTS`.
+ * @param {string} _id Task.
+ * @param {TaskInput} input Changes.
+ * @param {boolean} [_restoring] Undo (whatever it is). Optional.
+ * @returns {boolean} It may.
+ */
+const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean): boolean => (Object.keys(input) as (keyof TaskInput)[]).some((field) => input[field] !== undefined && !RULE_BLIND_TASK_INPUTS.has(field));
+
+/**
  * Updates a task (not an archived one: restore it first). The project is changed with `bulkTransferTasks`.
  * @param {string} id Task id.
  * @param {TaskInput} input Changes; undefined leaves a field unchanged, null clears it.
@@ -378,7 +407,7 @@ export const updateTask = automated(async function updateTask(id: string, input:
     return undoOnFailure(async () => savedTask(await prisma.task.findUniqueOrThrow({ where: { id } }), input, restoring), thaw);
   }
   return savedTask(found, input, restoring);
-});
+}, { watched: watchedByRules });
 
 /** Ids of the people, tags and sprints of a task, as its writes check and copy them. */
 export const TASK_PEOPLE_LINKS = {
