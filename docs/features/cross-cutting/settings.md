@@ -13,7 +13,7 @@ Où se règle quoi : le panneau de paramètres de chaque page (barre latérale d
 
 ### Les listes de paramètres (comportement commun)
 
-Les catégories sont une seule liste pour tout l’espace, en arborescence : les paramètres de chaque fonctionnalité (agenda, tâches, routines, projets, listes, trésorerie, achats) en montrent celles utilisables pour elle, et une catégorie créée là l’est pour elle ([Catégories](../../business-rules/cross-cutting/categories.md)).
+Les catégories sont une seule liste pour tout l’espace, en arborescence : les paramètres de chaque fonctionnalité (agenda, tâches, routines, projets, listes, trésorerie, achats) en montrent celles utilisables pour elle, et une catégorie créée là l’est pour elle (celle de même libellé au même niveau le devient, au lieu d’un doublon) ; « Supprimer » d’une catégorie qui sert aussi ailleurs y devient « Retirer des … ». La page « Catégories » des paramètres de l’espace les montre toutes, avec ce pour quoi chacune est utilisable ([Catégories](../../business-rules/cross-cutting/categories.md)).
 
 La plupart des sections sont des listes de paramètres (statuts, catégories, magasins…), qui se comportent toutes de la même façon :
 
@@ -221,6 +221,7 @@ Route `/settings` (lien « Paramètres » en bas du menu latéral). Réglages de
 | « Projets »                                                            | « Statuts de projet » (au plus un par projet, l’ordre est celui des listes) et « Catégories de projet » (plusieurs par projet).                                                                                         |
 | « Équipe et contributeurs » (PRO) / « Foyer et contributeurs » (PERSO) | Membres de l’équipe ou du foyer, relations ou proches, et « Contributeurs » (personnes assignables aux tâches, à rattacher aux projets). Voir [Personnes](../../business-rules/cross-cutting/people.md).                |
 | « Lieux »                                                              | Lieux (carte et arborescence) : une adresse par lieu et des zones sans adresse ; ils situent évènements et routines et servent aux temps de trajet. Voir [Lieux](geo.md).                                               |
+| « Catégories »                                                         | Toutes les catégories de l’espace, en arborescence, avec une colonne par usage (Évènements, Tâches, Routines, Projets, Listes, Trésorerie, Achats) cochée sur place ; une sous-catégorie n’est utilisable que pour ce pour quoi sa parente l’est. Création, modification, archivage, fusion et suppression. Voir [Catégories](../../business-rules/cross-cutting/categories.md#dans-le-web). |
 | « GitHub »                                                             | « Connexion » (jeton d’accès personnel, chiffré en base ; suppressions de commentaires en attente sur GitHub) et « Contributeurs sur GitHub » (login GitHub de chaque contributeur). Voir [GitHub](github.md).                                                               |
 | « Espaces »                                                            | Espaces : ajouter (professionnel ou personnel), renommer, changer le type, réordonner, ouvrir, supprimer ; notifications d’un espace non ouvert. Voir [Espaces](workspaces.md). |
 

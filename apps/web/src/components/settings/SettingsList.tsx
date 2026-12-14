@@ -8,7 +8,7 @@ import { archiveWithUndo } from '../actions/archive-entries';
 import { useSetArchived } from '../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../hooks/use-archived-toggle';
 import { ON_ERROR, onMutationError } from '../feedback/notify';
-import { CategoryTree } from '../tree/CategoryTree';
+import { CategoryTree, type TreeColumn } from '../tree/CategoryTree';
 import { categoryTree } from '../tree/category-tree';
 import { confirmDestructive } from '../dialogs/confirm-destructive';
 import { EmptyState } from '../feedback/EmptyState';
@@ -53,6 +53,10 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
   storageKey?: string;
   /** Buttons of a row of the list of its own (export…), before the common ones. Optional. */
   renderActions?: (item: C) => ReactNode;
+  /** Columns of a row of its own after its name, under a header row (the usages of a category). Optional. */
+  columns?: readonly TreeColumn<C>[];
+  /** Entry of a row in place of « Supprimer » (a category taken from one feature only: « Retirer des tâches »); null: « Supprimer ». Optional. */
+  deleteEntry?: (item: C, path: string) => RowMenuEntry | null;
   /** Entries of the « … » menu of a row of its own (a conversion…), before « Supprimer ». Optional. */
   menuItems?: (item: C) => readonly RowMenuEntry[];
   /** Buttons of the header of the list of its own, before « Ajouter ». Optional. */
@@ -113,6 +117,8 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   reversibleDelete,
   storageKey,
   renderActions,
+  columns,
+  deleteEntry,
   menuItems,
   headerActions,
   undeletable,
@@ -331,6 +337,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
           )}
           locked={(item) => item.archived}
           colorOf={avatarColor}
+          columns={columns}
           renderBody={({ category }) =>
             editing?.itemId === category.id && !category.archived ? formOf(category) : adding?.parentId === category.id ? formOf() : null
           }
@@ -355,7 +362,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
                     inMenu: true,
                   },
                   ...(menuItems?.(category) ?? []),
-                  {
+                  deleteEntry?.(category, path) ?? {
                     label: 'Supprimer',
                     icon: <TrashIcon aria-hidden />,
                     danger: true,

@@ -95,11 +95,12 @@ builder.queryFields((t) => ({
 builder.mutationFields((t) => ({
   createCategory: t.prismaField({
     type: 'Category',
-    description: 'Creates a category, last among its siblings.',
-    args: { input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: (query, _root, { input }) => {
+    description:
+      'Creates a category, last among its siblings. Created for a usage: a category of the same label at the same level, not usable for it yet, becomes usable for it instead (given back, all else kept); refused when archived.',
+    args: { input: t.arg({ type: CategoryInput, required: true }), usage: t.arg({ type: CategoryUsageEnum, description: 'Usage it is created for (the settings of a feature, a select of its items). Optional.' }) },
+    resolve: (query, _root, { input, usage }) => {
       const usages = Object.fromEntries(USAGE_FIELDS.map((field) => [field, (input as Record<string, unknown>)[field] === true]));
-      return reloaded(prisma.category, query, categories.createCategory({ label: input.label, color: input.color ?? null, parentId: input.parentId ?? null, ...usages }));
+      return reloaded(prisma.category, query, categories.createCategory({ label: input.label, color: input.color ?? null, parentId: input.parentId ?? null, ...usages }, usage ?? undefined));
     },
   }),
   updateCategory: t.prismaField({

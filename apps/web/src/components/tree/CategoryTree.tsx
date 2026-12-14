@@ -12,9 +12,18 @@ import { DragHandle } from '../dnd/DragHandle';
 import { FoldButton } from '../actions/FoldButton';
 import { agreed } from '@ordo/shared';
 
+/** Column of a tree of its own, after the label (a usage of a category): its header and its cell in each row, centered. */
+export interface TreeColumn<C extends TreeCategory> {
+  key: string;
+  header: ReactNode;
+  cell: (placed: PlacedCategory<C>) => ReactNode;
+}
+
 interface CategoryRowProps<C extends TreeCategory> {
   placed: PlacedCategory<C>;
   meta?: ReactNode;
+  /** Columns of its own, after the meta cell. Optional. */
+  columns?: readonly TreeColumn<C>[];
   badges?: ReactNode;
   actions: ReactNode;
   /** Where the dragged category would go on this row. */
@@ -33,7 +42,7 @@ interface CategoryRowProps<C extends TreeCategory> {
  * @param {CategoryRowProps<C>} props Component props.
  * @returns {JSX.Element} Row.
  */
-function CategoryRow<C extends TreeCategory>({ placed, meta, badges, actions, drop, folded, onToggle, nested, locked = false }: CategoryRowProps<C>) {
+function CategoryRow<C extends TreeCategory>({ placed, meta, columns, badges, actions, drop, folded, onToggle, nested, locked = false }: CategoryRowProps<C>) {
   const { category, depth, path, color } = placed;
   const { setNodeRef: setDragRef, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({ id: category.id, disabled: locked });
   const { setNodeRef: setDropRef } = useDroppable({ id: category.id });
@@ -61,6 +70,11 @@ function CategoryRow<C extends TreeCategory>({ placed, meta, badges, actions, dr
         </Group>
       </Table.Td>
       {meta !== undefined && <Table.Td>{meta}</Table.Td>}
+      {columns?.map((column) => (
+        <Table.Td key={column.key} ta="center">
+          {column.cell(placed)}
+        </Table.Td>
+      ))}
       <Table.Td w={1}>
         <Group gap={2} wrap="nowrap" justify="flex-end">
           {actions}
@@ -81,6 +95,8 @@ interface CategoryTreeProps<C extends TreeCategory> {
   renderBadges?: (category: C) => ReactNode;
   /** Color of the avatar of a row, instead of its own (or its parent's): the color it is shown in elsewhere. Optional. */
   colorOf?: (category: C) => string | null | undefined;
+  /** Columns of its own after the label, with a header row (the usages of the categories). Optional. */
+  columns?: readonly TreeColumn<C>[];
   /** Buttons at the end of a row. */
   renderActions: (placed: PlacedCategory<C>) => ReactNode;
   /** Under a row, across the table (its form edited in place, a new sub-item); nothing: none. Optional. */
@@ -103,7 +119,7 @@ interface CategoryTreeProps<C extends TreeCategory> {
  * Items of a settings list as a table, each with its avatar (its image, or its initials on its color): in a tree, each
  * one folds its sub-items and moves by drag and drop before or after another one (top of a row: before, bottom: after,
  * middle: under it, last; with the keyboard: under it); in a flat list, before or after another one. Under a row, what
- * `renderBody` gives (its form edited in place).
+ * `renderBody` gives (its form edited in place). Columns of its own (`columns`) come after the label, under a header row.
  * @param {CategoryTreeProps<C>} props Component props.
  * @returns {JSX.Element} Tree.
  */
@@ -113,6 +129,7 @@ export function CategoryTree<C extends TreeCategory>({
   renderMeta,
   renderBadges,
   colorOf,
+  columns,
   renderActions,
   renderBody,
   onMove,
@@ -159,6 +176,21 @@ export function CategoryTree<C extends TreeCategory>({
   return (
     <DndContext {...dndProps}>
       <Table verticalSpacing={4}>
+        {columns && (
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th w={32} px={4} />
+              <Table.Th />
+              {renderMeta && <Table.Th />}
+              {columns.map((column) => (
+                <Table.Th key={column.key} ta="center" fz="xs">
+                  {column.header}
+                </Table.Th>
+              ))}
+              <Table.Th w={1} />
+            </Table.Tr>
+          </Table.Thead>
+        )}
         <Table.Tbody>
           {shown.map((placed) => {
             const { id } = placed.category;
@@ -168,6 +200,7 @@ export function CategoryTree<C extends TreeCategory>({
                 <CategoryRow
                   placed={placed}
                   meta={renderMeta?.(placed)}
+                  columns={columns}
                   badges={renderBadges?.(placed.category)}
                   actions={renderActions(placed)}
                   drop={dropOn(id)}
@@ -178,7 +211,7 @@ export function CategoryTree<C extends TreeCategory>({
                 />
                 {body && (
                   <Table.Tr>
-                    <Table.Td colSpan={renderMeta ? 4 : 3} pb="sm">
+                    <Table.Td colSpan={(renderMeta ? 4 : 3) + (columns?.length ?? 0)} pb="sm">
                       {body}
                     </Table.Td>
                   </Table.Tr>

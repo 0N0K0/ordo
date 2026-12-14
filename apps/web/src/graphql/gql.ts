@@ -174,7 +174,7 @@ type Documents = {
     "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n": typeof types.BirthdayPersonNamesDocument,
     "\n  fragment CategoryFields on Category {\n    id\n    archived\n    label\n    color\n    iconUrl\n    parentId\n    position\n    forEvents\n    forTasks\n    forRoutines\n    forProjects\n    forLists\n    forTreasury\n    forShopping\n  }\n": typeof types.CategoryFieldsFragmentDoc,
     "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n": typeof types.CategoriesDocument,
-    "\n  mutation CreateCategory($input: CategoryInput!) {\n    createCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateCategoryDocument,
+    "\n  mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {\n    createCategory(input: $input, usage: $usage) {\n      id\n      label\n    }\n  }\n": typeof types.CreateCategoryDocument,
     "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateCategoryDocument,
     "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveCategoryDocument,
     "\n  query CategoryUses($id: ID!) {\n    categoryUses(id: $id) {\n      events\n      tasks\n      routines\n      projects\n      lists\n      treasuryEntries\n      treasuryLines\n      treasuryBudgets\n      budgetsDeleted\n      invoiceSettings\n      products\n      shoppingItems\n      subCategories\n    }\n  }\n": typeof types.CategoryUsesDocument,
@@ -714,7 +714,7 @@ const documents: Documents = {
     "\n  query BirthdayPersonNames {\n    birthdayPersonNames {\n      id\n      name\n      archived\n    }\n  }\n": types.BirthdayPersonNamesDocument,
     "\n  fragment CategoryFields on Category {\n    id\n    archived\n    label\n    color\n    iconUrl\n    parentId\n    position\n    forEvents\n    forTasks\n    forRoutines\n    forProjects\n    forLists\n    forTreasury\n    forShopping\n  }\n": types.CategoryFieldsFragmentDoc,
     "\n  query Categories {\n    categories {\n      ...CategoryFields\n    }\n  }\n": types.CategoriesDocument,
-    "\n  mutation CreateCategory($input: CategoryInput!) {\n    createCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateCategoryDocument,
+    "\n  mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {\n    createCategory(input: $input, usage: $usage) {\n      id\n      label\n    }\n  }\n": types.CreateCategoryDocument,
     "\n  mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {\n    updateCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateCategoryDocument,
     "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveCategoryDocument,
     "\n  query CategoryUses($id: ID!) {\n    categoryUses(id: $id) {\n      events\n      tasks\n      routines\n      projects\n      lists\n      treasuryEntries\n      treasuryLines\n      treasuryBudgets\n      budgetsDeleted\n      invoiceSettings\n      products\n      shoppingItems\n      subCategories\n    }\n  }\n": types.CategoryUsesDocument,
@@ -1734,7 +1734,7 @@ export function graphql(source: "\n  query Categories {\n    categories {\n     
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateCategory($input: CategoryInput!) {\n    createCategory(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateCategoryDocument;
+export function graphql(source: "\n  mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {\n    createCategory(input: $input, usage: $usage) {\n      id\n      label\n    }\n  }\n"): typeof import('./graphql').CreateCategoryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

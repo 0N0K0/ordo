@@ -1,17 +1,22 @@
-import { ArrowsMergeIcon } from '@phosphor-icons/react';
+import { ArrowsMergeIcon, MinusCircleIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
-import type { CategoryUsage } from '@ordo/shared';
+import { CATEGORY_USAGE_FIELDS, CATEGORY_USAGE_WORDS, CATEGORY_USAGES, parentNotUsableMessage, type CategoryUsage } from '@ordo/shared';
+import { StateButton } from '../../../components/data-table/cells/StateButton';
+import type { YesNoStates } from '../../../components/data-table/table/data-table';
 import { openModal } from '../../../components/panels/open-modal';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { useCategories, useCategoryMutations } from '../api';
+import type { TreeColumn } from '../../../components/tree/CategoryTree';
+import { ARCHIVED_MESSAGE } from '../../../lib/archive';
+import { useCategories, useCategoryMutations, type Category } from '../api';
 import { CategoryDeleteMessage } from './CategoryDeleteMessage';
 import { CategoryMergeDialog } from './CategoryMergeDialog';
 import { useCategoryItems } from '../hooks/use-category-items';
-import { usableCategories } from '../lib/categories';
+import { useCategoryUsageChanges } from '../hooks/use-category-usage-changes';
+import { fromUsage, usableCategories, usableElsewhere, usageLockedByParent } from '../lib/categories';
 
 interface CategoriesSettingsProps {
-  /** Feature: the categories usable for it are listed, a new one is usable for it. */
-  usage: CategoryUsage;
+  /** Feature: the categories usable for it are listed, a new one is usable for it. Optional. Default = none: every category, with a column per usage (the page « Catégories »). */
+  usage?: CategoryUsage;
   /** Title of the list. Optional. Default = « Catégories ». */
   title?: string;
   /** What they do in the feature. */
@@ -27,19 +32,54 @@ interface CategoriesSettingsProps {
 }
 
 /**
- * Settings of the categories in a feature, as every settings list, in a tree: those usable for the feature, added
- * (usable for it; also as a sub-category), edited (label, color, image, parent), archived, reordered and put under
- * another by drag and drop, merged with another one (any usage: « Fusionner avec… », `CategoryMergeDialog`), deleted
- * (their sub-categories go up a level; the confirmation tells every item of every feature it is taken off,
- * `CategoryDeleteMessage`). A category is shared by every feature it is usable for: a change
- * shows everywhere.
+ * States of the box of a usage: « Utilisable » (a green check) or « Non utilisable » (an empty gray round).
+ * @param {CategoryUsage} usage Usage.
+ * @returns {YesNoStates} States.
+ */
+const usageStates = (usage: CategoryUsage): YesNoStates => ({
+  labels: { yes: 'Utilisable', no: 'Non utilisable' },
+  toggleLabels: { yes: `Rendre utilisable pour ${CATEGORY_USAGE_WORDS[usage].of}`, no: `Retirer ${fromUsage(usage)}` },
+});
+
+/**
+ * Settings of the categories, as every settings list, in a tree: in a feature, those usable for it; on the page
+ * « Catégories » (no `usage`), every one, with a state button per usage (« Évènements » … « Achats »), changed in place
+ * (`useCategoryUsageChanges`: unchecked with an undo, announced when sub-categories lose it too; disabled, with why, on a
+ * sub-category whose parent has not the usage, and on an archived one). Added (usable for the feature; also as a
+ * sub-category), edited (label, color, image, parent), archived, reordered and put under another by drag and drop (what
+ * it loses under its new parent announced first), merged with another one (any usage: « Fusionner avec… »,
+ * `CategoryMergeDialog`), deleted (their sub-categories go up a level; the confirmation tells every item of every feature
+ * it is taken off, `CategoryDeleteMessage`). In a feature, a category usable for another one too is not deleted but
+ * taken from it (« Retirer des tâches », announced with what keeps it). A category is shared by every feature it is
+ * usable for: a change shows everywhere.
  * @param {CategoriesSettingsProps} props Component props.
  * @returns {JSX.Element} Settings.
  */
 export function CategoriesSettings({ usage, title = 'Catégories', description, colorRequired = false, counts, usageNoun, storageKey }: CategoriesSettingsProps) {
   const { data, isPending } = useCategories();
+  const categories = data ?? [];
   const { remove, move, merge } = useCategoryMutations(usage);
   const kind = useCategoryItems(usage, { colorRequired });
+  const { toggleUsage, confirmMove } = useCategoryUsageChanges(usage);
+  const columns: TreeColumn<Category>[] | undefined = usage
+    ? undefined
+    : CATEGORY_USAGES.map((each) => ({
+        key: each,
+        header: CATEGORY_USAGE_WORDS[each].label,
+        cell: ({ category, path }) => {
+          const locked = usageLockedByParent(categories, category, each);
+          return (
+            <StateButton
+              {...usageStates(each)}
+              value={Boolean(category[CATEGORY_USAGE_FIELDS[each]])}
+              label={`${CATEGORY_USAGE_WORDS[each].label} de « ${path} »`}
+              readOnly={category.archived || locked}
+              hint={category.archived ? ARCHIVED_MESSAGE : locked ? parentNotUsableMessage(each) : undefined}
+              onChange={(value) => void toggleUsage(category, each, value)}
+            />
+          );
+        },
+      }));
   return (
     <SettingsList
       {...kind}
@@ -48,11 +88,17 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
       description={description}
       noun="la catégorie"
       feminine
-      items={usableCategories(data ?? [], usage)}
+      items={usage ? usableCategories(categories, usage) : categories}
       loading={isPending}
       usage={counts}
       usageNoun={usageNoun}
+      columns={columns}
       deleteMessage={(category, path) => <CategoryDeleteMessage id={category.id} path={path} />}
+      deleteEntry={(category) =>
+        usage && !category.archived && usableElsewhere(category, usage)
+          ? { label: `Retirer ${fromUsage(usage)}`, icon: <MinusCircleIcon aria-hidden />, onClick: () => void toggleUsage(category, usage, false, { announce: true }) }
+          : null
+      }
       storageKey={storageKey}
       remove={(id) => remove.mutateAsync(id)}
       menuItems={(category) => [
@@ -63,7 +109,10 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
           onClick: () => openModal('Fusionner la catégorie', (close) => <CategoryMergeDialog category={category} merge={(variables) => merge.mutateAsync(variables)} onClose={close} />),
         },
       ]}
-      move={(id, parentId, index) => move.mutateAsync({ id, parentId, index })}
+      move={async (id, parentId, index) => {
+        await confirmMove(id, parentId);
+        return move.mutateAsync({ id, parentId, index });
+      }}
     />
   );
 }

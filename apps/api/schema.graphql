@@ -3100,8 +3100,17 @@ type Mutation {
   ): ID!
   createCatalogItem(input: CatalogItemInput!): ID!
 
-  """Creates a category, last among its siblings."""
-  createCategory(input: CategoryInput!): Category!
+  """
+  Creates a category, last among its siblings. Created for a usage: a category of the same label at the same level, not usable for it yet, becomes usable for it instead (given back, all else kept); refused when archived.
+  """
+  createCategory(
+    input: CategoryInput!
+
+    """
+    Usage it is created for (the settings of a feature, a select of its items). Optional.
+    """
+    usage: CategoryUsage
+  ): Category!
   createClient(input: ClientInput!): Client!
   createClientContact(clientId: ID!, input: ClientContactInput!): ClientContact!
   createClientService(clientId: ID!, input: ClientServiceInput!): ClientService!

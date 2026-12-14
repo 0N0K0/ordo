@@ -98,6 +98,32 @@ describe('catégories : utilisable pour', () => {
     });
   });
 
+  it('created for a usage on a label of the same level: the category there becomes usable for it, all else kept; refused when archived or already usable', async () => {
+    await run(async () => {
+      const health = await createCategory({ label: 'Santé', color: '#fa5252', parentId: null, forEvents: true });
+      const teeth = await createCategory({ label: 'Dents', parentId: health.id, forEvents: true });
+      // The same key, at the same level: the existing one, made usable for the tasks (its label and color kept).
+      const found = await createCategory({ label: ' santé ', color: '#000000', parentId: null }, 'TASKS');
+      expect(found.id).toBe(health.id);
+      expect(await prisma.category.findUniqueOrThrow({ where: { id: health.id }, select: { label: true, color: true, forEvents: true, forTasks: true } })).toEqual({ label: 'Santé', color: '#fa5252', forEvents: true, forTasks: true });
+      expect(await prisma.category.count({ where: { parentId: null } })).toBe(1);
+      // Already usable for it: the label taken, as without a usage.
+      await expect(createCategory({ label: 'Santé', parentId: null }, 'TASKS')).rejects.toThrow('Une catégorie porte déjà ce libellé.');
+      await expect(createCategory({ label: 'Santé', parentId: null, forRoutines: true })).rejects.toThrow('Une catégorie porte déjà ce libellé.');
+      // Under its parent, the same rule; its parent must allow it.
+      expect((await createCategory({ label: 'DENTS', parentId: health.id }, 'TASKS')).id).toBe(teeth.id);
+      await expect(createCategory({ label: 'Dents', parentId: health.id }, 'ROUTINES')).rejects.toThrow('La catégorie parente n’est pas utilisable pour les routines.');
+      // Another level: a new category.
+      const other = await createCategory({ label: 'Dents', parentId: null }, 'ROUTINES');
+      expect(other.id).not.toBe(teeth.id);
+      expect(other.forRoutines).toBe(true);
+      // Archived: refused, nothing changed.
+      await setArchived('CATEGORY', [other.id], true);
+      await expect(createCategory({ label: 'Dents', parentId: null }, 'LISTS')).rejects.toThrow('Élément archivé');
+      expect((await prisma.category.findUniqueOrThrow({ where: { id: other.id } })).forLists).toBe(false);
+    });
+  });
+
   it('two siblings of the same key left by the migration (« Ōsaka », « Osaka »): their colour, image and usages still change, a rename is checked', async () => {
     await run(async () => {
       const osaka = await prisma.category.create({ data: { label: 'Osaka', color: '#228be6', forEvents: true } });

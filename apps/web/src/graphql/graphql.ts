@@ -410,6 +410,16 @@ export type CategoryPatch = {
   parentId?: string | number | null | undefined;
 };
 
+/** What a category may be used for (« Utilisable pour »). */
+export type CategoryUsage =
+  | 'EVENTS'
+  | 'LISTS'
+  | 'PROJECTS'
+  | 'ROUTINES'
+  | 'SHOPPING'
+  | 'TASKS'
+  | 'TREASURY';
+
 export type ClientContactInput = {
   email: string;
   firstName: string;
@@ -3376,10 +3386,11 @@ export type CategoriesQuery = { categories: Array<{ id: string, archived: boolea
 
 export type CreateCategoryMutationVariables = Exact<{
   input: CategoryInput;
+  usage?: CategoryUsage | null | undefined;
 }>;
 
 
-export type CreateCategoryMutation = { createCategory: { id: string } };
+export type CreateCategoryMutation = { createCategory: { id: string, label: string } };
 
 export type UpdateCategoryMutationVariables = Exact<{
   id: string | number;
@@ -9713,9 +9724,10 @@ export const CategoriesDocument = new TypedDocumentString(`
   forShopping
 }`) as unknown as TypedDocumentString<CategoriesQuery, CategoriesQueryVariables>;
 export const CreateCategoryDocument = new TypedDocumentString(`
-    mutation CreateCategory($input: CategoryInput!) {
-  createCategory(input: $input) {
+    mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {
+  createCategory(input: $input, usage: $usage) {
     id
+    label
   }
 }
     `) as unknown as TypedDocumentString<CreateCategoryMutation, CreateCategoryMutationVariables>;

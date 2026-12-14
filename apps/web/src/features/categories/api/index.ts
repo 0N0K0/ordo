@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
-import { CATEGORY_USAGE_FIELDS, type CategoryUsage } from '@ordo/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CATEGORY_USAGE_FIELDS, subtreeOf, type CategoryUsage } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { CategoriesQuery, CategoryInput, CategoryPatch, CategoryUsesQuery } from '../../../graphql/graphql';
 import { useCountOnOpen } from '../../../api/count-on-open';
 import { execute } from '../../../api/graphql-client';
-import { useInvalidatingMutation } from '../../../api/mutation';
+import { patchQuery, useInvalidatingMutation } from '../../../api/mutation';
+import { notifyInfo } from '../../../components/feedback/notify';
+import { existingMadeUsable } from '../lib/categories';
 import { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS } from '../../../api/query-keys';
 
 export { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS };
@@ -37,9 +39,10 @@ const CategoriesDocument = graphql(`
 `);
 
 const CreateCategoryDocument = graphql(`
-  mutation CreateCategory($input: CategoryInput!) {
-    createCategory(input: $input) {
+  mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {
+    createCategory(input: $input, usage: $usage) {
       id
+      label
     }
   }
 `);
@@ -125,18 +128,43 @@ export function useCategoryUses(id: string) {
 }
 
 /**
- * Edition of the categories from the settings of a feature: a category created there is usable for it; every change
- * reloads the queries holding categories (a category is shared by the features it is usable for), a deletion those of
- * the items losing it too; a deletion or a merge also those keeping ids of categories in their values (`CATEGORY_VALUE_KEYS`: saved
- * views, settings of « Ma journée »).
- * @param {CategoryUsage} usage Feature.
- * @returns {object} Mutations: create, update, move, remove, merge.
+ * Edition of the categories, from the settings of a feature (`usage`) or from the page of every category (none): a
+ * category created for a feature is usable for it, one of the same label at the same level made usable for it instead
+ * (told in a toast, `existingMadeUsable`); every change reloads the queries holding categories (a category is shared by
+ * the features it is usable for); a usage checked or unchecked shows at once (`setUsage`: unchecked, on its
+ * sub-categories too, as the database does); a deletion or a merge also reloads those keeping ids of categories in
+ * their values (`CATEGORY_VALUE_KEYS`: saved views, settings of « Ma journée »).
+ * @param {CategoryUsage} [usage] Feature. Optional. Default = none (the page of every category).
+ * @returns {object} Mutations: create, update, setUsage, move, remove, merge.
  */
-export function useCategoryMutations(usage: CategoryUsage) {
+export function useCategoryMutations(usage?: CategoryUsage) {
+  const queryClient = useQueryClient();
   const invalidate = CATEGORY_HOLDING_KEYS;
   return {
-    create: useInvalidatingMutation(async (input: CategoryInput) => (await execute(CreateCategoryDocument, { input: { ...input, [CATEGORY_USAGE_FIELDS[usage]]: true } })).createCategory, { invalidate }),
+    create: useInvalidatingMutation(
+      async (input: CategoryInput) => {
+        if (!usage) return (await execute(CreateCategoryDocument, { input })).createCategory;
+        // The categories known before: a category given back among them was there already.
+        const known = await queryClient.ensureQueryData({ queryKey: categoriesQueryKey, queryFn: fetchCategories });
+        const created = (await execute(CreateCategoryDocument, { input: { ...input, [CATEGORY_USAGE_FIELDS[usage]]: true }, usage })).createCategory;
+        if (known.some((category) => category.id === created.id)) notifyInfo({ title: existingMadeUsable(created.label, usage) });
+        return created;
+      },
+      { invalidate },
+    ),
     update: useInvalidatingMutation(async (variables: { id: string; input: CategoryPatch }) => (await execute(UpdateCategoryDocument, variables)).updateCategory, { invalidate }),
+    setUsage: useInvalidatingMutation(
+      async ({ id, usage: changed, value }: { id: string; usage: CategoryUsage; value: boolean }) =>
+        (await execute(UpdateCategoryDocument, { id, input: { [CATEGORY_USAGE_FIELDS[changed]]: value } })).updateCategory,
+      {
+        invalidate,
+        optimistic: (client, { id, usage: changed, value }) =>
+          patchQuery<Category[]>(client, categoriesQueryKey, (categories) => {
+            const touched = value ? new Set([id]) : subtreeOf(categories, id);
+            return categories.map((category) => (touched.has(category.id) ? { ...category, [CATEGORY_USAGE_FIELDS[changed]]: value } : category));
+          }),
+      },
+    ),
     move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate }),
     remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate: CATEGORY_VALUE_KEYS }),
     merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await execute(MergeCategoriesDocument, variables)).mergeCategories, { invalidate: CATEGORY_VALUE_KEYS }),

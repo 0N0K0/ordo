@@ -9,6 +9,7 @@ import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { ID_ONLY, idsOf } from '../core/relations';
 import { replaceCategoryInShopping } from '../shopping/shopping';
+import { inTurnWithRules } from '../tasks/task-automation-engine';
 import { markCategoriesChanged } from '../tasks/task-github';
 import { CATEGORY_LINKS, CATEGORY_ROWS } from './categories';
 
@@ -157,12 +158,12 @@ async function mergeInto(from: Category, into: Category, allowed: Usages | null,
  * into it in turn), its items and budgets; the ids of the merged ones are replaced in the values of the app (rules of
  * the tasks, views, charts: each once); the merged one is deleted. Refused: the same category, a sub-category of the
  * merged one, an archived kept one (or an archived sub-category of it a sub-category would merge into). No rule of the
- * tasks applies: a merge reorganises the categories, it changes no task.
+ * tasks applies: a merge reorganises the categories, the categories of the tasks change without a write of the tasks.
  * @param {string} fromId Category merged (deleted).
  * @param {string} intoId Category kept.
  * @returns {Promise<Category>} Category kept.
  */
-export async function mergeCategories(fromId: string, intoId: string): Promise<Category> {
+async function merge(fromId: string, intoId: string): Promise<Category> {
   if (fromId === intoId) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_WITH_ITSELF);
   return inTransaction(async () => {
     await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR UPDATE`;
@@ -176,3 +177,9 @@ export async function mergeCategories(fromId: string, intoId: string): Promise<C
     return prisma.category.findUniqueOrThrow({ where: { id: intoId } });
   });
 }
+
+/**
+ * Merges a category into another (`merge`), in turn with the writes applying the rules of the tasks (`inTurnWithRules`):
+ * none of them, running meanwhile, takes the categories its tasks get by the merge for a change of its own.
+ */
+export const mergeCategories = inTurnWithRules(merge);

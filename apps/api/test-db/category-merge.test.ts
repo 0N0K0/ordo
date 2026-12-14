@@ -6,6 +6,7 @@ import { labelKeys } from '../src/services/github/sync';
 import { writeTaskGithubLink } from '../src/services/tasks/task-github';
 import { updateTask } from '../src/services/tasks/tasks';
 import { mergeCategories } from '../src/services/categories/merge';
+import { automated } from '../src/services/tasks/task-automation-engine';
 import { invoiceCategories } from '../src/services/accounting/company';
 import { createChart, createDashboard } from '../src/services/dashboards/dashboards';
 import { createProduct } from '../src/services/shopping/shopping';
@@ -229,6 +230,40 @@ describe('catégories : fusion', () => {
       await mergeCategories(food.id, meals.id);
 
       expect(idsOf(await prisma.task.findUniqueOrThrow({ where: { id: task.id }, ...CATEGORY_IDS }))).toEqual([meals.id]);
+    });
+  });
+});
+
+describe('catégories : fusion et règles des tâches', () => {
+  it('a merge waits for a write applying the rules of the tasks that runs: it never sees the merge as its own change', async () => {
+    await run(async () => {
+      const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTasks: true });
+      const meals = await createCategory({ label: 'Nourriture', color: '#fd7e14', parentId: null, forTasks: true });
+      await prisma.taskAutomation.create({ data: { label: 'Repas', color: '#40c057', trigger: { event: 'FIELD_CHANGED', field: 'TAGS', change: 'IS', value: meals.id }, actions: [{ kind: 'ADD', field: 'TAGS', value: [meals.id] }] } });
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let started: () => void = () => undefined;
+      const running = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const steps: string[] = [];
+      // A write applying the rules (the rule above is on), still running.
+      const write = automated(async () => {
+        started();
+        await held;
+        steps.push('write');
+      })();
+      await running;
+      const merge = mergeCategories(food.id, meals.id).then(() => steps.push('merge'));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(steps).toEqual([]);
+      expect(await prisma.category.count({ where: { id: food.id } })).toBe(1);
+      release();
+      await Promise.all([write, merge]);
+      expect(steps).toEqual(['write', 'merge']);
+      expect(await prisma.category.count({ where: { id: food.id } })).toBe(0);
     });
   });
 });

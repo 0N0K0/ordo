@@ -2,7 +2,7 @@ import { CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS,
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
-import { archivedRows, type ArchiveWrites } from '../core/archive';
+import { archivedRows, refuseArchived, type ArchiveWrites } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { CATEGORY_TREE_MESSAGES, treeListService, type TreeListRows } from '../core/trees';
@@ -80,12 +80,28 @@ const categories = treeListService<Category, ParsedCategory, CategoryInput>('cat
 });
 
 /**
- * Creates a category, last among its siblings; it is usable for the usages given (those of its parent at most).
+ * Creates a category, last among its siblings; it is usable for the usages given (those of its parent at most). Created
+ * for a usage (from the settings of a feature, a select of its items): a category of the same label at the same level
+ * (`categoryKey`) not usable for it yet becomes usable for it instead, all else kept (its label, color, image and other
+ * usages); refused when it is archived (« Élément archivé… », under the label), or already usable for it (the label
+ * taken).
  * @param {CategoryInput} input Category.
- * @returns {Promise<Category>} Category.
+ * @param {CategoryUsage} [usage] Usage it is created for. Optional. Default = none: a label taken is refused.
+ * @returns {Promise<Category>} Category created, or the one of the same label made usable for the usage.
  */
-export async function createCategory(input: CategoryInput): Promise<Category> {
+export async function createCategory(input: CategoryInput, usage?: CategoryUsage): Promise<Category> {
   try {
+    if (usage) {
+      const field = CATEGORY_USAGE_FIELDS[usage];
+      const key = categoryKey(input.label);
+      const siblings = await prisma.category.findMany({ where: { parentId: input.parentId ?? null } });
+      const same = siblings.find((sibling) => categoryKey(sibling.label) === key);
+      if (same && !same[field]) {
+        refuseArchived(same, 'label');
+        return await categories.update(same.id, { [field]: true });
+      }
+      return await categories.create({ ...input, [field]: true });
+    }
     return await categories.create(input);
   } catch (error) {
     rethrowUnique(error, CATEGORY_LABEL_TAKEN);

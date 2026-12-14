@@ -207,6 +207,18 @@ export function automated<A extends unknown[], R>(
   };
 }
 
+/**
+ * Write of the workspace that applies no rule of the tasks but runs in turn with the writes that do (`automated`): one
+ * of them running waits for it, and it waits for them. A write applying the rules compares the tasks before and after
+ * its own change: a change of their categories made meanwhile by this write (a merge) would be taken for its own.
+ * Inside a write applying the rules (its turn already taken), it is the write alone.
+ * @param {(...args: A) => Promise<R>} write Write.
+ * @returns {(...args: A) => Promise<R>} Write taking its turn.
+ */
+export function inTurnWithRules<A extends unknown[], R>(write: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return async (...args: A): Promise<R> => (scopes.getStore() ? write(...args) : oneAtATime(currentWorkspaceId(), () => write(...args)));
+}
+
 /** Last change of tasks running or waiting, by workspace. */
 const running = new Map<string, Promise<void>>();
 
