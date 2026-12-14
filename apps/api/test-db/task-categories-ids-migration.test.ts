@@ -85,6 +85,13 @@ const rule = (field: string, column: string) => ({
   ],
 });
 
+/** A view holding both ids (the new one written by a newer app beside the old one): each kept once. */
+const BOTH = {
+  columnOrder: ['categories', 'label', 'tags', 'status'],
+  hiddenColumns: ['tags', 'effort', 'categories'],
+  columnSizing: { tags: 120, categories: 200 },
+};
+
 /** What the test reads once the migration has run. */
 interface After {
   views: { id: string; config: unknown }[];
@@ -121,9 +128,11 @@ describe('migration des identifiants des catégories des tâches', { timeout: MI
            ('t-view-tasks', 'Tâches', 'TABLE', 'tasks', $2::jsonb, now(), $1),
            ('t-view-old', 'Anciennes', 'TASKS', NULL, $2::jsonb, now(), $1),
            ('t-view-routines', 'Routines', 'TABLE', 'routines', $2::jsonb, now(), $1),
-           ('t-view-calendar', 'Agenda', 'TABLE', 'calendar', $3::jsonb, now(), $1)`,
+           ('t-view-calendar', 'Agenda', 'TABLE', 'calendar', $3::jsonb, now(), $1),
+           ('t-view-both', 'Les deux', 'TABLE', 'tasks', $4::jsonb, now(), $1)`,
           JSON.stringify(taskView('tags')),
           JSON.stringify(calendarView('tags')),
+          JSON.stringify(BOTH),
         );
         await run(
           `UPDATE "Workspace" SET "tableColumns" = $2::jsonb WHERE "id" = $1`,
@@ -165,6 +174,8 @@ describe('migration des identifiants des catégories des tâches', { timeout: MI
     );
     expect(after.views).toEqual([
       // The calendar: the filter and the block fields of the tasks; those of the events keep their own ids.
+      // Both ids: the new one once, where the first of them was; the width of the new one kept.
+      { id: 't-view-both', config: { columnOrder: ['categories', 'label', 'status'], hiddenColumns: ['categories', 'effort'], columnSizing: { categories: 200 } } },
       { id: 't-view-calendar', config: { ...calendarView('tags'), filters: { tasks: filterOn('categories'), events: filterOn('tags') }, blockFields: { tasks: ['categories', 'status'], events: ['tags'] } } },
       // The views of the old kind of the tasks too.
       { id: 't-view-old', config: taskView('categories') },

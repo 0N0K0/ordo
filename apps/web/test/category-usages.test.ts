@@ -9,10 +9,12 @@ import {
   createdMessage,
   descendantsLosing,
   existingMadeUsable,
+  featureDeletion,
   fromUsage,
   keptBy,
   keptElsewhere,
   removalIn,
+  retiredOnly,
   usableElsewhere,
   usageLockedByParent,
   usageLossMessage,
@@ -130,6 +132,49 @@ describe('usages of a category', () => {
     // Usable elsewhere: as without the counts.
     expect(removalIn({ ...of('garden'), archived: false }, 'TASKS', NONE)).toBe('REMOVE_USAGE');
     expect(removalIn({ ...of('garden'), archived: true }, 'TASKS', NONE)).toBe('NONE');
+  });
+
+  it('« Supprimer » in a feature, counted on click: kept elsewhere, « Retirer » announced (archived: told, nothing done); kept by nothing else, the deletion with its counts; a failed count, nothing', async () => {
+    /**
+     * Runs the click on a category with the given counts, the actions recorded.
+     * @param {{ archived: boolean }} state Archived or not.
+     * @param {() => Promise<CategoryUses>} count Count of what uses it.
+     * @returns {Promise<{ result: CategoryUses | null, retired: CategoryUses[], told: string[][] }>} Result and actions.
+     */
+    const click = async ({ archived }: { archived: boolean }, count: () => Promise<CategoryUses>) => {
+      const retired: CategoryUses[] = [];
+      const told: string[][] = [];
+      const result = await featureDeletion({ ...of('work'), archived }, 'TASKS', 'Travail', {
+        count,
+        retire: async (uses) => {
+          retired.push(uses);
+        },
+        tell: (title, line) => told.push([title, line]),
+      });
+      return { result, retired, told };
+    };
+    const keptByEvents = { ...NONE, tasks: 2, events: 3 };
+    // Active, kept by events: « Retirer des tâches » with the counts read (not read again), no deletion.
+    expect(await click({ archived: false }, async () => keptByEvents)).toEqual({ result: null, retired: [keptByEvents], told: [] });
+    // Archived, kept by events: an information toast, nothing else.
+    expect(await click({ archived: true }, async () => keptByEvents)).toEqual({
+      result: null,
+      retired: [],
+      told: [['« Travail » sert ailleurs', '3 évènements la gardent aussi. Restaurez-la ou supprimez-la depuis la page « Catégories ».']],
+    });
+    // Kept by tasks only: the deletion, its dialog given the counts.
+    const tasksOnly = { ...NONE, tasks: 2 };
+    expect(await click({ archived: false }, async () => tasksOnly)).toEqual({ result: tasksOnly, retired: [], told: [] });
+    // The count fails: nothing (its failure is told by the count).
+    expect(
+      await click({ archived: false }, async () => {
+        throw new Error('réseau');
+      }),
+    ).toEqual({ result: null, retired: [], told: [] });
+  });
+
+  it('« Retirer des … » says first why it is not a deletion', () => {
+    expect(retiredOnly('Sport', 'TASKS')).toBe('« Sport » sert aussi ailleurs : elle est retirée des tâches seulement.');
   });
 
   it('taken from a feature: what the items of the other features keep, in words', () => {

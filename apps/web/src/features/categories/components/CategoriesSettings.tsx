@@ -7,13 +7,14 @@ import { openModal } from '../../../components/panels/open-modal';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import type { TreeColumn } from '../../../components/tree/CategoryTree';
 import { ARCHIVED_MESSAGE } from '../../../lib/archive';
-import { notifyInfo, onMutationError } from '../../../components/feedback/notify';
-import { fetchCategoryUses, useCategories, useCategoryMutations, type Category } from '../api';
+import { notifyInfo } from '../../../components/feedback/notify';
+import { useRef } from 'react';
+import { useCategories, useCategoryMutations, useCountCategoryUses, type Category, type CategoryUses } from '../api';
 import { CategoryDeleteMessage } from './CategoryDeleteMessage';
 import { CategoryMergeDialog } from './CategoryMergeDialog';
 import { categoryItemsKind } from '../hooks/use-category-items';
 import { useCategoryUsageChanges } from '../hooks/use-category-usage-changes';
-import { fromUsage, keptElsewhere, removalIn, usableCategories, usageLockedByParent } from '../lib/categories';
+import { featureDeletion, fromUsage, removalIn, usableCategories, usageLockedByParent } from '../lib/categories';
 
 interface CategoriesSettingsProps {
   /** Feature: the categories usable for it are listed, a new one is usable for it. Optional. Default = none: every category, with a column per usage (the page « Catégories »). */
@@ -64,6 +65,9 @@ export function CategoriesSettings({ usage, description, colorRequired = false, 
   const { remove, move, merge } = mutations;
   const { toggleUsage, confirmMove } = useCategoryUsageChanges(mutations);
   const kind = categoryItemsKind(mutations, confirmMove, { colorRequired });
+  const countUses = useCountCategoryUses();
+  // Counts read when « Supprimer » was clicked, given to the confirmation that follows (read once).
+  const counted = useRef(new Map<string, CategoryUses>());
   const columns: TreeColumn<Category>[] | undefined = usage
     ? undefined
     : CATEGORY_USAGES.map((each) => ({
@@ -97,7 +101,7 @@ export function CategoriesSettings({ usage, description, colorRequired = false, 
       usage={counts}
       usageNoun={usageNoun}
       columns={columns}
-      deleteMessage={(category, path) => <CategoryDeleteMessage id={category.id} path={path} />}
+      deleteMessage={(category, path) => <CategoryDeleteMessage id={category.id} path={path} counted={counted.current.get(category.id)} />}
       deleteEntry={(category) => {
         const removal = usage ? removalIn(category, usage) : 'DELETE';
         if (removal === 'DELETE' || !usage) return null;
@@ -109,18 +113,14 @@ export function CategoriesSettings({ usage, description, colorRequired = false, 
         usage &&
         (async (category, path) => {
           // Kept by items of another feature (counted now): taken from this one only, deleted from the page « Catégories ».
-          let uses;
-          try {
-            uses = await fetchCategoryUses(category.id);
-          } catch (error) {
-            onMutationError(error as Error);
-            return false;
-          }
-          const removal = removalIn(category, usage, uses);
-          if (removal === 'DELETE') return true;
-          if (removal === 'NONE') notifyInfo({ title: `« ${path} » sert ailleurs`, lines: [`${keptElsewhere(uses, usage)} Restaurez-la ou supprimez-la depuis la page « Catégories ».`] });
-          else await toggleUsage(category, usage, false, { announce: true });
-          return false;
+          const uses = await featureDeletion(category, usage, path, {
+            count: countUses,
+            retire: (uses) => toggleUsage(category, usage, false, { announce: true, counted: uses }),
+            tell: (title, line) => notifyInfo({ title, lines: [line] }),
+          });
+          if (uses) counted.current.set(category.id, uses);
+          else counted.current.delete(category.id);
+          return uses !== null;
         })
       }
       storageKey={storageKey}

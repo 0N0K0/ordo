@@ -1215,7 +1215,7 @@ model GithubProjectLink {
   statusOptions         GithubStatusOption[]
   priorityOptions       GithubPriorityOption[]
   typeOptions           GithubTypeOption[]
-  /// Assignees and tags synchronized with the assignees and labels of GitHub.
+  /// Assignees and categories synchronized with the assignees and labels of GitHub.
   syncAssignees         Boolean                @default(true)
   syncLabels            Boolean                @default(true)
   /// New Ordo tasks become issues of this repository, or draft issues without one.

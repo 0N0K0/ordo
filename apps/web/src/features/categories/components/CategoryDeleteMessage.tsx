@@ -25,11 +25,11 @@ function budgetLoss(uses: CategoryUses): string {
  * Message of the confirmation of the deletion of a category, the same in every feature: every item it is taken off,
  * whatever its feature (counted when the dialog opens), the budgets that lose it or are deleted, its sub-categories that
  * go up a level.
- * @param {{ id: string, path: string }} props Category and its full name.
+ * @param {{ id: string, path: string, counted?: CategoryUses }} props Category, its full name, what uses it when just counted (not read again).
  * @returns {JSX.Element} Message.
  */
-export function CategoryDeleteMessage({ id, path }: { id: string; path: string }) {
-  const { data: uses } = useCategoryUses(id);
+export function CategoryDeleteMessage({ id, path, counted }: { id: string; path: string; counted?: CategoryUses }) {
+  const { data: uses } = useCategoryUses(id, counted);
   if (!uses) {
     return (
       <>

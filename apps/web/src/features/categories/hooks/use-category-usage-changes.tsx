@@ -3,9 +3,9 @@ import { CATEGORY_USAGE_WORDS, type CategoryUsage } from '@ordo/shared';
 import { askChoice } from '../../../components/dialogs/ask-choice';
 import { ActionDeclined, notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { categoryPaths } from '../../../components/tree/category-tree';
-import { useCategories, type Category, type useCategoryMutations } from '../api';
+import { useCategories, type Category, type CategoryUses, type useCategoryMutations } from '../api';
 import { CategoryUsageRemoval } from '../components/CategoryUsageRemoval';
-import { descendantsLosing, fromUsage, usageLossMessage, usageUndoIds, usagesLostByMove } from '../lib/categories';
+import { descendantsLosing, fromUsage, retiredOnly, usageLossMessage, usageUndoIds, usagesLostByMove } from '../lib/categories';
 
 /**
  * Changes of what the categories are usable for, as every screen makes them (the page « Catégories », the settings of
@@ -22,14 +22,15 @@ export function useCategoryUsageChanges({ setUsage, restoreUsage }: Pick<ReturnT
 
   /**
    * Checks or unchecks a usage of a category: checked at once; unchecked once announced when its sub-categories lose it
-   * too (or when `announce`), then told with an undo checking it back on it and on them.
+   * too (or when `announce`: « Retirer des … », which says first why it is not a deletion), then told with an undo
+   * checking it back on it and on them.
    * @param {Category} category Category.
    * @param {CategoryUsage} changed Usage.
    * @param {boolean} value Checked.
-   * @param {{ announce?: boolean }} [options] Announced even without sub-categories losing it (« Retirer des … »). Optional. Default = false.
+   * @param {{ announce?: boolean, counted?: CategoryUses }} [options] Announced even without sub-categories losing it (« Retirer des … »); what uses it when just counted (not read again). Optional. Default = not announced, read when the announcement opens.
    * @returns {Promise<void>} Once done, or declined.
    */
-  const toggleUsage = async (category: Category, changed: CategoryUsage, value: boolean, { announce = false }: { announce?: boolean } = {}): Promise<void> => {
+  const toggleUsage = async (category: Category, changed: CategoryUsage, value: boolean, { announce = false, counted }: { announce?: boolean; counted?: CategoryUses } = {}): Promise<void> => {
     if (value) {
       setUsage.mutate({ id: category.id, usage: changed, value }, ON_ERROR);
       return;
@@ -39,7 +40,8 @@ export function useCategoryUsageChanges({ setUsage, restoreUsage }: Pick<ReturnT
     const undone = usageUndoIds(categories, category.id, changed);
     if (announce || losing.length) {
       const label = `Retirer ${fromUsage(changed)}`;
-      const confirmed = await askChoice(label, <CategoryUsageRemoval id={category.id} message={usageLossMessage(path, [changed], losing.length)} usage={changed} />, [
+      const message = `${announce ? `${retiredOnly(path, changed)} ` : ''}${usageLossMessage(path, [changed], losing.length)}`;
+      const confirmed = await askChoice(label, <CategoryUsageRemoval id={category.id} message={message} usage={changed} counted={counted} />, [
         { value: true, label, icon: <MinusCircleIcon aria-hidden /> },
       ]);
       if (!confirmed) return;

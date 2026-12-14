@@ -220,6 +220,48 @@ export function usageLossMessage(path: string, usages: readonly CategoryUsage[],
 export const fromUsage = (usage: CategoryUsage): string => CATEGORY_USAGE_WORDS[usage].of.replace(/^les /, 'des ').replace(/^la /, 'de la ');
 
 /**
+ * Why « Retirer des … » is not a deletion, in words: « « Sport » sert aussi ailleurs : elle est retirée des tâches
+ * seulement. ».
+ * @param {string} path Full name of the category.
+ * @param {CategoryUsage} usage Feature it is taken from.
+ * @returns {string} Text.
+ */
+export const retiredOnly = (path: string, usage: CategoryUsage): string => `« ${path} » sert aussi ailleurs : elle est retirée ${fromUsage(usage)} seulement.`;
+
+/**
+ * « Supprimer » clicked in the settings of a feature on a category usable for it only: what uses it counted now; the
+ * deletion confirmed (the counts given back, for its dialog) when nothing of another feature keeps it; else taken from
+ * the feature (`retire`, the « Retirer des … » announcement), or, archived, told (`tell`) and nothing done (restored or
+ * deleted from the page « Catégories »). A count that fails: nothing done (the failure is told by `count`).
+ * @param {Partial<CategoryUsageFlags> & { archived: boolean }} category Category.
+ * @param {CategoryUsage} usage Feature of the settings.
+ * @param {string} path Full name of the category.
+ * @param {object} actions What it does.
+ * @param {(id: string) => Promise<CategoryUses>} actions.count Counts what uses it.
+ * @param {(uses: CategoryUses) => Promise<void>} actions.retire Takes it from the feature, announced.
+ * @param {(title: string, line: string) => void} actions.tell Tells why nothing is done.
+ * @returns {Promise<CategoryUses | null>} Counts when the deletion is to be confirmed, else null.
+ */
+export async function featureDeletion(
+  category: Partial<CategoryUsageFlags> & { id: string; archived: boolean },
+  usage: CategoryUsage,
+  path: string,
+  { count, retire, tell }: { count: (id: string) => Promise<CategoryUses>; retire: (uses: CategoryUses) => Promise<void>; tell: (title: string, line: string) => void },
+): Promise<CategoryUses | null> {
+  let uses: CategoryUses;
+  try {
+    uses = await count(category.id);
+  } catch {
+    return null;
+  }
+  const removal = removalIn(category, usage, uses);
+  if (removal === 'DELETE') return uses;
+  if (removal === 'NONE') tell(`« ${path} » sert ailleurs`, `${keptElsewhere(uses, usage)} Restaurez-la ou supprimez-la depuis la page « Catégories ».`);
+  else await retire(uses);
+  return null;
+}
+
+/**
  * Whether a category is usable for another feature than one (« Retirer des tâches » instead of « Supprimer » in its
  * settings).
  * @param {Partial<CategoryUsageFlags>} category Category.

@@ -7,9 +7,11 @@ import { notifyFailure } from '../components/feedback/notify';
  * @param {QueryKey} queryKey Key (out of the queries of the items counted: never refreshed with them).
  * @param {() => Promise<T>} read Request.
  * @param {boolean} enabled Read now.
+ * @param {T} [counted] Count just read on the same key before the dialog opened (`fetchQuery`): shown as it is, not
+ * read again. Optional. Default = read when the dialog opens.
  * @returns {UseQueryResult<T>} Query state.
  */
-export function useCountOnOpen<T>(queryKey: QueryKey, read: () => Promise<T>, enabled: boolean) {
+export function useCountOnOpen<T>(queryKey: QueryKey, read: () => Promise<T>, enabled: boolean, counted?: T) {
   return useQuery({
     queryKey,
     queryFn: async (): Promise<T> => {
@@ -21,7 +23,9 @@ export function useCountOnOpen<T>(queryKey: QueryKey, read: () => Promise<T>, en
       }
     },
     enabled,
-    staleTime: 0,
+    initialData: counted,
+    // A count just read before the dialog opened is not read again.
+    staleTime: counted === undefined ? 0 : Infinity,
     gcTime: 0,
     // Neither tried again nor read again on coming back to the window (a failure would be told again each time).
     retry: false,

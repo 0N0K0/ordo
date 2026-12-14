@@ -52,7 +52,7 @@ Téléchargements de fichiers servis ou construits par l’API (le téléchargem
 
 ### `count-on-open.ts`
 
-- `useCountOnOpen(queryKey, read, enabled)` : un décompte lu à l’ouverture d’une fenêtre de suppression (jamais un plus ancien : `staleTime` et `gcTime` à 0), une seule fois (ni nouvel essai, ni relecture au retour sur la fenêtre ou du réseau) ; un échec dit dans un toast d’erreur (`notifyFailure`), une fois. Utilisé par `useProjectLosses`, `useClientDocumentCount` (projets) et `useCategoryUses` (catégories).
+- `useCountOnOpen(queryKey, read, enabled, counted?)` : un décompte lu à l’ouverture d’une fenêtre de suppression (jamais un plus ancien : `staleTime` et `gcTime` à 0), ou donné tel que lu juste avant qu’elle s’ouvre (`counted`, par un `fetchQuery` sur la même clé : montré sans être relu), une seule fois (ni nouvel essai, ni relecture au retour sur la fenêtre ou du réseau) ; un échec dit dans un toast d’erreur (`notifyFailure`), une fois. Utilisé par `useProjectLosses`, `useClientDocumentCount` (projets) et `useCategoryUses` (catégories).
 
 ### `mutation.ts`
 

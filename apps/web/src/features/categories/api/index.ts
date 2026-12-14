@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { notifyFailure } from '../../../components/feedback/notify';
 import { CATEGORY_USAGE_FIELDS, type CategoryUsage } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { CategoriesQuery, CategoryInput, CategoryPatch, CategoryUsesQuery } from '../../../graphql/graphql';
@@ -124,23 +125,47 @@ export function useCategories() {
 export type CategoryUses = CategoryUsesQuery['categoryUses'];
 
 /**
- * What uses a category in every feature, counted when its deletion dialog opens (never an older count; a failure told
- * in a toast, once).
+ * Key of what uses a category (read when a dialog opens, or just before).
  * @param {string} id Category.
- * @returns {UseQueryResult<CategoryUses>} Query state.
+ * @returns {readonly string[]} Key.
  */
-export function useCategoryUses(id: string) {
-  return useCountOnOpen(['category-uses', id], () => fetchCategoryUses(id), true);
-}
+export const categoryUsesKey = (id: string) => ['category-uses', id] as const;
 
 /**
- * What uses a category in every feature, counted now (before « Supprimer » in a feature: items of another feature
- * keeping it make it « Retirer »).
+ * What uses a category in every feature, read from the API.
  * @param {string} id Category.
  * @returns {Promise<CategoryUses>} Counts.
  */
-export async function fetchCategoryUses(id: string): Promise<CategoryUses> {
+async function readCategoryUses(id: string): Promise<CategoryUses> {
   return (await execute(CategoryUsesDocument, { id })).categoryUses;
+}
+
+/**
+ * What uses a category in every feature, counted when its deletion dialog opens (never an older count; a failure told
+ * in a toast, once), or given as counted just before it opened (not read again).
+ * @param {string} id Category.
+ * @param {CategoryUses} [counted] Counts just read (`useCountCategoryUses`). Optional. Default = read when it opens.
+ * @returns {UseQueryResult<CategoryUses>} Query state.
+ */
+export function useCategoryUses(id: string, counted?: CategoryUses) {
+  return useCountOnOpen(categoryUsesKey(id), () => readCategoryUses(id), true, counted);
+}
+
+/**
+ * Counts what uses a category now, on the key of `useCategoryUses` (before « Supprimer » in a feature: items of another
+ * feature keeping it make it « Retirer »); the dialog that follows is given the counts (read once). A failure is told
+ * in a toast, then thrown.
+ * @returns {(id: string) => Promise<CategoryUses>} Count.
+ */
+export function useCountCategoryUses(): (id: string) => Promise<CategoryUses> {
+  const queryClient = useQueryClient();
+  return (id) =>
+    queryClient
+      .fetchQuery({ queryKey: categoryUsesKey(id), queryFn: () => readCategoryUses(id), staleTime: 0, gcTime: 0, retry: false })
+      .catch((error: unknown) => {
+        notifyFailure(error);
+        throw error;
+      });
 }
 
 /**

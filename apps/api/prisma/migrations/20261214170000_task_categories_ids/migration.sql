@@ -28,17 +28,30 @@ CREATE FUNCTION pg_temp.renamed_id(id jsonb, old_id text, new_id text) RETURNS j
   SELECT CASE WHEN id = to_jsonb(old_id) THEN to_jsonb(new_id) ELSE id END
 $$;
 
--- An array of ids, the old one renamed, in the same order (as it is when not an array).
+-- An array of ids, the old one renamed, in the same order, the new id kept once (where it is first: a list holding
+-- both ids keeps the first of them); as it is when not an array.
 CREATE FUNCTION pg_temp.renamed_ids(ids jsonb, old_id text, new_id text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN jsonb_typeof(ids) = 'array' THEN (SELECT COALESCE(jsonb_agg(pg_temp.renamed_id(element, old_id, new_id) ORDER BY position), '[]'::jsonb) FROM jsonb_array_elements(ids) WITH ORDINALITY AS t(element, position))
+    WHEN jsonb_typeof(ids) = 'array' THEN (
+      WITH renamed AS (
+        SELECT pg_temp.renamed_id(element, old_id, new_id) AS element, position
+        FROM jsonb_array_elements(ids) WITH ORDINALITY AS t(element, position)
+      )
+      SELECT COALESCE(jsonb_agg(element ORDER BY position), '[]'::jsonb) FROM renamed
+      WHERE element <> to_jsonb(new_id) OR position = (SELECT min(position) FROM renamed WHERE element = to_jsonb(new_id))
+    )
     ELSE ids
   END
 $$;
 
--- An object keyed by column, the old key renamed (as it is without that key).
+-- An object keyed by column, the old key renamed; when it has both keys, the value of the new one kept (as it is
+-- without the old key).
 CREATE FUNCTION pg_temp.renamed_key(item jsonb, old_id text, new_id text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE WHEN jsonb_typeof(item) = 'object' AND item ? old_id THEN (item - old_id) || jsonb_build_object(new_id, item -> old_id) ELSE item END
+  SELECT CASE
+    WHEN jsonb_typeof(item) = 'object' AND item ? old_id AND item ? new_id THEN item - old_id
+    WHEN jsonb_typeof(item) = 'object' AND item ? old_id THEN (item - old_id) || jsonb_build_object(new_id, item -> old_id)
+    ELSE item
+  END
 $$;
 
 -- An array of objects, the old id renamed in the given key of each, in the same order (sorts { id, desc }, actions

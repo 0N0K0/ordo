@@ -1,7 +1,7 @@
 import { InlineActions, type RowMenuEntry } from '../actions/ActionsMenu';
 import { Group, Text, ThemeIcon } from '@mantine/core';
 import { ArchiveIcon, ArrowCounterClockwiseIcon, CheckIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { capitalize, agreed } from '@ordo/shared';
 import { archivedMessage, unarchived } from '../../lib/archive';
 import { archiveWithUndo } from '../actions/archive-entries';
@@ -301,6 +301,29 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
     });
   };
 
+  // An item whose « Supprimer » is being checked (`beforeDelete`): its entry spins, another click is ignored meanwhile.
+  const [checkingDelete, setCheckingDelete] = useState<string | null>(null);
+  const deleteAsked = useRef(false);
+
+  /**
+   * « Supprimer » clicked: asks `beforeDelete` first (once at a time: a click meanwhile is ignored), then the confirmation.
+   * @param {C} item Item.
+   * @param {string} path Its full name.
+   * @returns {Promise<void>} Once asked.
+   */
+  const askDelete = async (item: C, path: string): Promise<void> => {
+    if (!beforeDelete) return confirmDelete(item, path);
+    if (deleteAsked.current) return;
+    deleteAsked.current = true;
+    setCheckingDelete(item.id);
+    try {
+      if (await beforeDelete(item, path)) confirmDelete(item, path);
+    } finally {
+      deleteAsked.current = false;
+      setCheckingDelete(null);
+    }
+  };
+
   const actions = (
     <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
       <ShowArchivedSwitch {...archivedToggle} />
@@ -377,9 +400,8 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
                     danger: true,
                     disabled: Boolean(undeletable?.(category)),
                     hint: undeletable?.(category) ?? undefined,
-                    onClick: () => void (async () => {
-                      if (!beforeDelete || (await beforeDelete(category, path))) confirmDelete(category, path);
-                    })(),
+                    loading: checkingDelete === category.id,
+                    onClick: () => void askDelete(category, path),
                   },
                 ]}
               />
