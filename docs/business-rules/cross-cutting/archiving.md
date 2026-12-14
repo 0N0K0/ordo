@@ -31,7 +31,7 @@ Voir aussi : [Erreurs](errors.md), [Nommage](naming.md), [tables](../../shared/c
 Toute modification d'un élément archivé, ou d'un sous-élément d'un élément archivé, est refusée en `BAD_USER_INPUT` : « Élément archivé : restaurez-le pour le modifier. » (`ARCHIVED_MESSAGE`), le seul message d'archivé, rattaché au champ refusé (sauf pour un élément archivé d'un autre espace, qui ne se restaure pas d'ici : voir [Erreurs](errors.md#messages)).
 
 - `findActive(model, id, what)` : charge l'élément (« X introuvable. ») puis refuse s'il est archivé.
-- `refuseArchived(record, field?)` : refuse un élément déjà chargé.
+- `refuseArchived(record, field?, named?)` : refuse un élément déjà chargé ; `named` nomme l’élément avant le message quand ce n’est pas celui sur lequel l’utilisateur agit (une sous-catégorie atteinte par une [fusion](categories.md#fusion) : « Catégorie « Nourriture › Fruits » : Élément archivé… », `archivedError(field?, named?)`).
 - `refuseForeignArchived(record, what)` : refuse un élément archivé d'un autre espace déjà chargé, avec son message propre (`FOREIGN_ARCHIVED_MESSAGES` : « Ce calendrier est archivé. », « Ce type est archivé. ») ; voir [Erreurs](errors.md#messages).
 - `assertActive(model, id, what, options)` : existence et non-archivage en une requête.
 - `assertParentsActive(model, ids, parent, options)` : refuse des éléments en lecture seule par leur parent archivé (relation `parent` : un évènement dans son calendrier, un jalon ou un sprint dans son projet), ceux de `keep` acceptés ; un élément absent n’est pas vérifié.

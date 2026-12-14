@@ -24,6 +24,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |
 | Lieu, zone | `Place` (`parentId`) | Adresse enregistrée et ses zones. | — |
 | Catégorie, sous-catégorie | `Category` (`parentId`) | Élément de la liste unique « Catégories » de l’espace, en arbre, partagée par les évènements, les tâches, les routines, les projets, les listes, la trésorerie et les achats ; les catégories de la trésorerie se combinent sur un mouvement (« Équipement + Informatique »). | « étiquette », « tag », « label » (pour une tâche) |
+| Fusionner (une catégorie) | `mergeCategories` | Faire d’une catégorie une autre déjà là : ce qui l’a passe à la gardée, ses sous-catégories aussi, la gardée devient utilisable pour ce pour quoi l’une ou l’autre l’était, elle est supprimée. | « regrouper », « remplacer » |
 | Utilisable pour | `forEvents` … `forShopping`, `CategoryUsage` | Fonctionnalités dont les éléments peuvent recevoir une catégorie ; une sous-catégorie n’a que ceux de sa parente. | — |
 | Libellé | `label` | Texte qui identifie un élément qui n’est pas une personne. | « Nom », « Titre » |
 | Nom | `name` | Nom d’une personne physique ou morale. | « Libellé » |

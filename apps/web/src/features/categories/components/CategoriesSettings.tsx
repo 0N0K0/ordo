@@ -1,8 +1,11 @@
+import { ArrowsMergeIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import type { CategoryUsage } from '@ordo/shared';
+import { openModal } from '../../../components/panels/open-modal';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { useCategories, useCategoryMutations } from '../api';
 import { CategoryDeleteMessage } from './CategoryDeleteMessage';
+import { CategoryMergeDialog } from './CategoryMergeDialog';
 import { useCategoryItems } from '../hooks/use-category-items';
 import { usableCategories } from '../lib/categories';
 
@@ -26,15 +29,16 @@ interface CategoriesSettingsProps {
 /**
  * Settings of the categories in a feature, as every settings list, in a tree: those usable for the feature, added
  * (usable for it; also as a sub-category), edited (label, color, image, parent), archived, reordered and put under
- * another by drag and drop, deleted (their sub-categories go up a level; the confirmation tells every item of every
- * feature it is taken off, `CategoryDeleteMessage`). A category is shared by every feature it is usable for: a change
+ * another by drag and drop, merged with another one (any usage: « Fusionner avec… », `CategoryMergeDialog`), deleted
+ * (their sub-categories go up a level; the confirmation tells every item of every feature it is taken off,
+ * `CategoryDeleteMessage`). A category is shared by every feature it is usable for: a change
  * shows everywhere.
  * @param {CategoriesSettingsProps} props Component props.
  * @returns {JSX.Element} Settings.
  */
 export function CategoriesSettings({ usage, title = 'Catégories', description, colorRequired = false, counts, usageNoun, storageKey }: CategoriesSettingsProps) {
   const { data, isPending } = useCategories();
-  const { remove, move } = useCategoryMutations(usage);
+  const { remove, move, merge } = useCategoryMutations(usage);
   const kind = useCategoryItems(usage, { colorRequired });
   return (
     <SettingsList
@@ -51,6 +55,14 @@ export function CategoriesSettings({ usage, title = 'Catégories', description, 
       deleteMessage={(category, path) => <CategoryDeleteMessage id={category.id} path={path} />}
       storageKey={storageKey}
       remove={(id) => remove.mutateAsync(id)}
+      menuItems={(category) => [
+        {
+          label: 'Fusionner avec…',
+          icon: <ArrowsMergeIcon aria-hidden />,
+          inMenu: true,
+          onClick: () => openModal('Fusionner la catégorie', (close) => <CategoryMergeDialog category={category} merge={(variables) => merge.mutateAsync(variables)} onClose={close} />),
+        },
+      ]}
       move={(id, parentId, index) => move.mutateAsync({ id, parentId, index })}
     />
   );

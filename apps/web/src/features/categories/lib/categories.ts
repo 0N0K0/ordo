@@ -1,4 +1,5 @@
-import { shownCategoryColor, usableFor, type CategoryUsage, type CategoryUsageFlags } from '@ordo/shared';
+import { countOf, shownCategoryColor, usableFor, type CategoryUsage, type CategoryUsageFlags } from '@ordo/shared';
+import type { CategoryUses } from '../api';
 
 /** A category as a feature reads it: its usages, whether it is archived, its parent and its color (none: its parent's). */
 type UsableCategory = Partial<CategoryUsageFlags> & { id: string; archived: boolean; parentId: string | null; color: string | null };
@@ -25,4 +26,53 @@ export function usableCategories<C extends Partial<CategoryUsageFlags>>(categori
 export function categoriesShownFor<C extends UsableCategory>(categories: readonly C[], usage: CategoryUsage): (C & { color: string })[] {
   const byId = new Map(categories.map((category) => [category.id, category]));
   return categories.map((category) => ({ ...category, color: shownCategoryColor(byId, category), archived: category.archived || !usableFor(category, usage) }));
+}
+
+/**
+ * Items of every feature having a category, in words (« 3 évènements », « 2 tâches », « 1 produit »), the budgets apart
+ * unless asked.
+ * @param {CategoryUses} uses What uses it.
+ * @param {{ budgets?: boolean }} [options] The budgets counted too. Optional. Default = apart.
+ * @returns {string[]} Parts, empty without any.
+ */
+export function usedBy(uses: CategoryUses, { budgets = false }: { budgets?: boolean } = {}): string[] {
+  return [
+    uses.events ? countOf(uses.events, 'évènement') : '',
+    uses.tasks ? countOf(uses.tasks, 'tâche') : '',
+    uses.routines ? countOf(uses.routines, 'routine') : '',
+    uses.projects ? countOf(uses.projects, 'projet') : '',
+    uses.lists ? countOf(uses.lists, 'liste') : '',
+    uses.treasuryEntries ? countOf(uses.treasuryEntries, 'mouvement') : '',
+    uses.treasuryLines ? countOf(uses.treasuryLines, 'ligne de répartition', 'lignes de répartition') : '',
+    budgets && uses.treasuryBudgets ? countOf(uses.treasuryBudgets, 'budget') : '',
+    uses.invoiceSettings ? 'les réglages de facturation' : '',
+    uses.products ? countOf(uses.products, 'produit') : '',
+    uses.shoppingItems ? countOf(uses.shoppingItems, 'élément de liste', 'éléments de listes') : '',
+  ].filter(Boolean);
+}
+
+/**
+ * Parts joined in words: « a, b et c ».
+ * @param {string[]} parts Parts.
+ * @returns {string} Text.
+ */
+export const joined = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts.at(-1)}` : (parts[0] ?? ''));
+
+/**
+ * What merging a category into another does, in words: what passes to the kept one (« 3 évènements et 1 budget passent
+ * à « Nourriture » »), the merged one deleted, its sub-categories moved (one of a label already there merged in turn),
+ * the usages united.
+ * @param {CategoryUses} uses What uses the merged category.
+ * @param {string} from Full name of the merged category.
+ * @param {string} into Full name of the kept category.
+ * @returns {string} Text.
+ */
+export function mergeRisks(uses: CategoryUses, from: string, into: string): string {
+  const items = usedBy(uses, { budgets: true });
+  const passing = items.length ? `${joined(items)} ${items.length > 1 || !/^1 /.test(items[0]) ? 'passent' : 'passe'} à « ${into} » ; ` : '';
+  const many = uses.subCategories > 1;
+  const children = uses.subCategories
+    ? ` ${many ? `Ses ${countOf(uses.subCategories, 'sous-catégorie')} passent` : 'Sa sous-catégorie passe'} sous « ${into} » ; ${many ? 'celles d’un libellé qu’elle a déjà y sont fusionnées' : 'elle y est fusionnée si elle en a déjà une de ce libellé'}.`
+    : '';
+  return `${passing}« ${from} » est supprimée.${children} « ${into} » devient utilisable pour tout ce pour quoi « ${from} » l’était.`;
 }

@@ -766,3 +766,20 @@ export const SHOPPING_ARCHIVE_WRITES = {
   SHOPPING_STORAGE: (ids, archivedAt) => prisma.shoppingStorage.updateMany(archivedRows(ids, archivedAt)),
   STOCK_LOCATION: (ids, archivedAt) => prisma.stockLocation.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
+
+/**
+ * Gives the products, the items of shopping lists, of lists and of checklists having a category another one instead (a
+ * category merged into another, `mergeCategories`), in the transaction of its caller; a product keeps its time of last
+ * change (merging a category does not change it).
+ * @param {string} fromId Category replaced.
+ * @param {string} intoId Category given instead.
+ * @returns {Promise<void>}
+ */
+export async function replaceCategoryInShopping(fromId: string, intoId: string): Promise<void> {
+  const products = await prisma.shoppingProduct.findMany({ where: { categoryId: fromId }, select: { id: true, updatedAt: true } });
+  for (const product of products) await prisma.shoppingProduct.update({ where: { id: product.id }, data: { categoryId: intoId, updatedAt: product.updatedAt } });
+  const moved = { where: { categoryId: fromId }, data: { categoryId: intoId } };
+  await prisma.shoppingItem.updateMany(moved);
+  await prisma.listItem.updateMany(moved);
+  await prisma.checklistItem.updateMany(moved);
+}

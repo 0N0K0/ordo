@@ -1,6 +1,7 @@
 import { CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGES } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as categories from '../../services/categories/categories';
+import { mergeCategories } from '../../services/categories/merge';
 import { usableWhere } from '../../services/categories/usable';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder } from '../builder';
@@ -116,5 +117,12 @@ builder.mutationFields((t) => ({
     description: 'Deletes a category: its sub-categories go up a level (refused when one has the label of a category already there), its items lose it (a budget it was the only category of is deleted).',
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(categories.deleteCategory(id)),
+  }),
+  mergeCategories: t.prismaField({
+    type: 'Category',
+    description:
+      'Merges a category (fromId, deleted) into another (intoId, given back): the kept one becomes usable for what either was (within what its parent allows), takes its sub-categories (one of the label of one of its own merged into it in turn), its items, budgets and values of the app (each once).',
+    args: { fromId: t.arg.id({ required: true }), intoId: t.arg.id({ required: true }) },
+    resolve: (query, _root, { fromId, intoId }) => reloaded(prisma.category, query, mergeCategories(fromId, intoId)),
   }),
 }));

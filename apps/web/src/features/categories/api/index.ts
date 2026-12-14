@@ -84,6 +84,14 @@ const DeleteCategoryDocument = graphql(`
   }
 `);
 
+const MergeCategoriesDocument = graphql(`
+  mutation MergeCategories($fromId: ID!, $intoId: ID!) {
+    mergeCategories(fromId: $fromId, intoId: $intoId) {
+      id
+    }
+  }
+`);
+
 /** A category, as every feature reads it. */
 export type Category = CategoriesQuery['categories'][number];
 
@@ -119,9 +127,9 @@ export function useCategoryUses(id: string) {
 /**
  * Edition of the categories from the settings of a feature: a category created there is usable for it; every change
  * reloads the queries holding categories (a category is shared by the features it is usable for), a deletion those of
- * the items losing it too.
+ * the items losing it too; a merge those of the items passing to the kept one.
  * @param {CategoryUsage} usage Feature.
- * @returns {object} Mutations: create, update, move, remove.
+ * @returns {object} Mutations: create, update, move, remove, merge.
  */
 export function useCategoryMutations(usage: CategoryUsage) {
   const invalidate = CATEGORY_HOLDING_KEYS;
@@ -130,5 +138,6 @@ export function useCategoryMutations(usage: CategoryUsage) {
     update: useInvalidatingMutation(async (variables: { id: string; input: CategoryPatch }) => (await execute(UpdateCategoryDocument, variables)).updateCategory, { invalidate }),
     move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate }),
     remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate }),
+    merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await execute(MergeCategoriesDocument, variables)).mergeCategories, { invalidate }),
   };
 }

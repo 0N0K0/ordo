@@ -179,6 +179,7 @@ type Documents = {
     "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveCategoryDocument,
     "\n  query CategoryUses($id: ID!) {\n    categoryUses(id: $id) {\n      events\n      tasks\n      routines\n      projects\n      lists\n      treasuryEntries\n      treasuryLines\n      treasuryBudgets\n      budgetsDeleted\n      invoiceSettings\n      products\n      shoppingItems\n      subCategories\n    }\n  }\n": typeof types.CategoryUsesDocument,
     "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n": typeof types.DeleteCategoryDocument,
+    "\n  mutation MergeCategories($fromId: ID!, $intoId: ID!) {\n    mergeCategories(fromId: $fromId, intoId: $intoId) {\n      id\n    }\n  }\n": typeof types.MergeCategoriesDocument,
     "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": typeof types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": typeof types.CommentCountsDocument,
     "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": typeof types.AddCommentDocument,
@@ -718,6 +719,7 @@ const documents: Documents = {
     "\n  mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {\n    moveCategory(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveCategoryDocument,
     "\n  query CategoryUses($id: ID!) {\n    categoryUses(id: $id) {\n      events\n      tasks\n      routines\n      projects\n      lists\n      treasuryEntries\n      treasuryLines\n      treasuryBudgets\n      budgetsDeleted\n      invoiceSettings\n      products\n      shoppingItems\n      subCategories\n    }\n  }\n": types.CategoryUsesDocument,
     "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n": types.DeleteCategoryDocument,
+    "\n  mutation MergeCategories($fromId: ID!, $intoId: ID!) {\n    mergeCategories(fromId: $fromId, intoId: $intoId) {\n      id\n    }\n  }\n": types.MergeCategoriesDocument,
     "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": types.CommentCountsDocument,
     "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": types.AddCommentDocument,
@@ -1749,6 +1751,10 @@ export function graphql(source: "\n  query CategoryUses($id: ID!) {\n    categor
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteCategory($id: ID!) {\n    deleteCategory(id: $id)\n  }\n"): typeof import('./graphql').DeleteCategoryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation MergeCategories($fromId: ID!, $intoId: ID!) {\n    mergeCategories(fromId: $fromId, intoId: $intoId) {\n      id\n    }\n  }\n"): typeof import('./graphql').MergeCategoriesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

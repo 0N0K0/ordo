@@ -3412,6 +3412,14 @@ export type DeleteCategoryMutationVariables = Exact<{
 
 export type DeleteCategoryMutation = { deleteCategory: boolean };
 
+export type MergeCategoriesMutationVariables = Exact<{
+  fromId: string | number;
+  intoId: string | number;
+}>;
+
+
+export type MergeCategoriesMutation = { mergeCategories: { id: string } };
+
 export type CommentsQueryVariables = Exact<{
   target: CommentTarget;
   id: string;
@@ -9747,6 +9755,13 @@ export const DeleteCategoryDocument = new TypedDocumentString(`
   deleteCategory(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteCategoryMutation, DeleteCategoryMutationVariables>;
+export const MergeCategoriesDocument = new TypedDocumentString(`
+    mutation MergeCategories($fromId: ID!, $intoId: ID!) {
+  mergeCategories(fromId: $fromId, intoId: $intoId) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<MergeCategoriesMutation, MergeCategoriesMutationVariables>;
 export const CommentsDocument = new TypedDocumentString(`
     query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {
   comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {

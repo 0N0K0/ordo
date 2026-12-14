@@ -3435,6 +3435,11 @@ type Mutation {
   markMails(accountId: ID!, done: Boolean, folder: String!, labelId: ID, on: Boolean, uids: [Int!]!): Boolean!
 
   """
+  Merges a category (fromId, deleted) into another (intoId, given back): the kept one becomes usable for what either was (within what its parent allows), takes its sub-categories (one of the label of one of its own merged into it in turn), its items, budgets and values of the app (each once).
+  """
+  mergeCategories(fromId: ID!, intoId: ID!): Category!
+
+  """
   Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without); it keeps only the usages of its new parent.
   """
   moveCategory(id: ID!, index: Int, parentId: ID): Boolean!

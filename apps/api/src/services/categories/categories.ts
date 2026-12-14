@@ -214,6 +214,9 @@ export async function categoriesForLabels(usage: CategoryUsage, labels: readonly
   return [...new Set(ids)];
 }
 
+/** Relations of a category to the items having it through a join table (events, tasks… invoicing settings). */
+export const CATEGORY_LINKS = ['events', 'tasks', 'routines', 'projects', 'lists', 'treasuryEntries', 'treasuryLines', 'treasuryBudgets', 'invoiceProfiles', 'creditNoteProfiles'] as const;
+
 /** What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level. */
 export interface CategoryUses {
   events: number;
@@ -242,7 +245,7 @@ export interface CategoryUses {
  * @returns {Promise<CategoryUses>} Counts.
  */
 export async function categoryUses(id: string): Promise<CategoryUses> {
-  const relations = ['events', 'tasks', 'routines', 'projects', 'lists', 'treasuryEntries', 'treasuryLines', 'treasuryBudgets', 'invoiceProfiles', 'creditNoteProfiles', 'products', 'shoppingItems', 'listItems', 'checklistItems', 'children'] as const;
+  const relations = [...CATEGORY_LINKS, 'products', 'shoppingItems', 'listItems', 'checklistItems', 'children'] as const;
   const select = Object.fromEntries(relations.map((relation) => [relation, true])) as Record<(typeof relations)[number], true>;
   const category = await orNotFound(prisma.category.findUnique({ where: { id }, select: { _count: { select } } }), 'Catégorie');
   const counts = category._count;
