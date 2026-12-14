@@ -60,7 +60,7 @@ async function entryOf(label: string, amount: number): Promise<string> {
  * @returns {Promise<{ list: string, order: string, milk: string, bread: string, jam: string }>} List, order and items.
  */
 async function listWithOrder() {
-  const member = await prisma.contributor.findFirstOrThrow({ select: { id: true } });
+  const member = await prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', teamMember: true }, select: { id: true } });
   const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
   const milk = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', wanted: 2, unitPrice: 1.5, memberIds: [member.id] });
   const bread = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Pain', wanted: 1, unitPrice: 2, memberIds: [member.id] });

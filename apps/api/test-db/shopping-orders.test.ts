@@ -266,7 +266,7 @@ describe('commande payée', () => {
     const { entryId } = await inWorkspace(async () => {
       const { id: accountId } = await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' });
       const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-11', label: 'Drive', amount: -20, categoryIds: [], methodId: null });
-      const member = await prisma.contributor.findFirstOrThrow({ select: { id: true } });
+      const member = await prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', teamMember: true }, select: { id: true } });
       const store = await prisma.shoppingStore.create({ data: { label: 'Drive Leclerc', color: '#336699' } });
       const order = await createOrder(null, { ...ORDER, storeId: store.id, number: '4521' });
       await addItem({ orderId: order.id }, { ...ITEM, label: 'Café', wanted: 2, unitPrice: 5, memberIds: [member.id] });
