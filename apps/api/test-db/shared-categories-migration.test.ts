@@ -99,8 +99,8 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
   });
 }
 
-describe('migration des catégories partagées', () => {
-  it('copies the seven lists with their ids and links, merges the same labels under the same parent (inside the trees too), and drops the old tables', { timeout: MIGRATION_TEST_TIMEOUT }, async () => {
+describe('migration des catégories partagées', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
+  it('copies the seven lists with their ids and links, merges the same labels under the same parent (inside the trees too), and drops the old tables', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migrated(workspaceId, async (tx) => {
       /**

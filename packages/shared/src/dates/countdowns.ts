@@ -81,25 +81,34 @@ export function storedDeadTimes(deadTimes: readonly DeadTime[]): DeadTime[] {
   return deadTimes.map(({ ringtone, ...deadTime }) => (ringtone ? { ...deadTime, ringtone } : deadTime));
 }
 
-/** A timer started: its duration (1 minute to 24 hours), its name, its ringtone, and the item of a dead time. */
+/** Id of the workspace or of the item of a timer: an empty one reads as none. */
+const optionalId = z
+  .string()
+  .nullish()
+  .transform((id) => id || null);
+
+/** Refusal of a timer launched for several items. */
+export const COUNTDOWN_ONE_ITEM = 'Un minuteur est lancé pour un seul élément.';
+
+/** A timer started: its duration (1 minute to 24 hours), its name, its ringtone, its workspace, and the item it is launched for (one at most). */
 export const countdownInputSchema = z.object({
   label: optionalText().nullish().transform((label) => label ?? null),
   seconds: durationSchema,
   ringtone: optionalRingtone,
   /** Workspace of its item (its link opens it there); none: the one open. */
-  workspaceId: z.string().nullish(),
+  workspaceId: optionalId,
   /** Item it is launched for: a task, a routine and its occurrence, an event (and its occurrence when recurring), a list. */
-  taskId: z.string().nullish(),
-  routineId: z.string().nullish(),
-  eventId: z.string().nullish(),
-  listId: z.string().nullish(),
+  taskId: optionalId,
+  routineId: optionalId,
+  eventId: optionalId,
+  listId: optionalId,
   occurrenceDate: daySchema().nullish(),
-  /** Name of its item, shown with it (the timer is the user's, in every workspace: no relation). */
+  /** Name of its item, shown with it (kept when the item is deleted). */
   subject: shortTextSchema.nullish(),
   /** Page of the app its ring links to, and the label of the link. */
   path: z.string().max(RING_KEY_MAX).startsWith('/').nullish(),
   linkLabel: shortTextSchema.nullish(),
-});
+}).refine((input) => [input.taskId, input.routineId, input.eventId, input.listId].filter(Boolean).length <= 1, COUNTDOWN_ONE_ITEM);
 export type CountdownInput = z.input<typeof countdownInputSchema>;
 
 /** A saved timer of the workspace (a settings list): its name (unique), color, duration (minutes), ringtone (none: the settings). */

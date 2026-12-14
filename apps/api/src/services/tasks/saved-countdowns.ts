@@ -28,12 +28,15 @@ export const savedCountdowns = createLabelService<SavedCountdown>(
   { schema: savedCountdownSchema, clearable: ['ringtone'] },
 );
 
-/** Model of each item, its name in the errors, and its relation on the saved timers. */
-const TARGETS = {
-  TASK: { model: 'task', what: 'Tâche', relation: 'tasks' },
-  ROUTINE: { model: 'routine', what: 'Routine', relation: 'routines' },
-  EVENT: { model: 'calendarEvent', what: 'Évènement', relation: 'events' },
-  LIST: { model: 'list', what: 'Liste', relation: 'lists' },
+/**
+ * Items timers are launched from: model of each, its name in the errors, its relation on the saved timers, and its
+ * column on a timer (`Countdown`).
+ */
+export const COUNTDOWN_ITEMS = {
+  TASK: { model: 'task', what: 'Tâche', relation: 'tasks', field: 'taskId' },
+  ROUTINE: { model: 'routine', what: 'Routine', relation: 'routines', field: 'routineId' },
+  EVENT: { model: 'calendarEvent', what: 'Évènement', relation: 'events', field: 'eventId' },
+  LIST: { model: 'list', what: 'Liste', relation: 'lists', field: 'listId' },
 } as const;
 
 /** An item with its saved timers, as loaded to link them. */
@@ -57,7 +60,7 @@ interface LinkDelegate {
  * @param {SavedCountdownTarget} target Kind of item.
  * @returns {LinkDelegate} Delegate.
  */
-const delegateOf = (target: SavedCountdownTarget): LinkDelegate => prisma[TARGETS[target].model] as unknown as LinkDelegate;
+const delegateOf = (target: SavedCountdownTarget): LinkDelegate => prisma[COUNTDOWN_ITEMS[target].model] as unknown as LinkDelegate;
 
 /**
  * Sets the saved timers of a task, a routine, an event (its whole series) or a list, in place of the current ones;
@@ -71,7 +74,7 @@ const delegateOf = (target: SavedCountdownTarget): LinkDelegate => prisma[TARGET
 export async function setSavedCountdownLinks(target: SavedCountdownTarget, id: string, ids: readonly string[]): Promise<void> {
   const wanted = parseInput(linksInput, { savedCountdownIds: ids }).savedCountdownIds;
   const model = delegateOf(target);
-  const item = await orNotFound(model.findUnique({ where: { id }, include: { savedCountdowns: { select: { id: true } } } }), TARGETS[target].what);
+  const item = await orNotFound(model.findUnique({ where: { id }, include: { savedCountdowns: { select: { id: true } } } }), COUNTDOWN_ITEMS[target].what);
   refuseArchived(item);
   // An event of an archived calendar is read only too.
   if (target === 'EVENT') await assertNotArchived('calendar', item.calendarId);
@@ -92,5 +95,5 @@ type SavedCountdownReader = Pick<typeof prisma, 'savedCountdown'> | Prisma.Trans
  * @returns {Promise<{ connect: { id: string }[] }>} Relation of the new item.
  */
 export async function linkedSavedCountdowns(target: SavedCountdownTarget, id: string, client: SavedCountdownReader = prisma): Promise<{ connect: { id: string }[] }> {
-  return { connect: await client.savedCountdown.findMany({ where: { [TARGETS[target].relation]: { some: { id } } }, select: { id: true } }) };
+  return { connect: await client.savedCountdown.findMany({ where: { [COUNTDOWN_ITEMS[target].relation]: { some: { id } } }, select: { id: true } }) };
 }

@@ -1,7 +1,7 @@
 import { notFound, orNotFound } from '../../graphql/errors';
 
 /** Model delegate able to find one record by id (`prisma.project`, `tx.client`…). */
-interface FindByIdDelegate {
+export interface FindByIdDelegate {
   findUnique(args: { where: { id: string }; select: { id: true } }): PromiseLike<unknown>;
 }
 

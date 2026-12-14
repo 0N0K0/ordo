@@ -10,6 +10,9 @@ export const tasksQueryKey = ['tasks'] as const;
 /** Key of the tasks doable now: refreshed with what their slot conditions count (`SLOT_DEPENDENT_KEYS`). */
 export const doableTasksKey = [...tasksQueryKey, 'doable'] as const;
 
+/** Key of the status of the tasks of the ended sprints (dashboards): refreshed with a change of the status or the sprints of a task. */
+export const sprintTaskStatusesKey = [...tasksQueryKey, 'sprint-statuses'] as const;
+
 /** Key of the automations of the tasks (under the tasks: their settings). */
 export const taskAutomationsQueryKey = [...tasksQueryKey, 'automations'] as const;
 

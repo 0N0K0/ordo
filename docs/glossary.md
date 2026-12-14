@@ -43,6 +43,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Jalon | `Milestone` | Étape datée d’un projet. | — |
 | Sprint | `Sprint` | Période où sont planifiées des tâches. | « itération » (le mot de GitHub) |
 | Suppression de commentaire en attente sur GitHub | `GithubPendingCommentDeletion` (`githubPendingCommentDeletions`) | Commentaire de tâche supprimé dans Ordo et pas encore sur GitHub, réessayé à chaque synchronisation. | — |
+| Correspondance (d’une liaison GitHub) | `GithubStatusOption`, `GithubPriorityOption`, `GithubTypeOption` (`statusOptions`, `priorityOptions`, `typeOptions`) | Option du tableau GitHub (ou type d’issue) associée à un statut, une priorité ou un type d’Ordo. | — |
 | Ouverture / Échéance | `minDate` (`opensOn` d’une routine) / `deadline` | Jour dès lequel une tâche ou une occurrence peut être faite / jour où elle doit l’être. | « À partir du » |
 | Bloque / Dépend de | `TaskBlock` (`blocks` / `blockedBy`) | Les deux sens d’un même lien : une tâche en bloque une autre, qui dépend d’elle. | — |
 | Relative à | `TaskRelation` | Lien entre deux tâches, sans ordre. | — |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that adds the reception item by item and the returns to the items of the shopping: run over rows
 // written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
@@ -11,7 +11,7 @@ interface After {
   items: { id: string; purchasedAt: string | null; quantity: string | null; missingFromDelivery: boolean; replacementId: string | null; returnedAt: string | null; returnedQuantity: string | null; refundEntryId: string | null }[];
 }
 
-describe('migration de la réception élément par élément', () => {
+describe('migration de la réception élément par élément', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('keeps every item as it was: those of a delivery received are received as planned, none missing, replaced nor returned', async () => {
     const workspace = await freshWorkspace();
     const after = await migratedRows<After>(

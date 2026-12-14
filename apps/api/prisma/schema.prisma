@@ -63,6 +63,9 @@ model Workspace {
   githubConnections             GithubConnection[]
   githubProjectLinks            GithubProjectLink[]
   githubPendingCommentDeletions GithubPendingCommentDeletion[]
+  githubStatusOptions           GithubStatusOption[]
+  githubPriorityOptions         GithubPriorityOption[]
+  githubTypeOptions             GithubTypeOption[]
   dashboards                    Dashboard[]
   dashboardCharts               DashboardChart[]
   documentFolders               DocumentFolder[]
@@ -255,11 +258,12 @@ model PushSubscription {
 /// and rings at its end. Running: `endsAt` (the moment the server can push its end); paused: `remainingSeconds`.
 /// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the countdown no longer shows; removed 6 hours
 /// after. A countdown launched for an item (a dead time or a saved countdown of a task, a routine and its occurrence, an event and
-/// its occurrence, a list) keeps it (ids only: no relation).
+/// its occurrence, a list) keeps it: one item at most (check constraint "Countdown_one_target_check"); deleting the item empties the link,
+/// the countdown goes on.
 model Countdown {
-  id               String     @id @default(cuid())
+  id               String         @id @default(cuid())
   userId           String
-  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Name (« Pâtes », the dead time « Lave-linge »); none: « Minuteur ».
   label            String?
   /// Duration programmed, in seconds, minutes added included.
@@ -272,13 +276,18 @@ model Countdown {
   ringtone         String?
   /// Workspace of its item (its link opens it there); deleting the workspace deletes the countdown.
   workspaceId      String?
-  workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  /// Item it was launched for: a task, a routine and its occurrence, an event (and its occurrence), a list (ids only).
+  workspace        Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// Item it was launched for, one at most: a task, a routine and its occurrence, an event (and its occurrence), a list;
+  /// deleting the item empties the link (the countdown goes on, its name and link kept).
   taskId           String?
+  task             Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
   routineId        String?
+  routine          Routine?       @relation(fields: [routineId], references: [id], onDelete: SetNull)
   eventId          String?
+  event            CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
   listId           String?
-  occurrenceDate   DateTime?  @db.Date
+  list             List?          @relation(fields: [listId], references: [id], onDelete: SetNull)
+  occurrenceDate   DateTime?      @db.Date
   /// Name of the item, shown with the countdown and its ring.
   subject          String?
   /// Page of the app its ring links to, and the label of the link.
@@ -286,12 +295,16 @@ model Countdown {
   linkLabel        String?
   /// Its end rang (the ring goes on as an `AlarmRing`).
   rungAt           DateTime?
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   @@index([userId, rungAt])
   @@index([endsAt])
   @@index([workspaceId])
+  @@index([taskId])
+  @@index([routineId])
+  @@index([eventId])
+  @@index([listId])
 }
 
 /// Saved countdown (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
@@ -753,66 +766,72 @@ enum TaskStatusCategory {
 }
 
 model TaskStatus {
-  id          String             @id @default(cuid())
-  label       String
+  id            String               @id @default(cuid())
+  label         String
   /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?              @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  iconId        String?
+  icon          Icon?                @relation(fields: [iconId], references: [id], onDelete: SetNull)
   /// Hex color, e.g. #228be6.
-  color       String
-  category    TaskStatusCategory @default(TODO)
-  position    Int                @default(0)
+  color         String
+  category      TaskStatusCategory   @default(TODO)
+  position      Int                  @default(0)
   /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  tasks       Task[]
+  archivedAt    DateTime?
+  createdAt     DateTime             @default(now())
+  tasks         Task[]
+  /// Options of the GitHub boards paired with it.
+  githubOptions GithubStatusOption[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId   String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace     Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, label])
 }
 
 model TaskPriority {
-  id          String    @id @default(cuid())
-  label       String
+  id            String                 @id @default(cuid())
+  label         String
   /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  iconId        String?
+  icon          Icon?                  @relation(fields: [iconId], references: [id], onDelete: SetNull)
   /// Hex color, e.g. #228be6.
-  color       String
-  position    Int       @default(0)
+  color         String
+  position      Int                    @default(0)
   /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  tasks       Task[]
+  archivedAt    DateTime?
+  createdAt     DateTime               @default(now())
+  tasks         Task[]
+  /// Options of the GitHub boards paired with it.
+  githubOptions GithubPriorityOption[]
   /// Routines of this priority (the list is shared by the tasks and the routines).
-  routines    Routine[]
+  routines      Routine[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId   String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, label])
 }
 
 model TaskType {
-  id          String    @id @default(cuid())
-  label       String
+  id            String             @id @default(cuid())
+  label         String
   /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  iconId        String?
+  icon          Icon?              @relation(fields: [iconId], references: [id], onDelete: SetNull)
   /// Hex color, e.g. #228be6.
-  color       String
-  position    Int       @default(0)
+  color         String
+  position      Int                @default(0)
   /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  tasks       Task[]
+  archivedAt    DateTime?
+  createdAt     DateTime           @default(now())
+  tasks         Task[]
+  /// Options of the GitHub boards paired with it.
+  githubOptions GithubTypeOption[]
   /// Routines of this type (the list is shared by the tasks and the routines).
-  routines    Routine[]
+  routines      Routine[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId   String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace     Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, label])
 }
@@ -902,6 +921,8 @@ model Task {
   categories           Category[]         @relation("TaskCategories")
   /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]   @relation("TaskSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns           Countdown[]
   /// Sprints of the project tree the task is planned in (it may run over several).
   sprints              Sprint[]           @relation("TaskSprints")
   /// Status changes (recorded by a database trigger).
@@ -1167,9 +1188,9 @@ model GithubConnection {
 
 /// Project synchronized with a GitHub Projects (v2) board, both ways.
 model GithubProjectLink {
-  id                    String    @id @default(cuid())
-  projectId             String    @unique
-  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  id                    String                 @id @default(cuid())
+  projectId             String                 @unique
+  project               Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
   /// Node id, URL and title of the board.
   githubProjectId       String
   url                   String
@@ -1187,26 +1208,26 @@ model GithubProjectLink {
   /// Task types: FIELD (single select field typeFieldId), ISSUE_TYPE (issue types of the organization), or null.
   typeSource            String?
   typeFieldId           String?
-  /// Option of the board for each Ordo status / priority / type: { [ordoId]: optionId } (issue type id for ISSUE_TYPE).
-  statusOptions         Json      @default("{}")
-  priorityOptions       Json      @default("{}")
-  typeOptions           Json      @default("{}")
+  /// Option of the board for each Ordo status / priority / type (issue type for ISSUE_TYPE).
+  statusOptions         GithubStatusOption[]
+  priorityOptions       GithubPriorityOption[]
+  typeOptions           GithubTypeOption[]
   /// Assignees and tags synchronized with the assignees and labels of GitHub.
-  syncAssignees         Boolean   @default(true)
-  syncLabels            Boolean   @default(true)
+  syncAssignees         Boolean                @default(true)
+  syncLabels            Boolean                @default(true)
   /// New Ordo tasks become issues of this repository, or draft issues without one.
   repositoryId          String?
   repositoryName        String?
   /// Ordo tasks created before the link are sent too.
-  pushExisting          Boolean   @default(false)
-  enabled               Boolean   @default(true)
+  pushExisting          Boolean                @default(false)
+  enabled               Boolean                @default(true)
   lastSyncAt            DateTime?
   lastSyncError         String?
   /// Iterations of the field paired with a sprint at the last sync (string ids): one without sprint since was
   /// deleted in Ordo, and is not made a sprint again.
-  iterationIds          Json      @default("[]")
+  iterationIds          Json                   @default("[]")
   /// Sprints written as iterations on GitHub (off: iterations are only read, as sprints, and paired).
-  writeIterations       Boolean   @default(false)
+  writeIterations       Boolean                @default(false)
   /// Iteration write sent but not checked yet ({ sent, before, changes }): the next sync checks the field first.
   iterationWritePending Json?
   /// Why GitHub refused the last iteration write (the field unchanged): tried again at each sync.
@@ -1216,11 +1237,65 @@ model GithubProjectLink {
   iterationWriteError   String?
   /// Counts of the last sync (created, updated… on each side).
   lastSyncSummary       Json?
-  createdAt             DateTime  @default(now())
+  createdAt             DateTime               @default(now())
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId           String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId           String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace             Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@index([workspaceId])
+}
+
+/// Option of the status field of a linked board paired with an Ordo status (several statuses may share one option).
+/// Goes with its link and with its status.
+model GithubStatusOption {
+  linkId      String
+  link        GithubProjectLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  statusId    String
+  status      TaskStatus        @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  /// Id of the option on GitHub.
+  optionId    String
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, statusId])
+  @@index([statusId])
+  @@index([workspaceId])
+}
+
+/// Option of the priority field of a linked board paired with an Ordo priority (several priorities may share one
+/// option). Goes with its link and with its priority.
+model GithubPriorityOption {
+  linkId      String
+  link        GithubProjectLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  priorityId  String
+  priority    TaskPriority      @relation(fields: [priorityId], references: [id], onDelete: Cascade)
+  /// Id of the option on GitHub.
+  optionId    String
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, priorityId])
+  @@index([priorityId])
+  @@index([workspaceId])
+}
+
+/// Option of the type field of a linked board (FIELD), or issue type of its organization (ISSUE_TYPE), paired with an
+/// Ordo type (several types may share one). Goes with its link and with its type.
+model GithubTypeOption {
+  linkId      String
+  link        GithubProjectLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  typeId      String
+  type        TaskType          @relation(fields: [typeId], references: [id], onDelete: Cascade)
+  /// Id of the option or of the issue type on GitHub.
+  optionId    String
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, typeId])
+  @@index([typeId])
   @@index([workspaceId])
 }
 
@@ -1725,6 +1800,8 @@ model CalendarEvent {
   label                String
   /// Saved countdowns launched from it (the whole series).
   savedCountdowns      SavedCountdown[]         @relation("EventSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns           Countdown[]
   /// Markdown.
   description          String?
   location             String?
@@ -3305,6 +3382,8 @@ model List {
   categories       Category[]            @relation("ListCategories")
   /// Saved countdowns launched from it.
   savedCountdowns  SavedCountdown[]      @relation("ListSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns       Countdown[]
   stockMovements   StockMovement[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId      String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -3516,6 +3595,8 @@ model Routine {
   type                 TaskType?              @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]       @relation("RoutineSavedCountdowns")
+  /// Countdowns launched for it (running or rung).
+  countdowns           Countdown[]
   /// Parent routine (null for a top-level one). Deleting a routine deletes its sub-routines or puts them one level up
   /// (chosen by the API).
   parentId             String?

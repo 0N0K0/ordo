@@ -39,6 +39,7 @@ import {
 import { prisma } from '../../db';
 import { Prisma, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
 import { clientError, errorMessage, orNotFound } from '../../graphql/errors';
+import { LINK_OPTIONS, optionCorrespondences, type OptionCorrespondences } from './link-options';
 import { addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
 import {
   addIssueComment,
@@ -136,14 +137,7 @@ type SyncedTask = Task & {
 };
 
 /** What a sync needs to translate values between both sides. */
-interface Maps {
-  statusOption: Record<string, string>;
-  optionStatus: Map<string, string>;
-  priorityOption: Record<string, string>;
-  optionPriority: Map<string, string>;
-  /** Type id → option (FIELD) or issue type (ISSUE_TYPE), and back. */
-  typeOption: Record<string, string>;
-  optionType: Map<string, string>;
+interface Maps extends OptionCorrespondences {
   sprintIteration: Map<string, string>;
   iterationSprint: Map<string, string>;
   /** Contributor id by GitHub login, and back. */
@@ -792,7 +786,7 @@ async function isolated(summary: SyncSummary, work: () => Promise<void>, failed?
  * failed did (by task).
  */
 async function runGithubSync(projectId: string, send: ReadonlySet<string> = new Set(), deletionsTried = false): Promise<{ summary: SyncSummary; failures: Map<string, string> }> {
-  const link = await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId } }), 'Lien GitHub');
+  const link = await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId }, include: LINK_OPTIONS }), 'Lien GitHub');
   // Nothing waits between this check and the start: two syncs of a link never run together.
   if (running.has(link.id)) throw clientError('BAD_USER_INPUT', SYNC_RUNNING);
   let finish = () => {};
@@ -899,9 +893,6 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
       summary.pulledNew += 1;
     }
 
-    const statusOption = link.statusOptions as Record<string, string>;
-    const priorityOption = link.priorityOptions as Record<string, string>;
-    const typeOption = link.typeSource ? (link.typeOptions as Record<string, string>) : {};
     // Only the sprints whose iteration is on the board now: no task sends an iteration that is gone.
     const iterationIds = new Set(board.fields.find((field) => field.id === link.iterationFieldId)?.iterations.map((iteration) => iteration.id) ?? []);
     const sprints = (await prisma.sprint.findMany({ where: { githubIterationId: { not: null } }, select: { id: true, githubIterationId: true } })).filter((sprint) => iterationIds.has(sprint.githubIterationId!));
@@ -909,24 +900,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     const milestoneRows = await prisma.milestone.findMany({ select: { id: true, label: true } });
     const linked = await prisma.task.findMany({ where: { githubItemId: { in: itemIds } }, include });
     const maps: Maps = {
-      statusOption,
-      optionStatus: new Map(
-        Object.entries(statusOption)
-          .reverse()
-          .map(([status, option]) => [option, status]),
-      ),
-      priorityOption,
-      optionPriority: new Map(
-        Object.entries(priorityOption)
-          .reverse()
-          .map(([priority, option]) => [option, priority]),
-      ),
-      typeOption,
-      optionType: new Map(
-        Object.entries(typeOption)
-          .reverse()
-          .map(([type, option]) => [option, type]),
-      ),
+      ...optionCorrespondences(link),
       sprintIteration: new Map(sprints.map((sprint) => [sprint.id, sprint.githubIterationId!])),
       iterationSprint: new Map(sprints.map((sprint) => [sprint.githubIterationId!, sprint.id])),
       contributorByLogin: new Map(contributors.map((contributor) => [contributor.githubLogin!, contributor.id])),

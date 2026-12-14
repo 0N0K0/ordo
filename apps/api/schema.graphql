@@ -2014,17 +2014,23 @@ type GithubProjectLink {
   lastSyncSummary: JSON
   linkedTaskCount: Int!
   priorityFieldId: String
+
+  """{ [ordoPriorityId]: optionId }"""
   priorityOptions: JSON!
   projectId: ID!
   pushExisting: Boolean!
   repositoryName: String
   startFieldId: String
   statusFieldId: String
+
+  """{ [ordoStatusId]: optionId }"""
   statusOptions: JSON!
   syncAssignees: Boolean!
   syncLabels: Boolean!
   timeSpentFieldId: String
   typeFieldId: String
+
+  """{ [ordoTypeId]: optionId or issue type id }"""
   typeOptions: JSON!
 
   """FIELD, ISSUE_TYPE, or null."""

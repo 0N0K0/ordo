@@ -11,7 +11,10 @@ import { env } from '../src/env';
 // migration run (then, when asked, every later one: the database as it is today) and the rows after it read; the
 // schema is dropped at the end, whatever happened. Nothing stays.
 
-/** Time a test of a migration may take: every migration before it is run first, on a schema of its own. */
+/**
+ * Time a test of a migration may take (its `describe`, `{ timeout }`): it runs every migration before it on a schema of
+ * its own, tens of seconds.
+ */
 export const MIGRATION_TEST_TIMEOUT = 120_000;
 
 /** Folder of the migrations. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes the stock that of the products: its own SQL (read from the migration file, never copied
 // here) run over items of the stock (« articles »), their lots, movements and comments written as they were before it,
@@ -60,7 +60,7 @@ async function migrated(workspaceId: string, write: (tx: Prisma.TransactionClien
   }));
 }
 
-describe('migration du stock par produit', () => {
+describe('migration du stock par produit', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('puts every lot, movement and comment of an item on its product (made for the items without one), at the place of the item', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migrated(workspaceId, async (tx) => {

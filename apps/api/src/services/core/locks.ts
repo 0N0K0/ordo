@@ -4,7 +4,8 @@ import type { Prisma } from '../../generated/prisma/client';
  * Keys of the database locks (`pg_advisory_xact_lock`), one per kind of work done one at a time: the creation, set-up
  * again and deletion of a workspace; the creation of the account; a list put inside a list (in a workspace); the
  * items of a shopping list written (in a list: lists added or taken out, items changed, bought, removed); the lots of a
- * product written (in a product: a quantity in or out, a lot moved, corrected).
+ * product written (in a product: a quantity in or out, a lot moved, corrected); the GitHub link of a project written
+ * (in a project: its columns and its correspondences).
  */
 export const LOCKS = {
   workspaceCreation: 7_301_001,
@@ -12,6 +13,7 @@ export const LOCKS = {
   listChildren: 7_301_003,
   shoppingListItems: 7_301_004,
   productStock: 7_301_005,
+  githubLink: 7_301_006,
 } as const;
 
 /**
