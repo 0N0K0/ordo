@@ -242,6 +242,16 @@ describe('agendaRoutineMoments', () => {
     expect(agendaRoutineMoments(tuesday).map((slot) => slot.index)).toEqual([0]);
   });
 
+  it('keeps a moment done then made impossible by a change of its routine, cancelled or not; drops it not done', () => {
+    const doneImpossible = { ...tuesday.slots[1], done: true, doneAt: '2026-12-01T09:00:00Z' };
+    for (const cancelled of [false, true]) {
+      const done = { ...tuesday, cancelled, slots: [tuesday.slots[0], doneImpossible] };
+      const notDone = { ...tuesday, cancelled };
+      expect(agendaRoutineMoments(done).map((slot) => slot.index)).toEqual([0, 1]);
+      expect(agendaRoutineMoments(notDone).map((slot) => slot.index)).toEqual([0]);
+    }
+  });
+
   it('an occurrence without moment: one moment at any time', () => {
     const [slot] = agendaRoutineMoments({ slots: [] });
     expect(slot).toMatchObject({ index: 0, fromTime: null, dueTime: null, possible: true });
@@ -252,11 +262,13 @@ describe('agendaRoutineMoments', () => {
 describe('routineMomentDays', () => {
   const occurrence = { shownDate: '2026-12-01', lastDate: '2026-12-01', lateFrom: '2026-12-01T18:00:00.000Z' };
 
-  it('a moment with no window in its occurrence has no day: never its own hours', () => {
-    expect(routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '11:30', windows: [], endDays: null, endTime: null })).toEqual({ parts: [], range: null });
+  it('a moment shown without window (done, then made impossible by a change of its routine): its own hours', () => {
+    const { parts, range } = routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '11:30', windows: [], endDays: null, endTime: null });
+    expect(parts.map((part) => [part.on, part.window])).toEqual([['2026-12-01', { fromTime: '10:00', dueTime: '11:30' }]]);
+    expect(range).toEqual({ start: 10 * 60, end: 11 * 60 + 30 });
   });
 
-  it('a moment in two windows the same day (« aussi 14:00 »): one day, its first window, cancelled or not', () => {
+  it('a moment in two windows the same day (« aussi 14:00 »): one day, its first window', () => {
     const { parts } = routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '15:00', windows: [{ fromTime: '10:00', dueTime: '12:00' }, { fromTime: '14:00', dueTime: '15:00' }], endDays: null, endTime: null });
     expect(parts.map((part) => [part.on, part.window])).toEqual([['2026-12-01', { fromTime: '10:00', dueTime: '12:00' }]]);
   });

@@ -6,8 +6,8 @@ import {
   minutesToTime,
   momentRange,
   placedMinute,
-  possibleSlots,
   routineGroupIds,
+  routineMomentShown,
   taskDaySpan,
   taskPlacement,
   taskRange,
@@ -131,15 +131,15 @@ const ANY_TIME_MOMENT: OccurrenceMoment = {
 };
 
 /**
- * Moments of an occurrence of a routine the agenda shows (its events and its blocks): those possible in it
- * (`possibleSlots`), each at its rank; a moment possible on no day of the occurrence (its days or its condition leave it
- * no window: the moment of Saturday in the occurrence of Tuesday) is never shown. An occurrence without moment: one
- * moment at any time.
+ * Moments of an occurrence of a routine the agenda shows (its events and its blocks), each at its rank: those
+ * `routineMomentShown` keeps, as « Ma journée » (done, or possible in the occurrence); a moment possible on no day of
+ * the occurrence and not done (its days or its condition leave it no window: the moment of Saturday in the occurrence
+ * of Tuesday) is never shown, cancelled or not. An occurrence without moment: one moment at any time.
  * @param {Pick<RoutineOccurrence, 'slots'>} occurrence Occurrence.
  * @returns {OccurrenceMoment[]} Moments, in order.
  */
 export function agendaRoutineMoments(occurrence: Pick<RoutineOccurrence, 'slots'>): OccurrenceMoment[] {
-  return occurrence.slots.length ? possibleSlots(occurrence.slots) : [ANY_TIME_MOMENT];
+  return occurrence.slots.length ? occurrence.slots.filter(routineMomentShown) : [ANY_TIME_MOMENT];
 }
 
 /** A moment of an occurrence of a routine, as far as its days go. */
@@ -162,10 +162,9 @@ export interface MomentDay extends MomentPart {
  */
 export function routineMomentDays(occurrence: Pick<RoutineOccurrence, 'shownDate' | 'lastDate' | 'lateFrom'>, slot: MomentSlot): { parts: MomentDay[]; range: DayInterval | null } {
   const day = occurrence.shownDate;
-  // Its windows not given: its own hours; none: possible on no day of its occurrence, never shown.
-  const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [{ fromTime: slot.fromTime, dueTime: slot.dueTime }];
-  const own = windows.find((window) => !window.carried) ?? windows[0];
-  if (!own) return { parts: [], range: null };
+  // No window (not given, or a moment done then made impossible by a change of its routine): its own hours.
+  const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [];
+  const own = windows.find((window) => !window.carried) ?? windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
   const limit = parisParts(occurrence.lateFrom);
   const after = own.dueTime === null ? Math.min(slot.endDays ?? 0, Math.max(0, daysBetween(day, occurrence.lastDate))) : 0;
   /**

@@ -4,7 +4,7 @@ import { confirmCancelOccurrence } from './confirm-cancel';
 import { PICKER_FORMATS } from '../../../lib/format';
 import { Group, Select, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { addDays, possibleSlots, type RoutineMoveTimes } from '@ordo/shared';
+import { addDays, routineMomentShown, type RoutineMoveTimes } from '@ordo/shared';
 import { ArrowBendUpLeftIcon, ArrowBendUpRightIcon, ClockIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { SubSection } from '../../../components/page/SubSection';
@@ -79,8 +79,9 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
   const timesChanged = times.some((item, index) => item.fromTime !== original[index]?.fromTime || item.dueTime !== original[index]?.dueTime);
   const options = [...new Set([...(movable ? [movable] : []), ...occurrences.map((item) => item.date)])].sort().map((day) => {
     const item = occurrences.find((other) => other.date === day);
-    // The hours of its moments possible in it (not the moment of Saturday in the occurrence of Tuesday).
-    const hours = possibleSlots(item?.slots ?? [])
+    // The hours of its moments shown (not the moment of Saturday in the occurrence of Tuesday).
+    const hours = (item?.slots ?? [])
+      .filter(routineMomentShown)
       .map((slot) => windowText(slot))
       .filter(Boolean)
       .join(', ');
@@ -145,11 +146,14 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
               data-autofocus
             />
             <LabeledField label="Horaires">
-              {times.map((item, index) => (
-                <Group key={timeKeys[index]} gap={6} wrap="nowrap">
-                  <SlotTimesFields sameDay value={item} onChange={({ fromTime, dueTime }) => changeTimes(index, { fromTime, dueTime })} name={`moment ${index + 1}`} />
-                </Group>
-              ))}
+              {/* Its moments shown, each at its rank: one possible on no day of it keeps its times, sent unchanged. */}
+              {times.map((item, index) =>
+                !occurrence?.slots[index] || routineMomentShown(occurrence.slots[index]) ? (
+                  <Group key={timeKeys[index]} gap={6} wrap="nowrap">
+                    <SlotTimesFields sameDay value={item} onChange={({ fromTime, dueTime }) => changeTimes(index, { fromTime, dueTime })} name={`moment ${index + 1}`} />
+                  </Group>
+                ) : null,
+              )}
             </LabeledField>
           </>
         ) : (
