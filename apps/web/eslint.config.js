@@ -466,14 +466,15 @@ const RESTRICTED_SYNTAX = [
       `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXOpeningElement[name.name='FormActions']:matches(:not(:has(JSXAttribute[name.name='submitLabel'])), :has(JSXAttribute[name.name='submitLabel'] Literal[value=/^Enregistrer/]))`,
     message: 'Panneau de détail enregistré champ par champ : useFieldSave (hooks/use-field-save) et SaveStatus, pas de bouton « Enregistrer ».',
   },
-  // Fields that only make sense together in a detail panel: `together` of useFieldSave and GroupSaveButton, never a
-  // named list of fields saved on leaving one of them, nor an « Enregistrer » written by hand.
+  // Fields that only make sense together in a detail panel (`together` of useFieldSave): their own « Enregistrer »
+  // (GroupSaveButton). A `commit` never sends them unless `withGroup` (a change that empties the group): never on
+  // leaving a field or when a field tells its value is chosen (onBlur, onCommit). No « Enregistrer » written by hand.
   {
-    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXAttribute[name.name='onBlur'] CallExpression[callee.name='commit'][arguments.0.type='Identifier']`,
-    message: 'Champs qui ne valent qu’ensemble : together de useFieldSave (hooks/use-field-save) et GroupSaveButton (components/actions), pas un enregistrement en quittant l’un d’eux.',
+    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXAttribute[name.name=/^(onBlur|onCommit)$/] CallExpression[callee.name='commit'] Property[key.name='withGroup']`,
+    message: 'Champs qui ne valent qu’ensemble : enregistrés par GroupSaveButton (components/actions), pas en quittant l’un d’eux (pas de commit(…, { withGroup }) dans onBlur / onCommit).',
   },
   {
-    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXElement[openingElement.name.name='ActionButton'] > JSXText[value=/Enregistrer/]`,
+    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXElement[openingElement.name.name=/^(ActionButton|Button)$/] > JSXText[value=/Enregistrer/], FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXElement[openingElement.name.name=/^(ActionButton|Button)$/] > JSXExpressionContainer Literal[value=/Enregistrer/], FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXElement[openingElement.name.name=/^(ActionButton|Button)$/] > JSXExpressionContainer TemplateElement[value.raw=/Enregistrer/]`,
     message: 'Champs qui ne valent qu’ensemble : GroupSaveButton (components/actions) et together de useFieldSave, pas un « Enregistrer » écrit à la main.',
   },
   // A color in a detail panel: saved at once when picked, on leaving it when typed (commitProps, ColorField onCommit).

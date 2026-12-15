@@ -179,13 +179,14 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   const realized = current ? realizedLines(current, values.recurrence, values.date, openTreasuryEntry) : [];
 
   /**
-   * Changes fields that go together, then saves them at once (those saved on leaving them too).
+   * Changes fields that go together, then saves them at once (those saved on leaving them too): the status or the
+   * direction, with the settled documents they empty (sent emptied with them, `withGroup`).
    * @param {Partial<EntryValues>} changes Changes.
    * @returns {void}
    */
   const changeTogether = (changes: Partial<EntryValues>) => {
     base.setValues(changes);
-    commit(Object.keys(changes) as (keyof EntryValues & string)[]);
+    commit(Object.keys(changes) as (keyof EntryValues & string)[], { withGroup: true });
   };
   // Split: the category, project, documents and links are on the lines.
   const split = values.lines.length > 0;

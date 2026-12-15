@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { fieldGroupState, groupSaveState, soloFields } from '../src/lib/form';
+import { committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupSaveState, soloFields } from '../src/lib/form';
 import { settledDocumentFill } from '../src/features/treasury/lib/entry-patch';
 
 // Fields that only make sense together: sent together by « Enregistrer », never on the change of one of them
@@ -24,6 +24,52 @@ describe('a group is not sent on the change of one of its fields', () => {
 
   it('without a group, every field is saved on its own', () => {
     expect(soloFields(['label', 'totalNet'], [])).toEqual(['label', 'totalNet']);
+  });
+});
+
+describe('a commit never sends the group by accident', () => {
+  it('the fields of the group are left out of a commit', () => {
+    expect(committedFields(['label', 'totalNet'], TOTALS, false)).toEqual(['label']);
+    expect(committedFields(['allocations.0.amount'], ['allocations'], false)).toEqual([]);
+  });
+
+  it('a change that empties the group sends it on purpose (`withGroup`: the status of an entry and its settled documents)', () => {
+    expect(committedFields(['status', 'allocations'], ['allocations'], true)).toEqual(['status', 'allocations']);
+  });
+});
+
+describe('the save of a group and its failure', () => {
+  it('sends its fields with those it gives a value to, once each', () => {
+    expect(groupFields(['paymentTerms'], { dueDate: '2026-12-31' })).toEqual(['paymentTerms', 'dueDate']);
+    expect(groupFields(['allocations'], { allocations: [], label: 'x' })).toEqual(['allocations', 'label']);
+    expect(groupFields(['paymentTerms'], {})).toEqual(['paymentTerms']);
+  });
+
+  it('the changes hold the value given to another field: a failure puts it back with the group', () => {
+    const before = { paymentTerms: '', dueDate: '2026-12-01' };
+    const after = { paymentTerms: '30 jours', dueDate: '2026-12-31' };
+    expect(Object.keys(fieldChanges(groupFields(['paymentTerms'], { dueDate: after.dueDate }), after, before, false))).toEqual(['paymentTerms', 'dueDate']);
+  });
+
+  it('a value given that does not change is not sent (nothing to put back)', () => {
+    const before = { paymentTerms: '', dueDate: '2026-12-31' };
+    const after = { paymentTerms: '30 jours', dueDate: '2026-12-31' };
+    expect(fieldChanges(['paymentTerms', 'dueDate'], after, before, false)).toEqual({ paymentTerms: '30 jours' });
+    expect(fieldChanges(['paymentTerms', 'dueDate'], after, before, true)).toEqual(after);
+  });
+});
+
+describe('closing the panel (or leaving the page) with a group', () => {
+  it('nothing to do when it did not change', () => {
+    expect(groupCloseDecision({ changed: false, invalid: false })).toBe('none');
+  });
+
+  it('saves it when it changed and is valid', () => {
+    expect(groupCloseDecision(fieldGroupState({ schema, values: { ...saved, totalVat: 30 }, saved, fields: TOTALS }))).toBe('save');
+  });
+
+  it('stays open, its errors shown, when it changed and is invalid (nothing lost)', () => {
+    expect(groupCloseDecision(fieldGroupState({ schema, values: { ...saved, totalVat: -1 }, saved, fields: TOTALS }))).toBe('stay');
   });
 });
 

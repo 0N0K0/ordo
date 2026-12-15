@@ -221,7 +221,6 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
                 <PasswordInput label="Mot de passe" required={!account} placeholder={account ? 'Inchangé (à ressaisir si le serveur change)' : undefined} {...form.getInputProps('smtpPassword')} />
               </SimpleGrid>
             )}
-            <GroupSaveButton group={group} />
             <Switch
               label="Enregistrer les mails envoyés dans « Envoyés »"
               description="À désactiver pour Gmail et Outlook, qui le font déjà."
@@ -229,6 +228,8 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
             />
           </Stack>
         </Fieldset>
+        {/* Under both blocks of the connection (receiving and sending), saved together. */}
+        <GroupSaveButton group={group} />
 
         {tested && <NoticeAlert kind="success">Connexion réussie à la réception et à l’envoi.</NoticeAlert>}
         <FormActions

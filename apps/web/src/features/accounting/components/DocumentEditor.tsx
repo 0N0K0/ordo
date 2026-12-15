@@ -92,6 +92,7 @@ import * as fmt from '../../../lib/format';
 import { Comments } from '../../comments/components/Comments';
 import { countOf, plural } from '../../../lib/text';
 import { DiscountInput } from './DiscountInput';
+import { discountTypeSaved } from '../lib/discount';
 import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { DetailHeader } from '../../../components/page/DetailHeader';
@@ -656,10 +657,10 @@ function Editor({ document }: { document: AccountingDocument }) {
                     type={values.depositType ?? null}
                     currency={currency}
                     typeLabel="Type d’acompte"
-                    // The amount saved on leaving it, the type as soon as it changes.
+                    // The amount saved on leaving it, the type as soon as it changes on an amount there (a type alone is no discount).
                     onChange={({ value, type }) => {
                       form.setValues({ depositValue: value, depositType: type });
-                      if (value === values.depositValue) commit(['depositValue', 'depositType']);
+                      if (discountTypeSaved({ value, type }, values.depositValue ?? null)) commit(['depositValue', 'depositType']);
                     }}
                     onBlur={() => commit(['depositValue', 'depositType'])}
                   />
@@ -709,10 +710,10 @@ function Editor({ document }: { document: AccountingDocument }) {
                   type={values.globalDiscountType ?? null}
                   currency={currency}
                   typeLabel="Type de remise générale"
-                  // The amount saved on leaving it, the type as soon as it changes.
+                  // The amount saved on leaving it, the type as soon as it changes on an amount there (a type alone is no discount).
                   onChange={({ value, type }) => {
                     form.setValues({ globalDiscountValue: value, globalDiscountType: type });
-                    if (value === values.globalDiscountValue) commit(['globalDiscountValue', 'globalDiscountType']);
+                    if (discountTypeSaved({ value, type }, values.globalDiscountValue ?? null)) commit(['globalDiscountValue', 'globalDiscountType']);
                   }}
                   onBlur={() => commit(['globalDiscountValue', 'globalDiscountType'])}
                 />

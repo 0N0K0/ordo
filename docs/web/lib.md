@@ -25,10 +25,14 @@ Calcul pur des formulaires ; le retour d’une mutation de formulaire (toast, er
 - `hasFieldError(errors, fields)` : un de ces champs, ou une de leurs parties (`links.0.url`), est en erreur : un groupe réductible (`PanelGroup`) qui les tient se développe. Utilisé par `RoutineForm`, `EventForm` et `fieldGroupState`.
 - `fieldErrors(schema, values, fields)` : erreurs de quelques champs, telles que le schéma les trouve sur toutes les valeurs (une règle entre champs compte), par chemin. Utilisé par `useFieldSave` et `fieldGroupState`.
 - `fieldGroupState({ schema, values, saved, fields, errors? })` (`FieldGroupState`) : état d’un groupe de champs enregistrés ensemble par « Enregistrer » : `changed` (l’un diffère de ce qui est enregistré), `invalid` (changé, et l’un est refusé par le schéma ou a une erreur affichée dessous). Utilisé par `useFieldSave` (`group`).
-- `soloFields(fields, together)` : les champs enregistrés seuls (à leur changement, en les quittant, à la fermeture du panneau), hors du groupe enregistré ensemble (leurs parties aussi : `allocations.0.amount`). Utilisé par `useFieldSave`.
+- `soloFields(fields, together)` : les champs enregistrés seuls (à leur changement, en les quittant, par un `commit`), hors du groupe enregistré ensemble (leurs parties aussi : `allocations.0.amount`). Utilisé par `useFieldSave`.
+- `committedFields(fields, together, withGroup)` : les champs qu’envoie un `commit` : ceux du groupe seulement avec `withGroup` (un changement qui le vide). Utilisé par `useFieldSave`.
+- `groupFields(together, extra)` : les champs envoyés par l’enregistrement d’un groupe : les siens et ceux auxquels il donne une valeur (`derive`), une fois chacun. Utilisé par `useFieldSave`.
+- `fieldChanges(fields, values, saved, always)` : les changements envoyés (les champs qui diffèrent de ce qui est enregistré, ou tous) ; un échec remet ces champs, les valeurs données par un groupe comprises. Utilisé par `useFieldSave`.
+- `groupCloseDecision(state)` : ce que fait la fermeture du panneau d’un groupe : `none` (inchangé), `save` (changé et valide), `stay` (changé et invalide : le panneau reste ouvert). Utilisé par `useFieldSave`.
 - `groupSaveState({ changed, invalid, saving })` : état du bouton « Enregistrer » d’un groupe : désactivé tant que rien n’a changé ou qu’un champ est invalide, en attente pendant son enregistrement. Utilisé par `GroupSaveButton`.
 
-Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `fieldGroupState`, `groupSaveState`).
+Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`, `groupFields`, `fieldChanges`, `groupCloseDecision`, `fieldGroupState`, `groupSaveState`).
 
 ### `params-request.ts`
 

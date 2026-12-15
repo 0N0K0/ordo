@@ -105,3 +105,42 @@ export const groupSaveState = ({ changed, invalid, saving }: FieldGroupState & {
   disabled: !saving && (!changed || invalid),
   loading: saving,
 });
+
+/**
+ * Fields a `commit` asked by a form sends: those of the group saved together only when it asks for them on purpose (a
+ * change that empties the group, `withGroup`), never by accident.
+ * @param {readonly T[]} fields Fields asked.
+ * @param {readonly string[]} together Fields of the group.
+ * @param {boolean} withGroup The fields of the group are sent too.
+ * @returns {T[]} Fields sent.
+ */
+export const committedFields = <T extends string>(fields: readonly T[], together: readonly string[], withGroup: boolean): T[] => (withGroup ? [...fields] : soloFields(fields, together));
+
+/**
+ * Fields sent by the save of a group: its own, and those it gives a value to (`derive`: a due date), which are put back
+ * with it when the save fails.
+ * @param {readonly string[]} together Fields of the group.
+ * @param {Record<string, unknown>} extra Values it gives to other fields.
+ * @returns {string[]} Fields sent.
+ */
+export const groupFields = (together: readonly string[], extra: Record<string, unknown>): string[] => [...new Set([...together, ...Object.keys(extra)])];
+
+/**
+ * Changes sent by a save: the fields that differ from what is saved (or all of them, `always`), as they are saved. A
+ * failure puts these fields back, the values a group gives to other fields included.
+ * @param {readonly string[]} fields Fields saved.
+ * @param {Record<string, unknown>} values Values as they are saved.
+ * @param {Record<string, unknown>} saved Values as saved before.
+ * @param {boolean} always Sent even unchanged.
+ * @returns {Record<string, unknown>} Changes.
+ */
+export const fieldChanges = (fields: readonly string[], values: Record<string, unknown>, saved: Record<string, unknown>, always: boolean): Record<string, unknown> =>
+  Object.fromEntries(fields.filter((field) => always || !sameValue(values[field], saved[field])).map((field) => [field, values[field]]));
+
+/**
+ * What closing the panel (or leaving the page) does with a group saved together: nothing when it did not change, its
+ * save when it is valid, otherwise the panel stays open with its errors (nothing lost).
+ * @param {FieldGroupState} group State of the group.
+ * @returns {'none' | 'save' | 'stay'} Decision.
+ */
+export const groupCloseDecision = ({ changed, invalid }: FieldGroupState): 'none' | 'save' | 'stay' => (!changed ? 'none' : invalid ? 'stay' : 'save');

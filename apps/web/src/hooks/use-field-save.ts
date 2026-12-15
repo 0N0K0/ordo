@@ -2,7 +2,7 @@ import type { UseFormReturnType } from '@mantine/form';
 import { useEffect, useRef, useState } from 'react';
 import { GraphQLRequestError } from '../api/graphql-client';
 import { usePanelFlush } from '../components/panels/panels';
-import { fieldErrors, fieldGroupState, fieldOf, sameValue, soloFields, type FieldGroupState, type FormSchema } from '../lib/form';
+import { committedFields, fieldChanges, fieldErrors, fieldGroupState, fieldOf, groupCloseDecision, groupFields, sameValue, type FieldGroupState, type FormSchema } from '../lib/form';
 import { notifyFailure, notifyProgress, type ProgressToast } from '../components/feedback/notify';
 
 /** Options of `useFieldSave`: how the fields of an existing item are saved. */
@@ -45,6 +45,14 @@ export interface FieldSaveOptions<Values> {
   derive?: (values: Values) => Partial<Values>;
 }
 
+/** Options of a `commit`. */
+export interface CommitOptions {
+  /** Saved even unchanged (a save that carries more than the fields). Optional. Default = when they changed. */
+  always?: boolean;
+  /** The fields of the group given are sent too (a change that empties the group). Optional. Default = false. */
+  withGroup?: boolean;
+}
+
 /** Group of fields saved together by « Enregistrer »: its state and its save. */
 export interface FieldGroup extends FieldGroupState {
   /** The group can be saved: an existing item, not read only, with a group. */
@@ -59,8 +67,12 @@ export interface FieldGroup extends FieldGroupState {
 export interface FieldSave<Values> {
   form: UseFormReturnType<Values>;
   saving: boolean;
-  /** Checks and saves the fields given now, those of the group too (a change that empties it); no-op on a new item or read only; false when one is invalid (not saved). */
-  commit: (fields: readonly (keyof Values & string)[], always?: boolean) => boolean;
+  /**
+   * Checks and saves the fields given now (no-op on a new item or read only); false when one is invalid (not saved).
+   * Those of the group are left out, unless `withGroup`: a field whose change empties the group sends the emptied
+   * group with it (the status or the direction of an entry and its settled documents).
+   */
+  commit: (fields: readonly (keyof Values & string)[], options?: CommitOptions) => boolean;
   /** Settles once the saves asked so far are done, failed ones included (before an action on the item as saved: a preview, a validation). */
   settled: () => Promise<void>;
   /**
@@ -89,9 +101,13 @@ export interface FieldSave<Values> {
  * click outside — an invalid field keeps it open once, its error under it), when the form goes away (the panel closed
  * by its content or replaced, the page changed) and when the browser leaves the page (`pagehide`, as far as the
  * browser lets the request go). Without `save` (a new item) or read only, the form is returned as it is: a form saved
- * by its button. The fields of `together` only make sense together: none of them is saved on its own; « Enregistrer »
- * (`group.save`, `GroupSaveButton`) checks and sends those changed together, with what they give to other fields
- * (`derive`); left unsaved, they are not sent when the panel closes.
+ * by its button. The fields of `together` only make sense together: none of them is saved on its own (on its change,
+ * on leaving it, nor by a `commit` without `withGroup`); « Enregistrer » (`group.save`, `GroupSaveButton`) checks and
+ * sends those changed together, with what they give to other fields (`derive`), put back with them on a failure.
+ * Closing the panel (or leaving the page) saves a changed group when it is valid; invalid, the panel stays open, its
+ * errors under it. A field whose change empties the group sends the emptied group with it (`commit(fields, {
+ * withGroup: true })`: the status or the direction of an entry with its settled documents). A value of the group
+ * changed elsewhere while it is typed and unsaved: the last save wins, as for any field.
  * @param {UseFormReturnType<Values>} base Form of the item (`useAppForm`).
  * @param {FieldSaveOptions<Values>} options How it is saved.
  * @returns {FieldSave<Values>} Form to bind the fields to, whether a save is running (`SaveStatus`), the save of
@@ -138,7 +154,8 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     if (Object.keys(errors).length) return false;
     if (group && Object.keys(group.extra).length) base.setValues(group.extra);
     const toSave = toSaved(values);
-    const changes = Object.fromEntries(fields.filter((field) => always || !sameValue(toSave[field], previous[field])).map((field) => [field, toSave[field]])) as Partial<Values>;
+    // The values the group gives to other fields are among the fields: a failure puts them back too.
+    const changes = fieldChanges(fields, toSave, previous, always) as Partial<Values>;
     const changed = Object.keys(changes);
     if (!changed.length || !save) return true;
     const next = { ...previous, ...changes } as Values;
@@ -176,37 +193,15 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
   };
 
   /**
-   * Saves fields asked now, once checked, when they changed (or always); those of the group too.
+   * Saves fields asked now, once checked, when they changed (or always); those of the group only with `withGroup`.
    * @param {readonly string[]} fields Fields.
-   * @param {boolean} [always] Saved even unchanged. Optional. Default = when they changed.
+   * @param {CommitOptions} [commitOptions] Options. Optional.
    * @returns {boolean} False when one is invalid (not saved, its error under it).
    */
-  const commit = (fields: readonly string[], always = false): boolean => send(fields, always);
-
-  /**
-   * Saves fields changed in the form (on their change, on leaving them, the panel closed); those of the group are
-   * left to its save.
-   * @param {readonly string[]} fields Fields.
-   * @returns {boolean} False when one is invalid (not saved, its error under it).
-   */
-  const autoCommit = (fields: readonly string[]): boolean => {
-    const solo = soloFields(fields, together);
-    return solo.length ? send(solo) : true;
+  const commit = (fields: readonly string[], { always = false, withGroup = false }: CommitOptions = {}): boolean => {
+    const sent = committedFields(fields, together, withGroup);
+    return sent.length ? send(sent, always) : true;
   };
-
-  /**
-   * Saves every field that differs from what was saved (a text being typed, not left yet).
-   * @returns {boolean} False when one is invalid (not saved, its error under it).
-   */
-  const flush = (): boolean => {
-    const toSave = toSaved(base.getValues());
-    const previous = savedNow();
-    const fields = Object.keys(toSave).filter((field) => !sameValue(toSave[field], previous[field]));
-    return fields.length ? autoCommit(fields) : true;
-  };
-
-  // What was not saved yet is saved before the panel closes, when the form goes away or the page.
-  usePanelFlush(live ? flush : () => true);
 
   // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure.
   useEffect(
@@ -247,14 +242,35 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
   const saveGroup = (): boolean => {
     if (!live || !together.length) return true;
     const extra = derive?.(base.getValues()) ?? {};
-    return send([...together, ...Object.keys(extra)], false, { extra });
+    return send(groupFields(together, extra), false, { extra });
   };
-  const group: FieldGroup = {
-    active: live && together.length > 0,
-    saving: groupPending > 0,
-    save: saveGroup,
-    ...(live && together.length ? fieldGroupState({ schema, values: toSaved(base.getValues()), saved: savedNow(), fields: together, errors: base.errors }) : { changed: false, invalid: false }),
+  /**
+   * State of the group now: changed, invalid (none without a group, on a new item or read only).
+   * @returns {FieldGroupState} State.
+   */
+  const groupState = (): FieldGroupState =>
+    live && together.length ? fieldGroupState({ schema, values: toSaved(base.getValues()), saved: savedNow(), fields: together, errors: base.errors }) : { changed: false, invalid: false };
+  const group: FieldGroup = { active: live && together.length > 0, saving: groupPending > 0, save: saveGroup, ...groupState() };
+
+  /**
+   * Saves every field that differs from what was saved (a text being typed, not left yet), and the group changed when
+   * it is valid; an invalid one is not saved, its errors shown (the panel stays open).
+   * @returns {boolean} False when one is invalid (not saved, its error under it).
+   */
+  const flush = (): boolean => {
+    const toSave = toSaved(base.getValues());
+    const previous = savedNow();
+    const fields = Object.keys(toSave).filter((field) => !sameValue(toSave[field], previous[field]));
+    const solo = fields.length ? commit(fields) : true;
+    const decision = groupCloseDecision(groupState());
+    if (decision === 'none') return solo;
+    if (decision === 'save') return saveGroup() && solo;
+    base.setErrors((current) => ({ ...current, ...fieldErrors(schema, base.getValues(), together) }));
+    return false;
   };
+
+  // What was not saved yet is saved before the panel closes, when the form goes away or the page.
+  usePanelFlush(live ? flush : () => true);
 
   if (!live) {
     /**
@@ -286,27 +302,27 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
         ...props,
         onChange: (...args: unknown[]) => {
           (props.onChange as (...values: unknown[]) => void)(...args);
-          if (!onLeave(field)) autoCommit([field]);
+          if (!onLeave(field)) commit([field]);
         },
         onBlur: (...args: unknown[]) => {
           (props.onBlur as ((...values: unknown[]) => void) | undefined)?.(...args);
-          if (onLeave(field)) autoCommit([field]);
+          if (onLeave(field)) commit([field]);
         },
       };
     },
     setFieldValue: (path, value, setOptions) => {
       base.setFieldValue(path, value, setOptions);
-      if (!onLeave(String(path))) autoCommit([fieldOf(String(path))]);
+      if (!onLeave(String(path))) commit([fieldOf(String(path))]);
     },
     setValues: (values) => {
       base.setValues(values);
       const fields = Object.keys(typeof values === 'function' ? base.getValues() : values).filter((field) => !onLeave(field));
-      if (fields.length) autoCommit(fields);
+      if (fields.length) commit(fields);
     },
     // Enter in a text: the fields saved on leaving them are saved.
     onSubmit: () => (event) => {
       event?.preventDefault();
-      autoCommit(onBlur);
+      commit(onBlur);
     },
   };
   /**
@@ -317,13 +333,13 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
   const fieldProps: FieldSave<Values>['fieldProps'] = (field) => ({
     value: base.getValues()[field],
     onChange: (value) => form.setFieldValue(field, value as never),
-    onBlur: () => autoCommit([field]),
+    onBlur: () => commit([field]),
   });
   /**
    * Binding of a field saved when it tells its value is chosen (a color: picked, or typed then left).
    * @param {string} field Field.
    * @returns {object} Input props and `onCommit`.
    */
-  const commitProps: FieldSave<Values>['commitProps'] = (field) => ({ ...base.getInputProps(field), onCommit: () => autoCommit([field]) });
+  const commitProps: FieldSave<Values>['commitProps'] = (field) => ({ ...base.getInputProps(field), onCommit: () => commit([field]) });
   return { form, saving: pending > 0, commit, settled, fieldProps, commitProps, group };
 }
