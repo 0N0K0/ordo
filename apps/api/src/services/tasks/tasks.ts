@@ -1196,7 +1196,9 @@ const UNDO_TIMEOUT_ERROR = 'L’annulation a pris trop de temps : rien n’a ét
  * with its parent, its project inherited again, without the milestone, sprints and documents of that project), archived ones and archived projects accepted, as an undo; then the links the transfer removed come
  * back (`restoreTaskLinks`), with those the groups lost between them while going back one after the other (blocks,
  * relations, parents of tasks back in the same tree). The tasks deleted since are passed over. A transaction that runs
- * out of time changes nothing and tells so.
+ * out of time changes nothing and tells so. It takes its turn with the other writes of the workspace before its
+ * transaction, even without any rule: the saves it makes inside (`updateTask`, `bulkUpdateTasks`) then wait for no
+ * turn while it holds rows another write in turn would wait for.
  * @param {readonly TaskProjectMove[]} moves Tasks and the project each group goes back to, in order.
  * @param {unknown} links Links removed, as the transfer told them.
  * @returns {Promise<void>}
@@ -1221,7 +1223,7 @@ export const undoTaskTransfer = automated(async function undoTaskTransfer(moves:
     }
     await restoreTaskLinks(mergeTaskLinksLost([await linksOfStayedSubtasks(lost, stayed), await linksBackInOneTree(mergeTaskLinksLost(between))]));
   }).catch((error: unknown) => rethrowTimeout(error, UNDO_TIMEOUT_ERROR));
-});
+}, { inTurn: () => true });
 
 /**
  * Archives or restores several tasks (with the usual cascade).

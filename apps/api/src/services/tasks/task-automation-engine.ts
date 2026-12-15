@@ -190,7 +190,11 @@ export function automated<A extends unknown[], R>(
       return result;
     }
     // Nothing a rule watches can change, and no chrono starts: no rule to read nor to apply.
-    const alone = () => (inTurn?.(...args) ? taking(...args) : write(...args));
+    /**
+     * Runs the write without any rule: in turn with the other writes when it asks for it (`inTurn`), at once otherwise.
+     * @returns {Promise<R>} What the write returns.
+     */
+    const alone = (): Promise<R> => (inTurn?.(...args) ? taking(...args) : write(...args));
     if (watched && !started.length && !watched(...args)) return alone();
     const rules = await activeRules();
     if (!rules.length) return alone();
