@@ -67,10 +67,6 @@ Aucun pour l’instant.
 
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
-- **Commentaire** (`services/core/comments.ts`) : `services/treasury/treasury-moves.ts` (commentaires des mouvements passés au mouvement qui les prend).
-- **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
-- **Fiche société** (`services/accounting/company.ts`) : `services/treasury/treasury-settings.ts`.
-- **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`.
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)

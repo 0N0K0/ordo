@@ -34,6 +34,7 @@ import { BY_POSITION } from '../core/ordering';
 import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { moveEntryLinks } from '../shopping/entry-moves';
+import { moveComments } from '../core/comments';
 
 /** Refusal of documents settled the wrong way: money in settles invoices, money out refunds credit notes. */
 export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
@@ -652,7 +653,7 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
   const moved = { where: { entryId: { in: ids } }, data: { entryId: target.id } };
   await prisma.treasuryAllocation.updateMany(moved);
   await moveEntryLinks(ids, target.id);
-  await prisma.comment.updateMany({ where: { treasuryEntryId: { in: ids } }, data: { treasuryEntryId: target.id } });
+  await moveComments({ treasuryEntryId: { in: ids } }, 'TREASURY_ENTRY', target.id, null);
   await prisma.treasuryEntry.deleteMany({ where: { id: { in: ids } } });
   await syncPaymentStatus(allocations.map((allocation) => allocation.documentId));
 }

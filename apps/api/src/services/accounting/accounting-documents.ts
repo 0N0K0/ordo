@@ -16,6 +16,7 @@ import { BY_POSITION } from '../core/ordering';
 import { toJson } from '../core/json';
 import { assertService } from './client-parties';
 import { givenColumns, patchGives } from '../core/patch';
+import { setBilledTime } from '../tasks/time-entries';
 
 export type DocumentWithLines = AccountingDocument & { lines: AccountingLine[] };
 
@@ -337,7 +338,7 @@ export async function createDocument(
       lines: { create: linesData(fields.lines) },
     },
   });
-  if (fields.timeEntryIds?.length) await prisma.timeEntry.updateMany({ where: { id: { in: fields.timeEntryIds } }, data: { documentId: created.id } });
+  if (fields.timeEntryIds?.length) await setBilledTime(created.id, fields.timeEntryIds);
   return created;
 }
 
@@ -375,10 +376,7 @@ export async function updateDocument(id: string, changes: Partial<AccountingDocu
   if (timeEntryIds) await assertBillableTime(document.type, id, timeEntryIds);
   const { totalNet, totalVat, totalGross, ...columns } = documentData(fields);
   return prisma.$transaction(async (tx) => {
-    if (timeEntryIds) {
-      await tx.timeEntry.updateMany({ where: { documentId: id, id: { notIn: timeEntryIds } }, data: { documentId: null } });
-      await tx.timeEntry.updateMany({ where: { id: { in: timeEntryIds } }, data: { documentId: id } });
-    }
+    if (timeEntryIds) await setBilledTime(id, timeEntryIds, tx);
     if (touches('lines')) await tx.accountingLine.deleteMany({ where: { documentId: id } });
     return tx.accountingDocument.update({
       where: { id },
