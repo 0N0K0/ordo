@@ -17,7 +17,7 @@ Fragment `ContributorFields` (lu par la requête `TasksData` des tâches, et ren
 
 Interne : documents `CreateContributor`, `UpdateContributor`, `DeleteContributor`, `SetProjectContributors`.
 
-Les écrans de `features/people` (`components/`, `hooks/`) lisent les contributeurs par cette `api/`, jamais par `features/tasks/api` ni `useTaskContext` : **eslint** `no-restricted-imports` (`apps/web/eslint.config.js`).
+Les écrans de `features/people` (`components/`, `hooks/`) lisent les contributeurs par cette `api/`, jamais par `features/tasks/api` ni `useTaskContext` : **eslint** `restricted-imports/people` (`apps/web/eslint.config.js`).
 
 ## `components/`
 
