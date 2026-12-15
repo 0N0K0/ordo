@@ -46,6 +46,8 @@ import type { Contributor } from '../../people/api';
 import { PersonDetailsFields } from '../../../components/people/PersonDetailsFields';
 import { NO_PERSON_DETAILS_VALUES, PERSON_DETAILS_ON_BLUR, personDetailsProps, personDetailsValues, type PersonDetailsValues } from '../../../components/people/person-details';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 /**
  * Members of the team (professional workspace) or household (personal one): "Moi" always is one; a member is a
@@ -346,7 +348,8 @@ const relationChanges = (changes: Partial<RelationValues>): Partial<RelationValu
 /**
  * Relation form: name, contributor, note, and its details (birth date, birthday reminders, email addresses, phones). A new relation is a form with « Ajouter »; an existing one, its panel, saves each field
  * as soon as it changes, that field only (texts on leaving them, `useFieldSave`), the one of the cache followed; archived,
- * it is read only.
+ * it is read only. Laid out by `DetailLayout`: its name in the header; its contributor and description in the main
+ * column; the group « Coordonnées » (birth date, birthday reminders, email addresses, phones) on the side.
  * @param {{ relation?: TreasuryRelation, name?: string, onDone: (createdId?: string) => void }} props Component props (the name typed in a select, for a new one); the form closes with the id of the relation created.
  * @returns {JSX.Element} Form.
  */
@@ -381,30 +384,38 @@ export function RelationForm({ relation, name = '', onDone }: { relation?: Treas
         ),
       )}
     >
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="sm">
-          {relation && !readOnly && <SaveStatus saving={saving} />}
-          <LabelField label="Nom" data-autofocus={relation ? undefined : true} placeholder="Paul, Mamie, Association du quartier…" {...form.getInputProps('name')} />
-          <Select
-            label="Contributeur"
-            description="Si cette personne intervient aussi sur des projets ou des tâches : le contributeur a alors ses coordonnées et son anniversaire."
-            placeholder="Aucun"
-            clearable
-            searchable
-            data={contributors.map((item) => ({ value: item.id, label: item.name }))}
-            {...form.getInputProps('contributorId')}
-            onChange={(contributorId) => {
-              const chosen = contributors.find((contributor) => contributor.id === contributorId);
-              // Without a name yet, it takes the contributor's (saved with it).
-              base.setValues({ contributorId, ...(chosen && !form.values.name.trim() ? { name: chosen.name } : {}) });
-              commit(['contributorId', 'name']);
-            }}
-          />
-          <Textarea label="Description" placeholder="Facultative" autosize minRows={2} {...form.getInputProps('note')} value={form.values.note ?? ''} />
-          <PersonDetailsFields {...personDetailsProps(form, fieldProps)} />
-          {!relation && <FormActions onCancel={() => onDone()} submitLabel="Ajouter" loading={createRelation.isPending} />}
-        </Stack>
-      </Fieldset>
+      <DetailLayout
+        title={{ label: 'Nom', placeholder: 'Paul, Mamie, Association du quartier…', ...form.getInputProps('name') }}
+        focusTitle={!relation}
+        readOnly={readOnly}
+        saving={relation && !readOnly ? saving : undefined}
+        main={
+          <>
+            <Select
+              label="Contributeur"
+              description="Si cette personne intervient aussi sur des projets ou des tâches : le contributeur a alors ses coordonnées et son anniversaire."
+              placeholder="Aucun"
+              clearable
+              searchable
+              data={contributors.map((item) => ({ value: item.id, label: item.name }))}
+              {...form.getInputProps('contributorId')}
+              onChange={(contributorId) => {
+                const chosen = contributors.find((contributor) => contributor.id === contributorId);
+                // Without a name yet, it takes the contributor's (saved with it).
+                base.setValues({ contributorId, ...(chosen && !form.values.name.trim() ? { name: chosen.name } : {}) });
+                commit(['contributorId', 'name']);
+              }}
+            />
+            <Textarea label="Description" placeholder="Facultative" autosize minRows={2} {...form.getInputProps('note')} value={form.values.note ?? ''} />
+          </>
+        }
+        side={
+          <PanelGroup title={PANEL_GROUPS.contact}>
+            <PersonDetailsFields {...personDetailsProps(form, fieldProps)} />
+          </PanelGroup>
+        }
+        footer={!relation && <FormActions onCancel={() => onDone()} submitLabel="Ajouter" loading={createRelation.isPending} />}
+      />
     </form>
   );
 }

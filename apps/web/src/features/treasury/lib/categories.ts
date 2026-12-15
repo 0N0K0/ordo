@@ -61,6 +61,16 @@ export function categorySetPaths(paths: ReadonlyMap<string, string>, ids: readon
 }
 
 /**
+ * Name of a budget: the full paths of its categories, sorted, joined by « + » (« Budget » without any known).
+ * @param {ReadonlyMap<string, string>} paths Full path of each category, by id (`categoryPaths`).
+ * @param {readonly string[]} ids Categories of the budget.
+ * @returns {string} Name.
+ */
+export function budgetName(paths: ReadonlyMap<string, string>, ids: readonly string[]): string {
+  return categorySetPaths(paths, ids).join(' + ') || 'Budget';
+}
+
+/**
  * Column « Catégories » of a table of the treasury (entries, lines, budgets): the categories of a row one under the
  * other (by path), sorted by them, filtered on several (a row matches when it has one of those chosen), grouped in
  * their tree (a row in each of its groups; none: « Sans catégorie »), changed on a selection (`bulk`).

@@ -1,7 +1,7 @@
 import { chartConfigSchema, DEFAULT_WEEK, sumOf } from '@ordo/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { categoryDetailKeys, treasuryChartData } from '../src/features/dashboards/lib/finance-records';
-import { categorySetItems } from '../src/features/treasury/lib/categories';
+import { budgetName, categorySetItems } from '../src/features/treasury/lib/categories';
 import { DIRECTION_PLURALS } from '../src/features/treasury/lib/direction';
 import type { ProjectionItem, TreasuryCategory, TreasuryContext, TreasuryEntry, TreasuryProjection } from '../src/features/treasury/api';
 import type { TaskContext } from '../src/features/tasks/hooks/use-task-context';
@@ -89,6 +89,12 @@ const slices = (config: object) =>
   }).slices.map(({ name, value }) => ({ name, value }));
 
 describe('categories of the treasury as sets', () => {
+  it('names a budget by the sorted paths of its categories, « Budget » without any known', () => {
+    expect(budgetName(PATHS, ['screens', 'equipment', 'screens'])).toBe('Équipement + Informatique › Écrans');
+    expect(budgetName(PATHS, ['unknown'])).toBe('Budget');
+    expect(budgetName(PATHS, [])).toBe('Budget');
+  });
+
   it('lists a set by full path, each once, sorted', () => {
     expect(categorySetItems(PATHS, ['screens', 'equipment', 'screens', 'unknown'])).toEqual([
       { id: 'equipment', label: 'Équipement' },
