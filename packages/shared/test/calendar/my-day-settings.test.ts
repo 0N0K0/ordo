@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calendarViewConfig } from '../../src/calendar/calendar-views';
-import { myDaySettingsSchema, readMyDaySettings, type MyDaySettings } from '../../src/calendar/my-day-settings';
+import { myDaySettingsBefore, myDaySettingsSchema, patchedMyDaySettings, readMyDaySettings, type MyDaySettings } from '../../src/calendar/my-day-settings';
+import { blockFieldsPatchSchema } from '../../src/calendar/calendar-views';
 import { emptyTableFilter } from '../../src/tables/table-views';
 
 /** A filter of a kind with one condition. */
@@ -20,6 +21,7 @@ const CHANGED: MyDaySettings = {
   hiddenCalendarIds: ['c1'],
   hiddenScheduleIds: ['s1', 's2'],
   filters: { ...calendarViewConfig().filters, events: ONE_CONDITION, tasks: ONE_CONDITION },
+  blockFields: { events: ['calendar'], routines: [], tasks: ['status', 'project'] },
 };
 
 describe('readMyDaySettings: defaults', () => {
@@ -33,6 +35,7 @@ describe('readMyDaySettings: defaults', () => {
         hiddenCalendarIds: [],
         hiddenScheduleIds: [],
         filters: { events: emptyTableFilter(), tasks: emptyTableFilter(), routines: emptyTableFilter(), timers: emptyTableFilter(), slots: emptyTableFilter(), ephemerides: emptyTableFilter() },
+        blockFields: { events: [], routines: [], tasks: [] },
       });
     }
   });
@@ -47,6 +50,7 @@ describe('readMyDaySettings: defaults', () => {
       hiddenCalendarIds: view.hiddenCalendarIds,
       hiddenScheduleIds: view.hiddenScheduleIds,
       filters: view.filters,
+      blockFields: view.blockFields,
     });
   });
 
@@ -87,7 +91,21 @@ describe('readMyDaySettings: settings of the older page', () => {
   it('old keys mixed with new ones: only the new ones are kept', () => {
     const read = readMyDaySettings({ ...CHANGED, showTasks: true, hiddenSlotIds: ['s9'], fineSlots: true, display: 'DAY' });
     expect(read).toEqual(CHANGED);
-    expect(Object.keys(read).sort()).toEqual(['deliveries', 'filters', 'hiddenCalendarIds', 'hiddenScheduleIds', 'routines', 'schedules', 'tasks']);
+    expect(Object.keys(read).sort()).toEqual(['blockFields', 'deliveries', 'filters', 'hiddenCalendarIds', 'hiddenScheduleIds', 'routines', 'schedules', 'tasks']);
+  });
+});
+
+describe('readMyDaySettings: « Compléments d’information »', () => {
+  it('reads the fields chosen by kind; a kind missing or invalid has none, the others are kept', () => {
+    expect(readMyDaySettings({ blockFields: { tasks: ['status'], events: 'calendar', routines: [3] } }).blockFields).toEqual({ events: [], routines: [], tasks: ['status'] });
+  });
+
+  it('a value that is not one by kind is read as no field', () => {
+    for (const blockFields of [null, 'x', ['status'], 3]) expect(readMyDaySettings({ blockFields }).blockFields).toEqual({ events: [], routines: [], tasks: [] });
+  });
+
+  it('its own, independent of the agenda: kept when only another setting changes', () => {
+    expect(myDaySettingsSchema.parse({ ...CHANGED, tasks: true }).blockFields).toEqual(CHANGED.blockFields);
   });
 });
 
@@ -109,5 +127,31 @@ describe('myDaySettingsSchema: the settings sent', () => {
 
   it('a field sent invalid takes its default, as a view of the agenda saved', () => {
     expect(myDaySettingsSchema.parse({ ...CHANGED, tasks: 'yes' }).tasks).toBe(true);
+  });
+});
+
+describe('patchedMyDaySettings: a change of « Ma journée »', () => {
+  it('sets the fields sent, the kinds of « Compléments d’information » sent, the others kept', () => {
+    const changed = patchedMyDaySettings(CHANGED, { tasks: true, blockFields: { routines: ['priority'] } });
+    expect(changed).toEqual({ ...CHANGED, tasks: true, blockFields: { events: ['calendar'], routines: ['priority'], tasks: ['status', 'project'] } });
+  });
+
+  it('two changes of two kinds, one after the other, keep both', () => {
+    const first = patchedMyDaySettings(CHANGED, { blockFields: { events: [] } });
+    expect(patchedMyDaySettings(first, { blockFields: { tasks: ['status'] } }).blockFields).toEqual({ events: [], routines: [], tasks: ['status'] });
+  });
+
+  it('what a change replaced: the fields and the kinds it sent, as they were', () => {
+    expect(myDaySettingsBefore(CHANGED, { tasks: true, blockFields: { tasks: [] } })).toEqual({ tasks: false, blockFields: { tasks: ['status', 'project'] } });
+  });
+});
+
+describe('blockFieldsPatchSchema: a change of « Compléments d’information » sent', () => {
+  it('reads the kinds sent', () => {
+    expect(blockFieldsPatchSchema.parse({ tasks: ['status'] })).toEqual({ tasks: ['status'] });
+  });
+
+  it('refuses an invalid value or an unknown kind, never read as none', () => {
+    for (const value of [{ tasks: 'status' }, { tasks: [3] }, { tasks: [''] }, { notes: ['x'] }, ['status'], null]) expect(blockFieldsPatchSchema.safeParse(value).success).toBe(false);
   });
 });

@@ -38,8 +38,21 @@ const hiddenIdsSchema = z.array(z.string().min(1).max(TABLE_KEY_MAX)).max(HIDDEN
 /** Filter of a kind of items: an invalid one is read as no filter. */
 const kindFilterSchema = tableFilterSchema.catch(() => emptyTableFilter()).default(() => emptyTableFilter());
 
-/** Fields a block of a kind shows (ids of the columns of its table), in no particular order. */
-const blockFieldIdsSchema = z.array(z.string().min(1).max(TABLE_KEY_MAX)).max(BLOCK_FIELDS_MAX).catch([]).default([]);
+/** Fields a block of a kind shows (ids of the columns of its table), in no particular order, as sent: checked strictly. */
+const blockFieldIdsInputSchema = z.array(z.string().min(1).max(TABLE_KEY_MAX)).max(BLOCK_FIELDS_MAX);
+
+/** Fields a block of a kind shows, as read from what is stored: an invalid list is read as none. */
+const blockFieldIdsSchema = blockFieldIdsInputSchema.catch([]).default([]);
+
+/**
+ * Change of the fields shown under the label, kind by kind (« Ma journée »): only the kinds sent, each a valid list of
+ * ids; an invalid value, or an unknown kind, is refused (not read as none).
+ */
+export const blockFieldsPatchSchema = z
+  .object(Object.fromEntries(CALENDAR_BLOCK_KINDS.map((kind) => [kind, blockFieldIdsInputSchema])) as Record<CalendarBlockKind, typeof blockFieldIdsInputSchema>)
+  .partial()
+  .strict();
+export type BlockFieldsPatch = z.infer<typeof blockFieldsPatchSchema>;
 
 /** Fields the blocks show, by kind of items: none by default (the time and the label only). */
 const blockFieldsSchema = z.object(Object.fromEntries(CALENDAR_BLOCK_KINDS.map((kind) => [kind, blockFieldIdsSchema])) as Record<CalendarBlockKind, typeof blockFieldIdsSchema>);

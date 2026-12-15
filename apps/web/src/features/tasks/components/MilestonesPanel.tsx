@@ -9,7 +9,7 @@ import { TaskProgress } from './TaskProgress';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 
 import { openFormPanel } from '../../../components/panels/panels';
-import { Fieldset, Group, Paper, SegmentedControl, Stack } from '@mantine/core';
+import { Group, Paper, SegmentedControl, Stack } from '@mantine/core';
 import { SortableArea } from '../../../components/dnd/sortable';
 import { useSortableItem } from '../../../components/dnd/use-sortable-item';
 import { DateField } from '../../../components/inputs/DateField';
@@ -22,14 +22,13 @@ import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { unarchived } from '../../../lib/archive';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { useMilestoneMutations, type Milestone } from '../api';
 import { MILESTONE_ORDER_OPTIONS, type MilestoneOrder } from '../lib/milestone-order';
@@ -38,7 +37,8 @@ import { useTaskContext } from '../hooks/use-task-context';
 import * as fmt from '../../../lib/format';
 
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 interface MilestoneFormProps {
   projectId: string;
@@ -59,7 +59,8 @@ const milestoneValues = (milestone?: Milestone): MilestoneFormValues => ({
 
 /**
  * Milestone form, in the side panel: a new milestone, created by its button; an existing one, saved field by field
- *, read only once archived or in an archived project.
+ *, read only once archived or in an archived project. Laid out by `DetailLayout`: its label in the header; its
+ * description in the main column; the group « Planification » (due date) on the side.
  * @param {MilestoneFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -84,22 +85,30 @@ function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="md">
-          {milestone && !readOnly && <SaveStatus saving={saving} />}
-          <LabelField data-autofocus {...form.getInputProps('label')} />
-          <DateField label="Échéance" clearable placeholder="—" {...form.getInputProps('dueDate')} />
-          <MarkdownEditor
-            label="Description"
-            {...fieldProps('description')}
-            error={form.errors.description as string | undefined}
+      <DetailLayout
+        title={form.getInputProps('label')}
+        focusTitle
+        readOnly={readOnly}
+        saving={milestone && !readOnly ? saving : undefined}
+        main={
+          <FormDescription
+            field={fieldProps('description')}
+            commit={() => commit(['description'])}
+            targets={context?.targetsFor(milestone?.projectId ?? projectId) ?? NO_TARGETS}
             suggestions={context?.suggestionsFor(milestone?.projectId ?? projectId) ?? NO_SUGGESTIONS}
-            minRows={4}
+            readOnly={readOnly}
+            error={form.errors.description as string | undefined}
             onSubmitShortcut={() => (milestone ? commit(['description']) : handleSubmit())}
+            minRows={4}
           />
-          {!milestone && <FormActions onCancel={onDone} submitLabel="Créer le jalon" loading={create.isPending} />}
-        </Stack>
-      </Fieldset>
+        }
+        side={
+          <PanelGroup title={PANEL_GROUPS.planning}>
+            <DateField label="Échéance" clearable placeholder="—" {...form.getInputProps('dueDate')} />
+          </PanelGroup>
+        }
+        footer={!milestone && <FormActions onCancel={onDone} submitLabel="Créer le jalon" loading={create.isPending} />}
+      />
     </form>
   );
 }

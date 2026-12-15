@@ -1,4 +1,4 @@
-import { Select, SimpleGrid, Stack } from '@mantine/core';
+import { Select } from '@mantine/core';
 import { SlotConditionBuilder } from '../../calendar/components/SlotConditionBuilder';
 import { TaskHoursField } from './TaskHoursField';
 import { noTaskHours, readSlotCondition, readTaskHours, TASK_INHERITABLE_FIELDS, taskFormSchema, type TaskFormValues, type TaskInheritableField } from '@ordo/shared';
@@ -7,7 +7,7 @@ import { formInheritance } from '../../../components/inheritance/form-inheritanc
 import { InheritedField } from '../../../components/inheritance/InheritedField';
 import { taskParentName } from '../lib/task-inheritance';
 import { useTaskLink } from '../hooks/use-task-link';
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCreateTask, type Task } from '../api';
@@ -25,7 +25,8 @@ import { TaskRemindersField } from '../../../components/inputs/ItemReminders';
 import { EventLocation } from '../../geo/components/EventLocation';
 import { addressOf, locationOf } from '../../geo/lib/location';
 import { LinksField } from '../../../components/inputs/LinksField';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 /** Keys of the form showing each inherited field of a new sub-task. */
 const FORM_COLUMNS: Record<TaskInheritableField, readonly (keyof TaskFormValues & string)[]> = {
@@ -78,7 +79,9 @@ interface TaskCreateFormProps {
 }
 
 /**
- * New task form, displayed in a modal. Opens the created task.
+ * New task form, in the side panel. Opens the created task. Laid out by `DetailLayout`, as the panel of a task: its
+ * label and project in the header; its description and parent task in the main column; the groups « Classement »,
+ * « Parties prenantes », « Charge », « Périodes », « Alarmes », its place and « Ressources » (links) on the side.
  * @param {TaskCreateFormProps} props Component props.
  * @param {TaskContext} props.context Task context.
  * @param {TaskCreateDefaults} [props.defaults] Preselected project, parent, « Ouverture » and « Échéance » (a sub-task takes those of its parent). Optional.
@@ -158,9 +161,10 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Stack gap="md">
-        <LabelField data-autofocus {...form.getInputProps('label')} />
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+      <DetailLayout
+        title={form.getInputProps('label')}
+        focusTitle
+        project={
           <InheritedField {...inherited('PROJECT')}>
             <ProjectSelect
               context={context}
@@ -193,107 +197,128 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
               }}
             />
           </InheritedField>
-          <TaskSelect
-            context={context}
-            labelOf={(task) => context.taskLabel(task, form.values.projectId || null)}
-            tasks={parentCandidates}
-            label="Tâche parente"
-            placeholder="Aucune"
-            {...form.getInputProps('parentId')}
-            // A new parent: every field inherits from it; none: nothing inherited.
-            onChange={(parentId) => {
-              form.setFieldValue('parentId', parentId);
-              const next = parentId ? context.taskById.get(parentId) : undefined;
-              inheritance.adopt(next ? parentValues(next) : null);
-            }}
-          />
-        </SimpleGrid>
-        <InheritedField {...inherited('MILESTONE')}>
-          <Select
-            label="Jalon"
-            placeholder={form.values.projectId ? 'Aucun' : 'Aucun (tâche sans projet)'}
-            disabled={!form.values.projectId}
-            data={(form.values.projectId ? context.milestonesFor(form.values.projectId, form.values.milestoneId) : []).map((milestone) => ({
-              value: milestone.id,
-              label: context.milestoneLabel(milestone),
-            }))}
-            clearable
-            searchable
-            nothingFoundMessage="Aucun jalon dans ce projet"
-            {...form.getInputProps('milestoneId')}
-          />
-        </InheritedField>
-        <BatchMultiSelect
-          label="Sprints"
-          placeholder={!form.values.projectId ? 'Aucun (tâche sans projet)' : form.values.sprintIds.length ? undefined : 'Aucun'}
-          disabled={!form.values.projectId}
-          data={(form.values.projectId ? context.sprintsFor(form.values.projectId, form.values.sprintIds) : []).map((sprint) => ({ value: sprint.id, label: context.sprintLabel(sprint) }))}
-          clearable
-          searchable
-          nothingFoundMessage="Aucun sprint dans ce projet"
-          {...form.getInputProps('sprintIds')}
-        />
-        <MarkdownEditor
-          label="Description"
-          value={form.values.description}
-          onChange={(description) => form.setFieldValue('description', description)}
-          suggestions={context.suggestionsFor(form.values.projectId || null)}
-          minRows={5}
-          error={form.errors.description as string | undefined}
-          onSubmitShortcut={() => handleSubmit()}
-        />
-        <InheritedField {...inherited('LOCATION')}>
-          <EventLocation value={addressOf(form.values)} error={form.errors.location} onChange={(value) => form.setValues(locationOf(value))} />
-        </InheritedField>
-        <LinksField form={form} />
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-          <LabelSelect kind="status" labels={context.statuses} label="Statut" {...form.getInputProps('statusId')} />
-          <InheritedField {...inherited('PRIORITY')}>
-            <LabelSelect kind="priority" labels={context.priorities} label="Priorité" {...form.getInputProps('priorityId')} />
-          </InheritedField>
-          <LabelSelect kind="type" labels={context.types} label="Type" {...form.getInputProps('typeId')} />
-        </SimpleGrid>
-        <InheritedField {...inherited('ASSIGNEES')}>
-          <AssigneesSelect
-            contributors={context.assignableFor([form.values.projectId || null], form.values.assigneeIds)}
-            value={form.values.assigneeIds}
-            onChange={(assigneeIds) => form.setFieldValue('assigneeIds', assigneeIds)}
-            error={form.errors.assigneeIds as string | undefined}
-          />
-        </InheritedField>
-        <TaskCategoriesSelect categories={context.categories} value={form.values.categoryIds} onChange={(categoryIds) => form.setFieldValue('categoryIds', categoryIds)} />
-        <InheritedField {...inherited('BENEFICIARIES')}>
-          <BeneficiariesSelect
-            value={{ beneficiaryIds: form.values.beneficiaryIds ?? [], beneficiaryRelationIds: form.values.beneficiaryRelationIds ?? [] }}
-            onChange={(beneficiaries) => form.setValues({ ...beneficiaries })}
-          />
-        </InheritedField>
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-          <EffortInput {...form.getInputProps('effort')} />
-          <PeriodField label="Dates" {...formRange(form, 'startDate', 'endDate')} />
-          <PeriodField
-            label="Ouverture et échéance"
-            bounds={['Ouverture', 'Échéance']}
-            inheritance={[inherited('MIN_DATE'), inherited('DEADLINE')]}
-            {...formRange(form, 'minDate', 'deadline')}
-          />
-        </SimpleGrid>
-        <TaskRemindersField
-          value={form.values.reminders ?? []}
-          minDate={form.values.minDate}
-          startDate={form.values.startDate}
-          deadline={form.values.deadline}
-          onChange={(reminders) => form.setFieldValue('reminders', reminders)}
-          error={form.errors.reminders as string | undefined}
-        />
-        <InheritedField {...inherited('SLOT_CONDITION')}>
-          <SlotConditionBuilder item="task" value={readSlotCondition(form.values.slotCondition)} onChange={(slotCondition) => form.setFieldValue('slotCondition', slotCondition)} />
-        </InheritedField>
-        <InheritedField {...inherited('HOURS')}>
-          <TaskHoursField value={readTaskHours(form.values.hours)} onChange={(hours) => form.setFieldValue('hours', hours)} />
-        </InheritedField>
-        <FormActions onCancel={onDone} submitLabel="Créer la tâche" loading={createTask.isPending} />
-      </Stack>
+        }
+        main={
+          <>
+            <FormDescription
+              field={{ value: form.values.description, onChange: (description) => form.setFieldValue('description', description), onBlur: () => undefined }}
+              // Nothing saved before the task is created: ticking a box only changes the text.
+              commit={() => undefined}
+              targets={context.targetsFor(form.values.projectId || null)}
+              suggestions={context.suggestionsFor(form.values.projectId || null)}
+              error={form.errors.description as string | undefined}
+              onSubmitShortcut={() => handleSubmit()}
+              minRows={5}
+            />
+            <PanelGroup title={PANEL_GROUPS.relations}>
+              <TaskSelect
+                context={context}
+                labelOf={(task) => context.taskLabel(task, form.values.projectId || null)}
+                tasks={parentCandidates}
+                label="Tâche parente"
+                placeholder="Aucune"
+                {...form.getInputProps('parentId')}
+                // A new parent: every field inherits from it; none: nothing inherited.
+                onChange={(parentId) => {
+                  form.setFieldValue('parentId', parentId);
+                  const next = parentId ? context.taskById.get(parentId) : undefined;
+                  inheritance.adopt(next ? parentValues(next) : null);
+                }}
+              />
+            </PanelGroup>
+          </>
+        }
+        side={
+          <>
+            <PanelGroup title={PANEL_GROUPS.ranking}>
+              <LabelSelect kind="status" labels={context.statuses} label="Statut" {...form.getInputProps('statusId')} />
+              <InheritedField {...inherited('PRIORITY')}>
+                <LabelSelect kind="priority" labels={context.priorities} label="Priorité" {...form.getInputProps('priorityId')} />
+              </InheritedField>
+              <LabelSelect kind="type" labels={context.types} label="Type" {...form.getInputProps('typeId')} />
+              <TaskCategoriesSelect categories={context.categories} value={form.values.categoryIds} onChange={(categoryIds) => form.setFieldValue('categoryIds', categoryIds)} />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.people}>
+              <InheritedField {...inherited('ASSIGNEES')}>
+                <AssigneesSelect
+                  contributors={context.assignableFor([form.values.projectId || null], form.values.assigneeIds)}
+                  value={form.values.assigneeIds}
+                  onChange={(assigneeIds) => form.setFieldValue('assigneeIds', assigneeIds)}
+                  error={form.errors.assigneeIds as string | undefined}
+                />
+              </InheritedField>
+              <InheritedField {...inherited('BENEFICIARIES')}>
+                <BeneficiariesSelect
+                  value={{ beneficiaryIds: form.values.beneficiaryIds ?? [], beneficiaryRelationIds: form.values.beneficiaryRelationIds ?? [] }}
+                  onChange={(beneficiaries) => form.setValues({ ...beneficiaries })}
+                />
+              </InheritedField>
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.workload}>
+              <EffortInput {...form.getInputProps('effort')} />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.periods}>
+              <InheritedField {...inherited('MILESTONE')}>
+                <Select
+                  label="Jalon"
+                  placeholder={form.values.projectId ? 'Aucun' : 'Aucun (tâche sans projet)'}
+                  disabled={!form.values.projectId}
+                  data={(form.values.projectId ? context.milestonesFor(form.values.projectId, form.values.milestoneId) : []).map((milestone) => ({
+                    value: milestone.id,
+                    label: context.milestoneLabel(milestone),
+                  }))}
+                  clearable
+                  searchable
+                  nothingFoundMessage="Aucun jalon dans ce projet"
+                  {...form.getInputProps('milestoneId')}
+                />
+              </InheritedField>
+              <BatchMultiSelect
+                label="Sprints"
+                placeholder={!form.values.projectId ? 'Aucun (tâche sans projet)' : form.values.sprintIds.length ? undefined : 'Aucun'}
+                disabled={!form.values.projectId}
+                data={(form.values.projectId ? context.sprintsFor(form.values.projectId, form.values.sprintIds) : []).map((sprint) => ({ value: sprint.id, label: context.sprintLabel(sprint) }))}
+                clearable
+                searchable
+                nothingFoundMessage="Aucun sprint dans ce projet"
+                {...form.getInputProps('sprintIds')}
+              />
+              <PeriodField label="Dates" {...formRange(form, 'startDate', 'endDate')} />
+              <PeriodField
+                label="Ouverture et échéance"
+                bounds={['Ouverture', 'Échéance']}
+                inheritance={[inherited('MIN_DATE'), inherited('DEADLINE')]}
+                {...formRange(form, 'minDate', 'deadline')}
+              />
+              <InheritedField {...inherited('SLOT_CONDITION')}>
+                <SlotConditionBuilder item="task" value={readSlotCondition(form.values.slotCondition)} onChange={(slotCondition) => form.setFieldValue('slotCondition', slotCondition)} />
+              </InheritedField>
+              <InheritedField {...inherited('HOURS')}>
+                <TaskHoursField value={readTaskHours(form.values.hours)} onChange={(hours) => form.setFieldValue('hours', hours)} />
+              </InheritedField>
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.alarms}>
+              <TaskRemindersField
+                value={form.values.reminders ?? []}
+                minDate={form.values.minDate}
+                startDate={form.values.startDate}
+                deadline={form.values.deadline}
+                onChange={(reminders) => form.setFieldValue('reminders', reminders)}
+                error={form.errors.reminders as string | undefined}
+              />
+            </PanelGroup>
+            <PanelGroup>
+              <InheritedField {...inherited('LOCATION')}>
+                <EventLocation value={addressOf(form.values)} error={form.errors.location} onChange={(value) => form.setValues(locationOf(value))} />
+              </InheritedField>
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.resources}>
+              <LinksField form={form} />
+            </PanelGroup>
+          </>
+        }
+        footer={<FormActions onCancel={onDone} submitLabel="Créer la tâche" loading={createTask.isPending} />}
+      />
     </form>
   );
 }

@@ -327,7 +327,7 @@ type Documents = {
     "\n  mutation DeleteMailSearch($id: ID!) {\n    deleteMailSearch(id: $id)\n  }\n": typeof types.DeleteMailSearchDocument,
     "\n  query WatchedMailAccounts {\n    mailAccounts {\n      id\n      archived\n    }\n  }\n": typeof types.WatchedMailAccountsDocument,
     "\n  query WatchedUnreadMails($accountId: ID!) {\n    mailMessages(accountId: $accountId, folder: \"INBOX\", page: 0, unread: true) {\n      messages {\n        uid\n        subject\n        from {\n          name\n          address\n        }\n      }\n    }\n  }\n": typeof types.WatchedUnreadMailsDocument,
-    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": typeof types.MyDaySettingsFieldsFragmentDoc,
+    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n    blockFields\n  }\n": typeof types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.MyDaySettingsDocument,
     "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.UpdateMyDaySettingsDocument,
     "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": typeof types.ContributorFieldsFragmentDoc,
@@ -868,7 +868,7 @@ const documents: Documents = {
     "\n  mutation DeleteMailSearch($id: ID!) {\n    deleteMailSearch(id: $id)\n  }\n": types.DeleteMailSearchDocument,
     "\n  query WatchedMailAccounts {\n    mailAccounts {\n      id\n      archived\n    }\n  }\n": types.WatchedMailAccountsDocument,
     "\n  query WatchedUnreadMails($accountId: ID!) {\n    mailMessages(accountId: $accountId, folder: \"INBOX\", page: 0, unread: true) {\n      messages {\n        uid\n        subject\n        from {\n          name\n          address\n        }\n      }\n    }\n  }\n": types.WatchedUnreadMailsDocument,
-    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": types.MyDaySettingsFieldsFragmentDoc,
+    "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n    blockFields\n  }\n": types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": types.MyDaySettingsDocument,
     "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": types.UpdateMyDaySettingsDocument,
     "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": types.ContributorFieldsFragmentDoc,
@@ -2348,7 +2348,7 @@ export function graphql(source: "\n  query WatchedUnreadMails($accountId: ID!) {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n"): typeof import('./graphql').MyDaySettingsFieldsFragmentDoc;
+export function graphql(source: "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    deliveries\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n    blockFields\n  }\n"): typeof import('./graphql').MyDaySettingsFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

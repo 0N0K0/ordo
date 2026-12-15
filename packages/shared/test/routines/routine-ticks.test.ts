@@ -7,6 +7,7 @@ import {
   routineDayEntries,
   routineGroupIds,
   routineGroupStatesOn,
+  routineMomentShown,
   routineSlotInGroupOn,
   routineSlotShownOn,
   routineTickPrefill,
@@ -395,6 +396,23 @@ describe('routineDayEntries', () => {
     expect(routineDayEntries([late], [], DAY, { today: DAY, allowedToday: () => [] })).toEqual([]);
     expect(routineDayEntries([late], [], '2026-11-24', { today: DAY, allowedToday: () => null })).toEqual([]);
     expect(routineDayEntries([routine('a')], occurrences, '2026-11-21', { today: DAY })).toEqual([]);
+  });
+
+  it('a cancelled occurrence lists the same moments as before its cancel: one moment in two windows once, not those without window that day', () => {
+    const twoWindows = { fromTime: '10:00', dueTime: '15:00', windows: [{ fromTime: '10:00', dueTime: '12:00' }, { fromTime: '14:00', dueTime: '15:00' }] };
+    const slots = [slot(0, false, twoWindows), slot(1, false, { fromTime: '18:00', dueTime: '19:00', windows: [], possible: false }), slot(2, false, { optional: true, windows: [] })];
+    const listed = (cancelled: boolean) => routineDayEntries([routine('a')], [occurrence('a', slots, { cancelled })], DAY, { today: DAY }).map((entry) => entry.slot.index);
+    expect(listed(false)).toEqual([0]);
+    expect(listed(true)).toEqual([0]);
+  });
+
+  it('a moment done then made impossible by a change of its routine stays listed, cancelled or not', () => {
+    const slots = [slot(0, false, { windows: [{ fromTime: '10:00', dueTime: '12:00' }] }), slot(1, true, { doneAt: '2026-11-25T08:00:00Z', windows: [], possible: false })];
+    for (const cancelled of [false, true]) {
+      expect(routineDayEntries([routine('a')], [occurrence('a', slots, { cancelled })], DAY, { today: DAY }).map((entry) => entry.slot.index)).toEqual([0, 1]);
+    }
+    expect(slots.map(routineMomentShown)).toEqual([true, true]);
+    expect(routineMomentShown({ doneAt: null, windows: [] })).toBe(false);
   });
 
   it('a night due the day before: listed with the end of its night, late only once it has ended (to the hour)', () => {

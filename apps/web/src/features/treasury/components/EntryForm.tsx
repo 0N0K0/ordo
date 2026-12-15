@@ -298,7 +298,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
               />
               <AmountInput label="Montant" decimals={MONEY_DECIMALS} required min={0} style={{ flex: 1 }} {...form.getInputProps('amount')} />
             </Group>
-            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
+            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} minRows={2} />
             <TextInput label="Lien" placeholder="https://… (une commande en ligne, par exemple)" type="url" {...form.getInputProps('url')} />
             {split && (
               <Text size="xs" c="dimmed">

@@ -16,6 +16,10 @@ interface DescriptionSectionProps {
   onCheck: (markdown: string) => void;
   /** Its markdown editor, given its closing (Ctrl/⌘ + Enter) and whether it takes the focus (opened by the pencil). */
   editor: (options: { close: () => void; autoFocus: boolean }) => ReactNode;
+  /** Its title. Optional. Default = « Description » (« Objectif » of a sprint). */
+  title?: string;
+  /** What its pencil edits, for its name (« l’objectif »). Optional. Default = « la description ». */
+  what?: string;
 }
 
 /**
@@ -25,13 +29,13 @@ interface DescriptionSectionProps {
  * @param {DescriptionSectionProps} props Component props.
  * @returns {JSX.Element} Section.
  */
-export function DescriptionSection({ value, targets, readOnly = false, onCheck, editor }: DescriptionSectionProps) {
+export function DescriptionSection({ value, targets, readOnly = false, onCheck, editor, title = 'Description', what = 'la description' }: DescriptionSectionProps) {
   const empty = !value?.trim();
   // Empty when the panel opens: the editor stays while the first words are typed.
   const [editing, setEditing] = useState<'opened' | 'pencil' | false>(empty ? 'opened' : false);
   const shown = !readOnly && (editing !== false || empty);
   return (
-    <SubSection title="Description" gap="xs" action={!readOnly && !empty && <EditToggle editing={editing !== false} onChange={(next) => setEditing(next && 'pencil')} what="la description" />}>
+    <SubSection title={title} gap="xs" action={!readOnly && !empty && <EditToggle editing={editing !== false} onChange={(next) => setEditing(next && 'pencil')} what={what} />}>
       {shown ? (
         editor({ close: () => setEditing(false), autoFocus: editing === 'pencil' })
       ) : (
@@ -51,6 +55,18 @@ interface FormDescriptionProps {
   targets: ReferenceTargets;
   suggestions: MarkdownSuggestions;
   readOnly?: boolean;
+  /** Text of the empty editor (« Ce que vous avez fait… »). Optional. Default = that of `MarkdownEditor`. */
+  placeholder?: string;
+  /** Its title. Optional. Default = « Description ». */
+  title?: string;
+  /** What its pencil edits, for its name (« l’objectif »). Optional. Default = « la description ». */
+  what?: string;
+  /** Error of the field, under the editor. Optional. */
+  error?: string;
+  /** Ctrl/⌘ + Enter in the editor (a new item: its form sent). Optional. */
+  onSubmitShortcut?: () => void;
+  /** Lines of the editor at least. Optional. Default = 3. */
+  minRows?: number;
 }
 
 /**
@@ -59,17 +75,19 @@ interface FormDescriptionProps {
  * @param {FormDescriptionProps} props Component props.
  * @returns {JSX.Element} Section.
  */
-export function FormDescription({ field, commit, targets, suggestions, readOnly = false }: FormDescriptionProps) {
+export function FormDescription({ field, commit, targets, suggestions, readOnly = false, placeholder, title, what, error, onSubmitShortcut, minRows = 3 }: FormDescriptionProps) {
   return (
     <DescriptionSection
       value={field.value}
       targets={targets}
       readOnly={readOnly}
+      title={title}
+      what={what}
       onCheck={(next) => {
         field.onChange(next);
         commit();
       }}
-      editor={({ autoFocus }) => <MarkdownEditor {...field} value={field.value ?? ''} suggestions={suggestions} minRows={3} autoFocus={autoFocus} />}
+      editor={({ autoFocus }) => <MarkdownEditor {...field} value={field.value ?? ''} suggestions={suggestions} minRows={minRows} autoFocus={autoFocus} placeholder={placeholder} error={error} onSubmitShortcut={onSubmitShortcut} />}
     />
   );
 }

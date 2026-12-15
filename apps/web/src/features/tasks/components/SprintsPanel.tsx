@@ -11,7 +11,7 @@ import { TaskProgress } from './TaskProgress';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 
 import { openFormPanel } from '../../../components/panels/panels';
-import { Badge, Fieldset, Paper, Stack } from '@mantine/core';
+import { Badge, Paper, Stack } from '@mantine/core';
 import { addDays, daysBetween, sprintFormSchema, type SprintFormValues, sumOf } from '@ordo/shared';
 import { PlusIcon, TimerIcon } from '@phosphor-icons/react';
 
@@ -20,23 +20,22 @@ import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { unarchived } from '../../../lib/archive';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
 
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { useSprintMutations, type Sprint } from '../api';
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { useTaskContext } from '../hooks/use-task-context';
 import * as fmt from '../../../lib/format';
 
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout } from '../../../components/panels/DetailLayout';
 
 interface SprintFormProps {
   projectId: string;
@@ -62,7 +61,8 @@ const sprintInput = (values: SprintFormValues) => ({ label: values.label, startD
 
 /**
  * Sprint form, in the side panel: a new sprint, created by its button; an existing one, saved field by field
- * (the fields changed only), read only once archived or in an archived project.
+ * (the fields changed only), read only once archived or in an archived project. Laid out by `DetailLayout`: its
+ * label in the header; its period (required: it identifies the sprint) and its goal in the main column; no side.
  * @param {SprintFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -85,22 +85,29 @@ function SprintForm({ projectId, sprint, defaults, onDone }: SprintFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="md">
-          {sprint && !readOnly && <SaveStatus saving={saving} />}
-          <LabelField data-autofocus {...form.getInputProps('label')} />
-          <PeriodField label="Période" required {...formRange(form, 'startDate', 'endDate')} />
-          <MarkdownEditor
-            label="Objectif"
-            {...fieldProps('goal')}
-            error={form.errors.goal as string | undefined}
-            suggestions={context?.suggestionsFor(sprint?.projectId ?? projectId) ?? NO_SUGGESTIONS}
-            minRows={3}
-            onSubmitShortcut={() => (sprint ? commit(['goal']) : handleSubmit())}
-          />
-          {!sprint && <FormActions onCancel={onDone} submitLabel="Créer le sprint" loading={create.isPending} />}
-        </Stack>
-      </Fieldset>
+      <DetailLayout
+        title={form.getInputProps('label')}
+        focusTitle
+        readOnly={readOnly}
+        saving={sprint && !readOnly ? saving : undefined}
+        main={
+          <>
+            <PeriodField label="Période" required {...formRange(form, 'startDate', 'endDate')} />
+            <FormDescription
+              title="Objectif"
+              what="l’objectif"
+              field={fieldProps('goal')}
+              commit={() => commit(['goal'])}
+              targets={context?.targetsFor(sprint?.projectId ?? projectId) ?? NO_TARGETS}
+              suggestions={context?.suggestionsFor(sprint?.projectId ?? projectId) ?? NO_SUGGESTIONS}
+              readOnly={readOnly}
+              error={form.errors.goal as string | undefined}
+              onSubmitShortcut={() => (sprint ? commit(['goal']) : handleSubmit())}
+            />
+          </>
+        }
+        footer={!sprint && <FormActions onCancel={onDone} submitLabel="Créer le sprint" loading={create.isPending} />}
+      />
     </form>
   );
 }

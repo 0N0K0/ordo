@@ -8,8 +8,8 @@ import { SettingsList } from '../../../components/settings/SettingsList';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 
-import { Badge, Fieldset, Group, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
-import { mapById, EVERYDAY_CONTEXT, personDetailsSchema, treasuryContextSchema, agreed } from '@ordo/shared';
+import { Badge, Group, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
+import { mapById, EVERYDAY_CONTEXT, treasuryContextSchema, agreed } from '@ordo/shared';
 import { CalendarStarIcon, EyeIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserMinusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
@@ -18,9 +18,7 @@ import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { useState } from 'react';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { toastCallbacks } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useColorSwatches } from '../../../hooks/use-color-swatches';
@@ -42,9 +40,6 @@ import { relationWords, teamWords } from '../../../components/people/people-opti
 import { openRelationForm } from './open-relation';
 import { openMemberForm } from './open-member';
 import { useTeamConversion } from '../hooks/use-team-conversion';
-import type { Contributor } from '../../people/api';
-import { PersonDetailsFields } from '../../../components/people/PersonDetailsFields';
-import { PERSON_DETAILS_ON_BLUR, personDetailsProps, personDetailsValues, type PersonDetailsValues } from '../../../components/people/person-details';
 import { LabelField } from '../../../components/inputs/LabelField';
 
 /**
@@ -284,38 +279,6 @@ export function TeamPanel() {
     <Stack gap="md">
       <Contexts />
     </Stack>
-  );
-}
-
-/**
- * Form of a member of the team or household (« Moi » included): its details (birth date, birthday reminders, email
- * addresses, phones), the only place they are edited (a contributor that is not a member has none of its own), each
- * saved as soon as it changes (texts on leaving them, `useFieldSave`), the member of the cache followed; archived, it
- * is read only. Its name, handle, avatar and projects are those of the contributor (its own form).
- * @param {{ member: Contributor }} props Component props.
- * @returns {JSX.Element} Form.
- */
-export function MemberForm({ member }: { member: Contributor }) {
-  const { updateMember } = useTreasuryTeamMutations();
-  const { context } = useTaskContext();
-  const current = context?.contributors.find((item) => item.id === member.id) ?? member;
-  const readOnly = current.archived;
-  const base = useAppForm<PersonDetailsValues>({ initialValues: personDetailsValues(member), schema: personDetailsSchema });
-  const { form, saving, fieldProps } = useFieldSave(base, {
-    save: (changes) => updateMember.mutateAsync({ contributorId: member.id, input: changes }),
-    schema: personDetailsSchema,
-    saved: personDetailsValues(current),
-    onBlur: PERSON_DETAILS_ON_BLUR,
-    readOnly,
-  });
-  return (
-    <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-      <Stack gap="sm">
-        {!readOnly && <SaveStatus saving={saving} />}
-        <PersonRow name={current.name} avatarUrl={current.avatarUrl} />
-        <PersonDetailsFields {...personDetailsProps(form, fieldProps)} />
-      </Stack>
-    </Fieldset>
   );
 }
 

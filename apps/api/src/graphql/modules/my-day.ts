@@ -1,4 +1,4 @@
-import type { MyDaySettings } from '@ordo/shared';
+import type { MyDaySettings, MyDaySettingsPatch } from '@ordo/shared';
 import * as myDay from '../../services/calendar/my-day-settings';
 import { builder } from '../builder';
 import { signedInSession } from '../context';
@@ -17,11 +17,17 @@ const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').imple
       description: 'Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted since may stay listed.',
     }),
     filters: t.field({ type: 'JSON', description: 'Filter of each kind of items of the workspace ({ events, tasks, routines, timers, slots, ephemerides }), as those of a view of the agenda.', resolve: (settings) => settings.filters }),
+    blockFields: t.field({
+      type: 'JSON',
+      description: 'Fields shown under the label of the events, routines and tasks ({ events, routines, tasks }: ids of the columns of their table), as the blocks of a view of the agenda; none by default.',
+      resolve: (settings) => settings.blockFields,
+    }),
   }),
 });
 
 const MyDaySettingsPatch = builder.inputType('MyDaySettingsPatch', {
-  description: 'Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).',
+  description:
+    'Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default); blockFields kind by kind ({ events?, routines?, tasks? }: the kinds sent, the others unchanged; an invalid value is refused).',
   fields: (t) => ({
     tasks: t.boolean(),
     routines: t.boolean(),
@@ -30,6 +36,7 @@ const MyDaySettingsPatch = builder.inputType('MyDaySettingsPatch', {
     hiddenCalendarIds: t.stringList(),
     hiddenScheduleIds: t.stringList(),
     filters: t.field({ type: 'JSON' }),
+    blockFields: t.field({ type: 'JSON' }),
   }),
 });
 
@@ -46,6 +53,6 @@ builder.mutationFields((t) => ({
     type: MyDaySettingsRef,
     description: 'Changes some of the settings of « Ma journée » of the user in the current workspace; gives them back as saved.',
     args: { input: t.arg({ type: MyDaySettingsPatch, required: true }) },
-    resolve: (_root, { input }, ctx) => myDay.updateMyDaySettings(signedInSession(ctx).userId, patchOf(input, []) as Partial<MyDaySettings>),
+    resolve: (_root, { input }, ctx) => myDay.updateMyDaySettings(signedInSession(ctx).userId, patchOf(input, []) as MyDaySettingsPatch),
   }),
 }));

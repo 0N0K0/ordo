@@ -222,7 +222,7 @@ export function pdfItems(items: readonly EventInput[], classNames: { readonly [n
       lane: wholeNumber(props.slotLane, 0),
       column: wholeNumber(props.slotColumn, 0),
       columns: wholeNumber(props.slotColumns, 1),
-      lines: itemLines(props.lines),
+      lines: itemLines(props.lines).map((line) => line.text),
       outline,
       edge,
       dotted: classes.includes(classNames.deadline),

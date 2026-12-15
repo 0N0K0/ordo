@@ -1,4 +1,4 @@
-import { readMyDaySettings, type MyDaySettings } from '@ordo/shared';
+import { myDaySettingsBefore, patchedMyDaySettings, readMyDaySettings, type MyDaySettings, type MyDaySettingsPatch } from '@ordo/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { graphql } from '../../../graphql';
@@ -16,6 +16,7 @@ graphql(`
     hiddenCalendarIds
     hiddenScheduleIds
     filters
+    blockFields
   }
 `);
 
@@ -54,21 +55,22 @@ const NO_SETTINGS: MyDaySettings = readMyDaySettings(null);
 
 /**
  * Saves the settings of « Ma journée » of the user in the current workspace that changed (a patch: the other fields
- * stay as saved): shown at once over those of the cache (`objectPatchOptions`); when the last of the saves made in a
+ * stay as saved; the fields under the labels kind by kind, `patchedMyDaySettings`): shown at once over those of the cache (`objectPatchOptions`); when the last of the saves made in a
  * row fails, the fields it sent put back as they were before the first of them (the caller tells the error). Saves
  * made in a row are sent one after the other, each with its own fields, and the settings are read again after the
  * last only.
- * @returns {UseMutationResult<MyDaySettings, Error, Partial<MyDaySettings>>} Mutation state.
+ * @returns {UseMutationResult<MyDaySettings, Error, MyDaySettingsPatch>} Mutation state.
  */
 export function useSaveMyDaySettings() {
   return useInvalidatingMutation(
-    async (input: Partial<MyDaySettings>): Promise<MyDaySettings> => readMyDaySettings((await execute(UpdateMyDaySettingsDocument, { input })).updateMyDaySettings),
+    async (input: MyDaySettingsPatch): Promise<MyDaySettings> => readMyDaySettings((await execute(UpdateMyDaySettingsDocument, { input })).updateMyDaySettings),
     {
       invalidate: [myDaySettingsKey],
-      ...objectPatchOptions<MyDaySettings, MyDaySettings>(
+      ...objectPatchOptions<MyDaySettings, MyDaySettings, MyDaySettingsPatch>(
         myDaySettingsKey,
         (settings) => settings,
         (_settings, changed) => changed,
+        { merge: patchedMyDaySettings, before: myDaySettingsBefore },
       ),
       background: true,
       queue: { id: 'my-day-settings' },
@@ -77,7 +79,7 @@ export function useSaveMyDaySettings() {
 }
 
 /** A change of the settings: the fields changed, or how to change them from the settings as they are. */
-export type MyDaySettingsChange = Partial<MyDaySettings> | ((current: MyDaySettings) => Partial<MyDaySettings>);
+export type MyDaySettingsChange = MyDaySettingsPatch | ((current: MyDaySettings) => MyDaySettingsPatch);
 
 /**
  * Settings of « Ma journée » as the page shows them, and their change: a change is shown at once (the filters typed in
@@ -103,7 +105,7 @@ export function useMyDaySettingsState() {
     if (!query.data && !latest.current) return;
     const current = latest.current ?? queryClient.getQueryData<MyDaySettings>(myDaySettingsKey) ?? NO_SETTINGS;
     const changed = typeof asked === 'function' ? asked(current) : asked;
-    const next = { ...current, ...changed };
+    const next = patchedMyDaySettings(current, changed);
     latest.current = next;
     setWanted(next);
     /**

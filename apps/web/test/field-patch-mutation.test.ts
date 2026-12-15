@@ -256,6 +256,30 @@ describe('saves of a queue, an object saved field by field (objectPatchOptions)'
   });
 });
 
+describe('objectPatchOptions: a change that goes part by part (merge)', () => {
+  /** Settings with a field changed part by part. */
+  type Parts = { a: number; parts: { x: number; y: number } };
+  /** A change: its fields, its parts. */
+  type PartsPatch = { a?: number; parts?: Partial<Parts['parts']> };
+  const KEY = ['parts'] as const;
+  const merge = {
+    merge: (value: Parts, patch: PartsPatch): Parts => ({ ...value, ...patch, parts: { ...value.parts, ...patch.parts } }),
+    before: (old: Parts, patch: PartsPatch): PartsPatch => (patch.parts ? { parts: Object.fromEntries(Object.keys(patch.parts).map((key) => [key, old.parts[key as 'x' | 'y']])) } : {}),
+  };
+
+  it('shows the part sent over the others, and puts back only that part on a failure', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData<Parts>(KEY, { a: 1, parts: { x: 1, y: 1 } });
+    const options = objectPatchOptions<Parts, Parts, PartsPatch>(KEY, (value) => value, (_value, changed) => changed, merge);
+    const before = [[KEY, queryClient.getQueryData(KEY)]] as Parameters<typeof options.rollback>[2];
+    options.optimistic(queryClient, { parts: { x: 2 } });
+    options.optimistic(queryClient, { parts: { y: 3 } });
+    expect(queryClient.getQueryData(KEY)).toEqual({ a: 1, parts: { x: 2, y: 3 } });
+    options.rollback(queryClient, { parts: { y: 3 } }, before);
+    expect(queryClient.getQueryData(KEY)).toEqual({ a: 1, parts: { x: 2, y: 1 } });
+  });
+});
+
 describe('touchedKeys', () => {
   it('a field listed touches its keys, a field not listed the others, each key once, undefined fields left out', () => {
     expect(touchedKeys({ label: 'A' }, { label: [] }, [ROOT])).toEqual([]);

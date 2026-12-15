@@ -19,6 +19,17 @@
     padding: 0 1px;
   }
 
+  /* The dot of an item at hours of the month: only on a line of a day (FullCalendar draws none on a chip). */
+  .head > :global(.fc-daygrid-event-dot) {
+    /* Agencement */
+    align-self: center;
+  }
+
+  :global(.fc-daygrid-block-event) .head > :global(.fc-daygrid-event-dot) {
+    /* Agencement */
+    display: none;
+  }
+
   /* The fields chosen by the view, one under the other. */
   .lines {
     /* Espacement */

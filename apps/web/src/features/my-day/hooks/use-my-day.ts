@@ -34,7 +34,11 @@ import { useBirthdays, useCalendarCategories, useCalendarEvents, useCalendars, u
 import { useCalendarFilters, type CalendarFilterSection } from '../../calendar/hooks/use-calendar-filters';
 import { useDayBlocks } from '../../calendar/hooks/use-day-blocks';
 import { useSlotRules } from '../../calendar/hooks/use-slot-rules';
+import { blockLineReaders, type BlockFieldColumns, type BlockLine } from '../../calendar/lib/block-fields';
 import { scheduleSources } from '../../calendar/lib/calendar-events';
+import { eventRow } from '../../calendar/lib/event-filter-columns';
+import { momentRow, routineColor } from '../../routines/lib/routine-format';
+import { taskRow } from '../../tasks/lib/task-columns';
 import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
 import type { RoutineMenuOccurrence } from '../../routines/hooks/use-routine-occurrence-menu';
 import type { Task } from '../../tasks/api';
@@ -46,14 +50,25 @@ import { useMyDaySettingsState, type MyDaySettingsChange } from '../api';
 /** Time of the day of an occurrence of a routine, as the routines give it. */
 type RoutineSlot = RoutineOccurrence['slots'][number];
 
+/**
+ * An event, a task or a routine of the day: the colour on its left (its calendar, its project, its category) and the
+ * fields chosen under its label (« Compléments d’information »).
+ */
+interface MyDayKindItem extends MyDayItem {
+  /** Colour of the item: of its calendar (an event), of its project (a task), of its first category with one, else of its project (a routine); null: none. */
+  color: string | null;
+  /** Fields chosen by the settings, a line each (`blockLineReaders`); none by default. */
+  lines: BlockLine[];
+}
+
 /** An event of the day: one of its occurrences. */
-export interface MyDayEvent extends MyDayItem {
+export interface MyDayEvent extends MyDayKindItem {
   kind: 'event';
   occurrence: EventOccurrence;
 }
 
 /** A task of the day. */
-export interface MyDayTask extends MyDayItem {
+export interface MyDayTask extends MyDayKindItem {
   kind: 'task';
   task: Task;
   /** None of its days up to its « Échéance » has time for it (`useDayBlocks`, `alerts`). */
@@ -61,7 +76,7 @@ export interface MyDayTask extends MyDayItem {
 }
 
 /** A time of the day of an occurrence of a routine. */
-export interface MyDayRoutine extends MyDayItem {
+export interface MyDayRoutine extends MyDayKindItem {
   kind: 'routine';
   routine: Routine;
   /** Its occurrence (the day that identifies it, its due day, cancelled, archived, its times of the day). */
@@ -72,7 +87,7 @@ export interface MyDayRoutine extends MyDayItem {
 }
 
 /** A group of routines of the day: a parent routine, its sub-routines of the day under it; never ticked. */
-export interface MyDayRoutineGroup extends MyDayItem {
+export interface MyDayRoutineGroup extends MyDayKindItem {
   kind: 'routineGroup';
   routine: Routine;
   /** Its state that day, read from its sub-routines that count that day (`routineGroupStatesOn`). */
@@ -128,6 +143,8 @@ export interface MyDay {
   changeSettings: (change: MyDaySettingsChange) => void;
   /** Sections of « Filtrer », one per kind of items the settings show (`useCalendarFilters`). */
   filterSections: CalendarFilterSection[];
+  /** Columns of the tables of the events, routines and tasks: the fields offered under their label. */
+  fieldColumns: BlockFieldColumns;
   context: TaskContext | null;
   /** Busy time of the day for « Moi » and how overloaded it is, as in the agenda (`useDayBlocks`); null while loading. */
   load: DayLoad | null;
@@ -186,7 +203,8 @@ function routineWindows(slot: RoutineSlot): TimeWindow[] | null {
  *   days), éphémérides and birthdays of the day;
  * - the slots of the hours: the créneaux of the workspace and of the kinds of other workspaces it subscribes to,
  *   neither archived nor left out by the settings.
- * Linked tasks and routines go under their event. With it, the busy time of the day for « Moi » (`useDayBlocks`, whatever
+ * Linked tasks and routines go under their event. An event, a task or a routine carries its colour (its calendar, its
+ * project, its first category with one else its project) and the fields the settings chose under its label. With it, the busy time of the day for « Moi » (`useDayBlocks`, whatever
  * the settings show).
  * @param {string} day Day shown (YYYY-MM-DD).
  * @returns {MyDay} Day.
@@ -217,7 +235,7 @@ export function useMyDay(day: string): MyDay {
   const dayDeliveries = settings.deliveries && !expected.isPlaceholderData ? (expected.data ?? NONE) : NONE;
 
   // The filter of each kind of items of the workspace, as in the agenda; no chronos in the day.
-  const { sections: filterSections, kept } = useCalendarFilters(
+  const { sections: filterSections, kept, columns } = useCalendarFilters(
     { ...settings, timers: false },
     {
       context: context ?? null,
@@ -231,6 +249,9 @@ export function useMyDay(day: string): MyDay {
       perso,
     },
   );
+
+  // Fields chosen under the label of the events, tasks and routines, read from the columns of « Filtrer ».
+  const lineReaders = useMemo(() => blockLineReaders(settings.blockFields, columns), [settings.blockFields, columns]);
 
   const error = storedSettings.isError || events.isError || routinesData.isError || occurrences.isError || entries.isError;
   const loading =
@@ -252,6 +273,14 @@ export function useMyDay(day: string): MyDay {
     const items: MyDayEntry[] = [];
     const hiddenCalendars = new Set(settings.hiddenCalendarIds);
     const hiddenSchedules = new Set(settings.hiddenScheduleIds);
+    const calendarColor = new Map((calendarsData?.calendars ?? NONE).map((calendar) => [calendar.id, calendar.color]));
+    const routineCategory = mapById(routinesData.data?.routineCategories ?? NONE);
+    /**
+     * Colour of a routine, as in the agenda (`routineColor`): its first category with one, else its project.
+     * @param {Routine} routine Routine.
+     * @returns {string | null} Colour.
+     */
+    const colorOf = (routine: Routine): string | null => routineColor(routine, routineCategory, context.projectById);
     // Events of the workspace, those over several days on each of their days: of a calendar shown, kept by the filter.
     for (const occurrence of dayOccurrences) {
       if (hiddenCalendars.has(occurrence.calendarId) || !kept.event(occurrence.key)) continue;
@@ -264,6 +293,8 @@ export function useMyDay(day: string): MyDay {
         allDay: occurrence.allDay,
         time: { start: occurrence.startTime ?? null, end: occurrence.endTime ?? null },
         cancelled: occurrence.calledOff,
+        color: calendarColor.get(occurrence.calendarId) ?? null,
+        lines: lineReaders.events(eventRow(occurrence)),
       });
     }
     // Éphémérides and the slots of the hours: neither archived nor of an archived kind, in their workspace (another
@@ -312,7 +343,17 @@ export function useMyDay(day: string): MyDay {
       const routine = routineById.get(id);
       if (!routine || routine.archived || !routineShown(routine)) continue;
       const occurrence = unarchived(dayRoutineOccurrences, null, (item) => item.date).find((item) => item.routineId === id && !item.cancelled && item.startDate <= day && day <= item.dueDate) ?? null;
-      items.push({ kind: 'routineGroup', key: joinedKey('routineGroup', id), routine, state, occurrence, done: state.complete, groupKey: groupKeyOf(routine) });
+      items.push({
+        kind: 'routineGroup',
+        key: joinedKey('routineGroup', id),
+        routine,
+        state,
+        occurrence,
+        done: state.complete,
+        groupKey: groupKeyOf(routine),
+        color: colorOf(routine),
+        lines: lineReaders.routines(routine),
+      });
     }
     // Each time of the day shown that day; today, the late ones kept to the hours their condition and the slots
     // « Indisponible » allow today (none: not in the day).
@@ -342,6 +383,9 @@ export function useMyDay(day: string): MyDay {
         // Under its parent when it counts for it that day (open that day not done yet, or done that day), an optional one
         // always; else on its own.
         groupKey: !late && routineSlotInGroupOn(occurrence, slot, day, new Date(now)) ? groupKeyOf(routine) : undefined,
+        color: colorOf(routine),
+        // Its fields as this time of the day shows them (its own hours).
+        lines: lineReaders.routines(momentRow(routine, slot)),
       });
     }
     // Tasks: every task of the workspace with a reason that day, kept by the filter of the tasks.
@@ -378,6 +422,8 @@ export function useMyDay(day: string): MyDay {
         doneAt: done ? parisTime(task.closedAt) : null,
         cancelled,
         eventKeys: linkedKeys(dayOccurrences, (event) => event.taskIds.includes(task.id)),
+        color: (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? null,
+        lines: lineReaders.tasks(taskRow(task)),
       });
     }
     // Deliveries: received, the day they were received; late, today at the head; else on the days of their period.
@@ -407,7 +453,9 @@ export function useMyDay(day: string): MyDay {
     now,
     taskAlerts,
     dayDeliveries,
+    calendarsData,
+    lineReaders,
   ]);
 
-  return { layout, settings, settingsReady, changeSettings, filterSections, context: context ?? null, load: dayBlocks?.loads.get(day) ?? null, today, loading: loading && !error, error, deliveriesFailed: settings.deliveries && expected.isError };
+  return { layout, settings, settingsReady, changeSettings, filterSections, fieldColumns: columns, context: context ?? null, load: dayBlocks?.loads.get(day) ?? null, today, loading: loading && !error, error, deliveriesFailed: settings.deliveries && expected.isError };
 }

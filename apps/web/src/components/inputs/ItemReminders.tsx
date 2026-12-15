@@ -104,3 +104,22 @@ export function EventRemindersField({ allDay, value, onChange, error, disabled }
     />
   );
 }
+
+/**
+ * « Rappels » of an éphéméride (its panel): counted from the first day of each run of days it covers (midnight for a
+ * whole day): before its start, 24 h at most; or at a time of that day or of some days before.
+ * @param {ItemRemindersProps} props Component props.
+ * @returns {JSX.Element} Field.
+ */
+export function EphemerisRemindersField({ value, onChange, error, disabled }: ItemRemindersProps) {
+  return (
+    <RemindersSelect
+      label="Rappels"
+      description="Comptés depuis le premier jour de chaque suite de jours qu’elle couvre (minuit pour une journée entière) : avant son début, 24 h au plus ; ou à une heure de ce jour ou de quelques jours avant."
+      value={value}
+      onChange={onChange}
+      error={error}
+      disabled={disabled}
+    />
+  );
+}
