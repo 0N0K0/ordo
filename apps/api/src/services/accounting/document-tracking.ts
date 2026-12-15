@@ -1,6 +1,6 @@
 import { type DocumentPaymentInput, documentPaymentSchema, countOf, fitName, formatDay, byPayableDay, formatOptionalDay, INVOICE_TYPES, isInvoice, optionalPlainText, parseDay, reminderRefusal, SENDING_CHANNELS, sumOf } from '@ordo/shared';
 import { z } from 'zod';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { invoiceCategories } from './company';
 import { assertMethodFor } from '../treasury/treasury-settings';
 import { createPaymentEntry } from '../treasury/payment-entries';
@@ -377,17 +377,20 @@ export async function recordPayment(id: string, input: DocumentPaymentInput): Pr
   const usual = chosen.length ? null : await usualPaymentCategory(refund);
   // Archived categories of the setting are left out (the payment is not refused for them).
   const categoryIds = usual ? [usual] : await activeCategories(chosen);
-  await createPaymentEntry({
-    accountId: payment.accountId,
-    date: parseDay(payment.date),
-    label: fitName(`${refund ? 'Remboursement' : 'Règlement'} ${document.number} — `, document.client.name),
-    amount: refund ? -payment.amount : payment.amount,
-    categoryIds,
-    methodId: payment.methodId,
-    clientId: document.clientId,
-    projectId: document.projectId,
-    documentId: id,
-    settled: payment.amount,
+  // The entry and the payment status of the document written together: a failure leaves neither.
+  await inTransaction(async () => {
+    await createPaymentEntry({
+      accountId: payment.accountId,
+      date: parseDay(payment.date),
+      label: fitName(`${refund ? 'Remboursement' : 'Règlement'} ${document.number} — `, document.client.name),
+      amount: refund ? -payment.amount : payment.amount,
+      categoryIds,
+      methodId: payment.methodId,
+      clientId: document.clientId,
+      projectId: document.projectId,
+      documentId: id,
+      settled: payment.amount,
+    });
+    await syncPaymentStatus([id]);
   });
-  await syncPaymentStatus([id]);
 }

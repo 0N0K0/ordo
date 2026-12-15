@@ -1,5 +1,5 @@
 import { formatDay } from '@ordo/shared';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../src/db';
 import { createDocument, defaultFields, finalizeDocument, updateDocument } from '../src/services/accounting/accounting-documents';
 import { invoiceCategories, updateCompanyProfile } from '../src/services/accounting/company';
@@ -19,6 +19,20 @@ import { freezeAt, freshWorkspace } from './database';
 // What the invoicing and the treasury write of each other's notions, through the services of the domain of the notion:
 // the time an invoice bills (services/tasks), the entry paying an invoice (services/treasury), the invoice categories
 // of the company profile (services/accounting), the comments of an entry moved into a split (services/core).
+
+// The status read by the payment status of the documents, made to fail on demand (`failing.status`).
+const failing = vi.hoisted(() => ({ status: false }));
+
+vi.mock('../src/services/accounting/document-statuses', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../src/services/accounting/document-statuses')>();
+  return {
+    ...original,
+    statusOf: (...args: Parameters<typeof original.statusOf>) => {
+      if (failing.status) throw new Error('Statut illisible.');
+      return original.statusOf(...args);
+    },
+  };
+});
 
 let workspace: WorkspaceScope;
 
@@ -92,6 +106,30 @@ describe('règlement d’une facture', () => {
       expect([entry.date, entry.valueDate].map(formatDay)).toEqual(['2026-11-02', '2026-11-02']);
       expect(fromDecimal(entry.amount)).toBe(120);
       expect(entry.allocations.map((allocation) => fromDecimal(allocation.amount))).toEqual([120]);
+      // Paid in full: the invoice is « Payée ».
+      const tracked = await prisma.accountingDocument.findUniqueOrThrow({ where: { id: invoice.id }, select: { trackingStatus: { select: { category: true } } } });
+      expect(tracked.trackingStatus?.category).toBe('PAID');
+    });
+  });
+
+  it('writes nothing when the payment status of the invoice fails', async () => {
+    await runInWorkspace(workspace, async () => {
+      const clientId = await billedClient();
+      const accountId = (await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' })).id;
+      const invoice = await createDocument('INVOICE', {
+        ...(await defaultFields('INVOICE', clientId, '2026-11-02')),
+        label: 'Maquettes',
+        lines: [{ kind: 'ITEM', label: 'Maquettes', description: null, quantity: 1, unit: 'UNIT', unitPrice: 100, vatRate: 20, discountType: null, discountValue: null }],
+      });
+      await finalizeDocument(invoice.id);
+      failing.status = true;
+      try {
+        await expect(recordPayment(invoice.id, { accountId, date: '2026-11-02', amount: 120, methodId: null })).rejects.toThrow('Statut illisible.');
+      } finally {
+        failing.status = false;
+      }
+      expect(await prisma.treasuryEntry.count({ where: { accountId } })).toBe(0);
+      expect(await prisma.treasuryAllocation.count({ where: { documentId: invoice.id } })).toBe(0);
     });
   });
 });
