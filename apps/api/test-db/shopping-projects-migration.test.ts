@@ -4,8 +4,8 @@ import { freshWorkspace } from './database';
 import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that gives a shopping list and an order a project of their own: its own SQL (read from the migration
-// file, never copied here) run over lists written as they were before it, on the database as it was right before it, a
-// schema of its own dropped afterwards (`migratedRows`; nothing stays). A list whose tasks all belong to one same
+// file, never copied here) run over lists written as they were before it, on the database as it was right before it, all in one
+// transaction rolled back afterwards (`migratedRows`; nothing stays). A list whose tasks all belong to one same
 // project is put in it; the others, and every order, stay without one.
 
 /** Folder of the migration tested. */

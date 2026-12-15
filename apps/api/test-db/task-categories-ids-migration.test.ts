@@ -5,8 +5,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that names `categories` the categories of a task wherever an id of them is kept: the column of the
 // task table, the grouping of the charts, the field of the task rules. Its own SQL (read from the migration file,
-// never copied here) run over rows written as they were before it, on the database as it was right before it, a schema
-// of its own dropped afterwards (`migratedRows`; nothing stays).
+// never copied here) run over rows written as they were before it, on the database as it was right before it, all in one transaction rolled back afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261214170000_task_categories_ids';

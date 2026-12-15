@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { workspaceOf } from '../prisma/fixtures/factories';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows, undoneOnError } from './migration-run';
 
 // The migration that makes rows of the correspondences of the GitHub links (`GithubStatusOption`,
 // `GithubPriorityOption`, `GithubTypeOption`) from their JSON maps keyed by Ordo id: its own SQL (read from the
 // migration file, never copied here) run over rows written as they were before it, on the database as it was right
-// before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
+// before it, all in one transaction rolled back afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261214130000_github_link_option_rows';
@@ -119,7 +119,7 @@ describe('migration des correspondances des liaisons GitHub en lignes', { timeou
          * @returns {Promise<string | null>} Message of the refusal.
          */
         const refusal = (row: string) =>
-          run(`INSERT INTO "GithubStatusOption" ("linkId", "statusId", "optionId", "workspaceId") VALUES ${row}`).then(
+          undoneOnError(tx, () => run(`INSERT INTO "GithubStatusOption" ("linkId", "statusId", "optionId", "workspaceId") VALUES ${row}`)).then(
             () => null,
             (error: Error) => error.message,
           );

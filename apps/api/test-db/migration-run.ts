@@ -4,16 +4,23 @@ import pg from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Prisma } from '../src/generated/prisma/client';
 import { env } from '../src/env';
+import { BASE_SCHEMA } from './global-setup';
 
 // A migration tested on its own SQL (read from its file, never copied in a test) on the database as it was right
-// before it: a schema of its own, made by the migrations before it (read from their files, run in their order as
-// `prisma migrate deploy` runs them). The accounts and workspaces are copied there, the rows of before written, the
-// migration run (then, when asked, every later one: the database as it is today) and the rows after it read; the
-// schema is dropped at the end, whatever happened. Nothing stays.
+// before it: a schema made by the migrations before it (read from their files, run in their order as `prisma migrate
+// deploy` runs them). The accounts and workspaces are copied there, the rows of before written, the migration run
+// (then, when asked, every later one: the database as it is today) and the rows after it read, all in one transaction
+// rolled back at the end: the schema is back as the migrations before it made it, for the next test. That schema
+// (`migration_test_base`) is kept for the whole run and only moves forward (the migrations between two tests run
+// once); `test-db/global-setup.ts` drops it before and after the run, and `vitest.db.config.ts` runs the files of the
+// migration tests first, in the order of their migrations. A migration that adds a value to an enum cannot run in a
+// transaction on PostgreSQL 9.6: a test that runs one gets a schema of its own, made by every migration before, then
+// dropped. Nothing stays.
 
 /**
- * Time a test of a migration may take (its `describe`, `{ timeout }`): it runs every migration before it on a schema of
- * its own, tens of seconds.
+ * Time a test of a migration may take (its `describe`, `{ timeout }`): the first one of a run makes the schema of
+ * before (every migration before it, about 25 s on an idle server, several times that when other runs share the
+ * server), as does a test that runs a migration adding a value to an enum.
  */
 export const MIGRATION_TEST_TIMEOUT = 120_000;
 
@@ -124,10 +131,45 @@ interface MigratedOptions {
   later?: boolean;
 }
 
+/** The lines of a migration that open or close its own transaction: left out when it runs in the test's one. */
+const OWN_TRANSACTION = /^\s*(BEGIN|COMMIT)\s*;\s*$/gim;
+
+/** What `read` gave, thrown to roll the transaction of the test back. */
+class RolledBack<A> {
+  /**
+   * Keeps what `read` gave.
+   * @param {A} value What `read` gave.
+   */
+  constructor(readonly value: A) {}
+}
+
 /**
- * Runs a migration over rows written as before it, on the database as it was right before it (a schema of its own,
- * dropped at the end), and reads the rows after it. `write` and `read` get a client of that schema: their raw queries
- * (unqualified) and their models reach its tables.
+ * Brings the schema kept for the run to the database as it was right before a migration: made again (every migration
+ * before it) when missing or past it, otherwise moved forward by the migrations between. Its comment holds the number
+ * of migrations run there, emptied while they run (a run stopped half way makes it again).
+ * @param {pg.Client} connection Connection, on that schema.
+ * @param {readonly string[]} folders Folders of every migration, in their order.
+ * @param {number} index Rank of the migration tested.
+ * @returns {Promise<void>} Once there.
+ */
+async function baseBefore(connection: pg.Client, folders: readonly string[], index: number): Promise<void> {
+  const { rows } = await connection.query<{ made: string | null }>(`SELECT obj_description(oid, 'pg_namespace') AS made FROM pg_namespace WHERE nspname = $1`, [BASE_SCHEMA]);
+  let made = rows.length && rows[0].made !== null ? Number(rows[0].made) : -1;
+  if (!(made >= 0 && made <= index)) {
+    await connection.query(`DROP SCHEMA IF EXISTS "${BASE_SCHEMA}" CASCADE`);
+    await connection.query(`CREATE SCHEMA "${BASE_SCHEMA}"`);
+    made = 0;
+  }
+  if (made === index) return;
+  await connection.query(`COMMENT ON SCHEMA "${BASE_SCHEMA}" IS NULL`);
+  await migrationsRun(connection, folders.slice(made, index));
+  await connection.query(`COMMENT ON SCHEMA "${BASE_SCHEMA}" IS '${index}'`);
+}
+
+/**
+ * Runs a migration over rows written as before it, on the database as it was right before it, and reads the rows
+ * after it. `write` and `read` get a client of that schema, in one transaction: their raw queries (unqualified) and
+ * their models reach its tables; a statement expected to fail runs through `undoneOnError`, the transaction going on.
  * @param {string} folder Folder of the migration (`prisma/migrations/<folder>/migration.sql`).
  * @param {(client: Prisma.TransactionClient) => Promise<void>} write Rows of before.
  * @param {(client: Prisma.TransactionClient) => Promise<A>} read Rows after.
@@ -143,23 +185,103 @@ export async function migratedRows<A>(
   const folders = migrationFolders();
   const index = folders.indexOf(folder);
   if (index < 0) throw new Error(`Migration inconnue : ${folder}.`);
-  const schema = `migration_test_${folder.split('_')[0]}`;
+  const tested = options.later ? folders.slice(index) : [folder];
+  if (tested.some((item) => ENUM_VALUE_ADDED.test(migrationSql(item)))) return migratedApart(folders, index, tested, write, read);
+  const searchPath = `-c search_path="${BASE_SCHEMA}"`;
+  const connection = new pg.Client({ connectionString: env.DATABASE_URL, options: searchPath });
+  await connection.connect();
+  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL, options: searchPath }, { schema: BASE_SCHEMA }) });
+  try {
+    await baseBefore(connection, folders, index);
+    await client.$transaction(
+      async (tx) => {
+        // A constraint checked at the commit (never reached) checked at once, as the commit would.
+        await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE');
+        await sharedRowsCopied(tx, BASE_SCHEMA);
+        await write(tx);
+        for (const item of tested) await migrationRunIn(tx, item);
+        throw new RolledBack(await read(tx));
+      },
+      { maxWait: MIGRATION_TEST_TIMEOUT, timeout: MIGRATION_TEST_TIMEOUT },
+    );
+    throw new Error('Transaction du test de migration non annulée.');
+  } catch (error) {
+    if (error instanceof RolledBack) return error.value as A;
+    throw error;
+  } finally {
+    await client.$disconnect();
+    await connection.end();
+  }
+}
+
+/**
+ * `migratedRows` for migrations among which one adds a value to an enum (refused in a transaction by PostgreSQL 9.6):
+ * on a schema of its own, made by every migration before, the migrations run on their own, then dropped whatever
+ * happened. `write` and `read` each get their own transaction.
+ * @param {readonly string[]} folders Folders of every migration, in their order.
+ * @param {number} index Rank of the migration tested.
+ * @param {readonly string[]} tested Migrations run after `write`.
+ * @param {(client: Prisma.TransactionClient) => Promise<void>} write Rows of before.
+ * @param {(client: Prisma.TransactionClient) => Promise<A>} read Rows after.
+ * @returns {Promise<A>} What `read` gave.
+ */
+async function migratedApart<A>(
+  folders: readonly string[],
+  index: number,
+  tested: readonly string[],
+  write: (client: Prisma.TransactionClient) => Promise<void>,
+  read: (client: Prisma.TransactionClient) => Promise<A>,
+): Promise<A> {
+  const schema = `migration_test_${folders[index].split('_')[0]}`;
   const searchPath = `-c search_path="${schema}"`;
   const connection = new pg.Client({ connectionString: env.DATABASE_URL, options: searchPath });
   await connection.connect();
   const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL, options: searchPath }, { schema }) });
+  const inTransaction = { maxWait: MIGRATION_TEST_TIMEOUT, timeout: MIGRATION_TEST_TIMEOUT };
   try {
     // A schema left by an interrupted run dropped first.
     await connection.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await connection.query(`CREATE SCHEMA "${schema}"`);
     await migrationsRun(connection, folders.slice(0, index));
     await sharedRowsCopied(client, schema);
-    await write(client);
-    await migrationsRun(connection, options.later ? folders.slice(index) : [folder]);
-    return await read(client);
+    await client.$transaction(write, inTransaction);
+    await migrationsRun(connection, tested);
+    return await client.$transaction(read, inTransaction);
   } finally {
     await client.$disconnect();
     await connection.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await connection.end();
+  }
+}
+
+/**
+ * Runs a migration in the transaction of a test (`migratedRows`), without the lines that open or close its own: run
+ * again by a test that checks it changes nothing the second time.
+ * @param {Prisma.TransactionClient} tx Client given by `migratedRows`.
+ * @param {string} folder Folder of the migration.
+ * @returns {Promise<void>} Once run.
+ */
+export async function migrationRunIn(tx: Prisma.TransactionClient, folder: string): Promise<void> {
+  await tx.$executeRawUnsafe(migrationSql(folder).replace(OWN_TRANSACTION, '')).catch((error: Error) => {
+    throw new Error(`Migration ${folder} : ${error.message}`, { cause: error });
+  });
+}
+
+/**
+ * Runs a statement of `read` (or `write`) expected to fail without ending its transaction: undone alone (a savepoint)
+ * when it fails, its error thrown.
+ * @param {Prisma.TransactionClient} tx Client given by `migratedRows`.
+ * @param {() => Promise<A>} run Statement.
+ * @returns {Promise<A>} What it gave.
+ */
+export async function undoneOnError<A>(tx: Prisma.TransactionClient, run: () => Promise<A>): Promise<A> {
+  await tx.$executeRawUnsafe('SAVEPOINT migration_test_step');
+  try {
+    const value = await run();
+    await tx.$executeRawUnsafe('RELEASE SAVEPOINT migration_test_step');
+    return value;
+  } catch (error) {
+    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT migration_test_step');
+    throw error;
   }
 }

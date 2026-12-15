@@ -6,7 +6,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 // The migration that makes the quantity typed by hand of an item replace its computed quantity: its own SQL (read from
 // the migration file, never copied here) run over items, stock and saved views written as they were before it, on the
 // database as it was right before it; the items then read by today's services, after every later migration
-// (`migratedRows`: a schema of its own, dropped at the end; nothing stays).
+// (`migratedRows`: all in one transaction rolled back afterwards; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261213120000_shopping_quantity_typed';
