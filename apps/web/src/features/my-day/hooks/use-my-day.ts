@@ -3,6 +3,7 @@ import {
   birthdayLabel,
   birthdaysBetween,
   deliveryDay,
+  freeWindows,
   itemWindowsOn,
   joinedKey,
   mapById,
@@ -14,7 +15,6 @@ import {
   routineDayEntries,
   routineLateAt,
   routineGroupStatesOn,
-  routineSlotInGroupOn,
   taskDayReasons,
   type DayLoad,
   type MyDayItem,
@@ -37,7 +37,8 @@ import { useSlotRules } from '../../calendar/hooks/use-slot-rules';
 import { blockLineReaders, type BlockFieldColumns, type BlockLine } from '../../calendar/lib/block-fields';
 import { scheduleSources } from '../../calendar/lib/calendar-events';
 import { eventRow } from '../../calendar/lib/event-filter-columns';
-import { momentRow, routineColor } from '../../routines/lib/routine-format';
+import { priorityRanks } from '../../calendar/lib/day-block-items';
+import { momentRow, momentsWithoutHours, routineColor } from '../../routines/lib/routine-format';
 import { taskRow } from '../../tasks/lib/task-columns';
 import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
 import type { RoutineMenuOccurrence } from '../../routines/hooks/use-routine-occurrence-menu';
@@ -86,12 +87,12 @@ export interface MyDayRoutine extends MyDayKindItem {
   missed: boolean;
 }
 
-/** A group of routines of the day: a parent routine, its sub-routines of the day under it; never ticked. */
+/** A parent routine, above its sub-routines of the day at each hour where they are; never ticked. */
 export interface MyDayRoutineGroup extends MyDayKindItem {
   kind: 'routineGroup';
   routine: Routine;
-  /** Its state that day, read from its sub-routines that count that day (`routineGroupStatesOn`). */
-  state: RoutineGroupState;
+  /** Its state that day, read from its sub-routines that count that day (`routineGroupStatesOn`); null: none counts (no progress). */
+  state: RoutineGroupState | null;
   /**
    * Its own occurrence open that day, the first one due when several are (its menu moves it, with the sub-routines
    * following its exceptions); null: none.
@@ -187,25 +188,27 @@ function routineWindows(slot: RoutineSlot): TimeWindow[] | null {
 }
 
 /**
- * Everything « Ma journée » shows on a day, gathered from the data of the agenda, the routines and the tasks, filtered
- * by the settings of the page as the agenda filters a view (kinds shown, calendars and schedules left out, the filter
- * of each kind by `useCalendarFilters`; what comes from another workspace is not filtered) and placed in blocks
- * (`myDayRows`):
+ * Everything « Ma journée » shows on a day, gathered from the data of the agenda, the routines and the tasks, and
+ * placed as one timeline (`myDayRows`); the settings of the page (kinds shown, calendars and schedules left out, the
+ * filter of each kind by `useCalendarFilters`; what comes from another workspace is not filtered) hide items without
+ * changing where the others go (`hidden`: placed all the same):
  * - tasks: those `taskDayReasons` gives a reason that day (their times of that day loaded on a past day, for « en
- *   cours »), placed by their windows (`itemWindowsOn`: their hours, their condition, the slots « Indisponible »);
+ *   cours »), by their windows (`itemWindowsOn`: their hours, their condition, the slots « Indisponible »): with
+ *   « Horaires » at fixed hours, else in the free zones (« Durée », rank of their priority, real « Échéance »); the
+ *   parent tasks not in the day above them only (`parentOnly`);
  * - routines: each time of the day of an occurrence open that day, within the hours its condition allows that day (none
  *   that day: not in the day) (done: on the day it was done; on a past day, not done: « non faite »), cancelled on its
- *   due day, and today the late ones (their current occurrence past due)
- *   (`routineDayEntries`); a parent routine (a group) as the head of its sub-routines of the day, its progress read from
- *   those that count that day (`routineGroupStatesOn`: open that day not done yet, or done that day), present only when
- *   one does; archived ones left out;
+ *   due day, and today the late ones (their current occurrence past due) (`routineDayEntries`): with hours at them, a
+ *   routine without hours of its own (`momentsWithoutHours`) in the free zones; each parent routine above its
+ *   sub-routines (`parentOnly`, its progress read from those that count that day, `routineGroupStatesOn`); archived
+ *   ones left out;
  * - event occurrences of the workspace (cancelled ones struck through, those over several days on each of their
- *   days), éphémérides and birthdays of the day;
+ *   days; those « Occupé(e) » keep their hours busy), éphémérides and birthdays of the day;
  * - the slots of the hours: the créneaux of the workspace and of the kinds of other workspaces it subscribes to,
- *   neither archived nor left out by the settings.
+ *   neither archived nor left out by the settings; the free zones are out of every slot « Indisponible » (`freeWindows`).
  * Linked tasks and routines go under their event. An event, a task or a routine carries its colour (its calendar, its
- * project, its first category with one else its project) and the fields the settings chose under its label. With it, the busy time of the day for « Moi » (`useDayBlocks`, whatever
- * the settings show).
+ * project, its first category with one else its project) and the fields the settings chose under its label. With it,
+ * the busy time of the day for « Moi » (`useDayBlocks`, whatever the settings show).
  * @param {string} day Day shown (YYYY-MM-DD).
  * @returns {MyDay} Day.
  */
@@ -283,11 +286,13 @@ export function useMyDay(day: string): MyDay {
     const colorOf = (routine: Routine): string | null => routineColor(routine, routineCategory, context.projectById);
     // Events of the workspace, those over several days on each of their days: of a calendar shown, kept by the filter.
     for (const occurrence of dayOccurrences) {
-      if (hiddenCalendars.has(occurrence.calendarId) || !kept.event(occurrence.key)) continue;
       items.push({
         kind: 'event',
         key: occurrence.key,
         occurrence,
+        // Left out by the settings: its hours stay busy all the same.
+        hidden: hiddenCalendars.has(occurrence.calendarId) || !kept.event(occurrence.key),
+        free: !occurrence.busy,
         startDate: occurrence.startDate,
         endDate: occurrence.endDate,
         allDay: occurrence.allDay,
@@ -319,7 +324,9 @@ export function useMyDay(day: string): MyDay {
         for (const { age } of birth ? birthdaysBetween(birth, day, day) : []) items.push({ kind: 'birthday', key: joinedKey('birthday', birthday.id), birthday, label: birthdayLabel(birthday.name, age) });
       }
     }
-    // Routines: a parent as the head of its sub-routines of the day (a group, never ticked); archived ones left out.
+    const rankOf = priorityRanks(context.priorities);
+    // Routines: each moment of the day, under its parents (each parent routine above them, never ticked); archived ones
+    // left out. Those the settings leave out are placed all the same, hidden.
     const routines = routinesData.data?.routines ?? NONE;
     const routineById = mapById(routines);
     const dayRoutineOccurrences = occurrences.data ?? NONE;
@@ -330,68 +337,91 @@ export function useMyDay(day: string): MyDay {
      * @returns {boolean} Shown.
      */
     const routineShown = (routine: Routine) => settings.routines && kept.routine(routine.id);
+    const parentRoutines = new Set<string>();
     /**
-     * Key of the head of the group a routine is under that day (its parent, present and shown that day).
+     * Key of the parent of a routine, its parents put in the day as heads of their sub-routines (once each).
      * @param {Routine} routine Routine.
-     * @returns {string | undefined} Key.
+     * @returns {string | undefined} Key; none without parent.
      */
-    const groupKeyOf = (routine: Routine): string | undefined => {
+    const routineParentKey = (routine: Routine): string | undefined => {
       const parent = routine.parentId ? routineById.get(routine.parentId) : undefined;
-      return parent && groups.has(parent.id) && routineShown(parent) ? joinedKey('routineGroup', parent.id) : undefined;
+      if (!parent) return undefined;
+      const key = joinedKey('routineGroup', parent.id);
+      if (!parentRoutines.has(parent.id)) {
+        parentRoutines.add(parent.id);
+        const occurrence = unarchived(dayRoutineOccurrences, null, (item) => item.date).find((item) => item.routineId === parent.id && !item.cancelled && item.startDate <= day && day <= item.dueDate) ?? null;
+        const state = groups.get(parent.id) ?? null;
+        items.push({
+          kind: 'routineGroup',
+          key,
+          routine: parent,
+          state,
+          occurrence,
+          parentOnly: true,
+          parentKey: routineParentKey(parent),
+          color: colorOf(parent),
+          lines: lineReaders.routines(parent),
+        });
+      }
+      return key;
     };
-    for (const [id, state] of groups) {
-      const routine = routineById.get(id);
-      if (!routine || routine.archived || !routineShown(routine)) continue;
-      const occurrence = unarchived(dayRoutineOccurrences, null, (item) => item.date).find((item) => item.routineId === id && !item.cancelled && item.startDate <= day && day <= item.dueDate) ?? null;
-      items.push({
-        kind: 'routineGroup',
-        key: joinedKey('routineGroup', id),
-        routine,
-        state,
-        occurrence,
-        done: state.complete,
-        groupKey: groupKeyOf(routine),
-        color: colorOf(routine),
-        lines: lineReaders.routines(routine),
-      });
-    }
-    // Each time of the day shown that day; today, the late ones kept to the hours their condition and the slots
+    // Each time of the day that day; today, the late ones kept to the hours their condition and the slots
     // « Indisponible » allow today (none: not in the day).
     const routineEntries = routineDayEntries(routines, dayRoutineOccurrences, day, {
       today,
       now: new Date(now),
-      shown: routineShown,
       allowedToday: (routine) => itemWindowsOn(readSlotCondition(routine.slotCondition), slotsOn, today),
     });
     for (const { routine, occurrence, slot, late, windows } of routineEntries) {
       const done = Boolean(slot.doneAt);
+      // « N’importe quand »: no hours of its own, its windows from its condition only (placed in the free zones).
+      const anyTime = momentsWithoutHours(routine);
+      const slotWindows = Array.isArray(slot.windows) ? (slot.windows as TimeWindow[]) : null;
       items.push({
         kind: 'routine',
         key: joinedKey(routine.id, occurrence.date, slot.index),
         routine,
         occurrence,
         slot,
+        hidden: !routineShown(routine),
         // Missed once it is late (`routineLateAt`: its last window ended, a night the next morning), an optional one skipped.
         missed: past && !done && !occurrence.cancelled && routineLateAt(occurrence.lateFrom, false, new Date(now)) && !slot.optional,
-        time: { start: slot.fromTime ?? null, end: slot.dueTime ?? null },
-        windows: windows ?? routineWindows(slot),
+        time: anyTime ? null : { start: slot.fromTime ?? null, end: slot.dueTime ?? null },
+        windows: windows ?? (anyTime ? slotWindows : routineWindows(slot)),
+        duration: slot.duration ?? null,
+        priority: rankOf(routine.priorityId),
+        dueDate: occurrence.dueDate,
         late,
         done,
         doneAt: parisTime(slot.doneAt),
         cancelled: occurrence.cancelled,
         eventKeys: linkedKeys(dayOccurrences, (event) => event.routineLinks.some((link) => link.routineId === routine.id && link.date === occurrence.date)),
-        // Under its parent when it counts for it that day (open that day not done yet, or done that day), an optional one
-        // always; else on its own.
-        groupKey: !late && routineSlotInGroupOn(occurrence, slot, day, new Date(now)) ? groupKeyOf(routine) : undefined,
+        parentKey: routineParentKey(routine),
         color: colorOf(routine),
         // Its fields as this time of the day shows them (its own hours).
         lines: lineReaders.routines(momentRow(routine, slot)),
       });
     }
-    // Tasks: every task of the workspace with a reason that day, kept by the filter of the tasks.
+    // Tasks: every task of the workspace with a reason that day, under its parents (those not in the day above it only).
     const times = entries.data ?? NONE;
-    for (const task of settings.tasks ? context.tasks : NONE) {
-      if (task.archived || !kept.task(task.id)) continue;
+    const taskItems = new Map<string, MyDayTask>();
+    /**
+     * A task of the day, as its row shows it.
+     * @param {Task} task Task.
+     * @returns {MyDayTask} Item.
+     */
+    const taskItem = (task: Task): MyDayTask => ({
+      kind: 'task',
+      key: joinedKey('task', task.id),
+      task,
+      hidden: !settings.tasks || !kept.task(task.id),
+      parentKey: task.parentId ? joinedKey('task', task.parentId) : undefined,
+      dayAlert: taskAlerts?.has(task.id) ?? false,
+      color: (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? null,
+      lines: lineReaders.tasks(taskRow(task)),
+    });
+    for (const task of context.tasks) {
+      if (task.archived) continue;
       const statusCategory = task.statusId ? ((context.statusById.get(task.statusId)?.category as TaskStatusCategory | undefined) ?? null) : null;
       const reasons = taskDayReasons(
         {
@@ -410,28 +440,38 @@ export function useMyDay(day: string): MyDay {
       );
       if (!reasons.length) continue;
       const done = reasons.includes('done');
-      const cancelled = reasons.includes('cancelled');
-      items.push({
-        kind: 'task',
-        key: joinedKey('task', task.id),
-        task,
-        windows: itemWindowsOn(readSlotCondition(task.slotCondition), slotsOn, day, readTaskHours(task.hours)),
+      const hours = readTaskHours(task.hours);
+      taskItems.set(task.id, {
+        ...taskItem(task),
+        windows: itemWindowsOn(readSlotCondition(task.slotCondition), slotsOn, day, hours),
+        // « Horaires »: at fixed hours; else in the free zones.
+        ownHours: hours.cases.length > 0,
+        duration: task.duration ?? null,
+        priority: rankOf(task.priorityId),
+        dueDate: task.dueDay ?? null,
         late: reasons.includes('late'),
-        dayAlert: taskAlerts?.has(task.id) ?? false,
         done,
         doneAt: done ? parisTime(task.closedAt) : null,
-        cancelled,
+        cancelled: reasons.includes('cancelled'),
         eventKeys: linkedKeys(dayOccurrences, (event) => event.taskIds.includes(task.id)),
-        color: (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? null,
-        lines: lineReaders.tasks(taskRow(task)),
       });
     }
-    // Deliveries: received, the day they were received; late, today at the head; else on the days of their period.
+    // The parents of the tasks of the day not in it themselves: above them only.
+    for (const item of [...taskItems.values()]) {
+      for (let parentId = item.task.parentId; parentId && !taskItems.has(parentId); ) {
+        const parent = context.taskById.get(parentId);
+        if (!parent) break;
+        taskItems.set(parentId, { ...taskItem(parent), parentOnly: true });
+        parentId = parent.parentId;
+      }
+    }
+    items.push(...taskItems.values());
+    // Deliveries: received, the day they were received; late, today in the free zones; else on the days of their period.
     for (const delivery of dayDeliveries) {
       const onDay = deliveryDay({ windowFrom: delivery.windowFrom, windowTo: delivery.windowTo, receivedAt: delivery.receivedAt }, day, new Date(now));
       if (onDay) items.push({ kind: 'delivery', key: joinedKey('delivery', delivery.id), delivery, ...onDay });
     }
-    return myDayRows<MyDayEntry, MyDayHourSlot>(items, { day, now: new Date(now), slots });
+    return myDayRows<MyDayEntry, MyDayHourSlot>(items, { day, now: new Date(now), slots, open: freeWindows(slotsOn, day) });
   }, [
     loading,
     context,

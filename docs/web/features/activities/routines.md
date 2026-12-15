@@ -177,7 +177,7 @@ Internes : `CellProps`, `LABEL_FIELDS`.
 | `OpensOnCell`       | « Ouverture » (pas pour une routine à cas) ; en masse, seulement aux routines dont la fréquence convient.           |
 | `BlocksCell`        | Routines qui attendent celle-ci (`blockedRoutineIds`, de son arborescence, `linkableRoutine`) ; dépendances des autres routines écrites par `useSetBlockedRoutines` (chaque routine de la sélection). |
 
-`hasOwnTimes`, `timeOfDayText` et `momentRow` viennent de `lib/routine-format.ts`.
+`hasOwnTimes`, `timeOfDayText`, `momentRow` et `momentsWithoutHours` viennent de `lib/routine-format.ts`.
 
 ### `components/routine-table-cells.tsx`
 
@@ -352,6 +352,7 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 | `ruleOf(routine)`                                      | Règle enregistrée, `null` si invalide.                                                                                                                                                    |
 | `hasOwnTimes(routine)` | Heures propres à montrer et changer (« À partir de », « Avant ») : une seule règle d'au plus un moment, ni cas ni condition de créneaux. Utilisé par `TimeOfDayCell`, les modifications en masse des heures et de l'« Ouverture ». |
 | `momentRow(routine, moment)` | La routine telle qu'un de ses moments la montre (son encart dans l'agenda) : ses heures sont celles du moment. Utilisé par `CalendarPage`. |
+| `momentsWithoutHours(routine)` | Aucun moment de la routine n’a d’heures propres (« N’importe quand » : ceux de sa règle et de ses cas, tels qu’elle les suit, `routineRow`, `momentSpan` nul) : ses heures d’un jour ne viennent que de sa condition de créneaux. Testé (`apps/web/test/routine-times.test.ts`). Utilisé par `useMyDay` (ses moments placés dans les zones libres). |
 | `timeOfDayText(routine, field)` | « À partir de » / « Avant » en mots : son heure ; sans heures propres, pourquoi (« Selon les créneaux », « Selon les cas », « Plusieurs moments ») ; la ligne d'un moment (`momentRow`), celle du moment. Utilisé par `TimeOfDayCell` et les colonnes (export, encarts). |
 | `isDone(routine)`                                      | Occurrence en cours faite ; jamais pour une routine qui a des sous-routines (ses coches d'avant ne sont pas lues).                                                                                                                                                                |
 | `currentRoutineState(routine, now?)`                  | État maintenant (`routineStateAt` sur `currentLateFrom` : en retard à l'heure) ; due, `due` même quand ses créneaux ou ses assignés ne le permettent pas à cet instant (la colonne « Faisable maintenant » le dit) ; toujours `upcoming` pour une routine qui a des sous-routines (jamais à faire ni en retard). Utilisé aussi par `LifeCards` (dont son badge « En retard »). Garde eslint : `currentDueDate` comparé à `today` refusé. |

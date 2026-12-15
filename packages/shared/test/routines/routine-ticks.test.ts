@@ -8,7 +8,6 @@ import {
   routineGroupIds,
   routineGroupStatesOn,
   routineMomentShown,
-  routineSlotInGroupOn,
   routineSlotShownOn,
   routineTickPrefill,
   type RoutineDayRoutine,
@@ -351,19 +350,6 @@ describe('routineDoneDay', () => {
   });
 });
 
-describe('routineSlotInGroupOn', () => {
-  it('an optional moment always goes under its parent; a required one when its occurrence counts; never a cancelled one', () => {
-    const optional = slot(1, false, { optional: true });
-    // Done before that day: its optional moment still under its parent, its required one no longer.
-    const doneBefore = occurrence('a', [slot(0, true, { doneAt: '2026-11-24T08:00:00Z' }), optional], { startDate: '2026-11-23', dueDate: '2026-11-27' });
-    expect(routineSlotInGroupOn(doneBefore, optional, DAY)).toBe(true);
-    expect(routineSlotInGroupOn(doneBefore, doneBefore.slots[0], DAY)).toBe(false);
-    const open = occurrence('a', [slot(0, false), optional]);
-    expect(routineSlotInGroupOn(open, open.slots[0], DAY)).toBe(true);
-    expect(routineSlotInGroupOn({ ...open, cancelled: true }, optional, DAY)).toBe(false);
-  });
-});
-
 describe('routineCountsOn', () => {
   it('never counts a cancelled occurrence', () => {
     expect(routineCountsOn(occurrence('a', [slot(0, false)], { cancelled: true }), DAY)).toBe(false);
@@ -527,5 +513,46 @@ describe('moments its condition does not allow that day', () => {
   it('a ticked moment shows on the day it was done, allowed that day or not', () => {
     const item = occurrence('a', [slot(0, true, notAllowed)], window);
     expect(routineDayEntries(tree, [item], DAY, { today: DAY }).map((entry) => entry.slot.index)).toEqual([0]);
+  });
+});
+
+/** Windows of a moment on a day, in a test. */
+type TimeWindowList = { fromTime: string | null; dueTime: string | null }[];
+
+describe('a routine open several days, each moment on its own days', () => {
+  // « Faire les courses », due Sunday 6 Dec., open from Wednesday: A on Wednesday 09:00–12:00, B on Saturday and Sunday
+  // 14:00–17:00; the occurrences of a single day carry the windows of that day (none: not that day).
+  const shopping = [routine('shop', null, { currentDate: '2026-12-06', currentDueDate: '2026-12-06' })];
+  const A = { fromTime: '09:00', dueTime: '12:00' };
+  const B = { fromTime: '14:00', dueTime: '17:00' };
+  /**
+   * The occurrence as read for one day: the windows of A and B that day.
+   * @param {TimeWindowList} a Windows of A.
+   * @param {TimeWindowList} b Windows of B.
+   * @param {string | null} [doneB] When B was ticked. Optional. Default = not ticked.
+   * @returns {RoutineTickOccurrence} Occurrence.
+   */
+  const on = (a: TimeWindowList, b: TimeWindowList, doneB: string | null = null) =>
+    occurrence('shop', [slot(0, false, { ...A, windows: a }), slot(1, false, { ...B, windows: b, doneAt: doneB })], { date: '2026-12-06', startDate: '2026-12-02', dueDate: '2026-12-06' });
+  /**
+   * Moments listed on a day (rank, « dès »), seen before the occurrence opens.
+   * @param {string} day Day.
+   * @param {RoutineTickOccurrence} item Occurrence as read that day.
+   * @returns {[number, string | null | undefined][]} Moments.
+   */
+  const listed = (day: string, item: RoutineTickOccurrence) =>
+    routineDayEntries(shopping, [item], day, { today: '2026-12-01', now: new Date('2026-12-01T08:00:00Z') }).map((entry) => [entry.slot.index, entry.slot.fromTime]);
+
+  it('A on Wednesday, nothing on Thursday, B on Saturday, and on Sunday while not done', () => {
+    expect(listed('2026-12-02', on([A], []))).toEqual([[0, '09:00']]);
+    expect(listed('2026-12-03', on([], []))).toEqual([]);
+    expect(listed('2026-12-05', on([], [B]))).toEqual([[1, '14:00']]);
+    expect(listed('2026-12-06', on([], [B]))).toEqual([[1, '14:00']]);
+  });
+
+  it('B done on Saturday: on Saturday only, not on Sunday', () => {
+    const saturday = '2026-12-05T14:30:00Z';
+    expect(listed('2026-12-05', on([], [B], saturday))).toEqual([[1, '14:00']]);
+    expect(listed('2026-12-06', on([], [B], saturday))).toEqual([]);
   });
 });

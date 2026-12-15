@@ -139,7 +139,7 @@ export function deliveryDays(delivery: DeliveryTimes): Required<Pick<DeliveryDay
 
 /**
  * A delivery on a day of « Ma journée »: received, on the day it was received only, done at that time (whatever its
- * period); not received and late now (`deliveryState`), today at the head of the day; otherwise on the days of its
+ * period); not received and late now (`deliveryState`), today in the free zones of the day (`myDayRows`); otherwise on the days of its
  * period (its first day at its start, its last day at its end); none without period, nor on another day.
  * @param {DeliveryTimes} delivery Delivery.
  * @param {string} day Day shown (YYYY-MM-DD).

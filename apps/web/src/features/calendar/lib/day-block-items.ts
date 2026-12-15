@@ -194,7 +194,7 @@ export function routineMomentDays(occurrence: Pick<RoutineOccurrence, 'shownDate
  * @param {readonly { id: string }[]} priorities Priorities, in their order.
  * @returns {(id: string | null | undefined) => number | null} Rank of a priority; null: none.
  */
-function priorityRanks(priorities: readonly { id: string }[]): (id: string | null | undefined) => number | null {
+export function priorityRanks(priorities: readonly { id: string }[]): (id: string | null | undefined) => number | null {
   const rank = new Map(priorities.map((priority, index) => [priority.id, index]));
   return (id) => (id ? (rank.get(id) ?? null) : null);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Routine } from '../src/features/routines/api';
-import { momentRow, timeOfDayText } from '../src/features/routines/lib/routine-format';
+import { momentRow, momentsWithoutHours, timeOfDayText } from '../src/features/routines/lib/routine-format';
 
 // « À partir de » / « Avant » of a routine in words (`timeOfDayText`): its own times, or why it has none; the block of
 // one of its moments in the agenda shows that moment's.
@@ -19,5 +19,31 @@ describe('timeOfDayText', () => {
     expect(timeOfDayText(routine({ slotCondition: {} as Routine['slotCondition'] }), 'dueTime')).toBe('Selon les créneaux');
     // The block of its moment of 18:00: that moment's times.
     expect(timeOfDayText(momentRow(two, { fromTime: '18:00', dueTime: '20:00' }), 'fromTime')).toBe('18:00');
+  });
+});
+
+describe('momentsWithoutHours', () => {
+  /**
+   * A routine of moments (its own or inherited) and cases, without inheritance unless told.
+   * @param {Partial<Routine>} fields Fields.
+   * @returns {Routine} Routine.
+   */
+  const timed = (fields: Partial<Routine>) => routine({ parentId: null, inheritedFields: [], effective: {} as Routine['effective'], ...fields });
+
+  it('« N’importe quand »: no moment with hours, in its rule nor in its cases', () => {
+    expect(momentsWithoutHours(timed({ moments: [{ fromTime: null, dueTime: null }] as unknown as Routine['moments'] }))).toBe(true);
+    expect(momentsWithoutHours(timed({ moments: null }))).toBe(true);
+    expect(momentsWithoutHours(timed({ moments: [{ fromTime: null, dueTime: null }, { fromTime: '18:00', dueTime: null }] as unknown as Routine['moments'] }))).toBe(false);
+    expect(momentsWithoutHours(timed({ cases: [{ slots: [{ fromTime: null, dueTime: '09:00' }] }] as unknown as Routine['cases'] }))).toBe(false);
+  });
+
+  it('the moments it inherits from its parent', () => {
+    const child = timed({
+      parentId: 'p',
+      inheritedFields: ['MOMENTS'],
+      moments: [{ fromTime: null, dueTime: null }] as unknown as Routine['moments'],
+      effective: { moments: [{ fromTime: '08:00', dueTime: '09:00' }] } as unknown as Routine['effective'],
+    });
+    expect(momentsWithoutHours(child)).toBe(false);
   });
 });
