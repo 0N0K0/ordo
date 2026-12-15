@@ -1,15 +1,17 @@
 -- The stored table views and column defaults hold only the current ids and values, which the app reads as they are:
 -- - the label column is `label`: the old ids `title` (tasks, routines, catalog, documents of a project, accounting
---   documents; the views of the old kinds TASKS and ROUTINES) and `name` (recurring invoices, lists, shopping lists,
---   items of a shopping list, products, work schedules; the views of the old kind SHOPPING_LISTS) left in a saved view
---   (column order, hidden columns, widths, sorts, grouping, footer, filter conditions) or in the column defaults of
---   those tables are renamed `label`. An id kept twice once renamed is kept once, at its first place; a width or a
---   footer already kept under `label` stays, the one of the old id dropped.
+--   documents) and `name` (recurring invoices, lists, shopping lists, items of a shopping list, products, work
+--   schedules) left in a saved view (column order, hidden columns, widths, sorts, grouping, footer, filter conditions)
+--   or in the column defaults of those tables are renamed `label`; the views of the old kinds TASKS and ROUTINES (`title`) and SHOPPING_LISTS
+--   (`name`) are converted too. In the column order and the hidden columns of those views and column defaults, each id
+--   is kept once, at its first place; a width or a footer already kept under `label` stays, the one of the old id
+--   dropped.
 -- - « Moi » and the everyday context in the filters of the budget tables (« who » and « context ») are `me`: the old
 --   value `none` of their conditions is renamed `me` (each value once).
 -- Anything else stays as it is. Replayed, it changes nothing. PostgreSQL 9.6 compatible.
 --
--- Read-only check, to run first (rows to convert; each count is 0 afterwards):
+-- Read-only check, to run first (rows that may need converting: upper bounds, as a filter value or a text holding the
+-- word is counted too, so a count may stay above 0 afterwards):
 --   SELECT
 --     (SELECT count(*) FROM "TaskView" WHERE (("kind" = 'TABLE' AND ("tableKey" IN ('tasks', 'routines', 'catalog', 'project-documents')
 --        OR "tableKey" LIKE 'documents-%')) OR "kind" IN ('TASKS', 'ROUTINES')) AND "config"::text LIKE '%"title"%') AS title_views,
@@ -92,7 +94,8 @@ BEGIN
 END
 $$;
 
--- A saved view (or column defaults) with the old id of its label column renamed `label` wherever a column id is kept.
+-- A saved view (or column defaults) with the old id of its label column renamed `label` wherever a column id is kept,
+-- each id of its column order and hidden columns once.
 CREATE FUNCTION pg_temp.with_label_column(config jsonb, old_id text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
   result jsonb := config;
@@ -100,8 +103,8 @@ BEGIN
   IF jsonb_typeof(config) IS DISTINCT FROM 'object' THEN
     RETURN config;
   END IF;
-  IF result ? 'columnOrder' THEN result := jsonb_set(result, '{columnOrder}', pg_temp.renamed_values(result -> 'columnOrder', old_id, 'label')); END IF;
-  IF result ? 'hiddenColumns' THEN result := jsonb_set(result, '{hiddenColumns}', pg_temp.renamed_values(result -> 'hiddenColumns', old_id, 'label')); END IF;
+  IF result ? 'columnOrder' THEN result := jsonb_set(result, '{columnOrder}', pg_temp.distinct_values(pg_temp.renamed_values(result -> 'columnOrder', old_id, 'label'))); END IF;
+  IF result ? 'hiddenColumns' THEN result := jsonb_set(result, '{hiddenColumns}', pg_temp.distinct_values(pg_temp.renamed_values(result -> 'hiddenColumns', old_id, 'label'))); END IF;
   IF result ? 'columnSizing' THEN result := jsonb_set(result, '{columnSizing}', pg_temp.label_key(result -> 'columnSizing', old_id)); END IF;
   IF result ? 'footer' THEN result := jsonb_set(result, '{footer}', pg_temp.label_key(result -> 'footer', old_id)); END IF;
   IF result ? 'sorting' THEN result := jsonb_set(result, '{sorting}', pg_temp.label_sorts(result -> 'sorting', old_id)); END IF;
