@@ -11,6 +11,7 @@ import { FormSkeleton } from '../../../components/feedback/Skeletons';
 import { useClientBilling, useClientPartyMutations, type ClientBilling, type ClientContact, type ClientService } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { CLIENT_KIND_LABELS } from '../lib/labels';
+import { useProjectTree } from '../../projects/api';
 import { useLiveValue, type LiveSource } from '../../../hooks/use-live-value';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
@@ -61,7 +62,7 @@ interface PartyPanelProps {
  * Billing details of a client: professional (identifiers, website) or individual (first and last name),
  * address, email and phones. Each field is saved as soon as it changes, that field only (texts, the address and the
  * phones on leaving them, `useFieldSave`), the client of the cache followed. Laid out by `DetailLayout`: the name of
- * the client in the header (fixed); its kind, its name (an individual) and its address in the main column; the groups
+ * the client in the header (fixed, edited in `ClientForm`, read from the project tree); its kind, its name (an individual) and its address in the main column; the groups
  * « Coordonnées » (email, website, phones) and « Identifiants » (a company) on the side.
  * @param {{ client: ClientBilling } & PartyPanelProps} props Component props.
  * @returns {JSX.Element} Panel.
@@ -79,11 +80,14 @@ export function ClientDetailsForm({ client, readOnly: readOnlySource }: { client
     readOnly,
   });
   const company = form.values.kind === 'COMPANY';
+  // Its name is edited in its own form (`ClientForm`), which writes the project tree: read there, followed.
+  const { data: workspace } = useProjectTree();
+  const name = workspace?.clients.find((item) => item.id === client.id)?.name ?? (cached ?? client).name;
 
   return (
     <form noValidate onSubmit={form.onSubmit(() => undefined)}>
       <DetailLayout
-        title={(cached ?? client).name}
+        title={name}
         readOnly={readOnly}
         saving={readOnly ? undefined : saving}
         main={

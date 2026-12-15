@@ -16,6 +16,8 @@ export const PANEL_GROUPS = {
   resources: 'Ressources',
   /** How to reach a person or a company: its email, phones… */
   contact: 'Coordonnées',
+  /** The birth date of a person and the reminders of its birthday. */
+  birthday: 'Anniversaire',
   quantity: 'Quantité et prix',
   conservation: 'Conservation',
   stock: 'Stock',

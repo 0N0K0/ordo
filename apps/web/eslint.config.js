@@ -1831,6 +1831,8 @@ export default defineConfig([
       'src/features/accounting/components/CatalogPanel.tsx',
       'src/features/treasury/components/EntryForm.tsx',
       'src/features/treasury/components/BudgetsPanel.tsx',
+      'src/features/treasury/components/RelationForm.tsx',
+      'src/features/accounting/components/ProjectResourcesPanel.tsx',
     ],
     rules: {
       'no-restricted-imports': [

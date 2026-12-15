@@ -3,6 +3,7 @@ import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { hasFieldError } from '../../../lib/form';
 import * as fmt from '../../../lib/format';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { unarchived } from '../../../lib/archive';
@@ -48,6 +49,12 @@ const TYPE_LABELS: Record<ChartConfig['type'], string> = {
   donut: 'Anneau',
   burndown: 'Burndown de sprint',
 };
+
+/** Fields of the configuration set in the group of the records counted (its filters). */
+const FILTER_FIELDS = ['filter', 'search', 'includeArchived', 'documents', 'treasury'];
+
+/** Fields of the configuration set in « Jeux de données et comparaisons ». */
+const DATASET_FIELDS = ['label', 'datasets', 'comparisons'];
 
 interface ChartEditorProps {
   dashboardId: string;
@@ -159,9 +166,14 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
     .filter(([value]) => !several || (value !== 'donut' && value !== 'burndown'))
     .map(([value, label]) => ({ value, label }));
 
-  const filtersTitle = fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés'}`);
+  // What the main data set counts, by source.
+  const counted = budgets ? 'budgets comptés' : source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés';
+  const filtersTitle = fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${counted}`);
+  // Errors of the configuration by path (« datasets.0.measure »): a folded group holding one unfolds.
+  const configErrors: Record<string, string> = validation.success ? {} : Object.fromEntries(validation.error.issues.map((issue) => [issue.path.join('.'), issue.message]));
   return (
     <DetailLayout
+      stickyMain
       title={title}
       readOnly={readOnly}
       saving={chart && !readOnly ? saving : undefined}
@@ -323,7 +335,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
             )}
             <Switch label="Pleine largeur" checked={wide} onChange={(event) => form.setFieldValue('wide', event.currentTarget.checked)} />
           </PanelGroup>
-          <PanelGroup title={filtersTitle} collapsible>
+          <PanelGroup title={filtersTitle} collapsible invalid={hasFieldError(configErrors, FILTER_FIELDS)}>
             {budgets ? (
               <>
                 <Text size="xs" c="dimmed">
@@ -345,7 +357,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
             )}
           </PanelGroup>
           {!burndown && config.type !== 'donut' && !treasuryBalance && (
-            <PanelGroup title="Jeux de données et comparaisons" collapsible summary={config.datasets.length + config.comparisons.length}>
+            <PanelGroup title="Jeux de données et comparaisons" collapsible summary={config.datasets.length + config.comparisons.length} invalid={hasFieldError(configErrors, DATASET_FIELDS)}>
               <DatasetsEditor config={config} change={change} context={context} section={scope.section} />
             </PanelGroup>
           )}

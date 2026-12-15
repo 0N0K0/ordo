@@ -13,14 +13,13 @@ import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useProjectResourceMutations, useProjectResources, type ProjectResource } from '../api/documents';
 import { FileLink } from '../../../components/files/FileLink';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import * as fmt from '../../../lib/format';
 import { projectLinkSchema } from '@ordo/shared';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 
 /**
  * Icon of a link, from its site.
@@ -43,7 +42,9 @@ const resourceValues = (resource?: ProjectResource) => ({ label: resource?.label
 
 /**
  * Link form: label, address (links only) and note. A new link is a form with « Ajouter »; an existing resource, its
- * panel, saves each field on leaving it, that field only (`useFieldSave`), the one of the cache followed.
+ * panel, saves each field on leaving it, that field only (`useFieldSave`), the one of the cache followed. Laid out by
+ * `DetailLayout`: its label in the header; its note in the main column; the group « Lien » (address, a link only) on
+ * the side.
  * @param {{ projectId: string, resource?: ProjectResource, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -67,13 +68,20 @@ function ResourceForm({ projectId, resource, onDone }: { projectId: string; reso
       // A new link only: an existing resource is saved field by field (Enter saves the text typed).
       onSubmit={form.onSubmit(({ label, url, note }) => addLink.mutate({ projectId, label, url, note }, formCallbacks(form, 'Lien ajouté.', onDone)))}
     >
-      <Stack gap="md">
-        {resource && <SaveStatus saving={saving} />}
-        <LabelField data-autofocus={resource ? undefined : true} placeholder="Maquettes Figma, dépôt GitHub…" {...form.getInputProps('label')} />
-        {isLink && <TextInput label="Adresse" required placeholder="https://…" {...form.getInputProps('url')} />}
-        <Textarea label="Note" autosize minRows={2} {...form.getInputProps('note')} />
-        {!resource && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={addLink.isPending} />}
-      </Stack>
+      <DetailLayout
+        title={{ placeholder: 'Maquettes Figma, dépôt GitHub…', ...form.getInputProps('label') }}
+        focusTitle={!resource}
+        saving={resource ? saving : undefined}
+        main={<Textarea label="Note" autosize minRows={2} {...form.getInputProps('note')} />}
+        side={
+          isLink && (
+            <PanelGroup title="Lien">
+              <TextInput label="Adresse" required placeholder="https://…" {...form.getInputProps('url')} />
+            </PanelGroup>
+          )
+        }
+        footer={!resource && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={addLink.isPending} />}
+      />
     </form>
   );
 }

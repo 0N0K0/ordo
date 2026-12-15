@@ -130,10 +130,11 @@ interface EntryFormProps {
  * only when its direction changes (its amounts signed again); the documents it settles, which only make sense
  * together with their amounts, by their « Enregistrer » (`GroupSaveButton`), with the amount and the label they give
  * to an empty entry (a new one takes them when a document is chosen). Archived, it is read only. Laid out by
- * `DetailLayout`: its label in the header; actual or forecast, direction and amount, description, link, repetition,
- * the documents it settles (with their « Enregistrer ») and the linked entries in the main column, then its comments;
- * the groups « Dates », « Règlement » (account, method), « Parties prenantes » (payer or payee), « Classement »
- * (categories, context, project) and « Ressources » (supporting documents) on the side.
+ * `DetailLayout`: its label in the header; its account and execution date (they identify it), actual or forecast,
+ * direction and amount, description, link, repetition, the documents it settles (with their « Enregistrer ») and the
+ * linked entries in the main column, then its comments; the groups « Dates » (value date), « Règlement » (method),
+ * « Parties prenantes » (payer or payee), « Classement » (categories, context, project) and « Ressources » (supporting
+ * documents) on the side.
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -263,6 +264,14 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
         saving={entry && !readOnly ? saving : undefined}
         main={
           <>
+            <Select label="Compte" required {...itemSelectProps(open, values.accountId)} allowDeselect={false} {...form.getInputProps('accountId')} />
+            <DateField
+              label={forecast ? 'Date d’exécution prévue' : 'Date d’exécution'}
+              required
+              {...form.getInputProps('date')}
+              // The value date follows the execution date until it is changed apart (or when it is empty).
+              onChange={(date) => form.setValues({ date: date ?? '', ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}) })}
+            />
             <SegmentedControl
               data={[
                 { value: 'ACTUAL', label: 'Réel' },
@@ -449,13 +458,6 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
           <>
             <PanelGroup title="Dates">
               <DateField
-                label={forecast ? 'Date d’exécution prévue' : 'Date d’exécution'}
-                required
-                {...form.getInputProps('date')}
-                // The value date follows the execution date until it is changed apart (or when it is empty).
-                onChange={(date) => form.setValues({ date: date ?? '', ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}) })}
-              />
-              <DateField
                 label="Date de valeur"
                 description="Celle du relevé bancaire, pour information : le solde suit la date d’exécution. Vide, c’est la date d’exécution."
                 clearable
@@ -464,7 +466,6 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
               />
             </PanelGroup>
             <PanelGroup title="Règlement">
-              <Select label="Compte" required {...itemSelectProps(open, values.accountId)} allowDeselect={false} {...form.getInputProps('accountId')} />
               <CreatableSelect
                 label="Moyen de paiement"
                 clearable
