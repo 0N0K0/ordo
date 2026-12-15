@@ -419,7 +419,8 @@ function nest<T extends MyDayItem>(rows: MyDayRow<T>[], parents: ReadonlyMap<str
  * - at the bottom: those done, in the order they were done, then those cancelled (an event cancelled stays at its
  *   place); those with no window that day are left out (done or cancelled that day, they stay at the bottom);
  * - an item linked to an event shown that day is under that event (the first of its linked events shown), nowhere
- *   else, and takes no free zone;
+ *   else; one to place takes no free zone but the time of the first of its linked events, shown or hidden alike, its
+ *   « Durée » busy from there;
  * - in each hour (and each block, under each event), an item is under its parent (`parentKey`), shown there as the
  *   head of its items of that hour (`context`) when its own row is elsewhere or it is not in the day (`parentOnly`):
  *   a parent is shown at each hour where it has items;
@@ -447,21 +448,22 @@ export function myDayRows<T extends MyDayItem, S extends MyDaySlot = MyDaySlot>(
    * @returns {(typeof placed)[number] | undefined} Event.
    */
   const eventOf = (item: T) => (item.kind === 'event' ? undefined : (item.eventKeys ?? []).map((key) => events.get(key)).find(Boolean));
-  // Linked to an event of the day, shown or hidden: no free zone (the settings never change where the others go); one
-  // linked to hidden events only is shown on its own, at the time of the first of them.
+  // Linked to an event of the day, shown or hidden alike (the settings never change where the others go): no free zone,
+  // at the time of the first of its events, keeping its « Durée » busy from there; one linked to hidden events only is
+  // shown on its own there.
   const allEvents = new Map(placed.filter(({ row }) => row.item.kind === 'event').map((entry) => [entry.row.item.key, entry]));
   const linked = new Set<(typeof placed)[number]>();
   for (const entry of placed) {
     const event = entry.row.item.kind === 'event' ? undefined : (entry.row.item.eventKeys ?? []).map((key) => allEvents.get(key)).find(Boolean);
     if (!event) continue;
     linked.add(entry);
-    if (entry.block === 'anytime' && !eventOf(entry.row.item)) {
+    if (entry.block === 'anytime') {
       entry.block = event.block === 'hour' ? 'hour' : 'header';
       entry.row.time = event.row.time;
     }
   }
   // Free zones: out of the slots « Indisponible » and of what is at fixed hours, from now on today.
-  // Read from where each one is now (one linked to a hidden event moved to its time).
+  // Read from where each one is now (one linked to an event moved to its time).
   const busy = placed.flatMap((entry) => (entry.block === 'finished' ? [] : (busyOf(entry.row.item, { ...entry.placement, block: entry.block, time: entry.row.time }, day) ?? [])));
   const from = day === today ? timeToMinutes(nowTime) : 0;
   placeInZones(

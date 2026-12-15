@@ -157,7 +157,7 @@ describe('myDayRows: items at fixed hours', () => {
     expect(keys(myDayRows(others, { day: TODAY, now: NOW }))).toMatchObject({ header: [], finished: ['all-day-done', 'late-cancelled'] });
   });
 
-  it('linked to an event shown that day: under it, nowhere else, done last, taking no free zone', () => {
+  it('linked to an event shown that day: under it, nowhere else, done last, taking no free zone of its own', () => {
     const items = [
       item('slides', 'task', { eventKeys: ['other', 'meeting'], ownHours: true, windows: [{ fromTime: '08:00', dueTime: null }] }),
       item('notes', 'task', { eventKeys: ['meeting'], done: true, doneAt: '09:00' }),
@@ -166,7 +166,7 @@ describe('myDayRows: items at fixed hours', () => {
       item('alone', 'task', { eventKeys: ['absent'], duration: 30 }),
     ];
     const layout = myDayRows(items, { day: TODAY, now: NOW });
-    expect(keys(layout)).toEqual({ header: [], hours: ['10: alone', '14: meeting(agenda slides notes)'], unplaced: [], finished: [] });
+    expect(keys(layout)).toEqual({ header: [], hours: ['10: alone', '14: meeting(slides agenda notes)'], unplaced: [], finished: [] });
   });
 
   it('linked to a hidden event: no free zone all the same, shown on its own at the time of the event', () => {
@@ -175,6 +175,19 @@ describe('myDayRows: items at fixed hours', () => {
     // At the time of the event, it keeps its « Durée » busy: nothing free starts within it.
     const busy = [item('meeting', 'event', { hidden: true, free: true, time: { start: '10:30', end: '11:00' } }), item('agenda', 'task', { eventKeys: ['meeting'], duration: 60 }), item('write', 'task', { duration: 30 })];
     expect(timesOf(myDayRows(busy, { day: TODAY, now: NOW }))).toEqual({ agenda: '10:30', write: '11:30' });
+  });
+
+  it('linked to an event shown or hidden: the same free zones (its « Durée » busy from the event)', () => {
+    const items = (hidden: boolean) => [
+      item('meeting', 'event', { hidden, free: true, time: { start: '10:30', end: '11:00' } }),
+      item('agenda', 'task', { eventKeys: ['meeting'], duration: 60 }),
+      item('write', 'task', { duration: 30 }),
+    ];
+    const shown = myDayRows(items(false), { day: TODAY, now: NOW });
+    const hidden = myDayRows(items(true), { day: TODAY, now: NOW });
+    expect(timesOf(shown)).toMatchObject({ write: '11:30' });
+    expect(timesOf(hidden)).toMatchObject({ write: '11:30', agenda: '10:30' });
+    expect(keys(shown).hours).toEqual(['10: meeting(agenda)', '11: write']);
   });
 
   it('placed at its « jusqu’à » alone: its « Durée » busy up to it; a time of 24:00 in the last hour', () => {
