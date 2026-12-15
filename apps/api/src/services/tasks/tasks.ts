@@ -383,6 +383,16 @@ const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>(['label', 'description',
 const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean): boolean => (Object.keys(input) as (keyof TaskInput)[]).some((field) => input[field] !== undefined && !RULE_BLIND_TASK_INPUTS.has(field));
 
 /**
+ * Whether a change of a task may change its list of inherited fields (`touchesInheritance`): read then written again,
+ * such a save waits for the other writes of the workspace.
+ * @param {string} _id Task.
+ * @param {TaskInput} input Changes.
+ * @param {boolean} [_restoring] Undo (whatever it is). Optional.
+ * @returns {boolean} It may.
+ */
+const changesInheritance = (_id: string, input: TaskInput, _restoring?: boolean): boolean => touchesInheritance(input);
+
+/**
  * Updates a task (not an archived one: restore it first). The project is changed with `bulkTransferTasks`.
  * @param {string} id Task id.
  * @param {TaskInput} input Changes; undefined leaves a field unchanged, null clears it.
@@ -397,7 +407,7 @@ export const updateTask = automated(async function updateTask(id: string, input:
     return undoOnFailure(async () => savedTask(await prisma.task.findUniqueOrThrow({ where: { id } }), input, restoring), thaw);
   }
   return savedTask(found, input, restoring);
-}, { watched: watchedByRules });
+}, { watched: watchedByRules, inTurn: changesInheritance });
 
 /** Ids of the people, categories and sprints of a task, as its writes check and copy them. */
 export const TASK_PEOPLE_LINKS = {
@@ -917,7 +927,8 @@ async function assertTasks(ids: string[]): Promise<void> {
 
 /**
  * Applies the same changes to several tasks (none archived, except for an undo). Undefined fields are left unchanged,
- * null clears them.
+ * null clears them. Their inherited fields are written again from those read: it runs in turn with the other writes of
+ * the workspace, even without any rule.
  * @param {string[]} ids Task ids.
  * @param {BulkTaskChanges} changes Changes.
  * @param {boolean} [restoring] Undo of a former change: archived values given back, and tasks archived since, are accepted (only those checks are skipped). Optional. Default = false.
@@ -1058,7 +1069,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
   if (changes.inheritFields?.includes('PROJECT')) await followParentProjects(ids);
   // A value now their parent's (or, for their sub-tasks, theirs): that field inherited.
   if (!restoring && (taskFieldsGiven(changes).length || changes.clearFields?.length)) await inheritEqualTaskValues(ids);
-});
+}, { inTurn: () => true });
 
 /**
  * Transfers several tasks (with their sub-tasks; none archived) to another project, or out of any.

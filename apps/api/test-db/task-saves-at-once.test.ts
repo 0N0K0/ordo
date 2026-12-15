@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LABEL_COLOR } from '@ordo/shared';
 import { prisma } from '../src/db';
+import { createMilestone } from '../src/services/tasks/milestones';
 import { taskAutomations } from '../src/services/tasks/task-automations';
 import { taskPriorities } from '../src/services/tasks/task-labels';
 import { updateTask } from '../src/services/tasks/tasks';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { parisAt, taskFactory } from '../prisma/fixtures/factories';
+import { parisAt, projectFactory, taskFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
 // Two fields of a task saved at once (`docs/business-rules/activities/task-automations.md`, « Enchaînements »): with an
 // active rule, a label (no rule watches it) is saved without waiting for the other writes; it never writes back the
-// inherited fields it read, so a priority of its own chosen meanwhile stays its own.
+// inherited fields it read, so a priority of its own chosen meanwhile stays its own. Without any rule, two saves of two
+// inheritable fields (`docs/business-rules/activities/tasks.md`, « Héritage ») run one after the other: each reads the
+// inherited fields the other one has just written.
 
 let workspace: WorkspaceScope;
 
@@ -60,5 +63,40 @@ describe('a label and a priority of a sub-task saved at once, with an active rul
     const saved = await inWorkspace(() => prisma.task.findUniqueOrThrow({ where: { id: child.id } }));
     expect(saved).toMatchObject({ label: 'Stand B', priorityId: low.id });
     expect(saved.inheritedFields).not.toContain('PRIORITY');
+  });
+});
+
+describe('a priority and a milestone of a sub-task saved at once, without any rule', () => {
+  it('the milestone waits for the priority: both chosen stay its own', async () => {
+    const project = await inWorkspace(() => projectFactory.create());
+    const [high, low] = await inWorkspace(() => Promise.all([taskPriorities.create({ label: 'Haute', color: DEFAULT_LABEL_COLOR }), taskPriorities.create({ label: 'Basse', color: DEFAULT_LABEL_COLOR })]));
+    const [opening, closing] = await inWorkspace(() => Promise.all([createMilestone({ projectId: project.id, label: 'Ouverture' }), createMilestone({ projectId: project.id, label: 'Clôture' })]));
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon', projectId: project.id, priorityId: high.id, milestoneId: opening.id }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id }));
+    expect((await inWorkspace(() => prisma.task.findUniqueOrThrow({ where: { id: child.id } }))).inheritedFields).toEqual(expect.arrayContaining(['PRIORITY', 'MILESTONE']));
+    // The write of the priority held until the milestone save reaches its own write (or, waiting its turn, a while).
+    const write = prisma.task.update.bind(prisma.task);
+    let reached: () => void = () => undefined;
+    const milestoneWrite = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let held: () => void = () => undefined;
+    const priorityHeld = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    vi.spyOn(prisma.task, 'update').mockImplementation(((args: Parameters<typeof prisma.task.update>[0]) => {
+      const data = args.data as { priorityId?: string; milestoneId?: string };
+      if (data.milestoneId === closing.id) reached();
+      if (data.priorityId !== low.id) return write(args);
+      held();
+      return Promise.race([milestoneWrite, new Promise((resolve) => setTimeout(resolve, 500))]).then(() => write(args));
+    }) as unknown as typeof prisma.task.update);
+    const priority = inWorkspace(() => updateTask(child.id, { priorityId: low.id }));
+    await priorityHeld;
+    await Promise.all([priority, inWorkspace(() => updateTask(child.id, { milestoneId: closing.id }))]);
+    const saved = await inWorkspace(() => prisma.task.findUniqueOrThrow({ where: { id: child.id } }));
+    expect(saved).toMatchObject({ priorityId: low.id, milestoneId: closing.id });
+    expect(saved.inheritedFields).not.toContain('PRIORITY');
+    expect(saved.inheritedFields).not.toContain('MILESTONE');
   });
 });
