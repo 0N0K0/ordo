@@ -2,7 +2,7 @@ import type { RingSettings } from '@ordo/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { AccountUserFragment } from '../../../graphql/graphql';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { useInvalidatingMutation } from '../../../api/mutation';
 import { meQueryKey } from '../../../api/query-keys';
 
@@ -161,7 +161,7 @@ export function useLogout() {
  */
 export function useRequestPasswordReset() {
   return useMutation({
-    mutationFn: async (variables: { identifier: string }) => (await execute(RequestPasswordResetMutation, variables)).requestPasswordReset,
+    mutationFn: async (variables: { identifier: string }) => (await executeLong(RequestPasswordResetMutation, variables)).requestPasswordReset,
   });
 }
 

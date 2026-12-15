@@ -500,7 +500,7 @@ const WRITING_DOMAINS = [...new Set(Object.values(DOMAIN_WRITERS))].filter((owne
  */
 const writesRefused = (writers) =>
   Object.entries(writers).map(([model, owner]) => ({
-    selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
+    selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx|client)$/][callee.object.property.name='${model}']`,
     message: `Appeler le service de son domaine, services/${owner} : une notion est écrite par les services de son domaine.`,
   }));
 
@@ -633,6 +633,11 @@ export default defineConfig([
     // CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows, the deletion counted by
     // deleteOrNotFound).
     files: ['src/services/core/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
+  },
+  {
+    // The comments are written by services/core/comments.ts alone, the other files of core call it.
+    files: ['src/services/core/comments.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf('core/comments.ts'), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
   },
   {

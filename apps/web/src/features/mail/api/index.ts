@@ -6,7 +6,7 @@ import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { DeleteMailsMutation, LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
 import type { MailSearchCriteria, MailSearchInput, MailSearchSortBy } from '@ordo/shared';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { MAIL_CHECK_MS, requestMailCheck } from '../lib/mail-check';
 
 export type MailAccount = MailAccountFieldsFragment;
@@ -327,7 +327,7 @@ const MailDraftDocument = graphql(`
  * @returns {Promise<MailDraft>} Draft.
  */
 export async function fetchMailDraft(location: { accountId: string; folder: string; uid: number }): Promise<MailDraft> {
-  return (await execute(MailDraftDocument, location)).mailDraft;
+  return (await executeLong(MailDraftDocument, location)).mailDraft;
 }
 
 const SaveMailDraftDocument = graphql(`
@@ -626,8 +626,8 @@ export function useMailSearchResults(params: { id: string; page: number } | { cr
     queryKey: [...mailSearchResultsKey, params],
     queryFn: async () =>
       params && 'criteria' in params
-        ? (await execute(MailAdvancedSearchDocument, { criteria: params.criteria, page: params.page, sort: params.sort, ascending: params.ascending })).mailAdvancedSearch
-        : (await execute(MailSearchResultsDocument, params as { id: string; page: number })).mailSearchResults,
+        ? (await executeLong(MailAdvancedSearchDocument, { criteria: params.criteria, page: params.page, sort: params.sort, ascending: params.ascending })).mailAdvancedSearch
+        : (await executeLong(MailSearchResultsDocument, params as { id: string; page: number })).mailSearchResults,
     enabled: params !== null,
     placeholderData: keepPreviousData,
     refetchInterval: MAIL_CHECK_MS,
@@ -687,7 +687,7 @@ export function useMailAccounts() {
 export function useMailFolders(accountId: string | null) {
   return useQuery({
     queryKey: [...mailQueryKey, 'folders', accountId],
-    queryFn: async () => (await execute(MailFoldersDocument, { accountId: accountId! })).mailFolders,
+    queryFn: async () => (await executeLong(MailFoldersDocument, { accountId: accountId! })).mailFolders,
     enabled: accountId !== null,
     refetchInterval: MAIL_CHECK_MS,
     retry: false,
@@ -702,7 +702,7 @@ export function useMailFolders(accountId: string | null) {
 export function useMailMessages(params: { accountId: string; folder: string; page: number; search: string; state?: 'all' | 'todo' | 'done'; sort?: string; ascending?: boolean } | null) {
   return useQuery({
     queryKey: [...mailQueryKey, 'messages', params],
-    queryFn: async () => (await execute(MailMessagesDocument, params!)).mailMessages,
+    queryFn: async () => (await executeLong(MailMessagesDocument, params!)).mailMessages,
     enabled: params !== null,
     placeholderData: keepPreviousData,
     refetchInterval: MAIL_CHECK_MS,
@@ -719,7 +719,7 @@ export function useUnreadMails(accountIds: string[]) {
   return useQueries({
     queries: accountIds.map((accountId) => ({
       queryKey: [...mailQueryKey, 'unread-messages', accountId],
-      queryFn: async () => (await execute(MailMessagesDocument, { accountId, folder: 'INBOX', page: 0, search: '', unread: true })).mailMessages,
+      queryFn: async () => (await executeLong(MailMessagesDocument, { accountId, folder: 'INBOX', page: 0, search: '', unread: true })).mailMessages,
       refetchInterval: MAIL_CHECK_MS,
       retry: false,
     })),
@@ -742,7 +742,7 @@ export function useUnreadMails(accountIds: string[]) {
 export function useMailMessage(params: { accountId: string; folder: string; uid: number } | null) {
   return useQuery({
     queryKey: [...mailQueryKey, 'message', params],
-    queryFn: async () => (await execute(MailMessageDocument, params!)).mailMessage,
+    queryFn: async () => (await executeLong(MailMessageDocument, params!)).mailMessage,
     enabled: params !== null,
     staleTime: 5 * 60_000,
     retry: false,
@@ -757,7 +757,7 @@ export function useMailMessage(params: { accountId: string; folder: string; uid:
 export function useUnreadMailCount(enabled: boolean) {
   return useQuery({
     queryKey: [...mailQueryKey, 'unread'],
-    queryFn: async () => (await execute(UnreadMailCountDocument)).unreadMailCount,
+    queryFn: async () => (await executeLong(UnreadMailCountDocument)).unreadMailCount,
     enabled,
     refetchInterval: MAIL_CHECK_MS,
     retry: false,
@@ -804,7 +804,7 @@ export function useKeptProjectMails(projectId: string): LinkedMail[] {
   // Every folder of its boxes read: not reloaded with the other mail queries (see keptMailsKey).
   const { data: kept } = useQuery({
     queryKey: [...keptMailsKey, projectId],
-    queryFn: async () => new Set((await execute(KeptProjectMailsDocument, { projectId })).keptProjectMails),
+    queryFn: async () => new Set((await executeLong(KeptProjectMailsDocument, { projectId })).keptProjectMails),
     staleTime: MAIL_CHECK_MS,
     refetchOnWindowFocus: false,
   });
@@ -837,11 +837,11 @@ function useMailMoveMutation<TVariables, TResult>(mutationFn: (variables: TVaria
 export function useMailAccountMutations() {
   return {
     test: useMutation({
-      mutationFn: async (variables: { input: MailAccountInput; id?: string }) => (await execute(TestMailAccountDocument, variables)).testMailAccount,
+      mutationFn: async (variables: { input: MailAccountInput; id?: string }) => (await executeLong(TestMailAccountDocument, variables)).testMailAccount,
     }),
-    create: useMailMutation(async (input: MailAccountInput) => (await execute(CreateMailAccountDocument, { input })).createMailAccount),
+    create: useMailMutation(async (input: MailAccountInput) => (await executeLong(CreateMailAccountDocument, { input })).createMailAccount),
     // Some settings: the account written from the answer; its connection, every mail view reloaded (folders, mails).
-    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<MailAccountInput> }) => (await execute(UpdateMailAccountDocument, variables)).updateMailAccount, {
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<MailAccountInput> }) => (await executeLong(UpdateMailAccountDocument, variables)).updateMailAccount, {
       invalidate: ({ input }) => mailAccountTouchedKeys(input),
       holds: [mailAccountsKey],
       written: (queryClient, account) => patchQuery<MailAccount[]>(queryClient, mailAccountsKey, (list) => replacedById(list, account)),
@@ -864,23 +864,23 @@ export function useMailAccountMutations() {
  */
 export function useMailActions() {
   return {
-    setSeen: useMailMutation(async (variables: { accountId: string; folder: string; uids: number[]; seen: boolean }) => (await execute(SetMailSeenDocument, variables)).setMailSeen),
-    remove: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[] }) => (await execute(DeleteMailsDocument, variables)).deleteMails),
+    setSeen: useMailMutation(async (variables: { accountId: string; folder: string; uids: number[]; seen: boolean }) => (await executeLong(SetMailSeenDocument, variables)).setMailSeen),
+    remove: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[] }) => (await executeLong(DeleteMailsDocument, variables)).deleteMails),
     restore: useMailMoveMutation(
-      async (variables: { accountId: string; folder: string } & Omit<TrashedMails, 'count'>) => (await execute(RestoreMailsDocument, variables)).restoreMails,
+      async (variables: { accountId: string; folder: string } & Omit<TrashedMails, 'count'>) => (await executeLong(RestoreMailsDocument, variables)).restoreMails,
     ),
-    link: useMailMoveMutation(async (variables: { accountId: string; folder: string; uid: number; projectId: string }) => (await execute(LinkMailDocument, variables)).linkMail),
+    link: useMailMoveMutation(async (variables: { accountId: string; folder: string; uid: number; projectId: string }) => (await executeLong(LinkMailDocument, variables)).linkMail),
     unlink: useMailMoveMutation(async (id: string) => (await execute(UnlinkMailDocument, { id })).unlinkMail),
-    send: useMailMoveMutation(async (input: SendMailInput) => (await execute(SendMailDocument, { input })).sendMail),
-    saveDraft: useMailMutation(async (input: SaveMailDraftInput) => (await execute(SaveMailDraftDocument, { input })).saveMailDraft),
-    deleteDraft: useMailMutation(async (location: { accountId: string; folder: string; uid: number }) => (await execute(DeleteMailDraftDocument, { location })).deleteMailDraft),
+    send: useMailMoveMutation(async (input: SendMailInput) => (await executeLong(SendMailDocument, { input })).sendMail),
+    saveDraft: useMailMutation(async (input: SaveMailDraftInput) => (await executeLong(SaveMailDraftDocument, { input })).saveMailDraft),
+    deleteDraft: useMailMutation(async (location: { accountId: string; folder: string; uid: number }) => (await executeLong(DeleteMailDraftDocument, { location })).deleteMailDraft),
     mark: useMailMutation(
-      async (variables: { accountId: string; folder: string; uids: number[]; labelId?: string; on?: boolean; done?: boolean }) => (await execute(MarkMailsDocument, variables)).markMails,
+      async (variables: { accountId: string; folder: string; uids: number[]; labelId?: string; on?: boolean; done?: boolean }) => (await executeLong(MarkMailsDocument, variables)).markMails,
     ),
-    spam: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; spam: boolean }) => (await execute(ReportMailSpamDocument, variables)).reportMailSpam),
-    move: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; target: string }) => (await execute(MoveMailsDocument, variables)).moveMails),
+    spam: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; spam: boolean }) => (await executeLong(ReportMailSpamDocument, variables)).reportMailSpam),
+    move: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; target: string }) => (await executeLong(MoveMailsDocument, variables)).moveMails),
     schedule: useMailMoveMutation(async (variables: { input: SendMailInput; sendAt: string }) => (await execute(ScheduleMailDocument, variables)).scheduleMail),
-    sendScheduled: useMailMoveMutation(async (id: string) => (await execute(SendScheduledMailDocument, { id })).sendScheduledMail),
+    sendScheduled: useMailMoveMutation(async (id: string) => (await executeLong(SendScheduledMailDocument, { id })).sendScheduledMail),
     cancelScheduled: useMailMutation(async (id: string) => (await execute(CancelScheduledMailDocument, { id })).cancelScheduledMail),
   };
 }
@@ -892,7 +892,7 @@ export function useMailActions() {
  * @returns {Promise<{ forGood: boolean, lostComments: number }>} Deletion.
  */
 export async function fetchMailDeletion(mails: { accountId: string; folder: string; uids: number[] }): Promise<{ forGood: boolean; lostComments: number }> {
-  return (await execute(MailDeletionDocument, mails)).mailDeletion;
+  return (await executeLong(MailDeletionDocument, mails)).mailDeletion;
 }
 
 /**
@@ -901,7 +901,7 @@ export async function fetchMailDeletion(mails: { accountId: string; folder: stri
  * @returns {Promise<number>} Comments.
  */
 export async function fetchFolderLostComments(folder: { accountId: string; path: string }): Promise<number> {
-  return (await execute(MailFolderLostCommentsDocument, folder)).mailFolderLostComments;
+  return (await executeLong(MailFolderLostCommentsDocument, folder)).mailFolderLostComments;
 }
 
 /**
@@ -910,10 +910,10 @@ export async function fetchFolderLostComments(folder: { accountId: string; path:
  */
 export function useMailFolderMutations() {
   return {
-    create: useMailMutation(async (variables: { accountId: string; parent: string | null; name: string }) => (await execute(CreateMailFolderDocument, variables)).createMailFolder),
-    rename: useMailMutation(async (variables: { accountId: string; path: string; name: string }) => (await execute(RenameMailFolderDocument, variables)).renameMailFolder),
-    remove: useMailMoveMutation(async (variables: { accountId: string; path: string }) => (await execute(DeleteMailFolderDocument, variables)).deleteMailFolder),
-    move: useMailMutation(async (variables: { accountId: string; path: string; parent: string | null }) => (await execute(MoveMailFolderDocument, variables)).moveMailFolder),
+    create: useMailMutation(async (variables: { accountId: string; parent: string | null; name: string }) => (await executeLong(CreateMailFolderDocument, variables)).createMailFolder),
+    rename: useMailMutation(async (variables: { accountId: string; path: string; name: string }) => (await executeLong(RenameMailFolderDocument, variables)).renameMailFolder),
+    remove: useMailMoveMutation(async (variables: { accountId: string; path: string }) => (await executeLong(DeleteMailFolderDocument, variables)).deleteMailFolder),
+    move: useMailMutation(async (variables: { accountId: string; path: string; parent: string | null }) => (await executeLong(MoveMailFolderDocument, variables)).moveMailFolder),
   };
 }
 

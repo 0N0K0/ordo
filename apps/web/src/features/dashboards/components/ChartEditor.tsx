@@ -2,12 +2,13 @@ import { plural } from '../../../lib/text';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { hasFieldError } from '../../../lib/form';
 import * as fmt from '../../../lib/format';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { unarchived } from '../../../lib/archive';
 import { BlockSkeleton } from '../../../components/feedback/Skeletons';
-import { Divider, Fieldset, Grid, Paper, Select, SegmentedControl, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
+import { Paper, Select, SegmentedControl, Switch, Text } from '@mantine/core';
 import {
   BUDGET_BUCKETS,
   CHART_BUCKETS,
@@ -49,6 +50,12 @@ const TYPE_LABELS: Record<ChartConfig['type'], string> = {
   burndown: 'Burndown de sprint',
 };
 
+/** Fields of the configuration set in the group of the records counted (its filters). */
+const FILTER_FIELDS = ['filter', 'search', 'includeArchived', 'documents', 'treasury'];
+
+/** Fields of the configuration set in « Jeux de données et comparaisons ». */
+const DATASET_FIELDS = ['label', 'datasets', 'comparisons'];
+
 interface ChartEditorProps {
   dashboardId: string;
   /** Chart edited; a new one when absent. */
@@ -70,6 +77,9 @@ interface ChartEditorProps {
  * added by its button; an existing one is saved as it changes, the field changed only (each choice at once, a text
  * on leaving it, a configuration that does not validate is not saved), the chart given back written in the cache;
  * read only on an archived dashboard.
+ * Laid out by `DetailLayout`: its title (renamed from its menu) in the header; the source and the preview in the main
+ * column; the groups « Graphique » (kind, axis, measure, series, width), the records counted (foldable) and « Jeux de
+ * données et comparaisons » (foldable) on the side.
  * @param {ChartEditorProps} props Component props.
  * @returns {JSX.Element} Editor.
  */
@@ -156,14 +166,20 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
     .filter(([value]) => !several || (value !== 'donut' && value !== 'burndown'))
     .map(([value, label]) => ({ value, label }));
 
-  const grid = (
-    <Grid gap="lg">
-      <Grid.Col span={{ base: 12, md: 5 }}>
-        <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-          <Stack gap="sm">
-            {chart && !readOnly && <SaveStatus saving={saving} />}
-            {/* A treasury or accounting dashboard: its own source only, not offered. */}
-            {sources.length > 1 && (
+  // What the main data set counts, by source.
+  const counted = budgets ? 'budgets comptés' : source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés';
+  const filtersTitle = fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${counted}`);
+  // Errors of the configuration by path (« datasets.0.measure »): a folded group holding one unfolds.
+  const configErrors: Record<string, string> = validation.success ? {} : Object.fromEntries(validation.error.issues.map((issue) => [issue.path.join('.'), issue.message]));
+  return (
+    <DetailLayout
+      stickyMain
+      title={title}
+      readOnly={readOnly}
+      saving={chart && !readOnly ? saving : undefined}
+      main={
+        <>
+          {sources.length > 1 && (
             <SegmentedControl
               fullWidth
               data={sources.map((value) => ({ value, label: SOURCE_LABELS[value] }))}
@@ -180,7 +196,23 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
                 commit(['config', 'label']);
               }}
             />
-            )}
+          )}
+          <Paper withBorder radius="md" p="md">
+            {isPending || !data ? <BlockSkeleton height={12} /> : <ChartView config={config} data={data} height={288} />}
+          </Paper>
+          {data && (
+            <Text size="xs" c="dimmed">
+              {countLabel(config, data.taskCount)} {plural(data.taskCount, 'compté')}
+              {source === 'tasks' && config.measure === 'effort' && ' · l’effort d’une tâche parente est celui de ses sous-tâches'}
+              {source === 'tasks' && (config.dimension === 'assignees' || config.series === 'assignees') ? ' · une tâche à plusieurs assignés compte pour chacun' : ''}
+            </Text>
+          )}
+          {!validation.success && <ErrorAlert p="xs">{issueMessage(validation.error)}</ErrorAlert>}
+        </>
+      }
+      side={
+        <>
+          <PanelGroup title="Graphique">
             <Select
               label="Type"
               allowDeselect={false}
@@ -228,61 +260,55 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
               </>
             ) : (
               <>
-                <SimpleGrid cols={2} spacing="sm">
+                <Select
+                  label={config.type === 'donut' ? 'Parts' : 'Axe'}
+                  allowDeselect={false}
+                  data={dimensionData}
+                  value={config.dimension}
+                  onChange={(dimension) =>
+                    dimension &&
+                    change({
+                      dimension: dimension as ChartDimension,
+                      ...(config.series === dimension && { series: null }),
+                      // The series of a data set cannot be its axis either.
+                      datasets: config.datasets.map((dataset) => (dataset.series === dimension ? { ...dataset, series: null } : dataset)),
+                    })
+                  }
+                />
+                <Select
+                  label="Mesure"
+                  allowDeselect={false}
+                  data={SOURCE_MEASURES[source].map((value) => ({
+                    value,
+                    label: measureLabel(source, value),
+                  }))}
+                  value={config.measure}
+                  onChange={(measure) => measure && change({ measure: measure as ChartConfig['measure'] })}
+                />
+                {time && (
                   <Select
-                    label={config.type === 'donut' ? 'Parts' : 'Axe'}
+                    label="Regrouper par"
                     allowDeselect={false}
-                    data={dimensionData}
-                    value={config.dimension}
-                    onChange={(dimension) =>
-                      dimension &&
-                      change({
-                        dimension: dimension as ChartDimension,
-                        ...(config.series === dimension && { series: null }),
-                        // The series of a data set cannot be its axis either.
-                        datasets: config.datasets.map((dataset) => (dataset.series === dimension ? { ...dataset, series: null } : dataset)),
-                      })
-                    }
-                  />
-                  <Select
-                    label="Mesure"
-                    allowDeselect={false}
-                    data={SOURCE_MEASURES[source].map((value) => ({
+                    data={buckets.map((value) => ({
                       value,
-                      label: measureLabel(source, value),
+                      label: SCALE_LABELS[value],
                     }))}
-                    value={config.measure}
-                    onChange={(measure) => measure && change({ measure: measure as ChartConfig['measure'] })}
+                    value={config.bucket}
+                    onChange={(bucket) => bucket && change({ bucket: bucket as ChartConfig['bucket'] })}
                   />
-                </SimpleGrid>
-                {(time || readsPeriod) && (
-                  <SimpleGrid cols={2} spacing="sm">
-                    {time && (
-                      <Select
-                        label="Regrouper par"
-                        allowDeselect={false}
-                        data={buckets.map((value) => ({
-                          value,
-                          label: SCALE_LABELS[value],
-                        }))}
-                        value={config.bucket}
-                        onChange={(bucket) => bucket && change({ bucket: bucket as ChartConfig['bucket'] })}
-                      />
-                    )}
-                    {readsPeriod &&
-                      (source !== 'tasks' ? (
-                        <CalendarPeriodPicker value={config.period} onChange={(period) => change({ period })} />
-                      ) : (
-                        <Select
-                          label="Période"
-                          allowDeselect={false}
-                          data={ROLLING_PERIOD_OPTIONS}
-                          value={config.period}
-                          onChange={(period) => period && change({ period: period as ChartConfig['period'] })}
-                        />
-                      ))}
-                  </SimpleGrid>
                 )}
+                {readsPeriod &&
+                  (source !== 'tasks' ? (
+                    <CalendarPeriodPicker value={config.period} onChange={(period) => change({ period })} />
+                  ) : (
+                    <Select
+                      label="Période"
+                      allowDeselect={false}
+                      data={ROLLING_PERIOD_OPTIONS}
+                      value={config.period}
+                      onChange={(period) => period && change({ period: period as ChartConfig['period'] })}
+                    />
+                  ))}
                 {config.type !== 'donut' && !treasuryBalance && (
                   <Select
                     label={several ? 'Séries du jeu principal' : 'Séries'}
@@ -308,21 +334,18 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
               </>
             )}
             <Switch label="Pleine largeur" checked={wide} onChange={(event) => form.setFieldValue('wide', event.currentTarget.checked)} />
-
+          </PanelGroup>
+          <PanelGroup title={filtersTitle} collapsible invalid={hasFieldError(configErrors, FILTER_FIELDS)}>
             {budgets ? (
-              <Text size="xs" c="dimmed">
-                Budgets, mouvements réels et prévus comme dans l’onglet « Budgets » ; un mois passé n’a que son réel. Par budget : chaque budget, « Hors budget » et « Global » (tous les
-                budgets et tous les mouvements). Écart = réel + prévu − budget.{scope.projectId && ' Tableau de bord d’un projet : les budgets restent ceux de tout l’espace.'}
-              </Text>
-            ) : null}
-            {budgets ? (
-              <SourceFilters source={source} config={config} context={context} change={change} />
+              <>
+                <Text size="xs" c="dimmed">
+                  Budgets, mouvements réels et prévus comme dans l’onglet « Budgets » ; un mois passé n’a que son réel. Par budget : chaque budget, « Hors budget » et « Global » (tous les
+                  budgets et tous les mouvements). Écart = réel + prévu − budget.{scope.projectId && ' Tableau de bord d’un projet : les budgets restent ceux de tout l’espace.'}
+                </Text>
+                <SourceFilters source={source} config={config} context={context} change={change} />
+              </>
             ) : (
               <>
-                <Divider
-                  label={fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés'}`)}
-                  labelPosition="left"
-                />
                 <SourceFilters source={source} config={config} detail={config.dimension === CATEGORY_DETAIL || config.series === CATEGORY_DETAIL} context={context} change={change} />
                 {scope.projectId && source !== 'tasks' && (
                   <Text size="xs" c="dimmed">
@@ -332,41 +355,16 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
                 )}
               </>
             )}
-            {!burndown && config.type !== 'donut' && !treasuryBalance && (
-              <>
-                <Divider label="Jeux de données et comparaisons" labelPosition="left" />
-                <DatasetsEditor config={config} change={change} context={context} section={scope.section} />
-              </>
-            )}
-            {!validation.success && <ErrorAlert p="xs">{issueMessage(validation.error)}</ErrorAlert>}
-          </Stack>
-        </Fieldset>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, md: 7 }}>
-        <Stack gap="sm" style={{ position: 'sticky', top: 0 }}>
-          <Text size="sm" fw={600}>
-            Aperçu
-          </Text>
-          <Paper withBorder radius="md" p="md">
-            {isPending || !data ? <BlockSkeleton height={12} /> : <ChartView config={config} data={data} height={288} />}
-          </Paper>
-          {data && (
-            <Text size="xs" c="dimmed">
-              {countLabel(config, data.taskCount)} {plural(data.taskCount, 'compté')}
-              {source === 'tasks' && config.measure === 'effort' && ' · l’effort d’une tâche parente est celui de ses sous-tâches'}
-              {source === 'tasks' && (config.dimension === 'assignees' || config.series === 'assignees') ? ' · une tâche à plusieurs assignés compte pour chacun' : ''}
-            </Text>
+          </PanelGroup>
+          {!burndown && config.type !== 'donut' && !treasuryBalance && (
+            <PanelGroup title="Jeux de données et comparaisons" collapsible summary={config.datasets.length + config.comparisons.length} invalid={hasFieldError(configErrors, DATASET_FIELDS)}>
+              <DatasetsEditor config={config} change={change} context={context} section={scope.section} />
+            </PanelGroup>
           )}
-        </Stack>
-      </Grid.Col>
-    </Grid>
-  );
-  if (chart) return grid;
-  // A new chart: its buttons under the settings and the preview, at the bottom of the panel.
-  return (
-    <Stack gap="md">
-      {grid}
-      <FormActions onCancel={onDone} submitLabel="Ajouter le graphique" onSubmit={add} loading={createChart.isPending} />
-    </Stack>
+        </>
+      }
+      // A new chart: its buttons under the settings and the preview, at the bottom of the panel.
+      footer={!chart && <FormActions onCancel={onDone} submitLabel="Ajouter le graphique" onSubmit={add} loading={createChart.isPending} />}
+    />
   );
 }

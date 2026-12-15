@@ -10,7 +10,7 @@ import { itemSelectProps } from '../../../components/items/item-look';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 
-import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
+import { Badge, Group, Progress, SegmentedControl, Select, Stack, Text, Tooltip } from '@mantine/core';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { MonthField } from '../../../components/inputs/MonthField';
 import { AMOUNT_NOT_ZERO, categorySetKey, directionOf, EVERYDAY_CONTEXT, joinedKey, toCents, treasuryBudgetSchema, type TreasuryBudgetInput } from '@ordo/shared';
@@ -29,10 +29,11 @@ import { parisToday, monthOfDay } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { treasuryKey, useTreasuryBudgetMutations, useTreasuryBudgets, useTreasurySettings, type TreasuryBudget } from '../api';
-import { categoryOptions, categorySetItems, categorySetPaths } from '../lib/categories';
+import { budgetName, categoryOptions, categoryPaths, categorySetItems, categorySetPaths } from '../lib/categories';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { repeatLabel, useBudgetColumns, type KeyRow } from '../hooks/use-budget-columns';
@@ -182,7 +183,9 @@ type TreasuryBudgetsData = { treasuryBudgets: TreasuryBudget[] };
  * Budget form: money out or in (the sign of its amount), month, member (none: me), context (none: everyday),
  * categories (at least one), amount, repetition. A new budget is a form with « Créer »; an existing one, its panel, saves each field as soon as it
  * changes, that field only (the amount and the number of months on leaving them, `useFieldSave`), the one of the cache
- * followed; archived, it is read only.
+ * followed; archived, it is read only. Laid out by `DetailLayout`: its name in the header (fixed, the paths of its
+ * categories as they are chosen); its direction, amount and categories in the main column, then its comments; the groups
+ * « Bénéficiaires » (member or relation), « Classement » (context) and « Périodes » (month, repetition) on the side.
  * @param {{ budget?: TreasuryBudget, defaults?: Partial<BudgetValues>, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -230,17 +233,14 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
   const createCategory = useCategoryCreator(categories);
 
   return (
-    <Stack gap="lg">
-      {/* A new budget only: an existing one is saved field by field (Enter saves the amount typed). */}
-      <form noValidate onSubmit={form.onSubmit((input) => create.mutate(budgetInput(input, me?.id), formCallbacks(form, 'Budget créé.', onDone)))}>
-        <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-          <Stack gap="sm">
-            {budget && !readOnly && <SaveStatus saving={saving} />}
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-              <MonthField label={values.repeatEvery ? 'À partir de' : 'Mois'} required {...months.start} />
-              {/* Typed positive, saved signed by the direction. */}
-              <AmountInput label={direction === 'OUT' ? 'Sorties prévues' : 'Entrées prévues'} required min={0} prefix={direction === 'OUT' ? '− ' : '+ '} {...form.getInputProps('amount')} />
-            </SimpleGrid>
+    // A new budget only: an existing one is saved field by field (Enter saves the amount typed).
+    <form noValidate onSubmit={form.onSubmit((input) => create.mutate(budgetInput(input, me?.id), formCallbacks(form, 'Budget créé.', onDone)))}>
+      <DetailLayout
+        title={budgetName(categoryPaths(categories), values.categoryIds)}
+        readOnly={readOnly}
+        saving={budget && !readOnly ? saving : undefined}
+        main={
+          <>
             <SegmentedControl
               fullWidth
               aria-label="Sens du budget"
@@ -256,6 +256,8 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 if (values.amount) commit(['direction']);
               }}
             />
+            {/* Typed positive, saved signed by the direction. */}
+            <AmountInput label={direction === 'OUT' ? 'Sorties prévues' : 'Entrées prévues'} required min={0} prefix={direction === 'OUT' ? '− ' : '+ '} {...form.getInputProps('amount')} />
             <BatchMultiSelect
               label="Catégories"
               required
@@ -266,7 +268,18 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
               description="Le budget compte les mouvements qui ont exactement ces catégories (ni plus, ni moins) ; pas ceux de leurs sous-catégories."
               {...form.getInputProps('categoryIds')}
             />
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          </>
+        }
+        comments={
+          budget && (
+            <PanelGroup title={PANEL_GROUPS.comments}>
+              <Comments target="BUDGET" id={budget.id} title={null} readOnly={readOnly} />
+            </PanelGroup>
+          )
+        }
+        side={
+          <>
+            <PanelGroup title={PANEL_GROUPS.beneficiaries}>
               <Select
                 label="Bénéficiaire"
                 placeholder={meName(me)}
@@ -277,6 +290,8 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 onChange={(key) => form.setValues(memberOrRelation(key))}
                 error={form.errors.memberId}
               />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.ranking}>
               <Select
                 label="Contexte"
                 placeholder={EVERYDAY_CONTEXT}
@@ -284,8 +299,9 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 {...itemSelectProps(settings?.treasuryContexts ?? [], form.values.contextId, undefined, budget?.contextId)}
                 {...form.getInputProps('contextId')}
               />
-            </SimpleGrid>
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.periods}>
+              <MonthField label={values.repeatEvery ? 'À partir de' : 'Mois'} required {...months.start} />
               <Select
                 label="Répétition"
                 allowDeselect={false}
@@ -310,13 +326,12 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 />
               )}
               {values.repeatEvery && <MonthField label="Jusqu’à" placeholder="Sans fin" clearable {...months.end} />}
-            </SimpleGrid>
-            {!budget && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
-          </Stack>
-        </Fieldset>
-      </form>
-      {budget && <Comments target="BUDGET" id={budget.id} readOnly={readOnly} />}
-    </Stack>
+            </PanelGroup>
+          </>
+        }
+        footer={!budget && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
+      />
+    </form>
   );
 }
 
@@ -385,7 +400,7 @@ export function BudgetsPanel() {
    * @param {TreasuryBudget} budget Budget.
    * @returns {string} Name.
    */
-  const budgetName = (budget: TreasuryBudget) => categorySetPaths(paths, budget.categoryIds).join(' + ') || 'Budget';
+  const nameOf = (budget: TreasuryBudget) => budgetName(paths, budget.categoryIds);
   // Archived relations, offered only where they are the value already.
   const archivedWho = new Set((settings?.treasuryRelations ?? []).filter((relation) => relation.archived).map((relation) => personKey('relation', relation.id)));
   /**
@@ -442,7 +457,7 @@ export function BudgetsPanel() {
   });
 
   // Archived budgets are read only.
-  const cellLabelOf = bulkCellLabels(definedView, (budget: TreasuryBudget) => budgetName(budget));
+  const cellLabelOf = bulkCellLabels(definedView, (budget: TreasuryBudget) => nameOf(budget));
   const bulk = bulkSaver<TreasuryBudget, Partial<BudgetValues>>(definedView, (budget, change) => !budget.archived && Object.keys(change).length > 0 && saveBudget(budget, change));
 
   return (
@@ -669,7 +684,7 @@ export function BudgetsPanel() {
                 }
           }
           actions={(budget) => {
-            const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: budgetName(budget) }, setArchived, budget.id);
+            const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: nameOf(budget) }, setArchived, budget.id);
             return (
               <RowActions
                 about="le budget"

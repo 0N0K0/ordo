@@ -322,9 +322,10 @@ export function rowMenuEntry(action: SelectionAction): RowMenuEntry {
  * Runs an action of the selection bar from elsewhere (an occurrence deleted « Toutes » deletes its item): its
  * confirmation first when it has one.
  * @param {SelectionAction} action Action.
+ * @param {() => void} [onDeclined] Called when its confirmation is declined. Optional.
  * @returns {void}
  */
-export function runAction({ onClick, destructive }: SelectionAction): void {
-  if (destructive) confirmDestructive({ ...destructive, onConfirm: onClick });
+export function runAction({ onClick, destructive }: SelectionAction, onDeclined?: () => void): void {
+  if (destructive) confirmDestructive({ ...destructive, onConfirm: onClick, onCancel: onDeclined });
   else onClick();
 }

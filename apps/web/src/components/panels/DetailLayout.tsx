@@ -6,6 +6,7 @@ import { SaveStatus } from '../feedback/SaveStatus';
 import { LabelField } from '../inputs/LabelField';
 // The same class as the label field of the other forms: fixed at the top of the scrolled panel.
 import { StickyTop } from './StickyTop';
+import { usePublishedHeight } from '../../hooks/use-published-height';
 import classes from './DetailLayout.module.css';
 
 interface DetailLayoutProps {
@@ -36,6 +37,11 @@ interface DetailLayoutProps {
   comments?: ReactNode;
   /** Right column: its groups (`PanelGroup`). */
   side: ReactNode;
+  /**
+   * The main column stays in sight under the title line while the side scrolls, when both columns are side by side
+   * (the live preview of a chart beside its settings). Optional. Default = false.
+   */
+  stickyMain?: boolean;
   /** Under the columns: the buttons of a creation form. Optional. */
   footer?: ReactNode;
 }
@@ -54,18 +60,21 @@ function Locked({ readOnly, children }: { readOnly: boolean; children: ReactNode
 }
 
 /**
- * Layout of the panel of a task, a routine, an event, a product or an item of the shopping, an order and a delivery, the same for all: a header (its state, the editable
+ * Layout of every data form (a task, a routine, an event, an item of the shopping, a mail account, a chart…), the same for all: a header (its state, the editable
  * title (or a fixed one) and its « … » menu; then the project, its mentions and « Enregistré »), a main column (description,
  * relations, comments) and a column of titled groups on the right, which goes under the main one when the panel is
- * narrow (a phone, a panel made narrow).
+ * narrow (a phone, a panel made narrow); the main column may stay in sight while the side scrolls (`stickyMain`).
  * @param {DetailLayoutProps} props Component props.
  * @returns {JSX.Element} Layout.
  */
-export function DetailLayout({ status, title, focusTitle = false, menu, project, mentions, notes, saving, readOnly = false, main, comments, side, footer }: DetailLayoutProps) {
+export function DetailLayout({ status, title, focusTitle = false, menu, project, mentions, notes, saving, readOnly = false, main, comments, side, stickyMain = false, footer }: DetailLayoutProps) {
+  // The height of the title line, under which a sticky main column stops (`--onoko-detail-title-height`); not measured
+  // without one.
+  const titleRef = usePublishedHeight<HTMLDivElement>('--onoko-detail-title-height', { target: (element) => (stickyMain ? element.parentElement : null) });
   return (
     <div className={classes.root}>
       {/* The title line stays at the top of the panel while it scrolls. */}
-      <StickyTop className={classes.line}>
+      <StickyTop ref={titleRef} className={classes.line}>
         <Locked readOnly={readOnly}>
           {status}
           {typeof title === 'string' ? (
@@ -97,7 +106,7 @@ export function DetailLayout({ status, title, focusTitle = false, menu, project,
         {notes}
       </header>
       <div className={classes.columns}>
-        <div className={classes.column}>
+        <div className={stickyMain ? `${classes.column} ${classes.stickyMain}` : classes.column}>
           <Locked readOnly={readOnly}>{main}</Locked>
           {comments}
         </div>

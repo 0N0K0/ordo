@@ -67,6 +67,8 @@ export function createImapClient(account: Pick<MailAccount, 'imapHost' | 'imapPo
     emitLogs: false,
     connectionTimeout: 15_000,
     greetingTimeout: 15_000,
+    // Any silence of the server past 90 s ends the connection (5 minutes by default): a request never waits for ever.
+    socketTimeout: 90_000,
   });
 }
 

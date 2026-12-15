@@ -1,4 +1,4 @@
-import { Fieldset, Input, Stack, Switch } from '@mantine/core';
+import { Input, Switch } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { DEFAULT_RECURRENCE, recurrenceSchema, RECURRING_INVOICE_FREQUENCIES, recurringInvoiceSchema, ruleApart, storedRepetition, type Recurrence } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
@@ -6,11 +6,11 @@ import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { useRecurringInvoices, useRecurringMutations, type RecurringInvoice } from '../api/documents';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openRecurringExceptions } from './open-recurring-exceptions';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 interface RecurringFormProps {
   /** Invoice made recurring (new schedule). */
@@ -52,7 +52,8 @@ const recurringValues = (recurring?: RecurringInvoice): RecurringValues => {
 /**
  * Schedule of a recurring invoice: label, first issue date, repetition, active. A new one is
  * a form with « Créer »; an existing one, its panel, saves each field as soon as it changes (the label on leaving it,
- * `useFieldSave`), the one of the cache followed; archived, it is read only.
+ * `useFieldSave`), the one of the cache followed; archived, it is read only. Laid out by `DetailLayout`: its label in
+ * the header; its repetition in the main column; the group « Planification » (first issue date, active) on the side.
  * @param {RecurringFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -91,26 +92,34 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
         create.mutate({ documentId, input: { ...fields, ...ruleApart(recurrence) } }, formCallbacks(form, 'Facture récurrente créée : la facture a été copiée comme modèle.', onDone));
       })}
     >
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="md">
-          {recurring && !readOnly && <SaveStatus saving={saving} />}
-          <LabelField data-autofocus={recurring ? undefined : true} placeholder="Maintenance mensuelle…" {...form.getInputProps('label')} />
-          <DateField label="Première facture le" required {...form.getInputProps('startDate')} />
-          <RuleRepetition
-            weekly={false}
-            allowNone={false}
-            frequencies={RECURRING_INVOICE_FREQUENCIES}
-            rule={values.recurrence}
-            onChange={(recurrence) => form.setFieldValue('recurrence', recurrence)}
-            onCommit={() => commit(['recurrence'])}
-            start={values.startDate}
-            openExceptions={(rule, onApply) => openRecurringExceptions({ rule, start: values.startDate, onApply })}
-          />
-          {form.errors.recurrence && <Input.Error>{form.errors.recurrence}</Input.Error>}
-          <Switch label="Active" {...form.getInputProps('active', { type: 'checkbox' })} />
-          {!recurring && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
-        </Stack>
-      </Fieldset>
+      <DetailLayout
+        title={{ placeholder: 'Maintenance mensuelle…', ...form.getInputProps('label') }}
+        focusTitle={!recurring}
+        readOnly={readOnly}
+        saving={recurring && !readOnly ? saving : undefined}
+        main={
+          <>
+            <RuleRepetition
+              weekly={false}
+              allowNone={false}
+              frequencies={RECURRING_INVOICE_FREQUENCIES}
+              rule={values.recurrence}
+              onChange={(recurrence) => form.setFieldValue('recurrence', recurrence)}
+              onCommit={() => commit(['recurrence'])}
+              start={values.startDate}
+              openExceptions={(rule, onApply) => openRecurringExceptions({ rule, start: values.startDate, onApply })}
+            />
+            {form.errors.recurrence && <Input.Error>{form.errors.recurrence}</Input.Error>}
+          </>
+        }
+        side={
+          <PanelGroup title={PANEL_GROUPS.planning}>
+            <DateField label="Première facture le" required {...form.getInputProps('startDate')} />
+            <Switch label="Active" {...form.getInputProps('active', { type: 'checkbox' })} />
+          </PanelGroup>
+        }
+        footer={!recurring && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
+      />
     </form>
   );
 }

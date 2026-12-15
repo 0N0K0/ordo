@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { DocumentPaymentInput, DocumentStatusCategory, DocumentStatusScope, SendingChannel } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { DocumentStatusesQuery, OverdueInvoicesQuery } from '../../../graphql/graphql';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { accountingQueryKey, useAccountingMutation } from './index';
 
 export type DocumentStatus = DocumentStatusesQuery['documentStatuses'][number];
@@ -166,7 +166,7 @@ export function useTrackingMutations() {
     accept: useAccountingMutation(async (variables: { id: string; date: string; file: File | null }) => (await execute(AcceptQuote, variables)).acceptQuote),
     removeSigned: useAccountingMutation(async (id: string) => (await execute(RemoveSignedQuote, { id })).removeSignedQuote),
     addReminder: useAccountingMutation(async (variables: { id: string; note: string | null }) => (await execute(AddReminder, variables)).addDocumentReminder),
-    sendReminders: useAccountingMutation(async (variables: { accountId: string; documentIds: string[] }) => (await execute(SendReminders, variables)).sendDocumentReminders),
+    sendReminders: useAccountingMutation(async (variables: { accountId: string; documentIds: string[] }) => (await executeLong(SendReminders, variables)).sendDocumentReminders),
     deleteReminder: useAccountingMutation(async (id: string) => (await execute(DeleteReminder, { id })).deleteDocumentReminder),
     recordPayment: useAccountingMutation(
       async (variables: { id: string; input: DocumentPaymentInput }) =>

@@ -27,7 +27,7 @@ Ces briques sont imposées par les règles eslint (voir [Conventions](../app.md#
 
 ## `GroupSaveButton.tsx`
 
-`GroupSaveButton({ group })` : « Enregistrer » (disquette, `ActionButton` plein) des champs qui ne valent qu’ensemble dans un panneau enregistré champ par champ (`together` de `useFieldSave`, voir [Hooks](../hooks.md#use-field-savets)) : juste sous eux, à droite (enfant de leur `Stack`), rien sur un nouvel élément ni en lecture seule (`group.active`). Désactivé tant qu’aucun champ du groupe n’a changé ou que l’un est invalide (refusé par le schéma, ou une erreur dessous), il attend pendant l’enregistrement du groupe (`groupSaveState` de `lib/form`). Imposé par eslint dans les panneaux de détail (liste `DETAIL_PANELS`) : pas de `commit(…, { withGroup })` (clé écrite ou chaîne) dans un `onBlur` ou un `onCommit`, pas d’« Enregistrer » écrit à la main dans un `ActionButton` ou un `Button` (texte, chaîne ou gabarit). Utilisé par `MailAccountForm` (la connexion), `ImportedDocumentForm` (les totaux), `EntryForm` (les documents réglés), `DocumentEditor` (les conditions de règlement avec l’échéance).
+`GroupSaveButton({ group })` : « Enregistrer » (disquette, `ActionButton` plein) des champs qui ne valent qu’ensemble dans un panneau enregistré champ par champ (`together` de `useFieldSave`, voir [Hooks](../hooks.md#use-field-savets)) : juste sous eux, à droite (enfant de leur `Stack` ou de leur `PanelGroup`), rien sur un nouvel élément ni en lecture seule (`group.active`). Désactivé tant qu’aucun champ du groupe n’a changé ou que l’un est invalide (refusé par le schéma, ou une erreur dessous), il attend pendant l’enregistrement du groupe (`groupSaveState` de `lib/form`). Imposé par eslint dans les panneaux de détail (liste `DETAIL_PANELS`) : pas de `commit(…, { withGroup })` (clé écrite ou chaîne) dans un `onBlur` ou un `onCommit`, pas d’« Enregistrer » écrit à la main dans un `ActionButton` ou un `Button` (texte, chaîne ou gabarit). Utilisé par `MailAccountForm` (la connexion), `ImportedDocumentForm` (les totaux), `EntryForm` (les documents réglés), `DocumentEditor` (les conditions de règlement avec l’échéance).
 
 ## `EditToggle.tsx`
 
@@ -156,7 +156,7 @@ Actions d'une occurrence d'une répétition, les mêmes mots partout (évènemen
 
 - `OccurrenceAction` (type) : `cancel`, `restore`, `delete` ; `OCCURRENCE_ACTIONS` : leurs mots et icônes.
 - `occurrenceEntry(action, onClick, disabled?)` : entrée du menu « … » (`RowMenuEntry`). Utilisé par `useEventMenu`.
-- `OccurrenceButton({ action, onClick, loading? })` : bouton d'un panneau sans menu (« Supprimer » en rouge ; « Annuler » se rétablit). Utilisé par `RoutineOccurrenceForm`, `SlotEditForm`, `RoutineMoveForm`.
+- `OccurrenceButton({ action, onClick, loading?, disabled? })` : bouton d'un panneau sans menu (« Supprimer » en rouge ; « Annuler » se rétablit) ; `disabled` : pendant un enregistrement de son panneau. Utilisé par `RoutineOccurrenceForm`, `SlotEditForm`, `RoutineMoveForm`.
 
 Garde eslint : « Annuler l’évènement », « Annuler cette occurrence », « Annuler l’occurrence » (texte d'un bouton) écrits à la main sont refusés.
 
