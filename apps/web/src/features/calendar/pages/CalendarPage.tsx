@@ -84,7 +84,7 @@ import { agendaRoutineMoments, calendarMinute, overflowWords, routineBlockKey, r
 import { useDayBlocks } from '../hooks/use-day-blocks';
 import { CalendarBlock } from '../components/CalendarBlock';
 import { CalendarBlockFields } from '../components/CalendarBlockFields';
-import { blockLineReaders, blockLinesProps, itemLines } from '../lib/block-fields';
+import { blockItemKind, blockLineReaders, blockLinesProps, itemLines, type BlockLine } from '../lib/block-fields';
 import { eventRow } from '../lib/event-filter-columns';
 import { taskRow } from '../../tasks/lib/task-columns';
 import { DayLoadAlert } from '../components/DayLoadAlert';
@@ -486,7 +486,7 @@ export function CalendarPage() {
       travelBefore: number;
       travelAfter: number;
       event: EventInput;
-      lines: () => string[];
+      lines: () => BlockLine[];
     };
     const routineParts: RoutinePart[] = [];
     if (showRoutines) {
@@ -977,13 +977,26 @@ export function CalendarPage() {
             const day = parisParts(span.start).date;
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
-          // A block past the end of its range, a task with no day having time for it: the warning triangle before its
+          // The icon of the kind of an event, a task or a routine (in the colour of the item on a line of the month);
+          // a block past the end of its range, a task with no day having time for it: the warning triangle before its
           // title, named (both on the block of such a task put past its range); the fields chosen by the view under it.
           eventContent={(info) => {
-            const { overflow, dayAlert, lines } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown; lines?: unknown };
+            const { overflow, dayAlert, lines, kind } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown; lines?: unknown; kind?: unknown };
             const shown = itemLines(lines);
-            if (typeof overflow !== 'string' && !dayAlert && !shown.length) return true;
-            return <CalendarBlock timeText={info.timeText} title={info.event.title} overflow={typeof overflow === 'string' ? overflow : null} dayAlert={Boolean(dayAlert)} lines={shown} />;
+            const itemKind = blockItemKind(kind);
+            if (typeof overflow !== 'string' && !dayAlert && !shown.length && !itemKind) return true;
+            const line = view === 'dayGridMonth' && !info.event.allDay;
+            return (
+              <CalendarBlock
+                timeText={info.timeText}
+                title={info.event.title}
+                overflow={typeof overflow === 'string' ? overflow : null}
+                dayAlert={Boolean(dayAlert)}
+                lines={shown}
+                kind={itemKind}
+                kindColor={line ? info.borderColor || undefined : undefined}
+              />
+            );
           }}
           // An overloaded day: its alert in its head (week, day: its words beside it in the day), by its number (month).
           dayHeaderContent={(info) =>

@@ -24,7 +24,9 @@ import { parisToday } from "../../../lib/dates";
 import { unarchived } from "../../../lib/archive";
 import { useCalendars, useScheduleSources } from "../../calendar/api";
 import { CalendarDisplayChoices } from "../../calendar/components/CalendarDisplayChoices";
+import { CalendarBlockFields } from "../../calendar/components/CalendarBlockFields";
 import { CalendarFilters } from "../../calendar/components/CalendarFilters";
+import type { BlockFieldColumns } from "../../calendar/lib/block-fields";
 import { scheduleSources } from "../../calendar/lib/calendar-events";
 import {
   calendarChoices,
@@ -148,15 +150,19 @@ function HourBlock({
  * Settings of « Ma journée », in the sidebar of the page (⚙), as the display choices of the agenda: the calendars of
  * the workspace and the créneaux and éphémérides shown (those of the workspaces it subscribes to too), none archived nor
  * of an archived kind, in their workspace (the day never shows them), and the kinds of
- * items (tasks, routines, créneaux and éphémérides with the birthdays); saved on the server at each change.
- * @param {{ settings: MyDaySettings, onChange: (patch: Partial<MyDaySettings>) => void }} props Component props.
+ * items (tasks, routines, créneaux and éphémérides with the birthdays), then the fields shown under the label of the
+ * events, tasks and routines (« Compléments d’information », as the blocks of the agenda, its own choice; a kind
+ * hidden has its boxes disabled); saved on the server at each change.
+ * @param {{ settings: MyDaySettings, columns: BlockFieldColumns, onChange: (patch: Partial<MyDaySettings>) => void }} props Component props: settings, columns of the tables of the events, routines and tasks, change.
  * @returns {JSX.Element} Settings.
  */
 function MyDaySettingsPanel({
   settings,
+  columns,
   onChange,
 }: {
   settings: MyDaySettings;
+  columns: BlockFieldColumns;
   onChange: (patch: Partial<MyDaySettings>) => void;
 }) {
   const { data: calendarsData } = useCalendars();
@@ -190,6 +196,14 @@ function MyDaySettingsPanel({
         schedules={shownSchedules}
         alsoLabel="Aussi dans Ma journée"
         onChange={onChange}
+      />
+      <CalendarBlockFields
+        label="Compléments d’information"
+        description="Sous le libellé, une ligne par valeur."
+        value={settings.blockFields}
+        columns={columns}
+        hidden={{ tasks: !settings.tasks, routines: !settings.routines }}
+        onChange={(blockFields) => onChange({ blockFields })}
       />
     </SettingsSection>
   );
@@ -249,6 +263,7 @@ export function MyDayPage() {
     settingsReady,
     changeSettings,
     filterSections,
+    fieldColumns,
     context,
     load,
     today,
@@ -298,7 +313,7 @@ export function MyDayPage() {
       <PageSettings title="Paramètres de Ma journée">
         {/* Shown once the saved settings are loaded: a change before would save the defaults over them. */}
         {settingsReady ? (
-          <MyDaySettingsPanel settings={settings} onChange={changeSettings} />
+          <MyDaySettingsPanel settings={settings} columns={fieldColumns} onChange={changeSettings} />
         ) : (
           <ListSkeleton items={3} />
         )}

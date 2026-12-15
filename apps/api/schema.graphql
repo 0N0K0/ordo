@@ -4435,6 +4435,11 @@ type Mutation {
 Settings of the page « Ma journée » of the user in the current workspace (one set, saved on the server): those of a view of the agenda a list of the day uses.
 """
 type MyDaySettings {
+  """
+  Fields shown under the label of the events, routines and tasks ({ events, routines, tasks }: ids of the columns of their table), as the blocks of a view of the agenda; none by default.
+  """
+  blockFields: JSON!
+
   """Expected deliveries and pickups of the orders shown."""
   deliveries: Boolean!
 
@@ -4467,6 +4472,7 @@ type MyDaySettings {
 Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).
 """
 input MyDaySettingsPatch {
+  blockFields: JSON
   deliveries: Boolean
   filters: JSON
   hiddenCalendarIds: [String!]

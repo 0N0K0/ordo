@@ -8,7 +8,10 @@ import { openDeliveryForm } from '../../shopping/components/open-delivery-form';
 import { deliveryStateBadge, deliveryTitle, deliveryWindow } from '../../shopping/lib/delivery-format';
 import { possibleSlots, windowText, type MyDayRow as Row } from '@ordo/shared';
 import { CakeIcon, SparkleIcon } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { StackedLines } from '../../../components/data-table/cells/StackedValues';
+import { ItemKindIcon, type ItemKind } from '../../../components/items/ItemKindIcon';
+import type { BlockLine } from '../../calendar/lib/block-fields';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
@@ -56,25 +59,52 @@ interface RowLineProps {
   actions?: ReactNode;
   /** Done or cancelled: dimmed; cancelled: struck through. Optional. */
   finished?: 'done' | 'cancelled' | null;
+  /**
+   * An event, a task or a routine: the icon of its kind before its name and a border of its colour on its left
+   * (neutral without colour). Optional (the other rows have neither).
+   */
+  kind?: { kind: ItemKind; color: string | null; lines: readonly BlockLine[] };
 }
 
 /**
- * One line of the day, the same for every kind: its state button, its time, its name, its badges, then its timer and
- * its menu on the right.
+ * One line of the day, the same for every kind: its state button, its time, its name (after the icon of its kind for an
+ * event, a task or a routine), its badges, the fields chosen under it (« Compléments d’information », a line per value,
+ * a dot of the colour of a value that has one), then its timer and its menu on the right; an event, a task or a routine
+ * has a border of its colour on its left.
  * @param {RowLineProps} props Component props.
  * @returns {JSX.Element} Line.
  */
-function RowLine({ state, time, label, details, actions, finished = null }: RowLineProps) {
+function RowLine({ state, time, label, details, actions, finished = null, kind }: RowLineProps) {
+  const style = kind ? ({ '--item-color': kind.color ?? 'var(--mantine-color-default-border)' } as CSSProperties) : undefined;
+  const lines = kind?.lines ?? [];
   return (
-    <Group className={classes.row} gap="sm" wrap="nowrap" data-finished={finished ?? undefined}>
+    <Group
+      className={classes.row}
+      gap="sm"
+      wrap="nowrap"
+      // With lines under its name: its state, time and name on its first line.
+      align={lines.length ? 'flex-start' : 'center'}
+      data-finished={finished ?? undefined}
+      data-kind={kind?.kind}
+      data-lines={lines.length > 0 || undefined}
+      style={style}
+    >
       <span className={classes.state}>{state}</span>
       <Text size="sm" ff="monospace" c="dimmed" className={classes.time}>
         {time ?? ''}
       </Text>
-      <Group gap="xs" wrap="wrap" className={classes.label}>
-        {label}
-        {details}
-      </Group>
+      <div className={classes.label}>
+        <Group gap="xs" wrap="wrap">
+          {kind && <ItemKindIcon kind={kind.kind} />}
+          {label}
+          {details}
+        </Group>
+        {lines.length > 0 && (
+          <div className={classes.lines}>
+            <StackedLines lines={lines.map((line) => line.text)} colors={lines.map((line) => line.color)} size="xs" c="dimmed" fold={false} gap={0} />
+          </div>
+        )}
+      </div>
       {actions && (
         <Group gap={4} wrap="nowrap">
           {actions}
@@ -127,6 +157,7 @@ function TaskRow({ row, item, context, today }: RowContext & { row: Row<MyDayEnt
   const actions = useTaskActions(context);
   return (
     <RowLine
+      kind={{ kind: 'task', color: item.color, lines: item.lines }}
       state={<TaskDoneButton task={task} context={context} />}
       time={row.time}
       finished={item.cancelled ? 'cancelled' : item.done ? 'done' : null}
@@ -164,6 +195,7 @@ function RoutineRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntr
   const locked = routine.archived || occurrence.cancelled;
   return (
     <RowLine
+      kind={{ kind: 'routine', color: item.color, lines: item.lines }}
       state={
         <RoutineTickButton
           tick={{ id: routine.id, date: occurrence.date, slot: slot.index }}
@@ -230,6 +262,7 @@ function RoutineGroupRow({ row, item, today, day }: RowContext & { row: Row<MyDa
   const menu = useRoutineOccurrenceMenu()(routine, occurrence);
   return (
     <RowLine
+      kind={{ kind: 'routine', color: item.color, lines: item.lines }}
       time={row.time}
       finished={state.complete ? 'done' : null}
       label={<OpenLabel onClick={() => openRoutineForm(occurrence ? { routine, occurrenceDate: occurrence.date } : { routine })}>{routine.label}</OpenLabel>}
@@ -252,6 +285,7 @@ function EventRow({ row, item, context }: RowContext & { row: Row<MyDayEntry>; i
   const end = row.part === 'end' ? 'fin' : row.part === 'start' ? 'début' : null;
   return (
     <RowLine
+      kind={{ kind: 'event', color: item.color, lines: item.lines }}
       time={row.time}
       finished={occurrence.calledOff ? 'cancelled' : null}
       label={<OpenLabel onClick={() => void openEvent({ occurrence })}>{occurrence.label}</OpenLabel>}

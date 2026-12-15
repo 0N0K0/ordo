@@ -17,6 +17,11 @@ const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').imple
       description: 'Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted since may stay listed.',
     }),
     filters: t.field({ type: 'JSON', description: 'Filter of each kind of items of the workspace ({ events, tasks, routines, timers, slots, ephemerides }), as those of a view of the agenda.', resolve: (settings) => settings.filters }),
+    blockFields: t.field({
+      type: 'JSON',
+      description: 'Fields shown under the label of the events, routines and tasks ({ events, routines, tasks }: ids of the columns of their table), as the blocks of a view of the agenda; none by default.',
+      resolve: (settings) => settings.blockFields,
+    }),
   }),
 });
 
@@ -30,6 +35,7 @@ const MyDaySettingsPatch = builder.inputType('MyDaySettingsPatch', {
     hiddenCalendarIds: t.stringList(),
     hiddenScheduleIds: t.stringList(),
     filters: t.field({ type: 'JSON' }),
+    blockFields: t.field({ type: 'JSON' }),
   }),
 });
 

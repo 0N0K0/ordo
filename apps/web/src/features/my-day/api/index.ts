@@ -16,6 +16,7 @@ graphql(`
     hiddenCalendarIds
     hiddenScheduleIds
     filters
+    blockFields
   }
 `);
 

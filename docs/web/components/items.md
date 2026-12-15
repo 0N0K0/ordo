@@ -18,6 +18,12 @@ Avatar d'un élément (élément de liste de réglages, projet, client) dans une
 
 Badge d'un élément de liste de réglages, le même partout : dans sa couleur (léger, `radius="sm"`), son image avant le nom s'il en a une (sinon `leftSection` donné). Sans élément : `empty` ou rien. Props : `item` (`{ label, color?, iconUrl? }`), `empty`, `onClick`, et les props de `Badge`. Utilisé par les projets, les tâches, les mails, l'accueil, la facturation, et les colonnes d'état des tableaux (`stateColumn`).
 
+## `ItemKindIcon.tsx`
+
+### `ItemKindIcon`
+
+Petite icône de la sorte d’un élément, devant son libellé partout où des éléments de plusieurs sortes sont listés ensemble, la même partout : évènement (`CalendarBlankIcon`), tâche (`CheckSquareIcon`), routine (`ArrowsClockwiseIcon`) ; nommée « Évènement », « Tâche », « Routine » (`role="img"`, `aria-label` et infobulle `title`). Props : `kind` (`ItemKind` : `event`, `task`, `routine`), `size` (défaut 16), `color` (défaut celle du texte). Utilisé par `MyDayRows` (lignes de « Ma journée ») et `CalendarBlock` (éléments de l’agenda).
+
 ## `FileBadge.tsx`
 
 ### `FileBadge`

@@ -1,5 +1,6 @@
 import { CALENDAR_BLOCK_LINES_MAX, type CalendarBlockKind, type CalendarViewConfig } from '@ordo/shared';
-import type { DataColumn } from '../../../components/data-table/table/data-table';
+import type { ColumnChoice, DataColumn } from '../../../components/data-table/table/data-table';
+import type { ItemKind } from '../../../components/items/ItemKindIcon';
 import type { Routine } from '../../routines/api';
 import type { TaskTableRow } from '../../tasks/lib/task-columns';
 
@@ -21,11 +22,22 @@ export interface BlockFieldColumns {
   tasks: readonly DataColumn<TaskTableRow>[];
 }
 
+/**
+ * A line of a field under the label of an item (a block of the agenda, a row of « Ma journée »): its text, and the
+ * colour of its value when it has one (a status, a priority, a category, a calendar, a project…: the colour of its
+ * badge in its table), shown as a dot before it.
+ */
+export interface BlockLine {
+  text: string;
+  /** Colour of its value; null: none. */
+  color: string | null;
+}
+
 /** Lines of the block of an item of each kind, under its time and label (the fields chosen by the view). */
 export interface BlockLineReaders {
-  events: (row: TaskTableRow) => string[];
-  routines: (routine: Routine) => string[];
-  tasks: (row: TaskTableRow) => string[];
+  events: (row: TaskTableRow) => BlockLine[];
+  routines: (routine: Routine) => BlockLine[];
+  tasks: (row: TaskTableRow) => BlockLine[];
 }
 
 /**
@@ -46,22 +58,44 @@ export function blockFieldColumns<R>(kind: CalendarBlockKind, columns: readonly 
 const LINK_FIELDS: ReadonlySet<string> = new Set(['parent', 'subtasks', 'blockedBy', 'blocking', 'blocks', 'requires', 'related', 'tasks']);
 
 /**
+ * Colours of the values of a choice of a row, in the order of its values: the colour of the choice named as the value
+ * (its label, or its own label in a tree), else, when the row has as many choices as values, the colour of the choice
+ * at the same place; null: none.
+ * @param {readonly ColumnChoice[]} options Choices of the column.
+ * @param {readonly string[]} chosen Choices of the row (their values).
+ * @param {readonly string[]} values Values of the row, as its table writes them.
+ * @returns {(string | null)[]} Colours.
+ */
+function choiceColors(options: readonly ColumnChoice[], chosen: readonly string[], values: readonly string[]): (string | null)[] {
+  const byLabel = new Map<string, string | null>();
+  for (const option of options) {
+    byLabel.set(option.label, option.color ?? null);
+    if (option.nodeLabel && !byLabel.has(option.nodeLabel)) byLabel.set(option.nodeLabel, option.color ?? null);
+  }
+  const byValue = new Map(options.map((option) => [option.value, option.color ?? null]));
+  const placed = chosen.length === values.length;
+  return values.map((value, index) => byLabel.get(value) ?? (placed ? (byValue.get(chosen[index]!) ?? null) : null));
+}
+
+/**
  * Lines of a column in a block: its values one under the other (else its text); a yes / no by the name of its value
- * (« Occupé(e) », « En retard »…); the value of a choice alone (a project, people, a state); the others (a number, a
- * date, a free text, a link to other items: `LINK_FIELDS`) after the name of the column (« Lieu : Salle 2 », « Dépend
- * de : Devis »). An empty value: no line.
+ * (« Occupé(e) », « En retard »…); the value of a choice alone (a project, people, a state), with the colour of its
+ * choice; the others (a number, a date, a free text, a link to other items: `LINK_FIELDS`) after the name of the
+ * column (« Lieu : Salle 2 », « Dépend de : Devis »). An empty value: no line.
  * @param {DataColumn<R>} column Column.
  * @param {R} row Row.
- * @returns {string[]} Lines.
+ * @returns {BlockLine[]} Lines.
  */
-export function columnLines<R>(column: DataColumn<R>, row: R): string[] {
+export function columnLines<R>(column: DataColumn<R>, row: R): BlockLine[] {
   const { filter } = column;
   const values = columnValues(column, row);
   if (!values.length) return [];
   const yesNo = yesNoName(column, row);
-  if (yesNo !== undefined) return yesNo === null ? [] : [yesNo];
-  const named = filter && (filter.kind === 'choice' || filter.kind === 'choices') && !LINK_FIELDS.has(column.id);
-  return named ? values : values.map((value) => `${column.label} : ${value}`);
+  if (yesNo !== undefined) return yesNo === null ? [] : [{ text: yesNo, color: null }];
+  if (!filter || (filter.kind !== 'choice' && filter.kind !== 'choices') || LINK_FIELDS.has(column.id)) return values.map((value) => ({ text: `${column.label} : ${value}`, color: null }));
+  const chosen = filter.kind === 'choice' ? [filter.value(row)].filter((value): value is string => Boolean(value)) : filter.value(row);
+  const colors = choiceColors(filter.options, chosen, values);
+  return values.map((value, index) => ({ text: value, color: colors[index] ?? null }));
 }
 
 /**
@@ -107,15 +141,15 @@ export function yesNoValue<R>(column: DataColumn<R>, row: R): { value: boolean; 
  * @param {CalendarBlockKind} kind Kind of items.
  * @param {readonly DataColumn<R>[]} columns Columns of its table.
  * @param {readonly string[]} ids Fields chosen (ids of columns).
- * @returns {(row: R) => string[]} Lines of a row.
+ * @returns {(row: R) => BlockLine[]} Lines of a row.
  */
-export function blockLineReader<R>(kind: CalendarBlockKind, columns: readonly DataColumn<R>[], ids: readonly string[]): (row: R) => string[] {
+export function blockLineReader<R>(kind: CalendarBlockKind, columns: readonly DataColumn<R>[], ids: readonly string[]): (row: R) => BlockLine[] {
   const chosen = blockFieldColumns(kind, columns).filter((column) => ids.includes(column.id));
   return (row) => (chosen.length ? chosen.flatMap((column) => columnLines(column, row)).slice(0, CALENDAR_BLOCK_LINES_MAX) : []);
 }
 
 /**
- * Lines of the blocks of each kind, from the fields a view chose.
+ * Lines of the blocks of each kind, from the fields chosen (by a view of the agenda, or by « Ma journée »).
  * @param {CalendarViewConfig['blockFields']} fields Fields chosen, by kind.
  * @param {BlockFieldColumns} columns Columns of the table of each kind.
  * @returns {BlockLineReaders} Lines of a block, by kind.
@@ -131,19 +165,39 @@ export function blockLineReaders(fields: CalendarViewConfig['blockFields'], colu
 /**
  * Lines a block carries (its `extendedProps`): only a block at hours in the week or the day (read only then); the month
  * and the all-day row keep their time and label alone.
- * @param {() => readonly string[]} lines Lines of the item.
+ * @param {() => readonly BlockLine[]} lines Lines of the item.
  * @param {{ month: boolean, allDay: boolean }} where Month view, item of the all-day row.
- * @returns {{ lines?: string[] }} Props to spread (none without line).
+ * @returns {{ lines?: BlockLine[] }} Props to spread (none without line).
  */
-export function blockLinesProps(lines: () => readonly string[], { month, allDay }: { month: boolean; allDay: boolean }): { lines?: string[] } {
+export function blockLinesProps(lines: () => readonly BlockLine[], { month, allDay }: { month: boolean; allDay: boolean }): { lines?: BlockLine[] } {
   if (month || allDay) return {};
   const read = lines();
   return read.length ? { lines: [...read] } : {};
 }
 
 /**
+ * Whether a value read back is a line of a block.
+ * @param {unknown} line Value.
+ * @returns {boolean} A line.
+ */
+const isBlockLine = (line: unknown): line is BlockLine =>
+  typeof line === 'object' && line !== null && typeof (line as BlockLine).text === 'string' && ((line as BlockLine).color === null || typeof (line as BlockLine).color === 'string');
+
+/**
  * Lines of a block read from its `extendedProps` (the screen and the PDF read the same).
  * @param {unknown} lines `extendedProps.lines`.
- * @returns {string[]} Lines (none when absent or invalid).
+ * @returns {BlockLine[]} Lines (none when absent or invalid).
  */
-export const itemLines = (lines: unknown): string[] => (Array.isArray(lines) ? lines.filter((line): line is string => typeof line === 'string') : []);
+export const itemLines = (lines: unknown): BlockLine[] => (Array.isArray(lines) ? lines.filter(isBlockLine) : []);
+
+/**
+ * Kind of the item of an element of the agenda, from its `extendedProps.kind`: an event (of the workspace or of a
+ * calendar it subscribes to), a task, an occurrence of a routine; null for the others (travel, chronos, birthdays,
+ * slots, deliveries).
+ * @param {unknown} kind `extendedProps.kind`.
+ * @returns {ItemKind | null} Kind.
+ */
+export function blockItemKind(kind: unknown): ItemKind | null {
+  if (kind === 'event' || kind === 'subscribed') return 'event';
+  return kind === 'task' || kind === 'routine' ? kind : null;
+}

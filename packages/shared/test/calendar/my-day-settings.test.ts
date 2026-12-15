@@ -20,6 +20,7 @@ const CHANGED: MyDaySettings = {
   hiddenCalendarIds: ['c1'],
   hiddenScheduleIds: ['s1', 's2'],
   filters: { ...calendarViewConfig().filters, events: ONE_CONDITION, tasks: ONE_CONDITION },
+  blockFields: { events: ['calendar'], routines: [], tasks: ['status', 'project'] },
 };
 
 describe('readMyDaySettings: defaults', () => {
@@ -33,6 +34,7 @@ describe('readMyDaySettings: defaults', () => {
         hiddenCalendarIds: [],
         hiddenScheduleIds: [],
         filters: { events: emptyTableFilter(), tasks: emptyTableFilter(), routines: emptyTableFilter(), timers: emptyTableFilter(), slots: emptyTableFilter(), ephemerides: emptyTableFilter() },
+        blockFields: { events: [], routines: [], tasks: [] },
       });
     }
   });
@@ -47,6 +49,7 @@ describe('readMyDaySettings: defaults', () => {
       hiddenCalendarIds: view.hiddenCalendarIds,
       hiddenScheduleIds: view.hiddenScheduleIds,
       filters: view.filters,
+      blockFields: view.blockFields,
     });
   });
 
@@ -87,7 +90,21 @@ describe('readMyDaySettings: settings of the older page', () => {
   it('old keys mixed with new ones: only the new ones are kept', () => {
     const read = readMyDaySettings({ ...CHANGED, showTasks: true, hiddenSlotIds: ['s9'], fineSlots: true, display: 'DAY' });
     expect(read).toEqual(CHANGED);
-    expect(Object.keys(read).sort()).toEqual(['deliveries', 'filters', 'hiddenCalendarIds', 'hiddenScheduleIds', 'routines', 'schedules', 'tasks']);
+    expect(Object.keys(read).sort()).toEqual(['blockFields', 'deliveries', 'filters', 'hiddenCalendarIds', 'hiddenScheduleIds', 'routines', 'schedules', 'tasks']);
+  });
+});
+
+describe('readMyDaySettings: « Compléments d’information »', () => {
+  it('reads the fields chosen by kind; a kind missing or invalid has none, the others are kept', () => {
+    expect(readMyDaySettings({ blockFields: { tasks: ['status'], events: 'calendar', routines: [3] } }).blockFields).toEqual({ events: [], routines: [], tasks: ['status'] });
+  });
+
+  it('a value that is not one by kind is read as no field', () => {
+    for (const blockFields of [null, 'x', ['status'], 3]) expect(readMyDaySettings({ blockFields }).blockFields).toEqual({ events: [], routines: [], tasks: [] });
+  });
+
+  it('its own, independent of the agenda: kept when only another setting changes', () => {
+    expect(myDaySettingsSchema.parse({ ...CHANGED, tasks: true }).blockFields).toEqual(CHANGED.blockFields);
   });
 });
 

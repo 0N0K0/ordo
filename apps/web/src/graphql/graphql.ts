@@ -1010,6 +1010,7 @@ export type MilestoneUpdateInput = {
 
 /** Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default). */
 export type MyDaySettingsPatch = {
+  blockFields?: unknown;
   deliveries?: boolean | null | undefined;
   filters?: unknown;
   hiddenCalendarIds?: Array<string> | null | undefined;
@@ -4504,19 +4505,19 @@ export type WatchedUnreadMailsQueryVariables = Exact<{
 
 export type WatchedUnreadMailsQuery = { mailMessages: { messages: Array<{ uid: number, subject: string, from: Array<{ name: string | null, address: string }> }> } };
 
-export type MyDaySettingsFieldsFragment = { tasks: boolean, routines: boolean, schedules: boolean, deliveries: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown };
+export type MyDaySettingsFieldsFragment = { tasks: boolean, routines: boolean, schedules: boolean, deliveries: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown, blockFields: unknown };
 
 export type MyDaySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MyDaySettingsQuery = { myDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, deliveries: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown } };
+export type MyDaySettingsQuery = { myDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, deliveries: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown, blockFields: unknown } };
 
 export type UpdateMyDaySettingsMutationVariables = Exact<{
   input: MyDaySettingsPatch;
 }>;
 
 
-export type UpdateMyDaySettingsMutation = { updateMyDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, deliveries: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown } };
+export type UpdateMyDaySettingsMutation = { updateMyDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, deliveries: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown, blockFields: unknown } };
 
 export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
 
@@ -6829,6 +6830,7 @@ export const MyDaySettingsFieldsFragmentDoc = new TypedDocumentString(`
   hiddenCalendarIds
   hiddenScheduleIds
   filters
+  blockFields
 }
     `, {"fragmentName":"MyDaySettingsFields"}) as unknown as TypedDocumentString<MyDaySettingsFieldsFragment, unknown>;
 export const ContributorFieldsFragmentDoc = new TypedDocumentString(`
@@ -11232,6 +11234,7 @@ export const MyDaySettingsDocument = new TypedDocumentString(`
   hiddenCalendarIds
   hiddenScheduleIds
   filters
+  blockFields
 }`) as unknown as TypedDocumentString<MyDaySettingsQuery, MyDaySettingsQueryVariables>;
 export const UpdateMyDaySettingsDocument = new TypedDocumentString(`
     mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {
@@ -11247,6 +11250,7 @@ export const UpdateMyDaySettingsDocument = new TypedDocumentString(`
   hiddenCalendarIds
   hiddenScheduleIds
   filters
+  blockFields
 }`) as unknown as TypedDocumentString<UpdateMyDaySettingsMutation, UpdateMyDaySettingsMutationVariables>;
 export const CreateContributorDocument = new TypedDocumentString(`
     mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {
