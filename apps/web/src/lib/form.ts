@@ -146,6 +146,22 @@ export const fieldChanges = (fields: readonly string[], values: Record<string, u
 export const groupCloseDecision = ({ changed, invalid }: FieldGroupState): 'none' | 'save' | 'stay' => (!changed ? 'none' : invalid ? 'stay' : 'save');
 
 /**
+ * Closes a group saved together (the panel closing, the form going away): nothing when it did not change, its save when
+ * it is valid, otherwise its errors shown and the panel kept open (`groupCloseDecision`).
+ * @param {FieldGroupState} group State of the group.
+ * @param {() => boolean} save Saves the group; false when it finds a field invalid.
+ * @param {() => void} showErrors Shows the errors of the group under its fields.
+ * @returns {boolean} False when the panel stays open (the group invalid, not saved).
+ */
+export function closeGroup(group: FieldGroupState, save: () => boolean, showErrors: () => void): boolean {
+  const decision = groupCloseDecision(group);
+  if (decision === 'none') return true;
+  if (decision === 'save') return save();
+  showErrors();
+  return false;
+}
+
+/**
  * Error told when the form goes away (page changed, panel replaced, closed again) with its group changed but invalid,
  * so not saved: what was not saved and why; none otherwise.
  * @param {FieldGroupState} group State of the group.

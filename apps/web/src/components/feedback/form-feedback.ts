@@ -4,13 +4,13 @@ import { notifyFailure, notifySuccess } from './notify';
 
 /**
  * Shows an API error: per-field messages on the form (when one of the fields is in it), otherwise a toast.
- * @param {UseFormReturnType<Values>} form Form to annotate.
+ * @param {UseFormReturnType<Values> | null} form Form to annotate (null: the form is gone, the panel closed: always a toast).
  * @param {unknown} error Error raised by the mutation.
  * @returns {void}
  */
-export function showFormError<Values>(form: UseFormReturnType<Values>, error: unknown): void {
-  const values = form.getValues() as Record<string, unknown>;
-  if (error instanceof GraphQLRequestError && Object.keys(error.fields).some((field) => field.split('.')[0] in values)) {
+export function showFormError<Values>(form: UseFormReturnType<Values> | null, error: unknown): void {
+  const values = (form?.getValues() ?? {}) as Record<string, unknown>;
+  if (form && error instanceof GraphQLRequestError && Object.keys(error.fields).some((field) => field.split('.')[0] in values)) {
     form.setErrors(error.fields);
     return;
   }
@@ -44,6 +44,6 @@ export function formCallbacks<Values, T = unknown>(
       onDone?.(result);
       options.then?.(result);
     },
-    onError: (error) => (form ? showFormError(form, error) : notifyFailure(error)),
+    onError: (error) => showFormError(form, error),
   };
 }
