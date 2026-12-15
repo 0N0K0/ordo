@@ -26,7 +26,7 @@ import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_W
 import { DataViewBar, type DataViewBarProps } from '../toolbar/DataViewBar';
 import { GroupHeaderRow } from './GroupHeaderRow';
 import { NoMatch } from './NoMatch';
-import { bodyLayout, GROUP_PREFIX, hasSubRows, manualOrdered, NO_GROUP, viewItems, type GroupItem, type Item, type RowItem } from './table-rows';
+import { bodyLayout, GROUP_PREFIX, hasSubRows, itemIds, manualOrdered, NO_GROUP, viewItems, type GroupItem, type Item, type RowItem } from './table-rows';
 import { ROW_ACTIONS_WIDTH } from '../cells/RowActions';
 import { GroupFooter, TableFooter } from './TableFooter';
 import { hasChosenTotal } from './column-total';
@@ -96,7 +96,11 @@ interface DataTableProps<R> extends Omit<TableProps, 'children'> {
   selectionActions?: (rows: R[], clear: () => void) => SelectionAction[];
   /** Rows checked, told ("3 listes sélectionnées"). Optional. Default = lignes. */
   selectionLabel?: (count: number) => string;
-  /** Parent of a row: the rows show as a tree under their parent (a row whose parent is not shown at the top). Optional. */
+  /**
+   * Parent of a row: the rows show as a tree under their parent; a row whose parent is left out by the search or the
+   * filter has its ancestors shown above it, greyed (« Hors filtre »), read only, neither counted, totalled, exported
+   * nor checked. Optional.
+   */
   parentKey?: (row: R) => string | null;
   /**
    * Saves a row dragged by hand (its place, its level in a tree). Optional: without, the order is that of the view
@@ -270,7 +274,8 @@ export function DataTable<R>({
   );
   // Its bar sticks at the top of the page while it scrolls, its header just under it.
   useStickyHead(scroller);
-  const [expanded, setExpanded] = useState<ExpandedState>(true);
+  // Rows folded by hand: every other row is unfolded (those coming with a filter keystroke too); remembered nowhere.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [drag, setDrag] = useState<{ activeId: string; overId: string | null; offsetX: number } | null>(null);
   // Width each column was fitted to: a second double click, the column unchanged, gives back its default width.
   const fitted = useRef(new Map<string, number>());
@@ -301,10 +306,11 @@ export function DataTable<R>({
   const sensors = useDragSensors('sortable');
 
   const items = useMemo(
-    (): Item<R>[] => viewItems(view, getKey, treeKey, inOrder),
+    (): Item<R>[] => viewItems(view, getKey, treeKey, inOrder, view.all),
     // inOrder reads the manual order (rank) and the sort: both in its deps through them.
-    [view.rows, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow], // eslint-disable-line react-hooks/exhaustive-deps
+    [view.rows, view.all, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const expanded = useMemo((): ExpandedState => (folded.size ? Object.fromEntries(itemIds(items).flatMap((id) => (folded.has(id) ? [] : [[id, true]]))) : true), [folded, items]);
 
   const columns = useMemo(() => {
     const helper = createColumnHelper<typeof features, Item<R>>();
@@ -323,7 +329,7 @@ export function DataTable<R>({
     data: items,
     getRowId: (item) => item.id,
     getSubRows: (item) => item.children,
-    // Rows change with every filter keystroke: keep what was folded or unfolded.
+    // Rows change with every filter keystroke: keep what was folded.
     autoResetExpanded: false,
     columnResizeMode: 'onChange',
     state: { columnSizing, expanded },
@@ -331,7 +337,10 @@ export function DataTable<R>({
       const sizing = apply(updater, columnSizing as ColumnSizingState);
       view.setLayout({ ...layout, columnSizing: { ...layout.columnSizing, ...Object.fromEntries(Object.entries(sizing).map(([id, size]) => [id, clampWidth(size)])) } });
     },
-    onExpandedChange: (updater) => setExpanded((current) => apply(updater, current)),
+    onExpandedChange: (updater) => {
+      const next = apply(updater, expanded);
+      setFolded(next === true ? new Set() : new Set(itemIds(items).filter((id) => !next[id])));
+    },
   });
 
   // A row of the table has sub-rows: the first cell of the others keeps the place of the chevron.
@@ -459,7 +468,7 @@ export function DataTable<R>({
     // The new parent opens to show its new sub-row.
     if (projection.parentId) {
       const parentRowId = projection.parentId;
-      setExpanded((current) => (current === true ? current : { ...current, [parentRowId]: true }));
+      setFolded((current) => new Set([...current].filter((id) => id !== parentRowId)));
     }
   };
 
@@ -554,7 +563,9 @@ export function DataTable<R>({
   const rowEntry = (row: (typeof visibleRows)[number], item: RowItem<R>): Entry => {
     const data = item.row;
     const key = item.key;
-    const locked = readOnly?.(data) ?? false;
+    // An ancestor left out by the view: shown for its place only, read only.
+    const outside = item.outside ?? false;
+    const locked = outside || (readOnly?.(data) ?? false);
     const depth = row.id === drag?.activeId && projection ? projection.depth : row.depth - levelOf(row);
     return {
       key: row.id,
@@ -577,6 +588,7 @@ export function DataTable<R>({
             archived={isArchived?.(data) ?? false}
             done={isDone?.(data) ?? false}
             struck={isStruck?.(data) ?? false}
+            outside={outside}
             checked={checks?.isChecked(key) ?? false}
             rowProps={rowProps?.(data) ?? {}}
           >
@@ -591,7 +603,7 @@ export function DataTable<R>({
                   </Table.Td>
                 )}
                 {leading && (
-                  <Table.Td px={4} {...(leading.id && !locked ? view.cellProps(leading.id, key) : {})}>
+                  <Table.Td px={4} inert={outside} {...(leading.id && !locked ? view.cellProps(leading.id, key) : {})}>
                     {leading.cell(data)}
                   </Table.Td>
                 )}
@@ -604,6 +616,8 @@ export function DataTable<R>({
                       style={first ? ({ '--row-depth': depth } as CSSProperties) : undefined}
                       {...alignAttribute(first ? 'start' : columnAlign(column))}
                       ff={column.numeric ? 'monospace' : undefined}
+                      // Its fold button stays usable; the cells of an ancestor left out are not edited.
+                      inert={outside && !first}
                       {...(locked ? {} : view.cellProps(column.id, key))}
                     >
                       {first ? (
@@ -614,7 +628,9 @@ export function DataTable<R>({
                             // Aligned on its folding siblings: only when some row of the table folds.
                             foldable && <span className={classes.chevronSpacer} />
                           )}
-                          <div style={{ minWidth: 0, flex: 1 }}>{cellOf(column)}</div>
+                          <div style={{ minWidth: 0, flex: 1 }} inert={outside}>
+                            {cellOf(column)}
+                          </div>
                         </Group>
                       ) : (
                         cellOf(column)
@@ -846,6 +862,8 @@ interface DataRowProps {
   done: boolean;
   /** Its label struck through. */
   struck: boolean;
+  /** An ancestor left out by the view (greyed, « Hors filtre »). */
+  outside: boolean;
   checked: boolean;
   rowProps: TableTrProps;
   /** Cells, receiving the drag handle to place in the first cell. */
@@ -858,7 +876,7 @@ interface DataRowProps {
  * @param {DataRowProps} props Component props.
  * @returns {JSX.Element} Row.
  */
-function DataRow({ id, attrs, draggable, dropTarget, active, archived, done, struck, checked, rowProps, children }: DataRowProps) {
+function DataRow({ id, attrs, draggable, dropTarget, active, archived, done, struck, outside, checked, rowProps, children }: DataRowProps) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id, disabled: !draggable });
   const { className, style, ...props } = rowProps;
   const handle = draggable ? (
@@ -891,6 +909,8 @@ function DataRow({ id, attrs, draggable, dropTarget, active, archived, done, str
       data-archived={archived || undefined}
       data-done={done || undefined}
       data-struck={struck || undefined}
+      data-outside={outside || undefined}
+      title={outside ? 'Hors filtre' : props.title}
       data-selected={checked || undefined}
       data-dragging={isDragging || undefined}
       data-drop-target={dropTarget || undefined}

@@ -251,7 +251,8 @@
 
     /* Effets */
     &[data-archived],
-    &[data-done] {
+    &[data-done],
+    &[data-outside] {
       opacity: var(--onoko-muted-opacity);
     }
 

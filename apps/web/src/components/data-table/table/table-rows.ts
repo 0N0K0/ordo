@@ -3,8 +3,11 @@ import { columnFilter, LAST_RANK, NO_VALUE_LABEL, type RowGroup } from './table-
 
 /** A heading of a group of the table, with its rows and its sub-groups. */
 export type GroupItem<R> = { kind: 'group'; id: string; level: number; color: string | null; group: RowGroup<R>; children: Item<R>[] };
-/** A row of data of the table, with its sub-rows. */
-export type RowItem<R> = { kind: 'row'; id: string; key: string; level: number; row: R; children: Item<R>[] };
+/**
+ * A row of data of the table, with its sub-rows. `outside`: an ancestor the view leaves out (search, filter), shown
+ * above the rows it keeps, greyed: neither counted, totalled, exported, checked nor edited in place.
+ */
+export type RowItem<R> = { kind: 'row'; id: string; key: string; level: number; row: R; children: Item<R>[]; outside?: boolean };
 /** A row of the table: a heading of a group, or a row of data (with its sub-rows). */
 export type Item<R> = GroupItem<R> | RowItem<R>;
 
@@ -32,27 +35,57 @@ export const GROUP_PREFIX = 'g:';
 export const hasSubRows = <R>(items: Item<R>[]): boolean => items.some((item) => (item.kind === 'row' && item.children.length > 0) || (item.kind === 'group' && hasSubRows(item.children)));
 
 /**
- * Rows as a tree: each under its parent when its parent is shown, at the top otherwise; their order kept.
+ * Rows as a tree: each under its parent when its parent is shown, at the top otherwise; their order kept. With the rows
+ * the view leaves out (`outside`), a row whose parent is left out is shown under it, and its ancestors above as long as
+ * they are left out too (`outside` items, at the place of their first row kept); a parent kept elsewhere (another group)
+ * is not repeated: the row goes to the top.
  * @param {R[]} rows Rows, in order.
  * @param {(row: R) => string} getKey Key of a row.
  * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
  * @param {number} [level] Groups it is in. Optional. Default = 0.
  * @param {string} [prefix] Start of the ids of its rows (a row in several groups has an id in each). Optional. Default = ''.
+ * @param {ReadonlyMap<string, R>} [outside] Rows of the table the view leaves out, by key. Optional. Default = none.
  * @returns {Item<R>[]} Items.
  */
-export function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, level = 0, prefix = ''): Item<R>[] {
+export function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, level = 0, prefix = '', outside?: ReadonlyMap<string, R>): Item<R>[] {
   const items = rows.map((row): RowItem<R> => ({ kind: 'row', id: `${prefix}${getKey(row)}`, key: getKey(row), level, row, children: [] }));
   if (!parentKey) return items;
   const byKey = new Map(items.map((item) => [item.key, item]));
+  // Ancestors left out by the view, added once.
+  const added = new Map<string, RowItem<R>>();
   const roots: Item<R>[] = [];
-  for (const item of items) {
+  /**
+   * Puts an item under its parent (kept, or added as an ancestor left out), else at the top.
+   * @param {RowItem<R>} item Item.
+   * @param {ReadonlySet<string>} chain Keys from the row placed up to this item (a loop goes to the top).
+   * @returns {void}
+   */
+  const place = (item: RowItem<R>, chain: ReadonlySet<string>) => {
     const parent = parentKey(item.row);
-    const holder = parent !== null && parent !== item.key ? byKey.get(parent) : undefined;
-    if (holder) holder.children.push(item);
-    else roots.push(item);
-  }
+    const holder = parent === null || chain.has(parent) ? undefined : (byKey.get(parent) ?? added.get(parent));
+    if (holder) {
+      holder.children.push(item);
+      return;
+    }
+    const row = parent === null || chain.has(parent) ? undefined : outside?.get(parent);
+    if (parent === null || row === undefined) {
+      roots.push(item);
+      return;
+    }
+    const ancestor: RowItem<R> = { kind: 'row', id: `${prefix}${parent}`, key: parent, level, row, children: [item], outside: true };
+    added.set(parent, ancestor);
+    place(ancestor, new Set([...chain, parent]));
+  };
+  for (const item of items) place(item, new Set([item.key]));
   return roots;
 }
+
+/**
+ * Ids of the items of a tree, those of their children too.
+ * @param {readonly Item<R>[]} items Items.
+ * @returns {string[]} Ids.
+ */
+export const itemIds = <R>(items: readonly Item<R>[]): string[] => items.flatMap((item) => [item.id, ...itemIds(item.children)]);
 
 /**
  * Rows in a tree of groups: each group with its own rows (as a tree) then its sub-groups, the group without last; the
@@ -63,9 +96,10 @@ export function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((ro
  * @param {GroupTree<R>} tree Groups.
  * @param {(row: R) => string} getKey Key of a row.
  * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
+ * @param {ReadonlyMap<string, R>} [outside] Rows left out by the view, by key: the ancestors of a row are shown in its group (`treeOf`). Optional.
  * @returns {Item<R>[]} Items.
  */
-export function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined): Item<R>[] {
+export function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, outside?: ReadonlyMap<string, R>): Item<R>[] {
   const known = new Set(tree.groups.map((group) => group.key));
   const byGroup = new Map<string, R[]>();
   for (const row of rows) {
@@ -94,7 +128,7 @@ export function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) =
       level,
       color: group.color ?? null,
       group: { key: group.key, label: group.label, rows: all },
-      children: [...treeOf(own, getKey, parentKey, level + 1, `${group.key}${ROW_SEPARATOR}`), ...subs],
+      children: [...treeOf(own, getKey, parentKey, level + 1, `${group.key}${ROW_SEPARATOR}`, outside), ...subs],
     };
   };
   const roots = (children.get(null) ?? []).flatMap((group) => make(group, 0) ?? []);
@@ -106,7 +140,7 @@ export function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) =
       level: 0,
       color: null,
       group: { key: NO_GROUP, label: tree.noneLabel, rows: none },
-      children: treeOf(none, getKey, parentKey, 1, `${NO_GROUP}${ROW_SEPARATOR}`),
+      children: treeOf(none, getKey, parentKey, 1, `${NO_GROUP}${ROW_SEPARATOR}`, outside),
     });
   }
   return roots;
@@ -157,16 +191,20 @@ export interface ViewGroups<R> {
 /**
  * Items of a view, as the table shows them and as it is exported: grouped by a column with a `groupTree`, its tree of
  * groups (`groupTreeOf`); grouped by another column, its groups side by side; else its rows; the rows of each as a
- * tree under their parent (`treeOf`).
+ * tree under their parent (`treeOf`). On screen (`all` given), a row whose parent is left out by the search or the filter
+ * has its ancestors left out above it, in its group (`outside` items); the export has none.
  * @param {ViewGroups<R>} view Rows, groups, column grouped by.
  * @param {(row: R) => string} getKey Key of a row.
  * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
  * @param {(rows: readonly R[]) => R[]} [order] Order of the rows of a group (the manual order…). Optional. Default = theirs.
+ * @param {readonly R[]} [all] Every row of the table, those left out by the view too. Optional. Default = no ancestor added.
  * @returns {Item<R>[]} Items.
  */
-export function viewItems<R>(view: ViewGroups<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, order: (rows: readonly R[]) => R[] = (rows) => [...rows]): Item<R>[] {
+export function viewItems<R>(view: ViewGroups<R>, getKey: (row: R) => string, parentKey: ((row: R) => string | null) | undefined, order: (rows: readonly R[]) => R[] = (rows) => [...rows], all?: readonly R[]): Item<R>[] {
   const column = view.groupColumn;
-  if (column?.groupTree) return groupTreeOf(order(view.rows), { groups: column.groupTree, groupOf: treeGroupsOf(column), noneLabel: column.groupNoneLabel ?? NO_VALUE_LABEL }, getKey, parentKey);
+  const kept = new Set(all && parentKey ? view.rows.map(getKey) : []);
+  const outside = all && parentKey ? new Map(all.filter((row) => !kept.has(getKey(row))).map((row) => [getKey(row), row])) : undefined;
+  if (column?.groupTree) return groupTreeOf(order(view.rows), { groups: column.groupTree, groupOf: treeGroupsOf(column), noneLabel: column.groupNoneLabel ?? NO_VALUE_LABEL }, getKey, parentKey, outside);
   if (column) {
     return view.groups.map((group) => ({
       kind: 'group',
@@ -174,10 +212,11 @@ export function viewItems<R>(view: ViewGroups<R>, getKey: (row: R) => string, pa
       level: 0,
       color: null,
       group,
-      children: treeOf(order(group.rows), getKey, parentKey, 1),
+      // Ids of their group: an ancestor of rows of two groups is in each.
+      children: treeOf(order(group.rows), getKey, parentKey, 1, `${group.key}${ROW_SEPARATOR}`, outside),
     }));
   }
-  return treeOf(order(view.rows), getKey, parentKey);
+  return treeOf(order(view.rows), getKey, parentKey, 0, '', outside);
 }
 
 /** A row shown by the table (a row of its row model): its id, its depth, its item, whether it is unfolded. */

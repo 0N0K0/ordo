@@ -26,7 +26,7 @@ Créées la première fois :
 
 L'utilisateur peut en créer d'autres (colonnes, tris, filtres, regroupement), comme sur tout tableau. Les routines archivées sont masquées tant que l'interrupteur « Afficher les archivées » n'est pas activé.
 
-Le regroupement par catégories suit l'arbre des catégories (une sous-catégorie sous sa parente). Une routine dans plusieurs catégories apparaît dans chacune. Les sous-routines s'affichent sous leur routine parente (arborescence de lignes).
+Le regroupement par catégories suit l'arbre des catégories (une sous-catégorie sous sa parente). Une routine dans plusieurs catégories apparaît dans chacune. Les sous-routines s'affichent sous leur routine parente (arborescence de lignes) ; une parente écartée par la recherche ou le filtre reste affichée au-dessus, grisée, « Hors filtre », sans compter dans les totaux ni l’export ([Arbre de lignes](../../web/components/data-table.md#arbre-de-lignes)).
 
 ### Colonnes
 
