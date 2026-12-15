@@ -3,6 +3,16 @@ import { apiFetch } from './api-fetch';
 
 const ENDPOINT = '/api/graphql';
 
+/**
+ * Longest wait of an operation without files (2 minutes): past it, it fails (« Le serveur ne répond pas… »), so that a
+ * save never waits for ever (the saves of a queue after it, the loads a change shown at once hides: `HOLD_MS`). A sending
+ * of files has no limit (a large file on a slow line).
+ */
+export const REQUEST_TIMEOUT_MS = 120_000;
+
+/** Message of an operation the server did not answer in time (`REQUEST_TIMEOUT_MS`). */
+export const REQUEST_TIMEOUT_MESSAGE = 'Le serveur ne répond pas : réessayez.';
+
 /** Workspace this tab shows: its requests stay in it, even when another tab switches (the cookie is shared). */
 let workspaceId: string | null = null;
 
@@ -127,7 +137,7 @@ export function executeIn<TResult, TVariables>(
 }
 
 /**
- * Sends an operation to the API.
+ * Sends an operation to the API; without files, it fails once `REQUEST_TIMEOUT_MS` passed without an answer.
  * @param {string | null} workspace Workspace it runs in; null follows the cookie.
  * @param {string} query Operation source.
  * @param {unknown} variables Operation variables.
@@ -141,8 +151,11 @@ async function request<TResult>(workspace: string | null, query: string, variabl
       method: 'POST',
       headers: { ...headers, accept: 'application/json', ...(workspace ? { 'x-ordo-workspace': workspace } : {}) },
       body,
+      // Files sent: no limit (a large file on a slow line).
+      ...(typeof body === 'string' && { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') throw new GraphQLRequestError({ message: REQUEST_TIMEOUT_MESSAGE, extensions: { code: 'TIMEOUT' } });
     throw new GraphQLRequestError({ message: 'Le serveur est injoignable.', extensions: { code: 'NETWORK_ERROR' } });
   }
 

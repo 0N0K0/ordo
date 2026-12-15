@@ -30,17 +30,28 @@ async function assertLabelFree(label: string, parentId: string | null, exceptId?
 }
 
 /**
- * Locks every category of the workspace for the transaction under way, in the order of their ids (two writers never
- * wait for each other): a change of the usages or of the tree reads the categories as last saved, and another one
+ * Query locking every category of the workspace for the transaction it runs in, in the order of their ids (two writers
+ * never wait for each other): a change of the usages or of the tree reads the categories as last saved, and another one
  * waits for its end (two changes of the same category, or a sub-category checked while its parent loses the usage, one
  * after the other, none written over). `FOR NO KEY UPDATE` lets an item take a category meanwhile; a merge, which
- * deletes some, takes `FOR UPDATE` (an item given a category meanwhile waits for it).
+ * deletes some, takes `FOR UPDATE` (an item given a category meanwhile waits for it). Taken first by every write of the
+ * categories but the import of a label (`categoryForLabel`, one field of a top category): creation, update, move,
+ * usage restored, archive (`CATEGORIES_ARCHIVE_WRITES`), deletion, merge.
+ * @param {{ deleting?: boolean }} [options] Categories deleted by the transaction (`FOR UPDATE`). Optional. Default = not deleted.
+ * @returns {Prisma.PrismaPromise<unknown>} Query (run in a batch of `$transaction`, or awaited: `lockCategories`).
+ */
+const categoriesLock = ({ deleting = false }: { deleting?: boolean } = {}): Prisma.PrismaPromise<unknown> =>
+  deleting
+    ? prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR UPDATE`
+    : prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR NO KEY UPDATE`;
+
+/**
+ * Locks every category of the workspace for the transaction under way (`categoriesLock`).
  * @param {{ deleting?: boolean }} [options] Categories deleted by the transaction (`FOR UPDATE`). Optional. Default = not deleted.
  * @returns {Promise<void>}
  */
-export async function lockCategories({ deleting = false }: { deleting?: boolean } = {}): Promise<void> {
-  if (deleting) await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR UPDATE`;
-  else await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR NO KEY UPDATE`;
+export async function lockCategories(options: { deleting?: boolean } = {}): Promise<void> {
+  await categoriesLock(options);
 }
 
 /** Category as validated. */
@@ -234,15 +245,17 @@ export const liftedLabelTaken = (label: string): string => `« ${label} » exist
  * @returns {Promise<void>}
  */
 async function remove(id: string): Promise<void> {
-  const category = await findOrNotFound(prisma.category, id, 'Catégorie');
-  // Its sub-categories go up a level: one of the label of a category already there is refused first.
-  const tree = await prisma.category.findMany({ select: { id: true, parentId: true, label: true } });
-  const children = tree.filter((item) => item.parentId === id);
-  const siblings = tree.filter((item) => item.parentId === category.parentId && item.id !== id);
-  const taken = new Set(siblings.map((sibling) => categoryKey(sibling.label)));
-  const colliding = children.find((child) => taken.has(categoryKey(child.label)));
-  if (colliding) throw clientError('BAD_USER_INPUT', liftedLabelTaken(colliding.label));
   await inTransaction(async () => {
+    // The tree read as last saved, the other changes of the categories waiting (taken in the order of the others).
+    await lockCategories();
+    const category = await findOrNotFound(prisma.category, id, 'Catégorie');
+    // Its sub-categories go up a level: one of the label of a category already there is refused first.
+    const tree = await prisma.category.findMany({ select: { id: true, parentId: true, label: true } });
+    const children = tree.filter((item) => item.parentId === id);
+    const siblings = tree.filter((item) => item.parentId === category.parentId && item.id !== id);
+    const taken = new Set(siblings.map((sibling) => categoryKey(sibling.label)));
+    const colliding = children.find((child) => taken.has(categoryKey(child.label)));
+    if (colliding) throw clientError('BAD_USER_INPUT', liftedLabelTaken(colliding.label));
     const tasks = await taskIdsHaving(id);
     await deleteBudgetsOnlyIn(id);
     await categories.remove(id);
@@ -256,7 +269,8 @@ export const deleteCategory = automated(remove);
 
 /** Archive of the categories, written by this domain (an archived category stays on the items that have it). */
 export const CATEGORIES_ARCHIVE_WRITES = {
-  CATEGORY: (ids, archivedAt) => prisma.category.updateMany(archivedRows(ids, archivedAt)),
+  // The categories locked first, in the order of the other changes of the tree (`categoriesLock`).
+  CATEGORY: (ids, archivedAt) => [categoriesLock(), prisma.category.updateMany(archivedRows(ids, archivedAt))],
 } satisfies Partial<ArchiveWrites>;
 
 /**

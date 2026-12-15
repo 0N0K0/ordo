@@ -59,6 +59,22 @@ export function isTransactionTimeout(error: unknown): boolean {
   return error instanceof Error && (error as { code?: unknown }).code === 'P2028' && /expired transaction|in the given time/.test(error.message);
 }
 
+/** Refusal of a write the database stopped because another one waited for it while it waited for the other (a deadlock). */
+export const WRITE_CONFLICT_MESSAGE = 'Une autre modification passait en même temps : rien n’a été enregistré, réessayez.';
+
+/**
+ * Whether an error is a write the database stopped, rolled back, because it and another one waited for each other (a
+ * deadlock, PostgreSQL 40P01) or could not be serialized (40001): Prisma's P2034, or the code of the database under a raw
+ * query.
+ * @param {unknown} error Caught error.
+ * @returns {boolean} A write conflict.
+ */
+export function isWriteConflict(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const cause = (error.meta as { driverAdapterError?: { cause?: { originalCode?: string } } } | undefined)?.driverAdapterError?.cause;
+  return error.code === 'P2034' || cause?.originalCode === '40P01' || cause?.originalCode === '40001';
+}
+
 /** Refusal of an import that ran out of time: rolled back, nothing imported (tasks, bank statements). */
 export const IMPORT_TIMEOUT_REFUSAL = 'L’import a pris trop de temps : rien n’a été importé.';
 
@@ -177,13 +193,16 @@ export function errorMessage(error: unknown): string {
 /**
  * Refusal of a shared computation (`UserError`, its message written for the user) as the client error it is
  * (`BAD_USER_INPUT`; a rule on the last day of the month moved without its new rule, `RULE_CHOICE_REQUIRED` with the
- * extension `movedRule`: the rule proposed and the day it is shown from); any other error as it is. The one place the
- * API maps them: GraphQL answers and file routes.
+ * extension `movedRule`: the rule proposed and the day it is shown from), a write the database stopped in a deadlock as
+ * `CONFLICT` (`WRITE_CONFLICT_MESSAGE`, `isWriteConflict`); any other error as it is. The one place the API maps them:
+ * GraphQL answers and file routes.
  * @param {unknown} error Error caught.
  * @returns {unknown} Client error, or the error.
  */
 export function sharedRefusal(error: unknown): unknown {
   const original = error instanceof GraphQLError && error.originalError ? error.originalError : error;
+  // Stopped by the database, waiting for another write that waited for it: nothing written, to do again.
+  if (isWriteConflict(original)) return clientError('CONFLICT', WRITE_CONFLICT_MESSAGE);
   if (original instanceof RuleChoiceRequired) return clientError('RULE_CHOICE_REQUIRED', original.message, { movedRule: { rule: original.proposal, start: original.start } });
   return original instanceof UserError ? clientError('BAD_USER_INPUT', original.message) : error;
 }
