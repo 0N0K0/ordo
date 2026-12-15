@@ -7,7 +7,8 @@ import { recordPayment } from '../src/services/accounting/document-tracking';
 import { createClient } from '../src/services/projects/clients';
 import { createAccount, realizeForecast, updateEntry } from '../src/services/treasury/treasury';
 import { budgetReport, createBudget } from '../src/services/treasury/treasury-budgets';
-import { createCategory, deleteCategory, setInvoiceCategories } from '../src/services/treasury/treasury-settings';
+import { setInvoiceCategories } from '../src/services/treasury/treasury-settings';
+import { createCategory, deleteCategory } from '../src/services/categories/categories';
 import { saveContext } from '../src/services/treasury/treasury-team';
 import { assertKindContextsKept } from '../src/services/treasury/treasury-contexts';
 import { deleteScheduleType } from '../src/services/calendar/work-schedules';
@@ -42,10 +43,10 @@ const categoriesOf = async (id: string) => (await prisma.treasuryEntry.findUniqu
  */
 async function treasury() {
   const accountId = (await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' })).id;
-  const equipment = (await createCategory({ label: 'Équipement', parentId: null })).id;
-  const computing = (await createCategory({ label: 'Informatique', parentId: null })).id;
+  const equipment = (await createCategory({ label: 'Équipement', parentId: null, forTreasury: true })).id;
+  const computing = (await createCategory({ label: 'Informatique', parentId: null, forTreasury: true })).id;
   // Of money in and out alike: a category may sit under any other.
-  const home = (await createCategory({ label: 'Maison', parentId: equipment })).id;
+  const home = (await createCategory({ label: 'Maison', parentId: equipment, forTreasury: true })).id;
   return { accountId, equipment, computing, home };
 }
 
@@ -95,7 +96,7 @@ describe('catégories d’un mouvement', () => {
 describe('catégories d’un autre espace', () => {
   it('refuses them on an entry, a line, a budget and the invoicing settings', async () => {
     const { id: otherId, kind } = await workspaceOf('PERSO', 'Maison');
-    const elsewhere = await runInWorkspace({ id: otherId, kind }, async () => (await treasuryCategoryIds())('Ailleurs')[0] ?? (await createCategory({ label: 'Ailleurs', parentId: null })).id);
+    const elsewhere = await runInWorkspace({ id: otherId, kind }, async () => (await treasuryCategoryIds())('Ailleurs')[0] ?? (await createCategory({ label: 'Ailleurs', parentId: null, forTreasury: true })).id);
     await runInWorkspace(workspace, async () => {
       const { accountId } = await treasury();
       const entry = { ...EMPTY_ENTRY, accountId, status: 'ACTUAL' as const, date: '2026-10-20', label: 'Écran', amount: -300, methodId: null };

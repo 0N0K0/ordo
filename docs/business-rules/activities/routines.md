@@ -4,7 +4,7 @@ Règles appliquées par l'API et le code partagé aux routines : validation, cal
 
 ## Modèle
 
-Tables Prisma : `Routine`, `RoutineCategory` (arbre), `RoutineDependency` (« A dépend de B »), `RoutineRelation` (« relative à », symétrique, stockée une seule fois avec `routineAId < routineBId`), `RoutineCheck` (un moment d'une occurrence coché). Les listes et listes à cocher d'une routine sont décrites dans [Règles des listes](../supplies/lists.md).
+Tables Prisma : `Routine` (ses catégories : les [catégories](../cross-cutting/categories.md) utilisables pour les routines, `_RoutineCategories`), `RoutineDependency` (« A dépend de B »), `RoutineRelation` (« relative à », symétrique, stockée une seule fois avec `routineAId < routineBId`), `RoutineCheck` (un moment d'une occurrence coché). Les listes et listes à cocher d'une routine sont décrites dans [Règles des listes](../supplies/lists.md).
 
 Champs d'une routine qui comptent pour les occurrences :
 
@@ -29,7 +29,7 @@ Source : `packages/shared/src/routines/routines.ts`, `apps/api/src/services/rout
 | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `label`                                                                                | Requis (« Le libellé est requis. »), 250 caractères au plus (`TEXT_MAX`, « 250 caractères maximum. »), espaces retirés. Pas unique : deux routines peuvent porter le même libellé.                                                                                                                                 |
 | `description`                                                                          | Markdown, 65 536 caractères au plus (« Texte trop long. ») ; blanche enregistrée `null`.                                                                                                                                                                             |
-| `categoryIds`                                                                          | 100 au plus ; doublons retirés ; chacune doit exister (« Catégorie »).                                                                                                                                                                  |
+| `categoryIds`                                                                          | 100 au plus ; doublons retirés ; chacune doit exister (« Catégorie »), une nouvelle être active et utilisable pour les routines.                                                                                                                                                                  |
 | `priorityId`, `typeId`                                                                 | Facultatifs ; une valeur des listes « Priorités » et « Types » des tâches, communes aux tâches et aux routines (« Priorité introuvable. », « Type introuvable. ») ; supprimer la valeur la retire des tâches et des routines (`onDelete: SetNull`).                              |
 | `startDate`                                                                            | Jour valide requis (« La date de début est requise. »).                                                                                                                                                                                                              |
 | `recurrence`                                                                           | Règle valide ; si elle a une date de fin, elle doit suivre la date de début (« La fin de la répétition doit suivre la date de début. »).                                                                                                                             |
@@ -98,13 +98,7 @@ Source : `effectiveRoutine` (`packages/shared/src/routines/routine-inheritance.t
 
 ## Catégories
 
-Source : `treeListService('routineCategory', …)` dans `routines.ts`, schéma `routineCategorySchema`. Une modification (`updateRoutineCategory`, `TreeItemPatch`) prend les champs changés seulement, vérifiés comme la catégorie entière (`update` des arbres de réglages : les champs donnés sur ceux qu’elle a).
-
-- Libellé requis, 250 caractères au plus ; couleur `#rrggbb` facultative ; parente facultative.
-- Créée en dernier parmi ses sœurs ; modifiée sous une autre parente, elle passe en dernier ; déplacée à un index (dernier sans index).
-- Pas de boucle : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. » ; parente manquante : « Catégorie parente ».
-- Supprimée : ses routines la perdent, ses sous-catégories remontent d'un niveau.
-- Archivage par la mutation commune `setArchived` (voir [Archivage](../cross-cutting/archiving.md)) : une catégorie archivée n'est plus choisissable, celles déjà en place restent.
+Les catégories des routines sont les [catégories](../cross-cutting/categories.md) utilisables pour les routines (`forRoutines`), en arbre, partagées avec les autres fonctionnalités ; une catégorie créée depuis les réglages des routines l’est pour elles (couleur facultative : celle de sa parente). Une catégorie archivée ou non utilisable pour les routines n’est plus donnée de nouveau (« Élément archivé… », « Cette catégorie n’est pas utilisable pour les routines. ») ; celles qu’une routine a restent (`usableCategoryIds`). Supprimée, ses routines la perdent.
 
 ## Calcul des occurrences
 
@@ -343,7 +337,7 @@ Source : `convertRoutineToTask(id, confirm)` (`services/routines/conversion.ts`,
 - Valeurs : celles que la routine suit : un champ hérité de sa parente est gardé avec la valeur héritée (occurrence comprise), la tâche n’ayant pas de parente.
 - Gardés : libellé, description, projet, priorité, type, assignés, bénéficiaires, liens, documents (bibliothèque et projet), lieu et son point, « Durée » de son moment quand elle n’en a qu’un (cas compris : `taskDurationOfMoments`), temps morts, minuteurs enregistrés, minuteurs en cours (rattachés à la tâche, leur sonnerie menant à elle), condition de créneaux (celle de la règle ; celles des cas sont perdues avec la répétition), rappels « À HH:MM » et « N jours avant » (comptés ensuite depuis l'échéance ; ils perdent leur repère). Les valeurs déjà sur la routine restent, même archivées ou plus rattachées au projet. La tâche prend le premier statut « À faire » non archivé (aucun s’il n’y en a pas), ouverte.
 - Repris par la tâche : ses temps chronométrés (tous : ils ne sont pas sur une occurrence), ses listes ; de l’occurrence prise : ses commentaires (déplacés : identifiant, date d’écriture et texte gardés), sa liste à cocher et ses évènements (liés à la tâche).
-- Perdus (comptés dans `lost`) : la répétition (règle, cas, moments, exceptions, « Ouverture » ; avec plusieurs moments, leurs « Durées » aussi), les coches (`checks`), les rappels « avant » (`beforeReminders`), les dépendances et relations avec d’autres routines (`routineLinks`), les catégories, les trajets (`travel`), les commentaires, listes à cocher (comptées si commencées : au moins un élément coché) et liens d’évènements des autres occurrences, la routine parente (`parent` : la tâche est au premier niveau).
+- Perdus (comptés dans `lost`) : la répétition (règle, cas, moments, exceptions, « Ouverture » ; avec plusieurs moments, leurs « Durées » aussi), les coches (`checks`), les rappels « avant » (`beforeReminders`), les dépendances et relations avec d’autres routines (`routineLinks`), les catégories non utilisables pour les tâches (celles utilisables pour les tâches restent, même archivées : `usableAmong`), les trajets (`travel`), les commentaires, listes à cocher (comptées si commencées : au moins un élément coché) et liens d’évènements des autres occurrences, la routine parente (`parent` : la tâche est au premier niveau).
 
 ## Archivage
 
@@ -353,4 +347,4 @@ Source : `convertRoutineToTask(id, confirm)` (`services/routines/conversion.ts`,
 
 ## Requête `routines`
 
-Toutes les routines, archivées comprises, dans l'ordre manuel global ; `routineCategories` dans leur ordre. Les créneaux de l'espace et des autres espaces de l'utilisateur sont chargés une fois par requête (`loadScheduleContext`, sur `loadSlotsOn` commun avec les tâches), avec les routines de l'espace (le « quand » hérité et `effective`), les coches de leurs occurrences gardées à part (`apartTicks`), et les calculs mémorisés par routine.
+Toutes les routines, archivées comprises, dans l'ordre manuel global ; les catégories par la requête commune `categories`. Les créneaux de l'espace et des autres espaces de l'utilisateur sont chargés une fois par requête (`loadScheduleContext`, sur `loadSlotsOn` commun avec les tâches), avec les routines de l'espace (le « quand » hérité et `effective`), les coches de leurs occurrences gardées à part (`apartTicks`), et les calculs mémorisés par routine.

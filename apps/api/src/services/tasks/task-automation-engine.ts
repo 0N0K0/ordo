@@ -52,7 +52,7 @@ import { effectiveTaskOf, loadTaskInheritance } from './task-inheritance';
 /**
  * Engine of the automations of the tasks: every write of tasks goes through `automated` (create, update, change of
  * several, move, transfer, close / reopen, archive, copy, delete, GitHub sync, chrono started, conversion from or to a
- * routine; milestones, sprints, projects, clients, contributors, statuses, priorities, types and tags changed, moved,
+ * routine; milestones, sprints, projects, clients, contributors, statuses, priorities, types and categories changed, moved,
  * archived or deleted). A change that cannot touch what the rules watch (`watched`: the label of a task…) is the write
  * alone. With an active rule in the workspace, the tasks are read before and after the write; what changed on each
  * task (the values it goes by, inherited ones included) triggers the rules, in their order, on the tasks meeting their
@@ -207,6 +207,20 @@ export function automated<A extends unknown[], R>(
   };
 }
 
+/**
+ * Write of the workspace that applies no rule of the tasks but runs in turn with the writes that do (`automated`): one
+ * of them running waits for it, and it waits for them. A write applying the rules compares the tasks before and after
+ * its own change: a change of their categories made meanwhile by this write (a merge) would be taken for its own.
+ * Inside a write applying the rules (its turn already taken), it is the write alone; a write applying the rules inside
+ * it is the write alone too (no rule applied, no turn waited for).
+ * @param {(...args: A) => Promise<R>} write Write.
+ * @returns {(...args: A) => Promise<R>} Write taking its turn.
+ */
+export function inTurnWithRules<A extends unknown[], R>(write: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  // Its turn taken: a write applying the rules inside it is the write alone (it would wait for this one, which waits for it).
+  return async (...args: A): Promise<R> => (scopes.getStore() ? write(...args) : oneAtATime(currentWorkspaceId(), () => scopes.run({ timerTaskIds: [] }, () => write(...args))));
+}
+
 /** Last change of tasks running or waiting, by workspace. */
 const running = new Map<string, Promise<void>>();
 
@@ -255,7 +269,7 @@ async function loadSnapshot(): Promise<Snapshot> {
   const [context, rows, statuses, projects, sprints, rootOf] = await Promise.all([
     loadTaskInheritance(),
     prisma.task.findMany({
-      select: { id: true, parentId: true, label: true, description: true, number: true, statusId: true, typeId: true, startDate: true, endDate: true, effort: true, closedAt: true, closeReason: true, archivedAt: true, tags: { select: { id: true } } },
+      select: { id: true, parentId: true, label: true, description: true, number: true, statusId: true, typeId: true, startDate: true, endDate: true, effort: true, closedAt: true, closeReason: true, archivedAt: true, categories: { select: { id: true } } },
     }),
     prisma.taskStatus.findMany({ select: { id: true, category: true } }),
     prisma.project.findMany({ select: { id: true, parentId: true } }),
@@ -288,7 +302,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         STATUS: row.statusId,
         PRIORITY: effective.priorityId,
         TYPE: row.typeId,
-        TAGS: row.tags.map((tag) => tag.id),
+        CATEGORIES: row.categories.map((category) => category.id),
         ASSIGNEES: [...effective.assigneeIds],
         MILESTONE: effective.milestoneId,
         SPRINTS: [...effective.sprintIds],
@@ -444,8 +458,8 @@ function filterValue(field: TaskAutomationFilterField, task: TaskState, snapshot
       const assignees = ids(values.ASSIGNEES);
       return { kind: 'choices', value: meId && assignees.includes(meId) ? [...assignees, ME] : assignees };
     }
-    case 'tags':
-      return { kind: 'choices', value: ids(values.TAGS) };
+    case 'categories':
+      return { kind: 'choices', value: ids(values.CATEGORIES) };
     case 'sprint':
       return { kind: 'choices', value: sprintFilterValues(ids(values.SPRINTS), snapshot.relative) };
     case 'parent':
@@ -496,7 +510,7 @@ function meetsRule(condition: TaskAutomationCondition, task: TaskState, snapshot
 
 /** Keys of the change of several tasks adding to and removing from each list field. */
 const LIST_KEYS = {
-  TAGS: ['addTagIds', 'removeTagIds'],
+  CATEGORIES: ['addCategoryIds', 'removeCategoryIds'],
   ASSIGNEES: ['addAssigneeIds', 'removeAssigneeIds'],
   SPRINTS: ['addSprintIds', 'removeSprintIds'],
 } as const;
@@ -674,15 +688,15 @@ function revertOf(before: TaskState, after: TaskState): TaskAutomationRevert | n
 }
 
 /**
- * Names of the items a rule may name (statuses, tags, people…), for the words of its actions.
+ * Names of the items a rule may name (statuses, categories, people…), for the words of its actions.
  * @returns {Promise<(field: TaskAutomationField, value: string) => string>} Name of an item of a field.
  */
 async function loadNames(): Promise<(field: TaskAutomationField, value: string) => string> {
-  const [statuses, priorities, types, tags, contributors, milestones, sprints, projects] = await Promise.all([
+  const [statuses, priorities, types, categories, contributors, milestones, sprints, projects] = await Promise.all([
     prisma.taskStatus.findMany({ select: { id: true, label: true } }),
     prisma.taskPriority.findMany({ select: { id: true, label: true } }),
     prisma.taskType.findMany({ select: { id: true, label: true } }),
-    prisma.taskTag.findMany({ select: { id: true, label: true } }),
+    prisma.category.findMany({ select: { id: true, label: true } }),
     prisma.contributor.findMany({ select: { id: true, name: true } }),
     prisma.milestone.findMany({ select: { id: true, label: true } }),
     prisma.sprint.findMany({ select: { id: true, label: true } }),
@@ -692,7 +706,7 @@ async function loadNames(): Promise<(field: TaskAutomationField, value: string) 
     STATUS: new Map(statuses.map((item) => [item.id, item.label])),
     PRIORITY: new Map(priorities.map((item) => [item.id, item.label])),
     TYPE: new Map(types.map((item) => [item.id, item.label])),
-    TAGS: new Map(tags.map((item) => [item.id, item.label])),
+    CATEGORIES: new Map(categories.map((item) => [item.id, item.label])),
     ASSIGNEES: new Map(contributors.map((item) => [item.id, item.name])),
     MILESTONE: new Map(milestones.map((item) => [item.id, item.label])),
     SPRINTS: new Map(sprints.map((item) => [item.id, item.label])),

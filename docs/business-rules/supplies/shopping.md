@@ -31,15 +31,14 @@ Stockage : quantité et seuil de stock en décimal (14, 5), prix en décimal (15
 
 Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`, `services/core/labels.ts`.
 
-### Catégories (arbre)
+### Catégories
 
-- Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom et couleur. Les catégories rangent les produits : tout produit peut en prendre une.
-- Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. », sous `parentId`).
-- Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
+Les catégories des achats sont les [catégories](../cross-cutting/categories.md) utilisables pour les achats (`forShopping`), en arbre, partagées avec les autres fonctionnalités ; elles rangent les produits, les éléments des listes d’achats, des listes et des listes à cocher (une au plus chacun). Créée depuis les réglages des achats, une catégorie l’est pour eux.
+
+- Une catégorie archivée ou non utilisable pour les achats n’est plus donnée de nouveau (« Élément archivé… », « Cette catégorie n’est pas utilisable pour les achats. », `assertActiveRefs` sur `assertUsableCategory`) ; celle qu’un élément a reste.
 - Couleur facultative (`#rrggbb`) ; l’affichage d’une sous-catégorie sans couleur : voir [Paramètres des achats](../../features/supplies/shopping.md#paramètres-des-achats).
-- Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).
 - Suppression : ses sous-catégories remontent d'un niveau (sous son parent), ses produits, éléments, éléments de listes et de listes à cocher restent sans catégorie.
-- Usage d'une catégorie (`categoryUsage`, requête `shoppingCategoryUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises), comme celui d'une unité.
+- Usage d'une catégorie (`categoryUsage`, requête `shoppingCategoryUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises), comme celui d'une unité ; toutes les catégories sont comptées.
 
 ### Magasins et modes de conservation
 

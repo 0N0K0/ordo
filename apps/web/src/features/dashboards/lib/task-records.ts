@@ -125,16 +125,16 @@ function groupKeys(task: Task, dimension: ChartGroupDimension, context: TaskCont
           }))
         : none('Non assignées');
     }
-    case 'tags': {
-      const tags = task.tagIds.map((id) => context.tagById.get(id)).filter((tag) => tag !== undefined);
-      return tags.length
-        ? tags.map((tag) => ({
-            key: tag.id,
-            label: tag.label,
-            order: tag.position,
-            color: tag.color,
+    case 'categories': {
+      const categories = task.categoryIds.map((id) => context.categoryById.get(id)).filter((category) => category !== undefined);
+      return categories.length
+        ? categories.map((category) => ({
+            key: category.id,
+            label: category.label,
+            order: category.position,
+            color: category.color,
           }))
-        : none('Sans étiquette');
+        : none('Sans catégorie');
     }
     case 'state':
       return context.isClosed(task) ? [{ key: 'closed', label: 'Fermées', order: 1, color: 'violet.6' }] : [{ key: 'open', label: 'Ouvertes', order: 0, color: 'green.6' }];
@@ -221,7 +221,7 @@ function burndown(tasks: Task[], config: ChartConfig, context: TaskContext, toda
 
 /**
  * Data of a task chart: the matching tasks spread over the axis and the series, measured in number, effort
- * (tasks without sub-tasks) or tracked time; a task with several assignees or tags counts for each. By sprint,
+ * (tasks without sub-tasks) or tracked time; a task with several assignees or categories counts for each. By sprint,
  * a task counts in each of its sprints where it matched the filter, with its status at the end of the sprint
  * (ended sprints; now for the others). Burndowns follow a sprint day by day.
  * @param {Task[]} tasks Matching tasks.

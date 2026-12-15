@@ -1,12 +1,12 @@
 import { archiveElements, type ArchivableKind, type ArchiveOptions, type ArchiveWrites } from '../core/archive';
 import { PLACE_ARCHIVE_WRITES } from '../core/geo';
+import { CATEGORIES_ARCHIVE_WRITES } from '../categories/categories';
 import { ACCOUNTING_ARCHIVE_WRITES } from '../accounting/accounting-documents';
 import { CALENDAR_ARCHIVE_WRITES } from '../calendar/calendars';
 import { DASHBOARDS_ARCHIVE_WRITES } from '../dashboards/dashboards';
 import { MAIL_ARCHIVE_WRITES } from '../mail/accounts';
 import { PEOPLE_ARCHIVE_WRITES } from '../people/contributors';
 import { PROJECTS_ARCHIVE_WRITES } from '../projects/projects';
-import { ROUTINES_ARCHIVE_WRITES } from '../routines/routines';
 import { SHOPPING_ARCHIVE_WRITES } from '../shopping/shopping';
 import { assertOrdersArchivable } from '../shopping/orders';
 import { TASKS_ARCHIVE_WRITES } from '../tasks/tasks';
@@ -23,8 +23,8 @@ const ARCHIVE_WRITES: ArchiveWrites = {
   ...DASHBOARDS_ARCHIVE_WRITES,
   ...CALENDAR_ARCHIVE_WRITES,
   ...MAIL_ARCHIVE_WRITES,
-  ...ROUTINES_ARCHIVE_WRITES,
   ...PLACE_ARCHIVE_WRITES,
+  ...CATEGORIES_ARCHIVE_WRITES,
 };
 
 /**

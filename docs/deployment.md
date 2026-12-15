@@ -168,8 +168,8 @@ Importe les tâches d'un tableau CSV dans un projet (règles et format : [Import
    npm run tasks:import -- ~/imports/fichier.csv "<espace>" "<projet>"
    ```
 
-   Lire le rapport (tâches, jalons, étiquettes et priorités à créer, liens, références) ; tant qu'il y a des refus, corriger le tableau, le recopier et recommencer.
-7. **Import** : la même commande suivie de `--apply`. Vérifier dans Ordo le nombre de tâches, les jalons, les étiquettes, les liens et les références « #n » des descriptions.
+   Lire le rapport (tâches, jalons, catégories et priorités à créer, liens, références) ; tant qu'il y a des refus, corriger le tableau, le recopier et recommencer.
+7. **Import** : la même commande suivie de `--apply`. Vérifier dans Ordo le nombre de tâches, les jalons, les catégories, les liens et les références « #n » des descriptions.
 8. **Supprimer le CSV** du serveur : `rm ~/imports/fichier.csv`.
 9. **En cas de problème après coup** : supprimer le projet importé dans Ordo et recommencer, ou restaurer la sauvegarde de l'étape 4 (5 : arrêter l'app avant).
 

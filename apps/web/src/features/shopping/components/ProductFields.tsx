@@ -4,7 +4,8 @@ import { categoryOptions } from '../../../components/tree/category-tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { unarchived, unarchivedOffered } from '../../../lib/archive';
 import { useShoppingData } from '../api';
-import { useShoppingCategoryItems, useUnitItems } from '../hooks/use-settings-items';
+import { useUnitItems } from '../hooks/use-settings-items';
+import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { createSettingsItem, itemCreator } from '../../../components/settings/create-settings-item';
 import { unitOptions } from '../lib/shopping-format';
 
@@ -56,7 +57,7 @@ interface ShoppingCategoryFieldProps extends Omit<SelectProps, 'data' | 'value' 
  */
 export function ShoppingCategoryField({ value, onChange, current, ...props }: ShoppingCategoryFieldProps) {
   const { data } = useShoppingData();
-  const categoryItems = useShoppingCategoryItems();
+  const categoryItems = useCategoryItems('SHOPPING');
   const categories = data?.shoppingCategories ?? [];
   return (
     <CreatableSelect

@@ -10,7 +10,7 @@ Requêtes et mutations GraphQL des routines (TanStack Query).
 
 | Export                                   | Rôle                                                                                                                                                                                      |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RoutineCategory`                        | Type d'une catégorie (`RoutinesDataQuery['routineCategories'][number]`).                                                                                                                  |
+| `RoutineCategory`                        | Type d'une catégorie (`RoutinesDataQuery['routineCategories'][number]` : la requête `RoutinesData` lit les catégories partagées en alias, `routineCategories: categories`, et `fetchRoutinesData` les passe par `categoriesShownFor` : celles non utilisables pour les routines lues comme archivées).                                                                                                                  |
 | `Routine`                                | Type d'une routine telle que la charge `RoutinesData` (occurrences, moments, coches, état calculés par l'API ; `hasSubRoutines` : elle a des sous-routines non archivées, une parente : jamais cochée ni en retard).                                                                            |
 | `routinesKey`                            | Clé de cache `['routines']` ; préfixe aussi des coches et occurrences. Utilisée par `features/time/api` pour rafraîchir.                                                                  |
 | `CommentSnapshot`                        | Commentaire supprimé avec une occurrence (texte, dates), rendu par « Annuler » (`removeException`). |
@@ -29,8 +29,6 @@ Mutations de `useRoutineMutations()` (toutes invalident `routinesKey` en arrièr
 
 | Clé                                                                    | Mutation                                                    | Mise à jour immédiate du cache                  |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------- |
-| `createCategory`, `updateCategory`, `deleteCategory`                   | catégories                                                  | —                                               |
-| `moveCategory`                                                         | `moveRoutineCategory`                                       | `moveInTree`                                    |
 | `create`                                                               | `createRoutine` (`copyOf` pour une copie : l'API laisse de côté ses anciens liens hors de l'arborescence) | ajoute un brouillon (`draftRoutine`)            |
 | `copySubRoutines`                                                      | `copySubRoutines`                                           | —                                               |
 | `convertTask`, `convertToTask`                                         | `convertTaskToRoutine`, `convertRoutineToTask` (`withLossConfirmation` avec `conversionDialog` ; rendent l'id du nouvel élément ; invalident aussi `tasksQueryKey` et `timeQueryKey`) | —                                               |
@@ -196,7 +194,7 @@ Interne : `DueBadge({ routine, busy? })` (« D'ici … » pendant l'« Ouverture
 
 | Export              | Rôle                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `RoutineSettings()` | Paramètres des routines : `SettingsList` en arbre des catégories (usage, suppression, déplacement), puis `PriorityTypeSettings` (priorités et types, communs avec les tâches), puis en dernier `ColumnDefaults` du tableau `routines` (colonnes `useRoutineColumns`). Utilisé par `RoutinesPage` (dans `PageSettings` « Paramètres des routines ») et l’onglet « Routines » des paramètres d’un projet. |
+| `RoutineSettings()` | Paramètres des routines : `CategoriesSettings` des catégories utilisables pour les routines (`usage` `ROUTINES`, nombre de routines de chacune), puis `PriorityTypeSettings` (priorités et types, communs avec les tâches), puis en dernier `ColumnDefaults` du tableau `routines` (colonnes `useRoutineColumns`). Utilisé par `RoutinesPage` (dans `PageSettings` « Paramètres des routines ») et l’onglet « Routines » des paramètres d’un projet. |
 
 ### `components/Routines.module.css`
 
@@ -304,12 +302,6 @@ Interne : `movable(occurrence)`.
 | Export                 | Rôle                                                                                                                                                                                                                                                                                                                       |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useConvertActivity()` | Entrées « Transformer en routine » (`toRoutine(task, hasChildren)`) et « Transformer en tâche » (`toTask(routine, hasChildren)`) des menus « … » : désactivées avec sous-éléments (infobulle) ; confirmation par la mutation (`convertTask` / `convertToTask`) ; ensuite toast, panneau encore ouvert sur l'ancien élément fermé, qu'il vienne de sa ligne ou de son panneau (`?task=` retiré, ou `closeRoutinePanels`), panneau du nouveau ouvert (`fetchRoutine` puis `openRoutineForm` ; tâches rechargées puis `useTaskLink().open`). Utilisé par `useTaskActions().menu`, `useRoutineOccurrenceMenu` et `RoutineForm`. |
-
-### `hooks/use-category-items.tsx`
-
-| Export                      | Rôle                                                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useRoutineCategoryItems()` | `SettingsItemKind` des catégories (`ROUTINE_CATEGORY`, `routineCategorySchema`, mutations) pour `SettingsList` et la création depuis un select. |
 
 ### `hooks/use-routine-cell-edit.ts`
 

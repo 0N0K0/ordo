@@ -1,73 +1,29 @@
 import {
-  treasuryCategorySchema,
   treasuryCounterpartySchema,
   treasuryPaymentMethodSchema,
-  type TreasuryCategoryInput,
   type TreasuryCounterpartyInput,
   type TreasuryPaymentMethodInput,
 } from '@ordo/shared';
 import { nextPositionIn } from '../core/ordering';
-import { CATEGORY_TREE_MESSAGES, colorTreeMoveInput, treeListService, type TreeListRows } from '../core/trees';
-import { inTransaction, prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
+import { prisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
-import type { Prisma, TreasuryCategory, TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
+import type { TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
 import { fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { getCompanyProfile, invoiceCategories } from '../accounting/company';
-import { activeIds, findActive, refuseArchived } from '../core/archive';
+import { findActive } from '../core/archive';
 import { connectIds, ID_ONLY } from '../core/relations';
-import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 
-/** Category of the treasury as validated. */
-type ParsedCategory = ReturnType<typeof treasuryCategorySchema.parse>;
-
-/** Writes of the categories of the treasury. */
-export const TREASURY_CATEGORY_ROWS: TreeListRows<TreasuryCategory> = {
-  insertOne: (data) => prisma.treasuryCategory.create({ data: data as Prisma.TreasuryCategoryUncheckedCreateInput }),
-  writeOne: (id, data) => prisma.treasuryCategory.update({ where: { id }, data }),
-  liftChildren: (id, parentId) => prisma.treasuryCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
-  removeOne: (id) => prisma.treasuryCategory.delete({ where: { id } }),
-};
-
 /**
- * Categories of the treasury, in one tree (for money in and out alike); a deleted one's sub-categories move up to its
- * parent, its entries and lines lose it.
- */
-const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCategoryInput>(
-  'treasuryCategory',
-  TREASURY_CATEGORY_ROWS,
-  CATEGORY_TREE_MESSAGES,
-  {
-    async parse(input, current) {
-      const data = parseInput(treasuryCategorySchema, input);
-      if (!data.parentId) return data;
-      const parent = await findOrNotFound(prisma.treasuryCategory, data.parentId, 'Catégorie parente');
-      // Nothing is put under an archived category (a category already there stays).
-      if (parent.id !== current?.parentId) refuseArchived(parent, 'parentId');
-      return data;
-    },
-    moveInput: colorTreeMoveInput,
-  },
-);
-
-/**
- * A category: created last among its siblings, updated (under another parent, it goes last), moved under another one
- * (or to the top level) at an index.
- */
-export const { create: createCategory, update: updateCategory, move: moveCategory } = categories;
-
-/**
- * Deletes a category, in one transaction: its sub-categories move up to its parent; it is taken off its entries, lines,
- * budgets and the invoicing settings (their other categories stay); a budget it was the only category of is deleted.
+ * Deletes the budgets a category is the only category of (left without category, a budget goes; the others lose it
+ * with the category, by the cascade of their links): run with the deletion of the category, in its transaction.
  * @param {string} id Category id.
  * @returns {Promise<void>}
  */
-export async function deleteCategory(id: string): Promise<void> {
-  await inTransaction(async () => {
-    // Left without category, a budget goes; the others lose it with the category (cascade of their links).
-    await prisma.treasuryBudget.deleteMany({ where: { categories: { some: { id }, every: { id } } } });
-    await categories.remove(id);
-  });
+export async function deleteBudgetsOnlyIn(id: string): Promise<void> {
+  await prisma.treasuryBudget.deleteMany({ where: { categories: { some: { id }, every: { id } } } });
 }
 
 /**
@@ -191,7 +147,7 @@ export async function setInvoiceCategories(input: InvoiceCategoriesChange): Prom
     [input.creditNoteCategoryIds, 'creditNoteCategoryIds', 'creditNoteCategories'],
   ] as const) {
     if (!ids) continue;
-    data[relation] = { set: connectIds(await activeIds(prisma.treasuryCategory, ids, 'Catégorie', { keep: current[field], field, missingField: field })) };
+    data[relation] = { set: connectIds(await usableCategoryIds('TREASURY', ids, { keep: current[field], field, missingField: field })) };
   }
   if (Object.keys(data).length) await prisma.companyProfile.update({ where: { id: company.id }, data });
 }

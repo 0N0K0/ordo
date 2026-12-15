@@ -1,3 +1,4 @@
+import { categoriesShownFor } from '../../categories/lib/categories';
 import { routinesKey } from '../../../api/query-keys';
 import { linkInputs } from '../../../lib/links';
 import { untilNextParisDay } from '../../../lib/dates';
@@ -12,7 +13,6 @@ import { patchedById, replacedById } from '../../../lib/sets';
 import {
   readSlotCondition,
   type Recurrence,
-  type RoutineCategoryInput,
   type RoutineInput,
   type RoutineMoveTimes,
   type RoutineOpens,
@@ -22,7 +22,6 @@ import {
 } from '@ordo/shared';
 import { useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
-import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
 import type { CalendarEventScope, DeleteRoutineOccurrenceMutation, RoutineOccurrencesQuery, RoutineSameDayChoice, RoutinesDataQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
@@ -156,42 +155,12 @@ graphql(`
 
 const RoutinesDataDocument = graphql(`
   query RoutinesData {
-    routineCategories {
-      id
-      archived
-      label
-      color
-      iconUrl
-      parentId
-      position
+    routineCategories: categories {
+      ...CategoryFields
     }
     routines {
       ...RoutineFields
     }
-  }
-`);
-
-const CreateCategoryDocument = graphql(`
-  mutation CreateRoutineCategory($input: RoutineCategoryInput!) {
-    createRoutineCategory(input: $input)
-  }
-`);
-
-const UpdateCategoryDocument = graphql(`
-  mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {
-    updateRoutineCategory(id: $id, input: $input)
-  }
-`);
-
-const MoveCategoryDocument = graphql(`
-  mutation MoveRoutineCategory($id: ID!, $parentId: ID, $index: Int) {
-    moveRoutineCategory(id: $id, parentId: $parentId, index: $index)
-  }
-`);
-
-const DeleteCategoryDocument = graphql(`
-  mutation DeleteRoutineCategory($id: ID!) {
-    deleteRoutineCategory(id: $id)
   }
 `);
 
@@ -396,7 +365,7 @@ export function useRoutineOccurrences(range: { from: string; to: string; doneInP
  */
 async function fetchRoutinesData(): Promise<RoutinesDataQuery> {
   const data = await execute(RoutinesDataDocument);
-  return { ...data, routines: data.routines.map(routineRow) };
+  return { ...data, routineCategories: categoriesShownFor(data.routineCategories, 'ROUTINES'), routines: data.routines.map(routineRow) };
 }
 
 /**
@@ -759,13 +728,6 @@ function withBulkChanges(routine: Routine, changes: RoutineBulkChanges): Routine
  */
 export function useRoutineMutations() {
   return {
-    createCategory: useRoutineMutation(async (input: RoutineCategoryInput) => (await execute(CreateCategoryDocument, { input })).createRoutineCategory),
-    updateCategory: useRoutineMutation(async (variables: { id: string; input: Partial<RoutineCategoryInput> }) => (await execute(UpdateCategoryDocument, variables)).updateRoutineCategory),
-    moveCategory: useRoutineMutation(
-      async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveRoutineCategory,
-      (data, { id, parentId, index }) => ({ ...data, routineCategories: moveInTree(data.routineCategories, id, parentId, index) }),
-    ),
-    deleteCategory: useRoutineMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteRoutineCategory),
     // Shown at once, as typed, until the saved routine (its occurrences computed) replaces it. A copy (copyOf) leaves
     // out the former links of the routine copied out of its project tree (the API does).
     create: useRoutineMutation(

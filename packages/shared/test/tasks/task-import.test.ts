@@ -53,7 +53,7 @@ describe('reading of a table of tasks (CSV)', () => {
   it('finds the columns by their header and reads each row in the order of the table', () => {
     const table = readTaskImport(TABLE);
     expect(table.errors).toEqual([]);
-    expect(table.tasks.map((task) => [task.line, task.key, task.parentKey, task.label, task.effort, task.priority, task.milestone, task.tag])).toEqual([
+    expect(table.tasks.map((task) => [task.line, task.key, task.parentKey, task.label, task.effort, task.priority, task.milestone, task.category])).toEqual([
       [2, '1.001', null, 'Préparer le socle', null, 'Haute', '1. Bases : socle', 'Socle'],
       [3, '1.001.1', '1.001', 'Créer le modèle', 0.5, 'Haute', '1. Bases : socle', 'Socle'],
       [4, '1.001.2', '1.001', 'Brancher le modèle', 3, 'haute', '2. Suite', 'Socle'],
@@ -63,11 +63,11 @@ describe('reading of a table of tasks (CSV)', () => {
     expect(table.tasks[1].description).toBeNull();
   });
 
-  it('gives each priority, milestone and tag once (same name), as first written', () => {
+  it('gives each priority, milestone and category once (same name), as first written', () => {
     const table = readTaskImport(TABLE);
     expect(table.priorities).toEqual(['Haute', 'Basse']);
     expect(table.milestones).toEqual(['1. Bases : socle', '2. Suite']);
-    expect(table.tags).toEqual(['Socle', 'Écrans']);
+    expect(table.categories).toEqual(['Socle', 'Écrans']);
   });
 
   it('makes « Dépend de » links « bloque » (the dependency blocks the task), « Bloque » not read, and « Relative à » links once per pair', () => {

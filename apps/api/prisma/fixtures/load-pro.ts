@@ -1,12 +1,11 @@
 import { emptyTableFilter } from '@ordo/shared';
 import { createCalendar } from '../../src/services/calendar/calendars';
 import { saveScheduleType } from '../../src/services/calendar/work-schedules';
-import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
 import { createView } from '../../src/services/tasks/task-views';
 import { setTableColumnDefaults, setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
 import { loadClients, seedAccounting } from './accounting';
 import { seedDashboards } from './dashboards';
-import { calendarCategory } from './factories';
+import { calendarCategory, demoCategory } from './factories';
 import { seedLibrary } from './library';
 import { emptyRefs, idOf, loadTreasury, loadTreasurySettings, loadWorkspace, settleWorkspace, type Refs } from './load-workspace';
 import { setInvoiceCategories } from '../../src/services/treasury/treasury-settings';
@@ -39,7 +38,7 @@ async function seedAgenda(refs: Refs): Promise<void> {
    * @returns {Promise<string>} Category id.
    */
   const category = async (key: string, label: string, color: string, parentId: string | null = null): Promise<string> => {
-    const { id } = await createRoutineCategory({ label, color, parentId });
+    const id = await demoCategory('ROUTINES', label, color, parentId);
     refs.routineCategories.set(key, id);
     return id;
   };
@@ -58,7 +57,7 @@ async function seedAgenda(refs: Refs): Promise<void> {
  */
 async function seedSettings(refs: Refs, workspaceId: string): Promise<void> {
   await setTableColumnDefaults('tasks', {
-    columnOrder: ['title', 'status', 'priority', 'assignees', 'deadline', 'project', 'effort', 'trackedTime', 'tags', 'type', 'startDate', 'endDate', 'parent', 'milestone', 'sprint', 'blockedBy', 'blocking', 'related', 'comments', 'createdAt', 'updatedAt'],
+    columnOrder: ['title', 'status', 'priority', 'assignees', 'deadline', 'project', 'effort', 'trackedTime', 'categories', 'type', 'startDate', 'endDate', 'parent', 'milestone', 'sprint', 'blockedBy', 'blocking', 'related', 'comments', 'createdAt', 'updatedAt'],
     hiddenColumns: ['blocking', 'related', 'milestone', 'createdAt', 'updatedAt', 'type'],
   });
   await setWorkspaceNotifications(workspaceId, ['MAILS']);
@@ -81,7 +80,7 @@ async function seedSettings(refs: Refs, workspaceId: string): Promise<void> {
       config: { filter: filter(condition('mine', 'assignees', 'anyOf', [refs.me]), condition('open', 'closed', 'isFalse')), sorting: [{ id: 'deadline', desc: false }] },
     });
   }
-  await createView({ ...tasksView, label: 'En retard', config: { filter: filter(condition('late', 'overdue', 'isTrue')), groupBy: 'project', hiddenColumns: ['tags', 'effort', 'trackedTime'] } });
+  await createView({ ...tasksView, label: 'En retard', config: { filter: filter(condition('late', 'overdue', 'isTrue')), groupBy: 'project', hiddenColumns: ['categories', 'effort', 'trackedTime'] } });
   await createView({ ...tasksView, label: 'Par priorité', config: { filter: filter(condition('open', 'closed', 'isFalse')), groupBy: 'priority', options: { events: true, eventPeriod: 'next:30' } } });
   const fournil = idOf(refs.projects, 'fournil', 'projet');
   await createView({ ...tasksView, label: 'Tableau', projectId: fournil, config: { filter: emptyTableFilter(), groupBy: 'status' } });

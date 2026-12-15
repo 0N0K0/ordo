@@ -1,4 +1,4 @@
-import { sprintTaskStatusesKey } from '../../../api/query-keys';
+import { dashboardsKey, sprintTaskStatusesKey } from '../../../api/query-keys';
 import { joinedKey, type DashboardSection } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveToIndex, useInvalidatingMutation } from '../../../api/mutation';
@@ -18,8 +18,7 @@ export const sprintTaskKey = (sprintId: string, taskId: string): string => joine
 export type Dashboard = DashboardsQuery['dashboards'][number];
 export type DashboardChart = Dashboard['charts'][number];
 
-/** Root key of the dashboards queries. */
-export const dashboardsKey = ['dashboards'] as const;
+export { dashboardsKey };
 
 export type SprintTaskStatus = SprintTaskStatusesQuery['sprintTaskStatuses'][number];
 

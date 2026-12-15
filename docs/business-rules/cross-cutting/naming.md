@@ -51,15 +51,14 @@ Une seule taille par sorte de texte, partout dans l'application (`packages/share
 
 ## Unicité
 
-L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) ; l'API transforme la violation en `CONFLICT` sous le champ (`rethrowUnique`). La comparaison de la base est exacte (sensible à la casse et aux accents). Pour les lieux de premier niveau (index unique partiel `Place_top_label_key`, `parentId` nul) et les calendriers (`Calendar_workspaceId_label_key`), le service la vérifie aussi avant d'écrire, avec la même comparaison exacte (`assertLabelFree`, `services/core/labels.ts` : erreur `BAD_USER_INPUT` sous `label`) ; la base refuse celui écrit en même temps (`CONFLICT`, même message).
+L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) ; l'API transforme la violation en `CONFLICT` sous le champ (`rethrowUnique`). La comparaison de la base est exacte (sensible à la casse et aux accents). Pour les lieux de premier niveau (index unique partiel `Place_top_label_key`, `parentId` nul) et les calendriers (`Calendar_workspaceId_label_key`), le service la vérifie aussi avant d'écrire, avec la même comparaison exacte (`assertLabelFree`, `services/core/labels.ts` : erreur `BAD_USER_INPUT` sous `label`) ; la base refuse celui écrit en même temps (`CONFLICT`, même message). Les catégories parmi leurs sœurs, premier niveau compris : le service compare par la clé `categoryKey` (sans casse ni accents, ligatures écrites en deux lettres : « Cœur » est « COEUR »), la base refuse un libellé exactement égal écrit en même temps (`Category_workspaceId_parentId_label_key`, `Category_top_label_key`) ; voir [Catégories](categories.md).
 
 | Élément                                  | Unique dans                                                                                                         | Message                                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Statut de projet, statut de tâche        | l'espace                                                                                                            | « Un statut porte déjà ce libellé. »                                                |
-| Catégorie de projet, catégorie de liste  | l'espace                                                                                                            | « Une catégorie porte déjà ce libellé. »                                            |
+| Catégorie                                | ses sœurs (même parente), premier niveau compris (base : `Category_top_label_key` ; vérifié d’abord par le service)  | « Une catégorie porte déjà ce libellé. »                                            |
 | Priorité de tâche                        | l'espace                                                                                                            | « Une priorité porte déjà ce libellé. »                                             |
 | Type de tâche, type de créneau             | l'espace                                                                                                            | « Un type porte déjà ce libellé. »                                                  |
-| Étiquette de tâche                       | l'espace                                                                                                            | « Une étiquette porte déjà ce libellé. »                                            |
 | Statut de suivi de document              | l'espace et sa portée (devis / factures)                                                                            | « Un statut porte déjà ce libellé. »                                                |
 | Drapeau mail                             | l'espace                                                                                                            | « Un drapeau porte déjà ce libellé. »                                               |
 | Magasin, mode de conservation, unité     | l'espace                                                                                                            | « Un magasin… », « Un mode de conservation… », « Une unité porte déjà ce libellé. » |
@@ -75,7 +74,7 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Numéro de document importé               | l'espace et son type                                                                                                | « Un document importé de ce type porte déjà ce numéro. »                            |
 | Numéro de tâche                          | son projet                                                                                                          | (numérotation automatique)                                                          |
 
-Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, listes, listes d’achats, comptes de trésorerie, catégories de trésorerie et d'achats, emplacements, catégories d'agenda (pas de contrainte dans le schéma).
+Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, listes, listes d’achats, comptes de trésorerie, emplacements (pas de contrainte dans le schéma).
 
 ## Comparaison des noms
 
@@ -83,7 +82,7 @@ Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord 
 
 - Le web s'en sert pour ne pas proposer de créer une valeur qui existe déjà dans une liste « créable » (voir [Champs de saisie communs](../../web/components/inputs.md#creatablets)), et pour retrouver un produit par son libellé.
 - `productKey` (voir [shopping](../../shared/supplies/shopping.md)) en dérive : deux lignes de même libellé (clé) et de même unité sont le même produit dans les listes et les listes d’achats.
-- La synchronisation GitHub compare les étiquettes par `nameKey`.
+- La synchronisation GitHub compare les labels et les catégories par `nameKey` ; l’import de tâches aussi (`categoryForLabel`). La migration des catégories partagées a fusionné les catégories de même clé sous la même parente.
 - Tri des noms : `collator` français, sans casse ni accents, nombres par valeur.
 
 ## Identifiants de mention

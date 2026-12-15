@@ -1,14 +1,14 @@
 import { InlineActions, type RowMenuEntry } from '../actions/ActionsMenu';
 import { Group, Text, ThemeIcon } from '@mantine/core';
 import { ArchiveIcon, ArrowCounterClockwiseIcon, CheckIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { capitalize, agreed } from '@ordo/shared';
 import { archivedMessage, unarchived } from '../../lib/archive';
 import { archiveWithUndo } from '../actions/archive-entries';
 import { useSetArchived } from '../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../hooks/use-archived-toggle';
 import { ON_ERROR, onMutationError } from '../feedback/notify';
-import { CategoryTree } from '../tree/CategoryTree';
+import { CategoryTree, type TreeColumn } from '../tree/CategoryTree';
 import { categoryTree } from '../tree/category-tree';
 import { confirmDestructive } from '../dialogs/confirm-destructive';
 import { EmptyState } from '../feedback/EmptyState';
@@ -25,8 +25,10 @@ import { ActionButton } from '../actions/ActionButton';
 
 interface SettingsListProps<C extends SettingsItem, E extends object> extends SettingsItemKind<C, E> {
   title: string;
+  /** Short line under its title, telling it apart from a list of the same title (« Utilisables pour les listes »). Optional. */
+  subtitle?: ReactNode;
   description: ReactNode;
-  /** « le statut », « la catégorie », « l’étiquette »: in the messages. */
+  /** « le statut », « la catégorie », « le magasin »: in the messages. */
   noun: string;
   /** The noun is feminine: the messages agree with it (« archivée », « supprimée »). Optional. Default = false. */
   feminine?: boolean;
@@ -53,6 +55,15 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
   storageKey?: string;
   /** Buttons of a row of the list of its own (export…), before the common ones. Optional. */
   renderActions?: (item: C) => ReactNode;
+  /** Columns of a row of its own after its name, under a header row (the usages of a category). Optional. */
+  columns?: readonly TreeColumn<C>[];
+  /** Entry of a row in place of « Supprimer » (a category taken from one feature only: « Retirer des tâches »); null: « Supprimer »; false: none. Optional. */
+  deleteEntry?: (item: C, path: string) => RowMenuEntry | null;
+  /**
+   * Asked when « Supprimer » is clicked, before the confirmation: false, the deletion is not confirmed (the item handled
+   * otherwise: a category kept by items of another feature taken from this one only). Optional. Default = confirmed.
+   */
+  beforeDelete?: (item: C, path: string) => Promise<boolean>;
   /** Entries of the « … » menu of a row of its own (a conversion…), before « Supprimer ». Optional. */
   menuItems?: (item: C) => readonly RowMenuEntry[];
   /** Buttons of the header of the list of its own, before « Ajouter ». Optional. */
@@ -89,6 +100,7 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
 export function SettingsList<C extends SettingsItem, E extends object = Record<string, never>>({
   kind,
   title,
+  subtitle,
   description,
   noun,
   feminine = false,
@@ -113,6 +125,9 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   reversibleDelete,
   storageKey,
   renderActions,
+  columns,
+  deleteEntry,
+  beforeDelete,
   menuItems,
   headerActions,
   undeletable,
@@ -286,6 +301,29 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
     });
   };
 
+  // An item whose « Supprimer » is being checked (`beforeDelete`): its entry spins, another click is ignored meanwhile.
+  const [checkingDelete, setCheckingDelete] = useState<string | null>(null);
+  const deleteAsked = useRef(false);
+
+  /**
+   * « Supprimer » clicked: asks `beforeDelete` first (once at a time: a click meanwhile is ignored), then the confirmation.
+   * @param {C} item Item.
+   * @param {string} path Its full name.
+   * @returns {Promise<void>} Once asked.
+   */
+  const askDelete = async (item: C, path: string): Promise<void> => {
+    if (!beforeDelete) return confirmDelete(item, path);
+    if (deleteAsked.current) return;
+    deleteAsked.current = true;
+    setCheckingDelete(item.id);
+    try {
+      if (await beforeDelete(item, path)) confirmDelete(item, path);
+    } finally {
+      deleteAsked.current = false;
+      setCheckingDelete(null);
+    }
+  };
+
   const actions = (
     <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
       <ShowArchivedSwitch {...archivedToggle} />
@@ -331,6 +369,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
           )}
           locked={(item) => item.archived}
           colorOf={avatarColor}
+          columns={columns}
           renderBody={({ category }) =>
             editing?.itemId === category.id && !category.archived ? formOf(category) : adding?.parentId === category.id ? formOf() : null
           }
@@ -355,13 +394,14 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
                     inMenu: true,
                   },
                   ...(menuItems?.(category) ?? []),
-                  {
+                  deleteEntry?.(category, path) ?? {
                     label: 'Supprimer',
                     icon: <TrashIcon aria-hidden />,
                     danger: true,
                     disabled: Boolean(undeletable?.(category)),
                     hint: undeletable?.(category) ?? undefined,
-                    onClick: () => confirmDelete(category, path),
+                    loading: checkingDelete === category.id,
+                    onClick: () => void askDelete(category, path),
                   },
                 ]}
               />
@@ -386,7 +426,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
       </SubSection>
     );
   return (
-    <SettingsSection title={title} description={description} actions={actions}>
+    <SettingsSection title={title} subtitle={subtitle} description={description} actions={actions}>
       {content}
     </SettingsSection>
   );

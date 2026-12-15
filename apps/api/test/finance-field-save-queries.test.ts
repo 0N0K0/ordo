@@ -7,7 +7,8 @@ import { updateDocument } from '../src/services/accounting/accounting-documents'
 import { updateImportedDocument } from '../src/services/accounting/imported-documents';
 import { updateAccount, updateEntry } from '../src/services/treasury/treasury';
 import { updateBudget } from '../src/services/treasury/treasury-budgets';
-import { deleteCategory, updateCategory, updatePaymentMethod } from '../src/services/treasury/treasury-settings';
+import { updatePaymentMethod } from '../src/services/treasury/treasury-settings';
+import { deleteCategory, updateCategory } from '../src/services/categories/categories';
 import { saveRelation } from '../src/services/treasury/treasury-team';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -51,7 +52,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     realizations: [],
     lineRealizations: [],
   },
-  treasuryCategory: { id: 'category', label: 'Ventes', color: null, parentId: null, archivedAt: null, position: 0 },
+  category: { id: 'category', label: 'Ventes', color: null, parentId: null, archivedAt: null, position: 0, forTreasury: true },
   treasuryContext: { id: 'context', scheduleType: { archivedAt: null } },
   treasuryAccount: { id: 'account', label: 'Courant', openingBalance: decimal(0), openingDate: new Date('2026-01-01T00:00:00Z'), archivedAt: null },
   treasuryPaymentMethod: { id: 'method', label: 'Virement', incoming: true, outgoing: true, archivedAt: null },
@@ -236,7 +237,7 @@ describe('save of one field of a finance item: the queries it sends, the fields 
 
   it('the categories of an entry: checked in one query (whatever its direction), the set only written', async () => {
     const { queries, written } = await saveOf('treasuryEntry', () => updateEntry('entry', { categoryIds: ['category'] }));
-    expect(queries.filter((query) => query.startsWith('treasuryCategory.'))).toEqual(['treasuryCategory.findMany']);
+    expect(queries.filter((query) => query.startsWith('category.'))).toEqual(['category.findMany']);
     expect(written).toEqual(['categories']);
   });
 
@@ -247,15 +248,15 @@ describe('save of one field of a finance item: the queries it sends, the fields 
   });
 
   it('an archived category newly given to an entry: refused; one it had already: kept', async () => {
-    const category = ROWS.treasuryCategory;
+    const category = ROWS.category;
     const entry = ROWS.treasuryEntry;
-    ROWS.treasuryCategory = { ...(category as Record<string, unknown>), archivedAt: new Date('2026-11-01T00:00:00Z') };
+    ROWS.category = { ...(category as Record<string, unknown>), archivedAt: new Date('2026-11-01T00:00:00Z') };
     try {
       await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateEntry('entry', { categoryIds: ['category'] }))).rejects.toThrow('Élément archivé');
       ROWS.treasuryEntry = { ...(entry as Record<string, unknown>), categories: [{ id: 'category' }] };
       expect((await saveOf('treasuryEntry', () => updateEntry('entry', { categoryIds: ['category'] }))).written).toEqual(['categories']);
     } finally {
-      ROWS.treasuryCategory = category;
+      ROWS.category = category;
       ROWS.treasuryEntry = entry;
     }
   });
@@ -339,7 +340,7 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     const budgets = counter.queries.find((query) => query.model === 'treasuryBudget' && query.operation === 'deleteMany');
     expect(budgets?.args).toEqual({ where: { categories: { some: { id: 'category' }, every: { id: 'category' } } } });
     const operations = counter.queries.map((query) => `${query.model}.${query.operation}`);
-    expect(operations.indexOf('treasuryBudget.deleteMany')).toBeLessThan(operations.indexOf('treasuryCategory.delete'));
+    expect(operations.indexOf('treasuryBudget.deleteMany')).toBeLessThan(operations.indexOf('category.delete'));
   });
 
   it('a budget made of a single month: its end written with its repetition', async () => {
@@ -358,7 +359,7 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     const method = await saveOf('treasuryPaymentMethod', () => updatePaymentMethod('method', { label: 'Carte' }));
     expect(method.queries).not.toContain('treasuryEntry.count');
     expect(method.written).toEqual(['label']);
-    const category = await saveOf('treasuryCategory', () => updateCategory('category', { label: 'Prestations' }));
+    const category = await saveOf('category', () => updateCategory('category', { label: 'Prestations' }));
     expect(category.written).toContain('label');
     expect(category.written).not.toContain('direction');
   });

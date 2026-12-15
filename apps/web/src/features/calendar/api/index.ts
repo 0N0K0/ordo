@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, doableTasksKey, tasksQueryKey } from '../../../api/query-keys';
 import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { cachedFind, objectPatchOptions, patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
@@ -27,6 +28,8 @@ import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-ru
 import { treasuryKey } from '../../treasury/api';
 import { archivedIds, unarchived } from '../../../lib/archive';
 import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useCategories, type Category } from '../../categories/api';
+import { categoriesShownFor } from '../../categories/lib/categories';
 
 export type EventOccurrence = CalendarEventOccurrenceFieldsFragment;
 export type WorkSchedule = WorkSchedulesQuery['workSchedules'][number];
@@ -372,20 +375,6 @@ const PostponeDocument = graphql(`
   }
 `);
 
-const CalendarCategoriesDocument = graphql(`
-  query CalendarCategories {
-    calendarCategories {
-      id
-      archived
-      label
-      color
-      iconUrl
-      parentId
-      position
-    }
-  }
-`);
-
 const CalendarEventsDocument = graphql(`
   query CalendarEvents($from: Date!, $to: Date!) {
     calendarEvents(from: $from, to: $to) {
@@ -481,34 +470,6 @@ const UnsubscribeCalendarDocument = graphql(`
   }
 `);
 
-const CreateCalendarCategoryDocument = graphql(`
-  mutation CreateCalendarCategory($input: CalendarCategoryInput!) {
-    createCalendarCategory(input: $input) {
-      id
-    }
-  }
-`);
-
-const UpdateCalendarCategoryDocument = graphql(`
-  mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {
-    updateCalendarCategory(id: $id, input: $input) {
-      id
-    }
-  }
-`);
-
-const DeleteCalendarCategoryDocument = graphql(`
-  mutation DeleteCalendarCategory($id: ID!) {
-    deleteCalendarCategory(id: $id)
-  }
-`);
-
-const MoveCalendarCategoryDocument = graphql(`
-  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {
-    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)
-  }
-`);
-
 const CreateCalendarEventDocument = graphql(`
   mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
     createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
@@ -529,22 +490,17 @@ const DeleteCalendarEventDocument = graphql(`
 
 export { calendarQueryKey, SLOT_DEPENDENT_KEYS };
 
-export type CalendarCategory = Awaited<ReturnType<typeof fetchCategories>>[number];
+/** A category of the events: one of the shared categories. */
+export type CalendarCategory = Category;
 
 /**
- * Calendar categories, in manual order.
- * @returns {Promise<object[]>} Categories.
- */
-async function fetchCategories() {
-  return (await execute(CalendarCategoriesDocument)).calendarCategories;
-}
-
-/**
- * Calendar categories.
- * @returns {UseQueryResult} Query state.
+ * Categories of the events, in their order: every category, those not usable for the events read as archived (shown on
+ * the events having them, never offered).
+ * @returns {{ data: Category[] | undefined }} Categories.
  */
 export function useCalendarCategories() {
-  return useQuery({ queryKey: [...calendarQueryKey, 'categories'], queryFn: fetchCategories });
+  const query = useCategories();
+  return { ...query, data: useMemo(() => query.data && categoriesShownFor(query.data, 'EVENTS'), [query.data]) };
 }
 
 /**
@@ -749,20 +705,6 @@ export function useCalendarMutations() {
     remove: useCalendarMutation(async (id: string) => (await execute(DeleteCalendarDocument, { id })).deleteCalendar),
     subscribe: useCalendarMutation(async (calendarId: string) => (await execute(SubscribeCalendarDocument, { calendarId })).subscribeCalendar),
     unsubscribe: useCalendarMutation(async (calendarId: string) => (await execute(UnsubscribeCalendarDocument, { calendarId })).unsubscribeCalendar),
-  };
-}
-
-/**
- * Calendar categories edition.
- * @returns {object} Mutations.
- */
-export function useCalendarCategoryMutations() {
-  type Input = { label: string; color: string; parentId: string | null };
-  return {
-    create: useCalendarMutation(async (input: Input) => (await execute(CreateCalendarCategoryDocument, { input })).createCalendarCategory),
-    update: useCalendarMutation(async (variables: { id: string; input: Partial<Input> }) => (await execute(UpdateCalendarCategoryDocument, variables)).updateCalendarCategory),
-    remove: useCalendarMutation(async (id: string) => (await execute(DeleteCalendarCategoryDocument, { id })).deleteCalendarCategory),
-    move: useCalendarMutation(async (variables: { id: string; index: number; parentId: string | null }) => (await execute(MoveCalendarCategoryDocument, variables)).moveCalendarCategory),
   };
 }
 

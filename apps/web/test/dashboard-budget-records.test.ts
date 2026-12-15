@@ -27,10 +27,16 @@ const category = (id: string, label: string): TreasuryCategory => ({
   iconUrl: null,
   parentId: null,
   position: 0,
-  entryCount: 0,
-  lineCount: 0,
-  budgetCount: 0,
-  soleBudgetCount: 0,
+  forEvents: false,
+  forTasks: false,
+  forRoutines: false,
+  forProjects: false,
+  forLists: false,
+  forTreasury: true,
+  forShopping: false,
+  treasuryEntryCount: 0,
+  treasuryLineCount: 0,
+  treasuryBudgetCount: 0,
 });
 
 /**

@@ -206,7 +206,7 @@ export function taskPreviewGroups(row: Extract<TaskTableRow, { kind: 'task' }>, 
   return [
     { title: null, lines: lines(['project']) },
     { title: PANEL_GROUPS.relations, lines: lines(['parent', 'subtasks', 'blockedBy', 'blocking', 'related']) },
-    { title: PANEL_GROUPS.ranking, lines: lines(['status', 'priority', 'type', 'tags']) },
+    { title: PANEL_GROUPS.ranking, lines: lines(['status', 'priority', 'type', 'categories']) },
     { title: PANEL_GROUPS.people, lines: lines(['assignees', 'beneficiaries']) },
     { title: PANEL_GROUPS.workload, lines: [...lines(['effort']), previewLine('Durée', [task.duration != null && formatDuration(task.duration * 60)]), ...lines(['trackedTime'])] },
     { title: PANEL_GROUPS.periods, lines: lines(['milestone', 'sprint', 'startDate', 'endDate', 'minDate', 'deadline', 'slots', 'hours']) },

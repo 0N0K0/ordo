@@ -17,6 +17,7 @@ import {
   treasuryBudgetSchema,
 } from '@ordo/shared';
 import { prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
 import { invoiceCategories } from '../accounting/company';
 import { parisToday } from '../../today';
 import type { TreasuryBudget } from '../../generated/prisma/client';
@@ -24,7 +25,7 @@ import { orNotFound, parseInput } from '../../graphql/errors';
 import { assertContextsActive } from './treasury-contexts';
 import { occurringForecast, REALIZATIONS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
-import { activeIds, assertActive, refuseArchived } from '../core/archive';
+import { assertActive, refuseArchived } from '../core/archive';
 import { connectIds, ID_ONLY, idsOf } from '../core/relations';
 import { checkedPatch, patchGives } from '../core/patch';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -70,7 +71,7 @@ type StoredBudget = TreasuryBudget & { categories: { id: string }[] };
  */
 async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>, previous: StoredBudget | null, touches: BudgetTouches = () => true) {
   const keep = previous && idsOf(previous.categories);
-  if (touches('categoryIds')) await activeIds(prisma.treasuryCategory, budget.categoryIds, 'Catégorie', { keep, field: 'categoryIds', missingField: 'categoryIds' });
+  if (touches('categoryIds')) await usableCategoryIds('TREASURY', budget.categoryIds, { keep, field: 'categoryIds', missingField: 'categoryIds' });
   if (touches('memberId')) await assertExists(prisma.contributor, budget.memberId, 'Membre');
   if (touches('relationId')) await assertActive(prisma.treasuryRelation, budget.relationId, 'Relation', { keep: previous?.relationId, field: 'relationId' });
   if (touches('contextId')) await assertContextsActive([budget.contextId], { keep: previous?.contextId, field: 'contextId' });

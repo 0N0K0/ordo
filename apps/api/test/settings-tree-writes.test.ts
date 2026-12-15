@@ -3,7 +3,7 @@ import { SETTINGS_LISTS, type SettingsListKind } from '../src/services/core/sett
 import { reorder, setLook } from '../src/services/workspaces/settings-lists';
 import { projectStatuses } from '../src/services/projects/project-statuses';
 import { mailLabels } from '../src/services/mail/organize';
-import { createCalendarCategory, deleteCalendarCategory, moveCalendarCategory, updateCalendarCategory } from '../src/services/calendar/calendar-categories';
+import { createCategory, deleteCategory, moveCategory, updateCategory } from '../src/services/categories/categories';
 import { bulkDeleteRoutines } from '../src/services/routines/routines';
 import { bulkDeleteTasks } from '../src/services/tasks/tasks';
 import { deleteCatalogItem } from '../src/services/accounting/catalog';
@@ -28,6 +28,9 @@ vi.mock('../src/db', async (importOriginal) => ({
 vi.mock('../src/services/core/delegate', () => ({
   modelDelegate: (model: string, client?: object) => Reflect.get(client ?? fake.state.client, model),
 }));
+
+/** A category usable for nothing (the rows above). */
+const NO_USAGE = { forEvents: false, forTasks: false, forRoutines: false, forProjects: false, forLists: false, forTreasury: false, forShopping: false };
 
 /** Rows of the settings lists, the tasks, the routines and the catalogue (the other models have none): an item at the top, its child. */
 const ROWS = [
@@ -110,20 +113,22 @@ describe('rows of the settings lists and trees written by their domain', () => {
     await expect(run(() => service.remove('missing'))).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
   });
 
-  it('a category of the calendar: created, changed, moved, deleted with its children going up a level', async () => {
-    await run(() => createCalendarCategory({ label: 'C', color: '#445566', parentId: null }));
-    await run(() => updateCalendarCategory('child', { label: 'D' }));
-    await run(() => moveCalendarCategory('row', undefined, 0));
-    await run(() => deleteCalendarCategory('child'));
+  it('a category: created, changed, moved, deleted with its children going up a level (and the budgets left without category)', async () => {
+    await run(() => createCategory({ label: 'C', color: '#445566', parentId: null, forEvents: false }));
+    await run(() => updateCategory('child', { label: 'D' }));
+    await run(() => moveCategory('row', undefined, 0));
+    await run(() => deleteCategory('child'));
     expect(writes()).toEqual([
-      { query: 'calendarCategory.create', args: { data: { label: 'C', color: '#445566', parentId: null, position: 0 } } },
-      { query: 'calendarCategory.update', args: { where: { id: 'child' }, data: { label: 'D', color: '#112233', parentId: 'row' } } },
+      { query: 'category.create', args: { data: { label: 'C', color: '#445566', parentId: null, forEvents: false, position: 0 } } },
+      { query: 'category.update', args: { where: { id: 'child' }, data: { label: 'D', color: '#112233', parentId: 'row', ...NO_USAGE } } },
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.
-      { query: 'calendarCategory.update', args: { where: { id: 'row' }, data: { position: 0 } } },
+      { query: 'category.update', args: { where: { id: 'row' }, data: { position: 0 } } },
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.
-      { query: 'calendarCategory.update', args: { where: { id: 'child' }, data: { position: 1 } } },
-      { query: 'calendarCategory.updateMany', args: { where: { parentId: 'child' }, data: { parentId: 'row' } } },
-      { query: 'calendarCategory.delete', args: { where: { id: 'child' } } },
+      { query: 'category.update', args: { where: { id: 'child' }, data: { position: 1 } } },
+      // The budgets it was the only category of go with it.
+      { query: 'treasuryBudget.deleteMany', args: { where: { categories: { some: { id: 'child' }, every: { id: 'child' } } } } },
+      { query: 'category.updateMany', args: { where: { parentId: 'child' }, data: { parentId: 'row' } } },
+      { query: 'category.delete', args: { where: { id: 'child' } } },
     ]);
   });
 

@@ -1,9 +1,8 @@
 import { DEFAULT_RECURRENCE, ruleApart, wholeDaysCase } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateCalendarCategory } from '../src/services/calendar/calendar-categories';
 import { updateCalendar } from '../src/services/calendar/calendars';
 import { scheduleTypes, updateWorkSchedule } from '../src/services/calendar/work-schedules';
-import { updateCategory } from '../src/services/routines/routines';
+import { updateCategory } from '../src/services/categories/categories';
 import { patchAlarm } from '../src/services/tasks/alarms';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -25,8 +24,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     archivedAt: null,
   },
   scheduleType: { id: 'kind', label: 'Travail', color: '#123456', ephemeris: false, unavailable: false, budgetContext: false, sharedContext: false, archivedAt: null, position: 0 },
-  routineCategory: { id: 'category', label: 'Maison', color: '#123456', parentId: null, archivedAt: null, position: 0 },
-  calendarCategory: { id: 'category', label: 'Famille', color: '#123456', parentId: null, archivedAt: null, position: 0 },
+  category: { id: 'category', label: 'Maison', color: '#123456', parentId: null, archivedAt: null, position: 0, forEvents: true, forRoutines: true },
   calendar: { id: 'calendar', label: 'Perso', color: '#123456', archivedAt: null },
   alarm: {
     id: 'alarm',
@@ -106,10 +104,10 @@ describe('save of one field of a schedule, a list of the calendar, an alarm: the
     await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateWorkSchedule('schedule', { endDate: '2026-10-01' }))).rejects.toThrow();
   });
 
-  it('a routine category label: checked as the whole category, its color and parent kept', async () => {
+  it('a category label: checked as the whole category, its color, parent and usages kept', async () => {
     counter.reset();
     await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateCategory('category', { label: 'Jardin' }));
-    expect(updateData('routineCategory')).toMatchObject({ label: 'Jardin', color: '#123456', parentId: null });
+    expect(updateData('category')).toMatchObject({ label: 'Jardin', color: '#123456', parentId: null, forEvents: true, forRoutines: true, forTasks: false });
   });
 
   it('a schedule given another kind: the kind read again, its nature and « Indisponible » written with it', async () => {
@@ -126,10 +124,7 @@ describe('save of one field of a schedule, a list of the calendar, an alarm: the
     }
   });
 
-  it('a calendar category label, a calendar label, a kind label', async () => {
-    counter.reset();
-    await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateCalendarCategory('category', { label: 'Amis' }));
-    expect(updateData('calendarCategory')).toMatchObject({ label: 'Amis', color: '#123456', parentId: null });
+  it('a calendar label, a kind label', async () => {
     expect((await saveOf('calendar', () => updateCalendar('calendar', { label: 'Pro' }))).written).toEqual(['label', 'color']);
   });
 

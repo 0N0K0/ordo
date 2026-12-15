@@ -1,20 +1,26 @@
 import { unarchived } from '../../../lib/archive';
-import { byPosition, subtreeOf } from '@ordo/shared';
+import { byPosition, DEFAULT_LABEL_COLOR, subtreeOf } from '@ordo/shared';
+import { categoriesShownFor } from '../../categories/lib/categories';
 import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
 import { accountingQueryKey, clientDocumentCountQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
-import type { ClientFieldsFragment, LabelFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
+import type { ClientFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { notifyFailure } from '../../../components/feedback/notify';
+import { useCountOnOpen } from '../../../api/count-on-open';
 
 export type Client = ClientFieldsFragment;
-export type Project = ProjectFieldsFragment;
-export type ProjectCategory = LabelFieldsFragment;
+export type Project = ProjectTree['projects'][number];
+/** A category of the projects: one of the shared categories, with the color it is shown with. */
+export type ProjectCategory = ProjectTree['projectCategories'][number];
 export type ProjectStatus = ProjectStatusFieldsFragment;
-export type ProjectTree = ProjectTreeQuery;
+/** Clients, projects, categories (those not usable for the projects read as archived, each with its color) and statuses. */
+export type ProjectTree = Omit<ProjectTreeQuery, 'projectCategories' | 'projects'> & {
+  projectCategories: (ProjectTreeQuery['projectCategories'][number] & { color: string })[];
+  projects: (Omit<ProjectTreeQuery['projects'][number], 'categories'> & { categories: (ProjectTreeQuery['projectCategories'][number] & { color: string })[] })[];
+};
 /** What the deletion of projects takes with them (deleted) and what leaves them (kept without project), counted. */
 export type ProjectLosses = Omit<ProjectLossesFieldsFragment, '__typename'>;
 
@@ -27,17 +33,6 @@ graphql(`
     position
     favorite
     archived
-  }
-`);
-
-graphql(`
-  fragment LabelFields on ProjectCategory {
-    id
-    archived
-    label
-    color
-    position
-    iconUrl
   }
 `);
 
@@ -68,7 +63,7 @@ graphql(`
     favorite
     archived
     categories {
-      ...LabelFields
+      ...CategoryFields
     }
   }
 `);
@@ -81,8 +76,8 @@ const ProjectTreeDocument = graphql(`
     projects {
       ...ProjectFields
     }
-    projectCategories {
-      ...LabelFields
+    projectCategories: categories {
+      ...CategoryFields
     }
     projectStatuses {
       ...ProjectStatusFields
@@ -226,28 +221,6 @@ const MoveProjectDocument = graphql(`
   }
 `);
 
-const CreateProjectCategoryDocument = graphql(`
-  mutation CreateProjectCategory($input: LabelColorInput!) {
-    createProjectCategory(input: $input) {
-      ...LabelFields
-    }
-  }
-`);
-
-const UpdateProjectCategoryDocument = graphql(`
-  mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {
-    updateProjectCategory(id: $id, input: $input) {
-      ...LabelFields
-    }
-  }
-`);
-
-const DeleteProjectCategoryDocument = graphql(`
-  mutation DeleteProjectCategory($id: ID!) {
-    deleteProjectCategory(id: $id)
-  }
-`);
-
 const CreateProjectStatusDocument = graphql(`
   mutation CreateProjectStatus($input: LabelColorInput!) {
     createProjectStatus(input: $input) {
@@ -273,13 +246,27 @@ const DeleteProjectStatusDocument = graphql(`
 export { projectLossesQueryKey, projectTreeQueryKey };
 
 /**
+ * A project as the tree holds it: its categories with the color they are shown with (those of the tree).
+ * @param {ProjectTree['projectCategories']} categories Categories of the tree.
+ * @param {ProjectFieldsFragment} project Project, as the API gives it.
+ * @returns {Project} Project.
+ */
+function withShownCategories(categories: ProjectTree['projectCategories'], project: ProjectFieldsFragment): Project {
+  return { ...project, categories: project.categories.map((category) => categories.find((shown) => shown.id === category.id) ?? { ...category, color: category.color ?? DEFAULT_LABEL_COLOR }) };
+}
+
+/**
  * Clients, projects, categories and statuses (everything the sidebar needs).
  * @returns {UseQueryResult<ProjectTree>} Query state.
  */
 export function useProjectTree() {
   return useQuery({
     queryKey: projectTreeQueryKey,
-    queryFn: () => execute(ProjectTreeDocument),
+    queryFn: async (): Promise<ProjectTree> => {
+      const tree = await execute(ProjectTreeDocument);
+      const projectCategories = categoriesShownFor(tree.projectCategories, 'PROJECTS');
+      return { ...tree, projectCategories, projects: tree.projects.map((project) => withShownCategories(projectCategories, project)) };
+    },
   });
 }
 
@@ -300,35 +287,6 @@ export function useProjectLosses(target: { projectId: string } | { clientId: str
     },
     target !== null && !paused,
   );
-}
-
-/**
- * A count read when a deletion dialog opens (never an older one: not kept once the dialog is gone), once: neither tried
- * again nor read again on coming back to the window or the network; a failure is told in an error toast, once.
- * @param {QueryKey} queryKey Key (out of the project tree).
- * @param {() => Promise<T>} read Request.
- * @param {boolean} enabled Read now.
- * @returns {UseQueryResult<T>} Query state.
- */
-function useCountOnOpen<T>(queryKey: QueryKey, read: () => Promise<T>, enabled: boolean) {
-  return useQuery({
-    queryKey,
-    queryFn: async (): Promise<T> => {
-      try {
-        return await read();
-      } catch (error) {
-        notifyFailure(error);
-        throw error;
-      }
-    },
-    enabled,
-    staleTime: 0,
-    gcTime: 0,
-    // Neither tried again nor read again on coming back to the window (a failure would be told again each time).
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
 }
 
 /**
@@ -544,7 +502,7 @@ export function useUpdateProject() {
         ...(input.label !== undefined && { label: input.label }),
       })),
     }),
-    written: (workspace, project) => ({ ...workspace, projects: replacedById(workspace.projects, project) }),
+    written: (workspace, project) => ({ ...workspace, projects: replacedById(workspace.projects, withShownCategories(workspace.projectCategories, project)) }),
   });
 }
 
@@ -614,36 +572,6 @@ export function useMoveProject() {
       );
       return { ...workspace, projects };
     },
-  });
-}
-
-/**
- * Creates a project category.
- * @returns {UseMutationResult} Mutation state.
- */
-export function useCreateProjectCategory() {
-  return useProjectTreeMutation({
-    mutationFn: async (input: { label: string; color: string }) => (await execute(CreateProjectCategoryDocument, { input })).createProjectCategory,
-  });
-}
-
-/**
- * Updates a project category.
- * @returns {UseMutationResult} Mutation state.
- */
-export function useUpdateProjectCategory() {
-  return useProjectTreeMutation({
-    mutationFn: async (variables: { id: string; input: { label?: string; color?: string } }) => (await execute(UpdateProjectCategoryDocument, variables)).updateProjectCategory,
-  });
-}
-
-/**
- * Deletes a project category.
- * @returns {UseMutationResult} Mutation state.
- */
-export function useDeleteProjectCategory() {
-  return useProjectTreeMutation({
-    mutationFn: async (variables: { id: string }) => (await execute(DeleteProjectCategoryDocument, variables)).deleteProjectCategory,
   });
 }
 

@@ -46,9 +46,9 @@ const baseRows = (): Rows => ({
   documentStatus: [{ id: 'to-send', scope: 'INVOICE', category: 'TO_SEND', archivedAt: null }],
   treasuryAccount: [{ id: 'account', archivedAt: null }],
   treasuryPaymentMethod: [],
-  treasuryCategory: [
-    { id: 'sales', archivedAt: null },
-    { id: 'gone', archivedAt: ARCHIVED },
+  category: [
+    { id: 'sales', archivedAt: null, forTreasury: true },
+    { id: 'gone', archivedAt: ARCHIVED, forTreasury: true },
   ],
   companyProfile: [{ id: 'company', invoiceCategories: [{ id: 'sales' }, { id: 'gone' }], creditNoteCategories: [] }],
   shoppingProduct: [

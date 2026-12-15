@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { unscopedPrisma } from '../src/db';
-import { addListItem, checklist, createList, setListLinks, listCategories } from '../src/services/shopping/lists';
+import { addListItem, checklist, createList, setListLinks } from '../src/services/shopping/lists';
+import { createCategory } from '../src/services/categories/categories';
 import { createProduct, createUnit } from '../src/services/shopping/shopping';
 import { addToStock, createLocation, moveStock } from '../src/services/shopping/stock';
 import { startCountdown } from '../src/services/tasks/countdowns';
@@ -15,7 +16,7 @@ import { freshWorkspace, withDisposableUser } from './database';
 // rules, the saved and running timers, the lists and their checklists, the stock, the products, the shopping units included.
 
 /** Tables of the workspace the purge must empty, by their model. */
-const TABLES = ['taskAutomation', 'savedCountdown', 'listCategory', 'list', 'listItem', 'checklist', 'checklistItem', 'stockLocation', 'stockLot', 'stockMovement', 'shoppingProduct', 'shoppingUnit'] as const;
+const TABLES = ['taskAutomation', 'savedCountdown', 'category', 'list', 'listItem', 'checklist', 'checklistItem', 'stockLocation', 'stockLot', 'stockMovement', 'shoppingProduct', 'shoppingUnit'] as const;
 
 describe('purge d’un espace', () => {
   it('empties its rules, timers, lists, checklists, stock, products and units', async () => {
@@ -29,7 +30,7 @@ describe('purge d’un espace', () => {
         const kg = await createUnit({ label: 'kg' });
         await createProduct({ label: 'Farine', categoryId: null, storeId: null, ...EMPTY_ARTICLE, unitId: kg.id, missing: true });
         const rice = await createProduct({ label: 'Riz', categoryId: null, storeId: null, ...EMPTY_ARTICLE, unitId: kg.id, missing: false }, { stockTracked: true });
-        const category = await listCategories.create({ label: 'Recettes', color: '#fd7e14' });
+        const category = await createCategory({ label: 'Recettes', color: '#fd7e14', parentId: null, forLists: true });
         const list = await createList({ label: 'Crêpes', note: '', projectId: null, categoryIds: [category.id] });
         await addListItem(list.id, { productId: null, label: 'Farine', categoryId: null, quantity: 0.25, unitId: kg.id, note: null, consumable: false, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
         const task = await taskFactory.create({ label: 'Faire des crêpes' });

@@ -110,7 +110,7 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 
 | Source      | Dates                                                                   | Champs (axe ou séries)                                                                                          | Mesures                                                          |
 | ----------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Tâches      | Date de création, Date de fermeture, Date de début, Date de fin         | Sprint, Jalon, Projet, Statut, Catégorie de statut, Priorité, Type, Assigné, Étiquette, État (ouverte / fermée) | Nombre, Effort, Temps passé (h)                                  |
+| Tâches      | Date de création, Date de fermeture, Date de début, Date de fin         | Sprint, Jalon, Projet, Statut, Catégorie de statut, Priorité, Type, Assigné, Catégorie, État (ouverte / fermée) | Nombre, Effort, Temps passé (h)                                  |
 | Facturation | Date du document, Échéance / validité, Date d’envoi, Date d’acceptation | Type de document, Statut de suivi, Client, Projet, Paiement, Brouillon / définitif, Ordo / importé              | Montant HT, Montant TTC, Montant payé, Reste dû, Nombre          |
 | Trésorerie  | Date                                                                    | Catégorie, Détail d’une catégorie, Membre ou relation, Contexte, Compte, Entrée / sortie, Projet, Réel / prévu  | Montant net (entrées − sorties), Entrées, Sorties, Solde, Nombre |
 | Budgets     | Date (le mois)                                                          | Budget, Membre ou relation, Contexte, Entrée / sortie                                                           | Budget, Réel, Prévu, Écart, Consommé (%)                         |
@@ -143,7 +143,7 @@ Chaque export reprend les données de la période affichée par la carte (voir [
 
 ## Calculs visibles
 
-- Les tâches comptées suivent les mêmes filtres que les vues de tâches ; une tâche à plusieurs assignés ou étiquettes compte pour chacun.
+- Les tâches comptées suivent les mêmes filtres que les vues de tâches ; une tâche à plusieurs assignés ou catégories compte pour chacun.
 - Par sprint : une tâche compte dans chacun de ses sprints où elle correspondait au filtre, avec son statut **à la fin du sprint** pour les sprints terminés (maintenant pour les autres).
 - Effort : celui des tâches sans sous-tâches (l’effort d’une parente est celui de ses sous-tâches).
 - Burndown : reste à faire à la fin de chaque jour du sprint contre la droite « Idéal » ; les jours futurs sont vides.

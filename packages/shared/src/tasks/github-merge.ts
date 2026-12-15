@@ -40,6 +40,20 @@ export function isUnmapped(value: SyncValue | undefined, side: 'ordo' | 'gh'): b
 }
 
 /**
+ * Whether a task changed after its item, field by field: its labels from the later of its last change and the last change
+ * of its categories made without a write of it (`categoriesChangedAt`: a category merged, deleted or renamed), every
+ * other field from its last change alone.
+ * @param {{ updatedAt: Date, categoriesChangedAt: Date | null }} task Dates of the task.
+ * @param {string | null} remote Last change on the GitHub side (ISO), or null when unknown.
+ * @returns {(field: SyncField) => boolean} Whether the task side is the newer, for a field.
+ */
+export function taskChangedAfter(task: { updatedAt: Date; categoriesChangedAt: Date | null }, remote: string | null): (field: SyncField) => boolean {
+  const changed = changedAfter(task.updatedAt, remote);
+  const labels = changed || (task.categoriesChangedAt !== null && changedAfter(task.categoriesChangedAt, remote));
+  return (field) => (field === 'labels' ? labels : changed);
+}
+
+/**
  * Whether the Ordo side changed after the GitHub side, the dates compared as instants (GitHub gives them without
  * milliseconds: compared as texts, a change made in the same second would look older).
  * @param {Date} local Last change on the Ordo side.
@@ -283,10 +297,10 @@ const isEmpty = (value: SyncValue) => value === null || value === '' || (Array.i
  * @param {SyncFields} local Values of the task.
  * @param {SyncFields} remote Values of the item.
  * @param {SyncFields | null} snapshot Values at the last sync.
- * @param {boolean} localNewer The task changed after the item.
+ * @param {boolean | ((field: SyncField) => boolean)} localNewer The task changed after the item (for every field, or field by field: `taskChangedAfter`).
  * @returns {MergeResult} Changes on each side and new snapshot.
  */
-export function mergeFields(local: SyncFields, remote: SyncFields, snapshot: SyncFields | null, localNewer: boolean): MergeResult {
+export function mergeFields(local: SyncFields, remote: SyncFields, snapshot: SyncFields | null, localNewer: boolean | ((field: SyncField) => boolean)): MergeResult {
   return mergeValues(SYNC_FIELDS, local, remote, snapshot, localNewer);
 }
 
@@ -307,7 +321,7 @@ export interface MergedValues<K extends string> {
  * @param {Partial<Record<K, SyncValue>>} local Values of the Ordo side.
  * @param {Partial<Record<K, SyncValue>>} remote Values of the GitHub side.
  * @param {Partial<Record<K, SyncValue>> | null} snapshot Values at the last sync.
- * @param {boolean} localNewer The Ordo side changed after the GitHub side.
+ * @param {boolean | ((field: K) => boolean)} localNewer The Ordo side changed after the GitHub side (for every field, or field by field).
  * @param {{ unmapped?: boolean }} [options] Options. Optional.
  * @param {boolean} [options.unmapped] Values prefixed `ordo:` / `gh:` have no counterpart (`isUnmapped`); false for
  * plain texts (a title may start so). Optional. Default = true.
@@ -318,7 +332,7 @@ export function mergeValues<K extends string>(
   local: Partial<Record<K, SyncValue>>,
   remote: Partial<Record<K, SyncValue>>,
   snapshot: Partial<Record<K, SyncValue>> | null,
-  localNewer: boolean,
+  localNewer: boolean | ((field: K) => boolean),
   { unmapped = true }: { unmapped?: boolean } = {},
 ): MergedValues<K> {
   const noCounterpart = (value: SyncValue | undefined, side: 'ordo' | 'gh') => unmapped && isUnmapped(value, side);
@@ -342,7 +356,8 @@ export function mergeValues<K extends string>(
       result.snapshot[field] = joined.filter((value) => !noCounterpart(value, 'gh') && !noCounterpart(value, 'ordo'));
       continue;
     }
-    const pull = base !== undefined ? sameValue(mine, base) || (!sameValue(theirs, base) && !localNewer) : isEmpty(mine) !== isEmpty(theirs) ? isEmpty(mine) : !localNewer;
+    const newer = typeof localNewer === 'function' ? localNewer(field) : localNewer;
+    const pull = base !== undefined ? sameValue(mine, base) || (!sameValue(theirs, base) && !newer) : isEmpty(mine) !== isEmpty(theirs) ? isEmpty(mine) : !newer;
     if (pull) {
       if (noCounterpart(theirs, 'gh')) {
         result.snapshot[field] = mine;

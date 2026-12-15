@@ -123,7 +123,7 @@ graphql(`
     beneficiaryRelationIds
     libraryDocumentIds
     projectResourceIds
-    tagIds
+    categoryIds
     blockingIds
     blockedByIds
     relatedIds
@@ -186,13 +186,8 @@ const TasksDataDocument = graphql(`
       iconUrl
       position
     }
-    taskTags {
-      id
-      archived
-      label
-      color
-      iconUrl
-      position
+    taskCategories: categories {
+      ...CategoryFields
     }
     milestones {
       ...MilestoneFields
@@ -322,27 +317,6 @@ const LabelDocuments = {
       }
     `),
   },
-  tag: {
-    create: graphql(`
-      mutation CreateTaskTag($input: TaskLabelInput!) {
-        createTaskTag(input: $input) {
-          id
-        }
-      }
-    `),
-    update: graphql(`
-      mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {
-        updateTaskTag(id: $id, input: $input) {
-          id
-        }
-      }
-    `),
-    remove: graphql(`
-      mutation DeleteTaskTag($id: ID!) {
-        deleteTaskTag(id: $id)
-      }
-    `),
-  },
 };
 
 export { tasksQueryKey };
@@ -398,7 +372,7 @@ const TASK_FIELD_KEYS = {
   duration: [],
   links: [],
   typeId: [],
-  tagIds: [],
+  categoryIds: [],
   libraryDocumentIds: [],
   projectResourceIds: [],
   statusId: [sprintTaskStatusesKey],
@@ -420,7 +394,7 @@ const writeTask = (queryClient: QueryClient, task: TaskFieldsFragment) => patchQ
  */
 export function useUpdateTask() {
   return useInvalidatingMutation(async ({ id, input, restoring }: { id: string; input: TaskInputValues; restoring?: boolean }) => (await execute(UpdateTaskDocument, { id, input, restoring })).updateTask, {
-    // The task saved written from the answer; its texts, amounts, type, tags, documents, status and sprints touch nothing
+    // The task saved written from the answer; its texts, amounts, type, categories, documents, status and sprints touch nothing
     // else but what `TASK_FIELD_KEYS` lists (a rule applied reloads the tasks itself, `TaskAutomationToasts`), its other
     // fields what its sub-tasks, its dates and its slots follow. Reloaded in the background: the task shows as saved.
     invalidate: ({ input }) => touchedKeys(input, TASK_FIELD_KEYS, [tasksQueryKey]),
@@ -512,7 +486,7 @@ interface LabelInput {
 }
 
 /**
- * CRUD and ordering of a task label table (status, priority, type or tag).
+ * CRUD and ordering of a task label table (status, priority or type).
  * @param {TaskLabelKind} kind Label table.
  * @returns {object} Label mutations, shaped for the settings label manager.
  */

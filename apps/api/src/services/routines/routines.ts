@@ -67,8 +67,6 @@ import {
   shiftedRoutinePiece,
   cutRoutineBefore,
   shiftedDates,
-  type RoutineCategoryInput,
-  routineCategorySchema,
   type RoutineInput,
   type RoutineInheritableField,
   type InheritingRoutine,
@@ -120,13 +118,14 @@ import {
   TREE_LOOP_MESSAGE,
   LINK_LOOP_MESSAGE,
 } from '@ordo/shared';
-import { CATEGORY_TREE_MESSAGES, colorTreeHooks, deleteTreeItems, subtreeIds, topmostIds, treeListService, type TreeItemRows, type TreeListRows } from '../core/trees';
+import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { releaseSubjectTime } from '../tasks/time-entries';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
-import { Prisma, type Routine, type RoutineCategory } from '../../generated/prisma/client';
+import { Prisma, type Routine } from '../../generated/prisma/client';
+import { usableCategoryIds } from '../categories/usable';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { scheduleRule } from '../calendar/work-schedules';
 import { assertConditionSchedules, citesReference, conditionReplaced, hasUnavailableSlots, type ConditionReference, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
@@ -135,7 +134,7 @@ import { assertProjectContributors, followProject } from '../people/contributors
 import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
-import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
 import { connectIds, idsChanged, orderedPair, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
@@ -628,30 +627,6 @@ function slotsOn(routine: RoutineTiming, occurrence: string, schedules: Schedule
   );
 }
 
-// Categories ------------------------------------------------------------------------------------------------------
-
-/** Writes of the categories of the routines. */
-export const ROUTINE_CATEGORY_ROWS: TreeListRows<RoutineCategory> = {
-  insertOne: (data) => prisma.routineCategory.create({ data: data as Prisma.RoutineCategoryUncheckedCreateInput }),
-  writeOne: (id, data) => prisma.routineCategory.update({ where: { id }, data }),
-  liftChildren: (id, parentId) => prisma.routineCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
-  removeOne: (id) => prisma.routineCategory.delete({ where: { id } }),
-};
-
-/** Categories of the routines, in a tree; a deleted one's sub-categories go one level up, its routines lose it. */
-const categories = treeListService<RoutineCategory, RoutineCategoryInput, RoutineCategoryInput>(
-  'routineCategory',
-  ROUTINE_CATEGORY_ROWS,
-  CATEGORY_TREE_MESSAGES,
-  colorTreeHooks(routineCategorySchema),
-);
-
-/**
- * A category: created last among its siblings, updated (under another parent, it goes last), moved under another one
- * or to the top level at an index (last when omitted), deleted (its routines lose it, its sub-categories go one level up).
- */
-export const { create: createCategory, update: updateCategory, move: moveCategory, remove: deleteCategory } = categories;
-
 // Routines --------------------------------------------------------------------------------------------------------
 
 /**
@@ -979,8 +954,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const given = (...keys: string[]) => touches({ touched }, keys);
   await allChecked(
     [
-      given('categoryIds') && assertAllExist(prisma.routineCategory, data.categoryIds, 'Catégorie', { field: 'categoryIds' }),
-      given('categoryIds') && assertNoneArchived('routineCategory', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' }),
+      given('categoryIds') && usableCategoryIds('ROUTINES', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' }),
       inTime && assertConditionSchedules(ownConditions, restoring || (was ? conditionsOf(was) : [])),
       given('projectId', 'parentId') && assertActive(prisma.project, data.projectId, 'Projet', { keep: restoring ? data.projectId : current?.projectId, field: 'projectId', missingField: 'projectId' }),
       // Priority and type (the lists of the tasks): an archived one is no longer given, the one it has stays;
@@ -3498,7 +3472,3 @@ export async function replaceRoutineSlotConditionReference(reference: ConditionR
   }
 }
 
-/** Writes of the archive of the elements of the routines (their categories) archived through the generic mutation (`setArchived`). */
-export const ROUTINES_ARCHIVE_WRITES = {
-  ROUTINE_CATEGORY: (ids, archivedAt) => prisma.routineCategory.updateMany(archivedRows(ids, archivedAt)),
-} satisfies Partial<ArchiveWrites>;

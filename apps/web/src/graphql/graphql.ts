@@ -161,27 +161,23 @@ export type AlarmType =
 export type ArchivableKind =
   | 'ACCOUNTING_DOCUMENT'
   | 'CALENDAR'
-  | 'CALENDAR_CATEGORY'
   | 'CALENDAR_EVENT'
   | 'CATALOG_ITEM'
+  | 'CATEGORY'
   | 'CLIENT_CONTACT'
   | 'CONTRIBUTOR'
   | 'DASHBOARD'
   | 'DOCUMENT_STATUS'
   | 'IMPORTED_DOCUMENT'
   | 'LIST'
-  | 'LIST_CATEGORY'
   | 'MAIL_ACCOUNT'
   | 'MAIL_LABEL'
   | 'MILESTONE'
   | 'PLACE'
-  | 'PROJECT_CATEGORY'
   | 'PROJECT_STATUS'
   | 'RECURRING_INVOICE'
-  | 'ROUTINE_CATEGORY'
   | 'SAVED_COUNTDOWN'
   | 'SCHEDULE_TYPE'
-  | 'SHOPPING_CATEGORY'
   | 'SHOPPING_LIST'
   | 'SHOPPING_ORDER'
   | 'SHOPPING_PRODUCT'
@@ -193,11 +189,9 @@ export type ArchivableKind =
   | 'TASK_AUTOMATION'
   | 'TASK_PRIORITY'
   | 'TASK_STATUS'
-  | 'TASK_TAG'
   | 'TASK_TYPE'
   | 'TREASURY_ACCOUNT'
   | 'TREASURY_BUDGET'
-  | 'TREASURY_CATEGORY'
   | 'TREASURY_COUNTERPARTY'
   | 'TREASURY_ENTRY'
   | 'TREASURY_PAYMENT_METHOD'
@@ -214,8 +208,8 @@ export type BirthdayLookPatch = {
 /** Omitted fields are left unchanged; null clears a field. */
 export type BulkTaskInput = {
   addAssigneeIds?: Array<string | number> | null | undefined;
+  addCategoryIds?: Array<string | number> | null | undefined;
   addSprintIds?: Array<string | number> | null | undefined;
-  addTagIds?: Array<string | number> | null | undefined;
   /** Fields emptied on purpose (« Vider »; PROJECT refused). A field given a value becomes their own. */
   clearFields?: Array<TaskInheritableField> | null | undefined;
   deadline?: string | null | undefined;
@@ -227,17 +221,11 @@ export type BulkTaskInput = {
   minDate?: string | null | undefined;
   priorityId?: string | number | null | undefined;
   removeAssigneeIds?: Array<string | number> | null | undefined;
+  removeCategoryIds?: Array<string | number> | null | undefined;
   removeSprintIds?: Array<string | number> | null | undefined;
-  removeTagIds?: Array<string | number> | null | undefined;
   startDate?: string | null | undefined;
   statusId?: string | number | null | undefined;
   typeId?: string | number | null | undefined;
-};
-
-export type CalendarCategoryInput = {
-  color: string;
-  label: string;
-  parentId?: string | number | null | undefined;
 };
 
 /** An occurrence of a series changed alone from the list of its exceptions: its label, days and hours. */
@@ -391,6 +379,46 @@ export type CatalogItemPatch = {
   unitPrice?: number | null | undefined;
   vatRate?: number | null | undefined;
 };
+
+/** A category: usable for the usages checked (a sub-category: those of its parent at most). */
+export type CategoryInput = {
+  /** None: the one of its parent. */
+  color?: string | null | undefined;
+  forEvents?: boolean | null | undefined;
+  forLists?: boolean | null | undefined;
+  forProjects?: boolean | null | undefined;
+  forRoutines?: boolean | null | undefined;
+  forShopping?: boolean | null | undefined;
+  forTasks?: boolean | null | undefined;
+  forTreasury?: boolean | null | undefined;
+  label: string;
+  /** None: the top level. */
+  parentId?: string | number | null | undefined;
+};
+
+/** Changes of a category (omitted fields unchanged; a null color: none, the one of its parent; a null parent: the top level). A usage unchecked is unchecked on its sub-categories; under another parent, it keeps only the usages its parent has. */
+export type CategoryPatch = {
+  color?: string | null | undefined;
+  forEvents?: boolean | null | undefined;
+  forLists?: boolean | null | undefined;
+  forProjects?: boolean | null | undefined;
+  forRoutines?: boolean | null | undefined;
+  forShopping?: boolean | null | undefined;
+  forTasks?: boolean | null | undefined;
+  forTreasury?: boolean | null | undefined;
+  label?: string | null | undefined;
+  parentId?: string | number | null | undefined;
+};
+
+/** What a category may be used for (« Utilisable pour »). */
+export type CategoryUsage =
+  | 'EVENTS'
+  | 'LISTS'
+  | 'PROJECTS'
+  | 'ROUTINES'
+  | 'SHOPPING'
+  | 'TASKS'
+  | 'TREASURY';
 
 export type ClientContactInput = {
   email: string;
@@ -1147,12 +1175,6 @@ export type RoutineBulkChanges = {
   typeId?: string | number | null | undefined;
 };
 
-export type RoutineCategoryInput = {
-  color?: string | null | undefined;
-  label: string;
-  parentId?: string | number | null | undefined;
-};
-
 /** Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS and OPENS_ON make its « quand ». */
 export type RoutineInheritableField =
   | 'ASSIGNEES'
@@ -1422,17 +1444,13 @@ export type SettingsItemLookInput = {
 /** Settings list sharing the same look (color, image, label) and manual order. */
 export type SettingsListKind =
   | 'CALENDAR'
-  | 'CALENDAR_CATEGORY'
+  | 'CATEGORY'
   | 'DOCUMENT_STATUS'
-  | 'LIST_CATEGORY'
   | 'MAIL_LABEL'
   | 'PLACE'
-  | 'PROJECT_CATEGORY'
   | 'PROJECT_STATUS'
-  | 'ROUTINE_CATEGORY'
   | 'SAVED_COUNTDOWN'
   | 'SCHEDULE_TYPE'
-  | 'SHOPPING_CATEGORY'
   | 'SHOPPING_STORAGE'
   | 'SHOPPING_STORE'
   | 'SHOPPING_UNIT'
@@ -1440,25 +1458,10 @@ export type SettingsListKind =
   | 'TASK_AUTOMATION'
   | 'TASK_PRIORITY'
   | 'TASK_STATUS'
-  | 'TASK_TAG'
   | 'TASK_TYPE'
   | 'TREASURY_ACCOUNT'
-  | 'TREASURY_CATEGORY'
   | 'TREASURY_COUNTERPARTY'
   | 'TREASURY_PAYMENT_METHOD';
-
-export type ShoppingCategoryInput = {
-  color?: string | null | undefined;
-  label: string;
-  parentId?: string | number | null | undefined;
-};
-
-/** Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level). */
-export type ShoppingCategoryPatch = {
-  color?: string | null | undefined;
-  label?: string | null | undefined;
-  parentId?: string | number | null | undefined;
-};
 
 export type ShoppingDeliveryInput = {
   address?: string | null | undefined;
@@ -1723,6 +1726,7 @@ export type TaskInput = {
   assigneeIds?: Array<string | number> | null | undefined;
   beneficiaryIds?: Array<string | number> | null | undefined;
   beneficiaryRelationIds?: Array<string | number> | null | undefined;
+  categoryIds?: Array<string | number> | null | undefined;
   /** « Temps morts », 20 at most; null: none. */
   deadTimes?: Array<DeadTimeInput> | null | undefined;
   deadline?: string | null | undefined;
@@ -1760,7 +1764,6 @@ export type TaskInput = {
   sprintIds?: Array<string | number> | null | undefined;
   startDate?: string | null | undefined;
   statusId?: string | number | null | undefined;
-  tagIds?: Array<string | number> | null | undefined;
   typeId?: string | number | null | undefined;
 };
 
@@ -1797,6 +1800,7 @@ export type TaskUpdateInput = {
   assigneeIds?: Array<string | number> | null | undefined;
   beneficiaryIds?: Array<string | number> | null | undefined;
   beneficiaryRelationIds?: Array<string | number> | null | undefined;
+  categoryIds?: Array<string | number> | null | undefined;
   /** Fields emptied on purpose (« Vider »): no value, not inherited (PROJECT refused). A field given a value becomes its own. */
   clear?: Array<TaskInheritableField> | null | undefined;
   /** « Temps morts », 20 at most; null: none. */
@@ -1834,7 +1838,6 @@ export type TaskUpdateInput = {
   sprintIds?: Array<string | number> | null | undefined;
   startDate?: string | null | undefined;
   statusId?: string | number | null | undefined;
-  tagIds?: Array<string | number> | null | undefined;
   typeId?: string | number | null | undefined;
 };
 
@@ -1965,20 +1968,6 @@ export type TreasuryBudgetPatch = {
   repeatEvery?: number | null | undefined;
   /** YYYY-MM; null: no end. */
   repeatUntil?: string | null | undefined;
-};
-
-export type TreasuryCategoryInput = {
-  /** Hex color; empty clears it, omitted leaves it. */
-  color?: string | null | undefined;
-  label: string;
-  parentId?: string | number | null | undefined;
-};
-
-/** Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it). */
-export type TreasuryCategoryPatch = {
-  color?: string | null | undefined;
-  label?: string | null | undefined;
-  parentId?: string | number | null | undefined;
 };
 
 export type TreasuryCounterpartyInput = {
@@ -2213,7 +2202,7 @@ export type TreasuryStatementRowInput = {
   occurrence?: string | null | undefined;
 };
 
-/** Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar). */
+/** Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent). */
 export type TreeItemPatch = {
   color?: string | null | undefined;
   label?: string | null | undefined;
@@ -3276,11 +3265,6 @@ export type PostponeCalendarEventMutationVariables = Exact<{
 
 export type PostponeCalendarEventMutation = { postponeCalendarEvent: string };
 
-export type CalendarCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type CalendarCategoriesQuery = { calendarCategories: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, parentId: string | null, position: number }> };
-
 export type CalendarEventsQueryVariables = Exact<{
   from: string;
   to: string;
@@ -3343,37 +3327,6 @@ export type UnsubscribeCalendarMutationVariables = Exact<{
 
 export type UnsubscribeCalendarMutation = { unsubscribeCalendar: boolean };
 
-export type CreateCalendarCategoryMutationVariables = Exact<{
-  input: CalendarCategoryInput;
-}>;
-
-
-export type CreateCalendarCategoryMutation = { createCalendarCategory: { id: string } };
-
-export type UpdateCalendarCategoryMutationVariables = Exact<{
-  id: string | number;
-  input: TreeItemPatch;
-}>;
-
-
-export type UpdateCalendarCategoryMutation = { updateCalendarCategory: { id: string } };
-
-export type DeleteCalendarCategoryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteCalendarCategoryMutation = { deleteCalendarCategory: boolean };
-
-export type MoveCalendarCategoryMutationVariables = Exact<{
-  id: string | number;
-  index: number;
-  parentId?: string | number | null | undefined;
-}>;
-
-
-export type MoveCalendarCategoryMutation = { moveCalendarCategory: boolean };
-
 export type CreateCalendarEventMutationVariables = Exact<{
   input: CalendarEventInput;
   written?: Array<CalendarEventExceptionWritten> | CalendarEventExceptionWritten | null | undefined;
@@ -3423,6 +3376,68 @@ export type BirthdayPersonNamesQueryVariables = Exact<{ [key: string]: never; }>
 
 
 export type BirthdayPersonNamesQuery = { birthdayPersonNames: Array<{ id: string, name: string, archived: boolean }> };
+
+export type CategoryFieldsFragment = { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean };
+
+export type CategoriesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type CategoriesQuery = { categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> };
+
+export type CreateCategoryMutationVariables = Exact<{
+  input: CategoryInput;
+  usage?: CategoryUsage | null | undefined;
+}>;
+
+
+export type CreateCategoryMutation = { createCategory: { id: string, label: string } };
+
+export type UpdateCategoryMutationVariables = Exact<{
+  id: string | number;
+  input: CategoryPatch;
+}>;
+
+
+export type UpdateCategoryMutation = { updateCategory: { id: string } };
+
+export type RestoreCategoryUsageMutationVariables = Exact<{
+  usage: CategoryUsage;
+  ids: Array<string | number> | string | number;
+}>;
+
+
+export type RestoreCategoryUsageMutation = { restoreCategoryUsage: boolean };
+
+export type MoveCategoryMutationVariables = Exact<{
+  id: string | number;
+  parentId?: string | number | null | undefined;
+  index?: number | null | undefined;
+}>;
+
+
+export type MoveCategoryMutation = { moveCategory: boolean };
+
+export type CategoryUsesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type CategoryUsesQuery = { categoryUses: { events: number, tasks: number, routines: number, projects: number, lists: number, treasuryEntries: number, treasuryLines: number, treasuryBudgets: number, budgetsDeleted: number, invoiceSettings: number, products: number, shoppingItems: number, subCategories: number } };
+
+export type DeleteCategoryMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteCategoryMutation = { deleteCategory: boolean };
+
+export type MergeCategoriesMutationVariables = Exact<{
+  fromId: string | number;
+  intoId: string | number;
+}>;
+
+
+export type MergeCategoriesMutation = { mergeCategories: { id: string } };
 
 export type CommentsQueryVariables = Exact<{
   target: CommentTarget;
@@ -3922,11 +3937,6 @@ export type ListQueryVariables = Exact<{
 
 export type ListQuery = { list: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, containedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, childListId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
 
-export type ListCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type ListCategoriesQuery = { listCategories: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }> };
-
 export type ListLinksQueryVariables = Exact<{
   routineId?: string | number | null | undefined;
   eventId?: string | number | null | undefined;
@@ -4016,28 +4026,6 @@ export type UseListMutationVariables = Exact<{
 
 
 export type UseListMutation = { useList: { taken: number, short: Array<string> } };
-
-export type CreateListCategoryMutationVariables = Exact<{
-  input: LabelColorInput;
-}>;
-
-
-export type CreateListCategoryMutation = { createListCategory: { id: string } };
-
-export type UpdateListCategoryMutationVariables = Exact<{
-  id: string | number;
-  input: LabelColorPatch;
-}>;
-
-
-export type UpdateListCategoryMutation = { updateListCategory: { id: string } };
-
-export type DeleteListCategoryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteListCategoryMutation = { deleteListCategory: boolean };
 
 export type DuplicateListMutationVariables = Exact<{
   id: string | number;
@@ -4567,16 +4555,14 @@ export type DeleteContributorMutation = { deleteContributor: boolean };
 
 export type ClientFieldsFragment = { id: string, name: string, iconUrl: string | null, color: string | null, position: number, favorite: boolean, archived: boolean };
 
-export type LabelFieldsFragment = { id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null };
-
 export type ProjectStatusFieldsFragment = { id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number };
 
-export type ProjectFieldsFragment = { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }> };
+export type ProjectFieldsFragment = { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> };
 
 export type ProjectTreeQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ProjectTreeQuery = { clients: Array<{ id: string, name: string, iconUrl: string | null, color: string | null, position: number, favorite: boolean, archived: boolean }>, projects: Array<{ id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }> }>, projectCategories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }>, projectStatuses: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }> };
+export type ProjectTreeQuery = { clients: Array<{ id: string, name: string, iconUrl: string | null, color: string | null, position: number, favorite: boolean, archived: boolean }>, projects: Array<{ id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> }>, projectCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, projectStatuses: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }> };
 
 export type CreateClientMutationVariables = Exact<{
   input: ClientInput;
@@ -4630,7 +4616,7 @@ export type CreateProjectMutationVariables = Exact<{
 }>;
 
 
-export type CreateProjectMutation = { createProject: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }> } };
+export type CreateProjectMutation = { createProject: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> } };
 
 export type UpdateProjectMutationVariables = Exact<{
   id: string | number;
@@ -4638,7 +4624,7 @@ export type UpdateProjectMutationVariables = Exact<{
 }>;
 
 
-export type UpdateProjectMutation = { updateProject: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }> } };
+export type UpdateProjectMutation = { updateProject: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> } };
 
 export type SetProjectFavoriteMutationVariables = Exact<{
   id: string | number;
@@ -4646,7 +4632,7 @@ export type SetProjectFavoriteMutationVariables = Exact<{
 }>;
 
 
-export type SetProjectFavoriteMutation = { setProjectFavorite: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }> } };
+export type SetProjectFavoriteMutation = { setProjectFavorite: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> } };
 
 export type SetProjectArchivedMutationVariables = Exact<{
   id: string | number;
@@ -4654,7 +4640,7 @@ export type SetProjectArchivedMutationVariables = Exact<{
 }>;
 
 
-export type SetProjectArchivedMutation = { setProjectArchived: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null }> } };
+export type SetProjectArchivedMutation = { setProjectArchived: { id: string, label: string, clientId: string | null, parentId: string | null, iconUrl: string | null, description: string | null, statusId: string | null, startDate: string | null, endDate: string | null, color: string | null, position: number, favorite: boolean, archived: boolean, categories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }> } };
 
 export type DeleteProjectMutationVariables = Exact<{
   id: string | number;
@@ -4696,28 +4682,6 @@ export type MoveProjectMutationVariables = Exact<{
 
 export type MoveProjectMutation = { moveProject: boolean };
 
-export type CreateProjectCategoryMutationVariables = Exact<{
-  input: LabelColorInput;
-}>;
-
-
-export type CreateProjectCategoryMutation = { createProjectCategory: { id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null } };
-
-export type UpdateProjectCategoryMutationVariables = Exact<{
-  id: string | number;
-  input: LabelColorPatch;
-}>;
-
-
-export type UpdateProjectCategoryMutation = { updateProjectCategory: { id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null } };
-
-export type DeleteProjectCategoryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteProjectCategoryMutation = { deleteProjectCategory: boolean };
-
 export type CreateProjectStatusMutationVariables = Exact<{
   input: LabelColorInput;
 }>;
@@ -4745,38 +4709,7 @@ export type RoutineFieldsFragment = { id: string, label: string, description: st
 export type RoutinesDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RoutinesDataQuery = { routineCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number }>, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, exceptions: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, exceptions: unknown } }> };
-
-export type CreateRoutineCategoryMutationVariables = Exact<{
-  input: RoutineCategoryInput;
-}>;
-
-
-export type CreateRoutineCategoryMutation = { createRoutineCategory: string };
-
-export type UpdateRoutineCategoryMutationVariables = Exact<{
-  id: string | number;
-  input: TreeItemPatch;
-}>;
-
-
-export type UpdateRoutineCategoryMutation = { updateRoutineCategory: boolean };
-
-export type MoveRoutineCategoryMutationVariables = Exact<{
-  id: string | number;
-  parentId?: string | number | null | undefined;
-  index?: number | null | undefined;
-}>;
-
-
-export type MoveRoutineCategoryMutation = { moveRoutineCategory: boolean };
-
-export type DeleteRoutineCategoryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteRoutineCategoryMutation = { deleteRoutineCategory: boolean };
+export type RoutinesDataQuery = { routineCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, exceptions: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, exceptions: unknown } }> };
 
 export type CopySubRoutinesMutationVariables = Exact<{
   fromId: string | number;
@@ -4953,7 +4886,7 @@ export type ShoppingItemFieldsFragment = { id: string, shoppingListId: string | 
 export type ShoppingDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null, updatedAt: string }> };
+export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null, updatedAt: string }> };
 
 export type ShoppingListsQueryVariables = Exact<{
   taskId?: string | number | null | undefined;
@@ -4961,37 +4894,6 @@ export type ShoppingListsQueryVariables = Exact<{
 
 
 export type ShoppingListsQuery = { shoppingLists: Array<{ id: string, archived: boolean, label: string, taskIds: Array<string>, closed: boolean, closedAt: string | null, createdAt: string, entryId: string | null, entryShared: boolean, payment: ShoppingListPayment | null, entry: { id: string, date: string, label: string, amount: number } | null, items: Array<{ id: string, shoppingListId: string | null, orderId: string | null, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, missingFromDelivery: boolean, replacementId: string | null, returnedAt: string | null, returnedQuantity: number | null, refundEntryId: string | null, covered: boolean, typedQuantity: number | null, computedQuantity: number | null, position: number, memberIds: Array<string>, relationIds: Array<string>, refundEntry: { id: string, date: string, label: string, amount: number } | null, listSources: Array<{ id: string, listId: string | null, label: string, quantity: number | null, needed: number | null }> }> }> };
-
-export type CreateShoppingCategoryMutationVariables = Exact<{
-  input: ShoppingCategoryInput;
-}>;
-
-
-export type CreateShoppingCategoryMutation = { createShoppingCategory: string };
-
-export type UpdateShoppingCategoryMutationVariables = Exact<{
-  id: string | number;
-  input: ShoppingCategoryPatch;
-}>;
-
-
-export type UpdateShoppingCategoryMutation = { updateShoppingCategory: boolean };
-
-export type DeleteShoppingCategoryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteShoppingCategoryMutation = { deleteShoppingCategory: boolean };
-
-export type MoveShoppingCategoryMutationVariables = Exact<{
-  id: string | number;
-  parentId?: string | number | null | undefined;
-  index?: number | null | undefined;
-}>;
-
-
-export type MoveShoppingCategoryMutation = { moveShoppingCategory: boolean };
 
 export type CreateShoppingUnitMutationVariables = Exact<{
   input: LabelInput;
@@ -5468,19 +5370,19 @@ export type TaskLabelFieldsFragment = { id: string, archived: boolean, label: st
 
 export type FieldOriginFieldsFragment = { field: string, state: InheritState, source: InheritSource | null, sourceId: string | null };
 
-export type TaskFieldsFragment = { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> };
+export type TaskFieldsFragment = { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> };
 
 export type TasksDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTags: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
+export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
 
 export type CreateTaskMutationVariables = Exact<{
   input: TaskInput;
 }>;
 
 
-export type CreateTaskMutation = { createTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
+export type CreateTaskMutation = { createTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
 
 export type UpdateTaskMutationVariables = Exact<{
   id: string | number;
@@ -5489,7 +5391,7 @@ export type UpdateTaskMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTaskMutation = { updateTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
+export type UpdateTaskMutation = { updateTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
 
 export type DuplicateTaskMutationVariables = Exact<{
   id: string | number;
@@ -5605,28 +5507,6 @@ export type DeleteTaskTypeMutationVariables = Exact<{
 
 
 export type DeleteTaskTypeMutation = { deleteTaskType: boolean };
-
-export type CreateTaskTagMutationVariables = Exact<{
-  input: TaskLabelInput;
-}>;
-
-
-export type CreateTaskTagMutation = { createTaskTag: { id: string } };
-
-export type UpdateTaskTagMutationVariables = Exact<{
-  id: string | number;
-  input: TaskLabelUpdateInput;
-}>;
-
-
-export type UpdateTaskTagMutation = { updateTaskTag: { id: string } };
-
-export type DeleteTaskTagMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteTaskTagMutation = { deleteTaskTag: boolean };
 
 export type SetTasksClosedMutationVariables = Exact<{
   ids: Array<string | number> | string | number;
@@ -5859,7 +5739,7 @@ export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, na
 export type TreasurySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TreasurySettingsQuery = { treasuryCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, entryCount: number, lineCount: number, budgetCount: number, soleBudgetCount: number }>, treasuryPaymentMethods: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number, incoming: boolean, outgoing: boolean, entryCount: number }>, treasuryCounterparties: Array<{ id: string, name: string, color: string | null, iconUrl: string | null, position: number, note: string | null, archived: boolean, entryCount: number }>, treasuryMembers: Array<{ id: string, name: string, handle: string, avatarUrl: string | null, isMe: boolean }>, treasuryContexts: Array<{ id: string, scheduleTypeId: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number, workspaceLabel: string | null, entryCount: number, lineCount: number, budgetCount: number }>, treasuryRelations: Array<{ id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, loanLineCount: number, budgetCount: number, commentCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }> };
+export type TreasurySettingsQuery = { treasuryCategories: Array<{ treasuryEntryCount: number, treasuryLineCount: number, treasuryBudgetCount: number, id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, treasuryPaymentMethods: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number, incoming: boolean, outgoing: boolean, entryCount: number }>, treasuryCounterparties: Array<{ id: string, name: string, color: string | null, iconUrl: string | null, position: number, note: string | null, archived: boolean, entryCount: number }>, treasuryMembers: Array<{ id: string, name: string, handle: string, avatarUrl: string | null, isMe: boolean }>, treasuryContexts: Array<{ id: string, scheduleTypeId: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number, workspaceLabel: string | null, entryCount: number, lineCount: number, budgetCount: number }>, treasuryRelations: Array<{ id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, loanLineCount: number, budgetCount: number, commentCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }> };
 
 export type TreasuryEntrySearchQueryVariables = Exact<{
   text: string;
@@ -5867,37 +5747,6 @@ export type TreasuryEntrySearchQueryVariables = Exact<{
 
 
 export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, recurrence: unknown, archived: boolean, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
-
-export type CreateTreasuryCategoryMutationVariables = Exact<{
-  input: TreasuryCategoryInput;
-}>;
-
-
-export type CreateTreasuryCategoryMutation = { createTreasuryCategory: string };
-
-export type UpdateTreasuryCategoryMutationVariables = Exact<{
-  id: string | number;
-  input: TreasuryCategoryPatch;
-}>;
-
-
-export type UpdateTreasuryCategoryMutation = { updateTreasuryCategory: boolean };
-
-export type MoveTreasuryCategoryMutationVariables = Exact<{
-  id: string | number;
-  parentId?: string | number | null | undefined;
-  index?: number | null | undefined;
-}>;
-
-
-export type MoveTreasuryCategoryMutation = { moveTreasuryCategory: boolean };
-
-export type DeleteTreasuryCategoryMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteTreasuryCategoryMutation = { deleteTreasuryCategory: boolean };
 
 export type CreateTreasuryPaymentMethodMutationVariables = Exact<{
   input: TreasuryPaymentMethodInput;
@@ -7031,16 +6880,24 @@ export const ProjectStatusFieldsFragmentDoc = new TypedDocumentString(`
   position
 }
     `, {"fragmentName":"ProjectStatusFields"}) as unknown as TypedDocumentString<ProjectStatusFieldsFragment, unknown>;
-export const LabelFieldsFragmentDoc = new TypedDocumentString(`
-    fragment LabelFields on ProjectCategory {
+export const CategoryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment CategoryFields on Category {
   id
   archived
   label
   color
-  position
   iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
-    `, {"fragmentName":"LabelFields"}) as unknown as TypedDocumentString<LabelFieldsFragment, unknown>;
+    `, {"fragmentName":"CategoryFields"}) as unknown as TypedDocumentString<CategoryFieldsFragment, unknown>;
 export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
     fragment ProjectFields on Project {
   id
@@ -7057,16 +6914,24 @@ export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
   favorite
   archived
   categories {
-    ...LabelFields
+    ...CategoryFields
   }
 }
-    fragment LabelFields on ProjectCategory {
+    fragment CategoryFields on Category {
   id
   archived
   label
   color
-  position
   iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }`, {"fragmentName":"ProjectFields"}) as unknown as TypedDocumentString<ProjectFieldsFragment, unknown>;
 export const ProjectLossesFieldsFragmentDoc = new TypedDocumentString(`
     fragment ProjectLossesFields on ProjectLosses {
@@ -7458,7 +7323,7 @@ export const TaskFieldsFragmentDoc = new TypedDocumentString(`
   beneficiaryRelationIds
   libraryDocumentIds
   projectResourceIds
-  tagIds
+  categoryIds
   blockingIds
   blockedByIds
   relatedIds
@@ -9415,19 +9280,6 @@ export const PostponeCalendarEventDocument = new TypedDocumentString(`
   postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input)
 }
     `) as unknown as TypedDocumentString<PostponeCalendarEventMutation, PostponeCalendarEventMutationVariables>;
-export const CalendarCategoriesDocument = new TypedDocumentString(`
-    query CalendarCategories {
-  calendarCategories {
-    id
-    archived
-    label
-    color
-    iconUrl
-    parentId
-    position
-  }
-}
-    `) as unknown as TypedDocumentString<CalendarCategoriesQuery, CalendarCategoriesQueryVariables>;
 export const CalendarEventsDocument = new TypedDocumentString(`
     query CalendarEvents($from: Date!, $to: Date!) {
   calendarEvents(from: $from, to: $to) {
@@ -9702,30 +9554,6 @@ export const UnsubscribeCalendarDocument = new TypedDocumentString(`
   unsubscribeCalendar(calendarId: $calendarId)
 }
     `) as unknown as TypedDocumentString<UnsubscribeCalendarMutation, UnsubscribeCalendarMutationVariables>;
-export const CreateCalendarCategoryDocument = new TypedDocumentString(`
-    mutation CreateCalendarCategory($input: CalendarCategoryInput!) {
-  createCalendarCategory(input: $input) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<CreateCalendarCategoryMutation, CreateCalendarCategoryMutationVariables>;
-export const UpdateCalendarCategoryDocument = new TypedDocumentString(`
-    mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {
-  updateCalendarCategory(id: $id, input: $input) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<UpdateCalendarCategoryMutation, UpdateCalendarCategoryMutationVariables>;
-export const DeleteCalendarCategoryDocument = new TypedDocumentString(`
-    mutation DeleteCalendarCategory($id: ID!) {
-  deleteCalendarCategory(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteCalendarCategoryMutation, DeleteCalendarCategoryMutationVariables>;
-export const MoveCalendarCategoryDocument = new TypedDocumentString(`
-    mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {
-  moveCalendarCategory(id: $id, index: $index, parentId: $parentId)
-}
-    `) as unknown as TypedDocumentString<MoveCalendarCategoryMutation, MoveCalendarCategoryMutationVariables>;
 export const CreateCalendarEventDocument = new TypedDocumentString(`
     mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
   createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
@@ -9881,6 +9709,84 @@ export const BirthdayPersonNamesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<BirthdayPersonNamesQuery, BirthdayPersonNamesQueryVariables>;
+export const CategoriesDocument = new TypedDocumentString(`
+    query Categories {
+  categories {
+    ...CategoryFields
+  }
+}
+    fragment CategoryFields on Category {
+  id
+  archived
+  label
+  color
+  iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
+}`) as unknown as TypedDocumentString<CategoriesQuery, CategoriesQueryVariables>;
+export const CreateCategoryDocument = new TypedDocumentString(`
+    mutation CreateCategory($input: CategoryInput!, $usage: CategoryUsage) {
+  createCategory(input: $input, usage: $usage) {
+    id
+    label
+  }
+}
+    `) as unknown as TypedDocumentString<CreateCategoryMutation, CreateCategoryMutationVariables>;
+export const UpdateCategoryDocument = new TypedDocumentString(`
+    mutation UpdateCategory($id: ID!, $input: CategoryPatch!) {
+  updateCategory(id: $id, input: $input) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<UpdateCategoryMutation, UpdateCategoryMutationVariables>;
+export const RestoreCategoryUsageDocument = new TypedDocumentString(`
+    mutation RestoreCategoryUsage($usage: CategoryUsage!, $ids: [ID!]!) {
+  restoreCategoryUsage(usage: $usage, ids: $ids)
+}
+    `) as unknown as TypedDocumentString<RestoreCategoryUsageMutation, RestoreCategoryUsageMutationVariables>;
+export const MoveCategoryDocument = new TypedDocumentString(`
+    mutation MoveCategory($id: ID!, $parentId: ID, $index: Int) {
+  moveCategory(id: $id, parentId: $parentId, index: $index)
+}
+    `) as unknown as TypedDocumentString<MoveCategoryMutation, MoveCategoryMutationVariables>;
+export const CategoryUsesDocument = new TypedDocumentString(`
+    query CategoryUses($id: ID!) {
+  categoryUses(id: $id) {
+    events
+    tasks
+    routines
+    projects
+    lists
+    treasuryEntries
+    treasuryLines
+    treasuryBudgets
+    budgetsDeleted
+    invoiceSettings
+    products
+    shoppingItems
+    subCategories
+  }
+}
+    `) as unknown as TypedDocumentString<CategoryUsesQuery, CategoryUsesQueryVariables>;
+export const DeleteCategoryDocument = new TypedDocumentString(`
+    mutation DeleteCategory($id: ID!) {
+  deleteCategory(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteCategoryMutation, DeleteCategoryMutationVariables>;
+export const MergeCategoriesDocument = new TypedDocumentString(`
+    mutation MergeCategories($fromId: ID!, $intoId: ID!) {
+  mergeCategories(fromId: $fromId, intoId: $intoId) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<MergeCategoriesMutation, MergeCategoriesMutationVariables>;
 export const CommentsDocument = new TypedDocumentString(`
     query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {
   comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {
@@ -10557,18 +10463,6 @@ export const ListDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ListQuery, ListQueryVariables>;
-export const ListCategoriesDocument = new TypedDocumentString(`
-    query ListCategories {
-  listCategories {
-    id
-    archived
-    label
-    color
-    iconUrl
-    position
-  }
-}
-    `) as unknown as TypedDocumentString<ListCategoriesQuery, ListCategoriesQueryVariables>;
 export const ListLinksDocument = new TypedDocumentString(`
     query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {
   listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {
@@ -10676,25 +10570,6 @@ export const UseListDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<UseListMutation, UseListMutationVariables>;
-export const CreateListCategoryDocument = new TypedDocumentString(`
-    mutation CreateListCategory($input: LabelColorInput!) {
-  createListCategory(input: $input) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<CreateListCategoryMutation, CreateListCategoryMutationVariables>;
-export const UpdateListCategoryDocument = new TypedDocumentString(`
-    mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {
-  updateListCategory(id: $id, input: $input) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<UpdateListCategoryMutation, UpdateListCategoryMutationVariables>;
-export const DeleteListCategoryDocument = new TypedDocumentString(`
-    mutation DeleteListCategory($id: ID!) {
-  deleteListCategory(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteListCategoryMutation, DeleteListCategoryMutationVariables>;
 export const DuplicateListDocument = new TypedDocumentString(`
     mutation DuplicateList($id: ID!) {
   duplicateList(id: $id)
@@ -11457,14 +11332,30 @@ export const ProjectTreeDocument = new TypedDocumentString(`
   projects {
     ...ProjectFields
   }
-  projectCategories {
-    ...LabelFields
+  projectCategories: categories {
+    ...CategoryFields
   }
   projectStatuses {
     ...ProjectStatusFields
   }
 }
-    fragment ClientFields on Client {
+    fragment CategoryFields on Category {
+  id
+  archived
+  label
+  color
+  iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
+}
+fragment ClientFields on Client {
   id
   name
   iconUrl
@@ -11472,14 +11363,6 @@ export const ProjectTreeDocument = new TypedDocumentString(`
   position
   favorite
   archived
-}
-fragment LabelFields on ProjectCategory {
-  id
-  archived
-  label
-  color
-  position
-  iconUrl
 }
 fragment ProjectStatusFields on ProjectStatus {
   id
@@ -11504,7 +11387,7 @@ fragment ProjectFields on Project {
   favorite
   archived
   categories {
-    ...LabelFields
+    ...CategoryFields
   }
 }`) as unknown as TypedDocumentString<ProjectTreeQuery, ProjectTreeQueryVariables>;
 export const CreateClientDocument = new TypedDocumentString(`
@@ -11583,13 +11466,21 @@ export const CreateProjectDocument = new TypedDocumentString(`
     ...ProjectFields
   }
 }
-    fragment LabelFields on ProjectCategory {
+    fragment CategoryFields on Category {
   id
   archived
   label
   color
-  position
   iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
 fragment ProjectFields on Project {
   id
@@ -11606,7 +11497,7 @@ fragment ProjectFields on Project {
   favorite
   archived
   categories {
-    ...LabelFields
+    ...CategoryFields
   }
 }`) as unknown as TypedDocumentString<CreateProjectMutation, CreateProjectMutationVariables>;
 export const UpdateProjectDocument = new TypedDocumentString(`
@@ -11615,13 +11506,21 @@ export const UpdateProjectDocument = new TypedDocumentString(`
     ...ProjectFields
   }
 }
-    fragment LabelFields on ProjectCategory {
+    fragment CategoryFields on Category {
   id
   archived
   label
   color
-  position
   iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
 fragment ProjectFields on Project {
   id
@@ -11638,7 +11537,7 @@ fragment ProjectFields on Project {
   favorite
   archived
   categories {
-    ...LabelFields
+    ...CategoryFields
   }
 }`) as unknown as TypedDocumentString<UpdateProjectMutation, UpdateProjectMutationVariables>;
 export const SetProjectFavoriteDocument = new TypedDocumentString(`
@@ -11647,13 +11546,21 @@ export const SetProjectFavoriteDocument = new TypedDocumentString(`
     ...ProjectFields
   }
 }
-    fragment LabelFields on ProjectCategory {
+    fragment CategoryFields on Category {
   id
   archived
   label
   color
-  position
   iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
 fragment ProjectFields on Project {
   id
@@ -11670,7 +11577,7 @@ fragment ProjectFields on Project {
   favorite
   archived
   categories {
-    ...LabelFields
+    ...CategoryFields
   }
 }`) as unknown as TypedDocumentString<SetProjectFavoriteMutation, SetProjectFavoriteMutationVariables>;
 export const SetProjectArchivedDocument = new TypedDocumentString(`
@@ -11679,13 +11586,21 @@ export const SetProjectArchivedDocument = new TypedDocumentString(`
     ...ProjectFields
   }
 }
-    fragment LabelFields on ProjectCategory {
+    fragment CategoryFields on Category {
   id
   archived
   label
   color
-  position
   iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
 fragment ProjectFields on Project {
   id
@@ -11702,7 +11617,7 @@ fragment ProjectFields on Project {
   favorite
   archived
   categories {
-    ...LabelFields
+    ...CategoryFields
   }
 }`) as unknown as TypedDocumentString<SetProjectArchivedMutation, SetProjectArchivedMutationVariables>;
 export const DeleteProjectDocument = new TypedDocumentString(`
@@ -11775,39 +11690,6 @@ export const MoveProjectDocument = new TypedDocumentString(`
   moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
 }
     `) as unknown as TypedDocumentString<MoveProjectMutation, MoveProjectMutationVariables>;
-export const CreateProjectCategoryDocument = new TypedDocumentString(`
-    mutation CreateProjectCategory($input: LabelColorInput!) {
-  createProjectCategory(input: $input) {
-    ...LabelFields
-  }
-}
-    fragment LabelFields on ProjectCategory {
-  id
-  archived
-  label
-  color
-  position
-  iconUrl
-}`) as unknown as TypedDocumentString<CreateProjectCategoryMutation, CreateProjectCategoryMutationVariables>;
-export const UpdateProjectCategoryDocument = new TypedDocumentString(`
-    mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {
-  updateProjectCategory(id: $id, input: $input) {
-    ...LabelFields
-  }
-}
-    fragment LabelFields on ProjectCategory {
-  id
-  archived
-  label
-  color
-  position
-  iconUrl
-}`) as unknown as TypedDocumentString<UpdateProjectCategoryMutation, UpdateProjectCategoryMutationVariables>;
-export const DeleteProjectCategoryDocument = new TypedDocumentString(`
-    mutation DeleteProjectCategory($id: ID!) {
-  deleteProjectCategory(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteProjectCategoryMutation, DeleteProjectCategoryMutationVariables>;
 export const CreateProjectStatusDocument = new TypedDocumentString(`
     mutation CreateProjectStatus($input: LabelColorInput!) {
   createProjectStatus(input: $input) {
@@ -11843,14 +11725,8 @@ export const DeleteProjectStatusDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteProjectStatusMutation, DeleteProjectStatusMutationVariables>;
 export const RoutinesDataDocument = new TypedDocumentString(`
     query RoutinesData {
-  routineCategories {
-    id
-    archived
-    label
-    color
-    iconUrl
-    parentId
-    position
+  routineCategories: categories {
+    ...CategoryFields
   }
   routines {
     ...RoutineFields
@@ -11862,6 +11738,22 @@ export const RoutinesDataDocument = new TypedDocumentString(`
   days
   anchor
   ringtone
+}
+fragment CategoryFields on Category {
+  id
+  archived
+  label
+  color
+  iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
 fragment DeadTimeFields on DeadTime {
   label
@@ -11987,26 +11879,6 @@ fragment FieldOriginFields on FieldOrigin {
   source
   sourceId
 }`) as unknown as TypedDocumentString<RoutinesDataQuery, RoutinesDataQueryVariables>;
-export const CreateRoutineCategoryDocument = new TypedDocumentString(`
-    mutation CreateRoutineCategory($input: RoutineCategoryInput!) {
-  createRoutineCategory(input: $input)
-}
-    `) as unknown as TypedDocumentString<CreateRoutineCategoryMutation, CreateRoutineCategoryMutationVariables>;
-export const UpdateRoutineCategoryDocument = new TypedDocumentString(`
-    mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {
-  updateRoutineCategory(id: $id, input: $input)
-}
-    `) as unknown as TypedDocumentString<UpdateRoutineCategoryMutation, UpdateRoutineCategoryMutationVariables>;
-export const MoveRoutineCategoryDocument = new TypedDocumentString(`
-    mutation MoveRoutineCategory($id: ID!, $parentId: ID, $index: Int) {
-  moveRoutineCategory(id: $id, parentId: $parentId, index: $index)
-}
-    `) as unknown as TypedDocumentString<MoveRoutineCategoryMutation, MoveRoutineCategoryMutationVariables>;
-export const DeleteRoutineCategoryDocument = new TypedDocumentString(`
-    mutation DeleteRoutineCategory($id: ID!) {
-  deleteRoutineCategory(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteRoutineCategoryMutation, DeleteRoutineCategoryMutationVariables>;
 export const CopySubRoutinesDocument = new TypedDocumentString(`
     mutation CopySubRoutines($fromId: ID!, $toId: ID!) {
   copySubRoutines(fromId: $fromId, toId: $toId)
@@ -12316,14 +12188,8 @@ export const RoutineOccurrencesDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<RoutineOccurrencesQuery, RoutineOccurrencesQueryVariables>;
 export const ShoppingDataDocument = new TypedDocumentString(`
     query ShoppingData {
-  shoppingCategories {
-    id
-    archived
-    label
-    color
-    iconUrl
-    parentId
-    position
+  shoppingCategories: categories {
+    ...CategoryFields
   }
   shoppingStorages {
     id
@@ -12352,7 +12218,23 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     ...ShoppingProductFields
   }
 }
-    fragment ShoppingProductFields on ShoppingProduct {
+    fragment CategoryFields on Category {
+  id
+  archived
+  label
+  color
+  iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
+}
+fragment ShoppingProductFields on ShoppingProduct {
   id
   archived
   label
@@ -12450,26 +12332,6 @@ fragment ShoppingPaidEntryFields on TreasuryEntry {
   label
   amount
 }`) as unknown as TypedDocumentString<ShoppingListsQuery, ShoppingListsQueryVariables>;
-export const CreateShoppingCategoryDocument = new TypedDocumentString(`
-    mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {
-  createShoppingCategory(input: $input)
-}
-    `) as unknown as TypedDocumentString<CreateShoppingCategoryMutation, CreateShoppingCategoryMutationVariables>;
-export const UpdateShoppingCategoryDocument = new TypedDocumentString(`
-    mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryPatch!) {
-  updateShoppingCategory(id: $id, input: $input)
-}
-    `) as unknown as TypedDocumentString<UpdateShoppingCategoryMutation, UpdateShoppingCategoryMutationVariables>;
-export const DeleteShoppingCategoryDocument = new TypedDocumentString(`
-    mutation DeleteShoppingCategory($id: ID!) {
-  deleteShoppingCategory(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteShoppingCategoryMutation, DeleteShoppingCategoryMutationVariables>;
-export const MoveShoppingCategoryDocument = new TypedDocumentString(`
-    mutation MoveShoppingCategory($id: ID!, $parentId: ID, $index: Int) {
-  moveShoppingCategory(id: $id, parentId: $parentId, index: $index)
-}
-    `) as unknown as TypedDocumentString<MoveShoppingCategoryMutation, MoveShoppingCategoryMutationVariables>;
 export const CreateShoppingUnitDocument = new TypedDocumentString(`
     mutation CreateShoppingUnit($input: LabelInput!) {
   createShoppingUnit(input: $input) {
@@ -13188,13 +13050,8 @@ export const TasksDataDocument = new TypedDocumentString(`
     iconUrl
     position
   }
-  taskTags {
-    id
-    archived
-    label
-    color
-    iconUrl
-    position
+  taskCategories: categories {
+    ...CategoryFields
   }
   milestones {
     ...MilestoneFields
@@ -13209,6 +13066,22 @@ export const TasksDataDocument = new TypedDocumentString(`
   days
   anchor
   ringtone
+}
+fragment CategoryFields on Category {
+  id
+  archived
+  label
+  color
+  iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
 }
 fragment DeadTimeFields on DeadTime {
   label
@@ -13319,7 +13192,7 @@ fragment TaskFields on Task {
   beneficiaryRelationIds
   libraryDocumentIds
   projectResourceIds
-  tagIds
+  categoryIds
   blockingIds
   blockedByIds
   relatedIds
@@ -13427,7 +13300,7 @@ fragment TaskFields on Task {
   beneficiaryRelationIds
   libraryDocumentIds
   projectResourceIds
-  tagIds
+  categoryIds
   blockingIds
   blockedByIds
   relatedIds
@@ -13535,7 +13408,7 @@ fragment TaskFields on Task {
   beneficiaryRelationIds
   libraryDocumentIds
   projectResourceIds
-  tagIds
+  categoryIds
   blockingIds
   blockedByIds
   relatedIds
@@ -13657,25 +13530,6 @@ export const DeleteTaskTypeDocument = new TypedDocumentString(`
   deleteTaskType(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteTaskTypeMutation, DeleteTaskTypeMutationVariables>;
-export const CreateTaskTagDocument = new TypedDocumentString(`
-    mutation CreateTaskTag($input: TaskLabelInput!) {
-  createTaskTag(input: $input) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<CreateTaskTagMutation, CreateTaskTagMutationVariables>;
-export const UpdateTaskTagDocument = new TypedDocumentString(`
-    mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {
-  updateTaskTag(id: $id, input: $input) {
-    id
-  }
-}
-    `) as unknown as TypedDocumentString<UpdateTaskTagMutation, UpdateTaskTagMutationVariables>;
-export const DeleteTaskTagDocument = new TypedDocumentString(`
-    mutation DeleteTaskTag($id: ID!) {
-  deleteTaskTag(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteTaskTagMutation, DeleteTaskTagMutationVariables>;
 export const SetTasksClosedDocument = new TypedDocumentString(`
     mutation SetTasksClosed($ids: [ID!]!, $closed: Boolean!, $reason: TaskCloseReason, $restoring: Boolean) {
   setTasksClosed(
@@ -14366,18 +14220,11 @@ export const TreasuryProjectionDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<TreasuryProjectionQuery, TreasuryProjectionQueryVariables>;
 export const TreasurySettingsDocument = new TypedDocumentString(`
     query TreasurySettings {
-  treasuryCategories {
-    id
-    archived
-    label
-    color
-    iconUrl
-    parentId
-    position
-    entryCount
-    lineCount
-    budgetCount
-    soleBudgetCount
+  treasuryCategories: categories {
+    ...CategoryFields
+    treasuryEntryCount
+    treasuryLineCount
+    treasuryBudgetCount
   }
   treasuryPaymentMethods {
     id
@@ -14431,6 +14278,22 @@ export const TreasurySettingsDocument = new TypedDocumentString(`
   anchor
   ringtone
 }
+fragment CategoryFields on Category {
+  id
+  archived
+  label
+  color
+  iconUrl
+  parentId
+  position
+  forEvents
+  forTasks
+  forRoutines
+  forProjects
+  forLists
+  forTreasury
+  forShopping
+}
 fragment TreasuryRelationFields on TreasuryRelation {
   id
   archived
@@ -14468,26 +14331,6 @@ export const TreasuryEntrySearchDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<TreasuryEntrySearchQuery, TreasuryEntrySearchQueryVariables>;
-export const CreateTreasuryCategoryDocument = new TypedDocumentString(`
-    mutation CreateTreasuryCategory($input: TreasuryCategoryInput!) {
-  createTreasuryCategory(input: $input)
-}
-    `) as unknown as TypedDocumentString<CreateTreasuryCategoryMutation, CreateTreasuryCategoryMutationVariables>;
-export const UpdateTreasuryCategoryDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {
-  updateTreasuryCategory(id: $id, input: $input)
-}
-    `) as unknown as TypedDocumentString<UpdateTreasuryCategoryMutation, UpdateTreasuryCategoryMutationVariables>;
-export const MoveTreasuryCategoryDocument = new TypedDocumentString(`
-    mutation MoveTreasuryCategory($id: ID!, $parentId: ID, $index: Int) {
-  moveTreasuryCategory(id: $id, parentId: $parentId, index: $index)
-}
-    `) as unknown as TypedDocumentString<MoveTreasuryCategoryMutation, MoveTreasuryCategoryMutationVariables>;
-export const DeleteTreasuryCategoryDocument = new TypedDocumentString(`
-    mutation DeleteTreasuryCategory($id: ID!) {
-  deleteTreasuryCategory(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteTreasuryCategoryMutation, DeleteTreasuryCategoryMutationVariables>;
 export const CreateTreasuryPaymentMethodDocument = new TypedDocumentString(`
     mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {
   createTreasuryPaymentMethod(input: $input)

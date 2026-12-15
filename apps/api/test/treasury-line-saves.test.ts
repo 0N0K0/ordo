@@ -183,10 +183,10 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   beforeEach(() => {
     for (const key of Object.keys(ROWS)) delete ROWS[key];
     ROWS.treasuryEntry = storedEntry(tenLines());
-    ROWS.treasuryCategory = [
-      { id: 'food', archivedAt: null },
-      { id: 'gifts', archivedAt: null },
-      { id: 'old', archivedAt: new Date('2026-10-01T00:00:00Z') },
+    ROWS.category = [
+      { id: 'food', archivedAt: null, forTreasury: true },
+      { id: 'gifts', archivedAt: null, forTreasury: true },
+      { id: 'old', archivedAt: new Date('2026-10-01T00:00:00Z'), forTreasury: true },
     ];
     ROWS.treasuryContext = [{ id: 'daily', scheduleType: { archivedAt: null } }, { id: 'holidays', scheduleType: { archivedAt: null } }];
   });
@@ -205,7 +205,7 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
 
   it('a new category or context: that value only read, then written; one the entry holds already: not read', async () => {
     const categories = await saveOf(() => updateLine('line-3', { categoryIds: ['food', 'gifts'] }));
-    expect(categories.queries).toEqual([...LOCKED, 'treasuryCategory.findMany', 'treasuryEntryLine.update']);
+    expect(categories.queries).toEqual([...LOCKED, 'category.findMany', 'treasuryEntryLine.update']);
     expect((counter.queries[3].args as { where: unknown }).where).toEqual({ id: { in: ['gifts'] } });
     expect(writtenFields(categories.writes[0])).toEqual(['categories']);
     const context = await saveOf(() => updateLine('line-3', { contextId: 'holidays' }));

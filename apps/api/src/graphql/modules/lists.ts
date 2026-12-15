@@ -7,7 +7,6 @@ import * as stock from '../../services/shopping/stock';
 import { readSources, SOURCES_ORDER } from '../../services/shopping/list-parts';
 import { builder, type BuilderTypes } from '../builder';
 import { relationIds } from '../relation-fields';
-import { labelMutations, labelObject } from '../label-inputs';
 import { fromDecimal } from '../../services/core/decimal';
 import { productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { reloaded } from '../reload';
@@ -74,8 +73,6 @@ builder.prismaObject('ListItem', {
     position: t.exposeInt('position'),
   }),
 });
-
-labelObject('ListCategory', { description: 'Category of the lists (flat, set in the settings).' });
 
 builder.prismaObject('List', {
   description: 'List: products and items used together (a recipe, a suitcase…), added to shopping lists or made a checklist of.',
@@ -267,11 +264,6 @@ export const ListsAddedRef = builder.objectRef<lists.ListsAdded>('ListsAdded').i
 });
 
 builder.queryFields((t) => ({
-  listCategories: t.prismaField({
-    type: ['ListCategory'],
-    description: 'Categories of the lists, in their order.',
-    resolve: (query) => prisma.listCategory.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
   list: t.prismaField({
     type: 'List',
     nullable: true,
@@ -414,4 +406,3 @@ builder.mutationFields((t) => ({
   }),
 }));
 
-labelMutations('ListCategory', lists.listCategories);

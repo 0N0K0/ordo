@@ -25,16 +25,9 @@ Source : `apps/api/src/services/calendar/calendars.ts`, schéma `calendarFormSch
 - Les occurrences abonnées (`subscribedOccurrences`) sont lues dans l’espace source (`runInWorkspace`), sans les évènements archivés ni ceux des calendriers archivés ; elles sont en lecture seule (aucune mutation ne les vise dans l’espace abonné).
 - Le calendrier abonné affiche le libellé et la couleur du calendrier source.
 
-## Catégories d’agenda
+## Catégories des évènements
 
-Source : `apps/api/src/services/calendar/calendar-categories.ts` (service d’arbre commun `treeListService`, `apps/api/src/services/core/trees`), schéma `calendarCategoryFormSchema`.
-
-- Libellé requis (250 caractères), couleur requise `#rrggbb`, parent facultatif, image.
-- Création : à la fin des enfants de son parent ; parent inexistant : « Catégorie parente » introuvable.
-- Modification : changer de parent la place en dernier.
-- Déplacement (`moveCalendarCategory`) : sous un autre parent (ou à la racine) puis à un index parmi ses frères ; refus des boucles : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. ».
-- Suppression : ses sous-catégories remontent d’un niveau (sous son parent), ses évènements la perdent seulement.
-- Archivage générique (`CALENDAR_CATEGORY`) : une catégorie archivée ne peut plus être ajoutée à un évènement ; celles déjà présentes restent.
+Les catégories des évènements sont les [catégories](../cross-cutting/categories.md) utilisables pour les évènements (`forEvents`), en arbre, partagées avec les autres fonctionnalités. Dans les réglages de l’agenda, une catégorie demande une couleur et est créée utilisable pour les évènements. Un évènement en a plusieurs (`categoryIds`, 50 au plus) : une catégorie archivée ou non utilisable pour les évènements n’est plus donnée de nouveau (« Élément archivé… », « Cette catégorie n’est pas utilisable pour les évènements. »), celles qu’il a restent (`usableCategoryIds`). Supprimée, ses évènements la perdent seulement.
 
 ## Évènements
 
@@ -227,7 +220,7 @@ Source : `apps/api/src/services/calendar/work-schedules.ts`, schémas dans `pack
 - Refus, dans les mots du créneau ou de l’éphéméride (`slotWords`) : fin avant début (« La fin doit suivre le début. »), jour hors de la période (« Ce jour est en dehors de la période du créneau. » / « Ce jour est en dehors de la période de l’éphéméride. »), horaire introuvable (« Horaires introuvables ce jour-là. » ; la tranche d'un créneau est celle qui commence ce jour-là), suppression des derniers horaires (« Ce sont les derniers horaires du créneau : supprimez le créneau lui-même. » / « Ce sont les derniers horaires de l’éphéméride : supprimez l’éphéméride elle-même. »).
 - « Celle-ci et les suivantes » et « Toutes » qui donnent à des jours plus d’horaires qui se chevauchent qu’avant (sur environ deux mois depuis le créneau, `moreOverlaps`) sont refusés par l'app : « Des horaires se chevauchent. » (l'API refuse de même tout chevauchement ajouté, sur toute la période, voir plus haut) ; par exemple un créneau « lundi et mercredi » dont le lundi est glissé au mercredi, ou un cas « mer. et ven. » dont les heures du vendredi changent, le mercredi gardant les anciennes.
 - Le résultat (période, cas et exceptions) est enregistré par `updateWorkSchedule` (mêmes validations, même confirmation des occurrences de routines perdues), seuls ces champs envoyés.
-- `updateWorkSchedule` prend les champs changés seulement (`WorkSchedulePatch` ; sa nature change par une conversion seulement), vérifiés comme le créneau entier, et n’écrit que les colonnes qui changent ; il rend le créneau enregistré. Seuls ses horaires — période, cas, exceptions, type, « Indisponible » (`slotsRead`, `keepsScheduleSlots`) — touchent les conditions de créneaux des routines : son libellé ou ses rappels changés ne calculent ni ne demandent rien des occurrences, et son type gardé n’est pas relu. Les catégories de l’agenda (`updateCalendarCategory`, `TreeItemPatch`), les calendriers (`updateCalendar`, `LabelColorPatch`) et les types de créneaux (`updateScheduleType`, `ScheduleTypePatch`) prennent aussi les champs changés seulement, vérifiés comme l’élément entier ; un type ne garde ses contextes de la trésorerie en accord (`assertKindContextsKept`, `syncKindContexts`) que quand ses champs du budget changent.
+- `updateWorkSchedule` prend les champs changés seulement (`WorkSchedulePatch` ; sa nature change par une conversion seulement), vérifiés comme le créneau entier, et n’écrit que les colonnes qui changent ; il rend le créneau enregistré. Seuls ses horaires — période, cas, exceptions, type, « Indisponible » (`slotsRead`, `keepsScheduleSlots`) — touchent les conditions de créneaux des routines : son libellé ou ses rappels changés ne calculent ni ne demandent rien des occurrences, et son type gardé n’est pas relu. Les catégories (`updateCategory`, `CategoryPatch`), les calendriers (`updateCalendar`, `LabelColorPatch`) et les types de créneaux (`updateScheduleType`, `ScheduleTypePatch`) prennent aussi les champs changés seulement, vérifiés comme l’élément entier ; un type ne garde ses contextes de la trésorerie en accord (`assertKindContextsKept`, `syncKindContexts`) que quand ses champs du budget changent.
 - Un changement d'un créneau qui laisse ses créneaux tels qu'ils sont (son libellé, ses rappels) ne regarde aucune routine et ne demande rien : ni période, ni cas, ni exceptions, ni type, ni nature, ni « Indisponible » ne changent (`keepsScheduleSlots`, voir [Routines](routines.md)).
 
 ## Types de créneaux

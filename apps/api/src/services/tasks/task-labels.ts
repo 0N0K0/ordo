@@ -1,7 +1,7 @@
 import { TASK_STATUS_CATEGORIES } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import type { Prisma, TaskPriority, TaskStatus, TaskTag, TaskType } from '../../generated/prisma/client';
+import type { Prisma, TaskPriority, TaskStatus, TaskType } from '../../generated/prisma/client';
 import { createLabelService, type LabelRows, type LabelService } from '../core/labels';
 import { automated } from './task-automation-engine';
 
@@ -36,13 +36,6 @@ export const TASK_TYPE_ROWS: LabelRows<TaskType> = {
   removeById: (id) => prisma.taskType.deleteMany({ where: { id } }),
 };
 
-/** Writes of the tags of the tasks. */
-export const TASK_TAG_ROWS: LabelRows<TaskTag> = {
-  insertOne: (data) => prisma.taskTag.create({ data: data as Prisma.TaskTagUncheckedCreateInput }),
-  writeOne: (id, data) => prisma.taskTag.update({ where: { id }, data }),
-  removeById: (id) => prisma.taskTag.deleteMany({ where: { id } }),
-};
-
 /**
  * Statuses of the tasks, with their category (a classification: it neither closes nor reopens their tasks; the rules of
  * the workspace may).
@@ -59,5 +52,3 @@ export const taskStatuses = automatedLabels(
 export const taskPriorities = automatedLabels(createLabelService('taskPriority', TASK_PRIORITY_ROWS, { notFound: 'Priorité', conflict: 'Une priorité porte déjà ce libellé.' }));
 
 export const taskTypes = automatedLabels(createLabelService('taskType', TASK_TYPE_ROWS, { notFound: 'Type', conflict: 'Un type porte déjà ce libellé.' }));
-
-export const taskTags = automatedLabels(createLabelService('taskTag', TASK_TAG_ROWS, { notFound: 'Étiquette', conflict: 'Une étiquette porte déjà ce libellé.' }));
