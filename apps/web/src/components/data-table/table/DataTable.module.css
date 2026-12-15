@@ -240,6 +240,12 @@
       text-decoration: line-through;
     }
 
+    /* An ancestor out of the filter: its text toned down, still readable (at least 4.5:1), in italics. */
+    &[data-outside] {
+      color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+      font-style: italic;
+    }
+
     /* Arrière-Plan */
     &[data-selected] {
       background-color: var(--mantine-primary-color-light);
@@ -251,8 +257,7 @@
 
     /* Effets */
     &[data-archived],
-    &[data-done],
-    &[data-outside] {
+    &[data-done] {
       opacity: var(--onoko-muted-opacity);
     }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { shownColumns, type DataColumn } from '../src/components/data-table/table/data-table';
-import { bodyLayout, GROUP_PREFIX, groupTreeOf, itemIds, treeOf, viewItems, type GroupItem, type GroupTree, type Item, type ShownRow } from '../src/components/data-table/table/table-rows';
+import { bodyLayout, dragItemsOf, foldedAfter, GROUP_PREFIX, groupTreeOf, itemIds, treeOf, viewItems, type GroupItem, type GroupTree, type Item, type ShownRow } from '../src/components/data-table/table/table-rows';
 import { exportLines, viewExport } from '../src/components/data-table/table/table-export';
 import type { DataView } from '../src/components/data-table/views/use-data-view';
 
@@ -53,9 +53,21 @@ describe('treeOf: the ancestors left out by the view shown above the rows kept',
     expect(written(treeOf(byKey(['1.1.1']), keyOf, parentOf))).toEqual(['1.1.1']);
   });
 
-  it('a loop in the parents goes to the top, without hanging', () => {
+  it('a loop through a row left out: the row kept at the top, no ancestor added, nothing lost', () => {
     const loop = [line('x', 'y'), line('y', 'x')];
-    expect(written(treeOf([loop[0]], keyOf, parentOf, 0, '', new Map([['y', loop[1]]])))).toEqual([['y*', ['x']]]);
+    expect(written(treeOf([loop[0]], keyOf, parentOf, 0, '', new Map([['y', loop[1]]])))).toEqual(['x']);
+  });
+
+  it('a loop among rows kept: each at the top, none lost (a row under one of them stays under it)', () => {
+    const rows = [line('x', 'y'), line('y', 'x'), line('z', 'x'), line('s', 's')];
+    expect(written(treeOf(rows, keyOf, parentOf, 0, '', new Map()))).toEqual([['x', ['z']], 'y', 's']);
+  });
+
+  it('a mixed loop kept › left out › kept: every row shown, those in the loop at the top', () => {
+    // a (kept) under b (kept) under o (left out) under a; w (kept) under o.
+    const rows = [line('a', 'b'), line('b', 'o'), line('w', 'o')];
+    const outside = new Map([['o', line('o', 'a')]]);
+    expect(written(treeOf(rows, keyOf, parentOf, 0, '', outside))).toEqual(['a', 'b', ['o*', ['w']]]);
   });
 });
 
@@ -125,5 +137,86 @@ describe('totals, footers, count and export leave the ancestors out', () => {
       ['1.1.1', 0],
       ['1.1.2', 0],
     ]);
+  });
+});
+
+describe('a parent kept in another group, an archived ancestor hidden', () => {
+  const column = { id: 'group', label: 'Groupe' } as DataColumn<Line>;
+  // 1.1 kept in group B, its sub-row 1.1.1 kept in group A, 1 left out.
+  const parentElsewhere = { ...line('1.1', '1'), group: 'b' };
+  const rows = [byKey(['1.1.1'])[0], parentElsewhere];
+  const groups = [
+    { key: 'a', label: 'A', rows: [rows[0]] },
+    { key: 'b', label: 'B', rows: [parentElsewhere] },
+  ];
+  const all = ALL.map((row) => (row.key === '1.1' ? parentElsewhere : row));
+  const items = viewItems({ rows, groups, groupColumn: column }, keyOf, parentOf, undefined, all);
+
+  it('a parent kept in another group is not repeated: the row at the top of its group', () => {
+    expect(written(items)).toEqual([
+      ['group a (1)', ['1.1.1']],
+      ['group b (1)', [['1*', ['1.1']]]],
+    ]);
+  });
+
+  it('the count and the footer of each group are its rows kept, once', () => {
+    expect(items.map((item) => (item.kind === 'group' ? item.group.rows.map(keyOf) : []))).toEqual([['1.1.1'], ['1.1']]);
+  });
+
+  it('an ancestor archived and hidden by « Afficher les archivés » off is not among the rows: the row at the top', () => {
+    // The rows of the table without the archived ones (`view.all` with the switch off): 1.1 archived.
+    const kept = byKey(['1.1.1']);
+    const shown = ALL.filter((row) => row.key !== '1.1');
+    expect(written(viewItems({ rows: kept, groups: [], groupColumn: null }, keyOf, parentOf, undefined, shown))).toEqual(['1.1.1']);
+  });
+});
+
+describe('dragItemsOf: an ancestor out of the filter is never dragged, a place nor a parent', () => {
+  const kept = byKey(['1', '1.1.1', '2.1']);
+  const items = viewItems({ rows: kept, groups: [], groupColumn: null }, keyOf, parentOf, undefined, ALL);
+  /**
+   * Rows shown as the row model gives them (depth first, unfolded), with their parent row.
+   * @param {Item<Line>[]} list Items.
+   * @param {string} [parentId] Parent row. Optional.
+   * @returns {{ id: string, parentId?: string, original: Item<Line> }[]} Rows.
+   */
+  const shown = (list: Item<Line>[], parentId?: string): { id: string; parentId?: string; original: Item<Line> }[] =>
+    list.flatMap((item) => [{ id: item.id, parentId, original: item }, ...shown(item.children, item.id)]);
+
+  it('the rows kept only; a row under an ancestor out of the filter at the top (it keeps its parent when dropped)', () => {
+    expect(dragItemsOf(shown(items))).toEqual([
+      { id: '1', depth: 0, parentId: null },
+      { id: '1.1.1', depth: 0, parentId: null },
+      { id: '2.1', depth: 0, parentId: null },
+    ]);
+  });
+
+  it('a row under a row kept keeps its level', () => {
+    const tree = viewItems({ rows: byKey(['1', '1.1']), groups: [], groupColumn: null }, keyOf, parentOf, undefined, ALL);
+    expect(dragItemsOf(shown(tree))).toEqual([
+      { id: '1', depth: 0, parentId: null },
+      { id: '1.1', depth: 1, parentId: '1' },
+    ]);
+  });
+});
+
+describe('foldedAfter: the rows folded by hand', () => {
+  const kept = byKey(['1.1.1']);
+  const items = viewItems({ rows: kept, groups: [], groupColumn: null }, keyOf, parentOf, undefined, ALL);
+  const keys = new Set(ALL.map(keyOf));
+
+  it('everything unfolded at the start; a row folded, then unfolded', () => {
+    const folded = foldedAfter(new Set(), items, { '1': true, '1.1': false, '1.1.1': true }, keys);
+    expect([...folded]).toEqual(['1.1']);
+    expect([...foldedAfter(folded, items, true, keys)]).toEqual([]);
+  });
+
+  it('a row folded then hidden by a filter stays folded while it is in the table; gone from it, it is dropped', () => {
+    const others = viewItems({ rows: byKey(['2.1']), groups: [], groupColumn: null }, keyOf, parentOf, undefined, ALL);
+    // 1.1 folded, then the filter shows 2.1 only and 2 is folded: 1.1 stays folded.
+    const folded = foldedAfter(new Set(['1.1']), others, { '2': false, '2.1': true }, keys);
+    expect([...folded].sort()).toEqual(['1.1', '2']);
+    // 1.1 deleted from the table: dropped at the next fold.
+    expect([...foldedAfter(folded, others, { '2': false, '2.1': true }, new Set(['2', '2.1']))]).toEqual(['2']);
   });
 });

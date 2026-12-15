@@ -37,7 +37,7 @@ Le même tableau (`TaskBoard`) sert à la page et à l’onglet d’un projet. C
 
 - Recherche : « Rechercher (libellé, numéro, description) ».
 - Bouton « Nouvelle tâche » (toujours visible : une tâche peut n’appartenir à aucun projet).
-- Sans tri, l’ordre est l’ordre manuel : « Sans tri : l’ordre choisi à la main (glissez les tâches), sous-tâches sous leur parent. » ; une tâche parente écartée par la recherche ou le filtre reste affichée au-dessus de ses sous-tâches gardées, grisée, « Hors filtre », sans compter dans les totaux ni l’export ([Arbre de lignes](../../web/components/data-table.md#arbre-de-lignes)).
+- Sans tri, l’ordre est l’ordre manuel : « Sans tri : l’ordre choisi à la main (glissez les tâches), sous-tâches sous leur parent. » ; une tâche parente écartée par la recherche ou le filtre reste affichée au-dessus de ses sous-tâches gardées, atténuée, « Hors filtre », sans compter dans les totaux ni l’export ([Arbre de lignes](../../web/components/data-table.md#arbre-de-lignes)).
 - Options d’affichage :
   - interrupteur « Afficher les évènements » : liste aussi les évènements de l’agenda d’une période ;
   - « Période des évènements » : « Cette semaine », « Semaine prochaine », « Ce mois-ci », « Mois prochain », « 7 prochains jours », « 30 prochains jours » (défaut), « 90 prochains jours », « 30 derniers jours » (les quatre premiers libellés viennent de `DATE_PERIOD_LABELS`) ; la période réelle s’affiche « Du … au … » ;

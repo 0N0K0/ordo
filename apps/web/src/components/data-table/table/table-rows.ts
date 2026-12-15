@@ -5,7 +5,7 @@ import { columnFilter, LAST_RANK, NO_VALUE_LABEL, type RowGroup } from './table-
 export type GroupItem<R> = { kind: 'group'; id: string; level: number; color: string | null; group: RowGroup<R>; children: Item<R>[] };
 /**
  * A row of data of the table, with its sub-rows. `outside`: an ancestor the view leaves out (search, filter), shown
- * above the rows it keeps, greyed: neither counted, totalled, exported, checked nor edited in place.
+ * above the rows it keeps, toned down: neither counted, totalled, exported, checked nor edited in place.
  */
 export type RowItem<R> = { kind: 'row'; id: string; key: string; level: number; row: R; children: Item<R>[]; outside?: boolean };
 /** A row of the table: a heading of a group, or a row of data (with its sub-rows). */
@@ -38,7 +38,7 @@ export const hasSubRows = <R>(items: Item<R>[]): boolean => items.some((item) =>
  * Rows as a tree: each under its parent when its parent is shown, at the top otherwise; their order kept. With the rows
  * the view leaves out (`outside`), a row whose parent is left out is shown under it, and its ancestors above as long as
  * they are left out too (`outside` items, at the place of their first row kept); a parent kept elsewhere (another group)
- * is not repeated: the row goes to the top.
+ * is not repeated: the row goes to the top. A row in a loop of parents goes to the top: none is lost.
  * @param {R[]} rows Rows, in order.
  * @param {(row: R) => string} getKey Key of a row.
  * @param {((row: R) => string | null) | undefined} parentKey Parent of a row (none: flat).
@@ -55,28 +55,50 @@ export function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((ro
   const added = new Map<string, RowItem<R>>();
   const roots: Item<R>[] = [];
   /**
+   * Whether a row is its own ancestor, through the rows kept and those left out (a loop in the data): it goes to the
+   * top, so that no row of the loop is lost.
+   * @param {string} key Its key.
+   * @param {R} row Row.
+   * @returns {boolean} In a loop.
+   */
+  const inLoop = (key: string, row: R): boolean => {
+    const seen = new Set<string>();
+    for (let parent = parentKey(row); parent !== null; ) {
+      if (parent === key) return true;
+      if (seen.has(parent)) return false;
+      seen.add(parent);
+      const next = byKey.get(parent)?.row ?? outside?.get(parent);
+      if (next === undefined) return false;
+      parent = parentKey(next);
+    }
+    return false;
+  };
+  /**
    * Puts an item under its parent (kept, or added as an ancestor left out), else at the top.
    * @param {RowItem<R>} item Item.
-   * @param {ReadonlySet<string>} chain Keys from the row placed up to this item (a loop goes to the top).
    * @returns {void}
    */
-  const place = (item: RowItem<R>, chain: ReadonlySet<string>) => {
+  const place = (item: RowItem<R>) => {
     const parent = parentKey(item.row);
-    const holder = parent === null || chain.has(parent) ? undefined : (byKey.get(parent) ?? added.get(parent));
+    if (parent === null || inLoop(item.key, item.row)) {
+      roots.push(item);
+      return;
+    }
+    const holder = byKey.get(parent) ?? added.get(parent);
     if (holder) {
       holder.children.push(item);
       return;
     }
-    const row = parent === null || chain.has(parent) ? undefined : outside?.get(parent);
-    if (parent === null || row === undefined) {
+    const row = outside?.get(parent);
+    if (row === undefined) {
       roots.push(item);
       return;
     }
     const ancestor: RowItem<R> = { kind: 'row', id: `${prefix}${parent}`, key: parent, level, row, children: [item], outside: true };
     added.set(parent, ancestor);
-    place(ancestor, new Set([...chain, parent]));
+    place(ancestor);
   };
-  for (const item of items) place(item, new Set([item.key]));
+  for (const item of items) place(item);
   return roots;
 }
 
@@ -86,6 +108,55 @@ export function treeOf<R>(rows: R[], getKey: (row: R) => string, parentKey: ((ro
  * @returns {string[]} Ids.
  */
 export const itemIds = <R>(items: readonly Item<R>[]): string[] => items.flatMap((item) => [item.id, ...itemIds(item.children)]);
+
+/**
+ * Key of the data of an id of a row (its group taken off), or the id of a group heading.
+ * @param {string} id Id of a row.
+ * @returns {string} Key.
+ */
+export const keyOfItemId = (id: string): string => (id.startsWith(GROUP_PREFIX) ? id : id.slice(id.lastIndexOf(ROW_SEPARATOR) + 1));
+
+/**
+ * Rows folded by hand after a fold or an unfold: those shown and folded now, and those folded before and not shown now
+ * (hidden by a filter, they come back folded) as long as their row is still in the table (or their group a group).
+ * @param {ReadonlySet<string>} current Ids folded before.
+ * @param {readonly Item<R>[]} items Items shown.
+ * @param {true | Readonly<Record<string, boolean>>} expanded Unfolded now (true: every row).
+ * @param {ReadonlySet<string>} keys Keys of the rows of the table (those left out by the view too).
+ * @returns {Set<string>} Ids folded.
+ */
+export function foldedAfter<R>(current: ReadonlySet<string>, items: readonly Item<R>[], expanded: true | Readonly<Record<string, boolean>>, keys: ReadonlySet<string>): Set<string> {
+  if (expanded === true) return new Set();
+  const shown = itemIds(items);
+  const visible = new Set(shown);
+  const hidden = [...current].filter((id) => !visible.has(id) && (id.startsWith(GROUP_PREFIX) || keys.has(keyOfItemId(id))));
+  return new Set([...shown.filter((id) => !expanded[id]), ...hidden]);
+}
+
+/** A row during a drag: its id, its level and its parent row among the rows dragged. */
+export interface DragItem {
+  id: string;
+  depth: number;
+  parentId: string | null;
+}
+
+/**
+ * Rows a drag moves among, in their order: the rows kept by the view only (an ancestor out of the filter is neither
+ * dragged, nor a place, nor a parent): a row whose parent is out of the filter is at the top, as it is saved (its level
+ * unchanged, it keeps its parent).
+ * @param {readonly { id: string, parentId?: string, original: Item<R> }[]} rows Rows of data shown, in order.
+ * @returns {DragItem[]} Rows dragged.
+ */
+export function dragItemsOf<R>(rows: readonly { id: string; parentId?: string; original: Item<R> }[]): DragItem[] {
+  const depths = new Map<string, number>();
+  const kept = rows.filter((row) => row.original.kind === 'row' && !row.original.outside);
+  return kept.map((row) => {
+    const parentId = row.parentId !== undefined && depths.has(row.parentId) ? row.parentId : null;
+    const depth = parentId === null ? 0 : depths.get(parentId)! + 1;
+    depths.set(row.id, depth);
+    return { id: row.id, depth, parentId };
+  });
+}
 
 /**
  * Rows in a tree of groups: each group with its own rows (as a tree) then its sub-groups, the group without last; the
