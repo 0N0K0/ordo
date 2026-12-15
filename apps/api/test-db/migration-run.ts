@@ -4,15 +4,17 @@ import pg from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Prisma } from '../src/generated/prisma/client';
 import { env } from '../src/env';
-import { BASE_SCHEMA } from './global-setup';
+import { inject } from 'vitest';
+import './global-setup';
 
 // A migration tested on its own SQL (read from its file, never copied in a test) on the database as it was right
 // before it: a schema made by the migrations before it (read from their files, run in their order as `prisma migrate
 // deploy` runs them). The accounts and workspaces are copied there, the rows of before written, the migration run
 // (then, when asked, every later one: the database as it is today) and the rows after it read, all in one transaction
 // rolled back at the end: the schema is back as the migrations before it made it, for the next test. That schema
-// (`migration_test_base`) is kept for the whole run and only moves forward (the migrations between two tests run
-// once); `test-db/global-setup.ts` drops it before and after the run, and `vitest.db.config.ts` runs the files of the
+// (`BASE_SCHEMA`, named for the run: two runs on one database never share it) is kept for the whole run and only moves
+// forward (the migrations between two tests run once); `test-db/global-setup.ts` drops it after the run, and those
+// left by runs stopped long ago, and `vitest.db.config.ts` runs the files of the
 // migration tests first, in the order of their migrations. A migration that adds a value to an enum cannot run in a
 // transaction on PostgreSQL 9.6: a test that runs one gets a schema of its own, made by every migration before, then
 // dropped. Nothing stays.
@@ -23,6 +25,10 @@ import { BASE_SCHEMA } from './global-setup';
  * server), as does a test that runs a migration adding a value to an enum.
  */
 export const MIGRATION_TEST_TIMEOUT = 120_000;
+
+/** Schema kept for the run (named by `test-db/global-setup.ts`, its own to each run): the database before the migration of the test. */
+const BASE_SCHEMA = inject('migrationBase');
+if (!BASE_SCHEMA) throw new Error('Schéma des tests de migration non nommé : lancez-les par `vitest.db.config.ts` (`test-db/global-setup.ts`).');
 
 /** Folder of the migrations. */
 const MIGRATIONS = new URL('../prisma/migrations/', import.meta.url);
@@ -51,34 +57,66 @@ const migrationFolders = (): string[] =>
 const ENUM_VALUE_ADDED = /ALTER TYPE\s+\S+\s+ADD VALUE/i;
 
 /**
- * Statements of a SQL text, in their order: split on the semicolons outside comments and dollar-quoted bodies.
+ * End of a piece of SQL that a semicolon does not split, from its start: a comment, a quoted text or name, a
+ * dollar-quoted body (`$$` or `$tag$`); -1 when none starts there.
+ * @param {string} sql SQL.
+ * @param {number} start Index.
+ * @returns {number} Index right after the piece, or -1.
+ */
+function unsplitEnd(sql: string, start: number): number {
+  /**
+   * Index right after a closing text, from a position.
+   * @param {string} closing Closing text.
+   * @param {number} from Index the search starts at.
+   * @returns {number} Index right after it (the end of the SQL when missing).
+   */
+  const after = (closing: string, from: number) => {
+    const found = sql.indexOf(closing, from);
+    return found < 0 ? sql.length : found + closing.length;
+  };
+  if (sql.startsWith('--', start)) return after('\n', start);
+  if (sql.startsWith('/*', start)) return after('*/', start + 2);
+  const quote = sql[start];
+  if (quote === "'" || quote === '"') {
+    // A quote doubled inside stays inside.
+    let index = start + 1;
+    for (;;) {
+      index = after(quote, index);
+      if (sql[index] !== quote) return index;
+      index += 1;
+    }
+  }
+  const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(start, start + 64))?.[0];
+  return tag ? after(tag, start + tag.length) : -1;
+}
+
+/**
+ * Statements of a SQL text, in their order: split on the semicolons outside comments, quoted texts and names, and
+ * dollar-quoted bodies.
  * @param {string} sql SQL.
  * @returns {string[]} Statements, without the transaction they are in.
  */
-function statementsOf(sql: string): string[] {
-  const code = sql
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('--'))
-    .join('\n');
+export function statementsOf(sql: string): string[] {
   const statements: string[] = [];
   let current = '';
-  let quoted = false;
-  for (let index = 0; index < code.length; index += 1) {
-    if (code.startsWith('$$', index)) {
-      quoted = !quoted;
-      current += '$$';
-      index += 1;
+  let index = 0;
+  while (index < sql.length) {
+    const end = unsplitEnd(sql, index);
+    if (end >= 0) {
+      // A comment is left out; the rest is kept as written.
+      if (!sql.startsWith('--', index) && !sql.startsWith('/*', index)) current += sql.slice(index, end);
+      else current += ' ';
+      index = end;
       continue;
     }
-    if (code[index] === ';' && !quoted) {
+    if (sql[index] === ';') {
       statements.push(current.trim());
       current = '';
-      continue;
-    }
-    current += code[index];
+    } else current += sql[index];
+    index += 1;
   }
   statements.push(current.trim());
-  return statements.filter((statement) => statement && statement !== 'BEGIN' && statement !== 'COMMIT');
+  return statements.filter((statement) => statement && !/^(BEGIN|COMMIT)$/i.test(statement));
 }
 
 /**
@@ -232,7 +270,7 @@ async function migratedApart<A>(
   write: (client: Prisma.TransactionClient) => Promise<void>,
   read: (client: Prisma.TransactionClient) => Promise<A>,
 ): Promise<A> {
-  const schema = `migration_test_${folders[index].split('_')[0]}`;
+  const schema = `${BASE_SCHEMA}_${folders[index].split('_')[0]}`;
   const searchPath = `-c search_path="${schema}"`;
   const connection = new pg.Client({ connectionString: env.DATABASE_URL, options: searchPath });
   await connection.connect();

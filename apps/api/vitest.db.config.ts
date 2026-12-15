@@ -7,17 +7,21 @@ import { TEST_ENV } from './vitest.config';
 // variable of the CI otherwise. `test-db/setup.ts` refuses any database not on this machine.
 const { DATABASE_URL: _unused, ...environment } = TEST_ENV;
 
-/** Migration a test file runs through `migratedRows` (the first folder it names), or null. */
-const MIGRATION_FOLDER = /(\d{14})_[a-z0-9_]+/;
+/** First call of `migratedRows` in a file (type arguments allowed), its first argument caught: a folder, or a name. */
+const MIGRATED_CALL = /\bmigratedRows\s*(?:<[\s\S]*?>)?\(\s*(?:'(\d{14})_[^']*'|([A-Za-z_$][\w$]*))/;
 
 /**
- * Migration a test file tests (its folder's timestamp), or null when it uses no `migratedRows`.
+ * Migration a test file tests: the timestamp of the folder given to its first `migratedRows`, written there or in the
+ * constant it names; null when it uses no `migratedRows` (or names a folder some other way).
  * @param {TestSpecification} file Test file.
  * @returns {string | null} Timestamp of the migration.
  */
 function migrationOf(file: TestSpecification): string | null {
   const code = readFileSync(file.moduleId, 'utf8');
-  return /\bmigratedRows\s*[<(]/.test(code) ? (MIGRATION_FOLDER.exec(code)?.[1] ?? null) : null;
+  const call = MIGRATED_CALL.exec(code);
+  if (!call) return null;
+  if (call[1]) return call[1];
+  return new RegExp(`\\bconst\\s+${call[2].replace(/\$/g, '\\$')}\\s*=\\s*'(\\d{14})_`).exec(code)?.[1] ?? null;
 }
 
 /**

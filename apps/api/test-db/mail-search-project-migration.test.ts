@@ -20,16 +20,18 @@ interface SearchRow {
 }
 
 describe('migration du projet des dossiers de recherche', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
-  it('keeps a project of the workspace of the folder in its column, empties the others, drops the key from every criteria; then empties it when the project is deleted', async () => {
+  it('keeps a project of the workspace of the folder in its column (archived too), empties the others, drops the key from every criteria; then empties it when the project is deleted', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const { id: otherId } = await workspaceOf('PERSO', 'Maison');
     const after = await migratedRows(
       MIGRATION,
       async (tx: Prisma.TransactionClient) => {
         await tx.$executeRawUnsafe(`INSERT INTO "Project" ("id", "label", "updatedAt", "workspaceId") VALUES ('s-site', 'Site', now(), $1), ('s-elsewhere', 'Ailleurs', now(), $2)`, workspaceId, otherId);
+        await tx.$executeRawUnsafe(`INSERT INTO "Project" ("id", "label", "archivedAt", "updatedAt", "workspaceId") VALUES ('s-done', 'Fini', now(), now(), $1)`, workspaceId);
         await tx.$executeRawUnsafe(
           `INSERT INTO "MailSearch" ("id", "label", "criteria", "workspaceId") VALUES
            ('s-project', 'Site', '{"state": "all", "projectId": "s-site"}', $1),
+           ('s-archived', 'Fini', '{"state": "all", "projectId": "s-done"}', $1),
            ('s-other-space', 'Ailleurs', '{"state": "all", "projectId": "s-elsewhere"}', $1),
            ('s-gone', 'Supprimé', '{"state": "todo", "projectId": "s-deleted"}', $1),
            ('s-null', 'Sans projet', '{"state": "todo", "projectId": null}', $1),
@@ -50,6 +52,7 @@ describe('migration du projet des dossiers de recherche', { timeout: MIGRATION_T
       },
     );
     expect(after.rows).toEqual([
+      { id: 's-archived', projectId: 's-done', criteria: { state: 'all' } },
       { id: 's-gone', projectId: null, criteria: { state: 'todo' } },
       { id: 's-list', projectId: null, criteria: ['projectId'] },
       { id: 's-none', projectId: null, criteria: { state: 'done' } },
