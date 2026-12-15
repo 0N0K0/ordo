@@ -19,7 +19,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
 import { Group, Paper, SegmentedControl, Stack, Switch, Text, useComputedColorScheme } from '@mantine/core';
-import { PAGE_BACKGROUNDS, readableOn } from '../../../lib/contrast';
+import { PAGE_BACKGROUNDS, readableOnFill } from '../../../lib/contrast';
 import {
   addDays,
   calendarViewConfig,
@@ -980,8 +980,8 @@ export function CalendarPage() {
             const day = parisParts(span.start).date;
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
-          // The icon of the kind of an event, a task or a routine (on a line of the month, in the colour of the item when
-          // readable on the page, else that of the text);
+          // The icon of the kind of an event, a task or a routine (in the month, in the colour of the item when readable
+          // on what is behind it, its chip or the page, else that of the text);
           // a block past the end of its range, a task with no day having time for it: the warning triangle before its
           // title, named (both on the block of such a task put past its range); the fields chosen by the view under it.
           eventContent={(info) => {
@@ -989,7 +989,9 @@ export function CalendarPage() {
             const shown = itemLines(lines);
             const itemKind = blockItemKind(kind);
             if (typeof overflow !== 'string' && !dayAlert && !shown.length && !itemKind) return true;
-            const line = view === 'dayGridMonth' && !info.event.allDay;
+            // In the month, an item at hours: a line on one day (the page behind it), a chip in its colour over several days.
+            const month = view === 'dayGridMonth' && !info.event.allDay;
+            const chip = month && !(info.isStart && info.isEnd);
             return (
               <CalendarBlock
                 timeText={info.timeText}
@@ -998,7 +1000,7 @@ export function CalendarPage() {
                 dayAlert={Boolean(dayAlert)}
                 lines={shown}
                 kind={itemKind}
-                kindColor={line ? (readableOn(info.borderColor, PAGE_BACKGROUNDS[colorScheme]) ?? undefined) : undefined}
+                kindColor={month ? (readableOnFill(info.borderColor, chip ? info.backgroundColor : null, PAGE_BACKGROUNDS[colorScheme]) ?? undefined) : undefined}
               />
             );
           }}

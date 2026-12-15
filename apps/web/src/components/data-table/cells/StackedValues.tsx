@@ -1,4 +1,4 @@
-import { Anchor, ColorSwatch, Group, Stack, Text, type MantineSize } from '@mantine/core';
+import { Anchor, ColorSwatch, Group, Stack, Text, Tooltip, type MantineSize } from '@mantine/core';
 import { Children, Fragment, useState, type ReactNode } from 'react';
 import { MAX_STACKED, stackedCount } from './stacked';
 import { foldAction } from '../../actions/fold-label';
@@ -80,21 +80,33 @@ interface StackedLinesProps {
    * none. Optional. Default = no dot.
    */
   colors?: readonly (string | null)[];
+  /**
+   * Whole text of each line, at the same place (the full path of a value of a tree written by its own label): shown in
+   * a tooltip on hover; null: the line itself. Optional.
+   */
+  fulls?: readonly (string | null)[];
 }
 
 /**
  * Several texts of a cell (cases of a repetition, names, zones of a place…), a line each, one under the other: cut
  * when too long (whole on hover), folded beyond 5 unless asked otherwise (`StackedValues`); a line whose value has a
- * colour starts with a dot of that colour.
+ * colour starts with a dot of that colour; a line with a whole text of its own (`fulls`) shows it in a tooltip.
  * @param {StackedLinesProps} props Component props.
  * @returns {JSX.Element | null} Lines.
  */
-export function StackedLines({ lines, size = 'sm', c, empty = null, wrap, fold = true, gap, colors }: StackedLinesProps) {
+export function StackedLines({ lines, size = 'sm', c, empty = null, wrap, fold = true, gap, colors, fulls }: StackedLinesProps) {
   if (!lines.length) return <>{wrap ? wrap(empty) : empty}</>;
   return (
     <StackedValues wrap={wrap} fold={fold} gap={gap}>
       {lines.map((line, index) => {
-        const text = (
+        const full = fulls?.[index];
+        const text = full ? (
+          <Tooltip label={full}>
+            <Text component="div" size={size} c={c} truncate maw="100%">
+              {line}
+            </Text>
+          </Tooltip>
+        ) : (
           <Text component="div" size={size} c={c} truncate title={line} maw="100%">
             {line}
           </Text>

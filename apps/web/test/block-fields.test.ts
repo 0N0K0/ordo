@@ -36,6 +36,9 @@ const PEOPLE = [
   { value: 'bob', label: 'Bob' },
 ];
 
+/** Name of a person of a row, as its table writes it (the user: « Prénom (moi) »). */
+const personLabel = (id: string) => (id === 'me' ? 'Nicolas (moi)' : (PEOPLE.find((person) => person.value === id)?.label ?? ''));
+
 /** Projects (a sub-project under its parent). */
 const PROJECTS = [
   { value: 'ordo', label: 'Ordo', color: '#112233' },
@@ -50,7 +53,7 @@ const categoryLabel = (id: string) => CATEGORIES.find((choice) => choice.value =
  * @param {string[]} texts Texts.
  * @returns {BlockLine[]} Lines.
  */
-const plain = (...texts: string[]): BlockLine[] => texts.map((text) => ({ text, color: null }));
+const plain = (...texts: string[]): BlockLine[] => texts.map((text) => ({ text, color: null, full: null }));
 
 /** Columns as the tables declare them: a label, a choice, a free text, a yes / no, a number, several values, one without text. */
 const COLUMNS: DataColumn<Row>[] = [
@@ -59,7 +62,7 @@ const COLUMNS: DataColumn<Row>[] = [
   { id: 'location', label: 'Lieu', size: 100, text: (row) => row.place ?? '' },
   booleanColumn<Row>({ id: 'busy', label: 'Occupé(e)', size: 100, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, value: (row) => row.busy }),
   { id: 'effort', label: 'Effort', size: 100, numeric: true, text: (row) => (row.effort === null ? '' : String(row.effort)), filter: { kind: 'number', value: (row) => row.effort } },
-  { id: 'assignees', label: 'Assignés', size: 100, values: (row) => row.people, text: (row) => row.people.join(', '), filter: { kind: 'choices', value: (row) => row.people, options: PEOPLE } },
+  { id: 'assignees', label: 'Assignés', size: 100, values: (row) => row.people.map(personLabel), text: (row) => row.people.map(personLabel).join(', '), filter: { kind: 'choices', value: (row) => row.people, options: PEOPLE } },
   {
     id: 'status',
     label: 'Statut',
@@ -88,7 +91,7 @@ describe('columnLines: lines of a field in a block', () => {
   const column = (id: string) => COLUMNS.find((item) => item.id === id)!;
 
   it('writes a choice alone, by the label of its choice, one under the other', () => {
-    expect(columnLines(column('project'), ROW)).toEqual([{ text: 'Ordo', color: '#112233' }]);
+    expect(columnLines(column('project'), ROW)).toEqual([{ text: 'Ordo', color: '#112233', full: null }]);
     expect(columnLines(column('assignees'), ROW)).toEqual(plain('Alice', 'Bob'));
     // A link to other items says which link: its values after the name of its column.
     const link = { ...column('assignees'), id: 'blockedBy', label: 'Dépend de', values: () => ['Devis', 'Plan'] };
@@ -96,30 +99,34 @@ describe('columnLines: lines of a field in a block', () => {
   });
 
   it('takes the label and the colour of each choice from its id, in the order of the ids', () => {
-    expect(columnLines(column('status'), ROW)).toEqual([{ text: 'À faire', color: '#0000ff' }]);
+    expect(columnLines(column('status'), ROW)).toEqual([{ text: 'À faire', color: '#0000ff', full: null }]);
     expect(columnLines(column('categories'), ROW)).toEqual([
-      { text: 'Maison › Jardin', color: '#aa0000' },
-      { text: 'Maison', color: '#00aa00' },
+      { text: 'Jardin', color: '#aa0000', full: 'Maison › Jardin' },
+      { text: 'Maison', color: '#00aa00', full: null },
     ]);
   });
 
-  it('the same own label in two branches: each its own colour', () => {
+  it('people (choices without colour): as the table writes them, the user too', () => {
+    expect(columnLines(column('assignees'), { ...ROW, people: ['me', 'bob'] })).toEqual(plain('Nicolas (moi)', 'Bob'));
+  });
+
+  it('the same own label in two branches: each its own colour, its full path on hover', () => {
     expect(columnLines(column('categories'), { ...ROW, categories: ['c4', 'c2'] })).toEqual([
-      { text: 'Travail › Jardin', color: '#aaaa00' },
-      { text: 'Maison › Jardin', color: '#aa0000' },
+      { text: 'Jardin', color: '#aaaa00', full: 'Travail › Jardin' },
+      { text: 'Jardin', color: '#aa0000', full: 'Maison › Jardin' },
     ]);
   });
 
   it('an archived choice keeps its label and colour; an unknown id has no line', () => {
     expect(columnLines(column('categories'), { ...ROW, categories: ['gone', 'c5', 'c1'] })).toEqual([
-      { text: 'Ancienne', color: '#555555' },
-      { text: 'Maison', color: '#00aa00' },
+      { text: 'Ancienne', color: '#555555', full: null },
+      { text: 'Maison', color: '#00aa00', full: null },
     ]);
   });
 
   it('the ids a row holds itself (`groupValue`), not those its filter adds (parent projects)', () => {
     const withParents = { ...column('project'), filter: { kind: 'choices' as const, value: () => ['ordo', 'web'], options: PROJECTS }, groupValue: () => ['web'] };
-    expect(columnLines(withParents, ROW)).toEqual([{ text: 'Ordo › Web', color: '#445566' }]);
+    expect(columnLines(withParents, ROW)).toEqual([{ text: 'Web', color: '#445566', full: 'Ordo › Web' }]);
   });
 
   it('the value « Aucun » of a choice has no line', () => {
@@ -151,16 +158,16 @@ describe('blockLineReader: lines of a block', () => {
   });
 
   it('follows the order of the columns of the table, whatever the order chosen', () => {
-    expect(blockLineReader('events', COLUMNS, ['status', 'effort', 'project'])(ROW)).toEqual([{ text: 'Ordo', color: '#112233' }, ...plain('Effort : 3'), { text: 'À faire', color: '#0000ff' }]);
+    expect(blockLineReader('events', COLUMNS, ['status', 'effort', 'project'])(ROW)).toEqual([{ text: 'Ordo', color: '#112233', full: null }, ...plain('Effort : 3'), { text: 'À faire', color: '#0000ff', full: null }]);
   });
 
   it('leaves out a field no longer offered (the label, a column gone)', () => {
-    expect(blockLineReader('events', COLUMNS, ['label', 'description', 'gone', 'project'])(ROW)).toEqual([{ text: 'Ordo', color: '#112233' }]);
+    expect(blockLineReader('events', COLUMNS, ['label', 'description', 'gone', 'project'])(ROW)).toEqual([{ text: 'Ordo', color: '#112233', full: null }]);
   });
 
   it('keeps at most the lines a block shows', () => {
     const ids = Array.from({ length: CALENDAR_BLOCK_LINES_MAX + 5 }, (_, index) => `P${index}`);
-    const people = { ...COLUMNS.find((item) => item.id === 'assignees')!, filter: { kind: 'choices' as const, value: (row: Row) => row.people, options: ids.map((value) => ({ value, label: value })) } };
+    const people = { ...COLUMNS.find((item) => item.id === 'assignees')!, filter: { kind: 'choices' as const, value: (row: Row) => row.people, options: ids.map((value) => ({ value, label: value, color: '#123456' })) } };
     expect(blockLineReader('events', [people], ['assignees'])({ ...ROW, people: ids })).toHaveLength(CALENDAR_BLOCK_LINES_MAX);
   });
 });
@@ -175,8 +182,8 @@ describe('blockLinesProps: where the lines show', () => {
   });
 
   it('are read back the same by the screen and the PDF', () => {
-    const read = [{ text: 'Ordo', color: '#00aa00' }, 'Lieu', 3, { text: 2 }, { text: 'Lieu : Salle 2', color: null }, { text: 'x', color: 4 }];
-    expect(itemLines(read)).toEqual([{ text: 'Ordo', color: '#00aa00' }, { text: 'Lieu : Salle 2', color: null }]);
+    const read = [{ text: 'Ordo', color: '#00aa00', full: null }, 'Lieu', 3, { text: 2 }, { text: 'Lieu : Salle 2', color: null, full: null }, { text: 'x', color: 4 }];
+    expect(itemLines(read)).toEqual([{ text: 'Ordo', color: '#00aa00', full: null }, { text: 'Lieu : Salle 2', color: null, full: null }]);
     expect(itemLines(undefined)).toEqual([]);
   });
 });

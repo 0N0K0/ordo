@@ -31,6 +31,8 @@ export interface BlockLine {
   text: string;
   /** Colour of its value; null: none. */
   color: string | null;
+  /** Full path of a value of a tree, its own label being the text (shown on hover); null: none. */
+  full: string | null;
 }
 
 /** Lines of the block of an item of each kind, under its time and label (the fields chosen by the view). */
@@ -75,9 +77,10 @@ function choiceIdsOf<R>(filter: Extract<ColumnFilter<R>, { kind: 'choice' | 'cho
 
 /**
  * Reader of the lines of a column in a block, its choices read once (one map of its choices by id, not per row): a yes /
- * no by the name of its value (« Occupé(e) », « En retard »…); a choice (a project, people, a state) by each of the ids
- * the row holds (`choiceIdsOf`), the label and the colour of its choice, in the order of the ids (an id with no choice:
- * no line); the others (a number, a date, a free text, a link to other items: `LINK_FIELDS`) its values one under the
+ * no by the name of its value (« Occupé(e) », « En retard »…); a choice with colours (a project, a state, a category)
+ * by each of the ids the row holds (`choiceIdsOf`), the label and the colour of its choice, in the order of the ids (in a
+ * tree its own label, its full path on hover; an id with no choice: no line); a choice without colours (people) by its
+ * values, as its table writes them; the others (a number, a date, a free text, a link to other items: `LINK_FIELDS`) its values one under the
  * other (else its text), after the name of the column (« Lieu : Salle 2 », « Dépend de : Devis »). An empty value: no
  * line.
  * @param {DataColumn<R>} column Column.
@@ -89,13 +92,20 @@ export function columnLineReader<R>(column: DataColumn<R>): (row: R) => BlockLin
     return (row) => {
       // A blank cell (an event among the tasks): no line.
       const name = columnValues(column, row).length ? yesNoName(column, row) : null;
-      return name ? [{ text: name, color: null }] : [];
+      return name ? [{ text: name, color: null, full: null }] : [];
     };
   }
   if (!filter || (filter.kind !== 'choice' && filter.kind !== 'choices') || LINK_FIELDS.has(column.id)) {
-    return (row) => columnValues(column, row).map((value) => ({ text: `${column.label} : ${value}`, color: null }));
+    return (row) => columnValues(column, row).map((value) => ({ text: `${column.label} : ${value}`, color: null, full: null }));
   }
-  const choices = new Map(filter.options.map((option) => [option.value, { text: option.label, color: option.color ?? null }]));
+  // Choices without colour (people…): written as the table writes them (« Prénom (moi) », the relations of an event).
+  if (!filter.options.some((option) => option.color)) return (row) => columnValues(column, row).map((value) => ({ text: value, color: null, full: null }));
+  const choices = new Map(
+    filter.options.map((option): [string, BlockLine] => [
+      option.value,
+      option.nodeLabel && option.nodeLabel !== option.label ? { text: option.nodeLabel, color: option.color ?? null, full: option.label } : { text: option.label, color: option.color ?? null, full: null },
+    ]),
+  );
   const ids = choiceIdsOf(filter, column.groupValue);
   return (row) =>
     ids(row).flatMap((id) => {
@@ -196,8 +206,11 @@ export function blockLinesProps(lines: () => readonly BlockLine[], { month, allD
  * @param {unknown} line Value.
  * @returns {boolean} A line.
  */
-const isBlockLine = (line: unknown): line is BlockLine =>
-  typeof line === 'object' && line !== null && typeof (line as BlockLine).text === 'string' && ((line as BlockLine).color === null || typeof (line as BlockLine).color === 'string');
+const isBlockLine = (line: unknown): line is BlockLine => {
+  if (typeof line !== 'object' || line === null) return false;
+  const { text, color, full } = line as BlockLine;
+  return typeof text === 'string' && (color === null || typeof color === 'string') && (full === null || typeof full === 'string');
+};
 
 /**
  * Lines of a block read from its `extendedProps` (the screen and the PDF read the same).

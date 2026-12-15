@@ -55,3 +55,16 @@ export function readableOn(color: string | null | undefined, background: string)
   const ratio = contrastRatio(color, background);
   return ratio !== null && ratio >= GRAPHIC_CONTRAST ? color : null;
 }
+
+/**
+ * Colour of a graphic (an icon) drawn on an element filled with a colour, kept only when readable on that fill: its
+ * fill when it has one (a chip in a colour), else the page (no fill, transparent); null otherwise, or when either
+ * cannot be read: the caller then uses the colour of the text (that of the element).
+ * @param {string | null | undefined} color Colour wanted.
+ * @param {string | null | undefined} fill Fill of the element (none, `transparent`: the page shows through).
+ * @param {string} page Background of the page (#rgb or #rrggbb).
+ * @returns {string | null} Colour, or null.
+ */
+export function readableOnFill(color: string | null | undefined, fill: string | null | undefined, page: string): string | null {
+  return readableOn(color, fill && fill !== 'transparent' ? fill : page);
+}

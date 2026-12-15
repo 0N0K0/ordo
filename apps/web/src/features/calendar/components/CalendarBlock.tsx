@@ -44,7 +44,7 @@ export function CalendarBlock({ timeText, title, overflow, dayAlert, lines, kind
       </div>
       {lines.length > 0 && (
         <div className={classes.lines}>
-          <StackedLines lines={lines.map((line) => line.text)} colors={lines.map((line) => line.color)} size="xs" c="inherit" fold={false} gap={0} />
+          <StackedLines lines={lines.map((line) => line.text)} colors={lines.map((line) => line.color)} fulls={lines.map((line) => line.full)} size="xs" c="inherit" fold={false} gap={0} />
         </div>
       )}
     </div>
