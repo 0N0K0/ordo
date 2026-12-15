@@ -10,6 +10,11 @@ import { bulkUpdateTasks, updateTask } from '../src/services/tasks/tasks';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { calendarEventFactory, EMPTY_ARTICLE, taskFactory } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
+import type { Request, Response } from 'express';
+import { CATEGORY_USAGE_FIELD_LIST } from '@ordo/shared';
+import { schema } from '../src/graphql/schema';
+import type { Context } from '../src/graphql/context';
+import { execute, parse } from '../test/schema-graphql';
 
 // The shared categories (`docs/business-rules/cross-cutting/categories.md`): what each one is usable for, the rule of
 // a sub-category and its parent (service and database), a usage unchecked or a category archived kept by the items
@@ -149,6 +154,55 @@ describe('catégories : utilisable pour', () => {
       await setArchived('CATEGORY', [home.id], true);
       await expect(restoreCategoryUsage('TASKS', [home.id])).rejects.toThrow('Élément archivé');
       expect((await usagesOf(home.id)).forTasks).toBe(false);
+    });
+  });
+
+  it('one usage checked as the page « Catégories » sends it (`updateCategory` with one field): saved, read back by `categories`', async () => {
+    // A signed-in request of the workspace (the session is only checked to be there).
+    const context = { req: {} as Request, res: {} as Response, session: {} as Context['session'], enteredWorkspace: null } satisfies Context;
+    /**
+     * Runs an operation of the API in the workspace of the test.
+     * @param {string} source Operation.
+     * @param {Record<string, unknown>} variableValues Variables.
+     * @returns {Promise<unknown>} Data.
+     */
+    const operation = async (source: string, variableValues: Record<string, unknown> = {}) => {
+      const result = await run(async () => execute({ schema, document: parse(source), variableValues, contextValue: context }));
+      expect(result.errors).toBeUndefined();
+      return result.data;
+    };
+    const { id: home } = await run(() => createCategory({ label: 'Maison', color: '#fd7e14', parentId: null }));
+    const { id: garden } = await run(() => createCategory({ label: 'Jardin', parentId: home }));
+    for (const field of CATEGORY_USAGE_FIELD_LIST) {
+      for (const [id, value] of [[home, true], [garden, true], [garden, false], [garden, true]] as const) {
+        await operation('mutation ($id: ID!, $input: CategoryPatch!) { updateCategory(id: $id, input: $input) { id } }', { id, input: { [field]: value } });
+        const { categories } = (await operation(`{ categories { id ${field} } }`)) as { categories: Record<string, unknown>[] };
+        expect(categories.find((category) => category.id === id)?.[field]).toBe(value);
+      }
+    }
+  });
+
+  it('usages changed at once on the same category (two tabs, quick clicks): each change kept, none written over by another', async () => {
+    await run(async () => {
+      const health = await createCategory({ label: 'Santé', color: '#fa5252', parentId: null });
+      await Promise.all([updateCategory(health.id, { forEvents: true }), updateCategory(health.id, { forTasks: true }), updateCategory(health.id, { forRoutines: true })]);
+      expect(await usagesOf(health.id)).toEqual({ forEvents: true, forTasks: true, forRoutines: true });
+      await Promise.all([updateCategory(health.id, { forEvents: false }), updateCategory(health.id, { color: '#228be6' }), updateCategory(health.id, { forRoutines: false })]);
+      expect(await usagesOf(health.id)).toEqual({ forEvents: false, forTasks: true, forRoutines: false });
+    });
+  });
+
+  it('a usage checked on a sub-category while its parent loses it: one after the other, never a sub-category usable for what its parent is not', async () => {
+    await run(async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const home = await createCategory({ label: `Maison ${round}`, color: '#fd7e14', parentId: null, forTasks: true });
+        const garden = await createCategory({ label: 'Jardin', parentId: home.id });
+        const tools = await createCategory({ label: 'Outils', parentId: home.id, forTasks: true });
+        await Promise.allSettled([updateCategory(home.id, { forTasks: false }), updateCategory(garden.id, { forTasks: true }), restoreCategoryUsage('TASKS', [tools.id]), moveCategory(tools.id, garden.id)]);
+        const rows = await Promise.all([home.id, garden.id, tools.id].map((id) => prisma.category.findUniqueOrThrow({ where: { id }, select: { id: true, parentId: true, forTasks: true } })));
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        for (const row of rows) if (row.parentId && row.forTasks) expect(byId.get(row.parentId)?.forTasks).toBe(true);
+      }
     });
   });
 

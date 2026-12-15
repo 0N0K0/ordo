@@ -3,7 +3,8 @@ import { CATEGORY_USAGE_WORDS, type CategoryUsage } from '@ordo/shared';
 import { askChoice } from '../../../components/dialogs/ask-choice';
 import { ActionDeclined, notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { categoryPaths } from '../../../components/tree/category-tree';
-import { useCategories, type Category, type CategoryUses, type useCategoryMutations } from '../api';
+import { useQueryClient } from '@tanstack/react-query';
+import { categoriesQueryKey, useCategories, type Category, type CategoryUses, type useCategoryMutations } from '../api';
 import { CategoryUsageRemoval } from '../components/CategoryUsageRemoval';
 import { descendantsLosing, fromUsage, retiredOnly, usageLossMessage, usageUndoIds, usagesLostByMove } from '../lib/categories';
 
@@ -17,13 +18,14 @@ import { descendantsLosing, fromUsage, retiredOnly, usageLossMessage, usageUndoI
  * @returns {{ toggleUsage: Function, confirmMove: Function }} Changes.
  */
 export function useCategoryUsageChanges({ setUsage, restoreUsage }: Pick<ReturnType<typeof useCategoryMutations>, 'setUsage' | 'restoreUsage'>) {
+  const queryClient = useQueryClient();
   const { data: categories = [] } = useCategories();
   const paths = categoryPaths(categories);
 
   /**
    * Checks or unchecks a usage of a category: checked at once; unchecked once announced when its sub-categories lose it
    * too (or when `announce`: « Retirer des … », which says first why it is not a deletion), then told with an undo
-   * checking it back on it and on them.
+   * checking it back on it and on them (those that had it when it was unchecked, read as shown then).
    * @param {Category} category Category.
    * @param {CategoryUsage} changed Usage.
    * @param {boolean} value Checked.
@@ -37,7 +39,6 @@ export function useCategoryUsageChanges({ setUsage, restoreUsage }: Pick<ReturnT
     }
     const path = paths.get(category.id) ?? category.label;
     const losing = descendantsLosing(categories, category.id, changed);
-    const undone = usageUndoIds(categories, category.id, changed);
     if (announce || losing.length) {
       const label = `Retirer ${fromUsage(changed)}`;
       const message = `${announce ? `${retiredOnly(path, changed)} ` : ''}${usageLossMessage(path, [changed], losing.length)}`;
@@ -46,6 +47,8 @@ export function useCategoryUsageChanges({ setUsage, restoreUsage }: Pick<ReturnT
       ]);
       if (!confirmed) return;
     }
+    // The sub-categories it takes away, read as shown now (other boxes may have changed while it was announced).
+    const undone = usageUndoIds(queryClient.getQueryData<Category[]>(categoriesQueryKey) ?? categories, category.id, changed);
     try {
       await setUsage.mutateAsync({ id: category.id, usage: changed, value: false });
     } catch (error) {

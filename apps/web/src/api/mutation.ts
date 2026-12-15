@@ -68,6 +68,82 @@ const QUEUE_KEYS = new Map<string, QueryKey[]>();
  */
 const QUEUE_SAVED = new Map<string, { result: unknown; variables: unknown }>();
 
+/** A change shown at once whose save runs: the queries holding its item, and those whose load it kept from showing. */
+interface ShownChange {
+  held: readonly QueryKey[];
+  /** Queries loaded while it ran, their answer not shown (it could miss the change): loaded again once it is done. */
+  hidden: QueryKey[];
+}
+
+/** Changes shown at once whose save runs, by query client. */
+const SHOWN_CHANGES = new Map<QueryClient, Set<ShownChange>>();
+
+/**
+ * Data each query shows (its last data not hidden), by query client then by query (`queryHash`; dropped with the
+ * query): what a load hidden puts back.
+ */
+const SHOWN_DATA = new Map<QueryClient, Map<string, unknown>>();
+
+/**
+ * Changes shown at once of a query client whose save runs, followed once per client: a load of a query one of them
+ * holds, landing while it runs, is not shown (its answer, read before the change was saved, would show the item as it
+ * was for a moment: the value, the old one, the value again); the data shown stays, and the query is loaded again once
+ * the change is done (`hidden`). A load landing once no change holds the query shows as usual.
+ * @param {QueryClient} queryClient Query client.
+ * @returns {Set<ShownChange>} Changes running.
+ */
+function shownChanges(queryClient: QueryClient): Set<ShownChange> {
+  const known = SHOWN_CHANGES.get(queryClient);
+  if (known) return known;
+  const changes = new Set<ShownChange>();
+  const shown = new Map<string, unknown>();
+  SHOWN_CHANGES.set(queryClient, changes);
+  SHOWN_DATA.set(queryClient, shown);
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === 'removed') shown.delete(event.query.queryHash);
+    if (event.type !== 'updated') return;
+    const { query, action } = event;
+    const holding = action.type === 'success' && !action.manual && shown.get(query.queryHash) !== undefined ? [...changes].filter((change) => change.held.some((key) => partialMatchKey(query.queryKey, key))) : [];
+    if (!holding.length) {
+      shown.set(query.queryHash, query.state.data);
+      return;
+    }
+    for (const change of holding) change.hidden.push(query.queryKey);
+    // Put back in the same notification: the screens never see the answer hidden.
+    queryClient.setQueryData(query.queryKey, shown.get(query.queryHash));
+  });
+  return changes;
+}
+
+/**
+ * Starts following a change shown at once: from now on, a load of the queries holding its item is not shown until it
+ * is done (`shownChanges`).
+ * @param {QueryClient} queryClient Query client.
+ * @param {readonly QueryKey[]} held Queries holding its item.
+ * @returns {ShownChange} Change, to end with `endShownChange`.
+ */
+function startShownChange(queryClient: QueryClient, held: readonly QueryKey[]): ShownChange {
+  const changes = shownChanges(queryClient);
+  const shown = SHOWN_DATA.get(queryClient)!;
+  // The data shown now, before the change: what a load hidden puts back until the change shows.
+  for (const queryKey of held) for (const query of queryClient.getQueryCache().findAll({ queryKey })) shown.set(query.queryHash, query.state.data);
+  const change: ShownChange = { held, hidden: [] };
+  changes.add(change);
+  return change;
+}
+
+/**
+ * Stops following a change shown at once (its save done): the loads of its queries show again.
+ * @param {QueryClient} queryClient Query client.
+ * @param {ShownChange | undefined} change Change.
+ * @returns {QueryKey[]} Queries whose load it hid: to load again.
+ */
+function endShownChange(queryClient: QueryClient, change: ShownChange | undefined): QueryKey[] {
+  if (!change) return [];
+  SHOWN_CHANGES.get(queryClient)?.delete(change);
+  return change.hidden;
+}
+
 /**
  * Options of a mutation of the app (`useInvalidatingMutation`), for a query client: its request, its optimistic
  * change, the answer written in the cache, then the queries it changes refreshed.
@@ -120,13 +196,15 @@ export function invalidatingMutationOptions<V, R>(
       // Loads cancelled for the change shown at once: loaded again once the save is done.
       const stale = loading();
       await Promise.all(held.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+      // A load started from now on, landing before the save is done, is not shown (it could miss the change).
+      const shown = startShownChange(queryClient, held);
       const current = held.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
       // In a queue: the data before the first change still waiting (those after it show changes not saved yet).
       const id = queueOf(variables);
       const previous = (id !== undefined && QUEUE_BEFORE.get(id)) || current;
       if (id !== undefined) QUEUE_BEFORE.set(id, previous);
       optimistic(queryClient, variables);
-      return { previous, stale, keys };
+      return { previous, stale, keys, shown };
     },
     onSuccess: async (result, variables, context) => {
       // Every answer of a queue kept: written over what the last one failing puts back.
@@ -153,11 +231,15 @@ export function invalidatingMutationOptions<V, R>(
       if (written && saved) written(queryClient, saved.result as R, saved.variables as V);
     },
     onSettled: async (_result, error, variables, context) => {
+      // Done: the loads of its queries show again; those it hid are loaded again (a change still running hides them
+      // until it is done too).
+      context?.stale.push(...endShownChange(queryClient, context.shown));
       // A save of the queue still waiting: the refresh comes after it, with what this one touches.
       const id = queueOf(variables);
       const own = context?.keys ?? keysOf(variables);
       if (othersQueued(variables)) {
-        if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...own]);
+        // Its loads to redo too (cancelled or hidden for it), with the refresh after the last one.
+        if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...own, ...(context?.stale ?? [])]);
         return;
       }
       // The last one of a queue failing: the queries holding the item read again too (what is shown is put together).
@@ -186,6 +268,8 @@ interface MutationContext {
   stale: QueryKey[];
   /** Queries refreshed once it is done, decided when it started (`invalidate`). */
   keys: readonly QueryKey[];
+  /** The change shown at once, followed while its save runs (its loads hidden). Optional. Default = none (no optimistic change). */
+  shown?: ShownChange;
 }
 
 /**
@@ -204,7 +288,9 @@ export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Prom
   const mutation = useMutation(built);
   const { queue } = options;
   const running = useQueuedSaves(queryClient, mutationKey, typeof queue === 'function');
-  if (typeof queue !== 'function') return mutation;
+  // Its callbacks run for each call (TanStack Query runs those of the last one only). The variables as given (`mutateAsync`
+  // types them as a rest of arguments, none for a mutation without variables).
+  if (typeof queue !== 'function') return { ...mutation, mutate: everyCallMutate(queryClient, mutationKey, (variables: V) => mutation.mutateAsync(...([variables] as Parameters<typeof mutation.mutateAsync>))) };
   // A queue following the variables: each save run in its own queue; `isPending` while one of them runs or waits
   // (the other fields of the state, `data`, `error`…, do not follow them: their callbacks and promises tell them).
   return {
@@ -213,6 +299,32 @@ export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Prom
     isIdle: running === 0,
     mutate: (variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>) => void queuedMutate(queryClient, built, queue(variables).id, variables, callbacks).catch(() => undefined),
     mutateAsync: (variables: V, callbacks?: MutateOptions<R, Error, V, MutationContext>) => queuedMutate(queryClient, built, queue(variables).id, variables, callbacks),
+  };
+}
+
+/**
+ * `mutate` of a mutation whose callbacks (`onSuccess`, `onError`, `onSettled`) run for each call, even when another call
+ * of the same hook came meanwhile, or once its screen is closed: TanStack Query runs those of the last call only, while
+ * its screen is shown (two boxes ticked one after the other, the first one failing, put back without its error told).
+ * The callbacks get no result of `onMutate` (none of the app reads it).
+ * @param {QueryClient} queryClient Query client.
+ * @param {QueryKey} mutationKey Key of the saves of the hook.
+ * @param {(variables: V) => Promise<R>} mutateAsync Save, its promise settled for each call.
+ * @returns {(variables: V, callbacks?: MutateOptions<R, Error, V, unknown>) => void} Mutate.
+ */
+export function everyCallMutate<V, R>(queryClient: QueryClient, mutationKey: QueryKey, mutateAsync: (variables: V) => Promise<R>) {
+  return (variables: V, callbacks?: MutateOptions<R, Error, V, unknown>): void => {
+    const context = { client: queryClient, meta: undefined, mutationKey };
+    void mutateAsync(variables).then(
+      (result) => {
+        callbacks?.onSuccess?.(result, variables, undefined, context);
+        callbacks?.onSettled?.(result, null, variables, undefined, context);
+      },
+      (error: Error) => {
+        callbacks?.onError?.(error, variables, undefined, context);
+        callbacks?.onSettled?.(undefined, error, variables, undefined, context);
+      },
+    );
   };
 }
 

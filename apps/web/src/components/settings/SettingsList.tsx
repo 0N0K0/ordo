@@ -3,13 +3,13 @@ import { Group, Text, ThemeIcon } from '@mantine/core';
 import { ArchiveIcon, ArrowCounterClockwiseIcon, CheckIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { capitalize, agreed } from '@ordo/shared';
-import { archivedMessage, unarchived } from '../../lib/archive';
+import { archivedMessage } from '../../lib/archive';
 import { archiveWithUndo } from '../actions/archive-entries';
 import { useSetArchived } from '../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../hooks/use-archived-toggle';
 import { ON_ERROR, onMutationError } from '../feedback/notify';
 import { CategoryTree, type TreeColumn } from '../tree/CategoryTree';
-import { categoryTree } from '../tree/category-tree';
+import { categoryTree, indexAmongSiblings } from '../tree/category-tree';
 import { confirmDestructive } from '../dialogs/confirm-destructive';
 import { EmptyState } from '../feedback/EmptyState';
 import { ListSkeleton } from '../feedback/Skeletons';
@@ -209,19 +209,19 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
    */
   const handleMove = (id: string, parentId: string | null, index: number) => {
     // The index is among the siblings shown: the archived ones hidden keep their place among all of them.
-    const order = categoryTree(items)
-      .map(({ category }) => category)
-      .filter((other) => other.id !== id);
-    const siblings = order.filter((other) => (other.parentId ?? null) === parentId);
-    const shownSiblings = showArchived ? siblings : unarchived(siblings);
-    const before = shownSiblings[index];
-    const last = shownSiblings[shownSiblings.length - 1];
-    const fullIndex = before ? siblings.indexOf(before) : last ? siblings.indexOf(last) + 1 : 0;
+    const fullIndex = indexAmongSiblings(items, (other) => showArchived || !other.archived, id, parentId, index);
     if (move) {
       move(id, parentId, fullIndex).catch(onMutationError);
       return;
     }
+    const order = categoryTree(items)
+      .map(({ category }) => category)
+      .filter((other) => other.id !== id);
+    const siblings = order.filter((other) => (other.parentId ?? null) === parentId);
     const ids = order.map((other) => other.id);
+    // Before the sibling now at that index among all of them, else after the last one (first when there is none).
+    const before = siblings[fullIndex];
+    const last = siblings[siblings.length - 1];
     ids.splice(before ? ids.indexOf(before.id) : last ? ids.indexOf(last.id) + 1 : 0, 0, id);
     reorder.mutate({ kind, ids }, ON_ERROR);
   };

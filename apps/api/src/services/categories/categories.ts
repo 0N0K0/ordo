@@ -10,6 +10,7 @@ import { deleteBudgetsOnlyIn, soleBudgetCounts } from '../treasury/treasury-sett
 import { automated } from '../tasks/task-automation-engine';
 import { markCategoriesChanged } from '../tasks/task-github';
 import { idsOf } from '../core/relations';
+import { currentWorkspaceId } from '../../workspace-context';
 
 /** Fields of the usages of a category, in the order of the usages. */
 const USAGE_FIELDS = CATEGORY_USAGE_FIELD_LIST;
@@ -26,6 +27,20 @@ async function assertLabelFree(label: string, parentId: string | null, exceptId?
   const key = categoryKey(label);
   const siblings = await prisma.category.findMany({ where: { parentId, ...(exceptId && { id: { not: exceptId } }) }, select: { label: true } });
   if (siblings.some((sibling) => categoryKey(sibling.label) === key)) throw fieldError('label', CATEGORY_LABEL_TAKEN);
+}
+
+/**
+ * Locks every category of the workspace for the transaction under way, in the order of their ids (two writers never
+ * wait for each other): a change of the usages or of the tree reads the categories as last saved, and another one
+ * waits for its end (two changes of the same category, or a sub-category checked while its parent loses the usage, one
+ * after the other, none written over). `FOR NO KEY UPDATE` lets an item take a category meanwhile; a merge, which
+ * deletes some, takes `FOR UPDATE` (an item given a category meanwhile waits for it).
+ * @param {{ deleting?: boolean }} [options] Categories deleted by the transaction (`FOR UPDATE`). Optional. Default = not deleted.
+ * @returns {Promise<void>}
+ */
+export async function lockCategories({ deleting = false }: { deleting?: boolean } = {}): Promise<void> {
+  if (deleting) await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR UPDATE`;
+  else await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR NO KEY UPDATE`;
 }
 
 /** Category as validated. */
@@ -84,25 +99,29 @@ const categories = treeListService<Category, ParsedCategory, CategoryInput>('cat
  * for a usage (from the settings of a feature, a select of its items): a category of the same label at the same level
  * (`categoryKey`) not usable for it yet becomes usable for it instead, all else kept (its label, color, image and other
  * usages); refused when it is archived (« Élément archivé… », under the label), or already usable for it (the label
- * taken).
+ * taken). In one transaction, the categories locked (`lockCategories`): its parent read as last saved.
  * @param {CategoryInput} input Category.
  * @param {CategoryUsage} [usage] Usage it is created for. Optional. Default = none: a label taken is refused.
  * @returns {Promise<Category>} Category created, or the one of the same label made usable for the usage.
  */
 export async function createCategory(input: CategoryInput, usage?: CategoryUsage): Promise<Category> {
   try {
-    if (usage) {
-      const field = CATEGORY_USAGE_FIELDS[usage];
-      const key = categoryKey(input.label);
-      const siblings = await prisma.category.findMany({ where: { parentId: input.parentId ?? null } });
-      const same = siblings.find((sibling) => categoryKey(sibling.label) === key);
-      if (same && !same[field]) {
-        refuseArchived(same, 'label');
-        return await categories.update(same.id, { [field]: true });
+    return await inTransaction(async () => {
+      // Its parent read as last saved (its usages, the label of its children).
+      await lockCategories();
+      if (usage) {
+        const field = CATEGORY_USAGE_FIELDS[usage];
+        const key = categoryKey(input.label);
+        const siblings = await prisma.category.findMany({ where: { parentId: input.parentId ?? null } });
+        const same = siblings.find((sibling) => categoryKey(sibling.label) === key);
+        if (same && !same[field]) {
+          refuseArchived(same, 'label');
+          return categories.update(same.id, { [field]: true });
+        }
+        return categories.create({ ...input, [field]: true });
       }
-      return await categories.create({ ...input, [field]: true });
-    }
-    return await categories.create(input);
+      return categories.create(input);
+    });
   } catch (error) {
     rethrowUnique(error, CATEGORY_LABEL_TAKEN);
   }
@@ -119,21 +138,24 @@ const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prism
  * Updates a category, the fields given over those it has, checked as the whole category: under another parent it goes
  * last and keeps only the usages its new parent has (those not given); a usage unchecked is unchecked on its
  * sub-categories (by the database); the items that have it keep it; renamed to another label for GitHub (`nameKey`),
- * its tasks are marked changed in the same transaction (`markCategoriesChanged`: their labels go to GitHub).
+ * its tasks are marked changed in the same transaction (`markCategoriesChanged`: their labels go to GitHub). Read and
+ * written with the categories locked (`lockCategories`): two changes at once run one after the other.
  * @param {string} id Category id.
  * @param {Partial<CategoryInput>} input Fields given.
  * @returns {Promise<Category>} Category.
  */
 async function update(id: string, input: Partial<CategoryInput>): Promise<Category> {
-  const current = await findOrNotFound(prisma.category, id, 'Catégorie');
-  const clamped: Partial<CategoryInput> = { ...input };
-  if (input.parentId !== undefined && (input.parentId ?? null) !== current.parentId && input.parentId) {
-    const parent = await prisma.category.findUnique({ where: { id: input.parentId } });
-    // A missing parent is refused by the check of the whole category.
-    if (parent) for (const field of USAGE_FIELDS) if (input[field] === undefined) clamped[field] = current[field] && parent[field];
-  }
   try {
     return await inTransaction(async () => {
+      // Read as last saved, the other changes of the categories waiting: none of the fields it keeps is written over.
+      await lockCategories();
+      const current = await findOrNotFound(prisma.category, id, 'Catégorie');
+      const clamped: Partial<CategoryInput> = { ...input };
+      if (input.parentId !== undefined && (input.parentId ?? null) !== current.parentId && input.parentId) {
+        const parent = await prisma.category.findUnique({ where: { id: input.parentId } });
+        // A missing parent is refused by the check of the whole category.
+        if (parent) for (const field of USAGE_FIELDS) if (input[field] === undefined) clamped[field] = current[field] && parent[field];
+      }
       const written = await categories.update(id, clamped);
       // Renamed (another label for GitHub, `nameKey`): the labels of its tasks change (a label is the category's own
       // label, not its path), sent to GitHub as any change of their categories.
@@ -150,7 +172,8 @@ export const updateCategory = automated(update);
 
 /**
  * Gives a usage back to categories that just lost it (the undo of a usage unchecked: the category and its
- * sub-categories the database unchecked with it), in one transaction, parents before their children. An archived one
+ * sub-categories the database unchecked with it), in one transaction, the categories locked (`lockCategories`), parents
+ * before their children. An archived one
  * only with its parent listed too (a sub-category the cascade unchecked: its state is put back as it was); otherwise
  * refused (« Élément archivé : restaurez-le pour le modifier. »). Refused, nothing written, when the parent of one of
  * them, not listed, no longer has the usage (« La catégorie parente n’est pas utilisable pour les tâches. »).
@@ -161,6 +184,7 @@ export const updateCategory = automated(update);
 export async function restoreCategoryUsage(usage: CategoryUsage, ids: readonly string[]): Promise<void> {
   const field = CATEGORY_USAGE_FIELDS[usage];
   await inTransaction(async () => {
+    await lockCategories();
     const all = await prisma.category.findMany();
     const byId = new Map(all.map((category) => [category.id, category]));
     const listed = new Set(ids);
@@ -178,15 +202,18 @@ export async function restoreCategoryUsage(usage: CategoryUsage, ids: readonly s
 
 /**
  * Moves a category under another parent (or to the top level), keeping only the usages its new parent has, then at an
- * index among its siblings.
+ * index among its siblings, in one transaction, the categories locked (`lockCategories`).
  * @param {string} id Category id.
  * @param {string | null | undefined} parentId New parent, null for the top level; undefined: unchanged.
  * @param {number | null} [index] Index among its (new) siblings; last when omitted. Optional.
  * @returns {Promise<void>}
  */
 export async function moveCategory(id: string, parentId: string | null | undefined, index?: number | null): Promise<void> {
-  if (parentId !== undefined) await update(id, { parentId });
-  await categories.move(id, undefined, index);
+  await inTransaction(async () => {
+    await lockCategories();
+    if (parentId !== undefined) await update(id, { parentId });
+    await categories.move(id, undefined, index);
+  });
 }
 
 /**
