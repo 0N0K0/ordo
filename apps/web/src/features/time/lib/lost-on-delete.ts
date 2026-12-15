@@ -5,11 +5,12 @@ import type { LossDialog } from '../components/confirm-loss';
 
 /**
  * Sentences telling what a deletion takes with it: times without project left with nothing attached, comments,
- * checklists started and links between routines and events of what is deleted.
+ * checklists started, links between routines and events and shopping lists attached to occurrences (they stay) of what
+ * is deleted.
  * @param {LostOnDelete} lost Numbers (checklists and links: none when not given).
  * @returns {string} Sentences (empty without any).
  */
-export function lostOnDeleteText({ times, comments, checklists = 0, links = 0 }: Pick<LostOnDelete, 'times' | 'comments'> & Partial<LostOnDelete>): string {
+export function lostOnDeleteText({ times, comments, checklists = 0, links = 0, shoppingLists = 0 }: Pick<LostOnDelete, 'times' | 'comments'> & Partial<LostOnDelete>): string {
   return [
     times
       ? `${times} temps sans projet, qui ne ${plural(times, 'porte', 'portent')} sur rien d’autre, ${plural(times, 'sera', 'seront')} aussi ${plural(times, 'supprimé')} (les temps facturés sont gardés).`
@@ -17,6 +18,7 @@ export function lostOnDeleteText({ times, comments, checklists = 0, links = 0 }:
     comments ? `${countOf(comments, 'commentaire')} ${plural(comments, 'sera', 'seront')} aussi ${plural(comments, 'supprimé')}.` : '',
     checklists ? `${countOf(checklists, 'liste à cocher commencée', 'listes à cocher commencées')} ${plural(checklists, 'sera', 'seront')} aussi ${plural(checklists, 'supprimée')}.` : '',
     links ? `${countOf(links, 'lien entre routine et évènement', 'liens entre routines et évènements')} ${plural(links, 'sera', 'seront')} aussi ${plural(links, 'supprimé')}.` : '',
+    shoppingLists ? `${countOf(shoppingLists, 'liste d’achats rattachée', 'listes d’achats rattachées')} ${plural(shoppingLists, 'perdra', 'perdront')} ce lien (${plural(shoppingLists, 'elle reste', 'elles restent')}).` : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -59,6 +61,7 @@ export function scopeLostNote(lost: Partial<Record<CalendarEventScope, LostOnDel
     part('comments', 'Commentaires supprimés avec'),
     part('checklists', 'Listes à cocher commencées supprimées avec'),
     part('links', 'Liens entre routines et évènements supprimés avec'),
+    part('shoppingLists', 'Listes d’achats rattachées détachées avec', ' (elles restent)'),
   ]
     .filter(Boolean)
     .join(' ');

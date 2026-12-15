@@ -150,13 +150,13 @@ export async function createOrder(shoppingListId: string | null, input: Shopping
   const data = parseInput(shoppingOrderSchema, input);
   if (shoppingListId) await findOpenShoppingList(shoppingListId);
   await assertStore(data.storeId);
-  await assertShoppingProject(data.projectId);
   // Its holder: its list, else itself (its id given here, so that the row holds it at once; no cuid generator on the
   // server without a new dependency: a UUID, as the other ids made by the API).
   const id = randomUUID();
   const holderId = shoppingListId ?? id;
   return inTransaction(async () => {
     await lockHolderItems(prisma, holderId);
+    await assertShoppingProject(data.projectId);
     const order = await prisma.shoppingOrder.create({ data: { ...orderColumns(data), id, shoppingListId, holderId } });
     await assignOrderItems(order, data.itemIds);
     return order;
@@ -176,8 +176,8 @@ export async function updateOrder(id: string, changes: Partial<ShoppingOrderInpu
   const stored = { storeId: order.storeId, date: formatOptionalDay(order.date) ?? '', number: order.number, url: order.url, projectId: order.projectId, itemIds: [] };
   const { values } = checkedPatch(shoppingOrderSchema, stored, changes);
   if (patchGives(changes, ['storeId'])) await assertStore(values.storeId, order.storeId);
-  if (patchGives(changes, ['projectId'])) await assertShoppingProject(values.projectId, order.projectId);
   return underOrderLock(id, async (locked) => {
+    if (patchGives(changes, ['projectId'])) await assertShoppingProject(values.projectId, order.projectId);
     if (patchGives(changes, ['itemIds'])) await assignOrderItems(locked, values.itemIds);
     return prisma.shoppingOrder.update({ where: { id }, data: givenColumns(orderColumns(values), changes) });
   });

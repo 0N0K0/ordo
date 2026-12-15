@@ -2544,6 +2544,11 @@ type LostOnDelete {
   """
   links: Int!
 
+  """
+  Links of shopping lists with the routines and occurrences deleted (the lists stay).
+  """
+  shoppingLists: Int!
+
   """Times without project, not billed, left with nothing attached."""
   times: Int!
 }
@@ -4967,7 +4972,7 @@ type Query {
   lists(projectId: ID): [List!]!
 
   """
-  What a deletion of tasks, routines, occurrences of a routine, an event (occurrences) or a calendar takes with it: the times without project, not billed, left with nothing attached, and the comments, started checklists and links between routines and events of the tasks, routines, events and occurrences deleted.
+  What a deletion of tasks, routines, occurrences of a routine, an event (occurrences) or a calendar takes with it: the times without project, not billed, left with nothing attached, and the comments, started checklists, links between routines and events and links of shopping lists of the tasks, routines, events and occurrences deleted.
   """
   lostOnDelete(
     """Calendar deleted with all its events."""

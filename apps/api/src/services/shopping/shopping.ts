@@ -43,6 +43,7 @@ import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { assertRoutineOccurrences, shoppingListOccurrences, writeRoutineOccurrences } from './list-routines';
+import { lockRowsForShare } from '../core/locks';
 
 /**
  * Checks the category and the store of a product or an item.
@@ -485,12 +486,14 @@ async function assertTasks(taskIds: string[], current: string[] = []): Promise<s
 
 /**
  * Checks the project given to a shopping list or an order: one of the workspace (« Projet introuvable. »), not newly
- * archived (« Élément archivé… », under `projectId`).
+ * archived (« Élément archivé… », under `projectId`). In the transaction of the caller, the project locked first
+ * (`lockRowsForShare`): archived meanwhile, its archiving waits for the write, or the write sees it archived.
  * @param {string | null} projectId Project chosen (none: none).
  * @param {string | null} [current] Project it has now (still valid when archived). Optional. Default = none.
  * @returns {Promise<void>}
  */
 export async function assertShoppingProject(projectId: string | null, current: string | null = null): Promise<void> {
+  await lockRowsForShare(prisma, 'Project', [projectId]);
   await assertActive(prisma.project, projectId, 'Projet', { keep: current, field: 'projectId', missingField: 'projectId' });
 }
 
@@ -502,11 +505,11 @@ export async function assertShoppingProject(projectId: string | null, current: s
  */
 export async function createShoppingList({ label, taskIds, missing, projectId = null }: { label: string; taskIds: string[]; missing: boolean; projectId?: string | null }): Promise<ShoppingList> {
   const tasks = connectIds(await assertTasks(taskIds));
-  await assertShoppingProject(projectId);
   const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: { connect: tasks } };
   // The archived products are not offered anymore.
   const products = missing ? await missingProducts() : [];
   return inTransaction(async () => {
+    await assertShoppingProject(projectId);
     const list = await prisma.shoppingList.create({ data });
     await createItems(shoppingListPlace(list.id), products.map((product, position) => copyOf(product, product.id, position)));
     return list;
@@ -532,11 +535,13 @@ export interface ShoppingListChanges {
  * @returns {Promise<ShoppingList>} List.
  */
 export async function updateShoppingList(id: string, { label, taskIds, projectId, routineOccurrences }: ShoppingListChanges): Promise<ShoppingList> {
-  const list = await findOpenShoppingList(id);
-  if (projectId !== undefined) await assertShoppingProject(projectId, list.projectId);
   const occurrences = routineOccurrences === undefined ? null : parseInput(shoppingListFormSchema.shape.routineOccurrences, routineOccurrences);
-  const links = occurrences && (await assertRoutineOccurrences(occurrences, await shoppingListOccurrences(id)));
-  const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
+  // Checked and written in one transaction: the project and the routines chosen locked, what the list has read after them.
+  return inTransaction(async () => {
+    const list = await findOpenShoppingList(id);
+    if (projectId !== undefined) await assertShoppingProject(projectId, list.projectId);
+    const links = occurrences && (await assertRoutineOccurrences(occurrences, await shoppingListOccurrences(id)));
+    const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
   const tasks =
     taskIds === undefined
       ? null
@@ -546,10 +551,8 @@ export async function updateShoppingList(id: string, { label, taskIds, projectId
             current.map((task) => task.id),
           ),
         );
-  const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: { set: tasks } }) };
-  if (!links) return prisma.shoppingList.update({ where: { id }, data });
-  return inTransaction(async () => {
-    await writeRoutineOccurrences(id, links);
+    const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: { set: tasks } }) };
+    if (links) await writeRoutineOccurrences(id, links);
     return prisma.shoppingList.update({ where: { id }, data });
   });
 }

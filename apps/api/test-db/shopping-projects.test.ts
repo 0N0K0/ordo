@@ -1,3 +1,4 @@
+import type { GraphQLError } from 'graphql';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { shoppingListProjectIds } from '@ordo/shared';
 import { prisma } from '../src/db';
@@ -5,10 +6,10 @@ import { attachEntry } from '../src/services/shopping/entry-links';
 import { createOrder, updateOrder } from '../src/services/shopping/orders';
 import { addItem, createShoppingList, duplicateShoppingList, setItemPurchased, updateShoppingList } from '../src/services/shopping/shopping';
 import { LIST_PROJECTS, listProjectSources } from '../src/services/shopping/list-projects';
-import { shoppingListOccurrences } from '../src/services/shopping/list-routines';
+import { shoppingLinksLost, shoppingListOccurrences } from '../src/services/shopping/list-routines';
 import { setProjectArchived } from '../src/services/projects/projects';
-import { bulkSetRoutinesArchived, moveRoutineOccurrence, patchRoutine } from '../src/services/routines/routines';
-import { projectLosses } from '../src/services/projects/projects';
+import { bulkDeleteRoutines, bulkSetRoutinesArchived, moveRoutineOccurrence, patchRoutine } from '../src/services/routines/routines';
+import { deleteProject, projectLosses } from '../src/services/projects/projects';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createContributor } from '../src/services/people/contributors';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -162,10 +163,49 @@ describe('occurrences de routines d’une liste d’achats', () => {
     await inWorkspace(() => updateShoppingList(list.id, { routineOccurrences: [{ routineId: noel, date: '2026-12-25' }] }));
     expect(await inWorkspace(() => moveRoutineOccurrence(noel, '2026-12-25', '2026-12-24'))).toBe('2026-12-24');
     expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([{ routineId: noel, date: '2026-12-24' }]);
-    // Every 1st of January instead: its occurrences of Christmas disappear (nothing else counted to confirm).
-    await inWorkspace(() => patchRoutine(noel, { startDate: '2026-01-01', exceptions: [] }, { confirmLoss: false }));
+    // Every 1st of January instead: its occurrences of Christmas disappear, the link counted to confirm.
+    const refused = await inWorkspace(() => patchRoutine(noel, { startDate: '2026-01-01', exceptions: [] }, { confirmLoss: false })).catch((error: GraphQLError) => error);
+    expect((refused as GraphQLError).extensions).toMatchObject({ code: 'CONFIRMATION_REQUIRED', lost: { shoppingLists: 1 } });
+    expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([{ routineId: noel, date: '2026-12-24' }]);
+    await inWorkspace(() => patchRoutine(noel, { startDate: '2026-01-01', exceptions: [] }, { confirmLoss: true }));
     expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([]);
     expect(await inWorkspace(() => prisma.shoppingList.count({ where: { id: list.id } }))).toBe(1);
+  });
+});
+
+describe('occurrences de routines d’une liste d’achats : fusion, suppression', () => {
+  it('keeps one link when its occurrence is merged into another one the list has: none left on the day it left', async () => {
+    const daily = await inWorkspace(async () => (await routineFactory.create({ label: 'Courses', startDate: '2026-12-01', recurrence: rule({ frequency: 'DAILY' }) })).id);
+    const list = await inWorkspace(() => createShoppingList({ label: 'Achats', taskIds: [], missing: false }));
+    await inWorkspace(() =>
+      updateShoppingList(list.id, {
+        routineOccurrences: [
+          { routineId: daily, date: '2026-12-24' },
+          { routineId: daily, date: '2026-12-25' },
+        ],
+      }),
+    );
+    await inWorkspace(() => moveRoutineOccurrence(daily, '2026-12-25', '2026-12-24', undefined, 'MERGE'));
+    expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([{ routineId: daily, date: '2026-12-24' }]);
+  });
+
+  it('counts the links a deletion of the routine takes, then they go with it (the list stays)', async () => {
+    const noel = await christmas();
+    const list = await inWorkspace(() => createShoppingList({ label: 'Achats de Noël', taskIds: [], missing: false }));
+    await inWorkspace(() => updateShoppingList(list.id, { routineOccurrences: [{ routineId: noel, date: '2026-12-25' }] }));
+    expect(await inWorkspace(() => shoppingLinksLost({ routineIds: [noel] }))).toBe(1);
+    await inWorkspace(() => bulkDeleteRoutines([noel], true));
+    expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([]);
+    expect(await inWorkspace(() => prisma.shoppingList.count({ where: { id: list.id } }))).toBe(1);
+  });
+
+  it('leaves a list and an order without project when their project is deleted', async () => {
+    const house = await inWorkspace(async () => (await projectFactory.create({ label: 'Maison' })).id);
+    const list = await inWorkspace(() => createShoppingList({ label: 'Courses', taskIds: [], missing: false, projectId: house }));
+    const order = await inWorkspace(() => createOrder(null, { ...ORDER, projectId: house }));
+    await inWorkspace(() => deleteProject(house));
+    expect((await inWorkspace(() => prisma.shoppingList.findUniqueOrThrow({ where: { id: list.id } }))).projectId).toBeNull();
+    expect((await inWorkspace(() => prisma.shoppingOrder.findUniqueOrThrow({ where: { id: order.id } }))).projectId).toBeNull();
   });
 });
 
@@ -182,6 +222,9 @@ describe('mouvement qui paie une liste d’achats ou une commande', () => {
     await inWorkspace(() => attachEntry({ shoppingListId: list }, entry));
     const lines = await inWorkspace(() => prisma.treasuryEntryLine.findMany({ where: { entryId: entry }, select: { label: true, projectId: true } }));
     expect(lines).toEqual([{ label: 'Courses', projectId: house }]);
+    // Detached, the entry keeps the project its lines took.
+    await inWorkspace(() => attachEntry({ shoppingListId: list }, null));
+    expect(await inWorkspace(() => prisma.treasuryEntryLine.findMany({ where: { entryId: entry }, select: { projectId: true } }))).toEqual([{ projectId: house }]);
   });
 
   it('takes the project of an order on itself when nothing is split, keeps its own project otherwise', async () => {

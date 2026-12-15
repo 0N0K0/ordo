@@ -1,4 +1,4 @@
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 
 /**
  * Keys of the database locks (`pg_advisory_xact_lock`), one per kind of work done one at a time: the creation, set-up
@@ -28,4 +28,21 @@ export async function lockUntilCommit(client: Pick<Prisma.TransactionClient, '$e
   if (scope === undefined) await client.$executeRaw`SELECT pg_advisory_xact_lock(${key})`;
   // eslint-disable-next-line no-restricted-syntax -- lockUntilCommit itself.
   else await client.$executeRaw`SELECT pg_advisory_xact_lock(${key}, hashtext(${scope}))`;
+}
+
+/** Tables whose rows a transaction keeps from changing (archived, deleted) while it chooses them (`lockRowsForShare`). */
+export type SharedRowsTable = 'Project' | 'Routine';
+
+/**
+ * Locks rows for the transaction under way (`FOR SHARE`, in the order of their ids): their archiving or deletion meanwhile
+ * waits for its end, and a read of them after the lock sees them as saved (a project or a routine chosen, checked not
+ * archived, then written as a link).
+ * @param {Pick<Prisma.TransactionClient, '$queryRaw'>} client Client of the transaction (the scoped client inside `inTransaction`).
+ * @param {SharedRowsTable} table Table of the rows.
+ * @param {readonly (string | null | undefined)[]} ids Rows (empty values skipped).
+ * @returns {Promise<void>}
+ */
+export async function lockRowsForShare(client: Pick<Prisma.TransactionClient, '$queryRaw'>, table: SharedRowsTable, ids: readonly (string | null | undefined)[]): Promise<void> {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
+  if (unique.length) await client.$queryRaw`SELECT "id" FROM ${Prisma.raw(`"${table}"`)} WHERE "id" = ANY(${unique}) ORDER BY "id" FOR SHARE`;
 }

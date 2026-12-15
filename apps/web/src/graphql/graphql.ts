@@ -5718,7 +5718,7 @@ export type LostOnDeleteQueryVariables = Exact<{
 }>;
 
 
-export type LostOnDeleteQuery = { lostOnDelete: { times: number, comments: number, checklists: number, links: number } };
+export type LostOnDeleteQuery = { lostOnDelete: { times: number, comments: number, checklists: number, links: number, shoppingLists: number } };
 
 export type DeleteTimeEntryMutationVariables = Exact<{
   id: string | number;
@@ -13844,6 +13844,7 @@ export const LostOnDeleteDocument = new TypedDocumentString(`
     comments
     checklists
     links
+    shoppingLists
   }
 }
     `) as unknown as TypedDocumentString<LostOnDeleteQuery, LostOnDeleteQueryVariables>;

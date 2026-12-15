@@ -4,6 +4,7 @@ import { orNotFound } from '../../graphql/errors';
 import { refuseArchived } from '../core/archive';
 import { decimalCents } from '../core/decimal';
 import { lockEntries } from './treasury-locks';
+import { lockRowsForShare } from '../core/locks';
 import { appendLines, TARGET, type MovedLine } from './treasury-moves';
 
 /** Share of a person in what an entry pays (cents, positive): a member or a relation. */
@@ -53,6 +54,8 @@ const shareLine = (share: PersonShare, label: string, sign: number): MovedLine =
 async function projectTaken(entry: { id: string; projectId: string | null }, projectId: string | null): Promise<string | null> {
   if (!projectId || entry.projectId) return null;
   if (await prisma.treasuryEntryLine.count({ where: { entryId: entry.id, projectId: { not: null } } })) return null;
+  // Locked first: archived meanwhile, its archiving waits for the lines, or they see it archived.
+  await lockRowsForShare(prisma, 'Project', [projectId]);
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { archivedAt: true } });
   return project && !project.archivedAt ? projectId : null;
 }
