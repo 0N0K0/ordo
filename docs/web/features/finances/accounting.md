@@ -392,7 +392,7 @@ Logique pure d’une remise ou d’un acompte, testée par `apps/web/test/discou
 
 - `Discount` (interface) : `value`, `type` (tous deux null sans remise).
 - `typedDiscount(typed, type)` : la remise pendant la saisie de son montant : une valeur au-dessus de 0 prend le type choisi (% d’abord) ; vidée pendant la saisie, elle garde son type (jamais changé pendant la frappe). Utilisé par `DiscountInput`.
-- `withSavedDiscounts(values)` : les valeurs d’un document telles qu’enregistrées : un type d’acompte ou de remise générale sans sa valeur vaut aucun (null), donc n’est jamais envoyé seul, quelle que soit la voie (changement, champ quitté, Entrée, panneau fermé) ; le formulaire garde le type choisi. Utilisé par `DocumentEditor` (`toSaved`). La remise d’une ligne n’en a pas besoin : l’API garde son type sans valeur (`linesData`), il ne repasse pas en %.
+- `withSavedDiscounts(values)` : les valeurs d’un document telles qu’enregistrées : un type d’acompte ou de remise générale sans sa valeur vaut aucun (null), donc n’est jamais envoyé seul, quelle que soit la voie (changement, champ quitté, Entrée, panneau fermé) ; le formulaire garde le type choisi. Utilisé par `DocumentEditor` (`toSaved`). La remise d’une ligne n’en a pas besoin : vidée, elle garde son type, enregistré avec la ligne (`lines`), que l’API garde sans valeur (`linesData`) : il ne repasse pas en %. Un document déjà enregistré avec un type d’acompte ou de remise générale sans montant reçoit, à la prochaine fermeture du panneau, une seule écriture qui remet ce type à `null` (sans effet sur les totaux).
 
 ### `lib/document-patch.ts`
 
