@@ -5174,6 +5174,14 @@ export type DeleteShoppingOrderMutationVariables = Exact<{
 
 export type DeleteShoppingOrderMutation = { deleteShoppingOrder: boolean };
 
+export type SetShoppingOrderListMutationVariables = Exact<{
+  id: string | number;
+  shoppingListId?: string | number | null | undefined;
+}>;
+
+
+export type SetShoppingOrderListMutation = { setShoppingOrderList: { id: string } };
+
 export type AttachShoppingOrderEntryMutationVariables = Exact<{
   id: string | number;
   entryId?: string | number | null | undefined;
@@ -12857,6 +12865,13 @@ export const DeleteShoppingOrderDocument = new TypedDocumentString(`
   deleteShoppingOrder(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteShoppingOrderMutation, DeleteShoppingOrderMutationVariables>;
+export const SetShoppingOrderListDocument = new TypedDocumentString(`
+    mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID) {
+  setShoppingOrderList(id: $id, shoppingListId: $shoppingListId) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<SetShoppingOrderListMutation, SetShoppingOrderListMutationVariables>;
 export const AttachShoppingOrderEntryDocument = new TypedDocumentString(`
     mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {
   attachShoppingOrderEntry(id: $id, entryId: $entryId)

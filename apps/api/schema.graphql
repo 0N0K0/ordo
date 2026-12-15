@@ -3960,6 +3960,11 @@ type Mutation {
   setShoppingListClosed(closed: Boolean!, id: ID!): Boolean!
 
   """
+  Attaches an order to a shopping list, moves it to another one, or detaches it (shoppingListId null): its items follow it (items of the new list, or its own ones), each kept as it is; gives it back as saved.
+  """
+  setShoppingOrderList(id: ID!, shoppingListId: ID): ShoppingOrder!
+
+  """
   Marks products missing or not by hand (any product; one followed in stock is also missing by its stock).
   """
   setShoppingProductsMissing(ids: [ID!]!, missing: Boolean!): Boolean!

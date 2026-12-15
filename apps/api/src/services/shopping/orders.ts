@@ -11,16 +11,16 @@ import {
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { ShoppingDelivery, ShoppingOrder } from '../../generated/prisma/client';
-import { clientError, fieldError, notFound, parseInput } from '../../graphql/errors';
-import { assertNotArchived, findActive } from '../core/archive';
+import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { nextPositionIn } from '../core/ordering';
+import { BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { itemsToBuy } from './list-stock';
 import { typedZero } from './list-parts';
 import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockHolderItems, OUT_OF_DELIVERY } from './holders';
 import { assertActiveRefs } from './refs';
-import { assertShoppingProject, findOpenShoppingList } from './shopping';
+import { assertShoppingProject, findOpenShoppingList, tasksClosed } from './shopping';
 import { writePurchased } from './purchases';
 
 // Orders: placed with a store, of some items of a shopping list or of items of their own (no list), paid by a treasury
@@ -198,6 +198,68 @@ export async function deleteOrder(id: string): Promise<void> {
     await prisma.shoppingItem.updateMany({ where: { orderId: id, shoppingListId: { not: null } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
     await prisma.shoppingOrder.deleteMany({ where: { id } });
   }, deletableOrder);
+}
+
+// List of an order -----------------------------------------------------------------------------------------------
+
+/** Message refusing to attach an order to a closed list. */
+export const TARGET_LIST_CLOSED_MESSAGE = 'Liste d’achats clôturée : rouvrez-la pour y rattacher une commande.';
+
+/** Message refusing a change of list when another one moved the order in the meantime. */
+export const ORDER_MOVED_MESSAGE = 'La commande a changé de liste entre-temps : réessayez.';
+
+/**
+ * Checks the list an order is attached to: one of the workspace (« Liste d’achats introuvable. », under
+ * `shoppingListId`), not archived (« Liste d’achats : Élément archivé… », under it), not closed by hand or with its
+ * tasks (`TARGET_LIST_CLOSED_MESSAGE`).
+ * @param {string} shoppingListId List.
+ * @returns {Promise<void>}
+ */
+async function assertTargetList(shoppingListId: string): Promise<void> {
+  const list = await orNotFound(
+    prisma.shoppingList.findUnique({ where: { id: shoppingListId }, select: { archivedAt: true, closedAt: true, tasks: { select: { closedAt: true } } } }),
+    'Liste d’achats',
+    'shoppingListId',
+  );
+  refuseArchived(list, 'shoppingListId', 'Liste d’achats');
+  if (list.closedAt || tasksClosed(list.tasks)) throw fieldError('shoppingListId', TARGET_LIST_CLOSED_MESSAGE);
+}
+
+/**
+ * Attaches an order to a shopping list, moves it to another one, or detaches it from its list (`shoppingListId`
+ * null): it and its items change holder together (`holderId`: the list, else the order itself), its items becoming
+ * items of the new list (or its own ones), each kept as it is (bought, received, its delivery, its sources, its
+ * comments), after the items there; an item of the same product already on the list keeps its own line. Its project,
+ * its entry and its deliveries stay. Refused for an archived order, an order of an archived list (« Élément archivé… »),
+ * an archived or closed list (`assertTargetList`). In one transaction, under the locks of both holders taken in the order of their ids
+ * (no deadlock with another change of list), the order read again after them: moved by another change in the meantime,
+ * refused (`ORDER_MOVED_MESSAGE`). The database keys tie an item to its order by their holder: the items leave the
+ * order first (on the new list, or still on their old one when the order leaves its list), the order changes holder,
+ * then they come back into it with their delivery.
+ * @param {string} id Order.
+ * @param {string | null} shoppingListId List it goes to (none: an order of its own items).
+ * @returns {Promise<ShoppingOrder>} Order.
+ */
+export async function setOrderList(id: string, shoppingListId: string | null): Promise<ShoppingOrder> {
+  const order = await writableOrder(id);
+  if (order.shoppingListId === shoppingListId) return order;
+  if (shoppingListId) await assertTargetList(shoppingListId);
+  const holderId = shoppingListId ?? id;
+  return inTransaction(async () => {
+    for (const holder of [...new Set([order.holderId, holderId])].sort()) await lockHolderItems(prisma, holder);
+    const locked = await findOrNotFound(prisma.shoppingOrder, id, 'Commande');
+    if (locked.holderId !== order.holderId) throw clientError('CONFLICT', ORDER_MOVED_MESSAGE);
+    const items = await prisma.shoppingItem.findMany({ where: { orderId: id }, select: { id: true, deliveryId: true }, orderBy: BY_POSITION_ONLY });
+    // Out of the order, on the list they go to (or still on theirs when the order leaves its list).
+    const through = shoppingListId ?? order.shoppingListId;
+    if (items.length) await prisma.shoppingItem.updateMany({ where: { orderId: id }, data: { orderId: null, deliveryId: null, shoppingListId: through, holderId: through! } });
+    const moved = await prisma.shoppingOrder.update({ where: { id }, data: { shoppingListId, holderId } });
+    const start = await nextPositionIn('shoppingItem', { holderId, id: { notIn: items.map((item) => item.id) } });
+    for (const [index, item] of items.entries()) {
+      await prisma.shoppingItem.update({ where: { id: item.id }, data: { shoppingListId, holderId, orderId: id, deliveryId: item.deliveryId, position: start + index } });
+    }
+    return moved;
+  });
 }
 
 // Deliveries -----------------------------------------------------------------------------------------------------

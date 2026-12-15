@@ -1,5 +1,5 @@
 import { Anchor, Group, Text, Tooltip } from '@mantine/core';
-import { ArrowSquareInIcon, ArrowSquareOutIcon, PlusIcon, TruckIcon } from '@phosphor-icons/react';
+import { ArrowSquareInIcon, ArrowSquareOutIcon, ListPlusIcon, PlusIcon, TruckIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { shoppingListPath, shoppingOrderPath } from '../../../app/pages';
@@ -24,6 +24,7 @@ import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwit
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { OrderActionsMenu } from './OrderActions';
 import { OrderForm } from './OrderForm';
+import { AttachOrderForm } from './AttachOrderForm';
 import { ORDERS_START_FOOTER } from '../lib/start-footers';
 import { shoppingOfProjects } from '../lib/shopping-format';
 
@@ -79,6 +80,11 @@ export function OrdersTable({ shoppingListId, readOnly = false, projectId, proje
         actions: (
           <Group gap="md">
             {!shoppingListId && <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />}
+            {!readOnly && shoppingListId && (
+              <ActionButton priority="secondary" icon={<ListPlusIcon aria-hidden />} onClick={() => openFormPanel('Ajouter une commande existante', (close) => <AttachOrderForm shoppingListId={shoppingListId} onDone={close} />)}>
+                Ajouter une commande existante…
+              </ActionButton>
+            )}
             {!readOnly && (
               <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouvelle commande', (close) => <OrderForm shoppingListId={shoppingListId ?? null} projectId={createProjectId ?? null} onDone={close} />)}>
                 Nouvelle commande

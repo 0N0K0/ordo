@@ -185,6 +185,13 @@ builder.mutationFields((t) => ({
       );
     },
   }),
+  setShoppingOrderList: t.prismaField({
+    type: 'ShoppingOrder',
+    description:
+      'Attaches an order to a shopping list, moves it to another one, or detaches it (shoppingListId null): its items follow it (items of the new list, or its own ones), each kept as it is; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), shoppingListId: t.arg.id() },
+    resolve: (query, _root, { id, shoppingListId }) => reloaded(prisma.shoppingOrder, query, orders.setOrderList(id, shoppingListId || null)),
+  }),
   deleteShoppingOrder: t.boolean({
     description: 'Deletes an order with its deliveries and its own items (the items of its list stay on it).',
     args: { id: t.arg.id({ required: true }) },
