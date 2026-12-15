@@ -16,12 +16,30 @@ interface Row {
   categories: string[];
 }
 
-const ROW: Row = { label: 'Réunion', project: 'Ordo', place: 'Salle 2', busy: true, effort: 3, people: ['Alice', 'Bob'], status: 'todo', categories: ['c2', 'c1'] };
+const ROW: Row = { label: 'Réunion', project: 'ordo', place: 'Salle 2', busy: true, effort: 3, people: ['alice', 'bob'], status: 'todo', categories: ['c2', 'c1'] };
 
-/** Categories as a tree: their full path as label, their own label in the tree. */
+/**
+ * Categories as a tree: their full path as label, their own label in the tree; two of the same own label in two
+ * branches, one archived (kept for its label).
+ */
 const CATEGORIES = [
   { value: 'c1', label: 'Maison', color: '#00aa00' },
   { value: 'c2', label: 'Maison › Jardin', nodeLabel: 'Jardin', color: '#aa0000' },
+  { value: 'c3', label: 'Travail', color: '#0000aa' },
+  { value: 'c4', label: 'Travail › Jardin', nodeLabel: 'Jardin', color: '#aaaa00' },
+  { value: 'c5', label: 'Ancienne', color: '#555555', archived: true },
+];
+
+/** People, without colour. */
+const PEOPLE = [
+  { value: 'alice', label: 'Alice' },
+  { value: 'bob', label: 'Bob' },
+];
+
+/** Projects (a sub-project under its parent). */
+const PROJECTS = [
+  { value: 'ordo', label: 'Ordo', color: '#112233' },
+  { value: 'web', label: 'Ordo › Web', nodeLabel: 'Web', color: '#445566' },
 ];
 
 /** Label of a category of a row, as its table writes it. */
@@ -37,11 +55,11 @@ const plain = (...texts: string[]): BlockLine[] => texts.map((text) => ({ text, 
 /** Columns as the tables declare them: a label, a choice, a free text, a yes / no, a number, several values, one without text. */
 const COLUMNS: DataColumn<Row>[] = [
   { id: 'label', label: 'Libellé', size: 100, text: (row) => row.label },
-  { id: 'project', label: 'Projet', size: 100, text: (row) => row.project ?? '', filter: { kind: 'choice', value: (row) => row.project, options: [] } },
+  { id: 'project', label: 'Projet', size: 100, text: (row) => row.project ?? '', filter: { kind: 'choice', value: (row) => row.project, options: PROJECTS, none: 'none' } },
   { id: 'location', label: 'Lieu', size: 100, text: (row) => row.place ?? '' },
   booleanColumn<Row>({ id: 'busy', label: 'Occupé(e)', size: 100, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, value: (row) => row.busy }),
   { id: 'effort', label: 'Effort', size: 100, numeric: true, text: (row) => (row.effort === null ? '' : String(row.effort)), filter: { kind: 'number', value: (row) => row.effort } },
-  { id: 'assignees', label: 'Assignés', size: 100, values: (row) => row.people, text: (row) => row.people.join(', '), filter: { kind: 'choices', value: (row) => row.people, options: [] } },
+  { id: 'assignees', label: 'Assignés', size: 100, values: (row) => row.people, text: (row) => row.people.join(', '), filter: { kind: 'choices', value: (row) => row.people, options: PEOPLE } },
   {
     id: 'status',
     label: 'Statut',
@@ -69,36 +87,43 @@ describe('blockFieldColumns: fields a block can show', () => {
 describe('columnLines: lines of a field in a block', () => {
   const column = (id: string) => COLUMNS.find((item) => item.id === id)!;
 
-  it('writes a choice alone, its values one under the other', () => {
-    expect(columnLines(column('project'), ROW)).toEqual(plain('Ordo'));
+  it('writes a choice alone, by the label of its choice, one under the other', () => {
+    expect(columnLines(column('project'), ROW)).toEqual([{ text: 'Ordo', color: '#112233' }]);
     expect(columnLines(column('assignees'), ROW)).toEqual(plain('Alice', 'Bob'));
-    // A link to other items says which link: after the name of its column.
-    const link = { ...column('assignees'), id: 'blockedBy', label: 'Dépend de' };
-    expect(columnLines(link, ROW)).toEqual(plain('Dépend de : Alice', 'Dépend de : Bob'));
+    // A link to other items says which link: its values after the name of its column.
+    const link = { ...column('assignees'), id: 'blockedBy', label: 'Dépend de', values: () => ['Devis', 'Plan'] };
+    expect(columnLines(link, ROW)).toEqual(plain('Dépend de : Devis', 'Dépend de : Plan'));
   });
 
-  it('keeps the colour of the choice of each value, in the order of its values', () => {
+  it('takes the label and the colour of each choice from its id, in the order of the ids', () => {
     expect(columnLines(column('status'), ROW)).toEqual([{ text: 'À faire', color: '#0000ff' }]);
     expect(columnLines(column('categories'), ROW)).toEqual([
       { text: 'Maison › Jardin', color: '#aa0000' },
       { text: 'Maison', color: '#00aa00' },
     ]);
-    // Written by its own label in a tree: found by it.
-    const own = { ...column('categories'), values: (row: Row) => row.categories.map((id) => CATEGORIES.find((choice) => choice.value === id)?.nodeLabel ?? categoryLabel(id)) };
-    expect(columnLines(own, ROW)).toEqual([
-      { text: 'Jardin', color: '#aa0000' },
+  });
+
+  it('the same own label in two branches: each its own colour', () => {
+    expect(columnLines(column('categories'), { ...ROW, categories: ['c4', 'c2'] })).toEqual([
+      { text: 'Travail › Jardin', color: '#aaaa00' },
+      { text: 'Maison › Jardin', color: '#aa0000' },
+    ]);
+  });
+
+  it('an archived choice keeps its label and colour; an unknown id has no line', () => {
+    expect(columnLines(column('categories'), { ...ROW, categories: ['gone', 'c5', 'c1'] })).toEqual([
+      { text: 'Ancienne', color: '#555555' },
       { text: 'Maison', color: '#00aa00' },
     ]);
   });
 
-  it('a value with no choice of its name: the colour of the choice at its place when the row has as many, else none', () => {
-    const renamed = { ...column('categories'), values: (row: Row) => row.categories.map((id) => `#${id}`) };
-    expect(columnLines(renamed, ROW)).toEqual([
-      { text: '#c2', color: '#aa0000' },
-      { text: '#c1', color: '#00aa00' },
-    ]);
-    const more = { ...renamed, values: () => ['a', 'b', 'c'] };
-    expect(columnLines(more, ROW)).toEqual(plain('a', 'b', 'c'));
+  it('the ids a row holds itself (`groupValue`), not those its filter adds (parent projects)', () => {
+    const withParents = { ...column('project'), filter: { kind: 'choices' as const, value: () => ['ordo', 'web'], options: PROJECTS }, groupValue: () => ['web'] };
+    expect(columnLines(withParents, ROW)).toEqual([{ text: 'Ordo › Web', color: '#445566' }]);
+  });
+
+  it('the value « Aucun » of a choice has no line', () => {
+    expect(columnLines(column('project'), { ...ROW, project: 'none' })).toEqual([]);
   });
 
   it('names a yes / no by its value', () => {
@@ -126,16 +151,17 @@ describe('blockLineReader: lines of a block', () => {
   });
 
   it('follows the order of the columns of the table, whatever the order chosen', () => {
-    expect(blockLineReader('events', COLUMNS, ['status', 'effort', 'project'])(ROW)).toEqual([...plain('Ordo', 'Effort : 3'), { text: 'À faire', color: '#0000ff' }]);
+    expect(blockLineReader('events', COLUMNS, ['status', 'effort', 'project'])(ROW)).toEqual([{ text: 'Ordo', color: '#112233' }, ...plain('Effort : 3'), { text: 'À faire', color: '#0000ff' }]);
   });
 
   it('leaves out a field no longer offered (the label, a column gone)', () => {
-    expect(blockLineReader('events', COLUMNS, ['label', 'description', 'gone', 'project'])(ROW)).toEqual(plain('Ordo'));
+    expect(blockLineReader('events', COLUMNS, ['label', 'description', 'gone', 'project'])(ROW)).toEqual([{ text: 'Ordo', color: '#112233' }]);
   });
 
   it('keeps at most the lines a block shows', () => {
-    const many: Row = { ...ROW, people: Array.from({ length: CALENDAR_BLOCK_LINES_MAX + 5 }, (_, index) => `P${index}`) };
-    expect(blockLineReader('events', COLUMNS, ['assignees'])(many)).toHaveLength(CALENDAR_BLOCK_LINES_MAX);
+    const ids = Array.from({ length: CALENDAR_BLOCK_LINES_MAX + 5 }, (_, index) => `P${index}`);
+    const people = { ...COLUMNS.find((item) => item.id === 'assignees')!, filter: { kind: 'choices' as const, value: (row: Row) => row.people, options: ids.map((value) => ({ value, label: value })) } };
+    expect(blockLineReader('events', [people], ['assignees'])({ ...ROW, people: ids })).toHaveLength(CALENDAR_BLOCK_LINES_MAX);
   });
 });
 

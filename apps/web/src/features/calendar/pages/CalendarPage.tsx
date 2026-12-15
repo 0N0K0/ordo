@@ -18,7 +18,8 @@ import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/intera
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
-import { Group, Paper, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
+import { Group, Paper, SegmentedControl, Stack, Switch, Text, useComputedColorScheme } from '@mantine/core';
+import { PAGE_BACKGROUNDS, readableOn } from '../../../lib/contrast';
 import {
   addDays,
   calendarViewConfig,
@@ -162,6 +163,8 @@ const ALL_DAY_ROWS = 2;
  */
 export function CalendarPage() {
   const calendarRef = useRef<FullCalendar>(null);
+  // Light or dark page: the colour of an icon is kept only when readable on it.
+  const colorScheme = useComputedColorScheme('light');
   const week = currentWeek();
   const { context } = useTaskContext();
   const { data: categories } = useCalendarCategories();
@@ -977,7 +980,8 @@ export function CalendarPage() {
             const day = parisParts(span.start).date;
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
-          // The icon of the kind of an event, a task or a routine (in the colour of the item on a line of the month);
+          // The icon of the kind of an event, a task or a routine (on a line of the month, in the colour of the item when
+          // readable on the page, else that of the text);
           // a block past the end of its range, a task with no day having time for it: the warning triangle before its
           // title, named (both on the block of such a task put past its range); the fields chosen by the view under it.
           eventContent={(info) => {
@@ -994,7 +998,7 @@ export function CalendarPage() {
                 dayAlert={Boolean(dayAlert)}
                 lines={shown}
                 kind={itemKind}
-                kindColor={line ? info.borderColor || undefined : undefined}
+                kindColor={line ? (readableOn(info.borderColor, PAGE_BACKGROUNDS[colorScheme]) ?? undefined) : undefined}
               />
             );
           }}

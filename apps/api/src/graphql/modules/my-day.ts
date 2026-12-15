@@ -1,4 +1,4 @@
-import type { MyDaySettings } from '@ordo/shared';
+import type { MyDaySettings, MyDaySettingsPatch } from '@ordo/shared';
 import * as myDay from '../../services/calendar/my-day-settings';
 import { builder } from '../builder';
 import { signedInSession } from '../context';
@@ -26,7 +26,8 @@ const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').imple
 });
 
 const MyDaySettingsPatch = builder.inputType('MyDaySettingsPatch', {
-  description: 'Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).',
+  description:
+    'Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default); blockFields kind by kind ({ events?, routines?, tasks? }: the kinds sent, the others unchanged; an invalid value is refused).',
   fields: (t) => ({
     tasks: t.boolean(),
     routines: t.boolean(),
@@ -52,6 +53,6 @@ builder.mutationFields((t) => ({
     type: MyDaySettingsRef,
     description: 'Changes some of the settings of « Ma journée » of the user in the current workspace; gives them back as saved.',
     args: { input: t.arg({ type: MyDaySettingsPatch, required: true }) },
-    resolve: (_root, { input }, ctx) => myDay.updateMyDaySettings(signedInSession(ctx).userId, patchOf(input, []) as Partial<MyDaySettings>),
+    resolve: (_root, { input }, ctx) => myDay.updateMyDaySettings(signedInSession(ctx).userId, patchOf(input, []) as MyDaySettingsPatch),
   }),
 }));

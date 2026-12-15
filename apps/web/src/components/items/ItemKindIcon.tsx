@@ -21,14 +21,14 @@ interface ItemKindIconProps {
 /**
  * Small icon of the kind of an item, before its label wherever items of several kinds are listed together, the same
  * everywhere: an event (a calendar), a task (a checked box), a routine (two arrows in a circle); named « Évènement »,
- * « Tâche », « Routine » (its accessible name and its tooltip).
+ * « Tâche », « Routine » (its one accessible name, `aria-label`; the icon itself hidden).
  * @param {ItemKindIconProps} props Component props.
  * @returns {JSX.Element} Icon.
  */
 export function ItemKindIcon({ kind, size = 16, color }: ItemKindIconProps) {
   const { icon: KindIcon, label } = KINDS[kind];
   return (
-    <span role="img" aria-label={label} title={label} style={{ display: 'inline-flex', flexShrink: 0 }}>
+    <span role="img" aria-label={label} style={{ display: 'inline-flex', flexShrink: 0 }}>
       <KindIcon aria-hidden size={size} color={color} />
     </span>
   );

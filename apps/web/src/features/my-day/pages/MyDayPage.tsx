@@ -4,6 +4,7 @@ import {
   type MyDayHour,
   type MyDayRow,
   type MyDaySettings,
+  type MyDaySettingsPatch,
 } from "@ordo/shared";
 import { ArrowsClockwiseIcon, CalendarPlusIcon, CheckSquareOffsetIcon, PlusIcon, SunIcon } from "@phosphor-icons/react";
 import { useMemo, useState, type CSSProperties } from "react";
@@ -152,8 +153,8 @@ function HourBlock({
  * of an archived kind, in their workspace (the day never shows them), and the kinds of
  * items (tasks, routines, créneaux and éphémérides with the birthdays), then the fields shown under the label of the
  * events, tasks and routines (« Compléments d’information », as the blocks of the agenda, its own choice; a kind
- * hidden has its boxes disabled); saved on the server at each change.
- * @param {{ settings: MyDaySettings, columns: BlockFieldColumns, onChange: (patch: Partial<MyDaySettings>) => void }} props Component props: settings, columns of the tables of the events, routines and tasks, change.
+ * hidden has its boxes disabled; the kind changed saved alone); saved on the server at each change.
+ * @param {{ settings: MyDaySettings, columns: BlockFieldColumns, onChange: (patch: MyDaySettingsPatch) => void }} props Component props: settings, columns of the tables of the events, routines and tasks, change.
  * @returns {JSX.Element} Settings.
  */
 function MyDaySettingsPanel({
@@ -163,7 +164,7 @@ function MyDaySettingsPanel({
 }: {
   settings: MyDaySettings;
   columns: BlockFieldColumns;
-  onChange: (patch: Partial<MyDaySettings>) => void;
+  onChange: (patch: MyDaySettingsPatch) => void;
 }) {
   const { data: calendarsData } = useCalendars();
   const { schedules, foreign, types, defaultKind } = useScheduleSources();
@@ -203,7 +204,8 @@ function MyDaySettingsPanel({
         value={settings.blockFields}
         columns={columns}
         hidden={{ tasks: !settings.tasks, routines: !settings.routines }}
-        onChange={(blockFields) => onChange({ blockFields })}
+        // The kind changed only: another tab changing another kind keeps its change.
+        onChange={(blockFields, kind) => onChange({ blockFields: { [kind]: blockFields[kind] } })}
       />
     </SettingsSection>
   );

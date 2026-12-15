@@ -1,6 +1,7 @@
 import { readMyDaySettings } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { updateMyDaySettings } from '../src/services/calendar/my-day-settings';
+import { unchecked } from '../src/graphql/unchecked';
 import { saveBirthdayLook, saveDefaultScheduleKind } from '../src/services/calendar/work-schedules';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -111,5 +112,19 @@ describe('réglages de « Ma journée », champ par champ', () => {
     const saved = await inWorkspace(() => updateMyDaySettings('user', { routines: false }));
     expect(saved).toEqual({ ...readMyDaySettings(null), routines: false });
     expect(writeOf('userWorkspaceSettings', 'create')).toEqual({ userId: 'user', myDay: { ...readMyDaySettings(null), routines: false } });
+  });
+
+  it('« Compléments d’information » kind by kind: the kind sent changed, the others kept as stored', async () => {
+    stored.rows = [{ id: 'settings', myDay: { ...MY_DAY, blockFields: { events: ['calendar'], routines: ['priority'], tasks: [] } } }];
+    const saved = await inWorkspace(() => updateMyDaySettings('user', { blockFields: { tasks: ['status'] } }));
+    expect(saved.blockFields).toEqual({ events: ['calendar'], routines: ['priority'], tasks: ['status'] });
+    expect(writeOf('userWorkspaceSettings', 'update')).toEqual({ myDay: { ...MY_DAY, blockFields: { events: ['calendar'], routines: ['priority'], tasks: ['status'] } } });
+  });
+
+  it('refuses an invalid change of « Compléments d’information » under its field, nothing written', async () => {
+    for (const blockFields of [{ tasks: 'status' }, { tasks: [3] }, { notes: ['x'] }, ['status']]) {
+      await expect(inWorkspace(() => updateMyDaySettings('user', { blockFields: unchecked(blockFields) }))).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    }
+    expect(writeOf('userWorkspaceSettings', 'update')).toBeUndefined();
   });
 });

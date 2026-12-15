@@ -1008,7 +1008,7 @@ export type MilestoneUpdateInput = {
   label?: string | null | undefined;
 };
 
-/** Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default). */
+/** Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default); blockFields kind by kind ({ events?, routines?, tasks? }: the kinds sent, the others unchanged; an invalid value is refused). */
 export type MyDaySettingsPatch = {
   blockFields?: unknown;
   deliveries?: boolean | null | undefined;

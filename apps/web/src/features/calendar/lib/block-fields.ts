@@ -1,5 +1,5 @@
 import { CALENDAR_BLOCK_LINES_MAX, type CalendarBlockKind, type CalendarViewConfig } from '@ordo/shared';
-import type { ColumnChoice, DataColumn } from '../../../components/data-table/table/data-table';
+import type { ColumnFilter, DataColumn } from '../../../components/data-table/table/data-table';
 import type { ItemKind } from '../../../components/items/ItemKindIcon';
 import type { Routine } from '../../routines/api';
 import type { TaskTableRow } from '../../tasks/lib/task-columns';
@@ -58,45 +58,59 @@ export function blockFieldColumns<R>(kind: CalendarBlockKind, columns: readonly 
 const LINK_FIELDS: ReadonlySet<string> = new Set(['parent', 'subtasks', 'blockedBy', 'blocking', 'blocks', 'requires', 'related', 'tasks']);
 
 /**
- * Colours of the values of a choice of a row, in the order of its values: the colour of the choice named as the value
- * (its label, or its own label in a tree), else, when the row has as many choices as values, the colour of the choice
- * at the same place; null: none.
- * @param {readonly ColumnChoice[]} options Choices of the column.
- * @param {readonly string[]} chosen Choices of the row (their values).
- * @param {readonly string[]} values Values of the row, as its table writes them.
- * @returns {(string | null)[]} Colours.
+ * Choices of the row a column of choices holds itself, one per value, by their ids: those it is grouped by
+ * (`groupValue`: not « Moi », the parent projects nor the relative sprints its filter adds), else those of its filter.
+ * @param {Extract<ColumnFilter<R>, { kind: 'choice' | 'choices' }>} filter Filter of the column.
+ * @param {DataColumn<R>['groupValue']} groupValue Values it is grouped by. Optional.
+ * @returns {(row: R) => readonly string[]} Ids of a row.
  */
-function choiceColors(options: readonly ColumnChoice[], chosen: readonly string[], values: readonly string[]): (string | null)[] {
-  const byLabel = new Map<string, string | null>();
-  for (const option of options) {
-    byLabel.set(option.label, option.color ?? null);
-    if (option.nodeLabel && !byLabel.has(option.nodeLabel)) byLabel.set(option.nodeLabel, option.color ?? null);
-  }
-  const byValue = new Map(options.map((option) => [option.value, option.color ?? null]));
-  const placed = chosen.length === values.length;
-  return values.map((value, index) => byLabel.get(value) ?? (placed ? (byValue.get(chosen[index]!) ?? null) : null));
+function choiceIdsOf<R>(filter: Extract<ColumnFilter<R>, { kind: 'choice' | 'choices' }>, groupValue: DataColumn<R>['groupValue']): (row: R) => readonly string[] {
+  if (groupValue) return groupValue;
+  if (filter.kind === 'choices') return filter.value;
+  return (row) => {
+    const id = filter.value(row);
+    return id && id !== filter.none ? [id] : [];
+  };
 }
 
 /**
- * Lines of a column in a block: its values one under the other (else its text); a yes / no by the name of its value
- * (« Occupé(e) », « En retard »…); the value of a choice alone (a project, people, a state), with the colour of its
- * choice; the others (a number, a date, a free text, a link to other items: `LINK_FIELDS`) after the name of the
- * column (« Lieu : Salle 2 », « Dépend de : Devis »). An empty value: no line.
+ * Reader of the lines of a column in a block, its choices read once (one map of its choices by id, not per row): a yes /
+ * no by the name of its value (« Occupé(e) », « En retard »…); a choice (a project, people, a state) by each of the ids
+ * the row holds (`choiceIdsOf`), the label and the colour of its choice, in the order of the ids (an id with no choice:
+ * no line); the others (a number, a date, a free text, a link to other items: `LINK_FIELDS`) its values one under the
+ * other (else its text), after the name of the column (« Lieu : Salle 2 », « Dépend de : Devis »). An empty value: no
+ * line.
+ * @param {DataColumn<R>} column Column.
+ * @returns {(row: R) => BlockLine[]} Lines of a row.
+ */
+export function columnLineReader<R>(column: DataColumn<R>): (row: R) => BlockLine[] {
+  const { filter } = column;
+  if (filter && filter.kind === 'boolean' && column.groupLabels) {
+    return (row) => {
+      // A blank cell (an event among the tasks): no line.
+      const name = columnValues(column, row).length ? yesNoName(column, row) : null;
+      return name ? [{ text: name, color: null }] : [];
+    };
+  }
+  if (!filter || (filter.kind !== 'choice' && filter.kind !== 'choices') || LINK_FIELDS.has(column.id)) {
+    return (row) => columnValues(column, row).map((value) => ({ text: `${column.label} : ${value}`, color: null }));
+  }
+  const choices = new Map(filter.options.map((option) => [option.value, { text: option.label, color: option.color ?? null }]));
+  const ids = choiceIdsOf(filter, column.groupValue);
+  return (row) =>
+    ids(row).flatMap((id) => {
+      const line = choices.get(id);
+      return line ? [line] : [];
+    });
+}
+
+/**
+ * Lines of a column in a block (`columnLineReader`).
  * @param {DataColumn<R>} column Column.
  * @param {R} row Row.
  * @returns {BlockLine[]} Lines.
  */
-export function columnLines<R>(column: DataColumn<R>, row: R): BlockLine[] {
-  const { filter } = column;
-  const values = columnValues(column, row);
-  if (!values.length) return [];
-  const yesNo = yesNoName(column, row);
-  if (yesNo !== undefined) return yesNo === null ? [] : [{ text: yesNo, color: null }];
-  if (!filter || (filter.kind !== 'choice' && filter.kind !== 'choices') || LINK_FIELDS.has(column.id)) return values.map((value) => ({ text: `${column.label} : ${value}`, color: null }));
-  const chosen = filter.kind === 'choice' ? [filter.value(row)].filter((value): value is string => Boolean(value)) : filter.value(row);
-  const colors = choiceColors(filter.options, chosen, values);
-  return values.map((value, index) => ({ text: value, color: colors[index] ?? null }));
-}
+export const columnLines = <R>(column: DataColumn<R>, row: R): BlockLine[] => columnLineReader(column)(row);
 
 /**
  * Values of a column for a row, as its table writes them: its values one under the other (else its text), blank ones
@@ -136,7 +150,7 @@ export function yesNoValue<R>(column: DataColumn<R>, row: R): { value: boolean; 
 }
 
 /**
- * Lines of the block of a row: the lines of each field chosen (`columnLines`), in the order of the columns of its table
+ * Lines of the block of a row: the lines of each field chosen (`columnLineReader`, each read once), in the order of the columns of its table
  * (a field no longer offered is left out), at most `CALENDAR_BLOCK_LINES_MAX`.
  * @param {CalendarBlockKind} kind Kind of items.
  * @param {readonly DataColumn<R>[]} columns Columns of its table.
@@ -144,8 +158,10 @@ export function yesNoValue<R>(column: DataColumn<R>, row: R): { value: boolean; 
  * @returns {(row: R) => BlockLine[]} Lines of a row.
  */
 export function blockLineReader<R>(kind: CalendarBlockKind, columns: readonly DataColumn<R>[], ids: readonly string[]): (row: R) => BlockLine[] {
-  const chosen = blockFieldColumns(kind, columns).filter((column) => ids.includes(column.id));
-  return (row) => (chosen.length ? chosen.flatMap((column) => columnLines(column, row)).slice(0, CALENDAR_BLOCK_LINES_MAX) : []);
+  const readers = blockFieldColumns(kind, columns)
+    .filter((column) => ids.includes(column.id))
+    .map((column) => columnLineReader(column));
+  return (row) => (readers.length ? readers.flatMap((read) => read(row)).slice(0, CALENDAR_BLOCK_LINES_MAX) : []);
 }
 
 /**

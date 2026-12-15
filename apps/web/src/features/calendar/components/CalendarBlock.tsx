@@ -19,7 +19,7 @@ interface CalendarBlockProps {
   lines: readonly BlockLine[];
   /** Kind of the item (an event, a task, a routine), its icon before its time; null: none (a chrono, a delivery…). */
   kind: ItemKind | null;
-  /** Colour of its icon (a line of the month, in the colour of the item); none: that of the text. Optional. */
+  /** Colour of its icon (a line of the month: the colour of the item, when readable on the page); none: that of the text. Optional. */
   kindColor?: string;
 }
 

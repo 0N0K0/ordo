@@ -515,6 +515,17 @@ export function useCachedItem<D, T>(queryKey: QueryKey, items: (data: D) => read
 }
 
 /**
+ * How the changes of an object saved field by field apply (`objectPatchOptions`): by default a change is some fields of
+ * it, set over the others; an object whose change goes deeper (a field changed part by part) gives both ways.
+ */
+export interface ObjectPatchMerge<T, P> {
+  /** Object once a change is applied. */
+  merge: (value: T, patch: P) => T;
+  /** Change putting back what a change replaced, read from the object before it. */
+  before: (old: T, patch: P) => P;
+}
+
+/**
  * Optimistic change and rollback of the saves of some fields of one object held in a query (a set of settings saved
  * field by field, with a `queue`): the fields sent merged into it at once (the data shown is the last value sent); on
  * an error, only the fields this save sent put back as they were before the first change still waiting, the others
@@ -522,23 +533,31 @@ export function useCachedItem<D, T>(queryKey: QueryKey, items: (data: D) => read
  * @param {QueryKey} queryKey Query holding the object.
  * @param {(data: D) => T} read Object, in the data of the query.
  * @param {(data: D, value: T) => D} write Data of the query with the object changed.
- * @returns {{ optimistic: (queryClient: QueryClient, variables: Partial<T>) => void, rollback: (queryClient: QueryClient, variables: Partial<T>, before: HeldData) => void }} Options of `useInvalidatingMutation`.
+ * @param {ObjectPatchMerge<T, P>} [merge] How a change applies and is put back. Optional. Default = its fields set over the others.
+ * @returns {{ optimistic: (queryClient: QueryClient, variables: P) => void, rollback: (queryClient: QueryClient, variables: P, before: HeldData) => void }} Options of `useInvalidatingMutation`.
  */
-export function objectPatchOptions<D, T extends object>(queryKey: QueryKey, read: (data: D) => T, write: (data: D, value: T) => D) {
+export function objectPatchOptions<D, T extends object, P extends object = Partial<T>>(
+  queryKey: QueryKey,
+  read: (data: D) => T,
+  write: (data: D, value: T) => D,
+  merge: ObjectPatchMerge<T, P> = {
+    merge: (value, patch) => ({ ...value, ...patch }),
+    before: (old, patch) => Object.fromEntries(Object.keys(patch).map((field) => [field, (old as Record<string, unknown>)[field]])) as P,
+  },
+) {
   /**
-   * Sets some fields of the object held.
+   * Applies a change to the object held.
    * @param {QueryClient} queryClient Query client.
-   * @param {Partial<T>} fields Fields set.
+   * @param {P} patch Change.
    * @returns {void}
    */
-  const change = (queryClient: QueryClient, fields: Partial<T>) => queryClient.setQueryData<D>(queryKey, (data) => data && write(data, { ...read(data), ...fields }));
+  const change = (queryClient: QueryClient, patch: P) => queryClient.setQueryData<D>(queryKey, (data) => data && write(data, merge.merge(read(data), patch)));
   return {
-    optimistic: (queryClient: QueryClient, variables: Partial<T>) => change(queryClient, variables),
-    rollback: (queryClient: QueryClient, variables: Partial<T>, before: HeldData) => {
+    optimistic: (queryClient: QueryClient, variables: P) => change(queryClient, variables),
+    rollback: (queryClient: QueryClient, variables: P, before: HeldData) => {
       const held = before.find(([key]) => hashKey(key) === hashKey(queryKey))?.[1] as D | undefined;
       if (held === undefined) return;
-      const old = read(held) as Record<string, unknown>;
-      change(queryClient, Object.fromEntries(Object.keys(variables).map((field) => [field, old[field]])) as Partial<T>);
+      change(queryClient, merge.before(read(held), variables));
     },
   };
 }

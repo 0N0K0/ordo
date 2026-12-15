@@ -4469,7 +4469,7 @@ type MyDaySettings {
 }
 
 """
-Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).
+Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default); blockFields kind by kind ({ events?, routines?, tasks? }: the kinds sent, the others unchanged; an invalid value is refused).
 """
 input MyDaySettingsPatch {
   blockFields: JSON

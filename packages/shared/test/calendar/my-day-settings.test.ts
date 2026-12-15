@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calendarViewConfig } from '../../src/calendar/calendar-views';
-import { myDaySettingsSchema, readMyDaySettings, type MyDaySettings } from '../../src/calendar/my-day-settings';
+import { myDaySettingsBefore, myDaySettingsSchema, patchedMyDaySettings, readMyDaySettings, type MyDaySettings } from '../../src/calendar/my-day-settings';
+import { blockFieldsPatchSchema } from '../../src/calendar/calendar-views';
 import { emptyTableFilter } from '../../src/tables/table-views';
 
 /** A filter of a kind with one condition. */
@@ -126,5 +127,31 @@ describe('myDaySettingsSchema: the settings sent', () => {
 
   it('a field sent invalid takes its default, as a view of the agenda saved', () => {
     expect(myDaySettingsSchema.parse({ ...CHANGED, tasks: 'yes' }).tasks).toBe(true);
+  });
+});
+
+describe('patchedMyDaySettings: a change of « Ma journée »', () => {
+  it('sets the fields sent, the kinds of « Compléments d’information » sent, the others kept', () => {
+    const changed = patchedMyDaySettings(CHANGED, { tasks: true, blockFields: { routines: ['priority'] } });
+    expect(changed).toEqual({ ...CHANGED, tasks: true, blockFields: { events: ['calendar'], routines: ['priority'], tasks: ['status', 'project'] } });
+  });
+
+  it('two changes of two kinds, one after the other, keep both', () => {
+    const first = patchedMyDaySettings(CHANGED, { blockFields: { events: [] } });
+    expect(patchedMyDaySettings(first, { blockFields: { tasks: ['status'] } }).blockFields).toEqual({ events: [], routines: [], tasks: ['status'] });
+  });
+
+  it('what a change replaced: the fields and the kinds it sent, as they were', () => {
+    expect(myDaySettingsBefore(CHANGED, { tasks: true, blockFields: { tasks: [] } })).toEqual({ tasks: false, blockFields: { tasks: ['status', 'project'] } });
+  });
+});
+
+describe('blockFieldsPatchSchema: a change of « Compléments d’information » sent', () => {
+  it('reads the kinds sent', () => {
+    expect(blockFieldsPatchSchema.parse({ tasks: ['status'] })).toEqual({ tasks: ['status'] });
+  });
+
+  it('refuses an invalid value or an unknown kind, never read as none', () => {
+    for (const value of [{ tasks: 'status' }, { tasks: [3] }, { tasks: [''] }, { notes: ['x'] }, ['status'], null]) expect(blockFieldsPatchSchema.safeParse(value).success).toBe(false);
   });
 });

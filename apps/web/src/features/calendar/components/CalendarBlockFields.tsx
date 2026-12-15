@@ -19,8 +19,8 @@ interface CalendarBlockFieldsProps {
   columns: BlockFieldColumns;
   /** Kinds the view hides (their fields disabled). */
   hidden: { routines: boolean; tasks: boolean };
-  /** Called with the fields chosen once a box is ticked or unticked. */
-  onChange: (value: CalendarViewConfig['blockFields']) => void;
+  /** Called with the fields chosen once a box is ticked or unticked, and the kind of the box. */
+  onChange: (value: CalendarViewConfig['blockFields'], kind: CalendarBlockKind) => void;
   /** Title of the choices. Optional. Default = « Dans les encarts (semaine, jour) ». */
   label?: string;
   /** What they show. Optional. Default = the lines of a block, clipped by it. */
@@ -59,7 +59,7 @@ export function CalendarBlockFields({
                     label={column.label}
                     disabled={kind !== 'events' && hidden[kind]}
                     checked={value[kind].includes(column.id)}
-                    onChange={(event) => onChange({ ...value, [kind]: toggledInList(value[kind], column.id, event.currentTarget.checked) })}
+                    onChange={(event) => onChange({ ...value, [kind]: toggledInList(value[kind], column.id, event.currentTarget.checked) }, kind)}
                   />
                 ))}
               </SimpleGrid>

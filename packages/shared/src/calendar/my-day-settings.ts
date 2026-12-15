@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { calendarViewConfigSchema } from './calendar-views';
+import { calendarViewConfigSchema, type BlockFieldsPatch } from './calendar-views';
 
 /**
  * Settings of the page « Ma journée » of a user in a workspace, as sent and as stored: those of a view of the agenda
@@ -35,4 +35,38 @@ export type MyDaySettings = z.infer<typeof myDaySettingsSchema>;
 export function readMyDaySettings(value: unknown): MyDaySettings {
   const stored = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   return myDaySettingsSchema.parse(stored);
+}
+
+/**
+ * Change of the settings of « Ma journée »: the fields changed (a field omitted keeps its value), the fields under the
+ * labels kind by kind (`blockFields`: only the kinds sent, the others kept), so that two tabs changing two kinds keep
+ * both.
+ */
+export type MyDaySettingsPatch = Partial<Omit<MyDaySettings, 'blockFields'>> & { blockFields?: BlockFieldsPatch };
+
+/**
+ * Settings of « Ma journée » once a change is applied: the fields sent over the others, the kinds of `blockFields` sent
+ * over the others.
+ * @param {MyDaySettings} settings Settings.
+ * @param {MyDaySettingsPatch} patch Change.
+ * @returns {MyDaySettings} Settings changed.
+ */
+export function patchedMyDaySettings(settings: MyDaySettings, patch: MyDaySettingsPatch): MyDaySettings {
+  const { blockFields, ...fields } = patch;
+  return { ...settings, ...fields, ...(blockFields && { blockFields: { ...settings.blockFields, ...blockFields } }) };
+}
+
+/**
+ * What a change replaced, read from the settings before it: the fields it sent, the kinds of `blockFields` it sent
+ * (to put back after a failed save, the others left as they are).
+ * @param {MyDaySettings} before Settings before the change.
+ * @param {MyDaySettingsPatch} patch Change.
+ * @returns {MyDaySettingsPatch} Change putting them back.
+ */
+export function myDaySettingsBefore(before: MyDaySettings, patch: MyDaySettingsPatch): MyDaySettingsPatch {
+  const back: Record<string, unknown> = {};
+  for (const field of Object.keys(patch) as (keyof MyDaySettings)[]) {
+    back[field] = field === 'blockFields' ? Object.fromEntries(Object.keys(patch.blockFields ?? {}).map((kind) => [kind, before.blockFields[kind as keyof MyDaySettings['blockFields']]])) : before[field];
+  }
+  return back as MyDaySettingsPatch;
 }
