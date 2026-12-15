@@ -156,7 +156,7 @@ Actions d'une occurrence d'une répétition, les mêmes mots partout (évènemen
 
 - `OccurrenceAction` (type) : `cancel`, `restore`, `delete` ; `OCCURRENCE_ACTIONS` : leurs mots et icônes.
 - `occurrenceEntry(action, onClick, disabled?)` : entrée du menu « … » (`RowMenuEntry`). Utilisé par `useEventMenu`.
-- `OccurrenceButton({ action, onClick, loading? })` : bouton d'un panneau sans menu (« Supprimer » en rouge ; « Annuler » se rétablit). Utilisé par `RoutineOccurrenceForm`, `SlotEditForm`, `RoutineMoveForm`.
+- `OccurrenceButton({ action, onClick, loading?, disabled? })` : bouton d'un panneau sans menu (« Supprimer » en rouge ; « Annuler » se rétablit) ; `disabled` : pendant un enregistrement de son panneau. Utilisé par `RoutineOccurrenceForm`, `SlotEditForm`, `RoutineMoveForm`.
 
 Garde eslint : « Annuler l’évènement », « Annuler cette occurrence », « Annuler l’occurrence » (texte d'un bouton) écrits à la main sont refusés.
 

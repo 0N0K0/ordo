@@ -154,6 +154,8 @@ export function SlotEditForm({
           danger={
             <OccurrenceButton
               action="delete"
+              // Not while a save of the slot runs: never two writes of its schedule at once.
+              disabled={saving}
               // Its change given up once the deletion is chosen (the panel closes then), kept while it is declined.
               onClick={() => onDelete(saved.current.schedule, saved.current.slot, giveUp(onClose))}
             />
@@ -372,8 +374,9 @@ export function RoutineOccurrenceForm({
           danger={
             <>
               {/* Its change given up once the cancel or the deletion is chosen (the panel closes then), kept while it is declined. */}
-              <OccurrenceButton action="cancel" onClick={() => onCancel(closing.giveUp(onClose))} />
-              <OccurrenceButton action="delete" onClick={() => onDelete(closing.giveUp(onClose))} />
+              {/* Not while a save of the occurrence runs: never two writes of its routine at once. */}
+              <OccurrenceButton action="cancel" disabled={saving} onClick={() => onCancel(closing.giveUp(onClose))} />
+              <OccurrenceButton action="delete" disabled={saving} onClick={() => onDelete(closing.giveUp(onClose))} />
             </>
           }
           saving={saving}
