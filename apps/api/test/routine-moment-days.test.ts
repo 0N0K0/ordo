@@ -139,6 +139,32 @@ describe('moments on some weekdays of a routine without « Ouverture »', () => 
   });
 });
 
+describe('a weekly rule on Tuesday and Saturday, one moment for each day', () => {
+  /** « Toutes les semaines le mardi, le samedi · mar. : 10:00–19:00 ; sam. : 10:00–11:30 », without « Ouverture ». */
+  const TUESDAY_SATURDAY: RoutineTiming = {
+    ...SHOPPING,
+    startDate: new Date('2026-11-30T00:00:00Z'),
+    recurrence: { ...DEFAULT_RECURRENCE, weekdays: [2, 6] },
+    opensOn: null,
+    moments: [
+      { fromTime: '10:00', dueTime: '19:00', optional: false, onWeekdays: [2] },
+      { fromTime: '10:00', dueTime: '11:30', optional: false, onWeekdays: [6] },
+    ],
+  };
+
+  it('each occurrence has one moment possible: the other one has no window', () => {
+    const possible = (due: string) => possibleSlots(slotsOf(TUESDAY_SATURDAY, due, NONE).map((slot) => ({ ...slot, possible: momentPossible(slot) }))).map(({ moment, fromTime, dueTime }) => ({ moment, fromTime, dueTime }));
+    expect(possible('2026-12-01')).toEqual([{ moment: 0, fromTime: '10:00', dueTime: '19:00' }]);
+    expect(possible('2026-12-05')).toEqual([{ moment: 1, fromTime: '10:00', dueTime: '11:30' }]);
+  });
+
+  it('opened 2 days before (the longest the rule allows), each occurrence still has one moment possible', () => {
+    const opened: RoutineTiming = { ...TUESDAY_SATURDAY, opensOn: { mode: 'BEFORE', days: 2 } };
+    expect(slotsOf(opened, '2026-12-01', NONE).map((slot) => momentPossible(slot))).toEqual([true, false]);
+    expect(slotsOf(opened, '2026-12-05', NONE).map((slot) => momentPossible(slot))).toEqual([false, true]);
+  });
+});
+
 describe('a moment possible on no day of its occurrence does not count', () => {
   /** Only in the slots of the schedule « Matin », 08:00–12:00 each day. */
   const MORNINGS: ScheduleContext = {

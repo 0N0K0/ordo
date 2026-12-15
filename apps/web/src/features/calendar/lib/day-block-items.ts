@@ -6,6 +6,7 @@ import {
   minutesToTime,
   momentRange,
   placedMinute,
+  possibleSlots,
   routineGroupIds,
   taskDaySpan,
   taskPlacement,
@@ -110,6 +111,37 @@ export const taskBlockKey = (taskId: string): string => taggedKey('task', taskId
  */
 export const routineBlockKey = (routineId: string, date: string, index: number): string => `routine:${routineId}:${date}:${index}`;
 
+/** A moment of an occurrence of a routine, as the agenda reads it. */
+type OccurrenceMoment = RoutineOccurrence['slots'][number];
+
+/** The one moment of an occurrence without any: at any time. */
+const ANY_TIME_MOMENT: OccurrenceMoment = {
+  index: 0,
+  fromTime: null,
+  dueTime: null,
+  optional: false,
+  done: false,
+  doneAt: null,
+  windows: [{ fromTime: null, dueTime: null }],
+  possible: true,
+  endDays: null,
+  endTime: null,
+  duration: null,
+  at: null,
+};
+
+/**
+ * Moments of an occurrence of a routine the agenda shows (its events and its blocks): those possible in it
+ * (`possibleSlots`), each at its rank; a moment possible on no day of the occurrence (its days or its condition leave it
+ * no window: the moment of Saturday in the occurrence of Tuesday) is never shown. An occurrence without moment: one
+ * moment at any time.
+ * @param {Pick<RoutineOccurrence, 'slots'>} occurrence Occurrence.
+ * @returns {OccurrenceMoment[]} Moments, in order.
+ */
+export function agendaRoutineMoments(occurrence: Pick<RoutineOccurrence, 'slots'>): OccurrenceMoment[] {
+  return occurrence.slots.length ? possibleSlots(occurrence.slots) : [ANY_TIME_MOMENT];
+}
+
 /** A moment of an occurrence of a routine, as far as its days go. */
 type MomentSlot = Pick<RoutineOccurrence['slots'][number], 'fromTime' | 'dueTime' | 'windows' | 'endDays' | 'endTime'>;
 
@@ -130,8 +162,10 @@ export interface MomentDay extends MomentPart {
  */
 export function routineMomentDays(occurrence: Pick<RoutineOccurrence, 'shownDate' | 'lastDate' | 'lateFrom'>, slot: MomentSlot): { parts: MomentDay[]; range: DayInterval | null } {
   const day = occurrence.shownDate;
-  const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [];
-  const own = windows.find((window) => !window.carried) ?? windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
+  // Its windows not given: its own hours; none: possible on no day of its occurrence, never shown.
+  const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [{ fromTime: slot.fromTime, dueTime: slot.dueTime }];
+  const own = windows.find((window) => !window.carried) ?? windows[0];
+  if (!own) return { parts: [], range: null };
   const limit = parisParts(occurrence.lateFrom);
   const after = own.dueTime === null ? Math.min(slot.endDays ?? 0, Math.max(0, daysBetween(day, occurrence.lastDate))) : 0;
   /**
@@ -237,8 +271,8 @@ export function taskDaysRange(tasks: readonly PeriodTask[], today: string): { fr
 }
 
 /**
- * Routines to place as blocks (`periodBlocks`), whatever the agenda shows: each moment of an occurrence neither
- * cancelled nor archived of a routine that is not a parent, with a « Durée » or a range (its window from its first day,
+ * Routines to place as blocks (`periodBlocks`), whatever the agenda shows: each moment possible
+ * (`agendaRoutineMoments`) of an occurrence neither cancelled nor archived of a routine that is not a parent, with a « Durée » or a range (its window from its first day,
  * its start placed by hand), on its day.
  * @param {{ routines: readonly Routine[], occurrences: readonly RoutineOccurrence[], priorities: readonly { id: string }[] }} sources Routines, occurrences, priorities (in their order).
  * @returns {{ day: string, item: DayBlockItem }[]} Moments, each on its day.
@@ -262,7 +296,7 @@ export function dayBlockRoutines({
     if (!routine || occurrence.archived || occurrence.cancelled || parents.has(routine.id)) continue;
     // On or out of calendar schedules: its travel stays within the hours they allow.
     const travelWithin = Boolean(routine.slotCondition) || ((routine.cases as { condition?: unknown }[] | null) ?? []).some((item) => Boolean(item.condition));
-    for (const slot of occurrence.slots) {
+    for (const slot of agendaRoutineMoments(occurrence)) {
       const { range } = routineMomentDays(occurrence, slot);
       if (!slot.duration && !range) continue;
       entries.push({

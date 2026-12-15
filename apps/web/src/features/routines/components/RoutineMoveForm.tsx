@@ -4,7 +4,7 @@ import { confirmCancelOccurrence } from './confirm-cancel';
 import { PICKER_FORMATS } from '../../../lib/format';
 import { Group, Select, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { addDays, type RoutineMoveTimes } from '@ordo/shared';
+import { addDays, possibleSlots, type RoutineMoveTimes } from '@ordo/shared';
 import { ArrowBendUpLeftIcon, ArrowBendUpRightIcon, ClockIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { SubSection } from '../../../components/page/SubSection';
@@ -79,7 +79,8 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
   const timesChanged = times.some((item, index) => item.fromTime !== original[index]?.fromTime || item.dueTime !== original[index]?.dueTime);
   const options = [...new Set([...(movable ? [movable] : []), ...occurrences.map((item) => item.date)])].sort().map((day) => {
     const item = occurrences.find((other) => other.date === day);
-    const hours = item?.slots
+    // The hours of its moments possible in it (not the moment of Saturday in the occurrence of Tuesday).
+    const hours = possibleSlots(item?.slots ?? [])
       .map((slot) => windowText(slot))
       .filter(Boolean)
       .join(', ');

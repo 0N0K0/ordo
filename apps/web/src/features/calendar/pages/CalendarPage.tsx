@@ -80,7 +80,7 @@ import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan,
 import { slotOccurrenceKey } from '../lib/slot-occurrences';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
+import { agendaRoutineMoments, calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
 import { useDayBlocks } from '../hooks/use-day-blocks';
 import { CalendarBlock } from '../components/CalendarBlock';
 import { CalendarBlockFields } from '../components/CalendarBlockFields';
@@ -502,12 +502,10 @@ export function CalendarPage() {
         const locked = occurrence.cancelled || occurrence.archived;
         const category = routine.categoryIds.map((id) => routineCategory.get(id)).find((item) => item?.color);
         const color = category?.color ?? (routine.projectId ? context.projectById.get(routine.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
-        const slots = occurrence.slots.length
-          ? occurrence.slots
-          : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [], endDays: null, endTime: null, duration: null, at: null }];
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
-        for (const slot of slots) {
+        // Its moments possible in it, never one its days or its condition leave no window.
+        for (const slot of agendaRoutineMoments(occurrence)) {
           // Its days (a night: until midnight, then the end of its window on each day after, not dragged), its range
           // from its first day, and its block in it.
           const { parts, range: momentWindow } = routineMomentDays(occurrence, slot);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_RECURRENCE, scheduleSlotsOn, type PeriodTask } from '@ordo/shared';
 import type { Routine, RoutineOccurrence } from '../src/features/routines/api';
 import type { Task } from '../src/features/tasks/api';
-import { dayBlockRoutines, dayBlockTasks, routineBlockKey, taskBlockKey, taskDaysRange } from '../src/features/calendar/lib/day-block-items';
+import { agendaRoutineMoments, dayBlockRoutines, dayBlockTasks, routineBlockKey, routineMomentDays, taskBlockKey, taskDaysRange } from '../src/features/calendar/lib/day-block-items';
 
 // What the agenda places as blocks (`docs/features/activities/calendar.md`, « Ce que l’agenda affiche »):
 // the tasks looking for a day with their days, the days they read, the moments of the routines.
@@ -125,6 +125,16 @@ describe('dayBlockRoutines', () => {
     ({ id, parentId: null, archived: false, position: 0, slotCondition: null, cases: null, assigneeIds: [], priorityId: null, requiredIds: [], travelBefore: 0, travelAfter: 0, ...fields }) as unknown as Routine;
 
   /**
+   * A moment of an occurrence of the test, 08:00–09:00 of 20 minutes, possible, its window its own hours.
+   * @param {Record<string, unknown>} [fields] Its fields. Optional.
+   * @returns {Record<string, unknown>} Moment.
+   */
+  const moment = (fields: Record<string, unknown> = {}) => {
+    const slot = { index: 0, fromTime: '08:00', dueTime: '09:00', possible: true, endDays: 0, endTime: null, duration: 20, at: null, ...fields };
+    return { windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], ...slot };
+  };
+
+  /**
    * An occurrence of a routine on Tuesday 24 November 2026 (identified by the 23rd: moved), one moment 08:00–09:00 of 20 minutes.
    * @param {string} routineId Routine.
    * @param {Record<string, unknown>} [fields] Its fields. Optional.
@@ -140,7 +150,7 @@ describe('dayBlockRoutines', () => {
       lateFrom: '2026-11-24T23:00:00.000Z',
       archived: false,
       cancelled: false,
-      slots: [{ index: 0, fromTime: '08:00', dueTime: '09:00', windows: [], endDays: 0, endTime: null, duration: 20, at: null, ...slot }],
+      slots: [moment(slot)],
       ...fields,
     }) as unknown as RoutineOccurrence;
 
@@ -204,8 +214,51 @@ describe('dayBlockRoutines', () => {
     ]);
   });
 
+  it('leaves out a moment possible on no day of its occurrence: a weekly rule on Tuesday and Saturday, one moment for each day', () => {
+    const tuesday = occurrence('r', {
+      slots: [moment({ fromTime: '10:00', dueTime: '19:00' }), moment({ index: 1, fromTime: '10:00', dueTime: '11:30', windows: [], possible: false })],
+    });
+    expect(dayBlockRoutines({ routines: [routine('r')], occurrences: [tuesday], priorities: PRIORITIES }).map((entry) => [entry.item.key, entry.item.windows])).toEqual([
+      [routineBlockKey('r', '2026-11-23', 0), [{ start: 10 * 60, end: 19 * 60 }]],
+    ]);
+  });
+
   it('a moment placed by hand: its minute in its range', () => {
     const [entry] = dayBlockRoutines({ routines: [routine('r')], occurrences: [occurrence('r', {}, { at: '08:30' })], priorities: PRIORITIES });
     expect(entry.item.at).toBe(8 * 60 + 30);
+  });
+});
+
+describe('agendaRoutineMoments', () => {
+  /** « Toutes les semaines le mardi, le samedi · mar. : 10:00–19:00 ; sam. : 10:00–11:30 »: its occurrence of Tuesday. */
+  const tuesday = {
+    slots: [
+      { index: 0, fromTime: '10:00', dueTime: '19:00', optional: false, done: false, doneAt: null, windows: [{ fromTime: '10:00', dueTime: '19:00' }], possible: true, endDays: null, endTime: null, duration: null, at: null },
+      { index: 1, fromTime: '10:00', dueTime: '11:30', optional: false, done: false, doneAt: null, windows: [], possible: false, endDays: null, endTime: null, duration: null, at: null },
+    ],
+  };
+
+  it('keeps only the moments possible in the occurrence, at their rank', () => {
+    expect(agendaRoutineMoments(tuesday).map((slot) => slot.index)).toEqual([0]);
+  });
+
+  it('an occurrence without moment: one moment at any time', () => {
+    const [slot] = agendaRoutineMoments({ slots: [] });
+    expect(slot).toMatchObject({ index: 0, fromTime: null, dueTime: null, possible: true });
+    expect(routineMomentDays({ shownDate: '2026-12-01', lastDate: '2026-12-01', lateFrom: '2026-12-01T23:00:00.000Z' }, slot).parts).toHaveLength(1);
+  });
+});
+
+describe('routineMomentDays', () => {
+  const occurrence = { shownDate: '2026-12-01', lastDate: '2026-12-01', lateFrom: '2026-12-01T18:00:00.000Z' };
+
+  it('a moment with no window in its occurrence has no day: never its own hours', () => {
+    expect(routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '11:30', windows: [], endDays: null, endTime: null })).toEqual({ parts: [], range: null });
+  });
+
+  it('a moment with its window that day: on that day, its window', () => {
+    const { parts, range } = routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '19:00', windows: [{ fromTime: '10:00', dueTime: '19:00' }], endDays: null, endTime: null });
+    expect(parts.map((part) => [part.on, part.window])).toEqual([['2026-12-01', { fromTime: '10:00', dueTime: '19:00' }]]);
+    expect(range).toEqual({ start: 10 * 60, end: 19 * 60 });
   });
 });
