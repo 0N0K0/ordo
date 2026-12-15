@@ -54,7 +54,7 @@ function Locked({ readOnly, children }: { readOnly: boolean; children: ReactNode
 }
 
 /**
- * Layout of the panel of a task, a routine, an event, a product or an item of the shopping, an order and a delivery, the same for all: a header (its state, the editable
+ * Layout of every data form (a task, a routine, an event, an item of the shopping, a mail account, a chart…), the same for all: a header (its state, the editable
  * title (or a fixed one) and its « … » menu; then the project, its mentions and « Enregistré »), a main column (description,
  * relations, comments) and a column of titled groups on the right, which goes under the main one when the panel is
  * narrow (a phone, a panel made narrow).

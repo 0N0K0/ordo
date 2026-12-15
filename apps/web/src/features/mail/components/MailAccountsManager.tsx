@@ -32,7 +32,7 @@ export function MailAccountsManager() {
   const { shown, toggle: archivedToggle } = useArchivedToggle(accounts ?? []);
 
   /**
-   * Opens a form of the accounts in the side panel (wide: servers side by side), given its closing.
+   * Opens a form of the accounts in the side panel (wide: the connection beside the address), given its closing.
    * @param {string} title Title.
    * @param {(close: () => void) => JSX.Element} render Content.
    * @returns {void}
