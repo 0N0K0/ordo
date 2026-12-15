@@ -35,8 +35,8 @@ interface DetailLayoutProps {
   main: ReactNode;
   /** Last group of the main column, out of the read-only part (comments stay readable). Optional. */
   comments?: ReactNode;
-  /** Right column: its groups (`PanelGroup`). */
-  side: ReactNode;
+  /** Right column: its groups (`PanelGroup`). Optional: none (null, false), the main column takes the whole width. */
+  side?: ReactNode;
   /**
    * The main column stays in sight under the title line while the side scrolls, when both columns are side by side
    * (the live preview of a chart beside its settings). Optional. Default = false.
@@ -70,6 +70,7 @@ function Locked({ readOnly, children }: { readOnly: boolean; children: ReactNode
 export function DetailLayout({ status, title, focusTitle = false, menu, project, mentions, notes, saving, readOnly = false, main, comments, side, stickyMain = false, footer }: DetailLayoutProps) {
   // The height of the title line, under which a sticky main column stops (`--onoko-detail-title-height`); not measured
   // without one.
+  const hasSide = side !== undefined && side !== null && side !== false;
   const titleRef = usePublishedHeight<HTMLDivElement>('--onoko-detail-title-height', { target: (element) => (stickyMain ? element.parentElement : null) });
   return (
     <div className={classes.root}>
@@ -105,14 +106,17 @@ export function DetailLayout({ status, title, focusTitle = false, menu, project,
         )}
         {notes}
       </header>
-      <div className={classes.columns}>
+      <div className={hasSide ? classes.columns : `${classes.columns} ${classes.single}`}>
         <div className={stickyMain ? `${classes.column} ${classes.stickyMain}` : classes.column}>
           <Locked readOnly={readOnly}>{main}</Locked>
           {comments}
         </div>
-        <div className={classes.column}>
-          <Locked readOnly={readOnly}>{side}</Locked>
-        </div>
+        {/* No side: no empty column. */}
+        {hasSide && (
+          <div className={classes.column}>
+            <Locked readOnly={readOnly}>{side}</Locked>
+          </div>
+        )}
       </div>
       {footer}
     </div>

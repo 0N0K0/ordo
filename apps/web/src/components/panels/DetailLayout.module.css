@@ -84,6 +84,14 @@
     }
   }
 
+  /* Without a side column: the main one alone, on the whole width. */
+  .single {
+    @container (min-width: 48rem) {
+      /* Agencement */
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   .column,
   .group {
     /* Agencement */

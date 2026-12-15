@@ -20,6 +20,8 @@ export const PANEL_GROUPS = {
   birthday: 'Anniversaire',
   /** The colour and the icon or image of an item. */
   look: 'Apparence',
+  /** The projects an item (a contributor) belongs to. */
+  projects: 'Projets',
   quantity: 'Quantité et prix',
   conservation: 'Conservation',
   stock: 'Stock',

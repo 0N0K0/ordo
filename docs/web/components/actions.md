@@ -87,6 +87,7 @@ Menu des actions de quelque chose (ligne, en-tête de page), le même partout. ~
 - Sujet (`ActionsSubject`) : `name` (cité : « Actions de « X » ») ou `about` (décrit : « Actions de la barre latérale ») : le nom est toujours entre guillemets.
 - `target` : bouton ouvrant le menu ; par défaut un `ActionIcon` à trois points verticaux, pour tous les menus.
 - `variant` du bouton par défaut : `subtle` (ligne, liste) ou `light` (à côté de boutons).
+- `disabled` : inutilisable pour l'instant (un enregistrement de l'élément en cours) : le bouton par défaut désactivé, le menu fermé (le menu « … » du panneau d'un jour d'un créneau).
 - `inRow` : dans une ligne cliquable ou glissable, les clics et appuis restent dans le menu. `nested` : à l'intérieur d'un autre bouton (un onglet), le bouton est rendu en `span`.
 - `size`, `loading` (le bouton tourne), `position` (défaut `bottom-end`), `opened` / `onChange` (contrôlé), `hover` (ouverture au survol, menus de la barre du haut), `keepOpen` (reste ouvert après un choix), `width`, `maxHeight` (défile au-delà).
 

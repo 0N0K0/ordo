@@ -1,13 +1,12 @@
-import { itemSelectProps, listSelectProps } from '../../../components/items/item-look';
+import { listSelectProps } from '../../../components/items/item-look';
 import { countOf } from '../../../lib/text';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
-import { DEFAULT_SCHEDULE_KIND_LABEL, firstIssue, readReminders, readScheduleCases, readScheduleExceptions, type ReminderFields, type ScheduleCase, type ScheduleException, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
+import { firstIssue, readScheduleCases, workScheduleSchema } from '@ordo/shared';
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
-import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
 import { useQueryClient } from '@tanstack/react-query';
 import { cachedItem } from '../../../api/mutation';
 import type { WorkSchedulesQuery } from '../../../graphql/graphql';
@@ -19,192 +18,26 @@ import { useEffect, useRef } from 'react';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { parisToday } from '../../../lib/dates';
-import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { useFieldSave } from '../../../hooks/use-field-save';
 import { notifyError, ON_ERROR } from '../../../components/feedback/notify';
 
 import { openFormPanel } from '../../../components/panels/panels';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useDeleteSchedules } from '../hooks/use-delete-schedules';
-import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule, type WorkSchedulePatch } from '../api';
+import { calendarQueryKey, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule, type WorkSchedulePatch } from '../api';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { ScheduleRepetition } from './ScheduleRepetition';
-import { describeScheduleCase, EPHEMERIDES_TITLE, newScheduleCase, scheduleExceptionText, schedulesAndEphemeridesTitle, schedulesTitle } from '../lib/schedule-text';
+import { describeScheduleCase, scheduleExceptionText, schedulesAndEphemeridesTitle } from '../lib/schedule-text';
 import { EPHEMERIS_COLOR } from '../lib/calendar-events';
 import { useScheduleConversion } from '../hooks/use-schedule-conversion';
-import { Comments } from '../../comments/components/Comments';
-import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { archiveRowsAction, duplicateRowsAction, rowMenuEntry, type DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
-import { useScheduleTypeItems } from '../hooks/use-settings-items';
-import { itemCreator } from '../../../components/settings/create-settings-item';
-import { FormActions } from '../../../components/dialogs/FormActions';
 import { followBounds } from '../../../components/inputs/date-range';
-import { UnavailableSwitch } from './UnavailableSwitch';
-import { NO_KIND, NO_KIND_LABEL, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
-import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
-import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
+import { NO_KIND, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { openScheduleForm } from './open-schedules';
-
-interface ScheduleValues extends Record<string, unknown> {
-  label: string;
-  startDate: string;
-  endDate: string | null;
-  cases: ScheduleCase[];
-  exceptions: ScheduleException[];
-  typeId: string | null;
-  ephemeris: boolean;
-  /** Without kind: « Indisponible » (with one: that of its kind). */
-  unavailable: boolean;
-  /** Reminders of an éphéméride; a créneau has none (those kept from an éphéméride stay). */
-  reminders: ReminderFields[];
-}
-
-/**
- * Input of a schedule as it is saved (its hours and exceptions kept): the values of its form, the base of a change in
- * its cells or of a copy.
- * @param {WorkSchedule} schedule Schedule.
- * @returns {ScheduleValues} Input.
- */
-const scheduleInputOf = (schedule: WorkSchedule): ScheduleValues => ({
-  label: schedule.label,
-  startDate: schedule.startDate,
-  endDate: schedule.endDate || null,
-  cases: readScheduleCases(schedule.cases, schedule.startDate),
-  exceptions: readScheduleExceptions(schedule.exceptions),
-  typeId: schedule.typeId ?? null,
-  ephemeris: schedule.ephemeris,
-  unavailable: schedule.unavailable,
-  reminders: readReminders(schedule.reminders),
-});
-
-/**
- * Words of the schedules of a nature: créneaux, or éphémérides.
- * @param {boolean} ephemeris Éphémérides.
- * @param {boolean} perso Personal workspace (its créneaux are not « de travail »).
- * @returns {object} Words.
- */
-const wordsOf = (ephemeris: boolean, perso: boolean) =>
-  ephemeris
-    ? { title: EPHEMERIDES_TITLE, one: 'éphéméride', many: 'éphémérides', type: 'Éphéméride', create: 'Nouvelle éphéméride', created: 'Éphéméride créée.', copied: 'Éphéméride dupliquée.', empty: 'Aucune éphéméride.', newType: 'Nouveau type d’éphémérides' }
-    : { title: schedulesTitle(perso), one: 'créneau', many: 'créneaux', type: 'Créneau', create: 'Nouveaux créneaux', created: 'Créneaux créés.', copied: 'Créneaux dupliqués.', empty: 'Aucun créneau.', newType: 'Nouveau type de créneau' };
-
-/**
- * Schedule form: label, kind, period, its cases (days and hours), and exceptions (a period with cases of its own,
- * edited the same way, or none: a pause). Rhythms ("every n weeks"…) are offered only when the period is long enough.
- * New schedules are created by its button; an existing one is saved field by field (only the fields changed each
- * time; occurrences of routines a change makes disappear confirmed first, declined: put back), read only once
- * archived. An éphéméride is the same form, its kinds those of éphémérides, with its reminders; a new one
- * lasts today, the whole day. « Indisponible » is set here without kind, on the kind otherwise (shown, read only).
- * Laid out by `DetailLayout`: its label in the header; its period, cases and exceptions in the main column, then its
- * comments; the groups « Classement » (kind, « Indisponible ») and « Alarmes » (reminders of an éphéméride) on the side.
- * @param {{ schedule?: WorkSchedule, ephemeris: boolean, onDone: () => void }} props Component props.
- * @returns {JSX.Element} Form.
- */
-export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkSchedule; ephemeris: boolean; onDone: () => void }) {
-  const { create, update } = useWorkScheduleMutations();
-  const typeItems = useScheduleTypeItems({ ephemeris });
-  const { data: allTypes } = useScheduleTypes();
-  const types = (allTypes ?? []).filter((type) => type.ephemeris === ephemeris);
-  const { data: defaultKind } = useDefaultScheduleKind();
-  const { perso } = useActiveWorkspace();
-  const words = wordsOf(ephemeris, perso);
-  const { data: schedules } = useWorkSchedules();
-  const current = schedule && (schedules?.find((item) => item.id === schedule.id) ?? schedule);
-  const readOnly = Boolean(current?.archived);
-  const base = useAppForm<ScheduleValues>({
-    initialValues: schedule
-      ? scheduleInputOf(schedule)
-      : ephemeris
-        ? { label: '', startDate: parisToday(), endDate: parisToday(), cases: [wholeDaysCase()], exceptions: [], typeId: null, ephemeris: true, unavailable: false, reminders: [] }
-        : { label: 'Semaine type', startDate: parisToday(), endDate: null, cases: [newScheduleCase(parisToday())], exceptions: [], typeId: null, ephemeris: false, unavailable: false, reminders: [] },
-    schema: workScheduleSchema,
-  });
-  const { form, saving } = useFieldSave(base, {
-    // The fields changed only (its nature is not one of them: a conversion changes it).
-    save: schedule ? (changes) => update.mutateAsync({ id: schedule.id, input: Object.fromEntries(Object.entries(changes).filter(([key]) => key !== 'ephemeris')) as WorkSchedulePatch }) : null,
-    schema: workScheduleSchema,
-    saved: current && scheduleInputOf(current),
-    onBlur: ['label'],
-    readOnly,
-  });
-  const values = form.values;
-  // « Indisponible » of a schedule of a kind: that of the kind.
-  const kind = types.find((item) => item.id === values.typeId);
-  return (
-    <form
-      noValidate
-      // A new schedule only: an existing one is saved field by field (Enter saves the text typed).
-      onSubmit={form.onSubmit(
-        (input) => create.mutate(input, formCallbacks(form, words.created, onDone)),
-        // An error on a field without input (a case, an exception…) is told.
-        (errors) => {
-          const message = Object.values(errors).find(Boolean);
-          if (message) notifyError(String(message));
-        },
-      )}
-    >
-      <DetailLayout
-        title={{ placeholder: ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined, ...form.getInputProps('label') }}
-        focusTitle
-        readOnly={readOnly}
-        saving={schedule && !readOnly ? saving : undefined}
-        main={
-          <ScheduleRepetition
-            periodError={(form.errors.startDate ?? form.errors.endDate) as string | undefined}
-            error={(form.errors.cases ?? form.errors.exceptions) as string | undefined}
-            value={{ startDate: values.startDate, endDate: values.endDate, cases: values.cases, exceptions: values.exceptions }}
-            onChange={(repetition) => form.setValues({ ...repetition })}
-          />
-        }
-        comments={
-          schedule && (
-            <PanelGroup title={PANEL_GROUPS.comments}>
-              <Comments target="SCHEDULE" id={schedule.id} title={null} readOnly={schedule.archived} />
-            </PanelGroup>
-          )
-        }
-        side={
-          <>
-            <PanelGroup title={PANEL_GROUPS.ranking}>
-              <CreatableSelect
-                label="Type"
-                placeholder={ephemeris ? NO_KIND_LABEL : (defaultKind?.label ?? DEFAULT_SCHEDULE_KIND_LABEL)}
-                clearable
-                searchable
-                onCreate={itemCreator(words.newType, typeItems)}
-                {...itemSelectProps(types, form.values.typeId, undefined, schedule?.typeId)}
-                {...form.getInputProps('typeId')}
-              />
-              <UnavailableSwitch
-                checked={kind ? kind.unavailable : values.unavailable}
-                disabled={Boolean(kind)}
-                description={kind ? `Celui du type « ${kind.label} », réglé sur le type.` : undefined}
-                onChange={(unavailable) => form.setFieldValue('unavailable', unavailable)}
-              />
-            </PanelGroup>
-            {ephemeris && (
-              <PanelGroup title={PANEL_GROUPS.alarms}>
-                <RemindersSelect
-                  label="Rappels"
-                  description="Comptés depuis le premier jour de chaque suite de jours qu’elle couvre (minuit pour une journée entière) : avant son début, 24 h au plus ; ou à une heure de ce jour ou de quelques jours avant."
-                  value={values.reminders}
-                  onChange={(reminders) => form.setFieldValue('reminders', reminders)}
-                  error={form.errors.reminders as string | undefined}
-                />
-              </PanelGroup>
-            )}
-          </>
-        }
-        footer={!schedule && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
-      />
-    </form>
-  );
-}
+import { ScheduleForm } from './ScheduleForm';
+import { scheduleInputOf, scheduleWords } from '../lib/schedule-values';
 
 /**
  * Hours of a schedule, one line per case.
@@ -256,9 +89,9 @@ export function WorkSchedulesManager({ ephemeridesOnly = false }: { ephemeridesO
   /**
    * Words of a nature of schedules.
    * @param {boolean} ephemeris The éphémérides.
-   * @returns {ReturnType<typeof wordsOf>} Words.
+   * @returns {ReturnType<typeof scheduleWords>} Words.
    */
-  const wordsFor = (ephemeris: boolean) => wordsOf(ephemeris, perso);
+  const wordsFor = (ephemeris: boolean) => scheduleWords(ephemeris, perso);
   /**
    * Opens the form of a schedule in a side panel: a new one of a nature, or one to edit.
    * @param {{ schedule?: WorkSchedule, ephemeris?: boolean }} [target] Schedule to edit, or the nature of a new one. Optional. Default = new créneaux.

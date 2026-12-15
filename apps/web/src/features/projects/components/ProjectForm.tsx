@@ -75,8 +75,8 @@ function projectInput(values: Partial<ProjectValues>) {
 
 /**
  * Project form: a new project, created by its button; an existing one (its panel, the settings sidebar of its page),
- * saved field by field, read only once archived. Laid out by `DetailLayout`: its label in the header; its description
- * and « Relations » (parent, client) in the main column; the groups « Classement » (status, categories), « Périodes »
+ * saved field by field, read only once archived. Laid out by `DetailLayout`: its label in the header; « Relations »
+ * (parent, client: they place it) then its description in the main column; the groups « Classement » (status, categories), « Périodes »
  * (dates) and « Apparence » (colour, icon) on the side.
  * @param {ProjectFormProps} props Component props.
  * @param {Project} [props.project] Project to edit. Optional.
@@ -150,7 +150,6 @@ export function ProjectForm({ project, defaults, onDone }: ProjectFormProps) {
         saving={project && !readOnly ? saving : undefined}
         main={
           <>
-            <FormDescription field={fieldProps('description')} commit={() => commit(['description'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
             <PanelGroup title={PANEL_GROUPS.relations}>
               <Select label="Projet parent" placeholder="Aucun (projet racine)" {...treeSelectProps(parentOptions)} searchable clearable {...form.getInputProps('parentId')} />
               {!perso && (
@@ -164,6 +163,7 @@ export function ProjectForm({ project, defaults, onDone }: ProjectFormProps) {
                 />
               )}
             </PanelGroup>
+            <FormDescription field={fieldProps('description')} commit={() => commit(['description'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
           </>
         }
         side={

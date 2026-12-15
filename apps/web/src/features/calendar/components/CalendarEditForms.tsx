@@ -119,7 +119,8 @@ export function SlotEditForm({
   const { data: types } = useScheduleTypes();
   const current = schedules?.find((item) => item.id === schedule.id);
   const menu = current && (
-    <ActionsMenu name={current.label} items={[convert.schedule(current, current.typeId ? types?.find((type) => type.id === current.typeId) : undefined, onClose)]} />
+    // Not while a save of the slot runs: never two writes of its schedule at once.
+    <ActionsMenu name={current.label} disabled={saving} items={[convert.schedule(current, current.typeId ? types?.find((type) => type.id === current.typeId) : undefined, onClose)]} />
   );
   return (
     <form onSubmit={(event: FormEvent<HTMLFormElement>) => form.onSubmit((submitted) => void save(submitted))(event)}>
@@ -154,7 +155,6 @@ export function SlotEditForm({
             </Stack>
           </Fieldset>
         }
-        side={null}
         footer={
           <PanelFoot
             reading={reading}
@@ -384,7 +384,6 @@ export function RoutineOccurrenceForm({
             </Stack>
           </Fieldset>
         }
-        side={null}
         footer={
           <PanelFoot
             reading={reading}

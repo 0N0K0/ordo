@@ -173,6 +173,7 @@ export function TimeEntryForm({ context, entry, defaultProjectId, onDone }: Time
               commit={() => commit(['description'])}
               targets={context.targetsFor(values.projectId || null)}
               suggestions={context.suggestionsFor(values.projectId || null)}
+              placeholder="Ce que vous avez fait…"
             />
           </>
         }

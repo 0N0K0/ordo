@@ -1835,9 +1835,13 @@ export default defineConfig([
       'src/features/accounting/components/ProjectResourcesPanel.tsx',
       'src/features/treasury/components/MemberForm.tsx',
       'src/features/calendar/components/CalendarEditForms.tsx',
+      'src/features/calendar/components/ScheduleForm.tsx',
       'src/features/time/components/TimeEntryForm.tsx',
       'src/features/people/components/ContributorForm.tsx',
       'src/features/projects/components/ProjectForm.tsx',
+      'src/features/tasks/components/TaskCreateForm.tsx',
+      'src/features/tasks/components/MilestonesPanel.tsx',
+      'src/features/tasks/components/SprintsPanel.tsx',
     ],
     rules: {
       'no-restricted-imports': [

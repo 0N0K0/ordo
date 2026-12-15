@@ -16,6 +16,7 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ContributorLinkField } from './ContributorLinkField';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 interface ContributorFormProps {
   contributor?: Contributor;
@@ -48,7 +49,8 @@ function contributorValues(contributor?: Contributor, defaultProjectIds: string[
  * Contributor form (name, mention handle, avatar, what its details come from — membership, relation, contact or
  * nothing, those details shown read only — and projects), in the side panel: a new contributor, added by its button;
  * an existing one, saved field by field, read only once archived. Laid out by `DetailLayout`: its name in the header;
- * its mention handle and avatar in the main column; what its details come from, and its projects, on the side.
+ * its mention handle and avatar in the main column; the groups « Coordonnées » (what its details come from) and
+ * « Projets » on the side.
  * @param {ContributorFormProps} props Component props.
  * @param {Contributor} [props.contributor] Contributor to edit. Optional.
  * @param {string[]} [props.defaultProjectIds] Projects of a new contributor. Optional.
@@ -109,12 +111,12 @@ export function ContributorForm({ contributor, defaultProjectIds = [], onDone }:
         }
         side={
           <>
-            <PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.contact}>
               <ContributorLinkField value={form.values.link} onChange={(link) => form.setFieldValue('link', link)} contributor={current} errors={form.errors} />
             </PanelGroup>
             {/* The app user belongs to every project. */}
             {!contributor?.isMe && (
-              <PanelGroup>
+              <PanelGroup title={PANEL_GROUPS.projects}>
                 <BatchMultiSelect
                   label="Projets"
                   description="Le contributeur est aussi rattaché à leurs sous-projets."
