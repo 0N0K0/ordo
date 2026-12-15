@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkedEntryParts, linkedEntryTotals, type LinkableEntry, type LinkableLine } from '../../src/accounting/treasury';
+import { linkedEntryParts, linkedEntryTotals, type LinkableEntry, type LinkableLine } from '../../src/treasury/treasury';
 
 // Linked money in and out offsetting each other part by part, as the charts, the totals of the Mouvements page and
 // the PDF statement count them (`docs/business-rules/finances/treasury.md`, « Liens entre mouvements »).

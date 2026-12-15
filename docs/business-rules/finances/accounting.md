@@ -179,7 +179,7 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 
 ## Statuts de suivi
 
-`apps/api/src/services/accounting/document-statuses.ts`, constantes dans `packages/shared/src/accounting/treasury.ts` :
+`apps/api/src/services/accounting/document-statuses.ts`, constantes dans `packages/shared/src/accounting/document-tracking.ts` :
 
 - portées : `QUOTE` (devis) et `INVOICE` (factures, acomptes et avoirs) (`scopeOf`) ;
 - catégories : devis `TO_SEND`, `SENT`, `ACCEPTED`, `REFUSED` ; factures `TO_SEND`, `SENT`, `PAID`, `CREDIT_DUE` (`STATUS_CATEGORIES_BY_SCOPE`) ; une catégorie d’une autre portée est refusée (« Catégorie invalide pour ce type de document. ») ;

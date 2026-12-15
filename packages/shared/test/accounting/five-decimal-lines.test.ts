@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTotals, formatPrice, lineGross } from '../../src/accounting/accounting-documents';
-import { splitAmounts } from '../../src/accounting/treasury';
+import { splitAmounts } from '../../src/treasury/treasury';
 
 // Lines of a document typed with up to 5 decimals (a unit price of 0,12345 €, a quantity of 1,33333 h, a rate of
 // 5,5 %): each line is worked out with all its decimals and rounded to the cent once multiplied, the totals stay to

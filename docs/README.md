@@ -71,6 +71,6 @@ Chaque fichier, composant, hook, fonction et constante de `apps/web/src`, avec s
 
 - **Activités** : [Paquet partagé : `calendar`](shared/activities/calendar.md) · [Paquet partagé : `routines`](shared/activities/routines.md) · [Paquet partagé : `tasks`](shared/activities/tasks.md)
 - **Économat** : [Paquet partagé : `shopping`](shared/supplies/shopping.md)
-- **Finances** : [Paquet partagé : `accounting`](shared/finances/accounting.md)
+- **Finances** : [Paquet partagé : `accounting`](shared/finances/accounting.md) · [Paquet partagé : `treasury`](shared/finances/treasury.md)
 - **Ressources** : [Paquet partagé : `dashboards`](shared/resources/dashboards.md) · [Paquet partagé : `mail`](shared/resources/mail.md)
 - **Transversal** : [Paquet partagé : `categories`](shared/cross-cutting/categories.md) · [Paquet partagé : `core`](shared/cross-cutting/core.md) · [Paquet partagé : `dates`](shared/cross-cutting/dates.md) · [Paquet partagé : `tables`](shared/cross-cutting/tables.md)

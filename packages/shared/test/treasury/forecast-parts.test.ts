@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forecastOccurrences, pendingParts, type OccurringForecast } from '../../src/accounting/treasury';
+import { forecastOccurrences, pendingParts, type OccurringForecast } from '../../src/treasury/treasury';
 import { DEFAULT_RECURRENCE } from '../../src/dates/recurrence';
 
 /** « Loyer + charges », −900 € a month: Loyer −800 €, Charges 10 % (−90 €), −10 € left. */

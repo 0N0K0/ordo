@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitExceeds, splitOverrun } from '../../src/accounting/treasury';
+import { splitExceeds, splitOverrun } from '../../src/treasury/treasury';
 
 describe('a split going past its amount (`splitExceeds`)', () => {
   it('what the lines leave is nil or of the sign of the amount: within it', () => {

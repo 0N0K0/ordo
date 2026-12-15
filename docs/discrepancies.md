@@ -61,7 +61,6 @@ Aucun pour l’instant.
 ### Une notion à deux endroits
 
 - **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde.
-- **Facturation et trésorerie mêlées :** `packages/shared/src/accounting/treasury.ts` tient aussi les statuts de suivi, `documentPaymentSchema`, `reminderMail` et `sendRemindersSchema` (facturation) ; pas de dossier `packages/shared/src/treasury`, alors que l’API a `services/treasury`.
 
 ### Notion écrite hors des services de son domaine
 
@@ -98,7 +97,7 @@ _Les entrées des routines sont gardées : traitées sur la branche des données
 
 ### Contrainte tenue par le service seulement
 
-- **Règlement d’une prévision :** un règlement n’est que sur un mouvement réel ; tenu par zod (`treasuryEntrySchema`, `packages/shared/src/accounting/treasury.ts`) : le statut est sur une autre table (`TreasuryEntry`), qu’une contrainte `CHECK` de `TreasuryAllocation` ne lit pas. Un déclencheur le tiendrait. _Gardé : un déclencheur ne vaut pas la logique cachée en base._
+- **Règlement d’une prévision :** un règlement n’est que sur un mouvement réel ; tenu par zod (`treasuryEntrySchema`, `packages/shared/src/treasury/treasury.ts`) : le statut est sur une autre table (`TreasuryEntry`), qu’une contrainte `CHECK` de `TreasuryAllocation` ne lit pas. Un déclencheur le tiendrait. _Gardé : un déclencheur ne vaut pas la logique cachée en base._
 - **Ligne pointée d’une prévision :** une ligne n’est pointée que dans un mouvement réel ; la base le tient pour le mouvement (`TreasuryEntry_pointed_actual_check`) mais pas pour ses lignes (le statut est sur une autre table) : seul le service le tient, en refusant de pointer une ligne d’une prévision (`setPointed`, `services/treasury/treasury-pointing.ts`) et en dépointant les lignes d’un mouvement passé en prévu (`updateEntry`, `services/treasury/treasury.ts`). Un déclencheur le tiendrait. Règles : [Pointage](business-rules/finances/treasury.md#pointage). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
 - **Budget sans catégorie :** un budget a au moins une catégorie (`treasuryBudgetSchema`), ce que la base ne peut pas dire d’une table de liaison (`_TreasuryBudgetCategories`) : seul le service le tient, et supprime le budget dont la seule catégorie est supprimée (`deleteCategory`, `services/treasury/treasury-settings.ts`). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
 - **Un lien par contributeur :** membre, relation ou contact, un seul (`assertNoOtherLink`, `services/people/contributor-links.ts`) ; la base refuse un contact membre (`Contributor_contact_not_member_check`), pas un membre ou un contact lié à une relation (`TreasuryRelation.contributorId`, une autre table) ([Modèle de données](data-model.md)). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
