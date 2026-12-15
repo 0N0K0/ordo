@@ -27,7 +27,7 @@ import {
 } from '@ordo/shared';
 import { useMemo } from 'react';
 import { useExpectedDeliveries, type ExpectedDelivery } from '../../shopping/api/orders';
-import { unarchived } from '../../../lib/archive';
+import { unarchived, unarchivedParent } from '../../../lib/archive';
 import { parisMidnight, parisParts, parisToday } from '../../../lib/dates';
 import { useNow } from '../../../hooks/use-now';
 import { useBirthdays, useCalendarCategories, useCalendarEvents, useCalendars, useScheduleSources, type EventOccurrence, type PersonBirthday } from '../../calendar/api';
@@ -344,7 +344,8 @@ export function useMyDay(day: string): MyDay {
      * @returns {string | undefined} Key; none without parent.
      */
     const routineParentKey = (routine: Routine): string | undefined => {
-      const parent = routine.parentId ? routineById.get(routine.parentId) : undefined;
+      // An archived parent is never shown: the next one up not archived.
+      const parent = unarchivedParent(routineById, routine.id);
       if (!parent) return undefined;
       const key = joinedKey('routineGroup', parent.id);
       if (!parentRoutines.has(parent.id)) {
@@ -410,16 +411,20 @@ export function useMyDay(day: string): MyDay {
      * @param {Task} task Task.
      * @returns {MyDayTask} Item.
      */
-    const taskItem = (task: Task): MyDayTask => ({
-      kind: 'task',
-      key: joinedKey('task', task.id),
-      task,
-      hidden: !settings.tasks || !kept.task(task.id),
-      parentKey: task.parentId ? joinedKey('task', task.parentId) : undefined,
-      dayAlert: taskAlerts?.has(task.id) ?? false,
-      color: (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? null,
-      lines: lineReaders.tasks(taskRow(task)),
-    });
+    const taskItem = (task: Task): MyDayTask => {
+      // An archived parent is never shown: the next one up not archived.
+      const parent = unarchivedParent(context.taskById, task.id);
+      return {
+        kind: 'task',
+        key: joinedKey('task', task.id),
+        task,
+        hidden: !settings.tasks || !kept.task(task.id),
+        parentKey: parent ? joinedKey('task', parent.id) : undefined,
+        dayAlert: taskAlerts?.has(task.id) ?? false,
+        color: (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? null,
+        lines: lineReaders.tasks(taskRow(task)),
+      };
+    };
     for (const task of context.tasks) {
       if (task.archived) continue;
       const statusCategory = task.statusId ? ((context.statusById.get(task.statusId)?.category as TaskStatusCategory | undefined) ?? null) : null;
@@ -456,13 +461,10 @@ export function useMyDay(day: string): MyDay {
         eventKeys: linkedKeys(dayOccurrences, (event) => event.taskIds.includes(task.id)),
       });
     }
-    // The parents of the tasks of the day not in it themselves: above them only.
+    // The parents not archived of the tasks of the day not in it themselves: above them only.
     for (const item of [...taskItems.values()]) {
-      for (let parentId = item.task.parentId; parentId && !taskItems.has(parentId); ) {
-        const parent = context.taskById.get(parentId);
-        if (!parent) break;
-        taskItems.set(parentId, { ...taskItem(parent), parentOnly: true });
-        parentId = parent.parentId;
+      for (let parent = unarchivedParent(context.taskById, item.task.id); parent && !taskItems.has(parent.id); parent = unarchivedParent(context.taskById, parent.id)) {
+        taskItems.set(parent.id, { ...taskItem(parent), parentOnly: true });
       }
     }
     items.push(...taskItems.values());

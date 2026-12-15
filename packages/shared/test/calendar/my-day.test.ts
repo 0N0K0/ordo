@@ -172,6 +172,9 @@ describe('myDayRows: items at fixed hours', () => {
   it('linked to a hidden event: no free zone all the same, shown on its own at the time of the event', () => {
     const items = [item('meeting', 'event', { hidden: true, time: { start: '14:00', end: '15:00' } }), item('agenda', 'task', { eventKeys: ['meeting'], duration: 60 }), item('write', 'task', { duration: 30 })];
     expect(keys(myDayRows(items, { day: TODAY, now: NOW })).hours).toEqual(['10: write', '14: agenda']);
+    // At the time of the event, it keeps its « Durée » busy: nothing free starts within it.
+    const busy = [item('meeting', 'event', { hidden: true, free: true, time: { start: '10:30', end: '11:00' } }), item('agenda', 'task', { eventKeys: ['meeting'], duration: 60 }), item('write', 'task', { duration: 30 })];
+    expect(timesOf(myDayRows(busy, { day: TODAY, now: NOW }))).toEqual({ agenda: '10:30', write: '11:30' });
   });
 
   it('placed at its « jusqu’à » alone: its « Durée » busy up to it; a time of 24:00 in the last hour', () => {
@@ -301,6 +304,18 @@ describe('myDayRows: parents above their items, at each hour', () => {
       item('same', 'task', { parentKey: 'project', ownHours: true, windows: [{ fromTime: '09:30', dueTime: null }] }),
     ];
     expect(keys(myDayRows(items, { day: '2026-11-26', now: NOW })).hours).toEqual(['9: project(same)', '15: ^top(^inner(a))', '16: ^project(step)']);
+  });
+
+  it('a parent with no item of its own is shown at each hour where its children are, above them', () => {
+    const items = [
+      item('home', 'routineGroup', { parentOnly: true }),
+      item('morning', 'routineGroup', { parentOnly: true, parentKey: 'home' }),
+      item('evening', 'routineGroup', { parentOnly: true, parentKey: 'home' }),
+      item('a', 'routine', { parentKey: 'morning', time: { start: '08:00', end: null } }),
+      item('b', 'routine', { parentKey: 'evening', time: { start: '18:00', end: null } }),
+      item('c', 'routine', { parentKey: 'evening', time: { start: '08:15', end: null } }),
+    ];
+    expect(keys(myDayRows(items, { day: '2026-11-26', now: NOW })).hours).toEqual(['8: ^home(^morning(a) ^evening(c))', '18: ^home(^evening(b))']);
   });
 
   it('a parent hidden by the settings still heads its items shown; a loop in the parents is cut', () => {

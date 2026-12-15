@@ -54,6 +54,7 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).
 - `LossConfirmation` (type) : exécute un changement refusable par `CONFIRMATION_REQUIRED` en demandant d'abord.
 - `MaybeArchived` (interface) : élément qui peut être archivé (`id`, `archived`), lu par `unarchived`, `unarchivedOffered`, `archivedIds` et `useArchivedToggle`.
 - `unarchived(items, keep?, idOf?)` : éléments non archivés, comme une sélection ou un filtre les propose, en gardant les valeurs en cours `keep`. ~90 fichiers ; imposé par eslint (`filter(x => !x.archived)` interdit).
+- `unarchivedParent(byId, id)` : parent non archivé le plus proche d'un élément d'un arbre (un ancêtre archivé n'est jamais montré, comme dans les tableaux) ; aucun : à la racine. Testé (`apps/web/test/unarchived-parent.test.ts`). Utilisé par `useMyDay` (parents des tâches et des routines).
 - `archivedMessage(label, archived, { feminine, count, cascade })` : « « Courses » archivée. », « 3 listes restaurées. », avec ce qui est archivé avec (« avec ses projets »).
 - `ArchiveMutation` (interface) : `{ mutateAsync }`, lue par `archiveWithUndo` et `archiveEntry` ([Actions](components/actions.md#archive-entriestsx)).
 - `unarchivedOffered(items, keep?)` : quels nœuds d'un arbre peuvent être choisis (non archivés, plus les valeurs en cours ; un parent archivé reste grisé au-dessus).

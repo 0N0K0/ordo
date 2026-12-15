@@ -461,7 +461,8 @@ export function myDayRows<T extends MyDayItem, S extends MyDaySlot = MyDaySlot>(
     }
   }
   // Free zones: out of the slots « Indisponible » and of what is at fixed hours, from now on today.
-  const busy = placed.flatMap((entry) => (entry.block === 'finished' ? [] : (busyOf(entry.row.item, entry.placement, day) ?? [])));
+  // Read from where each one is now (one linked to a hidden event moved to its time).
+  const busy = placed.flatMap((entry) => (entry.block === 'finished' ? [] : (busyOf(entry.row.item, { ...entry.placement, block: entry.block, time: entry.row.time }, day) ?? [])));
   const from = day === today ? timeToMinutes(nowTime) : 0;
   placeInZones(
     placed.filter((entry) => entry.block === 'anytime' && !linked.has(entry)),
