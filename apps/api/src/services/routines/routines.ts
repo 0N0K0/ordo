@@ -2148,7 +2148,7 @@ function hasOpened(routine: Routine, occurrence: string, today: string, schedule
 }
 
 /** Refusal of a day given that designates no occurrence of the routine. */
-const NO_OCCURRENCE = 'Cette routine n’a pas d’occurrence ce jour-là.';
+export const NO_OCCURRENCE = 'Cette routine n’a pas d’occurrence ce jour-là.';
 
 /**
  * Checks that a time of the day of an occurrence of a routine can be ticked or unticked, nothing written.

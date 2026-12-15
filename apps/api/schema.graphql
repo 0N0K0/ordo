@@ -3164,7 +3164,15 @@ type Mutation {
   """
   Creates a shopping list: empty, with the missing products (missing; without quantity, to fill in) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).
   """
-  createShoppingList(label: String!, listIds: [ID!], missing: Boolean!, taskIds: [ID!]!): NewShoppingList!
+  createShoppingList(
+    label: String!
+    listIds: [ID!]
+    missing: Boolean!
+
+    """Project it is put in (none: none)."""
+    projectId: ID
+    taskIds: [ID!]!
+  ): NewShoppingList!
 
   """
   Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards).
@@ -4303,9 +4311,9 @@ type Mutation {
   updateShoppingItem(id: ID!, input: ShoppingItemPatch!): ShoppingItem!
 
   """
-  Renames a list and / or changes its tasks (omitted: unchanged); gives it back as saved.
+  Renames a list, changes its tasks, its project (null: none) and / or the occurrences of routines it is for (omitted: unchanged); gives it back as saved.
   """
-  updateShoppingList(id: ID!, label: String, taskIds: [ID!]): ShoppingList!
+  updateShoppingList(id: ID!, label: String, projectId: ID, routineOccurrences: [ShoppingListRoutineOccurrenceInput!], taskIds: [ID!]): ShoppingList!
 
   """
   Changes some fields of an order, checked as the whole order; gives it back as saved.
@@ -4646,6 +4654,14 @@ type ProjectLosses {
 
   """Scheduled mails kept without project."""
   scheduledMails: Int!
+
+  """
+  Shopping lists in the projects by their own field, kept without that project.
+  """
+  shoppingLists: Int!
+
+  """Orders kept without project."""
+  shoppingOrders: Int!
 
   """Sprints deleted with the projects."""
   sprints: Int!
@@ -5081,6 +5097,11 @@ type Query {
   Times of the day ticked as done, of the occurrences of a period (both days included), latest first.
   """
   routineChecks(from: Date!, to: Date!): [RoutineCheck!]!
+
+  """
+  Days that identify the occurrences of one routine in a period (both days included, 1100 days at most), in order: the occurrences a shopping list can be for.
+  """
+  routineOccurrenceDays(from: Date!, routineId: ID!, to: Date!): [Date!]!
 
   """
   Occurrences of the routines in a period (both days included, 100 days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with doneInPeriod on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).
@@ -6615,6 +6636,17 @@ type ShoppingList {
   How much of it is paid (`shoppingListPayment`): each item that counts has a payer (bought in no order with the list attached to an entry, or in an order attached to one), some have, none (null).
   """
   payment: ShoppingListPayment
+
+  """Project it is put in by hand (its own field)."""
+  projectId: ID
+
+  """
+  Projects it is in: its own, those of its tasks and those of the routines of the occurrences it is for, each once (`shoppingListProjectIds`).
+  """
+  projectIds: [ID!]!
+
+  """Occurrences of routines it is for, by day."""
+  routineOccurrences: [ShoppingListRoutineOccurrence!]!
   taskIds: [ID!]!
 }
 
@@ -6624,6 +6656,21 @@ How much of a list is paid: all of it (« Payée »), part of it (« Partielleme
 enum ShoppingListPayment {
   PAID
   PARTIAL
+}
+
+"""Occurrence of a routine a shopping list is for."""
+type ShoppingListRoutineOccurrence {
+  """Day that identifies the occurrence (its ticks, comments, links)."""
+  date: Date!
+  routineId: ID!
+}
+
+"""
+Occurrence of a routine a shopping list is for: the routine, and the day that identifies the occurrence.
+"""
+input ShoppingListRoutineOccurrenceInput {
+  date: Date!
+  routineId: ID!
 }
 
 """
@@ -6659,6 +6706,9 @@ type ShoppingOrder {
   """Number given by the store."""
   number: String
 
+  """Project it is put in (its own field, never taken from its list)."""
+  projectId: ID
+
   """Shopping list whose items it orders (none: its items are its own)."""
   shoppingListId: ID
   storeId: ID
@@ -6675,6 +6725,9 @@ input ShoppingOrderInput {
   """
   itemIds: [ID!]!
   number: String
+
+  """Project it is put in (none: none)."""
+  projectId: ID
   storeId: ID
   url: String
 }
@@ -6690,6 +6743,9 @@ input ShoppingOrderPatch {
   """
   itemIds: [ID!]
   number: String
+
+  """Project it is put in (none: none)."""
+  projectId: ID
   storeId: ID
   url: String
 }

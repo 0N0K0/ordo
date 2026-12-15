@@ -24,6 +24,8 @@ import { usePeople } from '../hooks/use-people';
 import { shoppingListPath } from '../../../app/pages';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { entryAction } from './entry-action';
+import { ProjectSelect } from '../../tasks/components/task-ui';
+import { RoutineOccurrencesField } from '../../routines/components/RoutineOccurrencesField';
 
 const listSchema = shoppingListFormSchema;
 
@@ -31,8 +33,15 @@ const listSchema = shoppingListFormSchema;
 type ListValues = z.input<typeof listSchema>;
 
 /**
- * Name and tasks of a list, each saved as soon as it changes, that field only (the name on leaving it,
- * `useFieldSave`), the list of the cache followed (written from the answer of its save).
+ * Values of the panel of a list, as the cache holds it.
+ * @param {ShoppingList} list List.
+ * @returns {ListValues} Values.
+ */
+const listValues = (list: ShoppingList): ListValues => ({ label: list.label, taskIds: list.taskIds, projectId: list.projectId ?? null, routineOccurrences: list.routineOccurrences });
+
+/**
+ * Name, project, tasks and occurrences of routines of a list, each saved as soon as it changes, that field only (the
+ * name on leaving it, `useFieldSave`), the list of the cache followed (written from the answer of its save).
  * @param {{ list: ShoppingList }} props Component props.
  * @returns {JSX.Element} Panel.
  */
@@ -41,11 +50,11 @@ function ShoppingListForm({ list }: { list: ShoppingList }) {
   const { updateShoppingList } = useShoppingMutations();
   const { data: lists } = useShoppingLists();
   const current = lists?.find((item) => item.id === list.id) ?? list;
-  const base = useAppForm<ListValues>({ initialValues: { label: list.label, taskIds: list.taskIds }, schema: listSchema });
+  const base = useAppForm<ListValues>({ initialValues: listValues(list), schema: listSchema });
   const { form, saving } = useFieldSave(base, {
     save: (changes) => updateShoppingList.mutateAsync({ id: list.id, ...changes }),
     schema: listSchema,
-    saved: { label: current.label, taskIds: current.taskIds },
+    saved: listValues(current),
     onBlur: ['label'],
   });
   return (
@@ -53,6 +62,7 @@ function ShoppingListForm({ list }: { list: ShoppingList }) {
       <Stack gap="md">
         <SaveStatus saving={saving} />
         <LabelField data-autofocus {...form.getInputProps('label')} />
+        {context && <ProjectSelect context={context} label="Projet" description="La liste est aussi dans les projets de ses tâches et des routines de ses occurrences." placeholder="Aucun" clearable {...form.getInputProps('projectId')} />}
         {/* The tasks of the list stay offered, even closed. */}
         <BatchMultiSelect
           label="Tâches"
@@ -63,6 +73,13 @@ function ShoppingListForm({ list }: { list: ShoppingList }) {
           nothingFoundMessage="Aucune tâche"
           disabled={!context}
           {...form.getInputProps('taskIds')}
+        />
+        <RoutineOccurrencesField
+          label="Occurrences de routines"
+          description="Les occurrences pour lesquelles ces achats sont faits (« Noël » de cette année) ; elles suivent leurs déplacements."
+          value={form.values.routineOccurrences}
+          onChange={(routineOccurrences) => form.setFieldValue('routineOccurrences', routineOccurrences)}
+          error={form.errors.routineOccurrences as string | undefined}
         />
       </Stack>
     </form>
@@ -129,7 +146,7 @@ function useShoppingListActions(list: ShoppingList, grouping: ShoppingGrouping, 
   if (list.archived) return [...exports, 'divider', archive, remove];
 
   return [
-    { label: 'Renommer, changer de tâche', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste d’achats', () => <ShoppingListForm list={list} />) },
+    { label: 'Modifier la liste d’achats', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste d’achats', () => <ShoppingListForm list={list} />) },
     entryAction({ kind: 'shoppingList', payer: list, attach: mutations.attachEntry }),
     // Saved at once, then its page opens.
     rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateShoppingList.mutateAsync({ id: source.id }), done: 'Liste d’achats dupliquée.', open: (copyId) => void navigate(shoppingListPath(copyId)) })),

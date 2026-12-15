@@ -10,6 +10,7 @@ import { commentColumn } from '../../comments/components/comment-column';
 import { optionalColumn, listShoppingColumns } from '../../shopping/lib/shopping-columns';
 import { usePeople } from '../../shopping/hooks/use-people';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
+import { projectColumn } from '../../projects/lib/project-column';
 import { sourcesFilter } from '../lib/list-sources';
 import { listLineAmount } from '../lib/list-format';
 import { useListCategories, type ChecklistItem, type List, type ListCategory, type ListDetail, type ListDetailItem } from '../api';
@@ -28,7 +29,6 @@ export const CHECKLIST_DONE_STATES: YesNoStates = {
  * @returns {DataColumn<List>[]} Columns.
  */
 function listColumns(context: TaskContext | null, categories: ListCategory[], inProject: boolean): DataColumn<List>[] {
-  const projectLabelOf = (list: List) => (list.projectId ? (context?.projectLabel(list.projectId) ?? '') : '');
   const categoryLabel = new Map(categories.map((category) => [category.id, category.label]));
   const categoryText = (list: List) =>
     list.categoryIds
@@ -52,21 +52,7 @@ function listColumns(context: TaskContext | null, categories: ListCategory[], in
       },
       groupable: true,
     },
-    {
-      id: 'project',
-      label: 'Projet',
-      size: 200,
-      bulk: true,
-      hiddenByDefault: inProject,
-      sortValue: (list) => projectLabelOf(list) || null,
-      text: projectLabelOf,
-      filter: {
-        kind: 'choice',
-        value: (list) => list.projectId ?? null,
-        options: context?.projectOptions(context.projects) ?? [],
-      },
-      groupable: true,
-    },
+    projectColumn<List>(context, (list) => list.projectId ?? null, { size: 200, hiddenByDefault: inProject }),
     { id: 'items', label: 'Éléments', size: 320, text: (list) => list.items.map(itemText).join(', ') },
     {
       id: 'usedBy',

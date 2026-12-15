@@ -154,7 +154,7 @@ export function ShoppingCell({ task, lists }: { task: Task; lists: ShoppingList[
             </IconAction>
           }
           items={[
-            { label: 'Nouvelle liste d’achats', icon: <PlusIcon aria-hidden />, onClick: () => openNewShoppingList({ taskIds: targets, projectIds: task.projectId ? new Set([task.projectId]) : undefined }) },
+            { label: 'Nouvelle liste d’achats', icon: <PlusIcon aria-hidden />, onClick: () => openNewShoppingList({ taskIds: targets }) },
             { section: 'Rattacher une liste d’achats' },
             ...free.map((list) => ({
               label: list.label,

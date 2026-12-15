@@ -382,14 +382,14 @@ export function shoppingListClosed(list: { closed: boolean; closedAt: string | n
 }
 
 /**
- * Lists whose tasks belong to some projects.
- * @param {T[]} lists Lists.
- * @param {TaskContext | null} context Task context.
+ * Shopping lists and orders in some projects (a project and its sub-projects): a list by any of its projects (its own,
+ * those of its tasks, those of the routines of its occurrences: `projectIds`), an order by its own project.
+ * @param {T[]} rows Shopping lists (`projectIds`) or orders (`projectId`).
  * @param {ReadonlySet<string>} projectIds Projects.
- * @returns {T[]} Lists of the projects.
+ * @returns {T[]} Those of the projects.
  */
-export function shoppingListsOfProjects<T extends { taskIds: string[] }>(lists: T[], context: TaskContext | null, projectIds: ReadonlySet<string>): T[] {
-  return lists.filter((list) => shoppingListTasks(list, context).some((task) => task.projectId !== null && projectIds.has(task.projectId)));
+export function shoppingOfProjects<T extends { projectIds: readonly string[] } | { projectId?: string | null }>(rows: T[], projectIds: ReadonlySet<string>): T[] {
+  return rows.filter((row) => ('projectIds' in row ? row.projectIds : row.projectId ? [row.projectId] : []).some((id) => projectIds.has(id)));
 }
 
 /**
@@ -412,6 +412,19 @@ export function listSourceText(source: { label: string; quantity: number | null;
  */
 export function taskShoppingLists<T extends { taskIds: readonly string[]; archived?: boolean | null }>(lists: readonly T[], taskId: string): T[] {
   return unarchived(lists).filter((list) => list.taskIds.includes(taskId));
+}
+
+/**
+ * Shopping lists for an occurrence of a routine (by the day that identifies it), the archived ones left out.
+ * @param {readonly T[]} lists Shopping lists.
+ * @param {{ routineId: string, date: string }} occurrence Routine and day of the occurrence.
+ * @returns {T[]} Its lists.
+ */
+export function occurrenceShoppingLists<T extends { routineOccurrences: readonly { routineId: string; date: string }[]; archived?: boolean | null }>(
+  lists: readonly T[],
+  occurrence: { routineId: string; date: string },
+): T[] {
+  return unarchived(lists).filter((list) => list.routineOccurrences.some((link) => link.routineId === occurrence.routineId && link.date === occurrence.date));
 }
 
 /** What `stockLossText` reads of a product: whether it is followed in stock, and its unit. */

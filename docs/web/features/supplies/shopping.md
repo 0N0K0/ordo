@@ -37,7 +37,7 @@ Hooks :
   - modes : `createStorage`, `updateStorage`, `deleteStorage` ;
   - magasins : `createStore`, `updateStore`, `deleteStore` ;
   - produits : `createProduct` (renouvelé régulièrement et sans seuil par défaut, interne `productVariables` ; `stock` facultatif : ses réglages de stock, sinon non suivi, consommable, sans ajout auto ni emplacement), `updateProduct` (les champs changés, optimiste ; le produit rendu écrit dans les données ; son unité changée, l’usage des unités et les listes rechargés : leurs éléments de ce produit sont à acheter dans son unité ; son libellé ou son unité, les lots bientôt périmés, `expiringLotsKey` ; le reste, rien : les listes gardent leur copie), `setMissing` (optimiste), `deleteProduct` (invalide aussi `stockKey` : ses lots partent avec lui) ;
-  - listes d’achats : `createShoppingList` (`{ label, taskIds, missing, listIds }` : les produits en manque et / ou des listes), `updateShoppingList` (`{ id, label?, taskIds? }` : ceux donnés seulement ; la liste d’achats rendue fusionnée dans les listes d’achats, `writeInLists` avec `merged`, `shoppingListTouchedKeys`), `setClosed`, `duplicateShoppingList`, `deleteShoppingList`, `attachEntry({ id, entryId })` (le mouvement qui paie ses éléments sans commande ; invalide aussi `treasuryKey`) ;
+  - listes d’achats : `createShoppingList` (`{ label, taskIds, missing, listIds, projectId? }` : les produits en manque et / ou des listes), `updateShoppingList` (`{ id, label?, taskIds?, projectId?, routineOccurrences? }` : ceux donnés seulement ; la liste d’achats rendue fusionnée dans les listes d’achats, `writeInLists` avec `merged`, `shoppingListTouchedKeys`), `setClosed`, `duplicateShoppingList`, `deleteShoppingList`, `attachEntry({ id, entryId })` (le mouvement qui paie ses éléments sans commande ; invalide aussi `treasuryKey`) ;
   - éléments : `addItem({ target, input })`, `addProducts({ target, productIds })` (à une liste ou à une commande, `ItemTarget` de `@ordo/shared` ; rend `{ added, paid }`), `updateItem` (les champs changés, optimiste : une quantité tapée à la main montrée aussitôt, vidée la quantité calculée (`computedQuantity`), la quantité venue de la réponse ; l'élément rendu écrit dans les listes et les commandes, `itemTouchedKeys`), `duplicateItem`, `setPurchased` (optimiste), `saveAsProduct` (élément qui n’est pas un produit ajouté aux produits), `deleteItem`.
     Utilisé aussi par `features/tasks/components/extra-cells.tsx`.
 
@@ -82,7 +82,7 @@ Requête et mutations des commandes et de leurs livraisons.
 
 ### `components/ShoppingListsPanel.tsx`
 
-- `ShoppingListsPanel({ projectId?, projectIds? })` : table des listes (`DataTable`, `useDataView` clé `shopping-lists`), vues `LIST_VIEWS`, cellules modifiables (libellé `EditableText`, tâches `TasksCell`, progression `ShoppingProgressBadge`), badge « Payée » / « Partiellement payée » (`paymentOf` du `payment` lu par l'API, `PAYMENT_STATES`), menu `ShoppingListActionsMenu`, actions de sélection (dupliquer, clôturer / rouvrir, archiver, supprimer), interrupteur des archivées. Avec `projectIds`, seules les listes des tâches de ces projets (`shoppingListsOfProjects`) et les vues du projet. Utilisé par `ShoppingPage` et `features/projects/pages/ProjectPage.tsx` (onglet « shopping »).
+- `ShoppingListsPanel({ projectId?, projectIds?, createProjectId? })` : table des listes (`DataTable`, `useDataView` clé `shopping-lists`), vues `LIST_VIEWS`, cellules modifiables, sur place et pour les listes cochées (libellé `EditableText`, tâches `TasksCell`, projet `EditableSelect` sur `treeSelectProps`, progression `ShoppingProgressBadge`), badge « Payée » / « Partiellement payée » (`paymentOf` du `payment` lu par l'API, `PAYMENT_STATES`), menu `ShoppingListActionsMenu`, actions de sélection (dupliquer, clôturer / rouvrir, archiver, supprimer), interrupteur des archivées. Avec `projectIds`, seules les listes dans ces projets (par l’un de leurs `projectIds` : `shoppingOfProjects`) et les vues du projet ; une nouvelle liste dans `createProjectId` d’avance. Utilisé par `ShoppingPage` et `features/projects/pages/ProjectPage.tsx` (onglet « shopping »).
 - Colonnes : `useShoppingListColumns(lists)` (`hooks/use-shopping-columns.tsx`).
 - Interne : `LIST_VIEWS` (vues « En cours » / « Clôturées »).
 
@@ -157,7 +157,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/NewShoppingListForm.tsx`
 
-- `NewShoppingListForm({ missing, listIds, taskIds, projectIds?, onDone })` : nouvelle liste d’achats (libellé proposé selon PRO / PERSO, tâches — une requise depuis un projet —, « Reprendre les produits en manque » (désactivé sans produit en manque non archivé), listes non archivées avec leur avatar (`BatchMultiSelect`, `listSelectProps`, `useLists`)) ; `createShoppingList` puis navigation vers la liste d’achats. Utilisé par `openNewShoppingList`.
+- `NewShoppingListForm({ missing, listIds, taskIds, projectId?, onDone })` : nouvelle liste d’achats (libellé proposé selon PRO / PERSO, projet (`ProjectSelect`, `projectId` d’avance), tâches, « Reprendre les produits en manque » (désactivé sans produit en manque non archivé), listes non archivées avec leur avatar (`BatchMultiSelect`, `listSelectProps`, `useLists`)) ; `createShoppingList` puis navigation vers la liste d’achats. Utilisé par `openNewShoppingList`.
 - Internes : `schema`, `Values`, `NewShoppingListFormProps`, `missingCount` (produits en manque non archivés), `handleSubmit`.
 
 ### `components/ShoppingListActions.tsx`
@@ -165,7 +165,7 @@ Champs de formulaire partagés par les achats et le stock.
 - `ShoppingListActionsMenu({ list, grouping?, header?, onDeleted? })` : menu des actions d'une liste (`ActionsMenu`, variante bordée dans l'en-tête de la page) ; exports groupés par `grouping` (sur la page de la liste : celui de sa vue s'il est d'achats, sinon par catégorie ; défaut par catégorie). Utilisé par `ShoppingPage` et `ShoppingListPage`.
 - Internes :
   - `useShoppingListActions(list, grouping, onDeleted?)` : entrées du menu (renommer, rattacher à un mouvement ou détacher, `entryAction`, dupliquer, copier en texte, PDF, clôturer / rouvrir, archiver, supprimer ; réduites pour une liste archivée) ;
-  - `ShoppingListForm({ list })` : panneau « Modifier la liste d’achats » (libellé, tâches), enregistré champ par champ, le champ changé seulement (`useFieldSave`, libellé en le quittant, `SaveStatus`) par `updateShoppingList` ; la liste du cache (`useShoppingLists`) est suivie ;
+  - `ShoppingListForm({ list })` : panneau « Modifier la liste d’achats » (libellé, projet `ProjectSelect`, tâches, occurrences de routines `RoutineOccurrencesField` ; valeurs `listValues(list)`), enregistré champ par champ, le champ changé seulement (`useFieldSave`, libellé en le quittant, `SaveStatus`) par `updateShoppingList` ; la liste du cache (`useShoppingLists`) est suivie ;
   - `ShoppingListActionsMenuProps`, `listSchema`.
 
 ### `components/StoreMode.tsx`
@@ -183,11 +183,11 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/OrdersTable.tsx`
 
-- `OrdersTable({ shoppingListId?, readOnly? })` : table des commandes (« Afficher les archivées » dans l'onglet, `useArchivedToggle` ; badge `ArchivedBadge` ; « partagé » avec son infobulle dans « Montant » quand le mouvement paie aussi une autre liste ou commande, `SHARED_AMOUNT`, `SHARED_REASON`, `paidEntryText`) (`DataTable`, vue `shopping-orders`, ou `shopping-list-orders` sur une liste : les siennes, sans colonne « Liste d’achats »), colonnes `useOrderColumns`, l'état des livraisons lu chaque minute (`useNow`) en badges l'un sous l'autre (`StackedValues`, `ItemBadge`, `deliveryStateBadge`), nom lien vers sa page et vers la commande sur le site, « Nouvelle commande » (`OrderForm`), menu `OrderActionsMenu` (aucun pour une commande d'une liste archivée, ligne grisée). Utilisé par `ShoppingPage` (onglet « Commandes ») et `ShoppingListPage`.
+- `OrdersTable({ shoppingListId?, readOnly?, projectId?, projectIds?, createProjectId? })` : table des commandes (avec `projectIds`, celles de ces projets par leur propre projet, `shoppingOfProjects`, et les vues du projet `projectId` ; une nouvelle commande dans `createProjectId` d’avance) (« Afficher les archivées » dans l'onglet, `useArchivedToggle` ; badge `ArchivedBadge` ; « partagé » avec son infobulle dans « Montant » quand le mouvement paie aussi une autre liste ou commande, `SHARED_AMOUNT`, `SHARED_REASON`, `paidEntryText`) (`DataTable`, vue `shopping-orders`, ou `shopping-list-orders` sur une liste : les siennes, sans colonne « Liste d’achats »), colonnes `useOrderColumns`, l'état des livraisons lu chaque minute (`useNow`) en badges l'un sous l'autre (`StackedValues`, `ItemBadge`, `deliveryStateBadge`), nom lien vers sa page et vers la commande sur le site, « Nouvelle commande » (`OrderForm`), menu `OrderActionsMenu` (aucun pour une commande d'une liste archivée, ligne grisée). Utilisé par `ShoppingPage` (onglet « Commandes »), `ShoppingListPage` et `features/projects/pages/ProjectPage.tsx` (onglet « Achats », sous « Commandes »).
 
 ### `components/OrderForm.tsx`
 
-- `OrderForm({ shoppingListId, order?, onDone })` : formulaire d'une nouvelle commande (« Ajouter », `createOrder`, puis sa page ouverte) ou panneau d'une commande existante enregistré champ par champ (`useFieldSave` : numéro et lien en les quittant, le reste dès qu'il change ; « Enregistré » dans l'en-tête), disposé par `DetailLayout` sous son nom fixe (`shoppingOrderLabel` lu des valeurs : magasin, numéro, liste, jour) : « Magasin » (`CreatableSelect` + `itemCreator`), « Passée le » (`DateField`), « Numéro de commande », « Lien de la commande », et pour une commande d'une liste le groupe « Contenu » : « Éléments commandés » (`BatchMultiSelect`, par défaut ceux sans commande) ; côté : « Dates et heures » (« Passée le ») ; garde eslint comme `ShoppingForm` ; schéma `shoppingOrderSchema`. Internes : `OrderValues`, `ON_BLUR`, `orderValues(listItems, order?)`, `OrderFormProps`. Utilisé par `OrdersTable` et `OrderActions`.
+- `OrderForm({ shoppingListId, order?, projectId?, onDone })` : formulaire d'une nouvelle commande (« Ajouter », `createOrder`, puis sa page ouverte) ou panneau d'une commande existante enregistré champ par champ (`useFieldSave` : numéro et lien en les quittant, le reste dès qu'il change ; « Enregistré » dans l'en-tête), disposé par `DetailLayout` sous son nom fixe (`shoppingOrderLabel` lu des valeurs : magasin, numéro, liste, jour), en tête « Projet » (`ProjectSelect`, le sien ; une nouvelle commande : `projectId`) : « Magasin » (`CreatableSelect` + `itemCreator`), « Passée le » (`DateField`), « Numéro de commande », « Lien de la commande », et pour une commande d'une liste le groupe « Contenu » : « Éléments commandés » (`BatchMultiSelect`, par défaut ceux sans commande) ; côté : « Dates et heures » (« Passée le ») ; garde eslint comme `ShoppingForm` ; schéma `shoppingOrderSchema`. Internes : `OrderValues`, `ON_BLUR`, `orderValues(listItems, order?, projectId?)`, `OrderFormProps`. Utilisé par `OrdersTable` et `OrderActions`.
 
 ### `components/OrderActions.tsx`
 
@@ -240,6 +240,10 @@ Champs de formulaire partagés par les achats et le stock.
 
 - `ShoppingUnits()` : `SettingsList` « Unités » (`useUnitItems`), usage de chaque unité partout (`useUnitUsage` : produits, éléments des listes d’achats, des listes et des listes à cocher). Utilisé par `ShoppingSettings`, `ListsSettings` et `StockSettings`. Garde eslint : une `SettingsList` titrée « Unités » ailleurs est refusée. (partagé)
 
+### `components/OccurrenceShopping.tsx`
+
+- `OccurrenceShopping({ routineId, date })` : section « Achats » d’une occurrence de routine dans le panneau de la routine (« Ressources », occurrence ouverte) : ses listes d’achats non archivées (`ShoppingListLinks`, `occurrenceShoppingLists`) ; rien sans. Utilisé par `features/routines/components/RoutineForm.tsx`.
+
 ### `components/TaskShopping.tsx`
 
 - `TaskShopping({ task })` : section « Achats » du panneau d'une tâche : ses listes non archivées (`ShoppingListLinks`), « Nouvelle liste d’achats » (avec la tâche), « Rattacher une liste d’achats existante » (listes ouvertes non rattachées). Rien de modifiable pour une tâche archivée. Utilisé par `features/tasks/components/TaskPanel.tsx`.
@@ -276,7 +280,7 @@ Interne : `WithRemove`.
 
 ### `hooks/use-order-columns.tsx`
 
-- `useOrderColumns({ withList, now })`, `orderColumns({ stores, lists, withList, now })` (les mêmes, sans hook : construites par le hook et par les tests) : colonnes de la table des commandes : « Commande » (son nom), « Liste d’achats » (`withList`, colonne `shoppingList`), « Magasin », « Passée le », « Numéro » (masquée), « Livraisons » (l'état de chacune lu à `now`, plusieurs valeurs l'une sous l'autre, filtre par état), « Montant » (`paidAmountColumn`), « Total estimé » (masquée, `orderEstimate`), « Éléments ». Utilisé par `OrdersTable`.
+- `useOrderColumns({ withList, now })`, `orderColumns({ stores, lists, withList, now, context? })` (les mêmes, sans hook : construites par le hook et par les tests) : colonnes de la table des commandes : « Commande » (son nom), « Liste d’achats » (`withList`, colonne `shoppingList`), « Projet » (masquée, `projectColumn`, sans modification en masse), « Magasin », « Passée le », « Numéro » (masquée), « Livraisons » (l'état de chacune lu à `now`, plusieurs valeurs l'une sous l'autre, filtre par état), « Montant » (`paidAmountColumn`), « Total estimé » (masquée, `orderEstimate`), « Éléments ». Utilisé par `OrdersTable`.
 - `orderDeliveryStates(order, now)` : états des livraisons d'une commande, chacun une fois, dans l'ordre des états (filtre de la colonne « Livraisons »).
 
 ### `hooks/use-shopping-columns.tsx`
@@ -309,6 +313,7 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | Export                                              | Rôle                                                                                                                                                                                              | Utilisé par                                                 |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `taskShoppingLists(lists, taskId)` | Listes d’achats d’une tâche, archivées masquées : « Achats » de `TaskShopping` et compte de « Ressources » du panneau de la tâche. |
+| `occurrenceShoppingLists(lists, { routineId, date })` | Listes d’achats d’une occurrence de routine (par sa routine et le jour qui l’identifie), archivées masquées : `OccurrenceShopping`, « Achats » de l’aperçu (`usePreviewResources`). |
 | `unitOptions(units, current?)` | Unités proposées (`{ value: id, label }`), les archivées à part, l'actuelle gardée même archivée. | `UnitField`, `UnitCell` |
 | `ShoppingFields` (interface)                        | Champs communs d'un produit et d'un élément tels qu'affichés.                                                                                                                                     | `ShoppingTable`, `shopping-columns`                         |
 | `offeredProducts(data, keep?)` | Produits proposés à l’ajout dans une liste d’achats ou une liste, ou au choix d’un élément : non archivés, et celui déjà choisi. `ProductPicker`, `ListProductsForm`, `ListPage`. |
@@ -333,7 +338,7 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | `taskOptions(context, chosen)`                      | Options des tâches d'une liste (ouvertes + déjà choisies).                                                                                                                                        | `ShoppingListsPanel`, `ShoppingListForm` (interne à `ShoppingListActions`), `NewShoppingListForm` |
 | `shoppingListTasks(list, context)`                          | Tâches d'une liste connues du contexte.                                                                                                                                                           | `ShoppingPage`, `ShoppingListPage`                          |
 | `shoppingListClosed(list, context)`                         | Liste close (à la main, ou toutes ses tâches fermées, d'après le contexte à jour).                                                                                                                | `ShoppingPage`, `ShoppingListPage`, `ListActions`           |
-| `shoppingListsOfProjects(lists, context, projectIds)`       | Listes dont une tâche appartient à ces projets.                                                                                                                                                   | `ShoppingListsPanel`                                                |
+| `shoppingOfProjects(rows, projectIds)`       | Listes d’achats dont l’un des projets (`projectIds` : le sien, ceux de ses tâches et des routines de ses occurrences), commandes dont le projet, est parmi ces projets. | `ShoppingListsPanel`, `OrdersTable` |
 | `TYPED_QUANTITY`, `typedQuantityText(item)` | « Quantité modifiée à la main », puis « (calculée : 2 kg) » (« aucune » sans quantité calculée) : la marque d'une quantité tapée à la main. | `QuantityCell`, `quantityFieldWords` |
 | `quantityFieldWords(item?)` | Indication et description du champ « Quantité » d'un élément : la quantité calculée en indication, ce que fait une quantité tapée ; acheté : ce qui a été acheté. | `ShoppingForm` |
 | `listSourceText(source, unit?)` | « Crêpes · 2 kg » : liste d'origine et ce qu'elle demande (`needed`, avant le stock ; sinon sa part), dans l'unité de l'élément. | `ShoppingTable`, `ShoppingForm` |
@@ -420,7 +425,7 @@ Requêtes que recharge une modification, en plus de l'élément écrit depuis la
 
 ### `components/open-new-shopping-list.tsx`
 
-- `openNewShoppingList({ missing?, listIds?, taskIds?, projectIds? })` : ouvre « Nouvelle liste d’achats » dans le panneau latéral (`panelId: 'new-shopping-list'`), avec « Reprendre les produits en manque » coché si `missing` (non par défaut). Utilisé par `ShoppingListsPanel`, `ShoppingProducts`, `TaskShopping`, `features/tasks/components/extra-cells.tsx`.
+- `openNewShoppingList({ missing?, listIds?, taskIds?, projectId? })` : ouvre « Nouvelle liste d’achats » dans le panneau latéral (`panelId: 'new-shopping-list'`), avec « Reprendre les produits en manque » coché si `missing` (non par défaut), dans le projet `projectId` d’avance. Utilisé par `ShoppingListsPanel`, `ShoppingProducts`, `TaskShopping`, `features/tasks/components/extra-cells.tsx`.
 
 ### `components/open-shopping-form.tsx`
 

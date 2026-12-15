@@ -115,6 +115,7 @@ model Workspace {
   shoppingStorages              ShoppingStorage[]
   shoppingUnits                 ShoppingUnit[]
   calendarEventRoutines         CalendarEventRoutine[]
+  shoppingListRoutines          ShoppingListRoutine[]
   comments                      Comment[]
   shoppingProducts              ShoppingProduct[]
   shoppingLists                 ShoppingList[]
@@ -647,6 +648,9 @@ model Project {
   scheduledMails ScheduledMail[]
   events         CalendarEvent[]
   lists          List[]
+  /// Shopping lists and orders put in the project by their own field.
+  shoppingLists  ShoppingList[]
+  shoppingOrders ShoppingOrder[]
   documents      AccountingDocument[]
   resources      ProjectResource[]
   imported       ImportedDocument[]
@@ -3064,29 +3068,54 @@ model ShoppingProduct {
 
 /// Shopping list, possibly attached to a task (closed when the task is).
 model ShoppingList {
-  id          String          @id @default(cuid())
-  label       String
+  id                 String                @id @default(cuid())
+  label              String
   /// Orders of some of its items (each delivered, picked up or paid on its own).
-  orders      ShoppingOrder[]
+  orders             ShoppingOrder[]
   /// Tasks the list is for (a list whose tasks are all closed is closed too).
-  tasks       Task[]          @relation("ShoppingListTasks")
+  tasks              Task[]                @relation("ShoppingListTasks")
+  /// Project it is put in by hand (it is in a project by this field, by its tasks or by the routines of its occurrences).
+  projectId          String?
+  project            Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Occurrences of routines it is for (« Achats de Noël » for that year's « Noël »).
+  routineOccurrences ShoppingListRoutine[]
   /// Closed by hand.
-  closedAt    DateTime?
+  closedAt           DateTime?
   /// Treasury entry paying its items in no order (bought in a store; attaching it added their split by person).
-  entryId     String?
-  entry       TreasuryEntry?  @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  entryId            String?
+  entry              TreasuryEntry?        @relation(fields: [entryId], references: [id], onDelete: SetNull)
   /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  items       ShoppingItem[]
+  archivedAt         DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  items              ShoppingItem[]
   /// Comments (markdown).
-  comments    Comment[]
+  comments           Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId        String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
+  @@index([projectId])
+  @@index([workspaceId])
+}
+
+/// Occurrence of a routine (the day that identifies it) a shopping list is for: it follows the occurrence when it moves,
+/// and goes with it when it disappears. A list may be for several occurrences, an occurrence have several lists.
+model ShoppingListRoutine {
+  id             String       @id @default(cuid())
+  shoppingListId String
+  shoppingList   ShoppingList @relation(fields: [shoppingListId], references: [id], onDelete: Cascade)
+  routineId      String
+  routine        Routine      @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  /// Day that identifies the occurrence of the routine.
+  date           DateTime     @db.Date
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId    String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([shoppingListId, routineId, date])
+  @@index([routineId])
   @@index([workspaceId])
 }
 
@@ -3111,6 +3140,9 @@ model ShoppingOrder {
   /// Treasury entry paying it (attaching it added its split by person).
   entryId        String?
   entry          TreasuryEntry?     @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  /// Project it is put in by hand (never taken from its list).
+  projectId      String?
+  project        Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// Items it orders: some of its list, or its own (gone with it).
   items          ShoppingItem[]
   deliveries     ShoppingDelivery[]
@@ -3127,6 +3159,7 @@ model ShoppingOrder {
   @@index([shoppingListId])
   @@index([storeId])
   @@index([entryId])
+  @@index([projectId])
   @@index([workspaceId])
 }
 
@@ -3672,6 +3705,8 @@ model Routine {
   beneficiaryRelations TreasuryRelation[]     @relation("RoutineBeneficiaryRelations")
   /// Events its occurrence of a day is done during.
   eventLinks           CalendarEventRoutine[]
+  /// Shopping lists for some of its occurrences.
+  shoppingListLinks    ShoppingListRoutine[]
   /// Documents linked to it: of the library, and of its project tree (not inherited by its sub-routines).
   libraryDocuments     LibraryDocument[]      @relation("RoutineLibraryDocuments")
   projectResources     ProjectResource[]      @relation("RoutineProjectResources")

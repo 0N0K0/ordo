@@ -20,7 +20,7 @@ import { itemsToBuy } from './list-stock';
 import { typedZero } from './list-parts';
 import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockHolderItems, OUT_OF_DELIVERY } from './holders';
 import { assertActiveRefs } from './refs';
-import { findOpenShoppingList } from './shopping';
+import { assertShoppingProject, findOpenShoppingList } from './shopping';
 import { writePurchased } from './purchases';
 
 // Orders: placed with a store, of some items of a shopping list or of items of their own (no list), paid by a treasury
@@ -110,7 +110,7 @@ async function assertStore(storeId: string | null, current: string | null = null
  * @param {ReturnType<typeof shoppingOrderSchema.parse>} data Order.
  * @returns {object} Columns.
  */
-const orderColumns = (data: ReturnType<typeof shoppingOrderSchema.parse>) => ({ storeId: data.storeId, date: parseOptionalDay(data.date), number: data.number, url: data.url });
+const orderColumns = (data: ReturnType<typeof shoppingOrderSchema.parse>) => ({ storeId: data.storeId, date: parseOptionalDay(data.date), number: data.number, url: data.url, projectId: data.projectId });
 
 /**
  * Items of its list an order orders (those it no longer orders leave it and their delivery; those taken from another
@@ -141,7 +141,7 @@ async function assignOrderItems(order: { id: string; shoppingListId: string | nu
 
 /**
  * Places an order: of some items of a list (not archived; closed, its items stay read only but can be ordered), or of
- * items of its own (no list: added afterwards).
+ * items of its own (no list: added afterwards); in a project of its own when given, never taken from its list.
  * @param {string | null} shoppingListId Shopping list (none: an order of its own items).
  * @param {ShoppingOrderInput} input Order.
  * @returns {Promise<ShoppingOrder>} Order.
@@ -150,6 +150,7 @@ export async function createOrder(shoppingListId: string | null, input: Shopping
   const data = parseInput(shoppingOrderSchema, input);
   if (shoppingListId) await findOpenShoppingList(shoppingListId);
   await assertStore(data.storeId);
+  await assertShoppingProject(data.projectId);
   // Its holder: its list, else itself (its id given here, so that the row holds it at once; no cuid generator on the
   // server without a new dependency: a UUID, as the other ids made by the API).
   const id = randomUUID();
@@ -172,9 +173,10 @@ export async function createOrder(shoppingListId: string | null, input: Shopping
 export async function updateOrder(id: string, changes: Partial<ShoppingOrderInput>): Promise<ShoppingOrder> {
   const order = await writableOrder(id);
   // Its items are read and written only when given (no rule ties them to its other fields).
-  const stored = { storeId: order.storeId, date: formatOptionalDay(order.date) ?? '', number: order.number, url: order.url, itemIds: [] };
+  const stored = { storeId: order.storeId, date: formatOptionalDay(order.date) ?? '', number: order.number, url: order.url, projectId: order.projectId, itemIds: [] };
   const { values } = checkedPatch(shoppingOrderSchema, stored, changes);
   if (patchGives(changes, ['storeId'])) await assertStore(values.storeId, order.storeId);
+  if (patchGives(changes, ['projectId'])) await assertShoppingProject(values.projectId, order.projectId);
   return underOrderLock(id, async (locked) => {
     if (patchGives(changes, ['itemIds'])) await assignOrderItems(locked, values.itemIds);
     return prisma.shoppingOrder.update({ where: { id }, data: givenColumns(orderColumns(values), changes) });

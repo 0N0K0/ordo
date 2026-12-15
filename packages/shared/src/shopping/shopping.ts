@@ -4,6 +4,7 @@ import { markdownSchema, requiredText } from '../core/rules';
 import { nameKey } from '../core/text';
 import { joinedKey } from '../core/collections';
 import { dateSchema, labelFormSchema, type LabelFormValues } from '../core/workspace';
+import { daySchema } from '../dates/times';
 
 /** Link of a product, an item or an order: http(s), or none (empty: none). */
 export const shoppingLinkSchema = z
@@ -117,8 +118,52 @@ export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
 
 export const shoppingListLabelSchema = requiredText();
 
-/** Label and tasks of a shopping list, as its forms edit them. */
-export const shoppingListFormSchema = z.object({ label: shoppingListLabelSchema, taskIds: z.array(z.string()) });
+/** Most occurrences of routines a shopping list is for. */
+export const SHOPPING_LIST_OCCURRENCES_MAX = 50;
+
+/** Occurrence of a routine a shopping list is for: the routine, and the day that identifies the occurrence. */
+export const routineOccurrenceLinkSchema = z.object({ routineId: z.string().min(1), date: daySchema() });
+export type RoutineOccurrenceLink = z.infer<typeof routineOccurrenceLinkSchema>;
+
+/**
+ * Label, tasks, project (its own field; none: in a project only by its tasks or occurrences) and occurrences of
+ * routines of a shopping list, as its forms edit them.
+ */
+export const shoppingListFormSchema = z.object({
+  label: shoppingListLabelSchema,
+  taskIds: z.array(z.string()),
+  projectId: z.string().nullable(),
+  routineOccurrences: z.array(routineOccurrenceLinkSchema).max(SHOPPING_LIST_OCCURRENCES_MAX, `${SHOPPING_LIST_OCCURRENCES_MAX} occurrences au plus.`),
+});
+
+/** What puts a shopping list in projects: its own field, the projects of its tasks and those of the routines of its occurrences. */
+export interface ShoppingListProjectSources {
+  projectId: string | null;
+  taskProjectIds: readonly (string | null)[];
+  routineProjectIds: readonly (string | null)[];
+}
+
+/**
+ * Projects a shopping list is in: its own (first), those of its tasks and those of the routines of the occurrences it
+ * is for, each once.
+ * @param {ShoppingListProjectSources} list Its project, and those of its tasks and routines.
+ * @returns {string[]} Projects.
+ */
+export function shoppingListProjectIds({ projectId, taskProjectIds, routineProjectIds }: ShoppingListProjectSources): string[] {
+  return [...new Set([projectId, ...taskProjectIds, ...routineProjectIds].filter((id): id is string => id !== null))];
+}
+
+/**
+ * The one project of a shopping list (what a treasury entry paying it takes): its own, else the only project its tasks
+ * and occurrences put it in; none when they put it in several, or in none.
+ * @param {ShoppingListProjectSources} list Its project, and those of its tasks and routines.
+ * @returns {string | null} Project.
+ */
+export function shoppingListProject(list: ShoppingListProjectSources): string | null {
+  if (list.projectId) return list.projectId;
+  const ids = shoppingListProjectIds(list);
+  return ids.length === 1 ? ids[0] : null;
+}
 
 /**
  * Estimated cost of a product or an item: its quantity (1 without) times its unit price, to the cent (`productCents`).

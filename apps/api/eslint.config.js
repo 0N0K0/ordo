@@ -456,6 +456,7 @@ const DOMAIN_WRITERS = {
   workspace: 'workspaces',
   shoppingUnit: 'shopping',
   shoppingList: 'shopping',
+  shoppingListRoutine: 'shopping',
   shoppingOrder: 'shopping',
   shoppingItem: 'shopping',
   accountingDocument: 'accounting',

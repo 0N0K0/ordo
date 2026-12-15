@@ -245,8 +245,8 @@ describe('a split may go past the amount of its entry: never refused', () => {
 
   it('a shopping list or order attached costing more than what the entry leaves: its lines added in amounts, past it', async () => {
     ROWS.treasuryEntry = storedEntry({ amount: decimal(-100), lines: [storedLine('line-1', -80, 0)] });
-    ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null };
-    ROWS.shoppingOrder = { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, store: null, shoppingList: { label: 'Courses' } };
+    ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null, projectId: null, tasks: [], routineOccurrences: [] };
+    ROWS.shoppingOrder = { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, projectId: null, store: null, shoppingList: { label: 'Courses' } };
     // Its items as read under the lock of their holder: 30 € bought for one person.
     ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ id: 'member' }], relations: [] };
     await inPerso(() => attachEntry({ shoppingListId: 'list' }, 'entry'));

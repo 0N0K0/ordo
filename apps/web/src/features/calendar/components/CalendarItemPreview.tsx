@@ -113,7 +113,7 @@ function RoutinePreview({ target, columns, context, actions }: { target: Extract
   const routine = cachedRoutine ?? occurrence.routine;
   const archived = Boolean(occurrence.archived) || routine.archived;
   const { names } = useSlotChoices();
-  const resources = usePreviewResources({ documents: routine, lists: { routineId: routine.id } });
+  const resources = usePreviewResources({ documents: routine, lists: { routineId: routine.id }, routineOccurrence: { routineId: routine.id, date: occurrence.date } });
   const { data: comments } = useComments('ROUTINE', routine.id, occurrence.date);
   return (
     <ItemPreview

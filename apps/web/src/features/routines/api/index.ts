@@ -305,6 +305,27 @@ const RemoveRoutineExceptionDocument = graphql(`
 /** Comment deleted with an occurrence, given back by « Annuler ». */
 export type CommentSnapshot = DeleteRoutineOccurrenceMutation['deleteRoutineOccurrence']['comments'][number];
 
+const RoutineOccurrenceDaysDocument = graphql(`
+  query RoutineOccurrenceDays($routineId: ID!, $from: Date!, $to: Date!) {
+    routineOccurrenceDays(routineId: $routineId, from: $from, to: $to)
+  }
+`);
+
+/**
+ * Days that identify the occurrences of one routine in a period (at most about three years), in order: those a shopping
+ * list can be for.
+ * @param {string | null} routineId Routine (none: nothing read).
+ * @param {{ from: string, to: string }} range Period, both days included.
+ * @returns {ReturnType<typeof useQuery<string[]>>} Days.
+ */
+export function useRoutineOccurrenceDays(routineId: string | null, range: { from: string; to: string }) {
+  return useQuery({
+    queryKey: [...routinesKey, 'occurrence-days', routineId, range.from, range.to],
+    queryFn: async (): Promise<string[]> => (await execute(RoutineOccurrenceDaysDocument, { routineId: routineId!, ...range })).routineOccurrenceDays,
+    enabled: routineId !== null,
+  });
+}
+
 const RoutineOccurrencesDocument = graphql(`
   query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {
     routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {

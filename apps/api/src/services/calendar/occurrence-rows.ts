@@ -15,6 +15,7 @@ import {
   type OccurrenceRowStore,
 } from '../core/occurrence-rows';
 import { CHECKLIST_OCCURRENCE_ROWS, deleteGoneChecklists, startedChecklistsLost } from '../shopping/lists';
+import { deleteGoneShoppingLinks, SHOPPING_LIST_OCCURRENCE_ROWS } from '../shopping/list-routines';
 import { releaseSubjectTime, TIME_LINK_OCCURRENCE_ROWS, timeLeftEmpty } from '../tasks/time-entries';
 
 /** The links of a routine with events as rows kept per occurrence of the routine (by its day), one per event. */
@@ -32,13 +33,13 @@ const ROUTINE_LINK_OCCURRENCE_ROWS: OccurrenceRowStore = {
 
 /**
  * Rows kept per occurrence of an item, each given by the domain that owns it: its comments and checklist, for an event
- * the links of its times, for a routine its links with events. Read at the call (the modules of the domains import one
- * another).
+ * the links of its times, for a routine its links with events and with shopping lists. Read at the call (the modules
+ * of the domains import one another).
  * @param {OccurrenceOwner} owner Column of the item (`eventId`, `routineId`).
  * @returns {readonly OccurrenceRowStore[]} Stores, in the order they move.
  */
 const rowStores = (owner: OccurrenceOwner): readonly OccurrenceRowStore[] =>
-  owner === 'eventId' ? [COMMENT_OCCURRENCE_ROWS, TIME_LINK_OCCURRENCE_ROWS, CHECKLIST_OCCURRENCE_ROWS] : [COMMENT_OCCURRENCE_ROWS, CHECKLIST_OCCURRENCE_ROWS, ROUTINE_LINK_OCCURRENCE_ROWS];
+  owner === 'eventId' ? [COMMENT_OCCURRENCE_ROWS, TIME_LINK_OCCURRENCE_ROWS, CHECKLIST_OCCURRENCE_ROWS] : [COMMENT_OCCURRENCE_ROWS, CHECKLIST_OCCURRENCE_ROWS, ROUTINE_LINK_OCCURRENCE_ROWS, SHOPPING_LIST_OCCURRENCE_ROWS];
 
 /**
  * Moves the rows of the occurrences of an item (its comments and checklists, the links of the times of an event, the
@@ -114,7 +115,8 @@ export async function linkEventsOnTheirDay(routineId: string, events: readonly {
 
 /**
  * Deletes the rows of occurrences deleted: their comments, their checklists and, for a routine, its links with events
- * (by the day of its occurrence; those of the occurrences of an event: `goneRoutineLinks`). Whole items: in cascade.
+ * (by the day of its occurrence; those of the occurrences of an event: `goneRoutineLinks`) and with shopping lists (the
+ * lists stay, uncounted in the confirmation). Whole items: in cascade.
  * @param {GoneComments} gone Occurrences deleted.
  * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the client of the workspace.
  * @returns {Promise<CommentSnapshot[]>} Comments deleted, oldest first (for an undo).
@@ -124,6 +126,7 @@ export async function deleteGoneOccurrenceRows(gone: GoneComments, client: Prism
   await deleteGoneChecklists({ routines: gone.routines, events: gone.events }, client);
   const links = goneOccurrenceRowsWhere({ routines: gone.routines }, 'date') as Prisma.CalendarEventRoutineWhereInput[];
   if (links.length) await client.calendarEventRoutine.deleteMany({ where: { OR: links } });
+  await deleteGoneShoppingLinks({ routines: gone.routines }, client);
   return comments;
 }
 

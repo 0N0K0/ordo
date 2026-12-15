@@ -48,6 +48,7 @@ graphql(`
     date
     number
     url
+    projectId
     entryId
     entry {
       ...ShoppingPaidEntryFields

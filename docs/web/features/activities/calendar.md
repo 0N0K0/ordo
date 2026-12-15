@@ -248,7 +248,7 @@ Utilisés par `ScheduleSettings`.
 
 ### `hooks/use-preview-resources.tsx`
 
-`usePreviewResources({ documents, lists, taskId? })` : lignes de « Ressources » de l’aperçu d’un élément que dessinent des composants de lecture, chacune seulement quand elle a quelque chose : « Documents » (`DocumentBadges` sur `useLinkedDocuments`), « Listes » (`ListLinksList` sur `useListLinks`), « Achats » d’une tâche (`ShoppingListLinks` sur `taskShoppingLists`). Utilisé par `CalendarItemPreview`.
+`usePreviewResources({ documents, lists, taskId?, routineOccurrence? })` : lignes de « Ressources » de l’aperçu d’un élément (« Achats » : les listes d’achats d’une tâche, `taskShoppingLists`, ou d’une occurrence de routine `{ routineId, date }`, `occurrenceShoppingLists`) que dessinent des composants de lecture, chacune seulement quand elle a quelque chose : « Documents » (`DocumentBadges` sur `useLinkedDocuments`), « Listes » (`ListLinksList` sur `useListLinks`), « Achats » d’une tâche (`ShoppingListLinks` sur `taskShoppingLists`). Utilisé par `CalendarItemPreview`.
 
 ### `hooks/use-cached-occurrence.ts`
 

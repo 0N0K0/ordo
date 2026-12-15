@@ -21,6 +21,8 @@ export const shoppingOrderSchema = z.object({
   date: daySchema(),
   number: optionalText(),
   url: shoppingLinkSchema,
+  /** Project it is put in (never taken from its list); none: none. */
+  projectId: z.string().nullable().default(null),
   /** Items of its list it orders (an order without list: its own items, added one by one). */
   itemIds: itemIdsSchema,
 });
