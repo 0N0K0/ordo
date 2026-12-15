@@ -10,9 +10,9 @@ import { prisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
 import type { TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
 import { fieldError, orNotFound, parseInput } from '../../graphql/errors';
-import { getCompanyProfile, invoiceCategories } from '../accounting/company';
+import { invoiceCategories, setInvoiceCategorySets, type InvoiceCategories } from '../accounting/company';
 import { findActive } from '../core/archive';
-import { connectIds, ID_ONLY } from '../core/relations';
+import { ID_ONLY } from '../core/relations';
 import { deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 
@@ -139,17 +139,13 @@ export interface InvoiceCategoriesChange {
  * @returns {Promise<void>}
  */
 export async function setInvoiceCategories(input: InvoiceCategoriesChange): Promise<void> {
-  const company = await getCompanyProfile();
   const current = await invoiceCategories();
-  const data: Record<string, { set: { id: string }[] }> = {};
-  for (const [ids, field, relation] of [
-    [input.invoiceCategoryIds, 'invoiceCategoryIds', 'invoiceCategories'],
-    [input.creditNoteCategoryIds, 'creditNoteCategoryIds', 'creditNoteCategories'],
-  ] as const) {
-    if (!ids) continue;
-    data[relation] = { set: connectIds(await usableCategoryIds('TREASURY', ids, { keep: current[field], field, missingField: field })) };
+  const sets: Partial<InvoiceCategories> = {};
+  for (const field of ['invoiceCategoryIds', 'creditNoteCategoryIds'] as const) {
+    const ids = input[field];
+    if (ids) sets[field] = await usableCategoryIds('TREASURY', ids, { keep: current[field], field, missingField: field });
   }
-  if (Object.keys(data).length) await prisma.companyProfile.update({ where: { id: company.id }, data });
+  await setInvoiceCategorySets(sets);
 }
 
 /** Writes of the payment methods as a settings list (their look and order). */

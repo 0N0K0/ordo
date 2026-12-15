@@ -19,7 +19,6 @@ export function nestedErrors(errors: Record<string, unknown>, field: string): Re
   );
 }
 
-
 /**
  * Same value, compared as JSON (lists, objects); a file chosen by itself (two files have the same JSON).
  * @param {unknown} a Value.
@@ -42,3 +41,116 @@ export const fieldOf = (path: string): string => path.split('.')[0];
  * @returns {boolean} In error.
  */
 export const hasFieldError = (errors: Record<string, unknown>, fields: readonly string[]): boolean => Object.entries(errors).some(([path, error]) => Boolean(error) && fields.includes(fieldOf(path)));
+
+/**
+ * Errors of some fields, as the schema finds them on all the values (a rule across fields counts), by path.
+ * @param {FormSchema} schema Standard schema.
+ * @param {Record<string, unknown>} values Values.
+ * @param {readonly string[]} fields Fields checked.
+ * @returns {Record<string, string>} Errors.
+ */
+export function fieldErrors(schema: FormSchema, values: Record<string, unknown>, fields: readonly string[]): Record<string, string> {
+  const result = schema['~standard'].validate(values);
+  // The schemas of the app are synchronous (zod): an asynchronous one checks nothing here (the API still does).
+  if (result instanceof Promise || !result.issues) return {};
+  const errors: Record<string, string> = {};
+  for (const issue of result.issues) {
+    const path = (issue.path ?? []).map((segment) => String(typeof segment === 'object' ? segment.key : segment)).join('.');
+    if (fields.includes(fieldOf(path)) && !(path in errors)) errors[path] = issue.message;
+  }
+  return errors;
+}
+
+/** State of a group of fields saved together by « Enregistrer »: what its button shows. */
+export interface FieldGroupState {
+  /** One of its fields differs from what is saved. */
+  changed: boolean;
+  /** One of its fields is refused by the schema (or holds an error shown under it). */
+  invalid: boolean;
+}
+
+/**
+ * State of a group of fields saved together: changed when one of them differs from what is saved, invalid when the
+ * schema refuses one of them or one shows an error.
+ * @param {object} group Group.
+ * @param {FormSchema} group.schema Standard schema of the values.
+ * @param {Record<string, unknown>} group.values Values of the form, as they are saved.
+ * @param {Record<string, unknown>} group.saved Values as saved.
+ * @param {readonly string[]} group.fields Fields of the group.
+ * @param {Record<string, unknown>} [group.errors] Errors shown in the form, by path. Optional. Default = none.
+ * @returns {FieldGroupState} State.
+ */
+export function fieldGroupState({ schema, values, saved, fields, errors = {} }: { schema: FormSchema; values: Record<string, unknown>; saved: Record<string, unknown>; fields: readonly string[]; errors?: Record<string, unknown> }): FieldGroupState {
+  const changed = fields.some((field) => !sameValue(values[field], saved[field]));
+  const invalid = changed && (hasFieldError(errors, fields) || Object.keys(fieldErrors(schema, values, fields)).length > 0);
+  return { changed, invalid };
+}
+
+/**
+ * Fields saved on their own (on their change, on leaving them, when the panel closes): those outside the group saved
+ * together by « Enregistrer ».
+ * @param {readonly T[]} fields Fields.
+ * @param {readonly string[]} together Fields of the group.
+ * @returns {T[]} Fields saved on their own.
+ */
+export const soloFields = <T extends string>(fields: readonly T[], together: readonly string[]): T[] => fields.filter((field) => !together.includes(fieldOf(field)));
+
+/**
+ * State of the « Enregistrer » of a group of fields saved together: disabled while nothing changed or one field is
+ * invalid, waiting while its save runs.
+ * @param {FieldGroupState & { saving: boolean }} group Group and whether its save runs.
+ * @returns {{ disabled: boolean, loading: boolean }} State of the button.
+ */
+export const groupSaveState = ({ changed, invalid, saving }: FieldGroupState & { saving: boolean }): { disabled: boolean; loading: boolean } => ({
+  disabled: !saving && (!changed || invalid),
+  loading: saving,
+});
+
+/**
+ * Fields a `commit` asked by a form sends: those of the group saved together only when it asks for them on purpose (a
+ * change that empties the group, `withGroup`), never by accident.
+ * @param {readonly T[]} fields Fields asked.
+ * @param {readonly string[]} together Fields of the group.
+ * @param {boolean} withGroup The fields of the group are sent too.
+ * @returns {T[]} Fields sent.
+ */
+export const committedFields = <T extends string>(fields: readonly T[], together: readonly string[], withGroup: boolean): T[] => (withGroup ? [...fields] : soloFields(fields, together));
+
+/**
+ * Fields sent by the save of a group: its own, and those it gives a value to (`derive`: a due date), which are put back
+ * with it when the save fails.
+ * @param {readonly string[]} together Fields of the group.
+ * @param {Record<string, unknown>} extra Values it gives to other fields.
+ * @returns {string[]} Fields sent.
+ */
+export const groupFields = (together: readonly string[], extra: Record<string, unknown>): string[] => [...new Set([...together, ...Object.keys(extra)])];
+
+/**
+ * Changes sent by a save: the fields that differ from what is saved (or all of them, `always`), as they are saved. A
+ * failure puts these fields back, the values a group gives to other fields included.
+ * @param {readonly string[]} fields Fields saved.
+ * @param {Record<string, unknown>} values Values as they are saved.
+ * @param {Record<string, unknown>} saved Values as saved before.
+ * @param {boolean} always Sent even unchanged.
+ * @returns {Record<string, unknown>} Changes.
+ */
+export const fieldChanges = (fields: readonly string[], values: Record<string, unknown>, saved: Record<string, unknown>, always: boolean): Record<string, unknown> =>
+  Object.fromEntries(fields.filter((field) => always || !sameValue(values[field], saved[field])).map((field) => [field, values[field]]));
+
+/**
+ * What closing the panel (or leaving the page) does with a group saved together: nothing when it did not change, its
+ * save when it is valid, otherwise the panel stays open with its errors (nothing lost).
+ * @param {FieldGroupState} group State of the group.
+ * @returns {'none' | 'save' | 'stay'} Decision.
+ */
+export const groupCloseDecision = ({ changed, invalid }: FieldGroupState): 'none' | 'save' | 'stay' => (!changed ? 'none' : invalid ? 'stay' : 'save');
+
+/**
+ * Error told when the form goes away (page changed, panel replaced, closed again) with its group changed but invalid,
+ * so not saved: what was not saved and why; none otherwise.
+ * @param {FieldGroupState} group State of the group.
+ * @param {string} what What the group is, as in a sentence (« la connexion », « les totaux »).
+ * @returns {string | null} Message; null: nothing lost.
+ */
+export const groupLostMessage = ({ changed, invalid }: FieldGroupState, what: string): string | null =>
+  changed && invalid ? `Modification non enregistrée : ${what}, un champ est invalide.` : null;

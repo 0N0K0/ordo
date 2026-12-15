@@ -94,7 +94,7 @@ Source : `tableColumnDefaults(tableKey)` / `setTableColumnDefaults(tableKey, inp
 - Par espace et par tableau de données (sa clé `tableKey`, celle de ses vues : minuscules, chiffres et « - », 64 au plus, « Tableau invalide. ») : ordre des colonnes et colonnes masquées avec lesquels démarrent les nouvelles vues du tableau (200 colonnes au plus, identifiants de 64 caractères au plus). La colonne `label` n’est jamais masquée. Le même réglage vaut pour les vues de la page et celles des projets.
 - `null` (ou une liste vide) revient aux colonnes de l’application pour ce tableau ; les autres tableaux gardent les leurs.
 - Stocké dans `Workspace.tableColumns`, une valeur par clé de tableau ; 200 tableaux au plus (« Trop de tableaux ont des colonnes par défaut. »).
-- Les vues déjà créées gardent leurs colonnes ; l’ancien identifiant de la colonne du libellé (`title` / `name`, `LEGACY_LABEL_COLUMNS`) est relu comme `label`.
+- Les vues déjà créées gardent leurs colonnes.
 
 Écran (section « Colonnes des nouvelles vues », « Colonnes par défaut » d’une vue, inventaire des tableaux et des paramètres où chacun se règle) : voir [Paramètres](../../features/cross-cutting/settings.md#colonnes-des-nouvelles-vues).
 

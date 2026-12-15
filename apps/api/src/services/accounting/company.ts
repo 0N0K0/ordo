@@ -6,7 +6,7 @@ import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { currentWorkspaceId } from '../../workspace-context';
 import { requirePro } from '../workspaces/current-workspace';
 import { checkedPatch, givenColumns } from '../core/patch';
-import { ID_ONLY, idsOf } from '../core/relations';
+import { connectIds, ID_ONLY, idsOf } from '../core/relations';
 import type { ReportIssuer } from '../core/pdf-report';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 
@@ -32,6 +32,21 @@ export async function invoiceCategories(): Promise<InvoiceCategories> {
   // eslint-disable-next-line no-restricted-syntax -- invoiceCategories itself.
   const company = await prisma.companyProfile.findFirst({ select: { invoiceCategories: ID_ONLY, creditNoteCategories: ID_ONLY } });
   return { invoiceCategoryIds: idsOf(company?.invoiceCategories ?? []), creditNoteCategoryIds: idsOf(company?.creditNoteCategories ?? []) };
+}
+
+/**
+ * Writes the sets of treasury categories of the payments of invoices and of the refunds of credit notes, checked by the
+ * treasury; only the sets given are written (the profile is created empty on first access).
+ * @param {Partial<InvoiceCategories>} sets Sets given (undefined: unchanged).
+ * @returns {Promise<void>}
+ */
+export async function setInvoiceCategorySets(sets: Partial<InvoiceCategories>): Promise<void> {
+  const company = await getCompanyProfile();
+  const data = {
+    ...(sets.invoiceCategoryIds && { invoiceCategories: { set: connectIds(sets.invoiceCategoryIds) } }),
+    ...(sets.creditNoteCategoryIds && { creditNoteCategories: { set: connectIds(sets.creditNoteCategoryIds) } }),
+  };
+  if (Object.keys(data).length) await prisma.companyProfile.update({ where: { id: company.id }, data });
 }
 
 /**

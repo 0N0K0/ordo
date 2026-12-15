@@ -534,7 +534,7 @@ interface RoutineFieldsProps {
    * Saves fields typed now, in a panel saved field by field (`useFieldSave`): the place once chosen, cleared or left,
    * a travel time once left. Optional.
    */
-  onCommit?: (fields: (keyof RoutineScheduleValues & string)[], always?: boolean) => void;
+  onCommit?: (fields: (keyof RoutineScheduleValues & string)[], options?: { always?: boolean }) => void;
   /** A sub-routine: what the field shows of its inheritance, and its parent's name. Optional. */
   inherited?: { from: string; state: InheritedFieldState; readOnly?: boolean };
   /** Routine shown (its exceptions that change occurrences); none: a new one. Optional. */
@@ -577,7 +577,7 @@ export function RoutineRepetition({ values, errors, onChange, onCommit, inherite
           if (restoring) onRestoreExceptions?.(restoredExceptions);
           onChange({ recurrence, cases, slotCondition, moments, opensOn, exceptions });
           // Saved even unchanged when exceptions are restored: they go with this save.
-          onCommit?.([...ROUTINE_REPETITION_KEYS], restoring);
+          onCommit?.([...ROUTINE_REPETITION_KEYS], { always: restoring });
         }}
         describe={(item) => routineRepetitionLines(item, names)}
         exceptions={(item) => routineExceptionLines(routine, item.exceptions)}

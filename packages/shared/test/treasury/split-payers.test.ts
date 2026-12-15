@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitPayers } from '../../src/accounting/treasury';
+import { splitPayers } from '../../src/treasury/treasury';
 
 describe('payers or payees of an entry (`splitPayers`)', () => {
   it('not split: its own; split: those of its lines, the entry’s for a line without one and for what they leave', () => {

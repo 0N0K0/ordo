@@ -11,7 +11,7 @@ import { ID_ONLY, idsOf } from '../core/relations';
 import { replaceCategoryInShopping } from '../shopping/shopping';
 import { inTurnWithRules } from '../tasks/task-automation-engine';
 import { markCategoriesChanged } from '../tasks/task-github';
-import { CATEGORY_LINKS, CATEGORY_ROWS } from './categories';
+import { CATEGORY_LINKS, CATEGORY_ROWS, lockCategories } from './categories';
 
 /** Refusal of a category merged with itself. */
 export const CATEGORY_MERGED_WITH_ITSELF = 'Choisissez une autre catégorie que celle fusionnée.';
@@ -166,7 +166,7 @@ async function mergeInto(from: Category, into: Category, allowed: Usages | null,
 async function merge(fromId: string, intoId: string): Promise<Category> {
   if (fromId === intoId) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_WITH_ITSELF);
   return inTransaction(async () => {
-    await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "workspaceId" = ${currentWorkspaceId()} ORDER BY "id" FOR UPDATE`;
+    await lockCategories({ deleting: true });
     const from = await findOrNotFound(prisma.category, fromId, 'Catégorie');
     const into = await findActive(prisma.category, intoId, 'Catégorie');
     if (subtreeOf(await prisma.category.findMany({ select: { id: true, parentId: true } }), from.id).has(into.id)) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_INTO_SUB);

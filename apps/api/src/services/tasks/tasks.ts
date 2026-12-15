@@ -383,6 +383,16 @@ const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>(['label', 'description',
 const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean): boolean => (Object.keys(input) as (keyof TaskInput)[]).some((field) => input[field] !== undefined && !RULE_BLIND_TASK_INPUTS.has(field));
 
 /**
+ * Whether a change of a task may change its list of inherited fields (`touchesInheritance`): read then written again,
+ * such a save waits for the other writes of the workspace.
+ * @param {string} _id Task.
+ * @param {TaskInput} input Changes.
+ * @param {boolean} [_restoring] Undo (whatever it is). Optional.
+ * @returns {boolean} It may.
+ */
+const changesInheritance = (_id: string, input: TaskInput, _restoring?: boolean): boolean => touchesInheritance(input);
+
+/**
  * Updates a task (not an archived one: restore it first). The project is changed with `bulkTransferTasks`.
  * @param {string} id Task id.
  * @param {TaskInput} input Changes; undefined leaves a field unchanged, null clears it.
@@ -397,7 +407,7 @@ export const updateTask = automated(async function updateTask(id: string, input:
     return undoOnFailure(async () => savedTask(await prisma.task.findUniqueOrThrow({ where: { id } }), input, restoring), thaw);
   }
   return savedTask(found, input, restoring);
-}, { watched: watchedByRules });
+}, { watched: watchedByRules, inTurn: changesInheritance });
 
 /** Ids of the people, categories and sprints of a task, as its writes check and copy them. */
 export const TASK_PEOPLE_LINKS = {
@@ -917,7 +927,8 @@ async function assertTasks(ids: string[]): Promise<void> {
 
 /**
  * Applies the same changes to several tasks (none archived, except for an undo). Undefined fields are left unchanged,
- * null clears them.
+ * null clears them. Their inherited fields are written again from those read: it runs in turn with the other writes of
+ * the workspace, even without any rule.
  * @param {string[]} ids Task ids.
  * @param {BulkTaskChanges} changes Changes.
  * @param {boolean} [restoring] Undo of a former change: archived values given back, and tasks archived since, are accepted (only those checks are skipped). Optional. Default = false.
@@ -1058,7 +1069,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
   if (changes.inheritFields?.includes('PROJECT')) await followParentProjects(ids);
   // A value now their parent's (or, for their sub-tasks, theirs): that field inherited.
   if (!restoring && (taskFieldsGiven(changes).length || changes.clearFields?.length)) await inheritEqualTaskValues(ids);
-});
+}, { inTurn: () => true });
 
 /**
  * Transfers several tasks (with their sub-tasks; none archived) to another project, or out of any.
@@ -1185,7 +1196,9 @@ const UNDO_TIMEOUT_ERROR = 'L’annulation a pris trop de temps : rien n’a ét
  * with its parent, its project inherited again, without the milestone, sprints and documents of that project), archived ones and archived projects accepted, as an undo; then the links the transfer removed come
  * back (`restoreTaskLinks`), with those the groups lost between them while going back one after the other (blocks,
  * relations, parents of tasks back in the same tree). The tasks deleted since are passed over. A transaction that runs
- * out of time changes nothing and tells so.
+ * out of time changes nothing and tells so. It takes its turn with the other writes of the workspace before its
+ * transaction, even without any rule: the saves it makes inside (`updateTask`, `bulkUpdateTasks`) then wait for no
+ * turn while it holds rows another write in turn would wait for.
  * @param {readonly TaskProjectMove[]} moves Tasks and the project each group goes back to, in order.
  * @param {unknown} links Links removed, as the transfer told them.
  * @returns {Promise<void>}
@@ -1210,7 +1223,7 @@ export const undoTaskTransfer = automated(async function undoTaskTransfer(moves:
     }
     await restoreTaskLinks(mergeTaskLinksLost([await linksOfStayedSubtasks(lost, stayed), await linksBackInOneTree(mergeTaskLinksLost(between))]));
   }).catch((error: unknown) => rethrowTimeout(error, UNDO_TIMEOUT_ERROR));
-});
+}, { inTurn: () => true });
 
 /**
  * Archives or restores several tasks (with the usual cascade).

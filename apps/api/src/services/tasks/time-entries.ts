@@ -522,6 +522,19 @@ export async function releaseProjectTime(projectIds: string[]): Promise<void> {
   await prisma.timeEntry.updateMany({ where: { projectId: { in: projectIds } }, data: { projectId: null } });
 }
 
+/**
+ * Sets the times an invoice bills, checked by the invoicing: its other times are no longer billed, those given are
+ * billed by it.
+ * @param {string} documentId Invoice.
+ * @param {readonly string[]} timeEntryIds Times it bills.
+ * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<void>}
+ */
+export async function setBilledTime(documentId: string, timeEntryIds: readonly string[], client: Prisma.TransactionClient = prisma): Promise<void> {
+  await client.timeEntry.updateMany({ where: { documentId, id: { notIn: [...timeEntryIds] } }, data: { documentId: null } });
+  await client.timeEntry.updateMany({ where: { id: { in: [...timeEntryIds] } }, data: { documentId } });
+}
+
 /** Occurrences of an event about to be deleted: all of them, one (`on`), or it and the following ones (`from`). */
 export interface GoneOccurrences {
   eventId: string;

@@ -8,9 +8,9 @@ import { execute } from '../../../api/graphql-client';
 import { patchQuery, useInvalidatingMutation } from '../../../api/mutation';
 import { notifyInfo } from '../../../components/feedback/notify';
 import { createdMessage, withUsage, withUsageRestored } from '../lib/categories';
-import { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS } from '../../../api/query-keys';
+import { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_USAGE_KEYS, CATEGORY_VALUE_KEYS } from '../../../api/query-keys';
 
-export { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_VALUE_KEYS };
+export { categoriesQueryKey, CATEGORY_HOLDING_KEYS, CATEGORY_USAGE_KEYS, CATEGORY_VALUE_KEYS };
 
 graphql(`
   fragment CategoryFields on Category {
@@ -169,11 +169,28 @@ export function useCountCategoryUses(): (id: string) => Promise<CategoryUses> {
 }
 
 /**
+ * Changes of the tree and of the usages of the categories (a box checked or unchecked, an uncheck undone, a category
+ * edited or moved — a move takes usages away): saved one after the other, in the order they were made (a box of a
+ * sub-category checked just after its parent's is saved after it; a move after the boxes changed before it), the
+ * queries refreshed after the last one (a reload between two saves would show the first one back).
+ */
+const CATEGORY_SAVES = { id: 'category-saves' } as const;
+
+/**
+ * Saves of the usages of the categories, shown at once: in turn with the other changes of the tree (`CATEGORY_SAVES`),
+ * the categories alone held (put back on an error), the queries reading the usages reloaded after the last one
+ * (`CATEGORY_USAGE_KEYS`), in the background (shown already).
+ */
+const USAGE_SAVES = { queue: CATEGORY_SAVES, holds: [categoriesQueryKey], invalidate: CATEGORY_USAGE_KEYS, background: true } as const;
+
+/**
  * Edition of the categories, from the settings of a feature (`usage`) or from the page of every category (none): a
  * category created for a feature is usable for it, one of the same label at the same level made usable for it instead
  * (told in a toast, `existingMadeUsable`); every change reloads the queries holding categories (a category is shared by
  * the features it is usable for); a usage checked or unchecked shows at once (`setUsage`: unchecked, on its
- * sub-categories too, as the database does; `restoreUsage`: the undo of an uncheck, in one request); a deletion or a merge also reloads those keeping ids of categories in
+ * sub-categories too, as the database does; `restoreUsage`: the undo of an uncheck, in one request), saved in turn and
+ * reloading only what reads the usages (`USAGE_SAVES`); the changes of the tree and of the usages are saved in the order
+ * they were made (`CATEGORY_SAVES`); a deletion or a merge also reloads those keeping ids of categories in
  * their values (`CATEGORY_VALUE_KEYS`: saved views, settings of « Ma journée »).
  * @param {CategoryUsage} [usage] Feature. Optional. Default = none (the page of every category).
  * @returns {object} Mutations: create, update, setUsage, restoreUsage, move, remove, merge.
@@ -194,20 +211,17 @@ export function useCategoryMutations(usage?: CategoryUsage) {
       },
       { invalidate },
     ),
-    update: useInvalidatingMutation(async (variables: { id: string; input: CategoryPatch }) => (await execute(UpdateCategoryDocument, variables)).updateCategory, { invalidate }),
+    update: useInvalidatingMutation(async (variables: { id: string; input: CategoryPatch }) => (await execute(UpdateCategoryDocument, variables)).updateCategory, { invalidate, queue: CATEGORY_SAVES }),
     setUsage: useInvalidatingMutation(
       async ({ id, usage: changed, value }: { id: string; usage: CategoryUsage; value: boolean }) =>
         (await execute(UpdateCategoryDocument, { id, input: { [CATEGORY_USAGE_FIELDS[changed]]: value } })).updateCategory,
-      {
-        invalidate,
-        optimistic: (client, change) => patchQuery<Category[]>(client, categoriesQueryKey, (categories) => withUsage(categories, change)),
-      },
+      { ...USAGE_SAVES, optimistic: (client, change) => patchQuery<Category[]>(client, categoriesQueryKey, (categories) => withUsage(categories, change)) },
     ),
     restoreUsage: useInvalidatingMutation(async (variables: { usage: CategoryUsage; ids: string[] }) => (await execute(RestoreCategoryUsageDocument, variables)).restoreCategoryUsage, {
-      invalidate,
+      ...USAGE_SAVES,
       optimistic: (client, change) => patchQuery<Category[]>(client, categoriesQueryKey, (categories) => withUsageRestored(categories, change)),
     }),
-    move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate }),
+    move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate, queue: CATEGORY_SAVES }),
     remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate: CATEGORY_VALUE_KEYS }),
     merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await execute(MergeCategoriesDocument, variables)).mergeCategories, { invalidate: CATEGORY_VALUE_KEYS }),
   };

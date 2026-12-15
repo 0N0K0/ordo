@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import { invoiceCategories } from './company';
 import { assertMethodFor } from '../treasury/treasury-settings';
+import { createPaymentEntry } from '../treasury/payment-entries';
 import { type AccountingDocument, type DocumentStatus } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
@@ -10,8 +11,8 @@ import { assertNotArchived, assertActive, refuseArchived, type ArchiveTargets } 
 import { scopedStatus, scopeOf, statusOf } from './document-statuses';
 import { parisToday } from '../../today';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { decimalCents, toDecimal } from '../core/decimal';
-import { connectIds, idsOf } from '../core/relations';
+import { decimalCents } from '../core/decimal';
+import { idsOf } from '../core/relations';
 
 /** Settlement of a final invoice, deposit invoice or credit note, in cents. */
 export interface DocumentBalance {
@@ -376,20 +377,17 @@ export async function recordPayment(id: string, input: DocumentPaymentInput): Pr
   const usual = chosen.length ? null : await usualPaymentCategory(refund);
   // Archived categories of the setting are left out (the payment is not refused for them).
   const categoryIds = usual ? [usual] : await activeCategories(chosen);
-  await prisma.treasuryEntry.create({
-    data: {
-      accountId: payment.accountId,
-      status: 'ACTUAL',
-      date: parseDay(payment.date),
-      valueDate: parseDay(payment.date),
-      label: fitName(`${refund ? 'Remboursement' : 'Règlement'} ${document.number} — `, document.client.name),
-      amount: toDecimal(refund ? -payment.amount : payment.amount),
-      categories: { connect: connectIds(categoryIds) },
-      methodId: payment.methodId,
-      clientId: document.clientId,
-      projectId: document.projectId,
-      allocations: { create: { documentId: id, amount: toDecimal(payment.amount) } },
-    },
+  await createPaymentEntry({
+    accountId: payment.accountId,
+    date: parseDay(payment.date),
+    label: fitName(`${refund ? 'Remboursement' : 'Règlement'} ${document.number} — `, document.client.name),
+    amount: refund ? -payment.amount : payment.amount,
+    categoryIds,
+    methodId: payment.methodId,
+    clientId: document.clientId,
+    projectId: document.projectId,
+    documentId: id,
+    settled: payment.amount,
   });
   await syncPaymentStatus([id]);
 }

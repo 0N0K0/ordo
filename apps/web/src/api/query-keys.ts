@@ -170,6 +170,13 @@ export const categoriesQueryKey = ['categories'] as const;
 export const CATEGORY_HOLDING_KEYS: readonly QueryKey[] = [categoriesQueryKey, calendarQueryKey, tasksQueryKey, routinesKey, projectTreeQueryKey, listsKey, accountingQueryKey, shoppingKey, stockKey, dashboardsKey];
 
 /**
+ * Queries holding the categories with what they are usable for (the categories, and the data of each feature reading
+ * them: tasks, routines, projects, treasury settings, shopping): reloaded when a usage changes, nothing else (the items
+ * keep their categories).
+ */
+export const CATEGORY_USAGE_KEYS: readonly QueryKey[] = [categoriesQueryKey, tasksQueryKey, routinesKey, projectTreeQueryKey, treasurySettingsKey, shoppingDataKey];
+
+/**
  * Queries reloaded when a category is merged or deleted: those holding categories, and those keeping ids of categories in
  * their values (saved views, settings of « Ma journée »; the rules of the tasks and the charts are under the tasks and
  * the dashboards): one shown with an id gone, saved again, would bring it back.

@@ -586,7 +586,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                   // Its other hours by weekday kept to the weekdays of its rule once a field is left or a choice made (never
                   // while typing); one occurrence alone sends those of its series as they are.
                   if (!seriesFields) form.setValues(keptTiming(form.getValues()));
-                  commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always);
+                  commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, { always });
                 }}
               />
               <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={dayHours.startTime} endDate={dayEnd} endTime={dayHours.endTime} />

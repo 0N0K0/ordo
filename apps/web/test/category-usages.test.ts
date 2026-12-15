@@ -1,6 +1,7 @@
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { invalidatingMutationOptions } from '../src/api/mutation';
+import { indexAmongSiblings } from '../src/components/tree/category-tree';
 import { categoriesQueryKey } from '../src/api/query-keys';
 import { ActionDeclined } from '../src/components/feedback/notify';
 import type { CategoryUses } from '../src/features/categories/api';
@@ -221,6 +222,24 @@ describe('usages of a category', () => {
     await confirmed('garden', { label: 'Potager' } as { parentId?: string | null }, {});
     expect(confirmMove).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it('moved in a feature: the index among the categories shown there is the one among every sibling the server counts', () => {
+    // At the top level: Maison (events), Travail (tasks), Courses (tasks); moved in the tasks: Travail, Courses shown.
+    const tree = [
+      { ...node('home', null, { forEvents: true }), label: 'Maison', position: 0 },
+      { ...node('work', null, { forTasks: true }), label: 'Travail', position: 1 },
+      { ...node('shop', null, { forTasks: true }), label: 'Courses', position: 2 },
+      { ...node('sport', null, { forTasks: true }), label: 'Sport', position: 3 },
+    ];
+    const forTasks = (category: { forTasks?: boolean }) => Boolean(category.forTasks);
+    // Sport before Travail (the first shown): just before it, Maison staying first.
+    expect(indexAmongSiblings(tree, forTasks, 'sport', null, 0)).toBe(1);
+    expect(indexAmongSiblings(tree, forTasks, 'sport', null, 1)).toBe(2);
+    // After the last one shown.
+    expect(indexAmongSiblings(tree, forTasks, 'work', null, 2)).toBe(3);
+    // Under a parent with no sibling shown: first.
+    expect(indexAmongSiblings(tree, forTasks, 'sport', 'home', 0)).toBe(0);
   });
 
   it('a creation given back a category already known tells it; a new one tells nothing', () => {
