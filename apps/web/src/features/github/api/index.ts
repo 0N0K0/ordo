@@ -4,7 +4,7 @@ import { useInvalidatingMutation } from '../../../api/mutation';
 import { githubLinkTouchedKeys } from '../lib/touched-keys';
 import { graphql } from '../../../graphql';
 import type { GithubBoardQuery, GithubLinkPatch, GithubProjectLinkQuery } from '../../../graphql/graphql';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { tasksQueryKey } from '../../tasks/api';
 import { commentsKey } from '../../comments/api';
 
@@ -180,7 +180,7 @@ export function useGithubLogin() {
  * @returns {UseQueryResult} Query state.
  */
 export function useGithubContributors() {
-  return useQuery({ queryKey: [...githubKey, 'contributors'], queryFn: async () => (await execute(ContributorsDocument)).githubContributors });
+  return useQuery({ queryKey: [...githubKey, 'contributors'], queryFn: async () => (await executeLong(ContributorsDocument)).githubContributors });
 }
 
 /**
@@ -197,7 +197,7 @@ export function useGithubPendingCommentDeletions() {
  * @returns {UseQueryResult} Query state.
  */
 export function useGithubBoard(url: string | null) {
-  return useQuery({ queryKey: [...githubKey, 'board', url], queryFn: async () => (await execute(BoardDocument, { url: url! })).githubBoard, enabled: Boolean(url), retry: false });
+  return useQuery({ queryKey: [...githubKey, 'board', url], queryFn: async () => (await executeLong(BoardDocument, { url: url! })).githubBoard, enabled: Boolean(url), retry: false });
 }
 
 /**
@@ -227,19 +227,19 @@ export type LinkValues = GithubLinkInput;
  */
 export function useGithubMutations() {
   return {
-    setToken: useGithubMutation(async (token: string) => (await execute(SetToken, { token })).setGithubToken),
+    setToken: useGithubMutation(async (token: string) => (await executeLong(SetToken, { token })).setGithubToken),
     removeToken: useGithubMutation(async () => (await execute(RemoveToken)).removeGithubToken),
-    saveLink: useGithubMutation(async (variables: { projectId: string; input: LinkValues }) => (await execute(SaveLink, variables)).saveGithubLink),
+    saveLink: useGithubMutation(async (variables: { projectId: string; input: LinkValues }) => (await executeLong(SaveLink, variables)).saveGithubLink),
     // Some settings of a link: the link written from the answer; its iteration field, the sprints paired again (tasks).
-    updateLink: useInvalidatingMutation(async ({ projectId, input }: { projectId: string; input: GithubLinkPatch }) => (await execute(UpdateLink, { projectId, input })).updateGithubLink, {
+    updateLink: useInvalidatingMutation(async ({ projectId, input }: { projectId: string; input: GithubLinkPatch }) => (await executeLong(UpdateLink, { projectId, input })).updateGithubLink, {
       invalidate: ({ input }) => githubLinkTouchedKeys(input),
       holds: [[...githubKey, 'link']],
       written: (queryClient, link) => queryClient.setQueryData([...githubKey, 'link', link.projectId], link),
     }),
     unlink: useGithubMutation(async (projectId: string) => (await execute(Unlink, { projectId })).unlinkGithubProject),
-    resumeIterations: useGithubMutation(async (projectId: string) => (await execute(ResumeIterations, { projectId })).resumeGithubIterations),
-    sync: useGithubMutation(async (projectId: string) => (await execute(Sync, { projectId })).syncGithubProject),
-    setLogin: useGithubMutation(async (variables: { id: string; login: string | null }) => (await execute(SetLogin, variables)).setContributorGithubLogin),
+    resumeIterations: useGithubMutation(async (projectId: string) => (await executeLong(ResumeIterations, { projectId })).resumeGithubIterations),
+    sync: useGithubMutation(async (projectId: string) => (await executeLong(Sync, { projectId })).syncGithubProject),
+    setLogin: useGithubMutation(async (variables: { id: string; login: string | null }) => (await executeLong(SetLogin, variables)).setContributorGithubLogin),
   };
 }
 
@@ -248,5 +248,5 @@ export function useGithubMutations() {
  * @returns {UseMutationResult} Mutation state (its result: the tasks sent, and why each other one is not).
  */
 export function useSendTasksToGithub() {
-  return useGithubMutation(async (ids: string[]) => (await execute(SendTasks, { ids })).sendTasksToGithub);
+  return useGithubMutation(async (ids: string[]) => (await executeLong(SendTasks, { ids })).sendTasksToGithub);
 }

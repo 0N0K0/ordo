@@ -114,5 +114,5 @@ eslint interdit `notifications.show` / `update` hors de ce fichier, `notifySucce
 
 ## Retours d’un formulaire (`form-feedback.ts`)
 
-- `showFormError(form, error)` : erreur de l'API : messages par champ sur le formulaire si l'un des champs y est (`GraphQLRequestError.fields`, préfixe avant le premier « . »), sinon un toast (`notifyFailure`).
+- `showFormError(form, error)` : erreur de l'API : messages par champ sur le formulaire si l'un des champs y est (`form` `null` : le formulaire disparu, panneau fermé : toujours un toast) (`GraphQLRequestError.fields`, préfixe avant le premier « . »), sinon un toast (`notifyFailure`).
 - `formCallbacks(form, message, onDone?, { then })` : `onSuccess` / `onError` de la mutation d'un formulaire : toast de succès (`message`, ou fonction du résultat ; `null` : pas de toast), fermeture (`onDone(result)`), suite (`then`) ; erreur sur les champs (ou en toast, et toujours en toast sans formulaire). ~53 fichiers ; imposé par eslint.

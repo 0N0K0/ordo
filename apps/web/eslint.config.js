@@ -1812,9 +1812,9 @@ export default defineConfig([
     },
   },
   {
-    // The panels of a task, a routine, an event, a product or an item of the shopping, an order and a delivery share one layout
-    // (DetailLayout, PanelGroup) and one description section: no columns, header, save state or markdown view laid
-    // out by hand in them.
+    // The data forms (a task, a routine, an event, a product or an item of the shopping, an order, a delivery, a mail
+    // account, a search folder, a chart…) share one layout (DetailLayout, PanelGroup) and one description section: no
+    // columns, header, save state or markdown view laid out by hand in them.
     files: [
       'src/features/tasks/components/TaskPanel.tsx',
       'src/features/routines/components/RoutineForm.tsx',
@@ -1822,6 +1822,9 @@ export default defineConfig([
       'src/features/shopping/components/ShoppingForm.tsx',
       'src/features/shopping/components/OrderForm.tsx',
       'src/features/shopping/components/DeliveryForm.tsx',
+      'src/features/mail/components/MailAccountForm.tsx',
+      'src/features/mail/components/MailSearchForm.tsx',
+      'src/features/dashboards/components/ChartEditor.tsx',
     ],
     rules: {
       'no-restricted-imports': [

@@ -254,7 +254,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - compte actif, moyen non archivé et du bon sens (entrée pour une facture, sortie pour un avoir : « Ce moyen de paiement ne sert pas aux entrées. » / « … aux sorties. ») ;
 - crée, par la trésorerie (`createPaymentEntry`, `services/treasury/payment-entries.ts`), un mouvement réel daté du jour du paiement (valeur et opération), libellé « Règlement F… — Client » (ou « Remboursement A… — Client »), montant positif (négatif pour un remboursement), client et projet du document, même archivés (ce sont les siens : un paiement n’est jamais refusé pour eux), affecté au document ;
 - catégories : celles réglées pour les paiements de factures ou les remboursements d’avoirs (profil de la société, mutation `setInvoiceTreasuryCategories`) qui ne sont pas archivées et sont utilisables pour la trésorerie (une autre n’est pas mise sur le mouvement, sans refus : le mouvement peut n’en avoir aucune), sinon la catégorie « Ventes » (facture) ou « Remboursements clients » (avoir) la plus ancienne non archivée et utilisable pour la trésorerie si elle existe, à défaut « Ventes (entrée) » / « Remboursements clients (sortie) » ;
-- puis `syncPaymentStatus`. Voir [Trésorerie](treasury.md).
+- puis `syncPaymentStatus`, dans la même transaction que le mouvement : un échec n’en laisse aucun des deux. Voir [Trésorerie](treasury.md).
 
 ## Factures récurrentes
 

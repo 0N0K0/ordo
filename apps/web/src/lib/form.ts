@@ -146,11 +146,44 @@ export const fieldChanges = (fields: readonly string[], values: Record<string, u
 export const groupCloseDecision = ({ changed, invalid }: FieldGroupState): 'none' | 'save' | 'stay' => (!changed ? 'none' : invalid ? 'stay' : 'save');
 
 /**
+ * Closes a group saved together (the panel closing, the form going away): nothing when it did not change, its save when
+ * it is valid, otherwise its errors shown and the panel kept open (`groupCloseDecision`).
+ * @param {FieldGroupState} group State of the group.
+ * @param {() => boolean} save Saves the group; false when it finds a field invalid.
+ * @param {() => void} showErrors Shows the errors of the group under its fields.
+ * @returns {boolean} False when the panel stays open (the group invalid, not saved).
+ */
+export function closeGroup(group: FieldGroupState, save: () => boolean, showErrors: () => void): boolean {
+  const decision = groupCloseDecision(group);
+  if (decision === 'none') return true;
+  if (decision === 'save') return save();
+  showErrors();
+  return false;
+}
+
+/** Why a change of a form gone was not saved: a field invalid, the item no longer editable, a question declined. */
+export type LostChangeReason = 'invalid' | 'readOnly' | 'declined';
+
+/** End of the message of a change not saved, by its reason. */
+const LOST_REASONS: Record<LostChangeReason, string> = {
+  invalid: 'un champ est invalide',
+  readOnly: 'plus modifiable',
+  declined: 'question refusée',
+};
+
+/**
+ * Error told when a change typed in a form is not saved and the form no longer shows it: what was not saved and why.
+ * @param {string} what What was changed, as in a sentence (« la connexion », « l’occurrence »).
+ * @param {LostChangeReason} reason Why.
+ * @returns {string} Message.
+ */
+export const lostChangeMessage = (what: string, reason: LostChangeReason): string => `Modification non enregistrée : ${what}, ${LOST_REASONS[reason]}.`;
+
+/**
  * Error told when the form goes away (page changed, panel replaced, closed again) with its group changed but invalid,
  * so not saved: what was not saved and why; none otherwise.
  * @param {FieldGroupState} group State of the group.
  * @param {string} what What the group is, as in a sentence (« la connexion », « les totaux »).
  * @returns {string | null} Message; null: nothing lost.
  */
-export const groupLostMessage = ({ changed, invalid }: FieldGroupState, what: string): string | null =>
-  changed && invalid ? `Modification non enregistrée : ${what}, un champ est invalide.` : null;
+export const groupLostMessage = ({ changed, invalid }: FieldGroupState, what: string): string | null => (changed && invalid ? lostChangeMessage(what, 'invalid') : null);

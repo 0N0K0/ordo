@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupLostMessage, groupSaveState, soloFields } from '../src/lib/form';
+import { routineSlotSchema, scheduleSlotTimeSchema } from '@ordo/shared';
+import { closeGroup, committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupLostMessage, groupSaveState, lostChangeMessage, soloFields } from '../src/lib/form';
 import { settledDocumentFill } from '../src/features/treasury/lib/entry-patch';
 
 // Fields that only make sense together: sent together by « Enregistrer », never on the change of one of them
@@ -73,6 +74,77 @@ describe('closing the panel (or leaving the page) with a group', () => {
   });
 });
 
+describe('closing runs its decision', () => {
+  /**
+   * Closes a group, noting what was done.
+   * @param {{ changed: boolean, invalid: boolean }} group State of the group.
+   * @param {boolean} [saved] What the save gives back. Optional. Default = true.
+   * @returns {{ closes: boolean, done: string[] }} Whether the panel closes, and what was done.
+   */
+  const close = (group: { changed: boolean; invalid: boolean }, saved = true) => {
+    const done: string[] = [];
+    const closes = closeGroup(
+      group,
+      () => {
+        done.push('save');
+        return saved;
+      },
+      () => done.push('errors'),
+    );
+    return { closes, done };
+  };
+
+  it('unchanged: closes, nothing saved nor shown', () => {
+    expect(close({ changed: false, invalid: false })).toEqual({ closes: true, done: [] });
+  });
+
+  it('changed and valid: saved, then closes', () => {
+    expect(close({ changed: true, invalid: false })).toEqual({ closes: true, done: ['save'] });
+  });
+
+  it('changed and valid but refused by its save: stays open', () => {
+    expect(close({ changed: true, invalid: false }, false)).toEqual({ closes: false, done: ['save'] });
+  });
+
+  it('changed and invalid: its errors shown, stays open, nothing saved', () => {
+    expect(close({ changed: true, invalid: true })).toEqual({ closes: false, done: ['errors'] });
+  });
+});
+
+describe('closing the panel of a form saved as a whole (a slot of a schedule, an occurrence of a routine)', () => {
+  /** A slot as saved. */
+  const slot = { date: '2026-12-15', start: '09:00', end: '17:00', allDay: false };
+  /** An occurrence of a routine as saved. */
+  const occurrence = { date: '2026-12-15', fromTime: '08:00', dueTime: '10:00', optional: false };
+
+  /**
+   * Decision of closing a form whose fields all make one group.
+   * @param {Parameters<typeof fieldGroupState>[0]['schema']} formSchema Schema.
+   * @param {Record<string, unknown>} values Values.
+   * @param {Record<string, unknown>} before Values as saved.
+   * @returns {'none' | 'save' | 'stay'} Decision.
+   */
+  const decide = (formSchema: Parameters<typeof fieldGroupState>[0]['schema'], values: Record<string, unknown>, before: Record<string, unknown>) =>
+    groupCloseDecision(fieldGroupState({ schema: formSchema, values, saved: before, fields: Object.keys(values) }));
+
+  it('a slot moved to another day is saved', () => {
+    expect(decide(scheduleSlotTimeSchema, { ...slot, date: '2026-12-16' }, slot)).toBe('save');
+  });
+
+  it('a slot ending before it starts keeps the panel open', () => {
+    expect(decide(scheduleSlotTimeSchema, { ...slot, end: '08:00' }, slot)).toBe('stay');
+  });
+
+  it('an occurrence with its times changed is saved; unchanged, nothing', () => {
+    expect(decide(routineSlotSchema, { ...occurrence, dueTime: '11:00' }, occurrence)).toBe('save');
+    expect(decide(routineSlotSchema, { ...occurrence }, occurrence)).toBe('none');
+  });
+
+  it('an occurrence ending before it starts keeps the panel open', () => {
+    expect(decide(routineSlotSchema, { ...occurrence, dueTime: '07:00' }, occurrence)).toBe('stay');
+  });
+});
+
 describe('the form gone with its group not saved (page changed, panel replaced or closed again)', () => {
   it('an error tells what was not saved and why', () => {
     expect(groupLostMessage({ changed: true, invalid: true }, 'la connexion')).toBe('Modification non enregistrée : la connexion, un champ est invalide.');
@@ -81,6 +153,20 @@ describe('the form gone with its group not saved (page changed, panel replaced o
   it('nothing when the group did not change or was valid (saved on leaving)', () => {
     expect(groupLostMessage({ changed: false, invalid: false }, 'les totaux')).toBeNull();
     expect(groupLostMessage({ changed: true, invalid: false }, 'les totaux')).toBeNull();
+  });
+});
+
+describe('a change not saved while the form no longer shows it', () => {
+  it('turned read only while changed (its item archived elsewhere)', () => {
+    expect(lostChangeMessage('l’occurrence', 'readOnly')).toBe('Modification non enregistrée : l’occurrence, plus modifiable.');
+  });
+
+  it('a question of its save, asked once the panel closed, declined', () => {
+    expect(lostChangeMessage('le créneau', 'declined')).toBe('Modification non enregistrée : le créneau, question refusée.');
+  });
+
+  it('a field invalid, as the group of a panel saved field by field', () => {
+    expect(lostChangeMessage('l’éphéméride', 'invalid')).toBe(groupLostMessage({ changed: true, invalid: true }, 'l’éphéméride'));
   });
 });
 

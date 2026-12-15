@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LABEL_COLOR } from '@ordo/shared';
-import { prisma } from '../src/db';
+import { GraphQLError } from 'graphql';
+import { inTransaction, prisma } from '../src/db';
 import { categoriesForLabels, categoryForLabel, categoryUses, createCategory, deleteCategory, moveCategory, restoreCategoryUsage, updateCategory } from '../src/services/categories/categories';
 import { convertRoutineToTask, convertTaskToRoutine } from '../src/services/routines/conversion';
 import { setArchived } from '../src/services/workspaces/archive';
@@ -182,28 +183,63 @@ describe('catégories : utilisable pour', () => {
     }
   });
 
-  it('usages changed at once on the same category (two tabs, quick clicks): each change kept, none written over by another', async () => {
-    await run(async () => {
-      const health = await createCategory({ label: 'Santé', color: '#fa5252', parentId: null });
-      await Promise.all([updateCategory(health.id, { forEvents: true }), updateCategory(health.id, { forTasks: true }), updateCategory(health.id, { forRoutines: true })]);
-      expect(await usagesOf(health.id)).toEqual({ forEvents: true, forTasks: true, forRoutines: true });
-      await Promise.all([updateCategory(health.id, { forEvents: false }), updateCategory(health.id, { color: '#228be6' }), updateCategory(health.id, { forRoutines: false })]);
-      expect(await usagesOf(health.id)).toEqual({ forEvents: false, forTasks: true, forRoutines: false });
+  /**
+   * Runs writes while other ones hold the rows of some categories (a transaction left open): each write started, then
+   * waiting for those rows, before they are released. What two writes at once do, in the order the database lets them.
+   * @param {string[]} ids Categories held.
+   * @param {(() => Promise<unknown>)[]} writes Writes, started one after the other, each once waiting.
+   * @returns {Promise<PromiseSettledResult<unknown>[]>} Their results.
+   */
+  const whileHeld = async (ids: string[], writes: (() => Promise<unknown>)[]): Promise<PromiseSettledResult<unknown>[]> => {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
     });
+    let held: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    const holder = run(() =>
+      inTransaction(async () => {
+        await prisma.$queryRaw`SELECT "id" FROM "Category" WHERE "id" = ANY(${ids}) FOR NO KEY UPDATE`;
+        held();
+        await released;
+      }),
+    );
+    await holding;
+    const started: Promise<unknown>[] = [];
+    for (const write of writes) {
+      started.push(run(write));
+      // Waiting for the rows held (or for a write started before it) before the next one starts.
+      for (let tries = 0; tries < 500; tries += 1) {
+        const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`SELECT count(*)::int AS "waiting" FROM pg_stat_activity WHERE "datname" = current_database() AND "wait_event_type" = 'Lock'`;
+        if (waiting >= started.length) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+    release();
+    await holder;
+    return Promise.allSettled(started);
+  };
+
+  it('usages changed at once on the same category (two tabs, quick clicks), each read before the others wrote: each change kept, none written over', async () => {
+    const health = await run(() => createCategory({ label: 'Santé', color: '#fa5252', parentId: null }));
+    const checked = await whileHeld([health.id], [() => updateCategory(health.id, { forEvents: true }), () => updateCategory(health.id, { forTasks: true }), () => updateCategory(health.id, { forRoutines: true })]);
+    expect(checked.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+    expect(await run(() => usagesOf(health.id))).toEqual({ forEvents: true, forTasks: true, forRoutines: true });
+    await whileHeld([health.id], [() => updateCategory(health.id, { forEvents: false }), () => updateCategory(health.id, { color: '#228be6' }), () => moveCategory(health.id, null, 0)]);
+    expect(await run(() => usagesOf(health.id))).toEqual({ forEvents: false, forTasks: true, forRoutines: true });
   });
 
-  it('a usage checked on a sub-category while its parent loses it: one after the other, never a sub-category usable for what its parent is not', async () => {
-    await run(async () => {
-      for (let round = 0; round < 5; round += 1) {
-        const home = await createCategory({ label: `Maison ${round}`, color: '#fd7e14', parentId: null, forTasks: true });
-        const garden = await createCategory({ label: 'Jardin', parentId: home.id });
-        const tools = await createCategory({ label: 'Outils', parentId: home.id, forTasks: true });
-        await Promise.allSettled([updateCategory(home.id, { forTasks: false }), updateCategory(garden.id, { forTasks: true }), restoreCategoryUsage('TASKS', [tools.id]), moveCategory(tools.id, garden.id)]);
-        const rows = await Promise.all([home.id, garden.id, tools.id].map((id) => prisma.category.findUniqueOrThrow({ where: { id }, select: { id: true, parentId: true, forTasks: true } })));
-        const byId = new Map(rows.map((row) => [row.id, row]));
-        for (const row of rows) if (row.parentId && row.forTasks) expect(byId.get(row.parentId)?.forTasks).toBe(true);
-      }
-    });
+  it('a usage checked on a sub-category just after its parent loses it: refused under its field, never usable for what its parent is not', async () => {
+    const home = await run(() => createCategory({ label: 'Maison', color: '#fd7e14', parentId: null, forTasks: true }));
+    const garden = await run(() => createCategory({ label: 'Jardin', parentId: home.id }));
+    const [parent, child] = await whileHeld([home.id, garden.id], [() => updateCategory(home.id, { forTasks: false }), () => updateCategory(garden.id, { forTasks: true })]);
+    expect(parent.status).toBe('fulfilled');
+    expect(child.status).toBe('rejected');
+    expect((child as PromiseRejectedResult).reason).toBeInstanceOf(GraphQLError);
+    expect((child as PromiseRejectedResult).reason.message).toBe('La catégorie parente n’est pas utilisable pour les tâches.');
+    expect((await run(() => usagesOf(garden.id))).forTasks).toBe(false);
   });
 
   it('two siblings of the same key left by the migration (« Ōsaka », « Osaka »): their colour, image and usages still change, a rename is checked', async () => {

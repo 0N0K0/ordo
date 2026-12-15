@@ -4,7 +4,7 @@ import { CATEGORY_USAGE_FIELDS, type CategoryUsage } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { CategoriesQuery, CategoryInput, CategoryPatch, CategoryUsesQuery } from '../../../graphql/graphql';
 import { useCountOnOpen } from '../../../api/count-on-open';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { patchQuery, useInvalidatingMutation } from '../../../api/mutation';
 import { notifyInfo } from '../../../components/feedback/notify';
 import { createdMessage, withUsage, withUsageRestored } from '../lib/categories';
@@ -223,6 +223,6 @@ export function useCategoryMutations(usage?: CategoryUsage) {
     }),
     move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveCategory, { invalidate, queue: CATEGORY_SAVES }),
     remove: useInvalidatingMutation(async (id: string) => (await execute(DeleteCategoryDocument, { id })).deleteCategory, { invalidate: CATEGORY_VALUE_KEYS }),
-    merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await execute(MergeCategoriesDocument, variables)).mergeCategories, { invalidate: CATEGORY_VALUE_KEYS }),
+    merge: useInvalidatingMutation(async (variables: { fromId: string; intoId: string }) => (await executeLong(MergeCategoriesDocument, variables)).mergeCategories, { invalidate: CATEGORY_VALUE_KEYS }),
   };
 }

@@ -1,6 +1,6 @@
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { PlugsConnectedIcon } from '@phosphor-icons/react';
-import { Checkbox, Fieldset, PasswordInput, Select, SimpleGrid, Stack, Switch, TextInput } from '@mantine/core';
+import { Checkbox, PasswordInput, Select, Switch, TextInput } from '@mantine/core';
 import { NumberField } from '../../../components/inputs/NumberField';
 import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, type MailAccountFormValues } from '@ordo/shared';
 
@@ -8,13 +8,12 @@ import { useEffect, useState } from 'react';
 import { showFormError, formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { GraphQLRequestError } from '../../../api/graphql-client';
 import { useMailAccountMutations, useMailAccounts, type MailAccount } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { GroupSaveButton } from '../../../components/actions/GroupSaveButton';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 
 /** Usual settings of common providers. */
 const PRESETS: Record<string, { label: string; imap: [string, number, boolean]; smtp: [string, number, boolean]; saveSent: boolean }> = {
@@ -76,6 +75,8 @@ const toInput = <V extends Partial<MailAccountFormValues>>(values: V, sameLogin:
  * (`GroupSaveButton`), once a server changed has its password typed again (an error under it until then). Passwords
  * left empty are kept.
  * The account given back is written in the cache; a change of its connection reloads the mail views.
+ * Laid out by `DetailLayout`: the label in the header; the address and the sender name in the main column; the
+ * provider, then the groups « Réception (IMAP) » and « Envoi (SMTP) » with their « Enregistrer » under them on the side.
  * @param {MailAccountFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -153,41 +154,42 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Stack gap="md">
-        {account && <SaveStatus saving={saving} />}
-        <LabelField label="Libellé dans Ordo" placeholder="Pro, Perso…" data-autofocus {...form.getInputProps('label')} />
-        <Select
-          label="Hébergeur"
-          placeholder="Remplir les serveurs…"
-          description="Facultatif : préremplit les serveurs."
-          data={Object.entries(PRESETS).map(([value, preset]) => ({ value, label: preset.label }))}
-          onChange={applyPreset}
-          value={null}
-          clearable={false}
-        />
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-          <TextInput
-            label="Adresse email"
-            required
-            {...form.getInputProps('email')}
-            onChange={(event) => {
-              const email = event.currentTarget.value;
-              // The login of a new account is usually the address.
-              if (!account && (!form.values.imapUser || form.values.imapUser === form.values.email)) form.setFieldValue('imapUser', email);
-              form.setFieldValue('email', email);
-            }}
-          />
-          <TextInput label="Nom d’expéditeur" placeholder="Prénom Nom" {...form.getInputProps('displayName')} />
-        </SimpleGrid>
-
-        <Fieldset legend="Réception (IMAP)">
-          <Stack gap="sm">
-            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+      <DetailLayout
+        title={{ label: 'Libellé dans Ordo', placeholder: 'Pro, Perso…', ...form.getInputProps('label') }}
+        focusTitle
+        saving={account ? saving : undefined}
+        main={
+          <>
+            <TextInput
+              label="Adresse email"
+              required
+              {...form.getInputProps('email')}
+              onChange={(event) => {
+                const email = event.currentTarget.value;
+                // The login of a new account is usually the address.
+                if (!account && (!form.values.imapUser || form.values.imapUser === form.values.email)) form.setFieldValue('imapUser', email);
+                form.setFieldValue('email', email);
+              }}
+            />
+            <TextInput label="Nom d’expéditeur" placeholder="Prénom Nom" {...form.getInputProps('displayName')} />
+            {tested && <NoticeAlert kind="success">Connexion réussie à la réception et à l’envoi.</NoticeAlert>}
+          </>
+        }
+        side={
+          <>
+            <Select
+              label="Hébergeur"
+              placeholder="Remplir les serveurs…"
+              description="Facultatif : préremplit les serveurs."
+              data={Object.entries(PRESETS).map(([value, preset]) => ({ value, label: preset.label }))}
+              onChange={applyPreset}
+              value={null}
+              clearable={false}
+            />
+            <PanelGroup title="Réception (IMAP)">
               <TextInput label="Serveur" required placeholder="imap.exemple.fr" {...form.getInputProps('imapHost')} />
               <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...form.getInputProps('imapPort')} />
-              <Switch mt={{ sm: 32 }} label="SSL/TLS" {...form.getInputProps('imapSecure', { type: 'checkbox' })} />
-            </SimpleGrid>
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+              <Switch label="SSL/TLS" {...form.getInputProps('imapSecure', { type: 'checkbox' })} />
               <TextInput label="Identifiant" required {...form.getInputProps('imapUser')} />
               <PasswordInput
                 label="Mot de passe"
@@ -196,63 +198,58 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
                 description="Pour Gmail ou Outlook : un mot de passe d’application."
                 {...form.getInputProps('imapPassword')}
               />
-            </SimpleGrid>
-          </Stack>
-        </Fieldset>
-
-        <Fieldset legend="Envoi (SMTP)">
-          <Stack gap="sm">
-            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+            </PanelGroup>
+            <PanelGroup title="Envoi (SMTP)">
               <TextInput label="Serveur" required placeholder="smtp.exemple.fr" {...form.getInputProps('smtpHost')} />
               <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...form.getInputProps('smtpPort')} />
-              <Switch mt={{ sm: 32 }} label="SSL/TLS" description="Désactivé : STARTTLS (port 587)" {...form.getInputProps('smtpSecure', { type: 'checkbox' })} />
-            </SimpleGrid>
-            <Checkbox
-              label="Mêmes identifiants que pour la réception"
-              checked={sameLogin}
-              onChange={(event) => {
-                const same = event.currentTarget.checked;
-                setSameLogin(same);
-                if (same) base.setValues({ smtpUser: base.getValues().imapUser, smtpPassword: base.getValues().imapPassword });
-              }}
-            />
-            {!sameLogin && (
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <TextInput label="Identifiant" required {...form.getInputProps('smtpUser')} />
-                <PasswordInput label="Mot de passe" required={!account} placeholder={account ? 'Inchangé (à ressaisir si le serveur change)' : undefined} {...form.getInputProps('smtpPassword')} />
-              </SimpleGrid>
-            )}
-            <Switch
-              label="Enregistrer les mails envoyés dans « Envoyés »"
-              description="À désactiver pour Gmail et Outlook, qui le font déjà."
-              {...form.getInputProps('saveSent', { type: 'checkbox' })}
-            />
-          </Stack>
-        </Fieldset>
-        {/* Under both blocks of the connection (receiving and sending), saved together. */}
-        <GroupSaveButton group={group} />
-
-        {tested && <NoticeAlert kind="success">Connexion réussie à la réception et à l’envoi.</NoticeAlert>}
-        <FormActions
-          onCancel={account ? undefined : onDone}
-          submitLabel={account ? null : 'Ajouter'}
-          loading={create.isPending}
-          secondary={
-            <ActionButton
-              priority="secondary"
-              icon={<PlugsConnectedIcon aria-hidden />}
-              loading={test.isPending}
-              onClick={() => {
-                setTested(false);
-                if (form.validate().hasErrors) return;
-                test.mutate({ input: toInput(form.values, sameLogin), id: account?.id }, { onSuccess: () => setTested(true), onError: showError });
-              }}
-            >
-              Tester la connexion
-            </ActionButton>
-          }
-        />
-      </Stack>
+              <Switch label="SSL/TLS" description="Désactivé : STARTTLS (port 587)" {...form.getInputProps('smtpSecure', { type: 'checkbox' })} />
+              <Checkbox
+                label="Mêmes identifiants que pour la réception"
+                checked={sameLogin}
+                onChange={(event) => {
+                  const same = event.currentTarget.checked;
+                  setSameLogin(same);
+                  if (same) base.setValues({ smtpUser: base.getValues().imapUser, smtpPassword: base.getValues().imapPassword });
+                }}
+              />
+              {!sameLogin && (
+                <>
+                  <TextInput label="Identifiant" required {...form.getInputProps('smtpUser')} />
+                  <PasswordInput label="Mot de passe" required={!account} placeholder={account ? 'Inchangé (à ressaisir si le serveur change)' : undefined} {...form.getInputProps('smtpPassword')} />
+                </>
+              )}
+              <Switch
+                label="Enregistrer les mails envoyés dans « Envoyés »"
+                description="À désactiver pour Gmail et Outlook, qui le font déjà."
+                {...form.getInputProps('saveSent', { type: 'checkbox' })}
+              />
+            </PanelGroup>
+            {/* Under both groups of the connection (receiving and sending), saved together. */}
+            <GroupSaveButton group={group} />
+          </>
+        }
+        footer={
+          <FormActions
+            onCancel={account ? undefined : onDone}
+            submitLabel={account ? null : 'Ajouter'}
+            loading={create.isPending}
+            secondary={
+              <ActionButton
+                priority="secondary"
+                icon={<PlugsConnectedIcon aria-hidden />}
+                loading={test.isPending}
+                onClick={() => {
+                  setTested(false);
+                  if (form.validate().hasErrors) return;
+                  test.mutate({ input: toInput(form.values, sameLogin), id: account?.id }, { onSuccess: () => setTested(true), onError: showError });
+                }}
+              >
+                Tester la connexion
+              </ActionButton>
+            }
+          />
+        }
+      />
     </form>
   );
 }

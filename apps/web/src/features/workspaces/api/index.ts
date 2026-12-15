@@ -3,7 +3,7 @@ import { useInvalidatingMutation } from '../../../api/mutation';
 import { workspacesQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
 import type { NotificationSource, WorkspaceKind, WorkspacesQuery } from '../../../graphql/graphql';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { rememberWorkspace } from './switch';
 
 export type Workspace = WorkspacesQuery['workspaces'][number];
@@ -111,6 +111,6 @@ export function useWorkspaceMutations() {
     // Every « this week » follows: everything is reloaded.
     setWeek: useInvalidatingMutation((variables: { id: string; start: number; end: number }) => execute(SetWorkspaceWeekMutation, variables), { invalidate: [[]] }),
     move: useInvalidatingMutation((variables: { id: string; index: number }) => execute(MoveWorkspaceMutation, variables), changed),
-    remove: useInvalidatingMutation((id: string) => execute(DeleteWorkspaceMutation, { id }), changed),
+    remove: useInvalidatingMutation((id: string) => executeLong(DeleteWorkspaceMutation, { id }), changed),
   };
 }

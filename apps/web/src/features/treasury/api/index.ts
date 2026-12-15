@@ -19,7 +19,7 @@ import type {
   TreasuryBudgetChartQuery,
   TreasuryLoansQuery,
 } from '../../../graphql/graphql';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { budgetTouchedKeys, entryTouchedKeys, lineSetTouchedKeys, lineTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { accountingQueryKey } from '../../accounting/api';
@@ -1138,6 +1138,6 @@ export function useTreasuryLoans() {
 export function useImportStatement() {
   return useTreasuryMutation(
     async (variables: { accountId: string; mapping: unknown; rows: { date: string; label: string; amount: number; forecastId: string | null; occurrence: string | null }[] }) =>
-      (await execute(ImportStatement, variables)).importTreasuryStatement as { created: number; realized: number },
+      (await executeLong(ImportStatement, variables)).importTreasuryStatement as { created: number; realized: number },
   );
 }

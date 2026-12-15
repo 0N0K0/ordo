@@ -9,6 +9,7 @@ import { closeImap, createImapClient, rethrowImapError } from './imap';
 import { sanitizeMailHtml } from './sanitize';
 import { decryptSecret, encryptSecret } from './secret';
 import { findOrNotFound } from '../core/lookup';
+import { SMTP_TIMEOUTS } from '../../mail/mailer';
 import { findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 
 /**
@@ -33,7 +34,7 @@ export function createSmtpTransport(account: Pick<MailAccount, 'smtpHost' | 'smt
     port: account.smtpPort,
     secure: account.smtpSecure,
     auth: { user: account.smtpUser, pass: password },
-    connectionTimeout: 15_000,
+    ...SMTP_TIMEOUTS,
   });
 }
 

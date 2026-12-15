@@ -65,9 +65,10 @@ interface ArchiveDelegate {
 
 /**
  * Write of the archive (an archive date) or of the restore (null) of rows of one kind, on their own, given by the
- * domain that owns them (`archivedRows`, or `archivedOnTheirOwn` for rows also archived along with a parent).
+ * domain that owns them (`archivedRows`, or `archivedOnTheirOwn` for rows also archived along with a parent); several
+ * queries run in order in the same transaction (a lock of the rows taken first: the categories, `lockCategories`).
  */
-export type ArchiveWrite = (ids: string[], archivedAt: Date | null) => Prisma.PrismaPromise<unknown>;
+export type ArchiveWrite = (ids: string[], archivedAt: Date | null) => Prisma.PrismaPromise<unknown> | Prisma.PrismaPromise<unknown>[];
 
 /** Writes of the archive of every kind of the generic mutation, each given by the domain of its rows. */
 export type ArchiveWrites = Record<ArchivableKind, ArchiveWrite>;
@@ -172,7 +173,7 @@ export async function archiveElements(rows: ArchiveWrites, kind: ArchivableKind,
   const after = settle && Object.values(changing).some((list) => list.length) ? await settle(changing) : undefined;
   const archivedAt = archived ? new Date() : null;
   await prisma.$transaction([
-    ...(Object.entries(changing) as [ArchivableKind, string[]][]).map(([target, targetIds]) => rows[target](targetIds, archivedAt)),
+    ...(Object.entries(changing) as [ArchivableKind, string[]][]).flatMap(([target, targetIds]) => rows[target](targetIds, archivedAt)),
     ...(writes?.(changing) ?? []),
   ]);
   if (after) await after();

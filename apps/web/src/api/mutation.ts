@@ -2,6 +2,7 @@ import { movedTo } from '@ordo/shared';
 import { hashKey, MutationObserver, partialMatchKey, useMutation, useQueryClient, type MutateOptions, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useCallback, useId, useSyncExternalStore } from 'react';
 import { patchedById, replacedById } from '../lib/sets';
+import { GraphQLRequestError, TIMEOUT_CODE } from './graphql-client';
 
 /** Data of the queries holding an item, each by its key, as they were before a change shown at once. */
 export type HeldData = readonly (readonly [QueryKey, unknown])[];
@@ -73,36 +74,49 @@ interface ShownChange {
   held: readonly QueryKey[];
   /** Queries loaded while it ran, their answer not shown (it could miss the change): loaded again once it is done. */
   hidden: QueryKey[];
+  /** Time (ms since 1970) after which it hides nothing any more, done or not (`HOLD_MS`). */
+  until: number;
 }
 
-/** Changes shown at once whose save runs, by query client. */
-const SHOWN_CHANGES = new Map<QueryClient, Set<ShownChange>>();
-
 /**
- * Data each query shows (its last data not hidden), by query client then by query (`queryHash`; dropped with the
- * query): what a load hidden puts back.
+ * Longest time a change shown at once hides the loads of its queries (2 minutes, the longest wait of a request:
+ * `REQUEST_TIMEOUT_MS`): a save that never ends never keeps the screens from showing what the server says.
  */
-const SHOWN_DATA = new Map<QueryClient, Map<string, unknown>>();
+export const HOLD_MS = 120_000;
+
+/** Changes shown at once of a query client whose save runs, and the data each of its queries shows. */
+interface ShownState {
+  changes: Set<ShownChange>;
+  /** Data each query shows (its last data not hidden), by query (`queryHash`; dropped with the query): what a load hidden puts back. */
+  shown: Map<string, unknown>;
+}
+
+/** State of the changes shown at once, by query client (each followed once). */
+// eslint-disable-next-line no-restricted-syntax -- keyed by the query client (gone with it), not by an item of a list.
+const SHOWN_STATES = new WeakMap<QueryClient, ShownState>();
 
 /**
  * Changes shown at once of a query client whose save runs, followed once per client: a load of a query one of them
  * holds, landing while it runs, is not shown (its answer, read before the change was saved, would show the item as it
  * was for a moment: the value, the old one, the value again); the data shown stays, and the query is loaded again once
- * the change is done (`hidden`). A load landing once no change holds the query shows as usual.
+ * the change is done (`hidden`). A load landing once no change holds the query (or once they are all older than
+ * `HOLD_MS`) shows as usual.
  * @param {QueryClient} queryClient Query client.
- * @returns {Set<ShownChange>} Changes running.
+ * @returns {ShownState} Changes running and data shown.
  */
-function shownChanges(queryClient: QueryClient): Set<ShownChange> {
-  const known = SHOWN_CHANGES.get(queryClient);
+function shownState(queryClient: QueryClient): ShownState {
+  const known = SHOWN_STATES.get(queryClient);
   if (known) return known;
-  const changes = new Set<ShownChange>();
-  const shown = new Map<string, unknown>();
-  SHOWN_CHANGES.set(queryClient, changes);
-  SHOWN_DATA.set(queryClient, shown);
+  const state: ShownState = { changes: new Set(), shown: new Map() };
+  const { changes, shown } = state;
+  SHOWN_STATES.set(queryClient, state);
   queryClient.getQueryCache().subscribe((event) => {
     if (event.type === 'removed') shown.delete(event.query.queryHash);
     if (event.type !== 'updated') return;
     const { query, action } = event;
+    const now = Date.now();
+    // Held too long (a save that never ends): it hides nothing any more.
+    for (const change of changes) if (change.until <= now) changes.delete(change);
     const holding = action.type === 'success' && !action.manual && shown.get(query.queryHash) !== undefined ? [...changes].filter((change) => change.held.some((key) => partialMatchKey(query.queryKey, key))) : [];
     if (!holding.length) {
       shown.set(query.queryHash, query.state.data);
@@ -112,22 +126,21 @@ function shownChanges(queryClient: QueryClient): Set<ShownChange> {
     // Put back in the same notification: the screens never see the answer hidden.
     queryClient.setQueryData(query.queryKey, shown.get(query.queryHash));
   });
-  return changes;
+  return state;
 }
 
 /**
- * Starts following a change shown at once: from now on, a load of the queries holding its item is not shown until it
- * is done (`shownChanges`).
+ * Starts following a change shown at once, once shown (a change that failed to show hides nothing): from now on, a load
+ * of the queries holding its item is not shown until it is done, `HOLD_MS` at most (`shownState`).
  * @param {QueryClient} queryClient Query client.
  * @param {readonly QueryKey[]} held Queries holding its item.
  * @returns {ShownChange} Change, to end with `endShownChange`.
  */
 function startShownChange(queryClient: QueryClient, held: readonly QueryKey[]): ShownChange {
-  const changes = shownChanges(queryClient);
-  const shown = SHOWN_DATA.get(queryClient)!;
-  // The data shown now, before the change: what a load hidden puts back until the change shows.
+  const { changes, shown } = shownState(queryClient);
+  // The data shown now, the change shown: what a load hidden puts back.
   for (const queryKey of held) for (const query of queryClient.getQueryCache().findAll({ queryKey })) shown.set(query.queryHash, query.state.data);
-  const change: ShownChange = { held, hidden: [] };
+  const change: ShownChange = { held, hidden: [], until: Date.now() + HOLD_MS };
   changes.add(change);
   return change;
 }
@@ -140,9 +153,16 @@ function startShownChange(queryClient: QueryClient, held: readonly QueryKey[]): 
  */
 function endShownChange(queryClient: QueryClient, change: ShownChange | undefined): QueryKey[] {
   if (!change) return [];
-  SHOWN_CHANGES.get(queryClient)?.delete(change);
+  SHOWN_STATES.get(queryClient)?.changes.delete(change);
   return change.hidden;
 }
+
+/**
+ * Whether a save failed for want of an answer in time (`TIMEOUT_CODE`): it may have been saved all the same.
+ * @param {unknown} error Error of the save.
+ * @returns {boolean} Not answered in time.
+ */
+const unanswered = (error: unknown): boolean => error instanceof GraphQLRequestError && error.code === TIMEOUT_CODE;
 
 /**
  * Options of a mutation of the app (`useInvalidatingMutation`), for a query client: its request, its optimistic
@@ -196,15 +216,15 @@ export function invalidatingMutationOptions<V, R>(
       // Loads cancelled for the change shown at once: loaded again once the save is done.
       const stale = loading();
       await Promise.all(held.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-      // A load started from now on, landing before the save is done, is not shown (it could miss the change).
-      const shown = startShownChange(queryClient, held);
+
       const current = held.flatMap((queryKey) => queryClient.getQueriesData({ queryKey }));
       // In a queue: the data before the first change still waiting (those after it show changes not saved yet).
       const id = queueOf(variables);
       const previous = (id !== undefined && QUEUE_BEFORE.get(id)) || current;
       if (id !== undefined) QUEUE_BEFORE.set(id, previous);
       optimistic(queryClient, variables);
-      return { previous, stale, keys, shown };
+      // Shown: a load started from now on, landing before the save is done, is not shown (it could miss the change).
+      return { previous, stale, keys, shown: startShownChange(queryClient, held) };
     },
     onSuccess: async (result, variables, context) => {
       // Every answer of a queue kept: written over what the last one failing puts back.
@@ -222,8 +242,10 @@ export function invalidatingMutationOptions<V, R>(
     // An item-by-item rollback undoes this change only (a change saved meanwhile stays).
     // The last one failing after a save of the queue whose answer waited: that answer written over what is put back
     // (the data shown as last saved, not as before the first save).
-    onError: (_error, variables, context) => {
-      if (othersQueued(variables)) return;
+    // Not answered in time: maybe saved all the same, nothing put back (the queries holding the item read again once it
+    // is done, `onSettled`: the data shown is the server's).
+    onError: (error, variables, context) => {
+      if (othersQueued(variables) || unanswered(error)) return;
       if (rollback) rollback(queryClient, variables, context?.previous ?? []);
       else context?.previous.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
       const id = queueOf(variables);
@@ -242,8 +264,9 @@ export function invalidatingMutationOptions<V, R>(
         if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...own, ...(context?.stale ?? [])]);
         return;
       }
-      // The last one of a queue failing: the queries holding the item read again too (what is shown is put together).
-      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...own, ...(id !== undefined && error ? held : [])];
+      // The last one of a queue failing, or one not answered in time (maybe saved): the queries holding the item read
+      // again too (what is shown is put together, or the server's).
+      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...own, ...((id !== undefined && error) || unanswered(error) ? held : [])];
       if (id !== undefined) {
         QUEUE_BEFORE.delete(id);
         QUEUE_KEYS.delete(id);
