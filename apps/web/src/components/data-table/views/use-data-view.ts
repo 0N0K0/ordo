@@ -1,13 +1,9 @@
 import {
-  legacyLabelColumn,
   newTableViewConfig,
   tableViewConfig,
   tableViewConfigSchema,
   viewColumnLayout,
-  withFilterValues,
-  withLabelColumn,
   type ColumnLayout,
-  type LegacyFilterValues,
   type TableFilterGroup,
   type TableColumnDefaults,
   type TableSort,
@@ -25,7 +21,6 @@ import { shownColumns, type DataColumn, type ShownColumn } from '../table/data-t
 import { isGroupable, tableFilterFields, viewRows, type RowGroup } from '../table/table-engine';
 import { withMonthChoices } from '../table/month-column';
 import { useArchivedToggle, type ArchivedToggle } from '../../../hooks/use-archived-toggle';
-import { ME_KEY } from '../../people/people-keys';
 
 /** First view of a table: its label and what it starts with. */
 export interface FirstTableView {
@@ -143,25 +138,14 @@ export interface DataView<R> {
   rowSelection: RowSelection | null;
 }
 
-/** « Moi » and the everyday context of the budgets, once « none » in their filters, now ME_KEY. */
-const BUDGET_KEY_VALUES: LegacyFilterValues = { who: { none: ME_KEY }, context: { none: ME_KEY } };
-
-/** Old values of the choice filters that stored views may still hold, by table: the one alias map, read when a view is parsed. */
-const LEGACY_FILTER_VALUES: Readonly<Record<string, LegacyFilterValues>> = {
-  'treasury-budgets': BUDGET_KEY_VALUES,
-  'treasury-budget-report': BUDGET_KEY_VALUES,
-  'treasury-budget-outside': BUDGET_KEY_VALUES,
-};
-
 /**
- * Configuration of a stored view of a table (the defaults when it is invalid), the old id of its label column read as
- * `label` and the old values of its filters as the current ones: as the table reads it, and whatever shows its rows elsewhere.
+ * Configuration of a stored view of a table (the defaults when it is invalid): as the table reads it, and whatever shows
+ * its rows elsewhere.
  * @param {unknown} config Stored configuration.
- * @param {string} tableKey Table of the view.
  * @returns {TableViewConfig} Configuration.
  */
-export function parseTableViewConfig(config: unknown, tableKey: string): TableViewConfig {
-  const result = tableViewConfigSchema.safeParse(withFilterValues(withLabelColumn(config, legacyLabelColumn(tableKey)), LEGACY_FILTER_VALUES[tableKey]));
+export function parseTableViewConfig(config: unknown): TableViewConfig {
+  const result = tableViewConfigSchema.safeParse(config);
   return result.success ? result.data : tableViewConfig();
 }
 
@@ -207,8 +191,7 @@ export function useTableViews({
       }),
     [firstKey, defaultsKey, footerKey],
   );
-  const parse = useCallback((config: unknown) => parseTableViewConfig(config, tableKey), [tableKey]);
-  return useSavedViews<TableViewConfig>({ projectId, kind: 'TABLE', tableKey, parse, blank, first: firstViews, ready: ready && !defaultsPending, param: viewParam(tableKey) });
+  return useSavedViews<TableViewConfig>({ projectId, kind: 'TABLE', tableKey, parse: parseTableViewConfig, blank, first: firstViews, ready: ready && !defaultsPending, param: viewParam(tableKey) });
 }
 
 /**

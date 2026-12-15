@@ -7,7 +7,7 @@ import {
   SPLIT_TOTAL_PERCENT_100,
   SPLIT_TOTAL_PERCENT_OVER,
   SPLIT_TOTAL_TOO_LARGE,
-} from '../../src/accounting/treasury';
+} from '../../src/treasury/treasury';
 
 describe('amount of an entry equal to the total of its split (`splitTotalAmount`)', () => {
   it('nothing to apply: no lines, or nothing left', () => {

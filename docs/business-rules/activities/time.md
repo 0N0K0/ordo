@@ -144,7 +144,7 @@ Source : `assertNotInvoiced` (`time-entries.ts`), `assertBillableTime` (`account
 - Seule une facture (`INVOICE`) peut facturer du temps : « Seule une facture peut facturer du temps. ». Un modèle de facture récurrente non plus : « Un modèle de facture récurrente ne facture pas de temps. ».
 - Le temps doit être terminé : « Arrêtez le chrono avant de facturer son temps. ».
 - Un temps n’est facturé qu’une fois : « Une partie de ce temps est déjà facturée (« … »). ».
-- Les temps facturés sur un document sont ceux rattachés par `documentId` ; modifier la liste des temps d’un brouillon détache les autres.
+- Les temps facturés sur un document sont ceux rattachés par `documentId` ; modifier la liste des temps d’un brouillon détache les autres. Écrits par `setBilledTime` (`time-entries.ts`), appelé par la facturation une fois les temps vérifiés (dans la transaction de la modification d’un brouillon).
 - Un temps sur une **facture validée** (`FINAL`) fait partie de ce qu’elle énonce : il ne peut plus être modifié ni supprimé : « Ce temps est facturé sur `<numéro>` : il ne peut plus être modifié ni supprimé. » (avec le numéro de la facture). Sur un brouillon, il reste modifiable.
 - Détails de la facture : voir [Facturation](../finances/accounting.md).
 

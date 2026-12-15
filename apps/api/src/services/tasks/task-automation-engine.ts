@@ -167,16 +167,20 @@ export function taskAutomationReports(): TaskAutomationReport[] {
  * Write of tasks through the rules of the workspace: the write, then the rules its changes trigger. Inside another
  * write (an action, a sync creating tasks), it is the write alone: the outer one applies the rules once. A write that
  * cannot change anything the rules watch (`watched`: a label, a description) is the write alone too: no rule is read,
- * none can be triggered.
+ * none can be triggered. Without any rule to apply, a write that reads then writes again what other writes change too
+ * (`inTurn`: the inherited fields of a task) still runs in turn with the other writes of the workspace
+ * (`inTurnWithRules`): two of them at once never write back what the other one just changed.
  * @param {(...args: A) => Promise<R>} write Write.
- * @param {{ timerTasks?: (...args: A) => readonly string[], watched?: (...args: A) => boolean }} [options] Tasks a chrono
- * starts on with it (default = none), and whether it may change what the rules watch (default = always). Optional.
+ * @param {{ timerTasks?: (...args: A) => readonly string[], watched?: (...args: A) => boolean, inTurn?: (...args: A) => boolean }} [options]
+ * Tasks a chrono starts on with it (default = none), whether it may change what the rules watch (default = always),
+ * and whether it runs in turn with the other writes when no rule applies (default = never). Optional.
  * @returns {(...args: A) => Promise<R>} Write applying the rules.
  */
 export function automated<A extends unknown[], R>(
   write: (...args: A) => Promise<R>,
-  { timerTasks, watched }: { timerTasks?: (...args: NoInfer<A>) => readonly string[]; watched?: (...args: NoInfer<A>) => boolean } = {},
+  { timerTasks, watched, inTurn }: { timerTasks?: (...args: NoInfer<A>) => readonly string[]; watched?: (...args: NoInfer<A>) => boolean; inTurn?: (...args: NoInfer<A>) => boolean } = {},
 ): (...args: A) => Promise<R> {
+  const taking = inTurnWithRules(write);
   return async (...args: A): Promise<R> => {
     const started = timerTasks?.(...args) ?? [];
     const scope = scopes.getStore();
@@ -186,9 +190,14 @@ export function automated<A extends unknown[], R>(
       return result;
     }
     // Nothing a rule watches can change, and no chrono starts: no rule to read nor to apply.
-    if (watched && !started.length && !watched(...args)) return write(...args);
+    /**
+     * Runs the write without any rule: in turn with the other writes when it asks for it (`inTurn`), at once otherwise.
+     * @returns {Promise<R>} What the write returns.
+     */
+    const alone = (): Promise<R> => (inTurn?.(...args) ? taking(...args) : write(...args));
+    if (watched && !started.length && !watched(...args)) return alone();
     const rules = await activeRules();
-    if (!rules.length) return write(...args);
+    if (!rules.length) return alone();
     // One change of the workspace at a time (a background sync, another request): what changed between the two
     // readings is this change's only, so no rule is applied twice.
     return oneAtATime(currentWorkspaceId(), async () => {

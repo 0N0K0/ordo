@@ -241,7 +241,7 @@ export async function deleteWorkspace(id: string): Promise<void> {
 export async function tableColumnDefaults(tableKey: string): Promise<TableColumnDefaults> {
   const key = parseInput(tableKeySchema, tableKey);
   const workspace = await currentWorkspaceFields({ tableColumns: true });
-  return readTableColumnDefaults(storedTableColumnDefaults(workspace.tableColumns)[key], key);
+  return readTableColumnDefaults(storedTableColumnDefaults(workspace.tableColumns)[key]);
 }
 
 /**
@@ -260,5 +260,5 @@ export async function setTableColumnDefaults(tableKey: string, input: TableColum
     stored[key] = columns;
   } else delete stored[key];
   await unscopedPrisma.workspace.update({ where: { id: currentWorkspaceId() }, data: { tableColumns: Object.keys(stored).length ? toJson(stored) : Prisma.DbNull } });
-  return readTableColumnDefaults(columns, key);
+  return readTableColumnDefaults(columns);
 }

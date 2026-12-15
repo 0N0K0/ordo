@@ -475,19 +475,23 @@ const DOMAIN_WRITERS = {
   calendarEvent: 'calendar',
   shoppingProduct: 'shopping',
   listItem: 'shopping',
+  timeEntry: 'tasks',
+  timeEntryEvent: 'tasks',
+  treasuryEntry: 'treasury',
+  companyProfile: 'accounting',
+  comment: 'core/comments.ts',
 };
 
 // services/github reads the tasks, their categories, their milestones and sprints and their comments, and writes them through
 // the services of their domain (services/tasks: task-github.ts, milestones.ts, sprints.ts; services/core/comments.ts);
-// the tasks and the categories themselves are in `DOMAIN_WRITERS`.
+// the tasks, the categories and the comments themselves are in `DOMAIN_WRITERS`.
 const GITHUB_WRITES_THROUGH = {
   milestone: 'tasks',
   sprint: 'tasks',
-  comment: 'core/comments.ts',
 };
 
-/** Domains that write one of the models of `DOMAIN_WRITERS`. */
-const WRITING_DOMAINS = [...new Set(Object.values(DOMAIN_WRITERS))];
+/** Domains that write one of the models of `DOMAIN_WRITERS` (a file of services/core is checked by the block of core). */
+const WRITING_DOMAINS = [...new Set(Object.values(DOMAIN_WRITERS))].filter((owner) => !owner.startsWith('core/'));
 
 /**
  * Rules refusing the writes of models, each sent to the service that writes it.
@@ -629,7 +633,7 @@ export default defineConfig([
     // CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows, the deletion counted by
     // deleteOrNotFound).
     files: ['src/services/core/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf('core/comments.ts'), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
   },
   {
     // The documents library, to be rewritten entirely: not brought in line.

@@ -1,11 +1,12 @@
 import { ArrowsMergeIcon, MinusCircleIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
-import { CATEGORY_USAGE_FIELDS, CATEGORY_USAGE_WORDS, CATEGORY_USAGES, parentNotUsableMessage, type CategoryUsage } from '@ordo/shared';
+import { CATEGORY_USAGE_FIELDS, CATEGORY_USAGE_WORDS, CATEGORY_USAGES, parentNotUsableMessage, usableFor, type CategoryUsage } from '@ordo/shared';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import type { YesNoStates } from '../../../components/data-table/table/data-table';
 import { openModal } from '../../../components/panels/open-modal';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import type { TreeColumn } from '../../../components/tree/CategoryTree';
+import { indexAmongSiblings } from '../../../components/tree/category-tree';
 import { ARCHIVED_MESSAGE } from '../../../lib/archive';
 import { notifyInfo } from '../../../components/feedback/notify';
 import { useRef } from 'react';
@@ -135,7 +136,8 @@ export function CategoriesSettings({ usage, description, colorRequired = false, 
       ]}
       move={async (id, parentId, index) => {
         await confirmMove(id, parentId);
-        return move.mutateAsync({ id, parentId, index });
+        // In a feature, the index is among the categories usable for it: the server counts every sibling.
+        return move.mutateAsync({ id, parentId, index: usage ? indexAmongSiblings(categories, (other) => usableFor(other, usage), id, parentId, index) : index });
       }}
     />
   );

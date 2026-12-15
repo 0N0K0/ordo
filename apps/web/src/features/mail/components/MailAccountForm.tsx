@@ -4,7 +4,7 @@ import { Checkbox, Fieldset, PasswordInput, Select, SimpleGrid, Stack, Switch, T
 import { NumberField } from '../../../components/inputs/NumberField';
 import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, type MailAccountFormValues } from '@ordo/shared';
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { showFormError, formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
@@ -13,6 +13,7 @@ import { GraphQLRequestError } from '../../../api/graphql-client';
 import { useMailAccountMutations, useMailAccounts, type MailAccount } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ActionButton } from '../../../components/actions/ActionButton';
+import { GroupSaveButton } from '../../../components/actions/GroupSaveButton';
 import { LabelField } from '../../../components/inputs/LabelField';
 
 /** Usual settings of common providers. */
@@ -30,7 +31,7 @@ interface MailAccountFormProps {
   onDone: () => void;
 }
 
-/** Fields of the connection (servers, logins, passwords): saved together, a server changed with its password typed again. */
+/** Fields of the connection (servers, logins, passwords): saved together by « Enregistrer », a server changed with its password typed again. */
 const CONNECTION = ['imapHost', 'imapPort', 'imapSecure', 'imapUser', 'imapPassword', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPassword'] as const;
 
 /**
@@ -71,8 +72,9 @@ const toInput = <V extends Partial<MailAccountFormValues>>(values: V, sameLogin:
 /**
  * Mail account settings: address, receiving (IMAP) and sending (SMTP) servers, with a connection test. A new account
  * is added by its button; an existing one is saved field by field, the fields changed only: its label, address,
- * sender name and « Envoyés » at once (texts on leaving them), its connection together on leaving one of its fields,
- * once a server changed has its password typed again (an error under it until then). Passwords left empty are kept.
+ * sender name and « Envoyés » at once (texts on leaving them), its connection together by its « Enregistrer »
+ * (`GroupSaveButton`), once a server changed has its password typed again (an error under it until then). Passwords
+ * left empty are kept.
  * The account given back is written in the cache; a change of its connection reloads the mail views.
  * @param {MailAccountFormProps} props Component props.
  * @returns {JSX.Element} Form.
@@ -82,22 +84,21 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
   const { data: accounts } = useMailAccounts();
   const current = account && (accounts?.find((item) => item.id === account.id) ?? account);
   const [sameLogin, setSameLogin] = useState(!account || account.imapUser === account.smtpUser);
-  // The choice as it is when a save is checked (changed and saved in the same event).
-  const sameRef = useRef(sameLogin);
   const [tested, setTested] = useState(false);
   const base = useAppForm<MailAccountFormValues>({ initialValues: accountValues(account), schema: mailAccountFormSchema });
-  const { form, saving, commit } = useFieldSave(base, {
+  const { form, saving, group } = useFieldSave(base, {
     save: account ? (changes) => update.mutateAsync({ id: account.id, input: toInput(changes, sameLogin) }) : null,
     schema: mailAccountFormSchema,
     saved: current && accountValues(current),
-    onBlur: ['label', 'email', 'displayName', ...CONNECTION],
+    onBlur: ['label', 'email', 'displayName'],
+    together: CONNECTION,
+    togetherName: 'la connexion',
     readOnly: Boolean(current?.archived),
     // A server changed waits for its password, an error under it (under the receiving one with "same login").
     check: (values, fields) => {
       if (!current || !fields.some((field) => (CONNECTION as readonly string[]).includes(field))) return {};
-      const same = sameRef.current;
-      const [missing] = passwordsToRetype(toInput(values, same), current);
-      return missing ? { [same ? 'imapPassword' : missing]: PASSWORD_AGAIN } : {};
+      const [missing] = passwordsToRetype(toInput(values, sameLogin), current);
+      return missing ? { [sameLogin ? 'imapPassword' : missing]: PASSWORD_AGAIN } : {};
     },
   });
 
@@ -107,24 +108,6 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
     if (sameLogin) base.setValues({ smtpUser: imapUser, smtpPassword: imapPassword });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `base` is a new object on every render.
   }, [sameLogin, imapUser, imapPassword]);
-
-  /**
-   * Saves the connection of an existing account together (nothing on a new one), once checked (`check`).
-   * @returns {void}
-   */
-  const saveConnection = () => void commit(CONNECTION);
-
-  /**
-   * Props of a field of the connection: saved with the whole connection on leaving it (a switch: once changed).
-   * @param {(typeof CONNECTION)[number]} field Field.
-   * @param {boolean} [checkbox=false] A switch. Optional. Default = false.
-   * @returns {object} Input props.
-   */
-  const connectionProps = (field: (typeof CONNECTION)[number], checkbox = false): ReturnType<typeof form.getInputProps> => {
-    const props = form.getInputProps(field, checkbox ? { type: 'checkbox' } : undefined);
-    if (checkbox) return { ...props, onChange: (event: ChangeEvent<HTMLInputElement>) => (base.setFieldValue(field, event.currentTarget.checked), saveConnection()) };
-    return { ...props, onBlur: () => saveConnection() };
-  };
 
   /**
    * Shows an API error; with "same login", errors of the hidden sending fields go to the receiving ones.
@@ -142,27 +125,22 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
     showFormError(form, error);
   };
 
-  // A new account is added; on an existing one, Enter saves the texts typed (the connection with its check).
-  const handleSubmit = account
-    ? (event: FormEvent) => {
-        event.preventDefault();
-        commit(['label', 'email', 'displayName']);
-        saveConnection();
-      }
-    : form.onSubmit((values) => {
-        // The errors of the hidden sending fields go to the receiving ones.
-        create.mutate(toInput(values, sameLogin), { ...formCallbacks(form, 'Boîte mail ajoutée.', onDone), onError: showError });
-      });
+  // A new account is added; on an existing one, Enter saves the texts typed (the connection waits for its « Enregistrer »).
+  const handleSubmit = form.onSubmit((values) => {
+    if (account) return;
+    // The errors of the hidden sending fields go to the receiving ones.
+    create.mutate(toInput(values, sameLogin), { ...formCallbacks(form, 'Boîte mail ajoutée.', onDone), onError: showError });
+  });
 
   /**
-   * Fills the servers of a provider (saved with the connection).
+   * Fills the servers of a provider (saved with the connection, by its « Enregistrer »), and « Envoyés » (saved at once).
    * @param {string | null} key Provider.
    * @returns {void}
    */
   const applyPreset = (key: string | null) => {
     const preset = key ? PRESETS[key] : undefined;
     if (!preset) return;
-    base.setValues({
+    form.setValues({
       imapHost: preset.imap[0],
       imapPort: preset.imap[1],
       imapSecure: preset.imap[2],
@@ -171,8 +149,6 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
       smtpSecure: preset.smtp[2],
       saveSent: preset.saveSent,
     });
-    commit(['saveSent']);
-    saveConnection();
   };
 
   return (
@@ -207,18 +183,18 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
         <Fieldset legend="Réception (IMAP)">
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-              <TextInput label="Serveur" required placeholder="imap.exemple.fr" {...connectionProps('imapHost')} />
-              <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...connectionProps('imapPort')} />
-              <Switch mt={{ sm: 32 }} label="SSL/TLS" {...connectionProps('imapSecure', true)} />
+              <TextInput label="Serveur" required placeholder="imap.exemple.fr" {...form.getInputProps('imapHost')} />
+              <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...form.getInputProps('imapPort')} />
+              <Switch mt={{ sm: 32 }} label="SSL/TLS" {...form.getInputProps('imapSecure', { type: 'checkbox' })} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-              <TextInput label="Identifiant" required {...connectionProps('imapUser')} />
+              <TextInput label="Identifiant" required {...form.getInputProps('imapUser')} />
               <PasswordInput
                 label="Mot de passe"
                 required={!account}
                 placeholder={account ? 'Inchangé (à ressaisir si le serveur change)' : undefined}
                 description="Pour Gmail ou Outlook : un mot de passe d’application."
-                {...connectionProps('imapPassword')}
+                {...form.getInputProps('imapPassword')}
               />
             </SimpleGrid>
           </Stack>
@@ -227,9 +203,9 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
         <Fieldset legend="Envoi (SMTP)">
           <Stack gap="sm">
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-              <TextInput label="Serveur" required placeholder="smtp.exemple.fr" {...connectionProps('smtpHost')} />
-              <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...connectionProps('smtpPort')} />
-              <Switch mt={{ sm: 32 }} label="SSL/TLS" description="Désactivé : STARTTLS (port 587)" {...connectionProps('smtpSecure', true)} />
+              <TextInput label="Serveur" required placeholder="smtp.exemple.fr" {...form.getInputProps('smtpHost')} />
+              <NumberField label="Port" required allowDecimal={false} min={1} max={65535} {...form.getInputProps('smtpPort')} />
+              <Switch mt={{ sm: 32 }} label="SSL/TLS" description="Désactivé : STARTTLS (port 587)" {...form.getInputProps('smtpSecure', { type: 'checkbox' })} />
             </SimpleGrid>
             <Checkbox
               label="Mêmes identifiants que pour la réception"
@@ -237,16 +213,13 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
               onChange={(event) => {
                 const same = event.currentTarget.checked;
                 setSameLogin(same);
-                sameRef.current = same;
-                if (!same) return;
-                base.setValues({ smtpUser: base.getValues().imapUser, smtpPassword: base.getValues().imapPassword });
-                saveConnection();
+                if (same) base.setValues({ smtpUser: base.getValues().imapUser, smtpPassword: base.getValues().imapPassword });
               }}
             />
             {!sameLogin && (
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <TextInput label="Identifiant" required {...connectionProps('smtpUser')} />
-                <PasswordInput label="Mot de passe" required={!account} placeholder={account ? 'Inchangé (à ressaisir si le serveur change)' : undefined} {...connectionProps('smtpPassword')} />
+                <TextInput label="Identifiant" required {...form.getInputProps('smtpUser')} />
+                <PasswordInput label="Mot de passe" required={!account} placeholder={account ? 'Inchangé (à ressaisir si le serveur change)' : undefined} {...form.getInputProps('smtpPassword')} />
               </SimpleGrid>
             )}
             <Switch
@@ -256,6 +229,8 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
             />
           </Stack>
         </Fieldset>
+        {/* Under both blocks of the connection (receiving and sending), saved together. */}
+        <GroupSaveButton group={group} />
 
         {tested && <NoticeAlert kind="success">Connexion réussie à la réception et à l’envoi.</NoticeAlert>}
         <FormActions

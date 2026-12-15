@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categorySetKey, TOO_MANY_LINES, TREASURY_LINES_MAX, treasuryBudgetSchema, treasuryEntrySchema } from '../../src/accounting/treasury';
+import { categorySetKey, TOO_MANY_LINES, TREASURY_LINES_MAX, treasuryBudgetSchema, treasuryEntrySchema } from '../../src/treasury/treasury';
 
 describe('categorySetKey: the same set, the same key', () => {
   it('whatever the order, each category once', () => {

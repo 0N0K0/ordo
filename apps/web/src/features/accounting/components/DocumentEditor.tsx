@@ -59,6 +59,7 @@ import { Link, useNavigate } from 'react-router';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
+import { GroupSaveButton } from '../../../components/actions/GroupSaveButton';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { notifySuccess, onMutationError, toastCallbacks, ON_ERROR } from '../../../components/feedback/notify';
 import { confirmRemoveAttachment } from '../lib/remove-attachment';
@@ -91,6 +92,7 @@ import * as fmt from '../../../lib/format';
 import { Comments } from '../../comments/components/Comments';
 import { countOf, plural } from '../../../lib/text';
 import { DiscountInput } from './DiscountInput';
+import { withSavedDiscounts } from '../lib/discount';
 import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { DetailHeader } from '../../../components/page/DetailHeader';
@@ -157,7 +159,6 @@ const ON_BLUR = [
   'introduction',
   'conclusion',
   'billingSchedule',
-  'paymentTerms',
   'paymentMethods',
   'lateInterest',
   'otherMentions',
@@ -171,7 +172,8 @@ const ON_BLUR = [
 /**
  * Editor of a loaded document. A draft or a model saves each field as soon as it changes (texts, lines, discount and
  * deposit on leaving them, `useFieldSave`): the fields changed only, its totals recomputed by the API when
- * its lines, its discount or its VAT change. A final or archived document is read only.
+ * its lines, its discount or its VAT change. Its payment terms, which give the due date of an invoice, are saved with
+ * it by their « Enregistrer » (`GroupSaveButton`). A final or archived document is read only.
  * @param {{ document: AccountingDocument }} props Component props.
  * @returns {JSX.Element} Editor.
  */
@@ -197,19 +199,27 @@ function Editor({ document }: { document: AccountingDocument }) {
   const locked = readOnly || archived;
   // The fields changed only (its lines are one field, replaced as a whole; its totals recomputed by the API when its
   // lines, its discount or its VAT change).
-  const { form, saving, commit, settled } = useFieldSave(base, {
+  const isQuote = document.type === 'QUOTE';
+  const { form, saving, commit, settled, group } = useFieldSave(base, {
     save: (changes) => mutations.update.mutateAsync({ id: document.id, input: changes }),
     schema: accountingDocumentInputSchema,
     saved: documentValues(document),
     onBlur: ON_BLUR,
+    // The terms give the due date of an invoice, saved with them.
+    together: ['paymentTerms'],
+    togetherName: 'les conditions de règlement',
+    derive: (input) => {
+      const dueDate = isQuote ? null : dueDateForTerms(input.paymentTerms, input.issueDate);
+      return dueDate ? { dueDate } : {};
+    },
     readOnly: locked,
     // A blank line is ignored: not saved, it blocks nothing (a started line in error holds the lines).
-    toSaved: (input) => ({ ...input, lines: withoutBlankLines(input.lines) }),
+    // A discount or deposit type without its amount is none: never sent alone (the form keeps it).
+    toSaved: (input) => withSavedDiscounts({ ...input, lines: withoutBlankLines(input.lines) }),
   });
   const values = form.values;
   const { data: client } = useClientBilling(values.clientId);
   const setArchived = useSetArchived('ACCOUNTING_DOCUMENT', [accountingQueryKey]);
-  const isQuote = document.type === 'QUOTE';
   // Fully paid final invoice: it can be printed receipted.
   const invoice = isInvoice(document.type);
   const receiptable = readOnly && invoice && (document.paid ?? 0) > 0 && (document.balance ?? 1) <= 0;
@@ -627,15 +637,11 @@ function Editor({ document }: { document: AccountingDocument }) {
                     placeholder="À réception"
                     readOnly={locked}
                     data={PAYMENT_TERMS_PRESETS}
+                    description={isQuote ? undefined : 'Donnent l’échéance, enregistrée avec elles.'}
                     {...form.getInputProps('paymentTerms')}
-                    onChange={(paymentTerms) => {
-                      // The terms give the due date of an invoice (saved with them, on leaving them).
-                      const dueDate = isQuote ? null : dueDateForTerms(paymentTerms, values.issueDate);
-                      base.setValues({ paymentTerms, ...(dueDate && { dueDate }) });
-                    }}
-                    onBlur={() => commit(['paymentTerms', 'dueDate'])}
                   />
                 )}
+                {document.type !== 'CREDIT_NOTE' && <GroupSaveButton group={group} />}
                 <Autocomplete label="Mode de règlement" placeholder="Virement bancaire" readOnly={locked} data={PAYMENT_METHOD_PRESETS} {...form.getInputProps('paymentMethods')} />
                 {isQuote && (
                   <DiscountInput
@@ -653,7 +659,7 @@ function Editor({ document }: { document: AccountingDocument }) {
                     type={values.depositType ?? null}
                     currency={currency}
                     typeLabel="Type d’acompte"
-                    // The amount saved on leaving it, the type as soon as it changes.
+                    // The amount saved on leaving it, the type as soon as it changes (never without an amount: `withSavedDiscounts`).
                     onChange={({ value, type }) => {
                       form.setValues({ depositValue: value, depositType: type });
                       if (value === values.depositValue) commit(['depositValue', 'depositType']);
@@ -706,7 +712,7 @@ function Editor({ document }: { document: AccountingDocument }) {
                   type={values.globalDiscountType ?? null}
                   currency={currency}
                   typeLabel="Type de remise générale"
-                  // The amount saved on leaving it, the type as soon as it changes.
+                  // The amount saved on leaving it, the type as soon as it changes (never without an amount: `withSavedDiscounts`).
                   onChange={({ value, type }) => {
                     form.setValues({ globalDiscountValue: value, globalDiscountType: type });
                     if (value === values.globalDiscountValue) commit(['globalDiscountValue', 'globalDiscountType']);

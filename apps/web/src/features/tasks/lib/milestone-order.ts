@@ -11,14 +11,13 @@ export const MILESTONE_ORDER_OPTIONS: { value: MilestoneOrder; label: string }[]
 ];
 
 /**
- * Milestone order read from this browser, the old `title` read as `label`.
+ * Milestone order read from this browser; any other value read as the order by due date.
  * @param {string} stored Stored value (JSON).
  * @returns {MilestoneOrder} Order.
  */
 export function readMilestoneOrder(stored: string): MilestoneOrder {
   try {
     const order = JSON.parse(stored) as unknown;
-    if (order === 'title') return 'label';
     return MILESTONE_ORDER_OPTIONS.some((option) => option.value === order) ? (order as MilestoneOrder) : 'dueDate';
   } catch {
     return 'dueDate';

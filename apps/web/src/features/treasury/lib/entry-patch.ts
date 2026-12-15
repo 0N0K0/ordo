@@ -1,4 +1,4 @@
-import { mappedExceptions, ruleApart, ruleExceptions, type Recurrence, type TreasuryEntryInput, type TreasuryEntryLineInput } from '@ordo/shared';
+import { mappedExceptions, ruleApart, ruleExceptions, sumOf, type Recurrence, type TreasuryAllocationInput, type TreasuryEntryInput, type TreasuryEntryLineInput } from '@ordo/shared';
 import type { EntryValues } from './entry-values';
 import { signedAmount } from './direction';
 import type { LineValues } from './lines';
@@ -152,4 +152,25 @@ export function lineListChanges(changes: Partial<LineValues>, shown: LineValues)
     if (added.length || removed.length) lists[field] = { added, removed };
   }
   return { changes: others, lists };
+}
+
+/**
+ * What the documents an entry settles give to an empty entry, saved with them: its amount (the sum they settle) when
+ * it has none, its label (« Règlement … », « Remboursement … » and the name of the first one) when it has none.
+ * @param {Pick<EntryValues, 'amount' | 'label' | 'allocations'>} values Values of the entry.
+ * @param {(allocation: TreasuryAllocationInput) => string | undefined} nameOf Name of a document settled (none: not chosen).
+ * @param {boolean} incoming Money in (an invoice settled), else out (a credit note refunded).
+ * @returns {Partial<EntryValues>} Amount and label given; none for an entry that has them.
+ */
+export function settledDocumentFill(
+  values: Pick<EntryValues, 'amount' | 'label' | 'allocations'>,
+  nameOf: (allocation: TreasuryAllocationInput) => string | undefined,
+  incoming: boolean,
+): Partial<EntryValues> {
+  const total = sumOf(values.allocations, (allocation) => allocation.amount);
+  const name = values.allocations.map(nameOf).find(Boolean);
+  return {
+    ...(!values.amount && total > 0 && { amount: total }),
+    ...(!values.label.trim() && name && { label: `${incoming ? 'Règlement' : 'Remboursement'} ${name}` }),
+  };
 }

@@ -353,7 +353,7 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 
 ### `hooks/use-milestone-order.ts`
 
-- `useMilestoneOrder()` : ordre choisi, retenu dans le navigateur (`ordo.milestones.order` ; l’ancien `title` relu `label`). Interne : `readMilestoneOrder`.
+- `useMilestoneOrder()` : ordre choisi, retenu dans le navigateur (`ordo.milestones.order` ; une valeur inconnue lue comme l’ordre par échéance). Interne : `readMilestoneOrder`.
 
 ## lib/
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectedOccurrences } from '../../src/accounting/treasury';
+import { expectedOccurrences } from '../../src/treasury/treasury';
 import { DEFAULT_RECURRENCE, storedRepetition } from '../../src/dates/recurrence';
 
 /** « Tous les lundis, 3 fois » from Monday 2 November 2026. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitTargetKind } from '../../src/accounting/treasury';
+import { splitTargetKind } from '../../src/treasury/treasury';
 
 describe('what may take entries put into a split (`splitTargetKind`)', () => {
   it('forecasts only: an actual entry or a forecast not repeated; one actual entry among them: an actual entry only; copied: either', () => {

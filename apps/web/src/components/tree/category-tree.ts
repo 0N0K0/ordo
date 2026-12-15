@@ -126,6 +126,27 @@ export function treeDestination(categories: readonly TreeCategory[], id: string,
 }
 
 /**
+ * Index among every sibling under a parent of a row put at an index among some of them only (those shown: the
+ * archived ones hidden, the categories usable for a feature): just before the sibling shown at that index, else just
+ * after the last one shown (first when none is). The server counts every sibling.
+ * @param {readonly C[]} categories Every category of the tree (the siblings counted).
+ * @param {(category: C) => boolean} shown Whether a sibling is shown.
+ * @param {string} id Row moved (left out).
+ * @param {string | null} parentId New parent (null: the top level).
+ * @param {number} index Index among the siblings shown.
+ * @returns {number} Index among every sibling.
+ */
+export function indexAmongSiblings<C extends TreeCategory>(categories: readonly C[], shown: (category: C) => boolean, id: string, parentId: string | null, index: number): number {
+  const siblings = categoryTree(categories)
+    .map(({ category }) => category)
+    .filter((other) => other.id !== id && (other.parentId ?? null) === parentId);
+  const shownSiblings = siblings.filter(shown);
+  const before = shownSiblings[index];
+  const last = shownSiblings[shownSiblings.length - 1];
+  return before ? siblings.indexOf(before) : last ? siblings.indexOf(last) + 1 : 0;
+}
+
+/**
  * Categories after a move (for the optimistic update of a cache): the moved one under its new parent, its new
  * siblings renumbered.
  * @param {readonly C[]} categories All categories.

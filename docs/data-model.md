@@ -184,7 +184,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Temps passé
 
 - **Définition** : temps mesuré (chrono) ou saisi, sur un projet, des tâches, des routines ou un évènement, partagé à parts égales entre eux.
-- **Où** : `TimeEntry`, `TimeEntryEvent` (`services/tasks/time-entries.ts`).
+- **Où** : `TimeEntry`, `TimeEntryEvent` (`services/tasks/time-entries.ts` ; la facture qui le reprend écrite par `setBilledTime`, appelé par la facturation).
 - **Forme** : `startedAt`, `endedAt` (nul : chrono en cours), `pausedAt`, `pausedSeconds`, `duration`, `projectId`, `documentId` (facture qui l’a repris) ; tâches et routines en tables de liaison.
 - **Invariants** : un projet ou une facture supprimés le laissent sans eux (`SetNull`) ; un temps lié une fois au plus à une occurrence d’un évènement, ou à un évènement unique (contraintes de la base, `TimeEntryEvent`).
 - **Règles** : [Temps passé et chrono](business-rules/activities/time.md).
@@ -251,7 +251,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Fiche société, numérotation
 
 - **Définition** : l’entreprise de l’utilisateur, imprimée sur les documents comptables, et la suite de numéros par type et année.
-- **Où** : `CompanyProfile`, `DocumentSequence` (`services/accounting/company.ts`).
+- **Où** : `CompanyProfile`, `DocumentSequence` (`services/accounting/company.ts` ; ses catégories de trésorerie des factures et avoirs écrites par `setInvoiceCategorySets`, appelé par la trésorerie, `setInvoiceCategories`).
 - **Forme** : identité légale, `address` JSON, `logoId` (fichier du logo, clé étrangère), coordonnées bancaires, conditions de paiement, catégories de trésorerie des factures et avoirs ; séquence `(workspaceId, type, year)` → prochain numéro.
 - **Invariants** : une fiche par espace ; une séquence par espace, type et année.
 - **Règles** : [Facturation](business-rules/finances/accounting.md).
@@ -275,7 +275,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Mouvement, répartition, règlement
 
 - **Définition** : un **mouvement** est de l’argent entré ou sorti d’un compte, réel ou prévu (une prévision peut se répéter) ; sa **répartition** le partage en lignes par bénéficiaire, catégories et contexte ; un **règlement** est la part d’un mouvement réel qui paie une facture ou rembourse un avoir.
-- **Où** : `TreasuryEntry`, `TreasuryEntryLine`, `TreasuryAllocation` (`services/treasury/treasury.ts`, mouvements mis dans une répartition ou groupés : `treasury-moves.ts`, import de relevés : `treasury-import.ts`, prêts : `treasury-loans.ts`).
+- **Où** : `TreasuryEntry`, `TreasuryEntryLine`, `TreasuryAllocation` (`services/treasury/treasury.ts`, le mouvement d’un règlement depuis un document : `createPaymentEntry` de `payment-entries.ts`, appelé par la facturation ; mouvements mis dans une répartition ou groupés : `treasury-moves.ts`, import de relevés : `treasury-import.ts`, prêts : `treasury-loans.ts`).
 - **Forme** : mouvement : `accountId`, `status` (`ACTUAL` / `FORECAST`), `date`, `valueDate`, `amount` signé, `categories` (ensemble, table de liaison `_TreasuryEntryCategories`), `contextId` (clé étrangère, `SetNull` ; aucun : « Quotidien »), `methodId`, `clientId` ou `counterpartyId`, `projectId`, `recurrence` / `exceptions` JSON (prévision), `realizedForecastId` / `realizedDate` / `realizedPart` / `realizedLineId` / `realizedExpected` (ce que la ligne réalisée attendait) / `realizedWithRest` (solde aussi le non réparti), `pointed` (pointé sur un relevé). Ligne : `mode` (`AMOUNT` / `PERCENT`), `value`, `memberId` ou `relationId`, `categories` (ensemble, `_TreasuryLineCategories`), `contextId`, `projectId`, `loan`, `counterpartyId` (clé étrangère vers le tiers, `SetNull`), `url`, `realizedForecastId` (clé étrangère vers la prévision, `SetNull`) / `realizedDate`, et comme un mouvement réel `realizedPart` (`WHOLE`, `LINE`, `REST` : la part de l’occurrence réalisée) / `realizedLineId` (clé étrangère vers la ligne de la prévision, `SetNull` : la part reste réalisée) / `realizedExpected`, `pointed` (pointée sur un relevé, à part de son mouvement). Règlement : `amount`, `documentId` ou `importedDocumentId`.
 - **Invariants** : un compte utilisé ne se supprime pas (`Restrict`), ni un document réglé ; lignes et règlements partent avec leur mouvement ; un client ou un tiers, pas les deux (`TreasuryEntry_client_or_counterparty_check`) ; une ligne pour un membre ou une relation, pas les deux (`TreasuryEntryLine_member_or_relation_check`) ; un prêt toujours avec une relation (`TreasuryEntryLine_loan_relation_check`) ; un règlement règle exactement un document, d’Ordo ou importé (`TreasuryAllocation_one_document_check`), d’un mouvement réel (vérifié par le service : le statut est sur une autre table) ; un mouvement décomposé n’a ni catégories ni contexte à lui (sur ses lignes) ; seul un mouvement réel est pointé (contrainte `TreasuryEntry_pointed_actual_check` ; les lignes d’une prévision, jamais : vérifié par le service) ; une catégorie supprimée est retirée des ensembles (cascade des tables de liaison).
 - **Règles** : [Trésorerie](business-rules/finances/treasury.md), [Facturation](business-rules/finances/accounting.md).
