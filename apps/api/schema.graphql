@@ -2694,7 +2694,7 @@ type MailPage {
 """Search folder, kept in Ordo (not on the mail server)."""
 type MailSearch {
   """
-  accountIds, scope, folder, state, labelIds, unread, text, from, to, subject, body, since, until, attachments, projectId.
+  accountIds, scope, folder, state, labelIds, unread, text, from, to, subject, body, since, until, attachments, projectId (kept in a column of its own).
   """
   criteria: JSON!
   id: ID!

@@ -234,7 +234,7 @@ export const mailSearchCriteriaSchema = z
     since: daySchema().nullable().default(null),
     until: daySchema().nullable().default(null),
     attachments: z.boolean().default(false),
-    /** Mails linked to this project (their copies in Ordo), found in the folders, the sent ones too. */
+    /** Mails linked to this project (their copies in Ordo), found in the folders, the sent ones too; of a search folder, kept by the API in a column of its own (`MailSearch.projectId`). */
     projectId: z.string().max(ID_MAX).nullable().default(null),
   })
   .superRefine((criteria, context) => {

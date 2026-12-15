@@ -645,6 +645,7 @@ model Project {
   timeEntries    TimeEntry[]
   alarms         Alarm[]
   mails          MailMessage[]
+  mailSearches   MailSearch[]
   scheduledMails ScheduledMail[]
   events         CalendarEvent[]
   lists          List[]
@@ -1668,14 +1669,20 @@ model MailSearch {
   id          String    @id @default(cuid())
   label       String
   /// { accountIds, scope ('inbox' | 'all' | 'folder'), folder, state ('all' | 'todo' | 'done'), labelIds, unread, text,
-  /// from, to, subject, body, since, until (YYYY-MM-DD), attachments, projectId } (`mailSearchCriteriaSchema`, @ordo/shared)
+  /// from, to, subject, body, since, until (YYYY-MM-DD), attachments } (`mailSearchCriteriaSchema` @ordo/shared, but
+  /// its project, kept in `projectId`)
   criteria    Json
+  /// Project whose linked mails the folder shows; emptied when the project is deleted (the folder then searches as
+  /// one without project).
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   position    Int       @default(0)
   createdAt   DateTime  @default(now())
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@index([projectId])
   @@index([workspaceId])
 }
 

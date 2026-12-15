@@ -11,7 +11,7 @@ Voir aussi [Mails (fonctionnalités)](../../features/resources/mail.md), [Archiv
 | `MailAccount`      | Boîte : libellé, adresse, nom d’expéditeur, serveurs IMAP/SMTP, mots de passe chiffrés, `saveSent`, signature, position, `archivedAt`. |
 | `MailMessage`      | Copie d’un mail lié à un projet (exposée en GraphQL sous le nom `LinkedMail`), avec ses pièces jointes (`Attachment`).            |
 | `MailLabel`        | Drapeau : libellé, couleur, image, position, `archivedAt`. Unique par espace (`@@unique([workspaceId, label])`).                       |
-| `MailSearch`       | Dossier de recherche : libellé, critères (JSON), position.                                                                             |
+| `MailSearch`       | Dossier de recherche : libellé, critères (JSON), projet (`projectId`, clé étrangère), position.                                        |
 | `MailMark`         | Drapeaux et état « traité » d’un mail gardés dans Ordo (serveurs sans mots-clés), clé `(accountId, messageId)` ; ses drapeaux dans `MailMarkLabel` (clés étrangères vers la marque et le drapeau). |
 | `ScheduledMail`    | Envoi programmé : message construit (`raw`, `copy`), destinataires, références, projet (clé étrangère), statut, erreur. |
 | `MailFolderCursor` | Point de reprise du suivi des conversations par dossier : `uidValidity`, `lastUid`.                                                    |
@@ -21,7 +21,7 @@ Tout est rangé par espace (`workspaceId`) : chaque espace a ses boîtes, drapea
 Cascades à la suppression (Prisma) :
 
 - Boîte supprimée : ses `MailMark`, `ScheduledMail` et `MailFolderCursor` sont supprimés ; ses copies `MailMessage` sont **gardées** (`accountId` passe à null).
-- Projet supprimé : ses copies `MailMessage` sont supprimées (et leurs pièces jointes) ; ses envois programmés partent quand même, sans projet (`projectId` passe à null).
+- Projet supprimé : ses copies `MailMessage` sont supprimées (et leurs pièces jointes) ; ses envois programmés partent quand même, sans projet (`projectId` passe à null) ; ses dossiers de recherche perdent leur projet (`projectId` passe à null) et cherchent alors comme un dossier sans projet.
 - Espace supprimé : tout est supprimé.
 
 ## Boîtes mail
@@ -202,7 +202,7 @@ Sources : `apps/api/src/services/mail/searches.ts`, `mailSearchCriteriaSchema` e
 | `from`, `to`, `subject`, `body` | 250 caractères maximum chacun.                                                                                                                    |
 | `since`, `until`                | Jours (YYYY-MM-DD) inclus ; la fin doit suivre le début (« La fin doit suivre le début. », sur `until`, voir [Dates](../cross-cutting/dates.md)). |
 | `attachments`                   | Avec pièce jointe seulement.                                                                                                                      |
-| `projectId`                     | Mails dont une copie est dans ce projet (100 caractères maximum).                                                                                 |
+| `projectId`                     | Mails dont une copie est dans ce projet (100 caractères maximum) ; d’un dossier de recherche, gardé dans sa colonne `projectId`, hors du JSON.      |
 
 Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, réceptions, état « tous », rien d’autre.
 
@@ -219,11 +219,11 @@ Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, r
 ### Dossiers de recherche (`MailSearch`)
 
 - Libellé requis, 250 caractères maximum ; critères validés comme ci-dessus. Ses boîtes et ses drapeaux doivent exister dans l’espace (« Boîte mail » introuvable, « Drapeau » introuvable) et ne pas être archivés (« Élément archivé… ») ; en modification, ceux qu’il avait déjà restent acceptés, même archivés.
-- Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », erreur sans champ ; écran : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)) ; en modification, le projet qu’il avait reste accepté, même archivé ou supprimé. Projet supprimé : le dossier ne trouve plus rien.
+- Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », erreur sans champ ; écran : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)) ; en modification, le projet qu’il avait reste accepté, même archivé ; un projet nouvellement choisi est vérifié comme à la création. Le projet est une clé étrangère : supprimé, il est retiré du dossier, qui cherche alors comme un dossier sans projet.
 - Créé en fin de liste ; modification ou suppression d’un dossier inconnu : « Dossier de recherche » introuvable.
-- Modification (`updateMailSearch`) : les champs changés seulement (`MailSearchPatch`), vérifiés comme le dossier entier ; le libellé et les critères (une colonne, réécrite entière quand l’un change) ne sont écrits que donnés ; rend le dossier.
+- Modification (`updateMailSearch`) : les champs changés seulement (`MailSearchPatch`), vérifiés comme le dossier entier ; le libellé, le projet et les autres critères (une colonne, réécrite entière quand l’un change) ne sont écrits que donnés ; rend le dossier.
 - Rien n’est créé sur le serveur ; la suppression ne touche aucun mail.
-- Critères stockés illisibles : la recherche vaut « réceptions, à traiter ».
+- Critères stockés illisibles : la recherche vaut « réceptions, à traiter » (son projet gardé).
 - `mailSearchResults` : exécute les critères d’un dossier (tri par date descendant) ; `mailAdvancedSearch` : exécute des critères non enregistrés, avec tri.
 
 ## Rédaction et envoi

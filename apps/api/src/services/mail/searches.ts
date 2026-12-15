@@ -32,13 +32,24 @@ export interface MailSearchHit extends MailSummary {
 }
 
 /**
- * Criteria of a stored search (missing fields at their default).
+ * Criteria of a stored search (missing fields at their default), its project read from its column.
  * @param {MailSearch} search Stored search.
  * @returns {MailSearchCriteria} Criteria.
  */
 export function searchCriteria(search: MailSearch): MailSearchCriteria {
-  const parsed = mailSearchCriteriaSchema.safeParse(search.criteria);
-  return parsed.success ? parsed.data : { ...EMPTY_MAIL_SEARCH, state: 'todo' };
+  const stored = typeof search.criteria === 'object' && !Array.isArray(search.criteria) ? search.criteria : {};
+  const parsed = mailSearchCriteriaSchema.safeParse({ ...stored, projectId: search.projectId });
+  return parsed.success ? parsed.data : { ...EMPTY_MAIL_SEARCH, state: 'todo', projectId: search.projectId };
+}
+
+/**
+ * Criteria of a search folder as its JSON column keeps them: all but its project (a column of its own).
+ * @param {MailSearchCriteria} criteria Criteria.
+ * @returns {Omit<MailSearchCriteria, 'projectId'>} Criteria kept in the JSON column.
+ */
+function storedCriteria(criteria: MailSearchCriteria): Omit<MailSearchCriteria, 'projectId'> {
+  const { projectId: _project, ...stored } = criteria;
+  return stored;
 }
 
 /**
@@ -63,7 +74,7 @@ async function assertSearchRefs(criteria: MailSearchCriteria, kept: MailSearchCr
 }
 
 /**
- * Creates a search folder at the end of the list; its project, if any, must exist and not be archived.
+ * Creates a search folder at the end of the list; its project, if any, must exist in the workspace and not be archived.
  * @param {MailSearchInput} input Search.
  * @returns {Promise<MailSearch>} Search.
  */
@@ -72,13 +83,13 @@ export async function createSearch(input: MailSearchInput): Promise<MailSearch> 
   await assertActive(prisma.project, criteria.projectId, 'Projet');
   await assertSearchRefs(criteria);
   const position = await nextPositionIn('mailSearch');
-  return prisma.mailSearch.create({ data: { label, criteria, position } });
+  return prisma.mailSearch.create({ data: { label, criteria: storedCriteria(criteria), projectId: criteria.projectId, position } });
 }
 
 /**
  * Changes some fields of a search folder (`undefined`: unchanged), checked as the whole folder; a project newly
- * chosen must exist and not be archived. Its label and its criteria (one column, written whole when one changes) are
- * written only when given.
+ * chosen must exist in the workspace and not be archived. Its label, its project and its other criteria (one column,
+ * written whole when one changes) are written only when given.
  * @param {string} id Search id.
  * @param {Partial<MailSearchInput>} changes Fields given.
  * @returns {Promise<MailSearch>} Search.
@@ -88,12 +99,19 @@ export async function updateSearch(id: string, changes: Partial<MailSearchInput>
   const stored = searchCriteria(current);
   const { values, given } = checkedPatch(mailSearchSchema, { ...stored, label: current.label }, changes);
   const { label, ...criteria } = values as MailSearchCriteria & { label: string };
-  // The project it already had stays valid, even archived or deleted.
+  // The project it already had stays valid, even archived.
   if (criteria.projectId !== stored.projectId) await assertActive(prisma.project, criteria.projectId, 'Projet');
   // Its boxes and flags: those it already had stay valid even archived.
   await assertSearchRefs(criteria, stored);
   const fields = Object.keys(given);
-  return prisma.mailSearch.update({ where: { id }, data: { ...(fields.includes('label') && { label }), ...(fields.some((field) => field !== 'label') && { criteria }) } });
+  return prisma.mailSearch.update({
+    where: { id },
+    data: {
+      ...(fields.includes('label') && { label }),
+      ...(fields.includes('projectId') && { projectId: criteria.projectId }),
+      ...(fields.some((field) => field !== 'label' && field !== 'projectId') && { criteria: storedCriteria(criteria) }),
+    },
+  });
 }
 
 /**

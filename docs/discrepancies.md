@@ -73,9 +73,9 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`). _Gardé : traité sur la branche des données des routines._
 - **« Ma journée » :** `UserWorkspaceSettings.myDay` garde `hiddenCalendarIds` et `hiddenScheduleIds` (`myDaySettingsSchema`, `packages/shared/src/calendar/my-day-settings.ts`, sur `packages/shared/src/calendar/calendar-views.ts`).
-- **Dossiers de recherche :** `MailSearch.criteria` garde `accountIds` et `labelIds` (`packages/shared/src/mail/mail.ts`).
+- **Boîtes d’un dossier de recherche :** `MailSearch.criteria.accountIds` garde des identifiants de boîtes mail (`MailAccount`) dans le JSON des critères, sans clé étrangère (`packages/shared/src/mail/mail.ts`, `services/mail/searches.ts`).
+- **Drapeaux d’un dossier de recherche :** `MailSearch.criteria.labelIds` garde des identifiants de drapeaux (`MailLabel`) dans le JSON des critères, sans clé étrangère (`packages/shared/src/mail/mail.ts`, `services/mail/searches.ts`).
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`). _Gardé : traité sur la branche des données des routines._
-- **`MailSearch.criteria.projectId` :** id de projet dans le JSON des critères (`packages/shared/src/mail/mail.ts`), en plus de `accountIds` et `labelIds`.
 
 ### Position au lieu d’un identifiant
 
