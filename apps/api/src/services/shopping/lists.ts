@@ -33,7 +33,7 @@ import { Prisma, type List, type ListItem, type Checklist, type ChecklistItem, t
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, createShoppingList, editablePlace, type ItemPlace, shoppingListPlace, tasksClosed } from './shopping';
-import { holderItems, lockHolderItems, OUT_OF_DELIVERY } from './holders';
+import { holderItems, lockPlace, OUT_OF_DELIVERY } from './holders';
 import { assertPeople, peopleData, peopleIds, withPeople, type WithPeople } from './people';
 import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
@@ -522,7 +522,7 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
   const productById = mapById(products);
   return inTransaction(async () => {
     // One at a time on a holder: two lists added at once read the items the other wrote.
-    await lockHolderItems(prisma, place.holderId);
+    await lockPlace(place);
     const items = await prisma.shoppingItem.findMany({
       where: { ...holderItems(place.holderId), purchasedAt: null },
       select: { id: true, productId: true, label: true, unitId: true, optional: true, orderId: true, sources: { select: { id: true, listId: true, label: true, needed: true, position: true }, ...SOURCES_ORDER } },
@@ -691,7 +691,7 @@ export async function createShoppingListFrom({
 export async function removeListFromShoppingList(target: ItemTarget, listId: string): Promise<void> {
   const place = await editablePlace(target);
   await inTransaction(async () => {
-    await lockHolderItems(prisma, place.holderId);
+    await lockPlace(place);
     const items = await prisma.shoppingItem.findMany({
       where: { ...(place.orderId ? { orderId: place.orderId } : holderItems(place.holderId)), sources: { some: { listId } } },
       include: { ...withPeople, sources: { select: { id: true, listId: true, needed: true, position: true } }, _count: { select: { comments: true } } },

@@ -1,6 +1,6 @@
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
-import { clientError } from '../../graphql/errors';
+import { clientError, orNotFound } from '../../graphql/errors';
 import { assertNotArchived } from '../core/archive';
 import { LOCKS, lockUntilCommit } from '../core/locks';
 
@@ -17,6 +17,40 @@ import { LOCKS, lockUntilCommit } from '../core/locks';
  * @returns {Promise<void>}
  */
 export const lockHolderItems = (client: Pick<Prisma.TransactionClient, '$executeRaw'>, holderId: string): Promise<void> => lockUntilCommit(client, LOCKS.shoppingListItems, holderId);
+
+/** Message refusing a write of an order whose list changed (`setOrderList`) since it was read. */
+export const ORDER_MOVED_MESSAGE = 'La commande a changé de liste entre-temps : réessayez.';
+
+/** Message refusing a write of an item whose list changed (its order moved, `setOrderList`) since it was read. */
+export const ITEM_MOVED_MESSAGE = 'L’élément a changé de liste entre-temps : réessayez.';
+
+/**
+ * Takes the lock of a holder read before the transaction, then reads the row written (an item, an order) again under
+ * it: its holder changed in between (its order moved to another list), refused (CONFLICT, the message given), nothing
+ * written under a lock that no longer holds its items. The one way the writes of items and orders take their lock.
+ * @param {string} holderId Holder read before the transaction.
+ * @param {() => Promise<T>} read The row read again (« X introuvable. » when gone).
+ * @param {string} [message] Refusal. Optional. Default = `ITEM_MOVED_MESSAGE`.
+ * @returns {Promise<T>} The row, as it is now.
+ */
+export async function lockedUnderHolder<T extends { holderId: string }>(holderId: string, read: () => Promise<T>, message: string = ITEM_MOVED_MESSAGE): Promise<T> {
+  await lockHolderItems(prisma, holderId);
+  const row = await read();
+  if (row.holderId !== holderId) throw clientError('CONFLICT', message);
+  return row;
+}
+
+/**
+ * Takes the lock of the holder of a place items are written in (a list, or an order: its holder checked again under the
+ * lock, `lockedUnderHolder`, an order moved to another list in between refused).
+ * @param {{ orderId: string | null, holderId: string }} place Place, as read before the transaction.
+ * @returns {Promise<void>}
+ */
+export async function lockPlace(place: { orderId: string | null; holderId: string }): Promise<void> {
+  const { orderId } = place;
+  if (!orderId) return lockHolderItems(prisma, place.holderId);
+  await lockedUnderHolder(place.holderId, () => orNotFound(prisma.shoppingOrder.findUnique({ where: { id: orderId }, select: { holderId: true } }), 'Commande'), ORDER_MOVED_MESSAGE);
+}
 
 /**
  * Items counted together with an item, the same filter everywhere (stock, positions, the date of a product): those of

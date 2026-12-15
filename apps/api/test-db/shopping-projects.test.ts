@@ -188,12 +188,31 @@ describe('occurrences de routines d’une liste d’achats : fusion, suppression
     );
     await inWorkspace(() => moveRoutineOccurrence(daily, '2026-12-25', '2026-12-24', undefined, 'MERGE'));
     expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([{ routineId: daily, date: '2026-12-24' }]);
-    // The merge undone: the link it dropped is made again on the day of the occurrence.
+    expect(await inWorkspace(() => prisma.shoppingListRoutineMerge.count())).toBe(1);
+    // The merge undone: the link it dropped is made again on the day of the occurrence, its note gone.
     await inWorkspace(() => removeRoutineException(daily, '2026-12-25', [], true));
     expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([
       { routineId: daily, date: '2026-12-24' },
       { routineId: daily, date: '2026-12-25' },
     ]);
+    expect(await inWorkspace(() => prisma.shoppingListRoutineMerge.count())).toBe(0);
+  });
+
+  it('forgets the note of a dropped link once the merge is removed another way', async () => {
+    const daily = await inWorkspace(async () => (await routineFactory.create({ label: 'Courses', startDate: '2026-12-01', recurrence: rule({ frequency: 'DAILY' }) })).id);
+    const list = await inWorkspace(() => createShoppingList({ label: 'Achats', taskIds: [], missing: false }));
+    await inWorkspace(() =>
+      updateShoppingList(list.id, {
+        routineOccurrences: [
+          { routineId: daily, date: '2026-12-24' },
+          { routineId: daily, date: '2026-12-25' },
+        ],
+      }),
+    );
+    await inWorkspace(() => moveRoutineOccurrence(daily, '2026-12-25', '2026-12-24', undefined, 'MERGE'));
+    // Mondays only: the 25th of December (a Friday) is no longer a day of its rule, its merge no longer applies.
+    await inWorkspace(() => patchRoutine(daily, { recurrence: rule({ weekdays: [1] }) }, { confirmLoss: true }));
+    expect(await inWorkspace(() => prisma.shoppingListRoutineMerge.count())).toBe(0);
   });
 
   it('counts the links of a routine turned into a task in the confirmation', async () => {

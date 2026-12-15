@@ -376,8 +376,8 @@ const previousExceptionSchema = z.object({
  * keeps the day of its rule as its identity (its ticks, comments, checklist and links with events), shown on its new
  * day; or merged (`merged`): it is no longer an occurrence of its own, its rows went to the occurrence identified by
  * its new day, which keeps its own days and times (`mergedRows`: the rows it brought, those that go back to its day
- * when the merge is undone; `mergedShoppingLinks`: the links with shopping lists it had that the day it went to had
- * already, dropped there, made again on its day when the merge is undone). Cancelled or merged, it keeps the exception the occurrence had before (`previous`: moved,
+ * when the merge is undone; the links with shopping lists it had that the day it went to had already are dropped,
+ * noted in `ShoppingListRoutineMerge` and made again on its day when the merge is undone). Cancelled or merged, it keeps the exception the occurrence had before (`previous`: moved,
  * kept apart, other times), given back when that is undone.
  */
 export const routineExceptionSchema = ruleExceptionSchema
@@ -386,7 +386,6 @@ export const routineExceptionSchema = ruleExceptionSchema
     apart: z.boolean().optional(),
     merged: z.boolean().optional(),
     mergedRows: z.array(z.string()).max(MAX_MERGED_ROWS).optional(),
-    mergedShoppingLinks: z.array(z.object({ routineId: z.string(), shoppingListId: z.string() })).max(MAX_MERGED_ROWS).optional(),
     previous: previousExceptionSchema.optional(),
   })
   .refine((exception) => exception.kind !== 'MOVED' || Boolean(exception.startDate && exception.startDate !== exception.date) || exception.times !== null, 'Choisissez un autre jour ou d’autres horaires.')
@@ -1377,14 +1376,15 @@ export function followedOccurrence(held: { before: () => boolean; afterOnDay: ()
 /**
  * Why a merge of an occurrence into the occurrence of its new day is refused, if it is: a sub-routine taking its
  * exceptions has no occurrence that day (it would lose its own and its rows), or it brings more rows than a merge
- * notes (`MAX_MERGED_ROWS`).
+ * notes (`MAX_MERGED_ROWS`), or drops more links with shopping lists than it notes (the same limit).
  * @param {number} stranded Sub-routines whose occurrence would disappear (`followedOccurrence`).
  * @param {number} [rows] Rows it brings (its own and those of the sub-routines following it). Optional. Default = not counted yet.
+ * @param {number} [shoppingLinks] Links with shopping lists it drops (their list has one on the day it goes to already). Optional. Default = none.
  * @returns {string | null} Message, null when accepted.
  */
-export function mergeRefusal(stranded: number, rows = 0): string | null {
+export function mergeRefusal(stranded: number, rows = 0, shoppingLinks = 0): string | null {
   if (stranded > 0) return 'Une sous-routine qui suit ses exceptions n’a pas d’occurrence ce jour-là : gardez les deux.';
-  if (rows > MAX_MERGED_ROWS) return `Cette occurrence a trop de commentaires, listes et liens pour être fusionnée (${formatNumber(MAX_MERGED_ROWS)} au plus) : gardez les deux.`;
+  if (rows > MAX_MERGED_ROWS || shoppingLinks > MAX_MERGED_ROWS) return `Cette occurrence a trop de commentaires, listes et liens pour être fusionnée (${formatNumber(MAX_MERGED_ROWS)} au plus) : gardez les deux.`;
   return null;
 }
 

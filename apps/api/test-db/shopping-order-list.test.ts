@@ -11,7 +11,8 @@ import {
   setOrderList,
   TARGET_LIST_CLOSED_MESSAGE,
 } from '../src/services/shopping/orders';
-import { addItem, addProducts, createProduct, createShoppingList, setShoppingListClosed } from '../src/services/shopping/shopping';
+import { addItem, addProducts, createProduct, createShoppingList, setItemPurchased, setShoppingListClosed } from '../src/services/shopping/shopping';
+import { ITEM_MOVED_MESSAGE } from '../src/services/shopping/holders';
 import { setArchived } from '../src/services/workspaces/archive';
 import { createAccount } from '../src/services/treasury/treasury';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -136,6 +137,38 @@ describe('liste d’une commande', () => {
     expect(change.positions).toHaveLength(2);
     await inWorkspace(() => setOrderList(order, list, change.positions));
     expect(await positions()).toEqual(before);
+  });
+
+  it('checks the positions given back: whole, each once, of the order only; taken since, after the items there', async () => {
+    const { list, order, other } = await inWorkspace(async () => {
+      const created = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
+      const milk = await addItem({ shoppingListId: created.id }, { ...ITEM, label: 'Lait', typedQuantity: 1 });
+      const bread = await addItem({ shoppingListId: created.id }, { ...ITEM, label: 'Pain', typedQuantity: 1 });
+      const foreign = await addItem({ shoppingListId: created.id }, { ...ITEM, label: 'Œufs', typedQuantity: 6 });
+      return { list: created.id, order: (await createOrder(created.id, { ...ORDER, itemIds: [milk.id, bread.id] })).id, other: foreign.id };
+    });
+    const change = await inWorkspace(() => setOrderList(order, null));
+    const [first, second] = change.positions;
+    expect(await refusalOf(inWorkspace(() => setOrderList(order, list, [first, { ...second, position: first.position }])))).not.toBe('none');
+    expect(await refusalOf(inWorkspace(() => setOrderList(order, list, [{ id: first.id, position: -1 }])))).not.toBe('none');
+    expect(await refusalOf(inWorkspace(() => setOrderList(order, list, [{ id: first.id, position: 1.5 }])))).not.toBe('none');
+    expect(await refusalOf(inWorkspace(() => setOrderList(order, list, [{ id: other, position: 9 }])))).toBe('Élément introuvable.');
+    // Its places taken since by another item of the list: after the items there.
+    await inWorkspace(() => addItem({ shoppingListId: list }, { ...ITEM, label: 'Beurre', typedQuantity: 1 }));
+    await inWorkspace(() => prisma.shoppingItem.updateMany({ where: { shoppingListId: list, label: 'Beurre' }, data: { position: first.position } }));
+    await inWorkspace(() => setOrderList(order, list, change.positions));
+    const lines = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { shoppingListId: list }, select: { position: true } }));
+    expect(new Set(lines.map((line) => line.position)).size).toBe(lines.length);
+  });
+
+  it('refuses a write of an item under the lock of the list its order left', async () => {
+    const { order } = await orderOfItsOwn();
+    const list = await inWorkspace(async () => (await createShoppingList({ label: 'Courses', taskIds: [], missing: false })).id);
+    const bread = await inWorkspace(async () => (await prisma.shoppingItem.findFirstOrThrow({ where: { orderId: order, label: 'Pain' } })).id);
+    const results = await Promise.allSettled([inWorkspace(() => setOrderList(order, list)), inWorkspace(() => setItemPurchased(bread, true))]);
+    for (const result of results) if (result.status === 'rejected') expect((result.reason as Error).message).toBe(ITEM_MOVED_MESSAGE);
+    const after = await stored(order);
+    for (const item of after.items) expect(item).toMatchObject({ shoppingListId: after.order.shoppingListId, holderId: after.order.holderId });
   });
 
   it('refuses to take an order out of a closed list', async () => {

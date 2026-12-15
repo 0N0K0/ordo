@@ -249,6 +249,11 @@ describe('mergeRefusal', () => {
     expect(mergeRefusal(0, MAX_MERGED_ROWS + 1)).toMatch(/^Cette occurrence a trop de commentaires, listes et liens pour être fusionnée \(1.000 au plus\) : gardez les deux\.$/);
   });
 
+  it('more links with shopping lists dropped than a merge notes', () => {
+    expect(mergeRefusal(0, 0, MAX_MERGED_ROWS)).toBeNull();
+    expect(mergeRefusal(0, 0, MAX_MERGED_ROWS + 1)).toMatch(/^Cette occurrence a trop de commentaires, listes et liens/);
+  });
+
   it('accepted otherwise', () => {
     expect(mergeRefusal(0)).toBeNull();
   });

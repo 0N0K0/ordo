@@ -22,7 +22,7 @@ import { productsMissing, productStockColumns } from './stock';
 import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
 import { copiedSourceRows, COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
-import { assertItemBuyable, holderItems, lockHolderItems } from './holders';
+import { assertItemBuyable, holderItems, lockedUnderHolder, lockHolderItems, lockPlace } from './holders';
 import { itemsToBuy, itemToBuy, type ItemToBuy } from './list-stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
@@ -658,7 +658,7 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: ids } }, include: withPeople, orderBy: { label: 'asc' } });
   return inTransaction(async () => {
     // Those already in it read under the lock: two adds at once add a product once.
-    await lockHolderItems(prisma, place.holderId);
+    await lockPlace(place);
     // Not bought yet: an item bought is never reused (one paid with its list among them).
     const there = await prisma.shoppingItem.findMany({ where: { ...holderItems(place.holderId), productId: { in: ids }, purchasedAt: null }, select: { id: true, productId: true, orderId: true } });
     // Already there: in the order (an order of a list), else anywhere among the items of the list (or of the order).
@@ -692,8 +692,7 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
   const found = await findItem(id);
   return inTransaction(async () => {
     // Read under the lock: bought or not, as it is now.
-    await lockHolderItems(prisma, found.holderId);
-    const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
+    const current = await lockedUnderHolder(found.holderId, () => orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément'));
     await assertItemEditable(current);
     const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), expiresAt: formatOptionalDay(current.expiresAt), typedQuantity: fromDecimal(current.typedQuantity), optional: current.optional }, changes);
     await assertGivenRefs(values, changes, current);
@@ -725,9 +724,8 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
   await assertItemBuyable(item);
   const now = new Date();
   return inTransaction(async () => {
-    await lockHolderItems(prisma, item.holderId);
     // Read again under the lock: bought, it keeps what it is to buy now; unticked, nothing (read from what it wants).
-    const current = await findItem(id);
+    const current = await lockedUnderHolder(item.holderId, () => findItem(id));
     if (purchased && current.purchasedAt) return current;
     if (!purchased && !current.purchasedAt) return current;
     const toBuy = purchased ? await itemToBuy(current) : undefined;
@@ -748,8 +746,7 @@ export async function duplicateItem(id: string): Promise<ShoppingItem> {
   await assertItemEditable(found);
   return inTransaction(async () => {
     // The item and what it is to buy read under the lock of its holder: as they are now.
-    await lockHolderItems(prisma, found.holderId);
-    const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
+    const item = await lockedUnderHolder(found.holderId, () => orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément'));
     // It is to buy, typed by hand, the quantity the item shows (`shownQuantity`), without its lists.
     const toBuy = await itemsToBuy([item.holderId]);
     return prisma.shoppingItem.create({
