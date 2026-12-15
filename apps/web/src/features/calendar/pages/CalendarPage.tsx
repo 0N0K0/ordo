@@ -18,8 +18,7 @@ import interactionPlugin, { type EventResizeDoneArg } from '@fullcalendar/intera
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
-import { Group, Paper, SegmentedControl, Stack, Switch, Text, useComputedColorScheme } from '@mantine/core';
-import { PAGE_BACKGROUNDS, readableOnFill } from '../../../lib/contrast';
+import { Group, Paper, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
 import {
   addDays,
   calendarViewConfig,
@@ -51,7 +50,7 @@ import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../components/feedback/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
-import { momentRow } from '../../routines/lib/routine-format';
+import { momentRow, routineColor } from '../../routines/lib/routine-format';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useTimeEntriesSince } from '../../time/api';
@@ -163,8 +162,6 @@ const ALL_DAY_ROWS = 2;
  */
 export function CalendarPage() {
   const calendarRef = useRef<FullCalendar>(null);
-  // Light or dark page: the colour of an icon is kept only when readable on it.
-  const colorScheme = useComputedColorScheme('light');
   const week = currentWeek();
   const { context } = useTaskContext();
   const { data: categories } = useCalendarCategories();
@@ -503,8 +500,7 @@ export function CalendarPage() {
         if (!routine || (occurrence.archived && !showArchived) || parents.has(routine.id) || !kept.routine(routine.id)) continue;
         // Cancelled or archived: struck through or dimmed, read only.
         const locked = occurrence.cancelled || occurrence.archived;
-        const category = routine.categoryIds.map((id) => routineCategory.get(id)).find((item) => item?.color);
-        const color = category?.color ?? (routine.projectId ? context.projectById.get(routine.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
+        const color = routineColor(routine, routineCategory, context.projectById) ?? 'var(--mantine-color-gray-6)';
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
         // Its moments possible in it, never one its days or its condition leave no window.
@@ -980,8 +976,7 @@ export function CalendarPage() {
             const day = parisParts(span.start).date;
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
-          // The icon of the kind of an event, a task or a routine (in the month, in the colour of the item when readable
-          // on what is behind it, its chip or the page, else that of the text);
+          // The icon of the kind of an event, a task or a routine, in the colour of the text;
           // a block past the end of its range, a task with no day having time for it: the warning triangle before its
           // title, named (both on the block of such a task put past its range); the fields chosen by the view under it.
           eventContent={(info) => {
@@ -989,9 +984,8 @@ export function CalendarPage() {
             const shown = itemLines(lines);
             const itemKind = blockItemKind(kind);
             if (typeof overflow !== 'string' && !dayAlert && !shown.length && !itemKind) return true;
-            // In the month, an item at hours: a line on one day (the page behind it), a chip in its colour over several days.
-            const month = view === 'dayGridMonth' && !info.event.allDay;
-            const chip = month && !(info.isStart && info.isEnd);
+            // In the month, an item at hours keeps the dot FullCalendar draws for it (hidden on a chip by the CSS).
+            const dotted = view === 'dayGridMonth' && !info.event.allDay;
             return (
               <CalendarBlock
                 timeText={info.timeText}
@@ -1000,7 +994,7 @@ export function CalendarPage() {
                 dayAlert={Boolean(dayAlert)}
                 lines={shown}
                 kind={itemKind}
-                kindColor={month ? (readableOnFill(info.borderColor, chip ? info.backgroundColor : null, PAGE_BACKGROUNDS[colorScheme]) ?? undefined) : undefined}
+                dot={dotted ? info.borderColor || info.backgroundColor || undefined : undefined}
               />
             );
           }}

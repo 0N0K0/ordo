@@ -630,3 +630,20 @@ export const ROUTINE_DUE_SHIFT_REASON = 'hors créneaux';
 
 /** Name of the warning of an occurrence without a real due day (none of its days allows a moment). */
 export const NO_ROUTINE_DUE_DAY = 'Aucun jour possible selon ses créneaux';
+
+/**
+ * Colour of a routine (it has none of its own), the same in the agenda and in « Ma journée »: that of its first
+ * category with one, else that of its project; null: none (the caller's neutral colour).
+ * @param {{ categoryIds: readonly string[], projectId?: string | null }} routine Routine.
+ * @param {ReadonlyMap<string, { color?: string | null }>} categoryById Categories of the routines.
+ * @param {ReadonlyMap<string, { color?: string | null }>} projectById Projects.
+ * @returns {string | null} Colour.
+ */
+export function routineColor(
+  routine: { categoryIds: readonly string[]; projectId?: string | null },
+  categoryById: ReadonlyMap<string, { color?: string | null }>,
+  projectById: ReadonlyMap<string, { color?: string | null }>,
+): string | null {
+  const category = routine.categoryIds.map((id) => categoryById.get(id)?.color).find(Boolean);
+  return category ?? (routine.projectId ? projectById.get(routine.projectId)?.color : null) ?? null;
+}

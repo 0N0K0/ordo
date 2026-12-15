@@ -110,6 +110,18 @@ describe('columnLines: lines of a field in a block', () => {
     expect(columnLines(column('assignees'), { ...ROW, people: ['me', 'bob'] })).toEqual(plain('Nicolas (moi)', 'Bob'));
   });
 
+  it('a tree without colours: its own label, its full path, as a coloured one', () => {
+    const TREE = [
+      { value: 'a', label: 'Lot 1' },
+      { value: 'b', label: 'Lot 1 › Sprint 2', nodeLabel: 'Sprint 2' },
+    ];
+    const sprint: DataColumn<Row> = { id: 'sprint', label: 'Sprint', size: 100, text: () => 'x', filter: { kind: 'choices', value: () => ['b', 'a'], options: TREE } };
+    expect(columnLines(sprint, ROW)).toEqual([
+      { text: 'Sprint 2', color: null, full: 'Lot 1 › Sprint 2' },
+      { text: 'Lot 1', color: null, full: null },
+    ]);
+  });
+
   it('the same own label in two branches: each its own colour, its full path on hover', () => {
     expect(columnLines(column('categories'), { ...ROW, categories: ['c4', 'c2'] })).toEqual([
       { text: 'Jardin', color: '#aaaa00', full: 'Travail › Jardin' },
@@ -167,8 +179,8 @@ describe('blockLineReader: lines of a block', () => {
 
   it('keeps at most the lines a block shows', () => {
     const ids = Array.from({ length: CALENDAR_BLOCK_LINES_MAX + 5 }, (_, index) => `P${index}`);
-    const people = { ...COLUMNS.find((item) => item.id === 'assignees')!, filter: { kind: 'choices' as const, value: (row: Row) => row.people, options: ids.map((value) => ({ value, label: value, color: '#123456' })) } };
-    expect(blockLineReader('events', [people], ['assignees'])({ ...ROW, people: ids })).toHaveLength(CALENDAR_BLOCK_LINES_MAX);
+    const many = { ...COLUMNS.find((item) => item.id === 'categories')!, filter: { kind: 'choices' as const, value: () => ids, options: ids.map((value) => ({ value, label: value })) } };
+    expect(blockLineReader('events', [many], ['categories'])(ROW)).toHaveLength(CALENDAR_BLOCK_LINES_MAX);
   });
 });
 

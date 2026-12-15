@@ -37,7 +37,7 @@ import { useSlotRules } from '../../calendar/hooks/use-slot-rules';
 import { blockLineReaders, type BlockFieldColumns, type BlockLine } from '../../calendar/lib/block-fields';
 import { scheduleSources } from '../../calendar/lib/calendar-events';
 import { eventRow } from '../../calendar/lib/event-filter-columns';
-import { momentRow } from '../../routines/lib/routine-format';
+import { momentRow, routineColor } from '../../routines/lib/routine-format';
 import { taskRow } from '../../tasks/lib/task-columns';
 import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
 import type { RoutineMenuOccurrence } from '../../routines/hooks/use-routine-occurrence-menu';
@@ -55,7 +55,7 @@ type RoutineSlot = RoutineOccurrence['slots'][number];
  * fields chosen under its label (« Compléments d’information »).
  */
 interface MyDayKindItem extends MyDayItem {
-  /** Colour of the item: of its calendar (an event), of its project (a task), of its first category with one (a routine); null: none. */
+  /** Colour of the item: of its calendar (an event), of its project (a task), of its first category with one, else of its project (a routine); null: none. */
   color: string | null;
   /** Fields chosen by the settings, a line each (`blockLineReaders`); none by default. */
   lines: BlockLine[];
@@ -204,7 +204,7 @@ function routineWindows(slot: RoutineSlot): TimeWindow[] | null {
  * - the slots of the hours: the créneaux of the workspace and of the kinds of other workspaces it subscribes to,
  *   neither archived nor left out by the settings.
  * Linked tasks and routines go under their event. An event, a task or a routine carries its colour (its calendar, its
- * project, its first category with one) and the fields the settings chose under its label. With it, the busy time of the day for « Moi » (`useDayBlocks`, whatever
+ * project, its first category with one else its project) and the fields the settings chose under its label. With it, the busy time of the day for « Moi » (`useDayBlocks`, whatever
  * the settings show).
  * @param {string} day Day shown (YYYY-MM-DD).
  * @returns {MyDay} Day.
@@ -276,11 +276,11 @@ export function useMyDay(day: string): MyDay {
     const calendarColor = new Map((calendarsData?.calendars ?? NONE).map((calendar) => [calendar.id, calendar.color]));
     const routineCategory = mapById(routinesData.data?.routineCategories ?? NONE);
     /**
-     * Colour of a routine: that of its first category with one; null: none.
+     * Colour of a routine, as in the agenda (`routineColor`): its first category with one, else its project.
      * @param {Routine} routine Routine.
      * @returns {string | null} Colour.
      */
-    const routineColor = (routine: Routine): string | null => routine.categoryIds.map((id) => routineCategory.get(id)?.color).find(Boolean) ?? null;
+    const colorOf = (routine: Routine): string | null => routineColor(routine, routineCategory, context.projectById);
     // Events of the workspace, those over several days on each of their days: of a calendar shown, kept by the filter.
     for (const occurrence of dayOccurrences) {
       if (hiddenCalendars.has(occurrence.calendarId) || !kept.event(occurrence.key)) continue;
@@ -351,7 +351,7 @@ export function useMyDay(day: string): MyDay {
         occurrence,
         done: state.complete,
         groupKey: groupKeyOf(routine),
-        color: routineColor(routine),
+        color: colorOf(routine),
         lines: lineReaders.routines(routine),
       });
     }
@@ -383,7 +383,7 @@ export function useMyDay(day: string): MyDay {
         // Under its parent when it counts for it that day (open that day not done yet, or done that day), an optional one
         // always; else on its own.
         groupKey: !late && routineSlotInGroupOn(occurrence, slot, day, new Date(now)) ? groupKeyOf(routine) : undefined,
-        color: routineColor(routine),
+        color: colorOf(routine),
         // Its fields as this time of the day shows them (its own hours).
         lines: lineReaders.routines(momentRow(routine, slot)),
       });

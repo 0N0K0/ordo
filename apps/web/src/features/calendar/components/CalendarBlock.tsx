@@ -19,23 +19,28 @@ interface CalendarBlockProps {
   lines: readonly BlockLine[];
   /** Kind of the item (an event, a task, a routine), its icon before its time; null: none (a chrono, a delivery…). */
   kind: ItemKind | null;
-  /** Colour of its icon (a line of the month: the colour of the item, when readable on the page); none: that of the text. Optional. */
-  kindColor?: string;
+  /**
+   * Colour of the dot of an item at hours of the month (FullCalendar's own dot, drawn again: the content replaces it;
+   * hidden on a chip over several days by the CSS of the agenda); none: no dot. Optional.
+   */
+  dot?: string;
 }
 
 /**
- * Content of an item of the agenda drawn by the page: the icon of its kind (`ItemKindIcon`) and the warning triangles
+ * Content of an item of the agenda drawn by the page: in the month, the dot of an item at hours (as FullCalendar draws
+ * it), then the icon of its kind (`ItemKindIcon`, in the colour of the text) and the warning triangles
  * (a block past the end of its range, a task with no day having time for it, named) before its time and label, then
  * the fields chosen by the view one under the other (`StackedLines`, never folded, a dot of the colour of a value that
  * has one); a block too short clips its lines, it never grows.
  * @param {CalendarBlockProps} props Component props.
  * @returns {JSX.Element} Content.
  */
-export function CalendarBlock({ timeText, title, overflow, dayAlert, lines, kind, kindColor }: CalendarBlockProps) {
+export function CalendarBlock({ timeText, title, overflow, dayAlert, lines, kind, dot }: CalendarBlockProps) {
   return (
     <div className={classes.root}>
       <div className={classes.head}>
-        {kind && <ItemKindIcon kind={kind} size={14} color={kindColor} />}
+        {dot && <div className="fc-daygrid-event-dot" style={{ borderColor: dot }} />}
+        {kind && <ItemKindIcon kind={kind} size={14} />}
         {overflow !== null && <YesNoIcon value labels={{ yes: overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />}
         {dayAlert && <TaskDayAlert size={14} />}
         <span>

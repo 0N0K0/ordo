@@ -144,14 +144,6 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 - `paletteColor(index)` : couleur de la série à ce rang, en recommençant après la dernière. Séries et parts des tableaux de bord (`aggregate`, `datasets`), comptes sans couleur de la trésorerie (`accountColors`). Imposé par eslint (pas d’indice ni de `.at()` écrit à la main dans `CHART_PALETTE`).
 - `REAL_LOOK`, `FORECAST_LOOK` : allure d’une courbe de solde, « Réel » (bleu) jusqu’à aujourd’hui, « Prévu » (violet, pointillés `strokeDasharray`) après. Graphique de la trésorerie (`balanceChart`) et solde des tableaux de bord (`finance-records`).
 
-## Contraste (`contrast.ts`)
-
-- `PAGE_BACKGROUNDS` : fonds de page de l’app (le `body` de Mantine), clair `#ffffff` et sombre `#242424`.
-- `GRAPHIC_CONTRAST` : 3, contraste minimal d’un graphique (une icône) sur son fond (WCAG 2.1, 1.4.11).
-- `contrastRatio(first, second)` : rapport de contraste de deux couleurs `#rgb` / `#rrggbb` (1 à 21) ; `null` pour une autre écriture (un nom, une variable).
-- `readableOn(color, background)` : la couleur gardée seulement si elle se lit sur ce fond (`GRAPHIC_CONTRAST`), sinon `null` (l’appelant prend la couleur du texte).
-- `readableOnFill(color, fill, page)` : la même chose sur un élément rempli : sur son `fill` quand il en a un, sinon (aucun, `transparent`) sur la page. Icône de sorte d’un élément à heures du mois de l’agenda (`CalendarPage` : sa pastille sur plusieurs jours, la page sur un jour). Testé par `apps/web/test/contrast.test.ts`.
-
 ## Téléchargements (`download.ts`)
 
 - `download(content, filename)` : enregistre un fichier dans le navigateur (blob, ou data URL convertie en blob).

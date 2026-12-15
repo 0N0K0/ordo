@@ -22,7 +22,7 @@ Badge d'un élément de liste de réglages, le même partout : dans sa couleur (
 
 ### `ItemKindIcon`
 
-Petite icône de la sorte d’un élément, devant son libellé partout où des éléments de plusieurs sortes sont listés ensemble, la même partout : évènement (`CalendarBlankIcon`), tâche (`CheckSquareIcon`), routine (`ArrowsClockwiseIcon`) ; nommée « Évènement », « Tâche », « Routine » (un seul nom accessible : `role="img"` et `aria-label`, l’icône elle-même cachée ; le même nom en infobulle `Tooltip` au survol, son contenu `aria-hidden` pour ne pas être lu deux fois). Props : `kind` (`ItemKind` : `event`, `task`, `routine`), `size` (défaut 16), `color` (défaut celle du texte). Utilisé par `MyDayRows` (lignes de « Ma journée ») et `CalendarBlock` (éléments de l’agenda).
+Petite icône de la sorte d’un élément, devant son libellé partout où des éléments de plusieurs sortes sont listés ensemble, la même partout : évènement (`CalendarBlankIcon`), tâche (`CheckSquareIcon`), routine (`ArrowsClockwiseIcon`) ; nommée « Évènement », « Tâche », « Routine » (un seul nom accessible : `role="img"` et `aria-label`, l’icône elle-même cachée ; pas d’infobulle, la forme dit la sorte). Props : `kind` (`ItemKind` : `event`, `task`, `routine`), `size` (défaut 16), `color` (défaut celle du texte). Utilisé par `MyDayRows` (lignes de « Ma journée ») et `CalendarBlock` (éléments de l’agenda).
 
 ## `FileBadge.tsx`
 
