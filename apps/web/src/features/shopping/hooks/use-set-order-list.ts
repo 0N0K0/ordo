@@ -4,7 +4,7 @@ import { useOrderMutations } from '../api/orders';
 
 /**
  * Change of the list of an order (attached to a list, moved to another one, detached), with a toast offering
- * « Annuler » (the order put back on the list it had, or without list).
+ * « Annuler » (the order put back on the list it had, or without list, its items at the positions they had).
  * @returns {{ setList: (order: { id: string, shoppingListId?: string | null }, shoppingListId: string | null, onDone?: () => void) => void, pending: boolean }} Change, and whether one runs.
  */
 export function useSetOrderList() {
@@ -24,11 +24,11 @@ export function useSetOrderList() {
       { id: order.id, shoppingListId },
       {
         ...ON_ERROR,
-        onSuccess: () => {
+        onSuccess: (change) => {
           onDone?.();
           notifyWithUndo(
             shoppingListId ? `Commande rattachée à « ${labelOf(shoppingListId)} » : ses éléments la suivent.` : 'Commande détachée de sa liste d’achats : ses éléments la suivent.',
-            () => setOrderList.mutate({ id: order.id, shoppingListId: before }, ON_ERROR),
+            () => setOrderList.mutate({ id: order.id, shoppingListId: before, positions: change.positions }, ON_ERROR),
           );
         },
       },

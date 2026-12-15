@@ -1530,6 +1530,11 @@ export type ShoppingItemPatch = {
   url?: string | null | undefined;
 };
 
+export type ShoppingItemPositionInput = {
+  id: string | number;
+  position: number;
+};
+
 /** How much of a list is paid: all of it (« Payée »), part of it (« Partiellement payée »). */
 export type ShoppingListPayment =
   | 'PAID'
@@ -5177,10 +5182,11 @@ export type DeleteShoppingOrderMutation = { deleteShoppingOrder: boolean };
 export type SetShoppingOrderListMutationVariables = Exact<{
   id: string | number;
   shoppingListId?: string | number | null | undefined;
+  positions?: Array<ShoppingItemPositionInput> | ShoppingItemPositionInput | null | undefined;
 }>;
 
 
-export type SetShoppingOrderListMutation = { setShoppingOrderList: { id: string } };
+export type SetShoppingOrderListMutation = { setShoppingOrderList: { orderId: string, positions: Array<{ id: string, position: number }> } };
 
 export type AttachShoppingOrderEntryMutationVariables = Exact<{
   id: string | number;
@@ -12866,9 +12872,17 @@ export const DeleteShoppingOrderDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteShoppingOrderMutation, DeleteShoppingOrderMutationVariables>;
 export const SetShoppingOrderListDocument = new TypedDocumentString(`
-    mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID) {
-  setShoppingOrderList(id: $id, shoppingListId: $shoppingListId) {
-    id
+    mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID, $positions: [ShoppingItemPositionInput!]) {
+  setShoppingOrderList(
+    id: $id
+    shoppingListId: $shoppingListId
+    positions: $positions
+  ) {
+    orderId
+    positions {
+      id
+      position
+    }
   }
 }
     `) as unknown as TypedDocumentString<SetShoppingOrderListMutation, SetShoppingOrderListMutationVariables>;

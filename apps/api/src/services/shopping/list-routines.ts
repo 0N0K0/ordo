@@ -62,6 +62,46 @@ export async function deleteGoneShoppingLinks(gone: Pick<GoneComments, 'routines
   if (links.length) await client.shoppingListRoutine.deleteMany({ where: { OR: links } });
 }
 
+/** Link of a routine with a shopping list, without its day: one dropped by a merge, made again when it is undone. */
+export interface MergedShoppingLink {
+  routineId: string;
+  shoppingListId: string;
+}
+
+/**
+ * Links of shopping lists with an occurrence of routines that a merge into another day drops (`dropClash`): those whose
+ * list has a link with the occurrence of that day already.
+ * @param {readonly string[]} routineIds Routines whose occurrence is merged (a routine and the sub-routines following it).
+ * @param {string} from Day that identifies the occurrence merged.
+ * @param {string} to Day of the occurrence it is merged into.
+ * @returns {Promise<MergedShoppingLink[]>} Links dropped.
+ */
+export async function shoppingLinksMerged(routineIds: readonly string[], from: string, to: string): Promise<MergedShoppingLink[]> {
+  const rows = await prisma.shoppingListRoutine.findMany({ where: { routineId: { in: [...routineIds] }, date: { in: [parseDay(from), parseDay(to)] } }, select: { routineId: true, shoppingListId: true, date: true } });
+  const linkKey = (row: { routineId: string; shoppingListId: string }) => occurrenceKey(row.routineId, row.shoppingListId);
+  const onTarget = new Set(rows.filter((row) => formatDay(row.date) === to).map(linkKey));
+  return rows.filter((row) => formatDay(row.date) === from && onTarget.has(linkKey(row))).map(({ routineId, shoppingListId }) => ({ routineId, shoppingListId }));
+}
+
+/**
+ * Makes again, on the day of an occurrence whose merge is undone, the links of shopping lists the merge dropped
+ * (`shoppingLinksMerged`), those of lists and routines deleted since left out, one already there kept.
+ * @param {readonly MergedShoppingLink[]} links Links dropped.
+ * @param {string} day Day the occurrence goes back to.
+ * @returns {Promise<void>}
+ */
+export async function restoreMergedShoppingLinks(links: readonly MergedShoppingLink[], day: string): Promise<void> {
+  if (!links.length) return;
+  const [lists, routines] = await Promise.all([
+    prisma.shoppingList.findMany({ where: { id: { in: links.map((link) => link.shoppingListId) } }, select: { id: true } }),
+    prisma.routine.findMany({ where: { id: { in: links.map((link) => link.routineId) } }, select: { id: true } }),
+  ]);
+  const listIds = new Set(lists.map((list) => list.id));
+  const routineIds = new Set(routines.map((routine) => routine.id));
+  const kept = links.filter((link) => listIds.has(link.shoppingListId) && routineIds.has(link.routineId));
+  if (kept.length) await prisma.shoppingListRoutine.createMany({ data: kept.map((link) => ({ ...link, date: parseDay(day) })), skipDuplicates: true });
+}
+
 /**
  * Occurrences of routines a shopping list is for, as stored.
  * @param {string} shoppingListId Shopping list.

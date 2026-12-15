@@ -8,7 +8,7 @@ import { lockEntries } from '../treasury/treasury-locks';
 import { appendShareLines } from '../treasury/treasury-shares';
 import { lockHolderItems } from './holders';
 import { itemsToBuy } from './list-stock';
-import { ORDER_NAME, orderName } from './orders';
+import { ORDER_MOVED_MESSAGE, ORDER_NAME, orderName } from './orders';
 import { peopleIds, withPeople } from './people';
 import { LIST_PROJECTS, listProjectSources } from './list-projects';
 
@@ -112,6 +112,8 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
     await lockEntries([entryId]);
     // Read under the locks: attached at the same time to another entry, the second one is refused.
     const found = await payerOf(payer);
+    // An order moved to another list in between: its items are no longer under the lock taken.
+    if (found.holderId !== holderId) throw clientError('CONFLICT', ORDER_MOVED_MESSAGE);
     if (found.entryId === entryId) throw clientError('BAD_USER_INPUT', found.attached);
     if (found.entryId !== null) throw clientError('BAD_USER_INPUT', ATTACHED_ELSEWHERE);
     const items = await prisma.shoppingItem.findMany({ where: found.items, include: withPeople });

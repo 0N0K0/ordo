@@ -31,7 +31,7 @@ export async function lockUntilCommit(client: Pick<Prisma.TransactionClient, '$e
 }
 
 /** Tables whose rows a transaction keeps from changing (archived, deleted) while it chooses them (`lockRowsForShare`). */
-export type SharedRowsTable = 'Project' | 'Routine';
+export type SharedRowsTable = 'Project' | 'Routine' | 'ShoppingList';
 
 /**
  * Locks rows for the transaction under way (`FOR SHARE`, in the order of their ids): their archiving or deletion meanwhile

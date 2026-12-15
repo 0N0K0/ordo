@@ -3965,9 +3965,17 @@ type Mutation {
   setShoppingListClosed(closed: Boolean!, id: ID!): Boolean!
 
   """
-  Attaches an order to a shopping list, moves it to another one, or detaches it (shoppingListId null): its items follow it (items of the new list, or its own ones), each kept as it is; gives it back as saved.
+  Attaches an order to a shopping list, moves it to another one, or detaches it (shoppingListId null): its items follow it (items of the new list, or its own ones), after the items there or at the positions given (an undo); gives the positions they had before.
   """
-  setShoppingOrderList(id: ID!, shoppingListId: ID): ShoppingOrder!
+  setShoppingOrderList(
+    id: ID!
+
+    """
+    Positions its items go back to (the undo of a change: the positions it gave).
+    """
+    positions: [ShoppingItemPositionInput!]
+    shoppingListId: ID
+  ): ShoppingOrderListChange!
 
   """
   Marks products missing or not by hand (any product; one followed in stock is also missing by its stock).
@@ -6616,6 +6624,16 @@ input ShoppingItemPatch {
   url: String
 }
 
+type ShoppingItemPosition {
+  id: ID!
+  position: Int!
+}
+
+input ShoppingItemPositionInput {
+  id: ID!
+  position: Int!
+}
+
 """
 Shopping list, possibly attached to some tasks and to the treasury entry paying its items in no order; some of its items ordered (`shoppingOrders`).
 """
@@ -6740,6 +6758,13 @@ input ShoppingOrderInput {
   projectId: ID
   storeId: ID
   url: String
+}
+
+type ShoppingOrderListChange {
+  orderId: ID!
+
+  """Positions its items had before (for an undo)."""
+  positions: [ShoppingItemPosition!]!
 }
 
 """

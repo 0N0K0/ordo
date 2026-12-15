@@ -418,7 +418,7 @@ type Documents = {
     "\n  mutation CreateShoppingOrder($shoppingListId: ID, $input: ShoppingOrderInput!) {\n    createShoppingOrder(shoppingListId: $shoppingListId, input: $input)\n  }\n": typeof types.CreateShoppingOrderDocument,
     "\n  mutation UpdateShoppingOrder($id: ID!, $input: ShoppingOrderPatch!) {\n    updateShoppingOrder(id: $id, input: $input) {\n      ...ShoppingOrderFields\n    }\n  }\n": typeof types.UpdateShoppingOrderDocument,
     "\n  mutation DeleteShoppingOrder($id: ID!) {\n    deleteShoppingOrder(id: $id)\n  }\n": typeof types.DeleteShoppingOrderDocument,
-    "\n  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID) {\n    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId) {\n      id\n    }\n  }\n": typeof types.SetShoppingOrderListDocument,
+    "\n  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID, $positions: [ShoppingItemPositionInput!]) {\n    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId, positions: $positions) {\n      orderId\n      positions {\n        id\n        position\n      }\n    }\n  }\n": typeof types.SetShoppingOrderListDocument,
     "\n  mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {\n    attachShoppingOrderEntry(id: $id, entryId: $entryId)\n  }\n": typeof types.AttachShoppingOrderEntryDocument,
     "\n  mutation CreateShoppingDelivery($orderId: ID!, $input: ShoppingDeliveryInput!) {\n    createShoppingDelivery(orderId: $orderId, input: $input)\n  }\n": typeof types.CreateShoppingDeliveryDocument,
     "\n  mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {\n    updateShoppingDelivery(id: $id, input: $input) {\n      ...ShoppingDeliveryFields\n    }\n  }\n": typeof types.UpdateShoppingDeliveryDocument,
@@ -961,7 +961,7 @@ const documents: Documents = {
     "\n  mutation CreateShoppingOrder($shoppingListId: ID, $input: ShoppingOrderInput!) {\n    createShoppingOrder(shoppingListId: $shoppingListId, input: $input)\n  }\n": types.CreateShoppingOrderDocument,
     "\n  mutation UpdateShoppingOrder($id: ID!, $input: ShoppingOrderPatch!) {\n    updateShoppingOrder(id: $id, input: $input) {\n      ...ShoppingOrderFields\n    }\n  }\n": types.UpdateShoppingOrderDocument,
     "\n  mutation DeleteShoppingOrder($id: ID!) {\n    deleteShoppingOrder(id: $id)\n  }\n": types.DeleteShoppingOrderDocument,
-    "\n  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID) {\n    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId) {\n      id\n    }\n  }\n": types.SetShoppingOrderListDocument,
+    "\n  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID, $positions: [ShoppingItemPositionInput!]) {\n    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId, positions: $positions) {\n      orderId\n      positions {\n        id\n        position\n      }\n    }\n  }\n": types.SetShoppingOrderListDocument,
     "\n  mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {\n    attachShoppingOrderEntry(id: $id, entryId: $entryId)\n  }\n": types.AttachShoppingOrderEntryDocument,
     "\n  mutation CreateShoppingDelivery($orderId: ID!, $input: ShoppingDeliveryInput!) {\n    createShoppingDelivery(orderId: $orderId, input: $input)\n  }\n": types.CreateShoppingDeliveryDocument,
     "\n  mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {\n    updateShoppingDelivery(id: $id, input: $input) {\n      ...ShoppingDeliveryFields\n    }\n  }\n": types.UpdateShoppingDeliveryDocument,
@@ -2716,7 +2716,7 @@ export function graphql(source: "\n  mutation DeleteShoppingOrder($id: ID!) {\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID) {\n    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId) {\n      id\n    }\n  }\n"): typeof import('./graphql').SetShoppingOrderListDocument;
+export function graphql(source: "\n  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID, $positions: [ShoppingItemPositionInput!]) {\n    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId, positions: $positions) {\n      orderId\n      positions {\n        id\n        position\n      }\n    }\n  }\n"): typeof import('./graphql').SetShoppingOrderListDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

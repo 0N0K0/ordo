@@ -145,6 +145,7 @@ import { storedLocation } from '../core/geo';
 import { placeLegacyComments, restoreComments, type CommentSnapshot, type GoneCommentOccurrences } from '../core/comments';
 import { assertLossConfirmed, type AfterSave, type LostOccurrences } from '../core/occurrence-rows';
 import { deleteGoneOccurrenceRows, lostOccurrences, occurrenceRowIds, putOccurrenceRows, remapOccurrenceRows } from '../calendar/occurrence-rows';
+import { restoreMergedShoppingLinks, shoppingLinksMerged } from '../shopping/list-routines';
 import {
   constrains,
   occurrenceSlots,
@@ -2523,9 +2524,11 @@ async function saveExceptions(routine: Routine, { before, exceptions, dead = [] 
   const mergedRows = merging ? await occurrenceRowIds('routineId', [routine.id, ...following], date) : [];
   const rowsRefusal = merging ? mergeRefusal(0, mergedRows.length) : null;
   if (rowsRefusal) throw clientError('BAD_USER_INPUT', rowsRefusal);
+  // Its links with shopping lists the day it goes to has already: dropped by the merge, made again if it is undone.
+  const mergedShoppingLinks = merging ? await shoppingLinksMerged([routine.id, ...following], date, key) : [];
   // Cancelled or merged: the exception it had before is kept, given back when that is undone.
   const previous = move && previousMove(prior, move);
-  const saved = exceptions.map((item) => (item === move && (merging || previous) ? { ...item, ...(merging && { mergedRows }), ...(previous && { previous }) } : item));
+  const saved = exceptions.map((item) => (item === move && (merging || previous) ? { ...item, ...(merging && { mergedRows, ...(mergedShoppingLinks.length && { mergedShoppingLinks }) }), ...(previous && { previous }) } : item));
   await prisma.routine.update({ where: { id: routine.id }, data: await ownExceptionsData(routine, withDead(dead, saved)) });
   await followOccurrence(routine.id, moved.from, moved.to);
   await follow();
@@ -2632,6 +2635,7 @@ export async function removeRoutineException(id: string, from: string, comments:
   if (move.merged) {
     await prisma.routine.update({ where: { id }, data: await ownExceptionsData(found, withDead(dead, next)) });
     await putOccurrenceRows('routineId', move.mergedRows ?? [], target);
+    await restoreMergedShoppingLinks(move.mergedShoppingLinks ?? [], target);
     // Its sub-routines settled with its exceptions.
     await inheritEqualRoutineValues([id]);
   } else {

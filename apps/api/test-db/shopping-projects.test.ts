@@ -8,7 +8,8 @@ import { addItem, createShoppingList, duplicateShoppingList, setItemPurchased, u
 import { LIST_PROJECTS, listProjectSources } from '../src/services/shopping/list-projects';
 import { shoppingLinksLost, shoppingListOccurrences } from '../src/services/shopping/list-routines';
 import { setProjectArchived } from '../src/services/projects/projects';
-import { bulkDeleteRoutines, bulkSetRoutinesArchived, moveRoutineOccurrence, patchRoutine } from '../src/services/routines/routines';
+import { bulkDeleteRoutines, bulkSetRoutinesArchived, moveRoutineOccurrence, patchRoutine, removeRoutineException } from '../src/services/routines/routines';
+import { convertRoutineToTask } from '../src/services/routines/conversion';
 import { deleteProject, projectLosses } from '../src/services/projects/projects';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createContributor } from '../src/services/people/contributors';
@@ -187,6 +188,19 @@ describe('occurrences de routines d’une liste d’achats : fusion, suppression
     );
     await inWorkspace(() => moveRoutineOccurrence(daily, '2026-12-25', '2026-12-24', undefined, 'MERGE'));
     expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([{ routineId: daily, date: '2026-12-24' }]);
+    // The merge undone: the link it dropped is made again on the day of the occurrence.
+    await inWorkspace(() => removeRoutineException(daily, '2026-12-25', [], true));
+    expect(await inWorkspace(() => shoppingListOccurrences(list.id))).toEqual([
+      { routineId: daily, date: '2026-12-24' },
+      { routineId: daily, date: '2026-12-25' },
+    ]);
+  });
+
+  it('counts the links of a routine turned into a task in the confirmation', async () => {
+    const noel = await christmas();
+    const list = await inWorkspace(() => createShoppingList({ label: 'Achats de Noël', taskIds: [], missing: false }));
+    await inWorkspace(() => updateShoppingList(list.id, { routineOccurrences: [{ routineId: noel, date: '2026-12-25' }] }));
+    await expect(inWorkspace(() => convertRoutineToTask(noel, false))).rejects.toMatchObject({ extensions: { code: 'CONFIRMATION_REQUIRED', lost: { shoppingLists: 1 } } });
   });
 
   it('counts the links a deletion of the routine takes, then they go with it (the list stays)', async () => {

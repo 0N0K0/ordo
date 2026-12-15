@@ -6,6 +6,7 @@ import {
   createDelivery,
   createOrder,
   ORDER_MOVED_MESSAGE,
+  SOURCE_LIST_CLOSED_MESSAGE,
   setDeliveryReceived,
   setOrderList,
   TARGET_LIST_CLOSED_MESSAGE,
@@ -119,6 +120,44 @@ describe('liste d’une commande', () => {
     expect(await stored(order)).toEqual({ order: { shoppingListId: null, holderId: order, entryId: null }, items: [{ label: 'Lait', shoppingListId: null, holderId: order, deliveryId: null, purchasedAt: null }] });
     await inWorkspace(() => setOrderList(order, second));
     expect((await stored(order)).order).toEqual({ shoppingListId: second, holderId: second, entryId: null });
+  });
+
+  it('puts the items back at their positions when a change is undone', async () => {
+    const { list, order } = await inWorkspace(async () => {
+      const created = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
+      const milk = await addItem({ shoppingListId: created.id }, { ...ITEM, label: 'Lait', typedQuantity: 1 });
+      await addItem({ shoppingListId: created.id }, { ...ITEM, label: 'Œufs', typedQuantity: 6 });
+      const bread = await addItem({ shoppingListId: created.id }, { ...ITEM, label: 'Pain', typedQuantity: 1 });
+      return { list: created.id, order: (await createOrder(created.id, { ...ORDER, itemIds: [milk.id, bread.id] })).id };
+    });
+    const positions = () => inWorkspace(() => prisma.shoppingItem.findMany({ where: { orderId: order }, select: { label: true, position: true }, orderBy: BY_POSITION_ONLY }));
+    const before = await positions();
+    const change = await inWorkspace(() => setOrderList(order, null));
+    expect(change.positions).toHaveLength(2);
+    await inWorkspace(() => setOrderList(order, list, change.positions));
+    expect(await positions()).toEqual(before);
+  });
+
+  it('refuses to take an order out of a closed list', async () => {
+    const { list, order } = await inWorkspace(async () => {
+      const created = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
+      return { list: created.id, order: (await createOrder(created.id, ORDER)).id };
+    });
+    await inWorkspace(() => setShoppingListClosed(list, true));
+    expect(await refusalOf(inWorkspace(() => setOrderList(order, null)))).toBe(SOURCE_LIST_CLOSED_MESSAGE);
+  });
+
+  it('keeps a write of the order’s items from going on under the lock of the list it left', async () => {
+    const { order } = await orderOfItsOwn();
+    const list = await inWorkspace(async () => (await createShoppingList({ label: 'Courses', taskIds: [], missing: false })).id);
+    const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { orderId: order }, select: { id: true } }));
+    const results = await Promise.allSettled([
+      inWorkspace(() => setOrderList(order, list)),
+      inWorkspace(() => createDelivery(order, { ...DELIVERY, itemIds: items.map((item) => item.id) })),
+    ]);
+    for (const result of results) if (result.status === 'rejected') expect((result.reason as Error).message).toBe(ORDER_MOVED_MESSAGE);
+    const after = await stored(order);
+    for (const item of after.items) expect(item).toMatchObject({ shoppingListId: after.order.shoppingListId, holderId: after.order.holderId });
   });
 
   it('refuses a closed or archived list, an archived order, an order of an archived list', async () => {

@@ -376,7 +376,8 @@ const previousExceptionSchema = z.object({
  * keeps the day of its rule as its identity (its ticks, comments, checklist and links with events), shown on its new
  * day; or merged (`merged`): it is no longer an occurrence of its own, its rows went to the occurrence identified by
  * its new day, which keeps its own days and times (`mergedRows`: the rows it brought, those that go back to its day
- * when the merge is undone). Cancelled or merged, it keeps the exception the occurrence had before (`previous`: moved,
+ * when the merge is undone; `mergedShoppingLinks`: the links with shopping lists it had that the day it went to had
+ * already, dropped there, made again on its day when the merge is undone). Cancelled or merged, it keeps the exception the occurrence had before (`previous`: moved,
  * kept apart, other times), given back when that is undone.
  */
 export const routineExceptionSchema = ruleExceptionSchema
@@ -385,6 +386,7 @@ export const routineExceptionSchema = ruleExceptionSchema
     apart: z.boolean().optional(),
     merged: z.boolean().optional(),
     mergedRows: z.array(z.string()).max(MAX_MERGED_ROWS).optional(),
+    mergedShoppingLinks: z.array(z.object({ routineId: z.string(), shoppingListId: z.string() })).max(MAX_MERGED_ROWS).optional(),
     previous: previousExceptionSchema.optional(),
   })
   .refine((exception) => exception.kind !== 'MOVED' || Boolean(exception.startDate && exception.startDate !== exception.date) || exception.times !== null, 'Choisissez un autre jour ou d’autres horaires.')
