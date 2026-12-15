@@ -31,7 +31,8 @@ import { useDocumentOptions } from '../../documents/api';
 import { SupportingDocumentsSelect } from './SupportingDocumentsSelect';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
 import { entryValues, type EntryValues } from '../lib/entry-values';
-import { directionChange, entryPatch, entryPayload } from '../lib/entry-patch';
+import { directionChange, entryPatch, entryPayload, settledDocumentFill } from '../lib/entry-patch';
+import { GroupSaveButton } from '../../../components/actions/GroupSaveButton';
 import { useCategoryCreator, useEntryCreators } from '../hooks/use-settings-items';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
@@ -99,7 +100,10 @@ interface LinkedSummary {
 }
 
 /** Fields of an entry saved on leaving them, in its panel: texts and amounts; its repetition once a choice is made or a number left (`onCommit`). */
-const ON_BLUR = ['label', 'amount', 'note', 'url', 'allocations', 'recurrence'] as const;
+const ON_BLUR = ['label', 'amount', 'note', 'url', 'recurrence'] as const;
+
+/** Documents settled: saved together by « Enregistrer », with the amount and the label they give to an empty entry. */
+const SETTLED = ['allocations'] as const;
 
 /**
  * Entries of the data of a treasury query (the lists of entries and forecasts).
@@ -121,9 +125,11 @@ interface EntryFormProps {
  * Treasury entry: account, execution and value dates, label, money in or out, payer or payee (client or
  * counterparty), categories and context (on its lines when split), method of its direction, project, description and linked entries; a forecast may repeat,
  * an actual entry settles invoices (money in) or refunds credit notes (money out), Ordo or imported. A new entry is a
- * form with « Ajouter »; an existing one, its panel, saves each field as soon as it changes (texts, amounts and the
- * settled documents on leaving them, `useFieldSave`): that field only (`entryPatch`), its split (edited in the table
- * only) sent from here only when its direction changes (its amounts signed again). Archived, it is read only.
+ * form with « Ajouter »; an existing one, its panel, saves each field as soon as it changes (texts and amounts on
+ * leaving them, `useFieldSave`): that field only (`entryPatch`), its split (edited in the table only) sent from here
+ * only when its direction changes (its amounts signed again); the documents it settles, which only make sense
+ * together with their amounts, by their « Enregistrer » (`GroupSaveButton`), with the amount and the label they give
+ * to an empty entry (a new one takes them when a document is chosen). Archived, it is read only.
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -156,12 +162,15 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   const cached = useCachedItem(treasuryKey, entriesOf, (item: TreasuryEntry | ForecastEntry) => item.id === entry?.id);
   const current = entry && (cached ?? entry);
   const readOnly = Boolean(current?.archived);
-  const { form, saving, commit, fieldProps } = useFieldSave(base, {
+  const { form, saving, commit, fieldProps, group } = useFieldSave(base, {
     // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`entryPatch`); its direction is the sign of its amount and of its lines in the API, read from the values as saved.
     save: entry ? (changes, previous) => updateEntry.mutateAsync({ id: entry.id, input: entryPatch(changes, previous) }) : null,
     schema: treasuryEntrySchema,
     saved: current && entryValues(current, { status: current.status, copy: false, accountId: current.accountId }),
     onBlur: ON_BLUR,
+    together: SETTLED,
+    // An empty entry takes the amount and the name of the documents it settles, saved with them.
+    derive: (input) => settledFill(input),
     readOnly,
   });
   const values = form.values;
@@ -225,6 +234,15 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
       .map((document) => settleOption(settledKey(document.id, true), `${document.number} (importé) — ${document.clientName}`, document)),
   ];
   const allocated = sumOf(values.allocations, (allocation) => allocation.amount);
+
+  /**
+   * Amount and label the documents settled give to an empty entry.
+   * @param {Pick<EntryValues, 'amount' | 'label' | 'allocations'>} input Values of the entry.
+   * @returns {Partial<EntryValues>} Amount and label given.
+   */
+  function settledFill(input: Pick<EntryValues, 'amount' | 'label' | 'allocations'>): Partial<EntryValues> {
+    return settledDocumentFill(input, (allocation) => settleable.find((option) => option.value === allocationKey(allocation))?.name, incoming);
+  }
   const keyOf = (allocation: TreasuryAllocationInput) => allocationKey(allocation);
 
   // A new entry only: an existing one is saved field by field (Enter saves the text typed).
@@ -436,12 +454,9 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                         // A document chosen (nothing typed): the amount it settles proposed with it.
                         // eslint-disable-next-line no-restricted-syntax -- a choice in a list, the amount it brings.
                         const amount = option ? Math.min(option.balance, Math.max(0, values.amount - allocated + allocation.amount)) || option.balance : allocation.amount;
-                        // An empty entry takes the amount and the name of the document it settles (saved with it).
-                        changeTogether({
-                          allocations: values.allocations.map((item, position) => (position === index ? { ...allocationOfKey(key), amount } : item)),
-                          ...(option && !values.amount && { amount: allocated - allocation.amount + amount }),
-                          ...(option && !values.label.trim() && { label: `${incoming ? 'Règlement' : 'Remboursement'} ${option.name}` }),
-                        });
+                        const allocations = values.allocations.map((item, position) => (position === index ? { ...allocationOfKey(key), amount } : item));
+                        // A new entry takes at once the amount and the name of the document it settles (an existing one when they are saved).
+                        form.setValues({ allocations, ...(!entry && settledFill({ ...values, allocations })) });
                       }}
                     />
                     <AmountInput
@@ -451,13 +466,12 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                       min={0}
                       value={allocation.amount}
                       onChange={(value) => form.setFieldValue(`allocations.${index}.amount`, typeof value === 'number' ? value : 0)}
-                      onBlur={() => commit(['allocations'])}
                     />
                     <RemoveButton
                       label="Retirer"
                       size="lg"
                       aria-label={`Retirer le document ${index + 1}`}
-                      onClick={() => changeTogether({ allocations: values.allocations.filter((_, position) => position !== index) })}
+                      onClick={() => form.setValues({ allocations: values.allocations.filter((_, position) => position !== index) })}
                     />
                   </Group>
                 ))}
@@ -479,6 +493,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                     </Text>
                   )}
                 </Group>
+                <GroupSaveButton group={group} />
               </>
             )}
 

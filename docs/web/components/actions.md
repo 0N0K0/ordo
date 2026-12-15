@@ -19,10 +19,15 @@ Ces briques sont imposées par les règles eslint (voir [Conventions](../app.md#
 | Rangée d'actions sans titre, à droite                    | `ActionsRow`    |
 | « Dupliquer » dans un formulaire ou une barre d'outils    | `DuplicateButton` |
 | Crayon d'une section modifiée en place dans un panneau   | `EditToggle`    |
+| « Enregistrer » de champs qui ne valent qu’ensemble       | `GroupSaveButton` |
 
 ## `DuplicateButton.tsx`
 
 `DuplicateButton({ item, duplicate, done, open?, hint?, iconOnly?, size? })` : bouton « Dupliquer » : la copie est enregistrée tout de suite (`duplicateItems` de `selection-actions`), annoncée par un toast, puis ouverte (même libellé) ; le bouton attend pendant ce temps (`useAsyncAction`). « Dupliquer » est le seul mot et le seul comportement de copie de l'app, sans « Annuler » dans le toast. `iconOnly` : icône seule (`IconAction`) avec son infobulle. Les menus et les sélections prennent `duplicateRowsAction`. eslint interdit « Dupliquer » écrit ailleurs, « Cloner » et les formulaires de copie (attributs `copy` / `copyOf`). Utilisé par `DocumentEditor` (le panneau d'un évènement prend `duplicateRowsAction` dans son menu).
+
+## `GroupSaveButton.tsx`
+
+`GroupSaveButton({ group })` : « Enregistrer » (disquette, `ActionButton` plein) des champs qui ne valent qu’ensemble dans un panneau enregistré champ par champ (`together` de `useFieldSave`, voir [Hooks](../hooks.md#use-field-savets)) : juste sous eux, à droite (enfant de leur `Stack`), rien sur un nouvel élément ni en lecture seule (`group.active`). Désactivé tant qu’aucun champ du groupe n’a changé ou que l’un est invalide (refusé par le schéma, ou une erreur dessous), il attend pendant l’enregistrement du groupe (`groupSaveState` de `lib/form`). Imposé par eslint dans les panneaux de détail (liste `DETAIL_PANELS`) : pas de `onBlur` qui enregistre une liste nommée de champs (`commit(LISTE)`), pas d’« Enregistrer » écrit à la main dans un `ActionButton`. Utilisé par `MailAccountForm` (la connexion), `ImportedDocumentForm` (les totaux), `EntryForm` (les documents réglés), `DocumentEditor` (les conditions de règlement avec l’échéance).
 
 ## `EditToggle.tsx`
 

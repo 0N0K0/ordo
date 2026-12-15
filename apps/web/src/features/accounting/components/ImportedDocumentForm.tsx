@@ -10,6 +10,7 @@ import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
+import { GroupSaveButton } from '../../../components/actions/GroupSaveButton';
 import { accountingQueryKey } from '../api';
 
 import { useProjectTree } from '../../projects/api';
@@ -42,10 +43,10 @@ interface FormValues extends Record<string, unknown> {
   file: File | null;
 }
 
-/** Fields of an imported document saved on leaving them, in its panel: texts and amounts. */
-const ON_BLUR = ['number', 'label', 'clientName', 'note', 'totalNet', 'totalVat', 'totalGross'] as const;
+/** Fields of an imported document saved on leaving them, in its panel: texts. */
+const ON_BLUR = ['number', 'label', 'clientName', 'note'] as const;
 
-/** Totals: saved together on leaving one of them (HT and TVA give the TTC). */
+/** Totals: saved together by « Enregistrer » (HT and TVA give the TTC). */
 const TOTALS = ['totalNet', 'totalVat', 'totalGross'] as const;
 
 /**
@@ -108,8 +109,9 @@ const importedOf = (data: ImportedDocument[] | ImportedDocument | null): readonl
  * Import of a quote or an invoice issued before Ordo: type, number, dates, client, project, totals and file.
  * Its lines are not imported: the file is the document. An invoice or a credit note has its account of collection
  * (« Compte d'encaissement », saved on its own as soon as chosen; a new one takes the account by default). A new import is a form with « Importer »; an existing one, its
- * panel, saves each field as soon as it changes, that field only (texts and amounts on leaving them, `useFieldSave`),
- * a file chosen too, the one of the cache followed; archived, it is read only.
+ * panel, saves each field as soon as it changes, that field only (texts on leaving them, `useFieldSave`), a file
+ * chosen too, the one of the cache followed; its totals, which only make sense together, by their « Enregistrer »
+ * (`GroupSaveButton`); archived, it is read only.
  * @param {{ document?: ImportedDocument, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -124,12 +126,13 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
   const current = document && (cached ?? document);
   const readOnly = Boolean(current?.archived);
   // A file chosen is sent with the values, once (it replaces the current one).
-  const { form, saving, commit, fieldProps } = useFieldSave(base, {
+  const { form, saving, fieldProps, group } = useFieldSave(base, {
     // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`importedPatch`); its free client name is read from its client.
     save: document ? (changes, previous) => update.mutateAsync({ id: document.id, input: importedPatch(changes, previous), file: changes.file ?? null }) : null,
     schema: importedDocumentSchema,
     saved: current && importedValues(current),
     onBlur: ON_BLUR,
+    together: TOTALS,
     readOnly,
   });
   const values = form.values;
@@ -186,7 +189,6 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               decimals={MONEY_DECIMALS}
               currency={values.currency}
               {...form.getInputProps('totalNet')}
-              onBlur={() => commit(TOTALS)}
               onChange={(value) => {
                 const totalNet = typeof value === 'number' ? value : 0;
                 form.setValues({
@@ -200,7 +202,6 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               decimals={MONEY_DECIMALS}
               currency={values.currency}
               {...form.getInputProps('totalVat')}
-              onBlur={() => commit(TOTALS)}
               onChange={(value) => {
                 const totalVat = typeof value === 'number' ? value : 0;
                 form.setValues({
@@ -209,8 +210,9 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
                 });
               }}
             />
-            <AmountInput label="Total TTC" decimals={MONEY_DECIMALS} currency={values.currency} description="Débours compris" {...form.getInputProps('totalGross')} onBlur={() => commit(TOTALS)} />
+            <AmountInput label="Total TTC" decimals={MONEY_DECIMALS} currency={values.currency} description="Débours compris" {...form.getInputProps('totalGross')} />
           </SimpleGrid>
+          <GroupSaveButton group={group} />
           <FileInput
             label="Document"
             placeholder={document?.filename ?? 'PDF du devis ou de la facture'}
