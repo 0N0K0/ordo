@@ -65,6 +65,8 @@ interface FormDescriptionProps {
   error?: string;
   /** Ctrl/⌘ + Enter in the editor (a new item: its form sent). Optional. */
   onSubmitShortcut?: () => void;
+  /** Lines of the editor at least. Optional. Default = 3. */
+  minRows?: number;
 }
 
 /**
@@ -73,7 +75,7 @@ interface FormDescriptionProps {
  * @param {FormDescriptionProps} props Component props.
  * @returns {JSX.Element} Section.
  */
-export function FormDescription({ field, commit, targets, suggestions, readOnly = false, placeholder, title, what, error, onSubmitShortcut }: FormDescriptionProps) {
+export function FormDescription({ field, commit, targets, suggestions, readOnly = false, placeholder, title, what, error, onSubmitShortcut, minRows = 3 }: FormDescriptionProps) {
   return (
     <DescriptionSection
       value={field.value}
@@ -85,7 +87,7 @@ export function FormDescription({ field, commit, targets, suggestions, readOnly 
         field.onChange(next);
         commit();
       }}
-      editor={({ autoFocus }) => <MarkdownEditor {...field} value={field.value ?? ''} suggestions={suggestions} minRows={3} autoFocus={autoFocus} placeholder={placeholder} error={error} onSubmitShortcut={onSubmitShortcut} />}
+      editor={({ autoFocus }) => <MarkdownEditor {...field} value={field.value ?? ''} suggestions={suggestions} minRows={minRows} autoFocus={autoFocus} placeholder={placeholder} error={error} onSubmitShortcut={onSubmitShortcut} />}
     />
   );
 }

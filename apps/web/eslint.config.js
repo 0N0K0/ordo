@@ -1865,7 +1865,7 @@ export default defineConfig([
   },
   {
     // The other places where the « Rappels » of a task, a routine or an event are edited: their field (ItemReminders).
-    files: ['src/features/tasks/components/TaskCreateForm.tsx', 'src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
+    files: ['src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {

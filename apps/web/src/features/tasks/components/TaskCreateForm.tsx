@@ -208,6 +208,7 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
               suggestions={context.suggestionsFor(form.values.projectId || null)}
               error={form.errors.description as string | undefined}
               onSubmitShortcut={() => handleSubmit()}
+              minRows={5}
             />
             <PanelGroup title={PANEL_GROUPS.relations}>
               <TaskSelect

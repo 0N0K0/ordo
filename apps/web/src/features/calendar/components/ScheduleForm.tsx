@@ -1,7 +1,6 @@
 import { DEFAULT_SCHEDULE_KIND_LABEL, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
 import { itemSelectProps } from '../../../components/items/item-look';
-// eslint-disable-next-line no-restricted-imports -- the reminders of an éphéméride, a field of their own.
-import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
+import { EphemerisRemindersField } from '../../../components/inputs/ItemReminders';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
@@ -118,9 +117,7 @@ export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkS
             </PanelGroup>
             {ephemeris && (
               <PanelGroup title={PANEL_GROUPS.alarms}>
-                <RemindersSelect
-                  label="Rappels"
-                  description="Comptés depuis le premier jour de chaque suite de jours qu’elle couvre (minuit pour une journée entière) : avant son début, 24 h au plus ; ou à une heure de ce jour ou de quelques jours avant."
+                <EphemerisRemindersField
                   value={values.reminders}
                   onChange={(reminders) => form.setFieldValue('reminders', reminders)}
                   error={form.errors.reminders as string | undefined}

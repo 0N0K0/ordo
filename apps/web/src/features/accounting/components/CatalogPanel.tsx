@@ -97,7 +97,7 @@ function CatalogItemForm({ item, onDone }: { item?: CatalogItem; onDone: () => v
               {...form.getInputProps('kind')}
               onChange={(kind) => form.setValues({ kind: kind as CatalogItemInput['kind'], ...(kind === 'DISBURSEMENT' && { vatRate: 0, unit: 'FLAT' }) })}
             />
-            <FormDescription field={fieldProps('description')} commit={() => commit(['description'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
+            <FormDescription field={fieldProps('description')} commit={() => commit(['description'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} minRows={2} />
           </>
         }
         comments={

@@ -99,6 +99,7 @@ function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormProps) {
             readOnly={readOnly}
             error={form.errors.description as string | undefined}
             onSubmitShortcut={() => (milestone ? commit(['description']) : handleSubmit())}
+            minRows={4}
           />
         }
         side={

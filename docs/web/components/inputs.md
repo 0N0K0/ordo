@@ -79,8 +79,9 @@ Les « Rappels » d’une tâche, d’une routine et d’un évènement : un cha
 - `TaskRemindersField({ value, minDate, startDate, deadline, noDueDay?, onChange, error?, disabled? })` (`noDueDay` : sans échéance réelle, désactivé avec `NO_DUE_DAY_REMINDERS`, « Aucun jour possible selon ses horaires : rien ne sonnera. ») : « À HH:MM » et « N jours avant » l’échéance (`DAY_REMINDER_KINDS`, `day` vide, case « Chaque jour ») ; aide selon « Ouverture » / « Début » / « Échéance » ; désactivé sans échéance (« Donnez-lui une échéance pour recevoir des rappels. »). Utilisé par `TaskCreateForm`, `TaskDetail` (tâches), `ReminderItemPanel` (alarmes).
 - `RoutineRemindersField({ timed, value, onChange, error?, disabled? })` : aux quatre repères (`ROUTINE_REMINDER_ANCHORS`) ; `timed` faux (routine sans aucune heure, `routineHasHours`) : à une heure du jour seulement (`DAY_REMINDER_KINDS`), avec son aide. Utilisé par `RoutineReminders` (routines), `ReminderItemPanel`.
 - `EventRemindersField({ allDay, value, onChange, error?, disabled? })` : depuis le début ou la fin (`EVENT_REMINDER_ANCHORS`), aide selon la journée entière. Utilisé par `EventForm` (agenda), `ReminderItemPanel`.
+- `EphemerisRemindersField({ value, onChange, error?, disabled? })` : rappels d’une éphéméride, comptés depuis le premier jour de chaque suite de jours qu’elle couvre. Utilisé par `ScheduleForm`.
 
-Garde eslint : `RemindersSelect` ne s’importe pas dans les panneaux d’une tâche, d’une routine et d’un évènement, ni dans `TaskCreateForm`, `RoutineSchedule` et `features/alarms` (hors pages) : ils prennent ces champs.
+Garde eslint : `RemindersSelect` ne s’importe pas dans les panneaux d’une tâche, d’une routine et d’un évènement, ni dans les formulaires de la disposition commune (`DetailLayout`, dont `TaskCreateForm` et `ScheduleForm`), `RoutineSchedule` et `features/alarms` (hors pages) : ils prennent ces champs.
 
 ### `RingtoneSelect`
 
