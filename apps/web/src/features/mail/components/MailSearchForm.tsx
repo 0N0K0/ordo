@@ -13,6 +13,10 @@ import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { accountLabel } from '../lib/mail-format';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { hasFieldError } from '../../../lib/form';
+
+/** Fields of « Critères avancés ». */
+const ADVANCED_FIELDS = ['from', 'to', 'subject', 'body', 'since', 'until', 'attachments'];
 
 type SearchValues = MailSearchCriteria & { label: string } & Record<string, unknown>;
 
@@ -124,6 +128,7 @@ export function MailSearchForm({ search, initial, onDone }: { search?: MailSearc
             <PanelGroup
               title="Critères avancés"
               collapsible
+              invalid={hasFieldError(form.errors, ADVANCED_FIELDS)}
               summary={[values.from, values.to, values.subject, values.body, (values.since || values.until) && 'Reçu', values.attachments && 'Avec pièce jointe']}
             >
               <TextInput label="De" placeholder="Nom ou adresse" {...form.getInputProps('from')} />

@@ -14,7 +14,7 @@ import { occurrenceBoundByParent } from '../../routines/lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { useFormClose } from '../../../hooks/use-group-close';
+import { useFormClose, type GiveUp } from '../../../hooks/use-group-close';
 import { notifySuccess } from '../../../components/feedback/notify';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { useRoutineMutations } from '../../routines/api';
@@ -65,7 +65,7 @@ function PanelFoot({ reading, secondary, danger, saving, dirty, onClose }: { rea
  * (declined: put back); or deleting it (its own question). Its « … » menu converts the schedule into an éphéméride or
  * the reverse (`useScheduleConversion`, the whole schedule whatever the scope; the panel closes once converted).
  * Closed without « Enregistrer », a valid change is saved, an invalid one keeps the panel open (`useFormClose`).
- * @param {{ label: string, schedule: WorkScheduleRule, slot: ScheduleSlotTime, scope: CalendarEventScope | null, onDelete: (schedule: WorkScheduleRule, slot: ScheduleSlotTime, leave: () => void) => void, onClose: () => void }} props Component props.
+ * @param {{ label: string, schedule: WorkScheduleRule, slot: ScheduleSlotTime, scope: CalendarEventScope | null, onDelete: (schedule: WorkScheduleRule, slot: ScheduleSlotTime, giveUp: GiveUp) => void, onClose: () => void }} props Component props.
  * @returns {JSX.Element} Panel.
  */
 export function SlotEditForm({
@@ -80,8 +80,8 @@ export function SlotEditForm({
   schedule: WorkScheduleRule;
   slot: ScheduleSlotTime;
   scope: CalendarEventScope | null;
-  /** Deletes the slot as it is now, in its schedule as it is now; `leave` drops its change and closes the panel, once the deletion is chosen. */
-  onDelete: (schedule: WorkScheduleRule, slot: ScheduleSlotTime, leave: () => void) => void;
+  /** Deletes the slot as it is now, in its schedule as it is now; `giveUp.chosen` drops its change and closes the panel once the deletion is chosen, `giveUp.declined` tells a later question declined. */
+  onDelete: (schedule: WorkScheduleRule, slot: ScheduleSlotTime, giveUp: GiveUp) => void;
   onClose: () => void;
 }) {
   const { update } = useWorkScheduleMutations();
@@ -90,7 +90,7 @@ export function SlotEditForm({
   const form = useAppForm<ScheduleSlotTime & Record<string, unknown>>({ initialValues: { ...slot }, schema: scheduleSlotTimeSchema });
   const reading = scope === null;
   // Saved by « Enregistrer » or on closing the panel (a valid change; kept open on an invalid one).
-  const { submit: save, saving } = useFormClose({
+  const { submit: save, saving, giveUp } = useFormClose({
     form,
     schema: scheduleSlotTimeSchema,
     active: !reading,
@@ -154,13 +154,10 @@ export function SlotEditForm({
           danger={
             <OccurrenceButton
               action="delete"
-              onClick={() =>
-                // Its change given up once the deletion is chosen (the panel closes then), kept while it is declined.
-                onDelete(saved.current.schedule, saved.current.slot, () => {
-                  form.resetDirty();
-                  onClose();
-                })
-              }
+              // Not while a save of the slot runs: never two writes of its schedule at once.
+              disabled={saving}
+              // Its change given up once the deletion is chosen (the panel closes then), kept while it is declined.
+              onClick={() => onDelete(saved.current.schedule, saved.current.slot, giveUp(onClose))}
             />
           }
           saving={saving}
@@ -199,7 +196,7 @@ interface OccurrenceValues extends Record<string, unknown> {
  * first day. The occurrence of the cache is followed (moved or changed elsewhere). A cancelled occurrence is only given back
  * (« Rétablir »); one of an archived routine is read only, also when the routine is archived elsewhere while the panel
  * is open. Closed without « Enregistrer », a valid change is saved, an invalid one keeps the panel open (`useFormClose`).
- * @param {{ occurrence: RoutineOccurrenceRef, movedFrom: string | null, scope: CalendarEventScope | null, onCancel: (leave: () => void) => void, onDelete: (leave: () => void) => void, onRestore: () => void, onClose: () => void }} props Component props.
+ * @param {{ occurrence: RoutineOccurrenceRef, movedFrom: string | null, scope: CalendarEventScope | null, onCancel: (giveUp: GiveUp) => void, onDelete: (giveUp: GiveUp) => void, onRestore: () => void, onClose: () => void }} props Component props.
  * @returns {JSX.Element} Panel.
  */
 export function RoutineOccurrenceForm({
@@ -215,10 +212,10 @@ export function RoutineOccurrenceForm({
   /** Day of the rule it was moved from, if any (finds it in the cache once moved). */
   movedFrom: string | null;
   scope: CalendarEventScope | null;
-  /** Cancels it; `leave` drops its change and closes the panel, once the cancel is confirmed. */
-  onCancel: (leave: () => void) => void;
-  /** Deletes it; `leave` drops its change and closes the panel, once the occurrences deleted are chosen. */
-  onDelete: (leave: () => void) => void;
+  /** Cancels it; `giveUp.chosen` drops its change and closes the panel once the cancel is confirmed. */
+  onCancel: (giveUp: GiveUp) => void;
+  /** Deletes it; `giveUp.chosen` drops its change and closes the panel once the occurrences deleted are chosen, `giveUp.declined` tells a later question declined. */
+  onDelete: (giveUp: GiveUp) => void;
   onRestore: () => void;
   onClose: () => void;
 }) {
@@ -240,14 +237,6 @@ export function RoutineOccurrenceForm({
     schema: routineSlotSchema,
   });
   const reading = scope === null;
-  /**
-   * Drops its change and closes the panel: its cancel or its deletion chosen.
-   * @returns {void}
-   */
-  const leave = () => {
-    form.resetDirty();
-    onClose();
-  };
   // Changed elsewhere (dragged in the calendar, another tab): taken while nothing is changed here.
   const saved = current && currentSlot ? { date: current.dueDate, fromTime: currentSlot.fromTime, dueTime: currentSlot.dueTime, optional: false } : null;
   const savedKey = saved && JSON.stringify(saved);
@@ -385,8 +374,9 @@ export function RoutineOccurrenceForm({
           danger={
             <>
               {/* Its change given up once the cancel or the deletion is chosen (the panel closes then), kept while it is declined. */}
-              <OccurrenceButton action="cancel" onClick={() => onCancel(leave)} />
-              <OccurrenceButton action="delete" onClick={() => onDelete(leave)} />
+              {/* Not while a save of the occurrence runs: never two writes of its routine at once. */}
+              <OccurrenceButton action="cancel" disabled={saving} onClick={() => onCancel(closing.giveUp(onClose))} />
+              <OccurrenceButton action="delete" disabled={saving} onClick={() => onDelete(closing.giveUp(onClose))} />
             </>
           }
           saving={saving}

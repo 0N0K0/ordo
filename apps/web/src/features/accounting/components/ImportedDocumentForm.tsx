@@ -1,6 +1,6 @@
-import { LabelField } from '../../../components/inputs/LabelField';
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
-import { Checkbox, Fieldset, FileInput, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
+import { Checkbox, FileInput, Select, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType, importedDocumentSchema, round2, MONEY_DECIMALS } from '@ordo/shared';
 import { FilePdfIcon, FileArrowUpIcon } from '@phosphor-icons/react';
@@ -9,7 +9,6 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { GroupSaveButton } from '../../../components/actions/GroupSaveButton';
 import { accountingQueryKey } from '../api';
 
@@ -19,7 +18,7 @@ import { DOCUMENT_TYPE_LABELS } from '../lib/labels';
 import { clientProjectOptions } from '../../projects/lib/tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { AmountInput } from '../../../components/inputs/AmountInput';
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ClientSelect } from '../../projects/components/ClientSelect';
 import { AccountSelectField } from '../../treasury/components/AccountSelectField';
@@ -111,7 +110,10 @@ const importedOf = (data: ImportedDocument[] | ImportedDocument | null): readonl
  * (« Compte d'encaissement », saved on its own as soon as chosen; a new one takes the account by default). A new import is a form with « Importer »; an existing one, its
  * panel, saves each field as soon as it changes, that field only (texts on leaving them, `useFieldSave`), a file
  * chosen too, the one of the cache followed; its totals, which only make sense together, by their « Enregistrer »
- * (`GroupSaveButton`); archived, it is read only.
+ * (`GroupSaveButton`); archived, it is read only. Laid out by `DetailLayout`: its number in the header, with what an
+ * import is; its type, subject, client (or the name of one out of Ordo), project, file and description in the main
+ * column; the groups « Dates » (date, due date), « Totaux » (currency, totals, their « Enregistrer ») and
+ * « Encaissement » (settled, account of collection) on the side.
  * @param {{ document?: ImportedDocument, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -126,7 +128,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
   const current = document && (cached ?? document);
   const readOnly = Boolean(current?.archived);
   // A file chosen is sent with the values, once (it replaces the current one).
-  const { form, saving, fieldProps, group } = useFieldSave(base, {
+  const { form, saving, fieldProps, commit, group } = useFieldSave(base, {
     // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`importedPatch`); its free client name is read from its client.
     save: document ? (changes, previous) => update.mutateAsync({ id: document.id, input: importedPatch(changes, previous), file: changes.file ?? null }) : null,
     schema: importedDocumentSchema,
@@ -143,13 +145,18 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="md">
-          {document && !readOnly && <SaveStatus saving={saving} />}
+      <DetailLayout
+        title={{ label: 'Numéro', ...form.getInputProps('number') }}
+        focusTitle={!document}
+        readOnly={readOnly}
+        saving={document && !readOnly ? saving : undefined}
+        notes={
           <Text size="sm" c="dimmed">
             Pour garder la trace d’un devis ou d’une facture émis ailleurs : ses informations principales et son PDF, sans ses lignes.
           </Text>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+        }
+        main={
+          <>
             <Select
               label="Type"
               data={ACCOUNTING_DOCUMENT_TYPES.map((type) => ({
@@ -159,13 +166,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               allowDeselect={false}
               {...form.getInputProps('type')}
             />
-            <TextInput label="Numéro" required data-autofocus={document ? undefined : true} {...form.getInputProps('number')} />
-            <LabelField label="Objet" required={false} sticky={false} {...form.getInputProps('label')} />
-            <DateField label="Date" required {...form.getInputProps('issueDate')} />
-            <DateField label={values.type === 'QUOTE' ? 'Valable jusqu’au' : 'Échéance'} clearable {...form.getInputProps('dueDate')} />
-            <Select label="Devise" data={['EUR', 'CHF', 'USD', 'GBP', 'CAD']} allowDeselect={false} {...form.getInputProps('currency')} />
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            <TextInput label="Objet" {...form.getInputProps('label')} />
             <ClientSelect clearable placeholder="Client d’Ordo" {...form.getInputProps('clientId')} onChange={(clientId) => form.setValues({ clientId, projectId: null })} />
             {values.clientId ? (
               <Select
@@ -183,68 +184,79 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
             ) : (
               <TextInput label="Ou nom du client" placeholder="S’il n’est pas dans Ordo" {...form.getInputProps('clientName')} />
             )}
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            <AmountInput
-              label="Total HT"
-              decimals={MONEY_DECIMALS}
-              currency={values.currency}
-              {...form.getInputProps('totalNet')}
-              onChange={(value) => {
-                const totalNet = typeof value === 'number' ? value : 0;
-                form.setValues({
-                  totalNet,
-                  totalGross: round2(totalNet + values.totalVat),
-                });
-              }}
+            <FileInput
+              label="Document"
+              placeholder={document?.filename ?? 'PDF du devis ou de la facture'}
+              description={document?.filename ? 'Choisir un fichier remplace le document actuel.' : undefined}
+              leftSection={<FilePdfIcon aria-hidden />}
+              accept="application/pdf,image/*"
+              clearable
+              {...form.getInputProps('file')}
             />
-            <AmountInput
-              label="TVA"
-              decimals={MONEY_DECIMALS}
-              currency={values.currency}
-              {...form.getInputProps('totalVat')}
-              onChange={(value) => {
-                const totalVat = typeof value === 'number' ? value : 0;
-                form.setValues({
-                  totalVat,
-                  totalGross: round2(values.totalNet + totalVat),
-                });
-              }}
-            />
-            <AmountInput label="Total TTC" decimals={MONEY_DECIMALS} currency={values.currency} description="Débours compris" {...form.getInputProps('totalGross')} />
-          </SimpleGrid>
-          <GroupSaveButton group={group} />
-          <FileInput
-            label="Document"
-            placeholder={document?.filename ?? 'PDF du devis ou de la facture'}
-            description={document?.filename ? 'Choisir un fichier remplace le document actuel.' : undefined}
-            leftSection={<FilePdfIcon aria-hidden />}
-            accept="application/pdf,image/*"
-            clearable
-            {...form.getInputProps('file')}
-          />
-          <MarkdownEditor label="Description" {...fieldProps('note')} suggestions={NO_SUGGESTIONS} minRows={2} />
-          {values.type !== 'QUOTE' && (
-            <Checkbox
-              label="Déjà réglée hors trésorerie"
-              description="Décochez pour l’attendre dans le prévisionnel et le rattacher aux mouvements de trésorerie qui le règlent."
-              {...form.getInputProps('settled', { type: 'checkbox' })}
-            />
-          )}
-          {/* A new one takes the account of collection by default; a quote has none. */}
-          {current && values.type !== 'QUOTE' && (
-            <AccountSelectField
-              label="Compte d’encaissement"
-              placeholder="Aucun"
-              value={current.collectionAccountId ?? null}
-              save={(accountId) => setCollectionAccount.mutateAsync({ id: current.id, accountId })}
-              done="Compte d’encaissement enregistré."
-              readOnly={readOnly}
-            />
-          )}
-          {!document && <FormActions onCancel={onDone} submitLabel="Importer" submitIcon={<FileArrowUpIcon aria-hidden />} loading={create.isPending} />}
-        </Stack>
-      </Fieldset>
+            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
+          </>
+        }
+        side={
+          <>
+            <PanelGroup title="Dates">
+              <DateField label="Date" required {...form.getInputProps('issueDate')} />
+              <DateField label={values.type === 'QUOTE' ? 'Valable jusqu’au' : 'Échéance'} clearable {...form.getInputProps('dueDate')} />
+            </PanelGroup>
+            <PanelGroup title="Totaux">
+              <Select label="Devise" data={['EUR', 'CHF', 'USD', 'GBP', 'CAD']} allowDeselect={false} {...form.getInputProps('currency')} />
+              <AmountInput
+                label="Total HT"
+                decimals={MONEY_DECIMALS}
+                currency={values.currency}
+                {...form.getInputProps('totalNet')}
+                onChange={(value) => {
+                  const totalNet = typeof value === 'number' ? value : 0;
+                  form.setValues({
+                    totalNet,
+                    totalGross: round2(totalNet + values.totalVat),
+                  });
+                }}
+              />
+              <AmountInput
+                label="TVA"
+                decimals={MONEY_DECIMALS}
+                currency={values.currency}
+                {...form.getInputProps('totalVat')}
+                onChange={(value) => {
+                  const totalVat = typeof value === 'number' ? value : 0;
+                  form.setValues({
+                    totalVat,
+                    totalGross: round2(values.totalNet + totalVat),
+                  });
+                }}
+              />
+              <AmountInput label="Total TTC" decimals={MONEY_DECIMALS} currency={values.currency} description="Débours compris" {...form.getInputProps('totalGross')} />
+              <GroupSaveButton group={group} />
+            </PanelGroup>
+            {values.type !== 'QUOTE' && (
+              <PanelGroup title="Encaissement">
+                <Checkbox
+                  label="Déjà réglée hors trésorerie"
+                  description="Décochez pour l’attendre dans le prévisionnel et le rattacher aux mouvements de trésorerie qui le règlent."
+                  {...form.getInputProps('settled', { type: 'checkbox' })}
+                />
+                {/* A new one takes the account of collection by default; a quote has none. */}
+                {current && (
+                  <AccountSelectField
+                    label="Compte d’encaissement"
+                    placeholder="Aucun"
+                    value={current.collectionAccountId ?? null}
+                    save={(accountId) => setCollectionAccount.mutateAsync({ id: current.id, accountId })}
+                    done="Compte d’encaissement enregistré."
+                    readOnly={readOnly}
+                  />
+                )}
+              </PanelGroup>
+            )}
+          </>
+        }
+        footer={!document && <FormActions onCancel={onDone} submitLabel="Importer" submitIcon={<FileArrowUpIcon aria-hidden />} loading={create.isPending} />}
+      />
     </form>
   );
 }

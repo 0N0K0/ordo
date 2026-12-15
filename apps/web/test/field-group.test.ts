@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { routineSlotSchema, scheduleSlotTimeSchema } from '@ordo/shared';
-import { closeGroup, committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupLostMessage, groupSaveState, lostChangeMessage, soloFields } from '../src/lib/form';
+import { closeGroup, committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, giveUpChange, groupLostMessage, groupSaveState, lostChangeMessage, soloFields } from '../src/lib/form';
 import { settledDocumentFill } from '../src/features/treasury/lib/entry-patch';
 
 // Fields that only make sense together: sent together by « Enregistrer », never on the change of one of them
@@ -167,6 +167,43 @@ describe('a change not saved while the form no longer shows it', () => {
 
   it('a field invalid, as the group of a panel saved field by field', () => {
     expect(lostChangeMessage('l’éphéméride', 'invalid')).toBe(groupLostMessage({ changed: true, invalid: true }, 'l’éphéméride'));
+  });
+});
+
+describe('a change given up for deleting or cancelling the item from its panel', () => {
+  /**
+   * Gives up a change, noting what was done.
+   * @param {boolean} changed The form was changed.
+   * @returns {{ giveUp: ReturnType<typeof giveUpChange>, done: string[] }} Give up and what was done.
+   */
+  const giveUp = (changed: boolean) => {
+    const done: string[] = [];
+    return { giveUp: giveUpChange({ changed: () => changed, drop: () => done.push('drop'), close: () => done.push('close'), tell: () => done.push('tell') }), done };
+  };
+
+  it('nothing is dropped while the action is not chosen (its question declined: the panel stays open)', () => {
+    const { done } = giveUp(true);
+    expect(done).toEqual([]);
+  });
+
+  it('chosen: the change dropped, then the panel closed', () => {
+    const { giveUp: action, done } = giveUp(true);
+    action.chosen();
+    expect(done).toEqual(['drop', 'close']);
+  });
+
+  it('a later question declined tells the change dropped', () => {
+    const { giveUp: action, done } = giveUp(true);
+    action.chosen();
+    action.declined();
+    expect(done).toEqual(['drop', 'close', 'tell']);
+  });
+
+  it('nothing told when there was no change', () => {
+    const { giveUp: action, done } = giveUp(false);
+    action.chosen();
+    action.declined();
+    expect(done).toEqual(['drop', 'close']);
   });
 });
 

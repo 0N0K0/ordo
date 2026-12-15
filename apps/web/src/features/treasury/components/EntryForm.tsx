@@ -1,10 +1,10 @@
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { unarchived } from '../../../lib/archive';
 
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 
 import { itemSelectProps } from '../../../components/items/item-look';
-import { Divider, Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Group, SegmentedControl, Select, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { EVERYDAY_CONTEXT, treasuryEntrySchema, type TreasuryAllocationInput, sumOf, MONEY_DECIMALS } from '@ordo/shared';
 import { createInPanel } from '../../../components/settings/create-settings-item';
@@ -16,7 +16,6 @@ import { useFieldSave } from '../../../hooks/use-field-save';
 import { nestedErrors } from '../../../lib/form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import { useProjectTree } from '../../projects/api';
 import { useShownAccounts } from '../hooks/use-shown-accounts';
@@ -48,13 +47,14 @@ import { realizedLines } from '../lib/realizations';
 import { mirrorText, type EntryPrefill } from '../lib/compensation';
 import { openTreasuryEntry } from './open-treasury-entry';
 import { RealizedForecastLink } from './entry-cells';
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
 import { Comments } from '../../comments/components/Comments';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { taggedKey } from '../../../lib/tagged-key';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Prefixes of the key of a document settled in a choice: made in Ordo, or imported. */
@@ -129,7 +129,12 @@ interface EntryFormProps {
  * leaving them, `useFieldSave`): that field only (`entryPatch`), its split (edited in the table only) sent from here
  * only when its direction changes (its amounts signed again); the documents it settles, which only make sense
  * together with their amounts, by their « Enregistrer » (`GroupSaveButton`), with the amount and the label they give
- * to an empty entry (a new one takes them when a document is chosen). Archived, it is read only.
+ * to an empty entry (a new one takes them when a document is chosen). Archived, it is read only. Laid out by
+ * `DetailLayout`: its label in the header; its account and execution date (they identify it), actual or forecast,
+ * direction and amount, description, link, repetition, the documents it settles (with their « Enregistrer ») and the
+ * linked entries in the main column, then its comments; the groups « Dates » (value date), « Règlement » (method),
+ * « Parties prenantes » (payer or payee), « Classement » (categories, context, project) and « Ressources » (supporting
+ * documents) on the side.
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -251,12 +256,22 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   const handleSubmit = form.onSubmit((input) => createEntry.mutate(entryPayload(input), formCallbacks(form, 'Mouvement ajouté.', onDone)));
 
   return (
-    <Stack gap="lg">
-      <form onSubmit={handleSubmit} noValidate>
-        <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-          <Stack gap="sm">
-            {entry && !readOnly && <SaveStatus saving={saving} />}
-            <LabelField data-autofocus={entry ? undefined : true} {...form.getInputProps('label')} />
+    <form onSubmit={handleSubmit} noValidate>
+      <DetailLayout
+        title={form.getInputProps('label')}
+        focusTitle={!entry}
+        readOnly={readOnly}
+        saving={entry && !readOnly ? saving : undefined}
+        main={
+          <>
+            <Select label="Compte" required {...itemSelectProps(open, values.accountId)} allowDeselect={false} {...form.getInputProps('accountId')} />
+            <DateField
+              label={forecast ? 'Date d’exécution prévue' : 'Date d’exécution'}
+              required
+              {...form.getInputProps('date')}
+              // The value date follows the execution date until it is changed apart (or when it is empty).
+              onChange={(date) => form.setValues({ date: date ?? '', ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}) })}
+            />
             <SegmentedControl
               data={[
                 { value: 'ACTUAL', label: 'Réel' },
@@ -265,23 +280,6 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
               value={values.status}
               // Only a forecast repeats, only an actual entry settles documents.
               onChange={(value) => changeTogether({ status: value as EntryValues['status'], recurrence: null, allocations: [] })}
-            />
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-              <Select label="Compte" required {...itemSelectProps(open, values.accountId)} allowDeselect={false} {...form.getInputProps('accountId')} />
-              <DateField
-                label={forecast ? 'Date d’exécution prévue' : 'Date d’exécution'}
-                required
-                {...form.getInputProps('date')}
-                // The value date follows the execution date until it is changed apart (or when it is empty).
-                onChange={(date) => form.setValues({ date: date ?? '', ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}) })}
-              />
-            </SimpleGrid>
-            <DateField
-              label="Date de valeur"
-              description="Celle du relevé bancaire, pour information : le solde suit la date d’exécution. Vide, c’est la date d’exécution."
-              clearable
-              placeholder={values.date ? 'Date d’exécution' : '—'}
-              {...form.getInputProps('valueDate')}
             />
             <Group gap="sm" align="flex-end" wrap="nowrap">
               <SegmentedControl
@@ -300,147 +298,30 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
               />
               <AmountInput label="Montant" decimals={MONEY_DECIMALS} required min={0} style={{ flex: 1 }} {...form.getInputProps('amount')} />
             </Group>
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-              {!split && (
-                <BatchMultiSelect
-                  label="Catégories"
-                  searchable
-                  onCreate={createCategory}
-                  placeholder={values.categoryIds.length ? undefined : categories.length ? 'Aucune' : 'Aucune : tapez un libellé pour la créer'}
-                  {...treeSelectProps(categoryOptions(categories, undefined, values.categoryIds))}
-                  {...form.getInputProps('categoryIds')}
-                />
-              )}
-              {!split && (
-                <CreatableSelect
-                  label="Contexte"
-                  clearable
-                  onCreate={(contextLabel) => createInPanel('Nouveau contexte', (done) => <ContextForm label={contextLabel} onDone={done} />)}
-                  placeholder={EVERYDAY_CONTEXT}
-                  {...itemSelectProps(settings?.treasuryContexts ?? [], values.contextId)}
-                  {...form.getInputProps('contextId')}
-                />
-              )}
-              <CreatableSelect
-                label="Moyen de paiement"
-                clearable
-                onCreate={create.method}
-                placeholder={methods.length ? '—' : 'Aucun : tapez un libellé pour le créer'}
-                {...itemSelectProps(methods, values.methodId)}
-                {...form.getInputProps('methodId')}
-              />
-            </SimpleGrid>
-            <CreatableSelect
-              label={incoming ? 'Émetteur' : 'Destinataire'}
-              onCreate={async (name) => {
-                const id = await create.counterparty(name);
-                return id && taggedKey('tiers', id);
-              }}
-              clearable
-              searchable
-              placeholder="Client ou tiers"
-              nothingFoundMessage="Aucun client ni tiers"
-              data={payers}
-              value={payer}
-              onChange={(key) => form.setValues(payerOfKey(key))}
-              error={form.errors.clientId ?? form.errors.counterpartyId}
-            />
-            {!split && <Select label="Projet" clearable searchable {...treeSelectProps(projectChoices)} {...form.getInputProps('projectId')} />}
-            <MarkdownEditor label="Description" {...fieldProps('note')} suggestions={NO_SUGGESTIONS} minRows={2} />
+            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
             <TextInput label="Lien" placeholder="https://… (une commande en ligne, par exemple)" type="url" {...form.getInputProps('url')} />
-
-            {split ? (
+            {split && (
               <Text size="xs" c="dimmed">
                 {entry
                   ? 'Décomposé : catégories, contexte, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »).'
                   : mirrorText(values)}
               </Text>
-            ) : (
-              <>
-                <SupportingDocumentsSelect
-                  data={documentData}
-                  value={values}
-                  onChange={(documents) => form.setValues({ ...documents })}
-                  error={(form.errors.libraryDocumentIds ?? form.errors.projectResourceIds) as string | undefined}
-                />
-
-                <Divider label="Mouvements liés" labelPosition="left" />
-                <Text size="xs" c="dimmed">
-                  Une entrée et une sortie liées sur une même période se compensent dans les graphiques d’entrées et de sorties (remboursement de frais, virement entre comptes…).
-                </Text>
-                {linked.length > 0 && (
-                  <Group gap={6}>
-                    {linked.map((item) => (
-                      <LinkBadge
-                        key={item.id}
-                        link={linkedEntryLink(item)}
-                        onUnlink={() => {
-                          setLinked((current) => current.filter((other) => other.id !== item.id));
-                          form.setFieldValue(
-                            'linkedEntryIds',
-                            values.linkedEntryIds.filter((id) => id !== item.id),
-                          );
-                        }}
-                      />
-                    ))}
-                  </Group>
-                )}
-                {linkedLines.length > 0 && (
-                  <Group gap={6}>
-                    {linkedLines.map((line) => (
-                      <LinkBadge
-                        key={line.id}
-                        link={line}
-                        onUnlink={() => {
-                          setLinkedLines((current) => current.filter((other) => other.id !== line.id));
-                          form.setFieldValue(
-                            'linkedLineIds',
-                            (values.linkedLineIds ?? []).filter((id) => id !== line.id),
-                          );
-                        }}
-                      />
-                    ))}
-                  </Group>
-                )}
-                {/* Entries without lines as a whole, split ones by their lines (« Mouvement › Ligne »). */}
-                <EntryLinkSelect
-                  aria-label="Lier un mouvement"
-                  entryId={entry?.id ?? null}
-                  links={[...values.linkedEntryIds.map((id) => ({ kind: 'entry' as const, id })), ...(values.linkedLineIds ?? []).map((id) => ({ kind: 'line' as const, id }))]}
-                  withAccount
-                  onLink={(link) => {
-                    if (link.kind === 'line') {
-                      setLinkedLines((current) => [...current, link]);
-                      form.setFieldValue('linkedLineIds', [...(values.linkedLineIds ?? []), link.id]);
-                      return;
-                    }
-                    setLinked((current) => [...current, { id: link.id, date: link.date, label: link.entryLabel, amount: link.amount }]);
-                    form.setFieldValue('linkedEntryIds', [...values.linkedEntryIds, link.id]);
-                  }}
-                  error={form.errors.linkedEntryIds ?? form.errors.linkedLineIds}
-                />
-              </>
             )}
-
             {forecast && (
-              <>
-                <RuleRepetition
-                  weekly={false}
-                  rule={values.recurrence}
-                  onChange={(rule) => form.setFieldValue('recurrence', rule)}
-                  onCommit={() => commit(['recurrence'])}
-                  start={values.date}
-                  others={realized}
-                  openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, direction: values.direction, realized, onApply })}
-                />
-              </>
+              <RuleRepetition
+                weekly={false}
+                rule={values.recurrence}
+                onChange={(rule) => form.setFieldValue('recurrence', rule)}
+                onCommit={() => commit(['recurrence'])}
+                start={values.date}
+                others={realized}
+                openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, direction: values.direction, realized, onApply })}
+              />
             )}
             {/* The occurrence of a forecast it realizes: read only (undone by deleting it). */}
             {!forecast && current && <RealizedForecastLink entry={current} />}
-
             {!forecast && !perso && (
-              <>
-                <Divider label={incoming ? 'Factures réglées' : 'Avoirs remboursés'} labelPosition="left" />
+              <PanelGroup title={incoming ? 'Factures réglées' : 'Avoirs remboursés'}>
                 {values.allocations.map((allocation, index) => (
                   <Group key={allocationKeys[index]} gap="xs" align="flex-end" wrap="nowrap">
                     <Select
@@ -496,9 +377,66 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                   )}
                 </Group>
                 <GroupSaveButton group={group} />
-              </>
+              </PanelGroup>
             )}
-
+            {!split && (
+              <PanelGroup title="Mouvements liés">
+                <Text size="xs" c="dimmed">
+                  Une entrée et une sortie liées sur une même période se compensent dans les graphiques d’entrées et de sorties (remboursement de frais, virement entre comptes…).
+                </Text>
+                {linked.length > 0 && (
+                  <Group gap={6}>
+                    {linked.map((item) => (
+                      <LinkBadge
+                        key={item.id}
+                        link={linkedEntryLink(item)}
+                        onUnlink={() => {
+                          setLinked((current) => current.filter((other) => other.id !== item.id));
+                          form.setFieldValue(
+                            'linkedEntryIds',
+                            values.linkedEntryIds.filter((id) => id !== item.id),
+                          );
+                        }}
+                      />
+                    ))}
+                  </Group>
+                )}
+                {linkedLines.length > 0 && (
+                  <Group gap={6}>
+                    {linkedLines.map((line) => (
+                      <LinkBadge
+                        key={line.id}
+                        link={line}
+                        onUnlink={() => {
+                          setLinkedLines((current) => current.filter((other) => other.id !== line.id));
+                          form.setFieldValue(
+                            'linkedLineIds',
+                            (values.linkedLineIds ?? []).filter((id) => id !== line.id),
+                          );
+                        }}
+                      />
+                    ))}
+                  </Group>
+                )}
+                {/* Entries without lines as a whole, split ones by their lines (« Mouvement › Ligne »). */}
+                <EntryLinkSelect
+                  aria-label="Lier un mouvement"
+                  entryId={entry?.id ?? null}
+                  links={[...values.linkedEntryIds.map((id) => ({ kind: 'entry' as const, id })), ...(values.linkedLineIds ?? []).map((id) => ({ kind: 'line' as const, id }))]}
+                  withAccount
+                  onLink={(link) => {
+                    if (link.kind === 'line') {
+                      setLinkedLines((current) => [...current, link]);
+                      form.setFieldValue('linkedLineIds', [...(values.linkedLineIds ?? []), link.id]);
+                      return;
+                    }
+                    setLinked((current) => [...current, { id: link.id, date: link.date, label: link.entryLabel, amount: link.amount }]);
+                    form.setFieldValue('linkedEntryIds', [...values.linkedEntryIds, link.id]);
+                  }}
+                  error={form.errors.linkedEntryIds ?? form.errors.linkedLineIds}
+                />
+              </PanelGroup>
+            )}
             {!split && (
               <Text size="xs" c="dimmed">
                 La répartition par bénéficiaire, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne.
@@ -506,11 +444,89 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
             )}
             {/* The split is not edited here: what the save refuses of it is told. */}
             {linesError && <ErrorAlert>{`Répartition : ${linesError}`}</ErrorAlert>}
-            {!entry && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={createEntry.isPending} />}
-          </Stack>
-        </Fieldset>
-      </form>
-      {entry && 'id' in entry && <Comments target="TREASURY_ENTRY" id={entry!.id} readOnly={readOnly} />}
-    </Stack>
+          </>
+        }
+        comments={
+          entry &&
+          'id' in entry && (
+            <PanelGroup title={PANEL_GROUPS.comments}>
+              <Comments target="TREASURY_ENTRY" id={entry.id} title={null} readOnly={readOnly} />
+            </PanelGroup>
+          )
+        }
+        side={
+          <>
+            <PanelGroup title="Dates">
+              <DateField
+                label="Date de valeur"
+                description="Celle du relevé bancaire, pour information : le solde suit la date d’exécution. Vide, c’est la date d’exécution."
+                clearable
+                placeholder={values.date ? 'Date d’exécution' : '—'}
+                {...form.getInputProps('valueDate')}
+              />
+            </PanelGroup>
+            <PanelGroup title="Règlement">
+              <CreatableSelect
+                label="Moyen de paiement"
+                clearable
+                onCreate={create.method}
+                placeholder={methods.length ? '—' : 'Aucun : tapez un libellé pour le créer'}
+                {...itemSelectProps(methods, values.methodId)}
+                {...form.getInputProps('methodId')}
+              />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.people}>
+              <CreatableSelect
+                label={incoming ? 'Émetteur' : 'Destinataire'}
+                onCreate={async (name) => {
+                  const id = await create.counterparty(name);
+                  return id && taggedKey('tiers', id);
+                }}
+                clearable
+                searchable
+                placeholder="Client ou tiers"
+                nothingFoundMessage="Aucun client ni tiers"
+                data={payers}
+                value={payer}
+                onChange={(key) => form.setValues(payerOfKey(key))}
+                error={form.errors.clientId ?? form.errors.counterpartyId}
+              />
+            </PanelGroup>
+            {!split && (
+              <PanelGroup title={PANEL_GROUPS.ranking}>
+                <BatchMultiSelect
+                  label="Catégories"
+                  searchable
+                  onCreate={createCategory}
+                  placeholder={values.categoryIds.length ? undefined : categories.length ? 'Aucune' : 'Aucune : tapez un libellé pour la créer'}
+                  {...treeSelectProps(categoryOptions(categories, undefined, values.categoryIds))}
+                  {...form.getInputProps('categoryIds')}
+                />
+                <CreatableSelect
+                  label="Contexte"
+                  clearable
+                  onCreate={(contextLabel) => createInPanel('Nouveau contexte', (done) => <ContextForm label={contextLabel} onDone={done} />)}
+                  placeholder={EVERYDAY_CONTEXT}
+                  {...itemSelectProps(settings?.treasuryContexts ?? [], values.contextId)}
+                  {...form.getInputProps('contextId')}
+                />
+                <Select label="Projet" clearable searchable {...treeSelectProps(projectChoices)} {...form.getInputProps('projectId')} />
+              </PanelGroup>
+            )}
+            {!split && (
+              <PanelGroup title={PANEL_GROUPS.resources}>
+                <SupportingDocumentsSelect
+                  data={documentData}
+                  value={values}
+                  onChange={(documents) => form.setValues({ ...documents })}
+                  error={(form.errors.libraryDocumentIds ?? form.errors.projectResourceIds) as string | undefined}
+                />
+              </PanelGroup>
+            )}
+          </>
+        }
+        footer={!entry && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={createEntry.isPending} />}
+      />
+    </form>
   );
 }

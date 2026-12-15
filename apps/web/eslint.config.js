@@ -1813,7 +1813,7 @@ export default defineConfig([
   },
   {
     // The data forms (a task, a routine, an event, a product or an item of the shopping, an order, a delivery, a mail
-    // account, a search folder, a chart…) share one layout (DetailLayout, PanelGroup) and one description section: no
+    // account, a search folder, a chart, the finances…) share one layout (DetailLayout, PanelGroup) and one description section: no
     // columns, header, save state or markdown view laid out by hand in them.
     files: [
       'src/features/tasks/components/TaskPanel.tsx',
@@ -1825,6 +1825,14 @@ export default defineConfig([
       'src/features/mail/components/MailAccountForm.tsx',
       'src/features/mail/components/MailSearchForm.tsx',
       'src/features/dashboards/components/ChartEditor.tsx',
+      'src/features/accounting/components/ImportedDocumentForm.tsx',
+      'src/features/accounting/components/RecurringForm.tsx',
+      'src/features/accounting/components/ClientPartyForms.tsx',
+      'src/features/accounting/components/CatalogPanel.tsx',
+      'src/features/treasury/components/EntryForm.tsx',
+      'src/features/treasury/components/BudgetsPanel.tsx',
+      'src/features/treasury/components/RelationForm.tsx',
+      'src/features/accounting/components/ProjectResourcesPanel.tsx',
     ],
     rules: {
       'no-restricted-imports': [

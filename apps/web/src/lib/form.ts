@@ -180,6 +180,39 @@ const LOST_REASONS: Record<LostChangeReason, string> = {
 export const lostChangeMessage = (what: string, reason: LostChangeReason): string => `Modification non enregistrée : ${what}, ${LOST_REASONS[reason]}.`;
 
 /**
+ * A change of a panel given up for an action on its item (deleting it): `chosen` once the action is chosen (drops the
+ * change, closes the panel), `declined` when a later question of the action is declined (the change dropped is told).
+ */
+export interface GiveUp {
+  chosen: () => void;
+  declined: () => void;
+}
+
+/**
+ * Gives up the change of a form for an action on its item: once chosen, the change is dropped and the panel closed;
+ * a later question of the action declined tells the change dropped (`tell`), when there was one.
+ * @param {object} form Form.
+ * @param {() => boolean} form.changed Its values differ from what is saved.
+ * @param {() => void} form.drop Drops the change (as saved again).
+ * @param {() => void} form.close Closes its panel.
+ * @param {() => void} form.tell Tells the change dropped.
+ * @returns {GiveUp} Give up.
+ */
+export function giveUpChange({ changed, drop, close, tell }: { changed: () => boolean; drop: () => void; close: () => void; tell: () => void }): GiveUp {
+  let dropped = false;
+  return {
+    chosen: () => {
+      dropped = changed();
+      drop();
+      close();
+    },
+    declined: () => {
+      if (dropped) tell();
+    },
+  };
+}
+
+/**
  * Error told when the form goes away (page changed, panel replaced, closed again) with its group changed but invalid,
  * so not saved: what was not saved and why; none otherwise.
  * @param {FieldGroupState} group State of the group.

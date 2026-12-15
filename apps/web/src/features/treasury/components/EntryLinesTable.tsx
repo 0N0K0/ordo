@@ -35,7 +35,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { createInPanel } from '../../../components/settings/create-settings-item';
 import { useCategoryCreator } from '../hooks/use-settings-items';
-import { RelationForm } from './TeamPanel';
+import { RelationForm } from './RelationForm';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
 import { usePointing, type PointableItem } from '../hooks/use-pointing';
 import { POINTED_STATES } from '../lib/pointing';

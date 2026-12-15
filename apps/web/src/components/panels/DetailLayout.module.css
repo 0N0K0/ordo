@@ -75,6 +75,15 @@
     }
   }
 
+  /* A main column kept in sight under the title line, once beside the side column (not when stacked). */
+  .stickyMain {
+    @container (min-width: 48rem) {
+      /* Position */
+      position: sticky;
+      inset-block-start: var(--onoko-detail-title-height, 0px);
+    }
+  }
+
   .column,
   .group {
     /* Agencement */

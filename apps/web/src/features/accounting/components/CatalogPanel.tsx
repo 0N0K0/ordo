@@ -1,11 +1,11 @@
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 
 import { openFormPanel } from '../../../components/panels/panels';
-import { Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Group, SegmentedControl, Select, Text } from '@mantine/core';
 import { ACCOUNTING_UNITS, catalogItemSchema, UNIT_LABELS, type CatalogItemInput } from '@ordo/shared';
 import { PackageIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -22,7 +22,6 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { useCompanyProfile } from '../api';
 import { useCatalogItems, useCatalogMutations, type CatalogItem } from '../api/catalog';
@@ -37,7 +36,8 @@ import { CATALOG_KINDS, catalogColumns } from './accounting-columns';
 import { ChipChoiceCell } from '../../../components/data-table/cells/ChipChoiceCell';
 import { stateOf } from '../../../components/data-table/table/state-column';
 import { ItemBadge } from '../../../components/items/ItemBadge';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 /** Values of the form of a catalogue item. */
 type CatalogValues = CatalogItemInput & Record<string, unknown>;
@@ -60,7 +60,9 @@ const catalogValues = (item?: CatalogItem, vatApplicable?: boolean): CatalogValu
 /**
  * Catalogue item form: kind, label, description, unit, price, VAT. A new item is a form with « Ajouter »; an existing
  * one, its panel, saves each field as soon as it changes, that field only (texts and the price on leaving them,
- * `useFieldSave`), the one of the cache followed; archived, it is read only.
+ * `useFieldSave`), the one of the cache followed; archived, it is read only. Laid out by `DetailLayout`: its label in
+ * the header; its kind and description in the main column, then its comments; the group « Quantité et prix » (unit,
+ * price, VAT) on the side.
  * @param {{ item?: CatalogItem, onDone: () => void }} props Item to edit (none: new item) and close callback.
  * @returns {JSX.Element} Form.
  */
@@ -71,7 +73,7 @@ function CatalogItemForm({ item, onDone }: { item?: CatalogItem; onDone: () => v
   const base = useAppForm<CatalogValues>({ initialValues: catalogValues(item, company?.vatApplicable), schema: catalogItemSchema });
   const current = item && (items?.find((candidate) => candidate.id === item.id) ?? item);
   const readOnly = Boolean(current?.archived);
-  const { form, saving } = useFieldSave(base, {
+  const { form, saving, fieldProps, commit } = useFieldSave(base, {
     // The fields changed, raw: the API validates (and trims) them.
     save: item ? (changes) => update.mutateAsync({ id: item.id, input: changes }) : null,
     schema: catalogItemSchema,
@@ -81,39 +83,49 @@ function CatalogItemForm({ item, onDone }: { item?: CatalogItem; onDone: () => v
   });
   const disbursement = form.values.kind === 'DISBURSEMENT';
   return (
-    <Stack gap="lg">
-      {/* A new item only: an existing one is saved field by field (Enter saves the text typed). */}
-      <form noValidate onSubmit={form.onSubmit(() => create.mutate(form.values, formCallbacks(form, 'Article ajouté au catalogue.', onDone)))}>
-        <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-          <Stack gap="sm">
-            {item && !readOnly && <SaveStatus saving={saving} />}
-            <LabelField data-autofocus={item ? undefined : true} {...form.getInputProps('label')} />
+    // A new item only: an existing one is saved field by field (Enter saves the text typed).
+    <form noValidate onSubmit={form.onSubmit(() => create.mutate(form.values, formCallbacks(form, 'Article ajouté au catalogue.', onDone)))}>
+      <DetailLayout
+        title={form.getInputProps('label')}
+        focusTitle={!item}
+        readOnly={readOnly}
+        saving={item && !readOnly ? saving : undefined}
+        main={
+          <>
             <SegmentedControl
               data={CATALOG_KINDS.map(({ id, label }) => ({ value: id, label }))}
               {...form.getInputProps('kind')}
               onChange={(kind) => form.setValues({ kind: kind as CatalogItemInput['kind'], ...(kind === 'DISBURSEMENT' && { vatRate: 0, unit: 'FLAT' }) })}
             />
-            <MarkdownEditor label="Description" minRows={2} suggestions={NO_SUGGESTIONS} {...form.getInputProps('description')} value={form.getValues().description ?? ''} />
-            <SimpleGrid cols={{ base: 1, sm: disbursement ? 2 : 3 }} spacing="sm">
-              <Select label="Unité" allowDeselect={false} data={ACCOUNTING_UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit].label }))} {...form.getInputProps('unit')} />
-              <AmountInput label="Prix unitaire HT" {...form.getInputProps('unitPrice')} />
-              {!disbursement && (
-                <Select
-                  label="TVA"
-                  allowDeselect={false}
-                  data={vatRateOptions(form.values.vatRate)}
-                  value={String(form.values.vatRate)}
-                  onChange={(rate) => rate !== null && form.setFieldValue('vatRate', Number(rate))}
-                  error={form.errors.vatRate}
-                />
-              )}
-            </SimpleGrid>
-            {!item && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={create.isPending} />}
-          </Stack>
-        </Fieldset>
-      </form>
-      {item && <Comments target="CATALOG_ITEM" id={item.id} readOnly={readOnly} />}
-    </Stack>
+            <FormDescription field={fieldProps('description')} commit={() => commit(['description'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
+          </>
+        }
+        comments={
+          item && (
+            <PanelGroup title={PANEL_GROUPS.comments}>
+              <Comments target="CATALOG_ITEM" id={item.id} title={null} readOnly={readOnly} />
+            </PanelGroup>
+          )
+        }
+        side={
+          <PanelGroup title={PANEL_GROUPS.quantity}>
+            <Select label="Unité" allowDeselect={false} data={ACCOUNTING_UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit].label }))} {...form.getInputProps('unit')} />
+            <AmountInput label="Prix unitaire HT" {...form.getInputProps('unitPrice')} />
+            {!disbursement && (
+              <Select
+                label="TVA"
+                allowDeselect={false}
+                data={vatRateOptions(form.values.vatRate)}
+                value={String(form.values.vatRate)}
+                onChange={(rate) => rate !== null && form.setFieldValue('vatRate', Number(rate))}
+                error={form.errors.vatRate}
+              />
+            )}
+          </PanelGroup>
+        }
+        footer={!item && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={create.isPending} />}
+      />
+    </form>
   );
 }
 

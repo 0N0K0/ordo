@@ -1,7 +1,7 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import { relationWords } from '../../../components/people/people-options';
 import type { TreasuryRelation } from '../api';
-import { RelationForm } from './TeamPanel';
+import { RelationForm } from './RelationForm';
 
 /**
  * Opens the panel of a relation (from its list, or from its birthday in the calendar), or of a new one.

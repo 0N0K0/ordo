@@ -23,6 +23,11 @@ interface PersonDetailsFieldsProps {
   emailErrors: Record<string, string | undefined>;
   /** Errors of the phones, by path inside the list (`nestedErrors`). */
   phoneErrors: Record<string, string | undefined>;
+  /**
+   * Part shown, each in its own group of a panel: the birthday (birth date, reminders) or the ways to reach the person
+   * (email addresses, phones). Optional. Default = both.
+   */
+  part?: 'birthday' | 'contact';
 }
 
 /**
@@ -30,27 +35,34 @@ interface PersonDetailsFieldsProps {
  * contributor that is not a member has none of its own): birth date (year optional) and the reminders of its birthday (« À HH:MM » or « N jours avant, à HH:MM »,
  * disabled without birth date), email addresses (several) and phones, the same labelled list field
  * (`ContactListField`, the one of the phones of the clients and their contacts).
+ * One part only may be shown (`part`), the birthday and the ways to reach the person going in two groups of a panel.
  * @param {PersonDetailsFieldsProps} props Component props.
  * @returns {JSX.Element} Fields.
  */
-export function PersonDetailsFields({ birthDate, birthdayReminders, emails, phones, errors, emailErrors, phoneErrors }: PersonDetailsFieldsProps) {
+export function PersonDetailsFields({ birthDate, birthdayReminders, emails, phones, errors, emailErrors, phoneErrors, part }: PersonDetailsFieldsProps) {
   return (
     <Stack gap="md">
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-        {/* eslint-disable-next-line no-restricted-syntax -- PersonDetailsFields itself. */}
-        <BirthDateField {...birthDate} error={errors.birthDate as string | undefined} />
-        <RemindersSelect
-          kinds={DAY_REMINDER_KINDS}
-          label="Rappels d’anniversaire"
-          description={birthDate.value ? 'Le jour même ou quelques jours avant, à une heure.' : 'Donnez une date de naissance pour des rappels.'}
-          disabled={!birthDate.value}
-          value={birthdayReminders.value}
-          onChange={birthdayReminders.onChange}
-          error={errors.birthdayReminders as string | undefined}
-        />
-      </SimpleGrid>
-      <ContactListField kind="emails" {...emails} errors={emailErrors} />
-      <ContactListField kind="phones" {...phones} errors={phoneErrors} />
+      {part !== 'contact' && (
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          {/* eslint-disable-next-line no-restricted-syntax -- PersonDetailsFields itself. */}
+          <BirthDateField {...birthDate} error={errors.birthDate as string | undefined} />
+          <RemindersSelect
+            kinds={DAY_REMINDER_KINDS}
+            label="Rappels d’anniversaire"
+            description={birthDate.value ? 'Le jour même ou quelques jours avant, à une heure.' : 'Donnez une date de naissance pour des rappels.'}
+            disabled={!birthDate.value}
+            value={birthdayReminders.value}
+            onChange={birthdayReminders.onChange}
+            error={errors.birthdayReminders as string | undefined}
+          />
+        </SimpleGrid>
+      )}
+      {part !== 'birthday' && (
+        <>
+          <ContactListField kind="emails" {...emails} errors={emailErrors} />
+          <ContactListField kind="phones" {...phones} errors={phoneErrors} />
+        </>
+      )}
     </Stack>
   );
 }
