@@ -256,6 +256,11 @@ describe('routineMomentDays', () => {
     expect(routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '11:30', windows: [], endDays: null, endTime: null })).toEqual({ parts: [], range: null });
   });
 
+  it('a moment in two windows the same day (« aussi 14:00 »): one day, its first window, cancelled or not', () => {
+    const { parts } = routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '15:00', windows: [{ fromTime: '10:00', dueTime: '12:00' }, { fromTime: '14:00', dueTime: '15:00' }], endDays: null, endTime: null });
+    expect(parts.map((part) => [part.on, part.window])).toEqual([['2026-12-01', { fromTime: '10:00', dueTime: '12:00' }]]);
+  });
+
   it('a moment with its window that day: on that day, its window', () => {
     const { parts, range } = routineMomentDays(occurrence, { fromTime: '10:00', dueTime: '19:00', windows: [{ fromTime: '10:00', dueTime: '19:00' }], endDays: null, endTime: null });
     expect(parts.map((part) => [part.on, part.window])).toEqual([['2026-12-01', { fromTime: '10:00', dueTime: '19:00' }]]);

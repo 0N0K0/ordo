@@ -397,6 +397,14 @@ describe('routineDayEntries', () => {
     expect(routineDayEntries([routine('a')], occurrences, '2026-11-21', { today: DAY })).toEqual([]);
   });
 
+  it('a cancelled occurrence lists the same moments as before its cancel: one moment in two windows once, not those without window that day', () => {
+    const twoWindows = { fromTime: '10:00', dueTime: '15:00', windows: [{ fromTime: '10:00', dueTime: '12:00' }, { fromTime: '14:00', dueTime: '15:00' }] };
+    const slots = [slot(0, false, twoWindows), slot(1, false, { fromTime: '18:00', dueTime: '19:00', windows: [], possible: false }), slot(2, false, { optional: true, windows: [] })];
+    const listed = (cancelled: boolean) => routineDayEntries([routine('a')], [occurrence('a', slots, { cancelled })], DAY, { today: DAY }).map((entry) => entry.slot.index);
+    expect(listed(false)).toEqual([0]);
+    expect(listed(true)).toEqual([0]);
+  });
+
   it('a night due the day before: listed with the end of its night, late only once it has ended (to the hour)', () => {
     const night = slot(0, false, { fromTime: null, dueTime: '06:00', windows: [{ fromTime: null, dueTime: '06:00', carried: true }] });
     // Monday's night on Tuesday (DAY), and Tuesday's own occurrence: two live the same day.
