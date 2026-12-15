@@ -2,7 +2,8 @@ import { Stack } from '@mantine/core';
 import { countBy, TASK_STATUS_CATEGORY_LABELS } from '@ordo/shared';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { useTasksData } from '../api';
-import { useTaskLabelItems, useTaskStatusItems } from '../hooks/use-label-items';
+import { useTaskStatusItems } from '../hooks/use-label-items';
+import { CategoriesSettings } from '../../categories/components/CategoriesSettings';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { parisToday } from '../../../lib/dates';
 import { useTaskColumns } from '../hooks/use-task-columns';
@@ -15,13 +16,12 @@ import { PriorityTypeSettings } from './PriorityTypeSettings';
 
 /**
  * Settings of tasks: statuses (with their category), priorities and types (shared with the routines: their uses count
- * both), tags, the button of the page of their automations, then the columns of new views.
+ * both), categories, the button of the page of their automations, then the columns of new views.
  * @returns {JSX.Element} Settings.
  */
 export function TaskSettings() {
   const { data } = useTasksData();
   const statuses = useTaskStatusItems();
-  const tags = useTaskLabelItems('tag');
   const tasks = data?.tasks ?? [];
   const { context } = useTaskContext();
   const columns = useTaskColumns(context, parisToday(), { doable: false });
@@ -40,15 +40,13 @@ export function TaskSettings() {
         renderBadges={(status) => TASK_STATUS_CATEGORY_LABELS.status[status.category]}
       />
       <PriorityTypeSettings />
-      <SettingsList
-        {...tags}
-        title="Étiquettes"
-        description="Une tâche peut en avoir plusieurs. Synchronisées avec les labels GitHub."
-        noun="l’étiquette"
-        feminine
+      <CategoriesSettings
+        usage="TASKS"
+        colorRequired
+        storageKey="task-categories"
+        description="Une tâche peut en avoir plusieurs. Synchronisées avec les labels GitHub. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
         usageNoun={{ one: 'de la tâche', many: 'tâches' }}
-        items={data?.taskTags ?? []}
-        usage={countBy(tasks, (task) => task.tagIds)}
+        counts={countBy(tasks, (task) => task.categoryIds)}
       />
       <SettingsSection
         title="Automatisations"

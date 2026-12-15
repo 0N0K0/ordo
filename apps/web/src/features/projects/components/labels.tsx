@@ -4,7 +4,8 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import type { ProjectCategory, ProjectStatus } from '../api';
-import { useProjectCategoryItems, useProjectStatusItems } from '../hooks/use-label-items';
+import { useProjectStatusItems } from '../hooks/use-label-items';
+import { useCategoryItems } from '../../categories/hooks/use-category-items';
 
 interface CategoriesInputProps {
   categories: ProjectCategory[];
@@ -19,7 +20,7 @@ interface CategoriesInputProps {
  * @returns {JSX.Element} Field.
  */
 export function CategoriesInput({ categories, value, onChange, error }: CategoriesInputProps) {
-  const categoryItems = useProjectCategoryItems();
+  const categoryItems = useCategoryItems('PROJECTS', { colorRequired: true });
   return (
     <BatchMultiSelect
       label="Catégories"

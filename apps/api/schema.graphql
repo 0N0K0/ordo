@@ -374,27 +374,23 @@ Kind of element archived or restored by `setArchived`: main elements of the feat
 enum ArchivableKind {
   ACCOUNTING_DOCUMENT
   CALENDAR
-  CALENDAR_CATEGORY
   CALENDAR_EVENT
   CATALOG_ITEM
+  CATEGORY
   CLIENT_CONTACT
   CONTRIBUTOR
   DASHBOARD
   DOCUMENT_STATUS
   IMPORTED_DOCUMENT
   LIST
-  LIST_CATEGORY
   MAIL_ACCOUNT
   MAIL_LABEL
   MILESTONE
   PLACE
-  PROJECT_CATEGORY
   PROJECT_STATUS
   RECURRING_INVOICE
-  ROUTINE_CATEGORY
   SAVED_COUNTDOWN
   SCHEDULE_TYPE
-  SHOPPING_CATEGORY
   SHOPPING_LIST
   SHOPPING_ORDER
   SHOPPING_PRODUCT
@@ -406,11 +402,9 @@ enum ArchivableKind {
   TASK_AUTOMATION
   TASK_PRIORITY
   TASK_STATUS
-  TASK_TAG
   TASK_TYPE
   TREASURY_ACCOUNT
   TREASURY_BUDGET
-  TREASURY_CATEGORY
   TREASURY_COUNTERPARTY
   TREASURY_ENTRY
   TREASURY_PAYMENT_METHOD
@@ -494,8 +488,8 @@ type BirthdayPersonName {
 """Omitted fields are left unchanged; null clears a field."""
 input BulkTaskInput {
   addAssigneeIds: [ID!]
+  addCategoryIds: [ID!]
   addSprintIds: [ID!]
-  addTagIds: [ID!]
 
   """
   Fields emptied on purpose (« Vider »; PROJECT refused). A field given a value becomes their own.
@@ -513,8 +507,8 @@ input BulkTaskInput {
   minDate: Date
   priorityId: ID
   removeAssigneeIds: [ID!]
+  removeCategoryIds: [ID!]
   removeSprintIds: [ID!]
-  removeTagIds: [ID!]
   startDate: Date
   statusId: ID
   typeId: ID
@@ -536,25 +530,6 @@ type Calendar {
   Number of other workspaces subscribed to it (archiving it removes their subscriptions, for good).
   """
   subscriberCount: Int!
-}
-
-type CalendarCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  parentId: ID
-  position: Int!
-}
-
-input CalendarCategoryInput {
-  color: String!
-  label: String!
-  parentId: ID
 }
 
 """An occurrence of a series deleted, cancelled or changed alone."""
@@ -980,6 +955,134 @@ input CatalogItemPatch {
   unit: AccountingUnit
   unitPrice: Float
   vatRate: Float
+}
+
+"""
+Category of the items of the workspace (events, tasks, routines, projects, lists, treasury, shopping), in one tree.
+"""
+type Category {
+  """Archived: hidden by default, read only."""
+  archived: Boolean!
+
+  """Hex color (none: the one of its parent)."""
+  color: String
+
+  """Usable for the events."""
+  forEvents: Boolean!
+
+  """Usable for the lists."""
+  forLists: Boolean!
+
+  """Usable for the projects."""
+  forProjects: Boolean!
+
+  """Usable for the routines."""
+  forRoutines: Boolean!
+
+  """
+  Usable for the shopping (products, items of shopping lists, of lists and of checklists).
+  """
+  forShopping: Boolean!
+
+  """Usable for the tasks."""
+  forTasks: Boolean!
+
+  """Usable for the treasury (entries, lines, budgets, invoicing settings)."""
+  forTreasury: Boolean!
+
+  """Image shown as its avatar (none: its initials on its color)."""
+  iconUrl: String
+  id: ID!
+  label: String!
+  parentId: ID
+
+  """Manual order among its siblings."""
+  position: Int!
+
+  """Budgets having it."""
+  treasuryBudgetCount: Int!
+
+  """Treasury entries having it."""
+  treasuryEntryCount: Int!
+
+  """Lines of split treasury entries having it."""
+  treasuryLineCount: Int!
+}
+
+"""
+A category: usable for the usages checked (a sub-category: those of its parent at most).
+"""
+input CategoryInput {
+  """None: the one of its parent."""
+  color: String
+  forEvents: Boolean
+  forLists: Boolean
+  forProjects: Boolean
+  forRoutines: Boolean
+  forShopping: Boolean
+  forTasks: Boolean
+  forTreasury: Boolean
+  label: String!
+
+  """None: the top level."""
+  parentId: ID
+}
+
+"""
+Changes of a category (omitted fields unchanged; a null color: none, the one of its parent; a null parent: the top level). A usage unchecked is unchecked on its sub-categories; under another parent, it keeps only the usages its parent has.
+"""
+input CategoryPatch {
+  color: String
+  forEvents: Boolean
+  forLists: Boolean
+  forProjects: Boolean
+  forRoutines: Boolean
+  forShopping: Boolean
+  forTasks: Boolean
+  forTreasury: Boolean
+  label: String
+  parentId: ID
+}
+
+"""What a category may be used for (« Utilisable pour »)."""
+enum CategoryUsage {
+  EVENTS
+  LISTS
+  PROJECTS
+  ROUTINES
+  SHOPPING
+  TASKS
+  TREASURY
+}
+
+"""
+What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level.
+"""
+type CategoryUses {
+  """Budgets it is the only category of: deleted with it."""
+  budgetsDeleted: Int!
+  events: Int!
+
+  """
+  Invoicing settings (payments of invoices, refunds of credit notes) having it.
+  """
+  invoiceSettings: Int!
+  lists: Int!
+  products: Int!
+  projects: Int!
+  routines: Int!
+
+  """Items of shopping lists, of lists and of checklists."""
+  shoppingItems: Int!
+
+  """Its sub-categories: they go up a level."""
+  subCategories: Int!
+  tasks: Int!
+
+  """Budgets having it, those it is the only category of included."""
+  treasuryBudgets: Int!
+  treasuryEntries: Int!
+  treasuryLines: Int!
 }
 
 """
@@ -1938,17 +2041,23 @@ type GithubProjectLink {
   lastSyncSummary: JSON
   linkedTaskCount: Int!
   priorityFieldId: String
+
+  """{ [ordoPriorityId]: optionId }"""
   priorityOptions: JSON!
   projectId: ID!
   pushExisting: Boolean!
   repositoryName: String
   startFieldId: String
   statusFieldId: String
+
+  """{ [ordoStatusId]: optionId }"""
   statusOptions: JSON!
   syncAssignees: Boolean!
   syncLabels: Boolean!
   timeSpentFieldId: String
   typeFieldId: String
+
+  """{ [ordoTypeId]: optionId or issue type id }"""
   typeOptions: JSON!
 
   """FIELD, ISSUE_TYPE, or null."""
@@ -2257,19 +2366,6 @@ type List {
 
   """Routines, events and tasks it is attached to."""
   usedBy: Int!
-}
-
-"""Category of the lists (flat, set in the settings)."""
-type ListCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  position: Int!
 }
 
 input ListInput {
@@ -2990,7 +3086,6 @@ type Mutation {
   createAccountingDocument(input: AccountingDocumentInput!, type: AccountingDocumentType!): ID!
   createAlarm(input: AlarmInput!): Alarm!
   createCalendar(input: LabelColorInput!): Calendar!
-  createCalendarCategory(input: CalendarCategoryInput!): CalendarCategory!
   createCalendarEvent(
     """
     Event the new one is a copy of (« Dupliquer »): refused when archived, its saved timers kept.
@@ -3004,6 +3099,18 @@ type Mutation {
     written: [CalendarEventExceptionWritten!]
   ): ID!
   createCatalogItem(input: CatalogItemInput!): ID!
+
+  """
+  Creates a category, last among its siblings. Created for a usage: a category of the same label at the same level, not usable for it yet, becomes usable for it instead (given back, all else kept); refused when archived.
+  """
+  createCategory(
+    input: CategoryInput!
+
+    """
+    Usage it is created for (the settings of a feature, a select of its items). Optional.
+    """
+    usage: CategoryUsage
+  ): Category!
   createClient(input: ClientInput!): Client!
   createClientContact(clientId: ID!, input: ClientContactInput!): ClientContact!
   createClientService(clientId: ID!, input: ClientServiceInput!): ClientService!
@@ -3031,7 +3138,6 @@ type Mutation {
   createDocumentFrom(depositPercent: Float, issueDate: Date!, sourceId: ID!, type: AccountingDocumentType!): ID!
   createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): ID!
   createList(input: ListInput!): ID!
-  createListCategory(input: LabelColorInput!): ListCategory!
   createMailAccount(input: MailAccountInput!): MailAccount!
 
   """Creates a folder (under another one, or at the top); returns its path."""
@@ -3040,7 +3146,6 @@ type Mutation {
   createMailSearch(input: MailSearchInput!): ID!
   createMilestone(input: MilestoneInput!): Milestone!
   createProject(input: ProjectInput!): Project!
-  createProjectCategory(input: LabelColorInput!): ProjectCategory!
   createProjectStatus(input: LabelColorInput!): ProjectStatus!
   createRecurringInvoice(documentId: ID!, input: RecurringInvoiceInput!): ID!
 
@@ -3052,10 +3157,8 @@ type Mutation {
     copyOf: ID
     input: RoutineInput!
   ): ID!
-  createRoutineCategory(input: RoutineCategoryInput!): ID!
   createSavedCountdown(input: SavedCountdownInput!): SavedCountdown!
   createScheduleType(input: ScheduleTypeInput!): ScheduleType!
-  createShoppingCategory(input: ShoppingCategoryInput!): ID!
   createShoppingDelivery(input: ShoppingDeliveryInput!, orderId: ID!): ID!
 
   """
@@ -3081,7 +3184,6 @@ type Mutation {
   createTaskAutomation(input: TaskAutomationInput!): TaskAutomation!
   createTaskPriority(input: TaskLabelInput!): TaskPriority!
   createTaskStatus(input: TaskLabelInput!): TaskStatus!
-  createTaskTag(input: TaskLabelInput!): TaskTag!
   createTaskType(input: TaskLabelInput!): TaskType!
   createTaskView(input: TaskViewInput!): TaskView!
   createTimeEntry(input: TimeEntryInput!): TimeEntry!
@@ -3089,7 +3191,6 @@ type Mutation {
 
   """Creates a budget."""
   createTreasuryBudget(input: TreasuryBudgetInput!): ID!
-  createTreasuryCategory(input: TreasuryCategoryInput!): ID!
   createTreasuryCounterparty(input: TreasuryCounterpartyInput!): ID!
   createTreasuryEntry(input: TreasuryEntryInput!): ID!
   createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): ID!
@@ -3126,9 +3227,13 @@ type Mutation {
   Deletes a calendar with its events (not the last one of the workspace).
   """
   deleteCalendar(id: ID!): Boolean!
-  deleteCalendarCategory(id: ID!): Boolean!
   deleteCalendarEvent(id: ID!, occurrenceDate: Date, scope: CalendarEventScope!): Boolean!
   deleteCatalogItem(id: ID!): Boolean!
+
+  """
+  Deletes a category: its sub-categories go up a level (refused when one has the label of a category already there), its items lose it (a budget it was the only category of is deleted).
+  """
+  deleteCategory(id: ID!): Boolean!
   deleteChecklistItem(id: ID!): Boolean!
   deleteClient(
     """true deletes the projects, false moves them to "no client"."""
@@ -3159,7 +3264,6 @@ type Mutation {
   deleteImportedDocument(id: ID!): Boolean!
   deleteLibraryDocuments(ids: [ID!]!): Boolean!
   deleteList(id: ID!): Boolean!
-  deleteListCategory(id: ID!): Boolean!
   deleteListItems(ids: [ID!]!): Boolean!
   deleteMailAccount(id: ID!): Boolean!
 
@@ -3184,11 +3288,9 @@ type Mutation {
   Deletes the project and all its sub-projects; their tasks leave them (out of any project).
   """
   deleteProject(id: ID!): Boolean!
-  deleteProjectCategory(id: ID!): Boolean!
   deleteProjectResource(id: ID!): Boolean!
   deleteProjectStatus(id: ID!): Boolean!
   deleteRecurringInvoice(id: ID!): Boolean!
-  deleteRoutineCategory(id: ID!): Boolean!
 
   """
   Cancels an occurrence (THIS: an exception, struck through) or deletes it and the following ones (FOLLOWING, refused when nothing comes before: the routine itself is deleted), with their comments; gives the comments deleted with THIS, for an undo.
@@ -3206,7 +3308,6 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
   ): Boolean!
-  deleteShoppingCategory(id: ID!): Boolean!
   deleteShoppingDelivery(id: ID!): Boolean!
   deleteShoppingItem(id: ID!): Boolean!
   deleteShoppingList(id: ID!): Boolean!
@@ -3233,7 +3334,6 @@ type Mutation {
   deleteTaskAutomation(id: ID!): Boolean!
   deleteTaskPriority(id: ID!): Boolean!
   deleteTaskStatus(id: ID!): Boolean!
-  deleteTaskTag(id: ID!): Boolean!
   deleteTaskType(id: ID!): Boolean!
   deleteTaskView(id: ID!): Boolean!
   deleteTimeEntry(id: ID!): Boolean!
@@ -3241,7 +3341,6 @@ type Mutation {
 
   """Deletes a budget and its repetitions."""
   deleteTreasuryBudget(id: ID!): Boolean!
-  deleteTreasuryCategory(id: ID!): Boolean!
   deleteTreasuryCounterparty(id: ID!): Boolean!
   deleteTreasuryEntry(id: ID!): Boolean!
   deleteTreasuryPaymentMethod(id: ID!): Boolean!
@@ -3345,9 +3444,14 @@ type Mutation {
   markMails(accountId: ID!, done: Boolean, folder: String!, labelId: ID, on: Boolean, uids: [Int!]!): Boolean!
 
   """
-  Moves a category at an index among its siblings; with parentId, under another category first (null: top level).
+  Merges a category (fromId, deleted) into another (intoId, given back): the kept one becomes usable for what either was (within what its parent allows), takes its sub-categories (one of the label of one of its own merged into it in turn), its items, budgets and values of the app (each once).
   """
-  moveCalendarCategory(id: ID!, index: Int!, parentId: ID): Boolean!
+  mergeCategories(fromId: ID!, intoId: ID!): Category!
+
+  """
+  Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without); it keeps only the usages of its new parent.
+  """
+  moveCategory(id: ID!, index: Int, parentId: ID): Boolean!
   moveClient(id: ID!, index: Int!): Boolean!
   moveDashboard(id: ID!, index: Int!): Boolean!
   moveDashboardChart(id: ID!, index: Int!): Boolean!
@@ -3397,11 +3501,6 @@ type Mutation {
   ): Boolean!
 
   """
-  Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).
-  """
-  moveRoutineCategory(id: ID!, index: Int, parentId: ID): Boolean!
-
-  """
   Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime, at? } | null] by time of the day, at: the start of its block placed by hand in the calendar; null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).
   """
   moveRoutineOccurrence(
@@ -3417,11 +3516,6 @@ type Mutation {
   ): Date!
 
   """
-  Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).
-  """
-  moveShoppingCategory(id: ID!, index: Int, parentId: ID): Boolean!
-
-  """
   Quantity in or out of the stock of a product at a place by hand; returns the quantity moved (signed).
   """
   moveStock(input: StockMoveInput!): Float!
@@ -3432,11 +3526,6 @@ type Mutation {
   """
   moveTask(beforeId: ID, id: ID!, parentId: ID): Boolean!
   moveTaskView(id: ID!, index: Int!): Boolean!
-
-  """
-  Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).
-  """
-  moveTreasuryCategory(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
   Puts entries into the split of an actual entry (forecasts not repeated only: of a forecast not repeated too): each becomes lines of it (its documents settled, description, comments and shopping lists and orders go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.
@@ -3614,6 +3703,11 @@ type Mutation {
   """
   resetChecklist(id: ID!): Boolean!
   resetPassword(password: String!, token: String!): Boolean!
+
+  """
+  Gives a usage back to categories that just lost it (the undo of a usage unchecked), parents first, archived ones too; refused when the parent of one of them, not listed, no longer has it.
+  """
+  restoreCategoryUsage(ids: [ID!]!, usage: CategoryUsage!): Boolean!
 
   """
   Puts mails moved to the trash back into the folder they come from (a deletion undone); returns how many.
@@ -4038,9 +4132,6 @@ type Mutation {
   """Changes some fields of a calendar, checked as the whole calendar."""
   updateCalendar(id: ID!, input: LabelColorPatch!): Calendar!
 
-  """Changes some fields of a category, checked as the whole category."""
-  updateCalendarCategory(id: ID!, input: TreeItemPatch!): CalendarCategory!
-
   """
   Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.
   """
@@ -4069,6 +4160,9 @@ type Mutation {
   Changes some fields of a catalogue item, checked as the whole item; gives it back as saved.
   """
   updateCatalogItem(id: ID!, input: CatalogItemPatch!): CatalogItem!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateCategory(id: ID!, input: CategoryPatch!): Category!
 
   """
   Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.
@@ -4124,7 +4218,6 @@ type Mutation {
   Changes some fields of a list, checked as the whole list; gives it back as saved.
   """
   updateList(id: ID!, input: ListPatch!): List!
-  updateListCategory(id: ID!, input: LabelColorPatch!): ListCategory!
 
   """Changes some fields of an item of a list, checked as the whole item."""
   updateListItem(id: ID!, input: ListItemPatch!): Boolean!
@@ -4151,7 +4244,6 @@ type Mutation {
   """
   updatePlace(id: ID!, input: PlacePatch!): Boolean!
   updateProject(id: ID!, input: ProjectUpdateInput!): Project!
-  updateProjectCategory(id: ID!, input: LabelColorPatch!): ProjectCategory!
 
   """
   Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only).
@@ -4190,9 +4282,6 @@ type Mutation {
     """
     restoring: Boolean
   ): RemovedLinksResult!
-
-  """Changes some fields of a category, checked as the whole category."""
-  updateRoutineCategory(id: ID!, input: TreeItemPatch!): Boolean!
   updateSavedCountdown(id: ID!, input: SavedCountdownPatch!): SavedCountdown!
   updateScheduleType(
     """
@@ -4202,9 +4291,6 @@ type Mutation {
     id: ID!
     input: ScheduleTypePatch!
   ): ScheduleType!
-
-  """Changes some fields of a category, checked as the whole category."""
-  updateShoppingCategory(id: ID!, input: ShoppingCategoryPatch!): Boolean!
 
   """
   Changes some fields of a delivery, checked as the whole delivery; gives it back as saved.
@@ -4265,7 +4351,6 @@ type Mutation {
   updateTaskAutomation(id: ID!, input: TaskAutomationPatch!): TaskAutomation!
   updateTaskPriority(id: ID!, input: TaskLabelUpdateInput!): TaskPriority!
   updateTaskStatus(id: ID!, input: TaskLabelUpdateInput!): TaskStatus!
-  updateTaskTag(id: ID!, input: TaskLabelUpdateInput!): TaskTag!
   updateTaskType(id: ID!, input: TaskLabelUpdateInput!): TaskType!
   updateTaskView(id: ID!, input: TaskViewUpdateInput!): TaskView!
   updateTimeEntry(id: ID!, input: TimeEntryUpdateInput!): TimeEntry!
@@ -4277,9 +4362,6 @@ type Mutation {
   Changes some fields of a budget and of its repetitions, checked as the whole budget; gives it back as saved.
   """
   updateTreasuryBudget(id: ID!, input: TreasuryBudgetPatch!): TreasuryBudget!
-
-  """Changes some fields of a category, checked as the whole category."""
-  updateTreasuryCategory(id: ID!, input: TreasuryCategoryPatch!): Boolean!
 
   """
   Changes some fields of a counterparty, checked as the whole counterparty.
@@ -4484,7 +4566,7 @@ input ProductStockPatch {
 type Project {
   """Archived: hidden by default, read only."""
   archived: Boolean!
-  categories: [ProjectCategory!]!
+  categories: [Category!]!
   clientId: ID
   color: String
   description: String
@@ -4497,18 +4579,6 @@ type Project {
   position: Int!
   startDate: Date
   statusId: ID
-}
-
-type ProjectCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  position: Int!
 }
 
 input ProjectInput {
@@ -4698,7 +4768,6 @@ type Query {
     """
     archived: Boolean
   ): [Birthday!]!
-  calendarCategories: [CalendarCategory!]!
 
   """
   Occurrences of a recurring event deleted, cancelled or changed alone, by day (those on a day of its rule); none for a one-off event.
@@ -4718,6 +4787,14 @@ type Query {
 
   """Catalogue, by label."""
   catalogItems: [CatalogItem!]!
+
+  """
+  Categories of the workspace (archived ones included), in their order; with `usage`, those usable for it.
+  """
+  categories(usage: CategoryUsage): [Category!]!
+
+  """What uses a category, counted when its deletion is asked."""
+  categoryUses(id: ID!): CategoryUses!
 
   """
   Checklist of a routine or an event occurrence, or of a task: made of its lists the first time it is asked (none without lists).
@@ -4856,9 +4933,6 @@ type Query {
   libraryDocuments: [LibraryDocument!]!
   list(id: ID!): List
 
-  """Categories of the lists, in their order."""
-  listCategories: [ListCategory!]!
-
   """Lists of a routine, an event or a task, in their order."""
   listLinks(eventId: ID, routineId: ID, taskId: ID): [ListLink!]!
 
@@ -4969,7 +5043,6 @@ type Query {
   Stock of the products that have some: quantities (for the shopping lists) and history.
   """
   productStock: [ProductStock!]!
-  projectCategories: [ProjectCategory!]!
 
   """
   What deleting a project takes with it and its sub-projects, and what leaves them.
@@ -4997,7 +5070,6 @@ type Query {
 
   """Address of a point (a click on the map)."""
   reverseAddress(point: GeoPointInput!): AddressSuggestion
-  routineCategories: [RoutineCategory!]!
 
   """
   Times of the day ticked as done, of the occurrences of a period (both days included), latest first.
@@ -5037,9 +5109,6 @@ type Query {
   Addresses and places matching a text (3 characters at least), the closest to `near` first.
   """
   searchAddresses(near: GeoPointInput, text: String!): [AddressSuggestion!]!
-
-  """Categories of the shopping products (a tree)."""
-  shoppingCategories: [ShoppingCategory!]!
 
   """
   Rows in each category (products, items of shopping lists, of the stock, of lists and of checklists, archived ones included).
@@ -5113,7 +5182,6 @@ type Query {
   taskAutomations: [TaskAutomation!]!
   taskPriorities: [TaskPriority!]!
   taskStatuses: [TaskStatus!]!
-  taskTags: [TaskTag!]!
   taskTypes: [TaskType!]!
 
   """
@@ -5163,7 +5231,6 @@ type Query {
   """
   treasuryBudgetReport(from: String!, to: String!): [TreasuryBudgetReportRow!]!
   treasuryBudgets: [TreasuryBudget!]!
-  treasuryCategories: [TreasuryCategory!]!
 
   """
   Contexts of this workspace (its kinds « Sert de contexte au budget », and those shared by the other workspaces), in the order of their kinds.
@@ -5613,28 +5680,6 @@ input RoutineBulkChanges {
   slotCondition: JSON
   startDate: Date
   typeId: ID
-}
-
-"""Category of the routines, in a tree."""
-type RoutineCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  parentId: ID
-
-  """Manual order among its siblings."""
-  position: Int!
-}
-
-input RoutineCategoryInput {
-  color: String
-  label: String!
-  parentId: ID
 }
 
 """Time of the day of a routine ticked as done, for an occurrence."""
@@ -6319,17 +6364,13 @@ Settings list sharing the same look (color, image, label) and manual order.
 """
 enum SettingsListKind {
   CALENDAR
-  CALENDAR_CATEGORY
+  CATEGORY
   DOCUMENT_STATUS
-  LIST_CATEGORY
   MAIL_LABEL
   PLACE
-  PROJECT_CATEGORY
   PROJECT_STATUS
-  ROUTINE_CATEGORY
   SAVED_COUNTDOWN
   SCHEDULE_TYPE
-  SHOPPING_CATEGORY
   SHOPPING_STORAGE
   SHOPPING_STORE
   SHOPPING_UNIT
@@ -6337,45 +6378,10 @@ enum SettingsListKind {
   TASK_AUTOMATION
   TASK_PRIORITY
   TASK_STATUS
-  TASK_TAG
   TASK_TYPE
   TREASURY_ACCOUNT
-  TREASURY_CATEGORY
   TREASURY_COUNTERPARTY
   TREASURY_PAYMENT_METHOD
-}
-
-"""
-Category of the shopping products, in a tree: it files the products of the workspace.
-"""
-type ShoppingCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  parentId: ID
-
-  """Manual order among its siblings."""
-  position: Int!
-}
-
-input ShoppingCategoryInput {
-  color: String
-  label: String!
-  parentId: ID
-}
-
-"""
-Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).
-"""
-input ShoppingCategoryPatch {
-  color: String
-  label: String
-  parentId: ID
 }
 
 """
@@ -7051,6 +7057,7 @@ type Task {
 
   """Closed as cancelled (« Annulée »): shown struck through."""
   cancelled: Boolean!
+  categoryIds: [ID!]!
 
   """How it was closed (done or cancelled); null while open."""
   closeReason: TaskCloseReason
@@ -7188,7 +7195,6 @@ type Task {
   sprintIds: [ID!]!
   startDate: Date
   statusId: ID
-  tagIds: [ID!]!
 
   """
   Tracked time in seconds: each finished time entry is shared equally between its tasks.
@@ -7328,6 +7334,7 @@ input TaskInput {
   assigneeIds: [ID!]
   beneficiaryIds: [ID!]
   beneficiaryRelationIds: [ID!]
+  categoryIds: [ID!]
 
   """« Temps morts », 20 at most; null: none."""
   deadTimes: [DeadTimeInput!]
@@ -7391,7 +7398,6 @@ input TaskInput {
   sprintIds: [ID!]
   startDate: Date
   statusId: ID
-  tagIds: [ID!]
   typeId: ID
 }
 
@@ -7452,18 +7458,6 @@ enum TaskStatusCategory {
   TODO
 }
 
-type TaskTag {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  position: Int!
-}
-
 """
 Outcome of a transfer of tasks: the links removed because they left the project tree.
 """
@@ -7496,6 +7490,7 @@ input TaskUpdateInput {
   assigneeIds: [ID!]
   beneficiaryIds: [ID!]
   beneficiaryRelationIds: [ID!]
+  categoryIds: [ID!]
 
   """
   Fields emptied on purpose (« Vider »): no value, not inherited (PROJECT refused). A field given a value becomes its own.
@@ -7559,7 +7554,6 @@ input TaskUpdateInput {
   sprintIds: [ID!]
   startDate: Date
   statusId: ID
-  tagIds: [ID!]
   typeId: ID
 }
 
@@ -7936,52 +7930,6 @@ type TreasuryBudgetReportRow {
   memberId: ID
   month: String!
   relationId: ID
-}
-
-"""
-Category of the treasury entries, lines and budgets (one tree, for money in and out alike).
-"""
-type TreasuryCategory {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-
-  """Budgets having it."""
-  budgetCount: Int!
-  color: String
-
-  """Entries having it."""
-  entryCount: Int!
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-
-  """Lines of split entries having it."""
-  lineCount: Int!
-  parentId: ID
-
-  """Manual order among its siblings."""
-  position: Int!
-
-  """Budgets it is the only category of: deleted with it."""
-  soleBudgetCount: Int!
-}
-
-input TreasuryCategoryInput {
-  """Hex color; empty clears it, omitted leaves it."""
-  color: String
-  label: String!
-  parentId: ID
-}
-
-"""
-Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it).
-"""
-input TreasuryCategoryPatch {
-  color: String
-  label: String
-  parentId: ID
 }
 
 """
@@ -8711,7 +8659,7 @@ input TreasuryStatementRowInput {
 }
 
 """
-Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar).
+Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent).
 """
 input TreeItemPatch {
   color: String

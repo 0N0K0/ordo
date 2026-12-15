@@ -1,7 +1,7 @@
 import { DEFAULT_RECURRENCE, type RoutineInput } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { patchAlarm } from '../src/services/tasks/alarms';
-import { patchCalendarEvent } from '../src/services/calendar/calendar-events';
+import { patchCalendarEvent, updateCalendarEvent } from '../src/services/calendar/calendar-events';
 import { patchedInput, patchRoutine, patchTouched } from '../src/services/routines/routines';
 import { updateSprint } from '../src/services/tasks/sprints';
 import { runInWorkspace } from '../src/workspace-context';
@@ -125,6 +125,10 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     timeEntryLinks: [],
   },
   calendar: { id: 'calendar', label: 'Perso', archivedAt: null },
+  category: [
+    { id: 'work', archivedAt: null, forEvents: true },
+    { id: 'health', archivedAt: null, forEvents: true },
+  ],
   alarm: {
     id: 'alarm',
     label: 'Pause',
@@ -244,6 +248,109 @@ describe('save of one field of an activity: the queries it sends, the fields it 
     } finally {
       ROWS.calendarEvent = oneOff;
     }
+  });
+
+  it('a recurring event changed for all its occurrences, its lists as they are: they are not written again, the schedules are not read (no routine linked)', async () => {
+    const oneOff = ROWS.calendarEvent;
+    const recurrence = { ...DEFAULT_RECURRENCE, weekdays: [4] };
+    ROWS.calendarEvent = { ...(oneOff as Record<string, unknown>), recurrence };
+    const input = {
+      label: 'Yoga',
+      description: null,
+      location: null,
+      locationLat: null,
+      locationLon: null,
+      links: [],
+      allDay: false,
+      startDate: '2026-12-10',
+      startTime: '10:00',
+      endDate: '2026-12-10',
+      endTime: '11:00',
+      weekdayHours: [],
+      recurrence,
+      reminders: [],
+      travelBefore: 0,
+      travelAfter: 0,
+      projectId: null,
+      calendarId: 'calendar',
+      busy: true,
+      contributorIds: [],
+      relationIds: [],
+      beneficiaryIds: [],
+      beneficiaryRelationIds: [],
+      categoryIds: [],
+      taskIds: [],
+      libraryDocumentIds: [],
+      projectResourceIds: [],
+      routineLinks: [],
+    };
+    try {
+      const { queries } = await saveOf('calendarEvent', () => updateCalendarEvent('event', input, 'ALL', '2026-12-10'));
+      // The write of the event itself (the one of its label).
+      const write = counter.queries.find((query) => query.model === 'calendarEvent' && query.operation === 'update' && (query.args as { data: { label?: string } }).data.label === 'Yoga');
+      const written = Object.keys((write?.args as { data: Record<string, unknown> }).data).filter((field) => (write?.args as { data: Record<string, unknown> }).data[field] !== undefined);
+      expect(written).toContain('label');
+      for (const list of ['contributors', 'relations', 'beneficiaries', 'beneficiaryRelations', 'categories', 'tasks', 'libraryDocuments', 'projectResources']) expect(written).not.toContain(list);
+      expect(queries.filter((query) => query.startsWith('workSchedule') || query.startsWith('routineCheck'))).toEqual([]);
+    } finally {
+      ROWS.calendarEvent = oneOff;
+    }
+  });
+
+  it('lists changed (an item removed, a list emptied): written with `set`, for all the occurrences of a series and for a one-off event', async () => {
+    const oneOff = ROWS.calendarEvent;
+    const recurrence = { ...DEFAULT_RECURRENCE, weekdays: [4] };
+    const held = { categories: [{ id: 'work' }, { id: 'health' }], tasks: [{ id: 'task' }] };
+    /**
+     * Lists the write of the event sets (the one of its label).
+     * @param {Record<string, unknown>} row Event as stored.
+     * @param {() => Promise<unknown>} save Save.
+     * @returns {Promise<Record<string, unknown>>} Lists written.
+     */
+    const listsWritten = async (row: Record<string, unknown>, save: () => Promise<unknown>) => {
+      ROWS.calendarEvent = row;
+      try {
+        await saveOf('calendarEvent', save);
+        const write = counter.queries.find((query) => query.model === 'calendarEvent' && query.operation === 'update' && (query.args as { data: { label?: string } }).data.label === 'Yoga');
+        const data = (write?.args as { data: Record<string, unknown> }).data;
+        return Object.fromEntries(['categories', 'tasks', 'contributors'].filter((list) => data[list] !== undefined).map((list) => [list, data[list]]));
+      } finally {
+        ROWS.calendarEvent = oneOff;
+      }
+    };
+    const input = {
+      label: 'Yoga',
+      description: null,
+      location: null,
+      locationLat: null,
+      locationLon: null,
+      links: [],
+      allDay: false,
+      startDate: '2026-12-10',
+      startTime: '10:00',
+      endDate: '2026-12-10',
+      endTime: '11:00',
+      weekdayHours: [],
+      recurrence,
+      reminders: [],
+      travelBefore: 0,
+      travelAfter: 0,
+      projectId: null,
+      calendarId: 'calendar',
+      busy: true,
+      contributorIds: [],
+      relationIds: [],
+      beneficiaryIds: [],
+      beneficiaryRelationIds: [],
+      categoryIds: ['work'],
+      taskIds: [],
+      libraryDocumentIds: [],
+      projectResourceIds: [],
+      routineLinks: [],
+    };
+    const expected = { categories: { set: [{ id: 'work' }] }, tasks: { set: [] } };
+    expect(await listsWritten({ ...(oneOff as Record<string, unknown>), ...held, recurrence }, () => updateCalendarEvent('event', input, 'ALL', '2026-12-10'))).toEqual(expected);
+    expect(await listsWritten({ ...(oneOff as Record<string, unknown>), ...held }, () => patchCalendarEvent('event', { label: 'Yoga', categoryIds: ['work'], taskIds: [] }))).toEqual(expected);
   });
 
   it('a recurring event: refused (changed for a scope chosen)', async () => {

@@ -14,7 +14,7 @@ Types (déduits des requêtes générées) :
 
 | Export                                                                                                        | Rôle                                                                                            |
 | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit`, `ShoppingProduct` | Lignes de `ShoppingDataQuery` (paramètres, produits).                               |
+| `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit`, `ShoppingProduct` | Lignes de `ShoppingDataQuery` (paramètres, produits) ; ses catégories, `shoppingCategories`, alias de la requête commune `categories`, passées par `categoriesShownFor` dans `useShoppingData` (celles non utilisables pour les achats lues comme archivées).                               |
 | `ShoppingList`, `ShoppingItem`                                                                                | Une liste de `ShoppingListsQuery` (avec ses éléments et le mouvement qui paie ses éléments sans commande, `entry`, `entryShared`) et un de ses éléments (sa liste, sa commande, sa livraison). |
 | `ShoppingOrder`                                                                                               | Une commande de `ShoppingOrdersQuery` (avec ses livraisons et ses éléments). |
 
@@ -24,7 +24,7 @@ Constantes et documents :
 - Fragments : `ShoppingProductFields`, `ShoppingItemFields` : un produit, un élément (avec sa quantité : `quantity` (tapée à la main, sinon calculée), `typedQuantity` (tapée à la main), `computedQuantity` (calculée), puis `shoppingListId`, `orderId`, `deliveryId`, sa réception : `missingFromDelivery`, `replacementId`, et son retour : `returnedAt`, `returnedQuantity`, `refundEntryId`, `refundEntry`), tels que les requêtes les lisent et que leurs modifications les rendent.
 - `ShoppingDataDocument` (interne) : `query ShoppingData` — catégories, modes, unités, magasins, produits (avec renouvellement, seuil de stock et réglages de stock).
 - `ShoppingListsDocument` (interne) : `query ShoppingLists($taskId)` — listes et leurs éléments (avec `listSources`).
-- Documents de mutations (internes) : `CreateCategory`, `UpdateCategory`, `DeleteCategory`, `MoveCategory`, `CreateUnit`, `UpdateUnit`, `DeleteUnit`, `CreateStorage`, `UpdateStorage`, `DeleteStorage`, `DuplicateItem`, `CreateStore`, `UpdateStore`, `DeleteStore`, `CreateProduct`, `UpdateProduct`, `SetProductsMissing`, `DeleteProduct`, `CreateShoppingList`, `UpdateShoppingList`, `SetShoppingListClosed`, `DuplicateShoppingList`, `DeleteShoppingList`, `AttachEntry` (`attachShoppingListEntry`), `AddItem`, `AddProducts`, `UpdateItem`, `SetItemPurchased`, `SaveItemAsProduct`, `DeleteItem`.
+- Documents de mutations (internes) : `CreateUnit`, `UpdateUnit`, `DeleteUnit`, `CreateStorage`, `UpdateStorage`, `DeleteStorage`, `DuplicateItem`, `CreateStore`, `UpdateStore`, `DeleteStore`, `CreateProduct`, `UpdateProduct`, `SetProductsMissing`, `DeleteProduct`, `CreateShoppingList`, `UpdateShoppingList`, `SetShoppingListClosed`, `DuplicateShoppingList`, `DeleteShoppingList`, `AttachEntry` (`attachShoppingListEntry`), `AddItem`, `AddProducts`, `UpdateItem`, `SetItemPurchased`, `SaveItemAsProduct`, `DeleteItem`.
 
 Hooks :
 
@@ -33,7 +33,6 @@ Hooks :
 - `useCategoryUsage()` : requête `shoppingCategoryUsageKey` (`shoppingCategoryUsage`) : nombre de lignes dans chaque catégorie, partout, en `Map` par id de catégorie (interne `usageMap`, commun aux deux). Utilisé par `ShoppingCategories`.
 - `useShoppingLists(taskId = null)` : requête `[...shoppingListsKey, taskId]`, toutes les listes d’achats ou celles d'une tâche. Utilisé aussi par les tâches (`TaskBoard`, `use-task-columns`), les listes et l'accueil. (partagé)
 - `useShoppingMutations()` : objet de mutations (toutes invalident `shoppingKey`, sauf `updateProduct`, `updateShoppingList` et `updateItem` : les champs changés seulement, l'élément rendu écrit dans le cache, rechargé ce que ces champs changent) :
-  - catégories : `createCategory`, `updateCategory` (les champs changés ; ne recharge que les données des achats, `shoppingDataKey`, d'où les listes d’achats, les listes et le stock la lisent), `deleteCategory`, `moveCategory` (optimiste, `moveInTree`) ;
   - unités : `createUnit`, `updateUnit`, `deleteUnit` ;
   - modes : `createStorage`, `updateStorage`, `deleteStorage` ;
   - magasins : `createStore`, `updateStore`, `deleteStore` ;
@@ -144,7 +143,7 @@ Interfaces internes : `QuantityCellProps`, `UnitCellProps`, `StoreCellProps`, `P
 Champs de formulaire partagés par les achats et le stock.
 
 - `UnitField({ value, onChange, current?, ...SelectProps })` : unité, par son identifiant (`CreatableSelect`), parmi les unités non archivées (l'actuelle gardée) ; une unité tapée absente est créée dans les paramètres (`createSettingsItem`). Utilisé par `ShoppingForm`.
-- `ShoppingCategoryField({ value, onChange, current?, ...SelectProps })` : catégorie en arbre (toutes, archivées à part sauf l'actuelle), créable (à la racine). Utilisé par `ShoppingForm`.
+- `ShoppingCategoryField({ value, onChange, current?, ...SelectProps })` : catégorie en arbre (toutes, archivées à part sauf l'actuelle), créable (à la racine ; `useCategoryItems('SHOPPING')` : créée utilisable pour les achats). Utilisé par `ShoppingForm`.
 - Interfaces internes : `UnitFieldProps`, `ShoppingCategoryFieldProps`.
 
 ### `components/PeopleField.tsx`
@@ -235,7 +234,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingCategories.tsx`
 
-- `ShoppingCategories()` : `SettingsList` en arbre des catégories (glisser-déposer → `moveCategory`, suppression → `deleteCategory`) ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/lists/components/ListsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
+- `ShoppingCategories()` : `CategoriesSettings` des catégories utilisables pour les achats (« Catégories », sous-titre « Utilisables pour les achats ») ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/lists/components/ListsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
 
 ### `components/ShoppingUnits.tsx`
 
@@ -268,7 +267,6 @@ Définitions des listes de paramètres (liste + formulaire + création depuis un
 | `useStoreItems()`            | Magasins (`SHOPPING_STORE`, `labelFormSchema`), avec `remove`.                                                         | `ShoppingSettings`, `ShoppingForm`            |
 | `useStorageItems()`          | Modes de conservation (`SHOPPING_STORAGE`), avec `remove`.                                                             | `ShoppingSettings`, `ShoppingForm`            |
 | `useUnitItems()`             | Unités (`SHOPPING_UNIT`, `shoppingUnitSchema` : libellé et image, sans couleur), avec `remove`.                         | `ShoppingUnits`, `UnitField`                  |
-| `useShoppingCategoryItems()` | Catégories (`SHOPPING_CATEGORY`, `shoppingCategorySchema` : libellé, couleur, image, parent). | `ShoppingCategories`, `ShoppingCategoryField` |
 
 Interne : `WithRemove`.
 

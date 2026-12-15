@@ -328,27 +328,28 @@ export async function deleteReminder(id: string): Promise<void> {
 /**
  * Category of the payments of invoices (« Ventes ») or of the refunds of credit notes (« Remboursements clients ») when
  * none is set: the oldest of that label, else of that label followed by its direction once the two trees of categories
- * were merged (« Ventes (entrée) », « Remboursements clients (sortie) »); labels compared without case, archived ones left out.
+ * were merged (« Ventes (entrée) », « Remboursements clients (sortie) »); labels compared without case, archived ones and
+ * those not usable for the treasury left out.
  * @param {boolean} refund The refund of a credit note (else the payment of an invoice).
  * @returns {Promise<string | null>} Category, none when neither exists.
  */
 async function usualPaymentCategory(refund: boolean): Promise<string | null> {
   const label = refund ? 'Remboursements clients' : 'Ventes';
   for (const candidate of [label, `${label} ${refund ? '(sortie)' : '(entrée)'}`]) {
-    const category = await prisma.treasuryCategory.findFirst({ where: { label: { equals: candidate, mode: 'insensitive' }, archivedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    const category = await prisma.category.findFirst({ where: { label: { equals: candidate, mode: 'insensitive' }, archivedAt: null, forTreasury: true }, orderBy: { createdAt: 'asc' }, select: { id: true } });
     if (category) return category.id;
   }
   return null;
 }
 
 /**
- * Categories of treasury among those given that are not archived.
+ * Categories among those given that are not archived and usable for the treasury.
  * @param {string[]} ids Categories.
  * @returns {Promise<string[]>} Those active, in the order given.
  */
 async function activeCategories(ids: string[]): Promise<string[]> {
   if (!ids.length) return ids;
-  const active = new Set(idsOf(await prisma.treasuryCategory.findMany({ where: { id: { in: ids }, archivedAt: null }, select: { id: true } })));
+  const active = new Set(idsOf(await prisma.category.findMany({ where: { id: { in: ids }, archivedAt: null, forTreasury: true }, select: { id: true } })));
   return ids.filter((id) => active.has(id));
 }
 

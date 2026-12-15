@@ -1,6 +1,7 @@
-import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
+import { changedList, sameInheritedValue, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
 import { Prisma, type Task } from '../../generated/prisma/client';
@@ -114,7 +115,7 @@ async function assertReferences(refs: {
   priorityId?: string | null;
   typeId?: string | null;
   assigneeIds?: string[] | null;
-  tagIds?: string[] | null;
+  categoryIds?: string[] | null;
   beneficiaryIds?: string[] | null;
   beneficiaryRelationIds?: string[] | null;
 }): Promise<void> {
@@ -124,7 +125,7 @@ async function assertReferences(refs: {
   await assertExists(prisma.taskPriority, refs.priorityId, 'Priorité');
   await assertExists(prisma.taskType, refs.typeId, 'Type');
   await assertAllExist(prisma.contributor, refs.assigneeIds, 'Assigné', { field: 'assigneeIds' });
-  await assertAllExist(prisma.taskTag, refs.tagIds, 'Étiquette');
+  await assertAllExist(prisma.category, refs.categoryIds, 'Catégorie');
 }
 
 /** Values of a task that can be archived (an archived one stays on the tasks having it, but is not given anew). */
@@ -137,14 +138,14 @@ interface ActiveRefs {
   assigneeIds?: readonly string[] | null;
   beneficiaryIds?: readonly string[] | null;
   beneficiaryRelationIds?: readonly string[] | null;
-  tagIds?: readonly string[] | null;
+  categoryIds?: readonly string[] | null;
 }
 
 /** Values that tasks already have (of several tasks: all of theirs). */
 type CurrentRefs = { [K in keyof ActiveRefs]?: string | readonly string[] | null };
 
-/** Model and field of the error of each value of `ActiveRefs`. */
-const ACTIVE_REFS: { [K in keyof ActiveRefs]-?: [ArchivableModel, string] } = {
+/** Model and field of the error of each value of `ActiveRefs` (the categories apart: `usableCategoryIds`). */
+const ACTIVE_REFS: { [K in Exclude<keyof ActiveRefs, 'categoryIds'>]-?: [ArchivableModel, string] } = {
   statusId: ['taskStatus', 'statusId'],
   priorityId: ['taskPriority', 'priorityId'],
   typeId: ['taskType', 'typeId'],
@@ -153,12 +154,11 @@ const ACTIVE_REFS: { [K in keyof ActiveRefs]-?: [ArchivableModel, string] } = {
   assigneeIds: ['contributor', 'assigneeIds'],
   beneficiaryIds: ['contributor', 'beneficiaryIds'],
   beneficiaryRelationIds: ['treasuryRelation', 'beneficiaryIds'],
-  tagIds: ['taskTag', 'tagIds'],
 };
 
 /**
- * Refuses archived values newly given to tasks (field error « Élément archivé… »); those they already have stay
- * valid.
+ * Refuses archived values newly given to tasks (field error « Élément archivé… »), and categories not usable for the
+ * tasks; those they already have stay valid.
  * @param {ActiveRefs} refs Values given.
  * @param {CurrentRefs} [current] Values the tasks already have (several tasks: all of theirs). Optional. Default = none (a new task).
  * @param {boolean} [restoring] Undo giving back values the tasks had: archived ones accepted. Optional. Default = false.
@@ -167,10 +167,12 @@ const ACTIVE_REFS: { [K in keyof ActiveRefs]-?: [ArchivableModel, string] } = {
 async function assertActiveRefs(refs: ActiveRefs, current: CurrentRefs = {}, restoring = false): Promise<void> {
   if (restoring) return;
   const ids = (value: string | readonly string[] | null | undefined): string[] => (typeof value === 'string' ? [value] : [...(value ?? [])]);
-  for (const key of Object.keys(ACTIVE_REFS) as (keyof ActiveRefs)[]) {
+  for (const key of Object.keys(ACTIVE_REFS) as (keyof typeof ACTIVE_REFS)[]) {
     const [model, field] = ACTIVE_REFS[key];
     await assertNoneArchived(model, ids(refs[key]), { keep: ids(current[key]), field });
   }
+  // Categories: neither archived nor unusable for the tasks.
+  await usableCategoryIds('TASKS', ids(refs.categoryIds), { keep: ids(current.categoryIds), field: 'categoryIds' });
 }
 
 /**
@@ -353,7 +355,7 @@ export const createTask = automated(async function createTask(given: TaskInput &
       assignees: { connect: connectIds(input.assigneeIds ?? []) },
       beneficiaries: { connect: connectIds(input.beneficiaryIds ?? []) },
       beneficiaryRelations: { connect: connectIds(input.beneficiaryRelationIds ?? []) },
-      tags: { connect: connectIds(input.tagIds ?? []) },
+      categories: { connect: connectIds(input.categoryIds ?? []) },
       libraryDocuments: { connect: connectIds(input.libraryDocumentIds ?? []) },
       projectResources: { connect: connectIds(projectResourceIds ?? []) },
     },
@@ -362,6 +364,23 @@ export const createTask = automated(async function createTask(given: TaskInput &
   if (task.parentId && (await inheritEqualTaskValues([task.id])).has(task.id)) return prisma.task.findUniqueOrThrow({ where: { id: task.id } });
   return task;
 });
+
+/**
+ * Fields of a task that no rule of the tasks watches nor follows (`TASK_AUTOMATION_FIELDS`, the values inherited
+ * included), none of them inherited (`TASK_INHERITABLE_FIELDS`: a change of those may change what the task and its
+ * sub-tasks inherit, it waits for the other writes): a change of these alone triggers none, and writes neither its
+ * inherited fields nor those of other tasks.
+ */
+const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>(['label', 'description', 'links', 'duration', 'libraryDocumentIds', 'projectResourceIds', 'reminders', 'deadTimes']);
+
+/**
+ * Whether a change of a task may change what the rules of the tasks watch: one field given out of `RULE_BLIND_TASK_INPUTS`.
+ * @param {string} _id Task.
+ * @param {TaskInput} input Changes.
+ * @param {boolean} [_restoring] Undo (whatever it is). Optional.
+ * @returns {boolean} It may.
+ */
+const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean): boolean => (Object.keys(input) as (keyof TaskInput)[]).some((field) => input[field] !== undefined && !RULE_BLIND_TASK_INPUTS.has(field));
 
 /**
  * Updates a task (not an archived one: restore it first). The project is changed with `bulkTransferTasks`.
@@ -378,14 +397,14 @@ export const updateTask = automated(async function updateTask(id: string, input:
     return undoOnFailure(async () => savedTask(await prisma.task.findUniqueOrThrow({ where: { id } }), input, restoring), thaw);
   }
   return savedTask(found, input, restoring);
-});
+}, { watched: watchedByRules });
 
-/** Ids of the people, tags and sprints of a task, as its writes check and copy them. */
+/** Ids of the people, categories and sprints of a task, as its writes check and copy them. */
 export const TASK_PEOPLE_LINKS = {
   assignees: { select: { id: true } },
   beneficiaries: { select: { id: true } },
   beneficiaryRelations: { select: { id: true } },
-  tags: { select: { id: true } },
+  categories: { select: { id: true } },
   sprints: { select: { id: true } },
 } as const;
 
@@ -408,8 +427,8 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
   // Archived schedules: no longer chosen, those already in its condition stay.
   if (input.slotCondition !== undefined) await assertConditionSchedules([readSlotCondition(input.slotCondition)], [readSlotCondition(task.slotCondition)]);
   await assertReferences(input);
-  // Its people, tags, sprints and documents read only when the change gives one of those lists (those it keeps).
-  const relinked = patchGives(input, ['sprintIds', 'assigneeIds', 'beneficiaryIds', 'beneficiaryRelationIds', 'tagIds', 'projectResourceIds']);
+  // Its people, categories, sprints and documents read only when the change gives one of those lists (those it keeps).
+  const relinked = patchGives(input, ['sprintIds', 'assigneeIds', 'beneficiaryIds', 'beneficiaryRelationIds', 'categoryIds', 'projectResourceIds']);
   const links = relinked
     ? await prisma.task.findUnique({
         where: { id },
@@ -423,7 +442,7 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
     assigneeIds: idsOf(links?.assignees),
     beneficiaryIds: idsOf(links?.beneficiaries),
     beneficiaryRelationIds: idsOf(links?.beneficiaryRelations),
-    tagIds: idsOf(links?.tags),
+    categoryIds: idsOf(links?.categories),
   }, restoring);
   if (input.parentId) await assertParent(input.parentId, task.projectId, id, restoring);
   if (input.milestoneId) await assertMilestone(input.milestoneId, task.projectId);
@@ -446,12 +465,14 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
       ...(input.assigneeIds && { assignees: { set: connectIds(input.assigneeIds) } }),
       ...(input.beneficiaryIds && { beneficiaries: { set: connectIds(input.beneficiaryIds) } }),
       ...(input.beneficiaryRelationIds && { beneficiaryRelations: { set: connectIds(input.beneficiaryRelationIds) } }),
-      ...(input.tagIds && { tags: { set: connectIds(input.tagIds) } }),
+      ...(input.categoryIds && { categories: { set: connectIds(input.categoryIds) } }),
       ...(input.libraryDocumentIds && { libraryDocuments: { set: connectIds(input.libraryDocumentIds) } }),
       ...(projectResourceIds && { projectResources: { set: connectIds(projectResourceIds) } }),
       // Emptied on purpose (« Vider »), whatever else is given.
       ...clearedTaskData(input.clear),
-      inheritedFields,
+      // Written only when it changes: a save of another field never puts back the list it read (a save of an inherited
+      // field made meanwhile keeps its own).
+      ...(!sameInheritedValue(inheritedFields, task.inheritedFields) && { inheritedFields }),
     },
   });
   // Its project inherited again, or a new parent in another project of the tree: it moves to its parent's.
@@ -618,7 +639,7 @@ export async function releaseProjectTasks(projectIds: string[]): Promise<void> {
   await moveTaskTrees(tasks.map((task) => task.id), null, false);
 }
 
-/** People, tags and sprints a cloned task (and each cloned sub-task) keeps. */
+/** People, categories and sprints a cloned task (and each cloned sub-task) keeps. */
 const CLONED_LINKS = {
   ...TASK_PEOPLE_LINKS,
   savedCountdowns: { select: { id: true } },
@@ -668,7 +689,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
           assignees: { select: { id: true } };
           beneficiaries: { select: { id: true } };
           beneficiaryRelations: { select: { id: true } };
-          tags: { select: { id: true } };
+          categories: { select: { id: true } };
           sprints: { select: { id: true } };
           savedCountdowns: { select: { id: true } };
           libraryDocuments: { select: { id: true } };
@@ -691,7 +712,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
           assignees: { connect: task.assignees },
           beneficiaries: { connect: task.beneficiaries },
           beneficiaryRelations: { connect: task.beneficiaryRelations },
-          tags: { connect: task.tags },
+          categories: { connect: task.categories },
           savedCountdowns: { connect: task.savedCountdowns },
           libraryDocuments: { connect: task.libraryDocuments },
           // Those out of its project tree (kept until it moves) are not copied.
@@ -876,8 +897,8 @@ interface BulkTaskChanges {
   minDate?: string | null;
   addAssigneeIds?: string[] | null;
   removeAssigneeIds?: string[] | null;
-  addTagIds?: string[] | null;
-  removeTagIds?: string[] | null;
+  addCategoryIds?: string[] | null;
+  removeCategoryIds?: string[] | null;
   /** Fields made inherited again (« Rétablir l'héritage »); a sub-task only. */
   inheritFields?: TaskInheritableField[] | null;
   /** Fields emptied on purpose (« Vider »): no value, not inherited. */
@@ -908,12 +929,12 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
   await assertReferences({
     ...changes,
     assigneeIds: [...(changes.addAssigneeIds ?? []), ...(changes.removeAssigneeIds ?? [])],
-    tagIds: [...(changes.addTagIds ?? []), ...(changes.removeTagIds ?? [])],
+    categoryIds: [...(changes.addCategoryIds ?? []), ...(changes.removeCategoryIds ?? [])],
   });
   const add = connectIds(changes.addAssigneeIds ?? []);
   const remove = connectIds(changes.removeAssigneeIds ?? []);
-  const addTags = connectIds(changes.addTagIds ?? []);
-  const removeTags = connectIds(changes.removeTagIds ?? []);
+  const addCategories = connectIds(changes.addCategoryIds ?? []);
+  const removeCategories = connectIds(changes.removeCategoryIds ?? []);
   const addSprints = connectIds(changes.addSprintIds ?? []);
   const removeSprints = connectIds(changes.removeSprintIds ?? []);
   const details = parseInput(detailsSchema.pick({ effort: true, startDate: true, endDate: true, deadline: true, minDate: true }), {
@@ -940,7 +961,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       parentId: true,
       inheritedFields: true,
       assignees: { select: { id: true } },
-      tags: { select: { id: true } },
+      categories: { select: { id: true } },
       sprints: { select: { id: true } },
     },
   });
@@ -957,7 +978,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       milestoneId: changes.milestoneId,
       sprintIds: changes.addSprintIds,
       assigneeIds: changes.addAssigneeIds,
-      tagIds: changes.addTagIds,
+      categoryIds: changes.addCategoryIds,
     },
     {
       statusId: all((task) => [task.statusId]),
@@ -966,7 +987,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       milestoneId: all((task) => [task.milestoneId]),
       sprintIds: all((task) => task.sprints.map((sprint) => sprint.id)),
       assigneeIds: all((task) => task.assignees.map((assignee) => assignee.id)),
-      tagIds: all((task) => task.tags.map((tag) => tag.id)),
+      categoryIds: all((task) => task.categories.map((category) => category.id)),
     },
     restoring,
   );
@@ -1004,7 +1025,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
         minDate: parseOptionalDay(details.minDate),
       },
     }),
-    ...(add.length || remove.length || addTags.length || removeTags.length || addSprints.length || removeSprints.length
+    ...(add.length || remove.length || addCategories.length || removeCategories.length || addSprints.length || removeSprints.length
       ? ids.map((taskId) =>
           prisma.task.update({
             where: { id: taskId },
@@ -1013,7 +1034,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
                 (effective.has(taskId)
                   ? { assignees: { set: connectIds(changedList(effective.get(taskId)!.assigneeIds, changes.addAssigneeIds ?? undefined, changes.removeAssigneeIds ?? undefined)) } }
                   : { assignees: { ...(add.length && { connect: add }), ...(remove.length && { disconnect: remove }) } })),
-              ...((addTags.length || removeTags.length) && { tags: { ...(addTags.length && { connect: addTags }), ...(removeTags.length && { disconnect: removeTags }) } }),
+              ...((addCategories.length || removeCategories.length) && { categories: { ...(addCategories.length && { connect: addCategories }), ...(removeCategories.length && { disconnect: removeCategories }) } }),
               ...((addSprints.length || removeSprints.length) && {
                 sprints: { ...(addSprints.length && { connect: addSprints }), ...(removeSprints.length && { disconnect: removeSprints }) },
               }),
@@ -1276,7 +1297,6 @@ export const TASKS_ARCHIVE_WRITES = {
   TASK_STATUS: (ids, archivedAt) => prisma.taskStatus.updateMany(archivedRows(ids, archivedAt)),
   TASK_PRIORITY: (ids, archivedAt) => prisma.taskPriority.updateMany(archivedRows(ids, archivedAt)),
   TASK_TYPE: (ids, archivedAt) => prisma.taskType.updateMany(archivedRows(ids, archivedAt)),
-  TASK_TAG: (ids, archivedAt) => prisma.taskTag.updateMany(archivedRows(ids, archivedAt)),
   SAVED_COUNTDOWN: (ids, archivedAt) => prisma.savedCountdown.updateMany(archivedRows(ids, archivedAt)),
   TASK_AUTOMATION: (ids, archivedAt) => prisma.taskAutomation.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;

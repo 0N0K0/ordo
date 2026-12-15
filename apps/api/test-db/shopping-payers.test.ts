@@ -141,7 +141,7 @@ describe('liste et commande payées', () => {
     const after = await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Vide', taskIds: [], missing: false });
       await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Confiture', typedQuantity: 1, unitPrice: 4 });
-      const category = await prisma.treasuryCategory.create({ data: { label: 'Alimentation' } });
+      const category = await prisma.category.create({ data: { label: 'Alimentation', forTreasury: true } });
       const { id: accountId } = await createAccount({ label: 'Compte vide', openingBalance: 0, openingDate: '2026-10-01' });
       const other = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-10', label: 'Remboursement', amount: 10, categoryIds: [], methodId: null });
       const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-11', label: 'Marché', amount: -10, categoryIds: [category.id], methodId: null, linkedEntryIds: [other.id] });
@@ -185,7 +185,7 @@ describe('liste et commande payées', () => {
   it('an entry not split yet with a category of its own: it stays on what the lines leave, a line of its label first', async () => {
     const lines = await inWorkspace(async () => {
       const { list } = await listWithOrder();
-      const category = await prisma.treasuryCategory.create({ data: { label: 'Alimentation' } });
+      const category = await prisma.category.create({ data: { label: 'Alimentation', forTreasury: true } });
       const { id: accountId } = await createAccount({ label: 'Compte marché', openingBalance: 0, openingDate: '2026-10-01' });
       const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-11', label: 'Marché', amount: -10, categoryIds: [category.id], methodId: null });
       await attachEntry({ shoppingListId: list }, entry.id);

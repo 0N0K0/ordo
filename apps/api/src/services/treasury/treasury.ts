@@ -38,6 +38,7 @@ import {
   storedRepetition,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
 import { lockEntries, lockEntryOfLine } from './treasury-locks';
 import type { SettingsListRows } from '../core/settings-lists';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
@@ -269,7 +270,7 @@ async function assertLines(lines: readonly ParsedLine[], entryId: string | null,
       activeIds(prisma.treasuryRelation, fresh('relationId', [line.relationId]), 'Relation', { field: field('relationId') }),
       activeIds(prisma.project, fresh('projectId', [line.projectId]), 'Projet', { field: field('projectId') }),
       activeIds(prisma.treasuryCounterparty, fresh('counterpartyId', [line.counterpartyId]), 'Tiers', { field: field('counterpartyId') }),
-      activeIds(prisma.treasuryCategory, fresh('categoryIds', line.categoryIds), 'Catégorie', { field: field('categoryIds') }),
+      usableCategoryIds('TREASURY', fresh('categoryIds', line.categoryIds), { field: field('categoryIds') }),
     ];
   });
   /**
@@ -596,7 +597,7 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
   if (touches('counterpartyId')) await assertExists(prisma.treasuryCounterparty, entry.counterpartyId, 'Tiers');
   const incoming = entry.amount > 0;
   if (touches('categoryIds')) {
-    await activeIds(prisma.treasuryCategory, entry.categoryIds, 'Catégorie', { keep: keptCategories(previous), field: 'categoryIds', missingField: 'categoryIds' });
+    await usableCategoryIds('TREASURY', entry.categoryIds, { keep: keptCategories(previous), field: 'categoryIds', missingField: 'categoryIds' });
   }
   // A context of this workspace (« Contexte » introuvable), not newly archived.
   if (touches('contextId')) await assertContextsActive([entry.contextId], { keep: keptContexts(previous), field: 'contextId' });
@@ -1750,7 +1751,6 @@ export const TREASURY_ARCHIVE_WRITES = {
   TREASURY_ACCOUNT: (ids, archivedAt) => prisma.treasuryAccount.updateMany(archivedRows(ids, archivedAt)),
   TREASURY_PAYMENT_METHOD: (ids, archivedAt) => prisma.treasuryPaymentMethod.updateMany(archivedRows(ids, archivedAt)),
   TREASURY_COUNTERPARTY: (ids, archivedAt) => prisma.treasuryCounterparty.updateMany(archivedRows(ids, archivedAt)),
-  TREASURY_CATEGORY: (ids, archivedAt) => prisma.treasuryCategory.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
 
 /** Writes of the accounts as a settings list (their look and order). */

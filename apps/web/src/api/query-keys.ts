@@ -10,6 +10,9 @@ export const tasksQueryKey = ['tasks'] as const;
 /** Key of the tasks doable now: refreshed with what their slot conditions count (`SLOT_DEPENDENT_KEYS`). */
 export const doableTasksKey = [...tasksQueryKey, 'doable'] as const;
 
+/** Key of the status of the tasks of the ended sprints (dashboards): refreshed with a change of the status or the sprints of a task. */
+export const sprintTaskStatusesKey = [...tasksQueryKey, 'sprint-statuses'] as const;
+
 /** Key of the automations of the tasks (under the tasks: their settings). */
 export const taskAutomationsQueryKey = [...tasksQueryKey, 'automations'] as const;
 
@@ -147,3 +150,28 @@ export const meQueryKey = ['me'] as const;
 
 /** Key of the workspaces and of the one the app works in (`useWorkspaces`), read for the week of the workspace. */
 export const workspacesQueryKey = ['workspaces'] as const;
+
+/** Root key of the dashboards queries. */
+export const dashboardsKey = ['dashboards'] as const;
+
+/** Key of the saved views of the data tables (`useTaskViews`). */
+export const taskViewsQueryKey = ['taskViews'] as const;
+
+/** Key of the settings of « Ma journée » (of the user, in the workspace of the window). */
+export const myDaySettingsKey = ['my-day', 'settings'] as const;
+
+/** Key of the categories (the one list « Catégories » of the events, tasks, routines, projects, lists, treasury and shopping). */
+export const categoriesQueryKey = ['categories'] as const;
+
+/**
+ * Queries holding categories in their data or showing them on their items: reloaded when a category changes (a
+ * category is shared by the features it is usable for).
+ */
+export const CATEGORY_HOLDING_KEYS: readonly QueryKey[] = [categoriesQueryKey, calendarQueryKey, tasksQueryKey, routinesKey, projectTreeQueryKey, listsKey, accountingQueryKey, shoppingKey, stockKey, dashboardsKey];
+
+/**
+ * Queries reloaded when a category is merged or deleted: those holding categories, and those keeping ids of categories in
+ * their values (saved views, settings of « Ma journée »; the rules of the tasks and the charts are under the tasks and
+ * the dashboards): one shown with an id gone, saved again, would bring it back.
+ */
+export const CATEGORY_VALUE_KEYS: readonly QueryKey[] = [...CATEGORY_HOLDING_KEYS, taskViewsQueryKey, myDaySettingsKey];

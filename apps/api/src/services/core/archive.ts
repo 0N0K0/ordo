@@ -247,24 +247,27 @@ export function keptIds(keep: ChosenOptions['keep']): Set<string> {
 }
 
 /**
- * Error refusing an archived element (one message), under a field when one is given.
+ * Error refusing an archived element (one message), under a field when one is given, after the name of the element
+ * when it is not the one the user acts on (« Catégorie « Fruits » : Élément archivé… »).
  * @param {string} [field] Field of the input. Optional. Default = a toast.
+ * @param {string} [named] Name of the element refused. Optional. Default = the message alone.
  * @returns {GraphQLError} BAD_USER_INPUT error.
  */
-export function archivedError(field?: string): GraphQLError {
-  // eslint-disable-next-line no-restricted-syntax -- archivedError itself.
-  return field ? fieldError(field, ARCHIVED_MESSAGE) : clientError('BAD_USER_INPUT', ARCHIVED_MESSAGE);
+export function archivedError(field?: string, named?: string): GraphQLError {
+  const message = named ? `${named} : ${ARCHIVED_MESSAGE}` : ARCHIVED_MESSAGE;
+  return field ? fieldError(field, message) : clientError('BAD_USER_INPUT', message);
 }
 
 /**
  * Refuses a change of an element already loaded when it is archived (BAD_USER_INPUT « Élément archivé… »).
  * @param {{ archivedAt: Date | null }} record Element (or its parent that locks it).
  * @param {string} [field] Field of the input it was chosen in: the error shows under it. Optional. Default = a toast.
+ * @param {string} [named] Name of the element, before the message, when it is not the one the user acts on (a sub-category reached by a merge). Optional. Default = the message alone.
  * @returns {void}
  */
-export function refuseArchived(record: { archivedAt: Date | null }, field?: string): void {
+export function refuseArchived(record: { archivedAt: Date | null }, field?: string, named?: string): void {
   // eslint-disable-next-line no-restricted-syntax -- refuseArchived itself.
-  if (record.archivedAt) throw archivedError(field);
+  if (record.archivedAt) throw archivedError(field, named);
 }
 
 /**

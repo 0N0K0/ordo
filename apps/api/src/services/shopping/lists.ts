@@ -10,7 +10,6 @@ import {
   productKey,
   QUANTITY_MAX,
   quantitySchema,
-  listCategorySchema,
   type ListInput,
   type ListItemInput,
   listItemSchema,
@@ -30,7 +29,7 @@ import {
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
-import { Prisma, type List, type ListCategory, type ListItem, type Checklist, type ChecklistItem, type ShoppingItem, type ShoppingList } from '../../generated/prisma/client';
+import { Prisma, type List, type ListItem, type Checklist, type ChecklistItem, type ShoppingItem, type ShoppingList } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, createShoppingList, editablePlace, type ItemPlace, shoppingListPlace, tasksClosed } from './shopping';
@@ -40,7 +39,7 @@ import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
 import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './refs';
-import { createLabelService, type LabelRows } from '../core/labels';
+import { usableCategoryIds } from '../categories/usable';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { connectIds } from '../core/relations';
@@ -66,7 +65,7 @@ async function assertProducts(items: ListItemInput[], current?: ShoppingRefs | n
   const ids = [...new Set(items.flatMap((item) => (item.productId ? [item.productId] : [])))];
   await assertAllExist(prisma.shoppingProduct, ids, 'Produit');
   const categories = [...new Set(items.flatMap((item) => (item.categoryId ? [item.categoryId] : [])))];
-  await assertAllExist(prisma.shoppingCategory, categories, 'Catégorie');
+  await assertAllExist(prisma.category, categories, 'Catégorie');
   for (const item of items)
     await assertActiveRefs({ productId: item.productId, categoryId: item.categoryId, storeId: item.storeId, storageId: item.perishable ? item.storageId : null, unitId: item.unitId || null }, current);
 }
@@ -91,7 +90,7 @@ async function assertGivenItemRefs(values: ListItemInput, changes: Partial<ListI
   const productId = given('productId', values.productId);
   const categoryId = given('categoryId', values.categoryId);
   await assertExists(prisma.shoppingProduct, productId, 'Produit');
-  await assertExists(prisma.shoppingCategory, categoryId, 'Catégorie');
+  await assertExists(prisma.category, categoryId, 'Catégorie');
   const storageId = patchGives(changes, ['perishable', 'storageId']) && values.perishable ? (values.storageId ?? null) : null;
   await assertActiveRefs({ productId, categoryId, storeId: given('storeId', values.storeId), storageId, unitId: given('unitId', values.unitId || null) }, current);
   if (patchGives(changes, ['memberIds', 'relationIds'])) await assertPeople(values);
@@ -167,13 +166,13 @@ const listItemColumns = (item: ListItemInput) => ({
 const listItemFields = (item: ListItemInput, mode: 'connect' | 'set') => ({ ...listItemColumns(item), ...peopleData(item, mode) });
 
 /**
- * Checks the categories of a list.
+ * Checks the categories of a list: one newly given is neither archived nor unusable for the lists.
  * @param {string[]} ids Categories.
- * @param {string[]} [current] Categories it has now (still valid when archived). Optional. Default = none.
+ * @param {string[]} [current] Categories it has now (still valid when archived or no longer usable). Optional. Default = none.
  * @returns {Promise<string[]>} Categories, without duplicates.
  */
 async function assertCategories(ids: string[], current: string[] = []): Promise<string[]> {
-  return activeIds(prisma.listCategory, ids, 'Catégorie', { keep: current, field: 'categoryIds' });
+  return usableCategoryIds('LISTS', ids, { keep: current, field: 'categoryIds' });
 }
 
 /** Image of a list given with a change: a new file, or the current one removed. */
@@ -429,16 +428,6 @@ export async function deleteListItems(ids: string[]): Promise<void> {
   await assertNoneArchived('LIST', [...new Set(items.map((item) => item.listId))]);
   await prisma.listItem.deleteMany({ where: { id: { in: ids } } });
 }
-
-/** Writes of the categories of the lists. */
-export const LIST_CATEGORY_ROWS: LabelRows<ListCategory> = {
-  insertOne: (data) => prisma.listCategory.create({ data: data as Prisma.ListCategoryUncheckedCreateInput }),
-  writeOne: (id, data) => prisma.listCategory.update({ where: { id }, data }),
-  removeById: (id) => prisma.listCategory.deleteMany({ where: { id } }),
-};
-
-/** Categories of the lists; the lists of a deleted one stay, without it. */
-export const listCategories = createLabelService<ListCategory>('listCategory', LIST_CATEGORY_ROWS, { notFound: 'Catégorie', conflict: 'Une catégorie porte déjà ce libellé.' }, { schema: listCategorySchema });
 
 /**
  * Part as a shopping item takes it: its label and note cut to the text sizes (texts saved before

@@ -12,7 +12,7 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCreateTask, type Task } from '../api';
 import { inProjectTree, linkableTasks } from '../lib/task-links';
-import { AssigneesSelect, LabelSelect, ProjectSelect, TagsSelect, TaskSelect } from './task-ui';
+import { AssigneesSelect, LabelSelect, ProjectSelect, TaskCategoriesSelect, TaskSelect } from './task-ui';
 import { taskName, type TaskContext } from '../hooks/use-task-context';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { BeneficiariesSelect } from '../../beneficiaries/components/BeneficiariesSelect';
@@ -99,7 +99,7 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
       priorityId: null,
       typeId: null,
       assigneeIds: [],
-      tagIds: [],
+      categoryIds: [],
       effort: '',
       startDate: null,
       endDate: null,
@@ -261,7 +261,7 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
             error={form.errors.assigneeIds as string | undefined}
           />
         </InheritedField>
-        <TagsSelect tags={context.tags} value={form.values.tagIds} onChange={(tagIds) => form.setFieldValue('tagIds', tagIds)} />
+        <TaskCategoriesSelect categories={context.categories} value={form.values.categoryIds} onChange={(categoryIds) => form.setFieldValue('categoryIds', categoryIds)} />
         <InheritedField {...inherited('BENEFICIARIES')}>
           <BeneficiariesSelect
             value={{ beneficiaryIds: form.values.beneficiaryIds ?? [], beneficiaryRelationIds: form.values.beneficiaryRelationIds ?? [] }}

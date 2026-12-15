@@ -33,18 +33,9 @@ import { timeOfDaySchema, daySchema, startDaySchema } from '../dates/times';
 import { parisInstant, remindersSchema } from '../dates/reminders';
 import { deadTimesSchema } from '../dates/countdowns';
 import { conditionConstrains, slotConditionSchema, type SlotCondition, type TimeWindow } from '../calendar/slot-conditions';
-import { optionalColorSchema } from '../core/workspace';
 import { formatNumber } from '../core/numbers';
 import { ROUTINE_INHERITABLE_FIELDS, type RoutineInheritableField } from './routine-inheritance';
 import { chosenDayFalls, chosenWeekdaysSchema, ISO_WEEKDAYS } from '../dates/weeks';
-
-/** Category of routines, in a tree. */
-export const routineCategorySchema = z.object({
-  label: requiredText(),
-  color: optionalColorSchema,
-  parentId: z.string().nullable(),
-});
-export type RoutineCategoryInput = z.input<typeof routineCategorySchema>;
 
 /** Part of a calendar schedule a routine was tied to (former form, read but no longer used). */
 const ROUTINE_ANCHORS = ['START', 'WHOLE', 'END'] as const;

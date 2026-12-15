@@ -1,4 +1,4 @@
-import { tasksQueryKey, doableTasksKey } from '../../../api/query-keys';
+import { tasksQueryKey, doableTasksKey, sprintTaskStatusesKey } from '../../../api/query-keys';
 import type { TaskBulkChanges, TaskCloseReason, TaskInput, TaskLinksLost, TaskWaitReason } from '@ordo/shared';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { moveToIndex, patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
@@ -123,7 +123,7 @@ graphql(`
     beneficiaryRelationIds
     libraryDocumentIds
     projectResourceIds
-    tagIds
+    categoryIds
     blockingIds
     blockedByIds
     relatedIds
@@ -186,13 +186,8 @@ const TasksDataDocument = graphql(`
       iconUrl
       position
     }
-    taskTags {
-      id
-      archived
-      label
-      color
-      iconUrl
-      position
+    taskCategories: categories {
+      ...CategoryFields
     }
     milestones {
       ...MilestoneFields
@@ -322,27 +317,6 @@ const LabelDocuments = {
       }
     `),
   },
-  tag: {
-    create: graphql(`
-      mutation CreateTaskTag($input: TaskLabelInput!) {
-        createTaskTag(input: $input) {
-          id
-        }
-      }
-    `),
-    update: graphql(`
-      mutation UpdateTaskTag($id: ID!, $input: TaskLabelUpdateInput!) {
-        updateTaskTag(id: $id, input: $input) {
-          id
-        }
-      }
-    `),
-    remove: graphql(`
-      mutation DeleteTaskTag($id: ID!) {
-        deleteTaskTag(id: $id)
-      }
-    `),
-  },
 };
 
 export { tasksQueryKey };
@@ -386,8 +360,24 @@ export function useCreateTask() {
   return useTasksMutation(async (input: TaskInputValues & { label: string }) => (await execute(CreateTaskDocument, { input })).createTask);
 }
 
-/** Fields of a task that touch only the task itself: saved alone, nothing is reloaded. */
-const TASK_OWN_FIELDS = { label: [], description: [], effort: [], duration: [], links: [] } as const;
+/**
+ * Queries a change of each field of a task refreshes besides the task itself (written from the answer): nothing for the
+ * fields that touch only the task, the status of the tasks of the ended sprints for its status and its sprints. Any
+ * other field (what its sub-tasks inherit, its dates, its slots, the tasks doable now follow) reloads the task data.
+ */
+const TASK_FIELD_KEYS = {
+  label: [],
+  description: [],
+  effort: [],
+  duration: [],
+  links: [],
+  typeId: [],
+  categoryIds: [],
+  libraryDocumentIds: [],
+  projectResourceIds: [],
+  statusId: [sprintTaskStatusesKey],
+  sprintIds: [sprintTaskStatusesKey],
+} as const;
 
 /**
  * Writes a task as saved in the task data (as it goes: its inherited fields with the values it follows).
@@ -404,11 +394,13 @@ const writeTask = (queryClient: QueryClient, task: TaskFieldsFragment) => patchQ
  */
 export function useUpdateTask() {
   return useInvalidatingMutation(async ({ id, input, restoring }: { id: string; input: TaskInputValues; restoring?: boolean }) => (await execute(UpdateTaskDocument, { id, input, restoring })).updateTask, {
-    // The task saved written from the answer; its texts and amounts touch nothing else (a rule applied reloads the tasks
-    // itself, `TaskAutomationToasts`), its other fields what its sub-tasks, its dates and its slots follow.
-    invalidate: ({ input }) => touchedKeys(input, TASK_OWN_FIELDS, [tasksQueryKey]),
+    // The task saved written from the answer; its texts, amounts, type, categories, documents, status and sprints touch nothing
+    // else but what `TASK_FIELD_KEYS` lists (a rule applied reloads the tasks itself, `TaskAutomationToasts`), its other
+    // fields what its sub-tasks, its dates and its slots follow. Reloaded in the background: the task shows as saved.
+    invalidate: ({ input }) => touchedKeys(input, TASK_FIELD_KEYS, [tasksQueryKey]),
     holds: [tasksQueryKey],
     written: (queryClient, task) => writeTask(queryClient, task),
+    background: true,
   });
 }
 
@@ -494,7 +486,7 @@ interface LabelInput {
 }
 
 /**
- * CRUD and ordering of a task label table (status, priority, type or tag).
+ * CRUD and ordering of a task label table (status, priority or type).
  * @param {TaskLabelKind} kind Label table.
  * @returns {object} Label mutations, shaped for the settings label manager.
  */

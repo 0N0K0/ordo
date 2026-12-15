@@ -80,13 +80,6 @@ export type CalendarEventInput = z.input<typeof calendarEventInputSchema>;
 export const EVENT_SCOPES = ['THIS', 'FOLLOWING', 'ALL'] as const;
 export type EventScope = (typeof EVENT_SCOPES)[number];
 
-export const calendarCategoryFormSchema = z.object({
-  label: requiredText(),
-  color: colorSchema,
-  parentId: z.string().nullable(),
-});
-export type CalendarCategoryFormValues = z.infer<typeof calendarCategoryFormSchema>;
-
 /** Calendar of a workspace (every event belongs to one). */
 export const calendarFormSchema = z.object({
   label: requiredText(),

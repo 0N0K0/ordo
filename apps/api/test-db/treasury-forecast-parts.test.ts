@@ -4,7 +4,7 @@ import { prisma } from '../src/db';
 import { createAccount, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
 import { budgetReport } from '../src/services/treasury/treasury-budgets';
 import { importStatement } from '../src/services/treasury/treasury-import';
-import { createCategory } from '../src/services/treasury/treasury-settings';
+import { createCategory } from '../src/services/categories/categories';
 import { fromDecimal } from '../src/services/core/decimal';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -32,8 +32,8 @@ const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' }).recur
  */
 async function rent(repeated: boolean, tag = '') {
   const accountId = (await createAccount({ label: `Compte courant${tag}`, openingBalance: 0, openingDate: '2026-10-01' })).id;
-  const rentCategory = (await createCategory({ label: `Loyer${tag}`, parentId: null })).id;
-  const charges = (await createCategory({ label: `Charges${tag}`, parentId: null })).id;
+  const rentCategory = (await createCategory({ label: `Loyer${tag}`, parentId: null, forTreasury: true })).id;
+  const charges = (await createCategory({ label: `Charges${tag}`, parentId: null, forTreasury: true })).id;
   const card = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement carte', amount: -1000, categoryIds: [], methodId: null });
   const forecast = await createEntry({
     ...EMPTY_ENTRY,

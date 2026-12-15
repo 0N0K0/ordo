@@ -8,7 +8,6 @@ Règles des listes (listes d'éléments réutilisables), de leurs catégories, d
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `List`         | Liste : libellé, couleur et image (son avatar), note, portions (facultatives), projet (sinon liste de l'espace), catégories, ordre, archivage.                                                                                                            |
 | `ListItem`     | Ligne : un produit ou un libellé propre (catégorie des achats, quantité, unité, note, consommable, magasin, lien, périssable et conservation, bénéficiaires, facultatif), ou une autre liste avec un multiplicateur (`childListId`, `multiplier`) ; commentaires. Une seule de ces cibles (contrainte `ListItem_one_target_check`), jamais la liste elle-même (`ListItem_not_itself_check`). |
-| `ListCategory` | Catégorie de listes (liste plate, libellé et couleur).                                                                                                                                            |
 | `ListLink`     | Liste attachée à une routine, un évènement ou une tâche, avec un multiplicateur.                                                                                                                  |
 | `Checklist`     | Liste à cocher d'une occurrence de routine ou d'évènement (`occurrenceDate`), ou d'une tâche.                                                                                                     |
 | `ChecklistItem` | Élément d'une liste à cocher : produit ou libellé, catégorie, quantité, unité, note, sources, consommable, `checkedAt`.                                                                           |
@@ -35,14 +34,14 @@ Liste (`listSchema`) :
 | `note`        | Texte multiligne, 4 000 caractères au plus (« 4 000 caractères maximum. ») ; vide enregistrée `null`.       |
 | `portions`    | Nombre entier facultatif (`listPortionsSchema`) : « Nombre attendu. », « Nombre entier attendu. », de 1 (« 1 au moins. ») à 999 (« 999 au plus. ») ; vide `null` ; aussi contrainte de la base `List_portions_check`. |
 | `projectId`   | Projet actif (« Projet ») ; un projet archivé déjà en place est accepté.                                    |
-| `categoryIds` | 50 au plus ; doublons retirés ; existantes et non archivées, sauf celles déjà sur la liste (« Catégorie »). |
+| `categoryIds` | 50 au plus ; doublons retirés ; existantes, non archivées et utilisables pour les listes, sauf celles déjà sur la liste (« Catégorie », « Cette catégorie n’est pas utilisable pour les listes. »). |
 
 Élément de liste (`listItemSchema`, aussi `checklistItemSchema`) :
 
 | Champ                      | Règle et message                                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `label`                    | Requis, 250 caractères au plus.                                                                                        |
-| `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés, sauf ceux déjà sur l'élément. |
+| `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés (la catégorie : utilisable pour les achats), sauf ceux déjà sur l'élément. |
 | `quantity`                 | Nombre (« Nombre attendu. »), ≥ 0 (« Quantité positive attendue. »), ≤ 999 999 (« Quantité trop grande. »), ou `null`. |
 | `unitId`                   | Une unité de l'espace (`unitIdSchema` ; « Unité introuvable. » sinon), vide = `null` ; unité archivée refusée si nouvelle. |
 | `note`                     | Markdown, 65 536 caractères au plus (`itemNoteSchema`), vide = `null`.                                                 |
@@ -54,8 +53,6 @@ Liste (`listSchema`) :
 | `optional`                 | Faux par défaut.                                                                                                       |
 
 Liste contenue (`listChildSchema`) : `childListId` (liste existante et non archivée, « Liste introuvable. » / « Élément archivé… » sous le champ), `multiplier` nouveau (0,25 à 999, `newListMultiplierSchema`).
-
-Catégorie de listes (`listCategorySchema`) : libellé requis, 250 caractères au plus, unique dans l'espace (« Une catégorie porte déjà ce libellé. ») ; couleur `#rrggbb` requise (« Couleur invalide (format #rrggbb). »).
 
 Multiplicateur (`listMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; enregistré avec 5 décimales. Un multiplicateur nouveau ou changé vaut 0,25 au moins (« 0,25 au moins. », `LIST_MULTIPLIER_MIN`) : une liste utilisée, ajoutée à une liste d’achats ou à une liste à cocher (`newListMultiplierSchema`), une liste attachée à une routine, un évènement ou une tâche (`setListLinks`, sous `links.N.multiplier`). Un multiplicateur déjà enregistré plus petit reste valable tant que sa liste le garde tel quel (enregistrer les autres listes de l’élément ne le refuse pas). Écran : voir [Listes](../../features/supplies/lists.md#utiliser-une-liste).
 
@@ -85,7 +82,7 @@ Source : `addListItem`, `addListProducts`, `addListChild`, `setListChildMultipli
 
 ## Catégories de listes
 
-Source : `listCategories = createLabelService('listCategory', …)` ; mutations communes `labelMutations('ListCategory', …)` ; voir [Noms et libellés](../cross-cutting/naming.md).
+Les catégories des listes sont les [catégories](../cross-cutting/categories.md) utilisables pour les listes (`forLists`), en arbre, partagées avec les autres fonctionnalités ; créée depuis les réglages des listes, une catégorie demande une couleur et est utilisable pour les listes. La catégorie d’un élément de liste ou de liste à cocher est une catégorie utilisable pour les achats ([Achats](shopping.md#catégories)).
 
 - Supprimer une catégorie la retire des listes (les listes restent).
 - Archivée : plus choisissable, celles déjà en place restent.

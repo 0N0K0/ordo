@@ -170,7 +170,7 @@ export interface DemoTask {
   effort?: number;
   priority?: string;
   type?: string;
-  tags?: string[];
+  categories?: string[];
   description?: string;
   comments?: DemoComment[];
   /** Tasks it depends on (they block it). */
@@ -441,18 +441,18 @@ export interface DemoBudget {
   context?: string;
 }
 
-/** Label with a color (priority, type, tag, project status or category). */
+/** Label with a color (priority, type, task category, project status or category). */
 export interface DemoLabel {
   label: string;
   color: string;
 }
 
-/** Lists of labels of a workspace: task statuses (with their category), priorities, types, tags, project statuses and categories. */
+/** Lists of labels of a workspace: task statuses (with their category), priorities, types, task categories, project statuses and project categories. */
 export interface DemoLabels {
   statuses: (DemoLabel & { category: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED' })[];
   priorities: DemoLabel[];
   types: DemoLabel[];
-  tags: DemoLabel[];
+  taskCategories: DemoLabel[];
   projectStatuses: DemoLabel[];
   projectCategories: DemoLabel[];
 }

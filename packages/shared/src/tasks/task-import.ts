@@ -14,7 +14,7 @@ export const TASK_IMPORT_COLUMNS = {
   key: 'ID',
   parent: 'Parente',
   milestone: 'Phase',
-  tag: 'Domaine',
+  category: 'Domaine',
   label: 'Tâche',
   priority: 'Priorité',
   effort: 'Points',
@@ -38,10 +38,10 @@ export interface ImportedTask {
   /** Markdown, the IDs of the table not yet replaced (none: empty). */
   description: string | null;
   effort: number | null;
-  /** Labels of its priority, milestone and tag (none: empty). */
+  /** Labels of its priority, milestone and category (none: empty). */
   priority: string | null;
   milestone: string | null;
-  tag: string | null;
+  category: string | null;
   /** IDs of the tasks that block it (« Dépend de »). */
   blockedBy: string[];
   /** IDs of the tasks it is related to (« Relative à »). */
@@ -63,10 +63,10 @@ export interface TaskImportTable {
   blocks: { blockerKey: string; blockedKey: string }[];
   /** Links « relative à », once per pair. */
   relations: { taskKey: string; otherKey: string }[];
-  /** Labels of the priorities, milestones and tags used, each once (same name: `nameKey`), as first written. */
+  /** Labels of the priorities, milestones and categories used, each once (same name: `nameKey`), as first written. */
   priorities: string[];
   milestones: string[];
-  tags: string[];
+  categories: string[];
   /** IDs of the table found in the descriptions, replaced by a reference to the task once created. */
   references: number;
   errors: TaskImportError[];
@@ -162,7 +162,7 @@ function distinctLabels(labels: readonly (string | null)[]): string[] {
 
 /**
  * Reads a table of tasks (CSV separated by « ; », a BOM accepted, cells between quotes holding line breaks and « ; »)
- * and checks it all, nothing written (a file that is not UTF-8 refused at once): each row refused says why (label, description, effort, priority, milestone or tag
+ * and checks it all, nothing written (a file that is not UTF-8 refused at once): each row refused says why (label, description, effort, priority, milestone or category
  * too long or invalid; ID missing or given twice; parent, dependency or related task absent from the table, or itself;
  * parent after its sub-task; dependency making a blocking loop). The links « relative à » are kept once per pair.
  * @param {string} text CSV text.
@@ -170,7 +170,7 @@ function distinctLabels(labels: readonly (string | null)[]): string[] {
  */
 export function readTaskImport(text: string): TaskImportTable {
   const errors: TaskImportError[] = [];
-  const empty: TaskImportTable = { tasks: [], blocks: [], relations: [], priorities: [], milestones: [], tags: [], references: 0, errors };
+  const empty: TaskImportTable = { tasks: [], blocks: [], relations: [], priorities: [], milestones: [], categories: [], references: 0, errors };
   // A file of another encoding read as UTF-8 (a CSV of Excel in Windows-1252) holds replacement characters.
   if (text.includes('\uFFFD')) return { ...empty, errors: [{ line: null, key: null, message: 'Fichier non UTF-8 : enregistrez-le en « CSV UTF-8 ».' }] };
   const [head, ...rows] = parseCsvRows(text, TASK_IMPORT_SEPARATOR);
@@ -196,7 +196,7 @@ export function readTaskImport(text: string): TaskImportTable {
     if (labelError) fail(`Tâche : ${labelError}`);
     const effort = effortOf(cell('effort'));
     if ('error' in effort) fail(`Points : ${effort.error}`);
-    const optional = (name: 'priority' | 'milestone' | 'tag', schema: z.ZodType) => {
+    const optional = (name: 'priority' | 'milestone' | 'category', schema: z.ZodType) => {
       const value = cell(name);
       const error = value ? firstIssue(schema, value) : null;
       if (error) fail(`${TASK_IMPORT_COLUMNS[name]} : ${error}`);
@@ -212,7 +212,7 @@ export function readTaskImport(text: string): TaskImportTable {
       effort: 'effort' in effort ? effort.effort : null,
       priority: optional('priority', labelTextSchema),
       milestone: optional('milestone', milestoneLabelSchema),
-      tag: optional('tag', labelTextSchema),
+      category: optional('category', labelTextSchema),
       blockedBy: keysOf(cell('blockedBy')),
       related: keysOf(cell('related')),
     });
@@ -269,7 +269,7 @@ export function readTaskImport(text: string): TaskImportTable {
     relations: [...pairs.values()],
     priorities: distinctLabels(tasks.map((task) => task.priority)),
     milestones: distinctLabels(tasks.map((task) => task.milestone)),
-    tags: distinctLabels(tasks.map((task) => task.tag)),
+    categories: distinctLabels(tasks.map((task) => task.category)),
     references,
     errors: errors.sort((a, b) => (a.line ?? 0) - (b.line ?? 0)),
   };

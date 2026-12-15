@@ -57,6 +57,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 ## Annuler plutôt que confirmer
 
 - Une action réversible se fait tout de suite, avec un toast « Annuler » (archiver, déplacer, cocher…).
+- Exception : une action réversible qui touche plus qu’on ne voit est annoncée d’abord, puis se fait avec un toast « Annuler » : un usage décoché sur une catégorie dont des sous-catégories l’ont aussi, « Retirer des tâches » d’une catégorie (voir [Catégories](business-rules/cross-cutting/categories.md#dans-le-web)).
 - Seule une action irréversible demande une confirmation, qui explique les risques et chiffre ce qui sera perdu (commentaires, coches, liens, temps…) ; ses boutons, en bas à droite : « Confirmer » puis « Annuler ».
 - Supprimer n’est jamais archiver, et archiver n’est jamais supprimer.
 - Les éléments archivés sont cachés par défaut, derrière l’interrupteur « Afficher les archivés », le même dans tous les tableaux (aucune colonne ni vue « Actifs / Archivés ») ; affichés, ils sont estompés et en lecture seule.

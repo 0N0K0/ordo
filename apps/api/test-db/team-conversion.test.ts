@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createBudget } from '../src/services/treasury/treasury-budgets';
-import { createCategory } from '../src/services/treasury/treasury-settings';
+import { createCategory } from '../src/services/categories/categories';
 import { addMember, deleteRelation, memberToRelation, relationToMember, saveRelation } from '../src/services/treasury/treasury-team';
 import { addComment } from '../src/services/core/comments';
 import { setArchived } from '../src/services/workspaces/archive';
@@ -60,7 +60,7 @@ const splitFor = async (person: { memberId?: string; relationId?: string }) => {
  * @returns {Promise<{ id: string }>} Budget.
  */
 const budgetFor = async (person: { memberId?: string; relationId?: string }) => {
-  const category = await createCategory({ label: 'Cadeaux', parentId: null });
+  const category = await createCategory({ label: 'Cadeaux', parentId: null, forTreasury: true });
   return createBudget({ month: '2026-11', memberId: person.memberId ?? null, relationId: person.relationId ?? null, contextId: null, categoryIds: [category.id], amount: -200, repeatEvery: 1, repeatUntil: null });
 };
 

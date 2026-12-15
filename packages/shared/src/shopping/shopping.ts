@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { markdownSchema, requiredText } from '../core/rules';
 import { nameKey } from '../core/text';
 import { joinedKey } from '../core/collections';
-import { dateSchema, labelFormSchema, optionalColorSchema, type LabelFormValues } from '../core/workspace';
+import { dateSchema, labelFormSchema, type LabelFormValues } from '../core/workspace';
 
 /** Link of a product, an item or an order: http(s), or none (empty: none). */
 export const shoppingLinkSchema = z
@@ -30,19 +30,11 @@ export type ShoppingStoreInput = LabelFormValues;
 export const shoppingUnitSchema = labelFormSchema.pick({ label: true });
 export type ShoppingUnitInput = z.input<typeof shoppingUnitSchema>;
 
-/** Category of products, in a tree. */
 /** Most members, and most relations, an article is for (a product, an item of a list, of a list, of the stock). */
 export const BENEFICIARIES_MAX = 50;
 
 /** Members or relations an article is for: `BENEFICIARIES_MAX` at most. */
 export const beneficiariesSchema = z.array(z.string()).max(BENEFICIARIES_MAX);
-
-export const shoppingCategorySchema = z.object({
-  label: requiredText(),
-  color: optionalColorSchema,
-  parentId: z.string().nullable(),
-});
-export type ShoppingCategoryInput = z.input<typeof shoppingCategorySchema>;
 
 /** Fields shared by a product and an item of a list (the quantity apart: a product's, the quantity typed by hand of an item). */
 const shoppingFields = {

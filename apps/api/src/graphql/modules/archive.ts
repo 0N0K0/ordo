@@ -52,12 +52,8 @@ const TYPES = [
   'TreasuryCounterparty',
   'TaskStatus',
   'DocumentStatus',
-  'ShoppingCategory',
-  'CalendarCategory',
   'ScheduleType',
   'TreasuryPaymentMethod',
-  'TreasuryCategory',
-  'RoutineCategory',
   'StockLocation',
 ] as const;
 

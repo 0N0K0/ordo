@@ -10,7 +10,8 @@ export type HeldData = readonly (readonly [QueryKey, unknown])[];
 interface InvalidatingOptions<V, R = unknown> {
   /**
    * Queries refreshed once the mutation is done (with what starts with these keys); or those a change refreshes, from
-   * its variables (`touchedKeys`: a label changed refreshes nothing, its item written from the answer by `written`).
+   * its variables (`touchedKeys`: a label changed refreshes nothing, its item written from the answer by `written`),
+   * decided when the mutation starts (a function reading the cache reads it as it was before the change was sent).
    */
   invalidate: readonly QueryKey[] | ((variables: V) => readonly QueryKey[]);
   /** Changes the data shown at once, before the answer; put back as it was on an error. Optional. */
@@ -113,7 +114,9 @@ export function invalidatingMutationOptions<V, R>(
     // A queue following the variables: its scope given to each save (`queuedMutate`).
     scope: queue && typeof queue !== 'function' ? { id: queue.id } : undefined,
     onMutate: async (variables) => {
-      if (!optimistic) return { previous: [], stale: [] };
+      // Decided before the change is sent: the cache read as it was (a reload meanwhile would show the change).
+      const keys = keysOf(variables);
+      if (!optimistic) return { previous: [], stale: [], keys };
       // Loads cancelled for the change shown at once: loaded again once the save is done.
       const stale = loading();
       await Promise.all(held.map((queryKey) => queryClient.cancelQueries({ queryKey })));
@@ -123,7 +126,7 @@ export function invalidatingMutationOptions<V, R>(
       const previous = (id !== undefined && QUEUE_BEFORE.get(id)) || current;
       if (id !== undefined) QUEUE_BEFORE.set(id, previous);
       optimistic(queryClient, variables);
-      return { previous, stale };
+      return { previous, stale, keys };
     },
     onSuccess: async (result, variables, context) => {
       // Every answer of a queue kept: written over what the last one failing puts back.
@@ -152,12 +155,13 @@ export function invalidatingMutationOptions<V, R>(
     onSettled: async (_result, error, variables, context) => {
       // A save of the queue still waiting: the refresh comes after it, with what this one touches.
       const id = queueOf(variables);
+      const own = context?.keys ?? keysOf(variables);
       if (othersQueued(variables)) {
-        if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...keysOf(variables)]);
+        if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...own]);
         return;
       }
       // The last one of a queue failing: the queries holding the item read again too (what is shown is put together).
-      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...keysOf(variables), ...(id !== undefined && error ? held : [])];
+      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...own, ...(id !== undefined && error ? held : [])];
       if (id !== undefined) {
         QUEUE_BEFORE.delete(id);
         QUEUE_KEYS.delete(id);
@@ -180,6 +184,8 @@ interface MutationContext {
   previous: HeldData;
   /** Queries holding the item whose load was cancelled for the change of the cache (each by its own key): refreshed once it is done. */
   stale: QueryKey[];
+  /** Queries refreshed once it is done, decided when it started (`invalidate`). */
+  keys: readonly QueryKey[];
 }
 
 /**

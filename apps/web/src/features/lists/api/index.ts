@@ -1,17 +1,21 @@
-import type { ItemTarget, ListCategoryInput, ListInput, ListItemInput, ListLinkInput } from '@ordo/shared';
+import { useMemo } from 'react';
+import { useCategories, type Category } from '../../categories/api';
+import { categoriesShownFor } from '../../categories/lib/categories';
+import type { ItemTarget, ListInput, ListItemInput, ListLinkInput } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { listKey, allListsKey, listsKey, stockKey } from '../../../api/query-keys';
 import { listTouchedKeys } from '../lib/touched-keys';
 import { shoppingKey, targetVariables } from '../../shopping/api';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
-import type { ChecklistQuery, ListCategoriesQuery, ListLinksQuery, ListQuery, ListsQuery } from '../../../graphql/graphql';
+import type { ChecklistQuery, ListLinksQuery, ListQuery, ListsQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 
 export type List = ListsQuery['lists'][number];
 export type ListDetail = NonNullable<ListQuery['list']>;
 export type ListDetailItem = ListDetail['items'][number];
-export type ListCategory = ListCategoriesQuery['listCategories'][number];
+/** A category of the lists: one of the shared categories, with the color it is shown with. */
+export type ListCategory = Category & { color: string };
 export type ListItem = List['items'][number];
 export type ListLink = ListLinksQuery['listLinks'][number];
 export type Checklist = NonNullable<ChecklistQuery['checklist']>;
@@ -122,19 +126,6 @@ const ListDocument = graphql(`
   }
 `);
 
-const ListCategoriesDocument = graphql(`
-  query ListCategories {
-    listCategories {
-      id
-      archived
-      label
-      color
-      iconUrl
-      position
-    }
-  }
-`);
-
 const ListLinksDocument = graphql(`
   query ListLinks($routineId: ID, $eventId: ID, $taskId: ID) {
     listLinks(routineId: $routineId, eventId: $eventId, taskId: $taskId) {
@@ -235,25 +226,6 @@ const UseList = graphql(`
     }
   }
 `);
-const CreateListCategory = graphql(`
-  mutation CreateListCategory($input: LabelColorInput!) {
-    createListCategory(input: $input) {
-      id
-    }
-  }
-`);
-const UpdateListCategory = graphql(`
-  mutation UpdateListCategory($id: ID!, $input: LabelColorPatch!) {
-    updateListCategory(id: $id, input: $input) {
-      id
-    }
-  }
-`);
-const DeleteListCategory = graphql(`
-  mutation DeleteListCategory($id: ID!) {
-    deleteListCategory(id: $id)
-  }
-`);
 const DuplicateList = graphql(`
   mutation DuplicateList($id: ID!) {
     duplicateList(id: $id)
@@ -332,11 +304,13 @@ export function useList(id: string | undefined) {
 }
 
 /**
- * Categories of the lists, in their order.
- * @returns {object} Query.
+ * Categories of the lists, in their order: every category, those not usable for the lists read as archived (shown on the
+ * lists having them, never offered).
+ * @returns {{ data: ListCategory[] | undefined }} Categories.
  */
 export function useListCategories() {
-  return useQuery({ queryKey: [...listsKey, 'categories'], queryFn: async () => (await execute(ListCategoriesDocument)).listCategories });
+  const query = useCategories();
+  return { ...query, data: useMemo(() => query.data && categoriesShownFor(query.data, 'LISTS'), [query.data]) };
 }
 
 /**
@@ -394,9 +368,6 @@ export function useListMutations() {
     updateItem: useListMutation(async (variables: { id: string; input: Partial<ListItemInput> }) => (await execute(UpdateListItem, variables)).updateListItem),
     removeItems: useListMutation(async (ids: string[]) => (await execute(DeleteListItems, { ids })).deleteListItems),
     use: useListMutation(async (variables: { id: string; multiplier: number }) => (await execute(UseList, variables)).useList),
-    createCategory: useListMutation(async (input: ListCategoryInput) => (await execute(CreateListCategory, { input })).createListCategory),
-    updateCategory: useListMutation(async (variables: { id: string; input: Partial<ListCategoryInput> }) => (await execute(UpdateListCategory, variables)).updateListCategory),
-    deleteCategory: useListMutation(async ({ id }: { id: string }) => (await execute(DeleteListCategory, { id })).deleteListCategory),
     duplicate: useListMutation(async (id: string) => (await execute(DuplicateList, { id })).duplicateList),
     remove: useListMutation(async (id: string) => (await execute(DeleteList, { id })).deleteList),
     // On a list or an order (an order of a list: on its list too).

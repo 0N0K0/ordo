@@ -66,7 +66,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 | `startDate`, `endDate` | jours `YYYY-MM-DD` facultatifs (`dateSchema`) ; la fin doit suivre le début (`assertDateRange`, comparée aux dates actuelles en modification) | « La fin doit suivre le début. »                        |
 | `color`                | comme pour un client                                                                                                                          | « Couleur invalide (format #rrggbb). »                  |
 | `statusId`             | un statut de projet existant et non archivé ; le statut actuel reste accepté même archivé                                                     | « Élément archivé : restaurez-le pour le modifier. »    |
-| `categoryIds`          | catégories existantes et non archivées ; celles que le projet a déjà restent acceptées                                                        | idem, sur le champ `categoryIds`                        |
+| `categoryIds`          | catégories existantes, non archivées et utilisables pour les projets ; celles que le projet a déjà restent acceptées                          | idem, sur le champ `categoryIds`                        |
 | `icon`                 | comme pour un client                                                                                                                          | idem                                                    |
 | `clientId`             | client d’un projet racine ; il doit exister et ne pas être archivé (champ `clientId`)                                                         | « Élément archivé… »                                    |
 | `parentId`             | projet parent ; voir ci-dessous                                                                                                               | voir ci-dessous                                         |
@@ -118,13 +118,13 @@ Ce que la suppression emporte et ce qui sort des projets est compté pour sa con
 
 ## Statuts et catégories de projet
 
-Sources : `services/projects/project-statuses.ts`, `services/projects/project-categories.ts`, service générique `services/core/labels.ts` (`createLabelService`).
+Sources : `services/projects/project-statuses.ts`, service générique `services/core/labels.ts` (`createLabelService`).
 
-- Champs : `label` requis, 250 caractères au plus (`labelTextSchema`, `TEXT_MAX`) ; `color` requise au format `#rrggbb` (`labelFormSchema`). Image facultative via la mutation commune des listes de paramètres (`services/core/settings-lists.ts`).
-- Libellé unique dans l’espace (contrainte en base) : « Un statut porte déjà ce libellé. », « Une catégorie porte déjà ce libellé. » (CONFLICT).
-- Introuvable : « Statut introuvable. », « Catégorie introuvable. ».
-- Un élément archivé n’est pas modifié ; il n’est plus choisi sur un nouveau projet, mais reste sur les projets qui l’ont.
-- Un nouvel élément va en fin de liste ; l’ordre est manuel (`position`).
+- Statut : `label` requis, 250 caractères au plus (`labelTextSchema`, `TEXT_MAX`) ; `color` requise au format `#rrggbb` (`labelFormSchema`). Image facultative via la mutation commune des listes de paramètres (`services/core/settings-lists.ts`).
+- Statut : libellé unique dans l’espace (contrainte en base) : « Un statut porte déjà ce libellé. » (CONFLICT) ; introuvable : « Statut introuvable. ».
+- Les catégories d’un projet sont les [catégories](categories.md) utilisables pour les projets (`forProjects`), en arbre, partagées avec les autres fonctionnalités ; créée depuis les réglages des projets, une catégorie demande une couleur et est utilisable pour les projets. Une catégorie archivée ou non utilisable pour les projets n’est plus donnée à un projet (« Élément archivé… », « Cette catégorie n’est pas utilisable pour les projets. ») ; introuvable : « Catégorie introuvable. ».
+- Un statut archivé n’est pas modifié ; il n’est plus choisi sur un nouveau projet, mais reste sur les projets qui l’ont.
+- Un nouveau statut va en fin de liste ; l’ordre est manuel (`position`).
 - Suppression : un projet perd simplement la catégorie supprimée ; un projet au statut supprimé reste sans statut.
 - Un projet a au plus un statut et peut avoir plusieurs catégories. La requête `projects` rend les catégories triées par libellé.
 
@@ -189,6 +189,6 @@ Source : `services/people/contributors.ts`. Vue d’ensemble des personnes dans 
 Source : `apps/api/src/graphql/modules/projects.ts`.
 
 - `clients`, `projects` : tous, archivés compris, en ordre manuel.
-- `projectCategories`, `projectStatuses` : par position.
+- `projectStatuses` : par position ; les catégories par la requête commune `categories`.
 - `projectResources(projectId)` : par position.
-- Mutations : `createClient`, `updateClient`, `setClientFavorite`, `setClientArchived`, `deleteClient(deleteProjects)`, `moveClient`, `createProject`, `updateProject`, `setProjectFavorite`, `setProjectArchived`, `deleteProject`, `moveProject`, mutations de libellés `ProjectCategory` / `ProjectStatus` (`labelMutations`), `addProjectLink`, `addProjectFiles`, `updateProjectResource`, `deleteProjectResource`, `moveProjectResource`.
+- Mutations : `createClient`, `updateClient`, `setClientFavorite`, `setClientArchived`, `deleteClient(deleteProjects)`, `moveClient`, `createProject`, `updateProject`, `setProjectFavorite`, `setProjectArchived`, `deleteProject`, `moveProject`, mutations de libellés `ProjectStatus` (`labelMutations`), `addProjectLink`, `addProjectFiles`, `updateProjectResource`, `deleteProjectResource`, `moveProjectResource`.

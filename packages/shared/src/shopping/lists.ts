@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { optionalPlainText, requiredText } from '../core/rules';
 import { roundNumber } from '../core/numbers';
 import { reaches } from '../core/tree';
-import { colorSchema, optionalColorSchema } from '../core/workspace';
+import { optionalColorSchema } from '../core/workspace';
 import { itemNoteSchema, quantitySchema, shoppingItemSchema, unitIdSchema } from './shopping';
 
 const shopping = shoppingItemSchema.shape;
@@ -56,13 +56,6 @@ export const listSchema = z.object({
   categoryIds: z.array(z.string()).max(50),
 });
 export type ListInput = z.input<typeof listSchema>;
-
-/** Category of the lists: a label and a color. */
-export const listCategorySchema = z.object({
-  label: requiredText(),
-  color: colorSchema,
-});
-export type ListCategoryInput = z.infer<typeof listCategorySchema>;
 
 /** Smallest multiplier newly given to a list (one stored smaller stays valid while it is kept unchanged). */
 export const LIST_MULTIPLIER_MIN = 0.25;

@@ -1,6 +1,7 @@
-import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, tasksQueryKey } from '../../../api/query-keys';
-import { useQuery, type QueryKey } from '@tanstack/react-query';
-import { objectPatchOptions, patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
+import { useMemo } from 'react';
+import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, doableTasksKey, tasksQueryKey } from '../../../api/query-keys';
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { cachedFind, objectPatchOptions, patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import { countedSchedules, reminderDayRange, readScheduleCases, readScheduleExceptions, slotSchedules, type Recurrence, type ScheduleDisplay, type ScheduleSubscriptionLook, type WorkScheduleInput, type WorkScheduleRule } from '@ordo/shared';
@@ -27,6 +28,8 @@ import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-ru
 import { treasuryKey } from '../../treasury/api';
 import { archivedIds, unarchived } from '../../../lib/archive';
 import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useCategories, type Category } from '../../categories/api';
+import { categoriesShownFor } from '../../categories/lib/categories';
 
 export type EventOccurrence = CalendarEventOccurrenceFieldsFragment;
 export type WorkSchedule = WorkSchedulesQuery['workSchedules'][number];
@@ -372,20 +375,6 @@ const PostponeDocument = graphql(`
   }
 `);
 
-const CalendarCategoriesDocument = graphql(`
-  query CalendarCategories {
-    calendarCategories {
-      id
-      archived
-      label
-      color
-      iconUrl
-      parentId
-      position
-    }
-  }
-`);
-
 const CalendarEventsDocument = graphql(`
   query CalendarEvents($from: Date!, $to: Date!) {
     calendarEvents(from: $from, to: $to) {
@@ -481,34 +470,6 @@ const UnsubscribeCalendarDocument = graphql(`
   }
 `);
 
-const CreateCalendarCategoryDocument = graphql(`
-  mutation CreateCalendarCategory($input: CalendarCategoryInput!) {
-    createCalendarCategory(input: $input) {
-      id
-    }
-  }
-`);
-
-const UpdateCalendarCategoryDocument = graphql(`
-  mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {
-    updateCalendarCategory(id: $id, input: $input) {
-      id
-    }
-  }
-`);
-
-const DeleteCalendarCategoryDocument = graphql(`
-  mutation DeleteCalendarCategory($id: ID!) {
-    deleteCalendarCategory(id: $id)
-  }
-`);
-
-const MoveCalendarCategoryDocument = graphql(`
-  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {
-    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)
-  }
-`);
-
 const CreateCalendarEventDocument = graphql(`
   mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
     createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
@@ -529,22 +490,17 @@ const DeleteCalendarEventDocument = graphql(`
 
 export { calendarQueryKey, SLOT_DEPENDENT_KEYS };
 
-export type CalendarCategory = Awaited<ReturnType<typeof fetchCategories>>[number];
+/** A category of the events: one of the shared categories. */
+export type CalendarCategory = Category;
 
 /**
- * Calendar categories, in manual order.
- * @returns {Promise<object[]>} Categories.
- */
-async function fetchCategories() {
-  return (await execute(CalendarCategoriesDocument)).calendarCategories;
-}
-
-/**
- * Calendar categories.
- * @returns {UseQueryResult} Query state.
+ * Categories of the events, in their order: every category, those not usable for the events read as archived (shown on
+ * the events having them, never offered).
+ * @returns {{ data: Category[] | undefined }} Categories.
  */
 export function useCalendarCategories() {
-  return useQuery({ queryKey: [...calendarQueryKey, 'categories'], queryFn: fetchCategories });
+  const query = useCategories();
+  return { ...query, data: useMemo(() => query.data && categoriesShownFor(query.data, 'EVENTS'), [query.data]) };
 }
 
 /**
@@ -753,17 +709,21 @@ export function useCalendarMutations() {
 }
 
 /**
- * Calendar categories edition.
- * @returns {object} Mutations.
+ * Queries a change of an event refreshes besides the calendar: the tasks doable now (its people busy or not), and the
+ * whole task data when it goes to another project than the one it is shown in (its contributors are attached to that
+ * project), read from the cache before the change is sent (`invalidate` is decided when the mutation starts); an event
+ * not in the cache counts as changing project.
+ * @param {QueryClient} queryClient Query client.
+ * @param {string} id Event changed.
+ * @param {CalendarEventInput['projectId']} projectId Its project once changed.
+ * @returns {QueryKey[]} Keys.
  */
-export function useCalendarCategoryMutations() {
-  type Input = { label: string; color: string; parentId: string | null };
-  return {
-    create: useCalendarMutation(async (input: Input) => (await execute(CreateCalendarCategoryDocument, { input })).createCalendarCategory),
-    update: useCalendarMutation(async (variables: { id: string; input: Partial<Input> }) => (await execute(UpdateCalendarCategoryDocument, variables)).updateCalendarCategory),
-    remove: useCalendarMutation(async (id: string) => (await execute(DeleteCalendarCategoryDocument, { id })).deleteCalendarCategory),
-    move: useCalendarMutation(async (variables: { id: string; index: number; parentId: string | null }) => (await execute(MoveCalendarCategoryDocument, variables)).moveCalendarCategory),
-  };
+function eventChangeKeys(queryClient: QueryClient, id: string, projectId: CalendarEventInput['projectId']): QueryKey[] {
+  // Its occurrences, in the periods of the agenda or the reminders to come.
+  const shown = [eventOccurrencesKey, eventRemindersKey]
+    .map((queryKey) => cachedFind(queryClient, queryKey, (list: EventOccurrence[]) => (Array.isArray(list) ? list : undefined), (occurrence) => occurrence.eventId === id))
+    .find((occurrence) => occurrence !== undefined);
+  return [calendarQueryKey, shown && shown.projectId === (projectId ?? null) ? doableTasksKey : tasksQueryKey];
 }
 
 /**
@@ -771,6 +731,7 @@ export function useCalendarCategoryMutations() {
  * @returns {object} Mutations.
  */
 export function useCalendarEventMutations() {
+  const queryClient = useQueryClient();
   return {
     // A one-off event, some of its fields: its occurrence written from the answer, only what they touch reloaded.
     patch: useInvalidatingMutation(
@@ -795,7 +756,7 @@ export function useCalendarEventMutations() {
     ),
     // A series on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`);
     // gives the event saved and that rule (none: not asked).
-    update: useCalendarMutation(
+    update: useInvalidatingMutation(
       // Exceptions restored and changed alone with it (`exceptions`): all or nothing, with the save.
       async (variables: { id: string; input: CalendarEventInput; scope: CalendarEventScope; occurrenceDate: string | null; exceptions?: EventExceptionsChange }) => {
         const asked: { rule: Recurrence | null } = { rule: null };
@@ -805,8 +766,8 @@ export function useCalendarEventMutations() {
         });
         return { id, movedRule: asked.rule };
       },
-      // A change of project attaches the contributors to it: the contributors (task data) are refreshed too.
-      [tasksQueryKey],
+      // A change of project attaches the contributors to it: the contributors (task data) are refreshed then.
+      { invalidate: ({ id, input }) => eventChangeKeys(queryClient, id, input.projectId) },
     ),
     remove: useCalendarMutation(
       async (variables: { id: string; scope: CalendarEventScope; occurrenceDate: string | null }) => (await execute(DeleteCalendarEventDocument, variables)).deleteCalendarEvent,
@@ -816,9 +777,9 @@ export function useCalendarEventMutations() {
       async (variables: { id: string; scope: CalendarEventScope; occurrenceDate: string | null; calledOff: boolean }) =>
         withLossConfirmation(async (confirmLoss) => (await execute(SetCalledOffDocument, { ...variables, confirmLoss })).setCalendarEventCalledOff),
     ),
-    postpone: useCalendarMutation(async (variables: { id: string; occurrenceDate: string | null; input: CalendarEventInput }) => (await execute(PostponeDocument, variables)).postponeCalendarEvent,
-      [tasksQueryKey],
-    ),
+    postpone: useInvalidatingMutation(async (variables: { id: string; occurrenceDate: string | null; input: CalendarEventInput }) => (await execute(PostponeDocument, variables)).postponeCalendarEvent, {
+      invalidate: ({ id, input }) => eventChangeKeys(queryClient, id, input.projectId),
+    }),
   };
 }
 

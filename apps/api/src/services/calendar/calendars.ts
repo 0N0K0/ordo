@@ -190,7 +190,6 @@ export const CALENDAR_ARCHIVE_WRITES = {
   CALENDAR_EVENT: (ids, archivedAt) => prisma.calendarEvent.updateMany(archivedRows(ids, archivedAt)),
   WORK_SCHEDULE: (ids, archivedAt) => prisma.workSchedule.updateMany(archivedRows(ids, archivedAt)),
   CALENDAR: (ids, archivedAt) => prisma.calendar.updateMany(archivedRows(ids, archivedAt)),
-  CALENDAR_CATEGORY: (ids, archivedAt) => prisma.calendarCategory.updateMany(archivedRows(ids, archivedAt)),
   SCHEDULE_TYPE: (ids, archivedAt) => prisma.scheduleType.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
 

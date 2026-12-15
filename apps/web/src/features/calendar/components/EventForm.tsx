@@ -40,7 +40,7 @@ import { EventRepetition } from './EventRepetition';
 import { Comments } from '../../comments/components/Comments';
 import { ListsSection } from '../../lists/components/ListsSection';
 import { useListLinks } from '../../lists/api';
-import { useCalendarCategoryItems } from '../hooks/use-settings-items';
+import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { EventRemindersField } from '../../../components/inputs/ItemReminders';
@@ -131,7 +131,7 @@ interface SaveTarget {
  * @returns {JSX.Element} Form.
  */
 export function EventForm({ context, occurrence, defaults, onDone, onDuplicated, scope = 'ALL' }: EventFormProps) {
-  const categoryItems = useCalendarCategoryItems();
+  const categoryItems = useCategoryItems('EVENTS', { colorRequired: true });
   const { create, update, patch } = useCalendarEventMutations();
   // The panel does not follow the cache: the saved timers of the event as saved from it.
   const [savedCountdownIds, setSavedCountdownIds] = useState(occurrence?.savedCountdownIds ?? []);

@@ -51,7 +51,7 @@ import { BeneficiariesSelect } from '../../beneficiaries/components/Beneficiarie
 import { Comments } from '../../comments/components/Comments';
 import { ListsSection } from '../../lists/components/ListsSection';
 import { useListLinks } from '../../lists/api';
-import { useRoutineCategoryItems } from '../hooks/use-category-items';
+import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { LinksField } from '../../../components/inputs/LinksField';
@@ -243,7 +243,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
   const { data } = useRoutinesData();
   const { context } = useTaskContext();
   const { create, patch } = useRoutineMutations();
-  const categoryItems = useRoutineCategoryItems();
+  const categoryItems = useCategoryItems('ROUTINES');
   const convert = useConvertActivity();
   const rowActionsOf = useRoutineRowsActions();
   const countdownEntries = useCountdownMenuEntries();

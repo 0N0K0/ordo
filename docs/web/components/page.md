@@ -26,7 +26,7 @@ En-tête de la page (ou du panneau) d'un élément, le même partout (retour, li
 
 ### `SectionHeader`
 
-En-tête d'une section de page ou de panneau latéral : titre (`h2` taille `h4`) et description à gauche, actions toujours à droite (« Nouveau… » d'abord). Sans titre : la description seule introduit la section (panneau d'un onglet). Props : `title`, `description`, `actions`.
+En-tête d'une section de page ou de panneau latéral : titre (`h2` taille `h4`), sous-titre (petite ligne atténuée qui distingue deux sections de même titre : « Utilisables pour les listes ») et description à gauche, actions toujours à droite (« Nouveau… » d'abord). Sans titre : la description seule introduit la section (panneau d'un onglet). Props : `title`, `subtitle`, `description`, `actions`.
 
 ### `SubSection`
 

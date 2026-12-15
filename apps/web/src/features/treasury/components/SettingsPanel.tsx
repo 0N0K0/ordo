@@ -12,8 +12,9 @@ import { useActiveWorkspace } from '../../workspaces/api';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { AccountsSettings } from './AccountsSettings';
 import { BadgeAccountSetting } from './BadgeAccountSetting';
-import { countOf, plural } from '../../../lib/text';
-import { useCategoryItems, useCounterpartyItems, useMethodItems } from '../hooks/use-settings-items';
+import { countOf } from '../../../lib/text';
+import { useCounterpartyItems, useMethodItems } from '../hooks/use-settings-items';
+import { CategoriesSettings } from '../../categories/components/CategoriesSettings';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 
 /**
@@ -24,54 +25,19 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 const entries = (count: number) => countOf(count, 'mouvement');
 
 /**
- * What deleting a category does to its budgets, in words: those having other categories lose it, those it was the only
- * category of are deleted (« ; 2 budgets perdent cette catégorie ; 1 budget qui n’avait qu’elle sera supprimé »).
- * @param {TreasuryCategory} category Category.
- * @returns {string} Text, empty without budget.
- */
-const budgetLoss = (category: TreasuryCategory): string => {
-  const sole = category.soleBudgetCount;
-  const others = category.budgetCount - sole;
-  return [
-    others ? `${countOf(others, 'budget')} ${plural(others, 'perd', 'perdent')} cette catégorie` : '',
-    sole ? `${countOf(sole, 'budget')} qui n’${plural(sole, 'avait', 'avaient')} qu’elle ${plural(sole, 'sera supprimé', 'seront supprimés')}` : '',
-  ]
-    .filter(Boolean)
-    .map((text) => ` ; ${text}`)
-    .join('');
-};
-
-/**
- * Categories (one tree, for money in and out alike), as every settings list: added (also as a sub-category), edited
- * (name, color, image, parent), put under another or reordered by drag and drop, deleted (taken off its entries and
- * lines and budgets, a budget it was the only category of deleted). Each one tells how many entries, lines and budgets
- * have it.
- * @param {{ categories: TreasuryCategory[] }} props All categories.
+ * Categories usable for the treasury (one tree, for money in and out alike), as every list of categories
+ * (`CategoriesSettings`): deleted, a category is taken off its entries, lines and budgets, a budget it was the only
+ * category of deleted. Each one tells how many entries, lines and budgets have it.
+ * @param {{ categories: TreasuryCategory[] }} props Categories with their counts.
  * @returns {JSX.Element} List.
  */
 function CategoryList({ categories }: { categories: TreasuryCategory[] }) {
-  const { deleteCategory, moveCategory } = useTreasuryMutations();
-  const definition = useCategoryItems();
   return (
-    <SettingsList
-      {...definition}
-      nested
-      title="Catégories"
-      description="Pour les entrées comme pour les sorties, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente. Un mouvement, une ligne ou un budget peut en avoir plusieurs."
-      noun="la catégorie"
-      feminine
-      items={categories}
-      usage={new Map(categories.map((category) => [category.id, category.entryCount + category.lineCount + category.budgetCount]))}
-      deleteMessage={(category, path) => (
-        <>
-          « {path} » sera supprimée définitivement
-          {category.entryCount + category.lineCount ? ` et retirée de ${[category.entryCount ? entries(category.entryCount) : '', category.lineCount ? countOf(category.lineCount, 'ligne') : ''].filter(Boolean).join(' et ')}` : ''}
-          {budgetLoss(category)}. Ses sous-catégories remonteront d’un niveau.
-        </>
-      )}
+    <CategoriesSettings
+      usage="TREASURY"
       storageKey="treasury-categories"
-      remove={(id) => deleteCategory.mutateAsync(id)}
-      move={(id, parentId, index) => moveCategory.mutateAsync({ id, parentId, index })}
+      description="Pour les entrées comme pour les sorties, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente. Un mouvement, une ligne ou un budget peut en avoir plusieurs. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable."
+      counts={new Map(categories.map((category) => [category.id, category.treasuryEntryCount + category.treasuryLineCount + category.treasuryBudgetCount]))}
     />
   );
 }

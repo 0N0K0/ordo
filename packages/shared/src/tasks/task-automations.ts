@@ -15,7 +15,7 @@ import { effortSchema, type TaskBulkChanges, type TaskLinksLost } from './tasks'
  */
 
 /** Fields of a task a rule watches or changes. */
-export const TASK_AUTOMATION_FIELDS = ['STATUS', 'PRIORITY', 'TYPE', 'TAGS', 'ASSIGNEES', 'MILESTONE', 'SPRINTS', 'PROJECT', 'MIN_DATE', 'DEADLINE', 'START_DATE', 'END_DATE', 'EFFORT'] as const;
+export const TASK_AUTOMATION_FIELDS = ['STATUS', 'PRIORITY', 'TYPE', 'CATEGORIES', 'ASSIGNEES', 'MILESTONE', 'SPRINTS', 'PROJECT', 'MIN_DATE', 'DEADLINE', 'START_DATE', 'END_DATE', 'EFFORT'] as const;
 export type TaskAutomationField = (typeof TASK_AUTOMATION_FIELDS)[number];
 
 /** Kind of value of a field of a rule: one item of a list, several, a day, a number. */
@@ -26,7 +26,7 @@ export const TASK_AUTOMATION_FIELD_META: Record<TaskAutomationField, { label: st
   STATUS: { label: 'statut', feminine: false, plural: false, kind: 'reference' },
   PRIORITY: { label: 'priorité', feminine: true, plural: false, kind: 'reference' },
   TYPE: { label: 'type', feminine: false, plural: false, kind: 'reference' },
-  TAGS: { label: 'étiquettes', feminine: true, plural: true, kind: 'list' },
+  CATEGORIES: { label: 'catégories', feminine: true, plural: true, kind: 'list' },
   ASSIGNEES: { label: 'assignés', feminine: false, plural: true, kind: 'list' },
   MILESTONE: { label: 'jalon', feminine: false, plural: false, kind: 'reference' },
   SPRINTS: { label: 'sprints', feminine: false, plural: true, kind: 'list' },
@@ -114,7 +114,7 @@ export const TASK_AUTOMATION_FILTER_KINDS = {
   priority: 'category',
   type: 'category',
   assignees: 'multiReference',
-  tags: 'multiReference',
+  categories: 'multiReference',
   milestone: 'category',
   sprint: 'multiReference',
   parent: 'multiReference',
@@ -218,7 +218,7 @@ const actionValueSchema = z.union([z.string().max(VALUE_MAX), z.number(), z.arra
 function actionValueIssue(kind: TaskAutomationActionKind, fieldKind: TaskAutomationFieldKind, value: unknown): string | null {
   if (kind === 'CLEAR') return null;
   if (kind === 'ADD' || kind === 'REMOVE') {
-    if (fieldKind !== 'list') return 'Ajouter ou retirer se fait dans une liste (étiquettes, assignés, sprints).';
+    if (fieldKind !== 'list') return 'Ajouter ou retirer se fait dans une liste (catégories, assignés, sprints).';
     return Array.isArray(value) && value.length ? null : 'Choisissez au moins une valeur.';
   }
   switch (fieldKind) {
@@ -316,10 +316,10 @@ export function taskAutomationMessage(report: TaskAutomationReport): string {
 }
 
 /**
- * What an action does, in words: « statut « En cours » », « étiquettes + « Bug » », « échéance vidée », « fermée comme
+ * What an action does, in words: « statut « En cours » », « catégories + « Bug » », « échéance vidée », « fermée comme
  * terminée ».
  * @param {TaskAutomationAction} action Action.
- * @param {(field: TaskAutomationField, value: string) => string} nameOf Name of an item of a field (a status, a tag…).
+ * @param {(field: TaskAutomationField, value: string) => string} nameOf Name of an item of a field (a status, a category…).
  * @param {(day: string) => string} dayOf Text of a day value (« aujourd’hui », « 22 nov. 2026 »).
  * @returns {string} Words.
  */

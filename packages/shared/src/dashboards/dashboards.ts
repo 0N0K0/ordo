@@ -30,7 +30,7 @@ const CHART_GROUP_DIMENSIONS = [
   'priority',
   'type',
   'assignees',
-  'tags',
+  'categories',
   'state',
   'documentType',
   'trackingStatus',
@@ -66,7 +66,7 @@ export const SOURCE_TIME_DIMENSIONS: Record<ChartSource, readonly ChartDimension
   budgets: ['date'],
 };
 export const SOURCE_GROUP_DIMENSIONS: Record<ChartSource, readonly ChartGroupDimension[]> = {
-  tasks: ['sprint', 'milestone', 'project', 'status', 'statusCategory', 'priority', 'type', 'assignees', 'tags', 'state'],
+  tasks: ['sprint', 'milestone', 'project', 'status', 'statusCategory', 'priority', 'type', 'assignees', 'categories', 'state'],
   documents: ['documentType', 'trackingStatus', 'client', 'project', 'payment', 'documentState', 'origin'],
   treasury: ['category', 'categoryDetail', 'member', 'context', 'account', 'direction', 'project', 'entryStatus'],
   budgets: ['budget', 'member', 'context', 'direction'],

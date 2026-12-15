@@ -50,7 +50,7 @@ Sources : `apps/api/src/services/treasury/treasury.ts`, schéma `treasuryEntrySc
 | `valueDate`                                | Jour ou null ; null = la date d’exécution (enregistrée telle quelle). Information seulement.                                                                   |
 | `label`                                    | Requis, 250 caractères (`TEXT_MAX`).                                                                                                              |
 | `amount`                                   | Signé, non nul.                                                                                                                                                |
-| `categoryIds`                              | Catégories, un ensemble (aucune : vide ; doublons retirés, 50 au plus : « 50 catégories maximum. ») ; de n’importe quel sens. Chacune doit exister (« Catégorie » introuvable, sous le champ) et ne pas être nouvellement archivée.   |
+| `categoryIds`                              | Catégories, un ensemble (aucune : vide ; doublons retirés, 50 au plus : « 50 catégories maximum. ») ; de n’importe quel sens. Chacune doit exister (« Catégorie » introuvable, sous le champ) et ne pas être nouvellement archivée ni non utilisable pour la trésorerie.   |
 | `contextId`                                | Facultatif (aucun : « Quotidien ») ; un contexte de l’espace (« Contexte » introuvable, sous le champ), non nouvellement archivé (`assertContextsActive`).                       |
 | `methodId`                                 | Facultatif ; doit servir ce sens : « Ce moyen de paiement ne sert pas aux entrées. » / « Ce moyen de paiement ne sert pas aux sorties. »                       |
 | `clientId` / `counterpartyId`              | Émetteur ou destinataire : un client ou un tiers, pas les deux (« Choisissez un client ou un tiers, pas les deux. » ; la base aussi : `TreasuryEntry_client_or_counterparty_check`). Chacun doit exister.                     |
@@ -100,7 +100,7 @@ Un mouvement qui a des lignes porte ses catégories, son contexte, son projet, s
 
 ### Éléments archivés donnés à un mouvement
 
-`assertNoNewArchived` (et, pour les catégories du mouvement, `activeIds` quand elles sont données) : un compte, une catégorie, un moyen de paiement, un tiers, un projet, un client, un contexte, une relation ou un document réglé **archivé** est refusé s’il est nouvellement donné au mouvement (ou à une ligne, ou à un règlement). Ceux que le mouvement avait déjà restent valides. Une catégorie, un contexte, un projet ou un tiers déjà présent sur le mouvement ou sur l’une de ses lignes reste accepté partout dans le mouvement. Ce qu’apportent des mouvements mis dans une répartition (ou une prévision réalisée) reste accepté, archivé ou non : c’était déjà le leur.
+`assertNoNewArchived` (et, pour les catégories du mouvement et des lignes, `usableCategoryIds` quand elles sont données : archivée ou non utilisable pour la trésorerie, refusée) : un compte, une catégorie, un moyen de paiement, un tiers, un projet, un client, un contexte, une relation ou un document réglé **archivé** est refusé s’il est nouvellement donné au mouvement (ou à une ligne, ou à un règlement). Ceux que le mouvement avait déjà restent valides. Une catégorie, un contexte, un projet ou un tiers déjà présent sur le mouvement ou sur l’une de ses lignes reste accepté partout dans le mouvement. Ce qu’apportent des mouvements mis dans une répartition (ou une prévision réalisée) reste accepté, archivé ou non : c’était déjà le leur.
 
 ## Lignes de répartition
 
@@ -115,7 +115,7 @@ Sources : `treasury.ts` (`assertLines`, `saveLines`, `lineChanges`, `addLine`, `
 | `memberId` / `relationId`          | Pour un membre ou une relation, pas les deux : « Un membre ou une relation, pas les deux. » (la base aussi : `TreasuryEntryLine_member_or_relation_check`). Aucun des deux : l’utilisateur de l’app (« Moi »). Doivent exister (« Membre », « Relation »).                                              |
 | `loan`                             | Prêt ; seulement avec une relation : « Un prêt se fait avec une relation. »                                                                                                                                                             |
 | `date`                             | Jour propre de la ligne (achat payé par carte à débit différé) ; absent : le jour du mouvement.                                                                                                                                         |
-| `categoryIds`                      | Catégories de la ligne, un ensemble (aucune : vide ; doublons retirés, 50 au plus), de n’importe quel sens ; doivent exister (« Catégorie »).                                                                                         |
+| `categoryIds`                      | Catégories de la ligne, un ensemble (aucune : vide ; doublons retirés, 50 au plus), de n’importe quel sens ; doivent exister (« Catégorie ») et, nouvelles, être utilisables pour la trésorerie.                                                                                         |
 | `contextId`                        | Facultatif (aucun : « Quotidien »), doit exister (« Contexte »).                                                                                                                                                                        |
 | `projectId`                        | Facultatif, doit exister.                                                                                                                                                                                                               |
 | `counterpartyId`                   | Tiers de la ligne (le commerçant d’un achat payé par carte à débit différé), facultatif ; doit exister (« Tiers » introuvable) et ne pas être nouvellement archivé ; un tiers supprimé laisse la ligne sans tiers (`SetNull`).          |
@@ -273,17 +273,11 @@ Seuls les comptes comptés sont pris en compte.
 
 ## Catégories
 
-Sources : `apps/api/src/services/treasury/treasury-settings.ts`, schéma `treasuryCategorySchema`, arbre générique `treeListService` ([Ordre](../cross-cutting/ordering.md)).
+Les catégories de la trésorerie sont les [catégories](../cross-cutting/categories.md) utilisables pour la trésorerie (`forTreasury`), partagées avec les autres fonctionnalités ; une catégorie créée depuis les réglages de la trésorerie l’est pour elle (couleur facultative : celle de sa parente).
 
 - Les catégories forment **un seul arbre**, sans sens : une même catégorie sert aux entrées comme aux sorties (un remboursement garde la catégorie de l’achat). Un mouvement, une ligne, un budget ou un réglage des factures en a **plusieurs** (un ensemble) : elles se combinent comme un groupe (« Équipement + Informatique », « Abonnement + Informatique »).
-- Champs : `label` (requis, 250 caractères), `color` (facultative ; vide l’efface, omise la laisse), `parentId`.
-- Modification (`updateTreasuryCategory`) : seuls les champs changés sont envoyés (`TreasuryCategoryPatch` : un parent omis la laisse où elle est, un parent `null` la met à la racine ; une couleur `null` ou vide l’efface), vérifiés comme la catégorie entière (`treeListService`).
-- Le parent doit exister (« Catégorie parente ») ; une catégorie ne peut pas être rangée sous elle-même : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. »
-- Rien n’est rangé sous une catégorie archivée (une catégorie déjà dessous y reste).
-- Création : dernière parmi ses sœurs (même parent). Changement de parent : elle passe en dernier. Déplacement (`moveTreasuryCategory`) : sous une autre catégorie, ou à la racine, à un rang (dernier sans rang).
-- Suppression (`deleteCategory`, en une transaction) : ses sous-catégories remontent à son parent ; elle est retirée des mouvements, des lignes, des budgets et des réglages des factures qui l’ont (leurs autres catégories restent) ; un budget dont elle était la seule catégorie est supprimé.
-- Liste : par position ; `entryCount`, `lineCount`, `budgetCount` = nombre de mouvements, de lignes et de budgets qui l’ont ; `soleBudgetCount` = budgets dont elle est la seule catégorie (supprimés avec elle ; `soleBudgetCounts`, calculé pour toutes les catégories d’une requête en une fois).
-- Archivage : liste de paramètres `TREASURY_CATEGORY`.
+- Suppression (`deleteCategory` de `services/categories`, en une transaction) : ses sous-catégories remontent à son parent ; elle est retirée des mouvements, des lignes, des budgets et des réglages des factures qui l’ont (leurs autres catégories restent) ; un budget dont elle était la seule catégorie est supprimé d’abord (`deleteBudgetsOnlyIn`, `treasury-settings.ts`).
+- Champs d’une catégorie pour la trésorerie (GraphQL, sur `Category`) : `treasuryEntryCount`, `treasuryLineCount`, `treasuryBudgetCount` = nombre de mouvements, de lignes et de budgets qui l’ont (l’usage montré dans les réglages de la trésorerie). Les budgets dont elle est la seule catégorie, supprimés avec elle, sont comptés par `soleBudgetCounts` pour la confirmation de sa suppression (`categoryUses`, voir [Catégories](../cross-cutting/categories.md#suppression)).
 - Total d’une catégorie (graphiques, rapports) : chaque mouvement ou ligne qui l’a compte en entier, signé (une entrée ajoute, une sortie retire) ; un mouvement de plusieurs catégories compte donc dans chacune. Détail d’une catégorie dans un graphique : voir [Tableaux de bord](../resources/dashboards.md).
 - Migration `20261207191000_treasury_category_sets` (données modifiées) : chaque catégorie d’un mouvement, d’une ligne, d’un budget ou des réglages des factures est devenue un ensemble d’une catégorie ; les deux arbres (entrées, sorties) n’en font plus qu’un, parents gardés ; deux catégories d’un même parent et d’un même libellé, l’une d’entrée et l’autre de sortie, sont renommées « X (entrée) » et « X (sortie) » ; les sœurs sont renumérotées, celles d’entrée d’abord ; le montant d’un budget d’une catégorie de sortie est devenu négatif.
 
@@ -292,7 +286,7 @@ Sources : `apps/api/src/services/treasury/treasury-settings.ts`, schéma `treasu
 `setInvoiceCategories` (`treasury-settings.ts`, mutation `setInvoiceTreasuryCategories(invoiceCategoryIds?, creditNoteCategoryIds?)`), stockées sur le profil de l’entreprise (`CompanyProfile.invoiceCategories`, `creditNoteCategories`), lues par `invoiceCategories()` (`services/accounting/company.ts`) :
 
 - catégories des règlements de factures, catégories des remboursements d’avoirs : chacune un ensemble (vide : aucune, hors budget) ;
-- seul l’ensemble donné est vérifié et écrit (l’autre, omis, ne change pas) ; chaque catégorie doit exister (« Catégorie » introuvable) ; une catégorie archivée ne peut pas être nouvellement choisie, mais celles déjà choisies restent ;
+- seul l’ensemble donné est vérifié et écrit (l’autre, omis, ne change pas) ; chaque catégorie doit exister (« Catégorie » introuvable) ; une catégorie archivée ou non utilisable pour la trésorerie ne peut pas être nouvellement choisie, mais celles déjà choisies restent ;
 - elles servent au rapport de budgets (ce qui est attendu des factures et avoirs) et à `recordDocumentPayment`.
 
 ## Moyens de paiement
@@ -371,7 +365,7 @@ Source : `apps/api/src/services/treasury/treasury-budgets.ts`, schéma `treasury
 | `repeatEvery`             | Tous les n mois, entier de 1 à 24 ; null : ce mois seulement.                                                                                                |
 | `repeatUntil`             | Dernier mois inclus (`YYYY-MM`) ou null (sans fin) ; ignoré sans répétition ; doit suivre le premier mois : « La fin doit suivre le début. »                 |
 
-- Une catégorie, relation ou un contexte archivé est refusé, sauf si c’est déjà celui du budget. Les catégories et le membre doivent exister.
+- Une catégorie, relation ou un contexte archivé est refusé (une catégorie non utilisable pour la trésorerie aussi), sauf si c’est déjà celui du budget. Les catégories et le membre doivent exister.
 - `createTreasuryBudget` crée un budget ; `updateTreasuryBudget` modifie un budget **et toutes ses répétitions** (une seule ligne en base) : seuls les champs changés sont envoyés (`TreasuryBudgetPatch` ; ses catégories, `categoryIds`, un seul champ, remplacé en entier), vérifiés comme le budget entier (`checkedPatch`), les catégories, le membre, la relation ou le contexte relus seulement quand ils sont donnés ; seules leurs colonnes sont écrites (le membre avec la relation, la répétition avec sa fin) et le budget enregistré est rendu ; modification refusée s’il est archivé.
 - Suppression : le budget et ses répétitions.
 - Mois couverts dans une période (`budgetMonths`) : sans répétition, son mois s’il est dans la période ; sinon chaque n mois à partir du premier, jusqu’à `repeatUntil` ou la fin de la période.

@@ -8,7 +8,7 @@ const fake = vi.hoisted(() => ({
   linked: false,
   existingTasks: 0,
   priorities: [] as { id: string; label: string; archivedAt: Date | null }[],
-  tags: [] as { id: string; label: string; archivedAt: Date | null }[],
+  categories: [] as { id: string; label: string; archivedAt: Date | null }[],
   milestones: [] as { id: string; label: string; archivedAt: Date | null }[],
   /** Writes, in order. */
   writes: [] as [string, ...unknown[]][],
@@ -49,7 +49,7 @@ vi.mock('../src/db', async (importOriginal) => ({
       findMany: async ({ where }: { where: { id: { in: string[] } } }) => fake.tasks.filter((task) => where.id.in.includes(task.id)),
     },
     taskPriority: { findMany: async () => fake.priorities },
-    taskTag: { findMany: async () => fake.tags },
+    category: { findMany: async () => fake.categories },
     milestone: { findMany: async () => fake.milestones },
   },
 }));
@@ -70,11 +70,12 @@ vi.mock('../src/services/tasks/task-labels', () => ({
       return { id: `priority:${input.label}` };
     },
   },
-  taskTags: {
-    create: async (input: { label: string; color: string }) => {
-      write('tag', input);
-      return { id: `tag:${input.label}` };
-    },
+}));
+
+vi.mock('../src/services/categories/categories', () => ({
+  categoryForLabel: async (usage: string, label: string, color: string) => {
+    write('category', { usage, label, color });
+    return { id: `category:${label}` };
   },
 }));
 
@@ -118,7 +119,7 @@ beforeEach(() => {
   fake.linked = false;
   fake.existingTasks = 0;
   fake.priorities = [{ id: 'high', label: 'haute', archivedAt: null }];
-  fake.tags = [{ id: 'base', label: 'Socle', archivedAt: null }];
+  fake.categories = [{ id: 'base', label: 'Socle', archivedAt: null }];
   fake.milestones = [{ id: 'phase-a', label: 'Phase A', archivedAt: null }];
   fake.writes = [];
   fake.tasks = [];
@@ -130,7 +131,7 @@ describe('import of a table of tasks', () => {
   it('simulates: says what it creates, writes nothing', async () => {
     const check = await checkTaskImport(TABLE, 'project');
     expect(check.errors).toEqual([]);
-    expect(check.created).toEqual({ priorities: ['Basse'], milestones: ['Phase B'], tags: ['Écrans'] });
+    expect(check.created).toEqual({ priorities: ['Basse'], milestones: ['Phase B'], categories: ['Écrans'] });
     expect(check.ownValues).toBe(1);
     expect(fake.writes).toEqual([]);
   });
@@ -144,22 +145,22 @@ describe('import of a table of tasks', () => {
     const tasks = fake.writes.filter(([name]) => name === 'task').map(([, input]) => input);
     expect(fake.writes.slice(0, 3)).toEqual([
       ['priority', { label: 'Basse', color: DEFAULT_LABEL_COLOR }],
-      ['tag', { label: 'Écrans', color: DEFAULT_LABEL_COLOR }],
+      ['category', { usage: 'TASKS', label: 'Écrans', color: DEFAULT_LABEL_COLOR }],
       ['milestone', { projectId: 'project', label: 'Phase B' }],
     ]);
     expect(tasks).toEqual([
-      { label: 'Parente', description: 'Ensemble ; voir 1.002, pas `1.002`', effort: null, tagIds: ['base'], projectId: 'project', priorityId: 'high', milestoneId: 'phase-a' },
+      { label: 'Parente', description: 'Ensemble ; voir 1.002, pas `1.002`', effort: null, categoryIds: ['base'], projectId: 'project', priorityId: 'high', milestoneId: 'phase-a' },
       // Same priority and milestone as its parent: it follows them (its project too).
-      { label: 'Modèle', description: null, effort: 0.5, tagIds: ['base'], parentId: 'task-1' },
+      { label: 'Modèle', description: null, effort: 0.5, categoryIds: ['base'], parentId: 'task-1' },
       // Its own priority and milestone.
-      { label: 'Branchement', description: 'Après 1.001.1,\npuis 1.002.', effort: 3, tagIds: ['base'], parentId: 'task-1', priorityId: 'priority:Basse', milestoneId: 'milestone:Phase B' },
-      { label: 'Écran', description: null, effort: 2, tagIds: ['tag:Écrans'], projectId: 'project', priorityId: null, milestoneId: 'milestone:Phase B' },
+      { label: 'Branchement', description: 'Après 1.001.1,\npuis 1.002.', effort: 3, categoryIds: ['base'], parentId: 'task-1', priorityId: 'priority:Basse', milestoneId: 'milestone:Phase B' },
+      { label: 'Écran', description: null, effort: 2, categoryIds: ['category:Écrans'], projectId: 'project', priorityId: null, milestoneId: 'milestone:Phase B' },
     ]);
   });
 
   it('adds the links « bloque » and « relative à » (once per pair), then replaces the IDs of the descriptions by the numbers', async () => {
     await importTasks(TABLE, 'project');
-    expect(fake.writes.filter(([name]) => name !== 'task' && name !== 'priority' && name !== 'tag' && name !== 'milestone')).toEqual([
+    expect(fake.writes.filter(([name]) => name !== 'task' && name !== 'priority' && name !== 'category' && name !== 'milestone')).toEqual([
       ['block', 'task-2', 'task-3'],
       ['block', 'task-1', 'task-4'],
       ['block', 'task-3', 'task-4'],

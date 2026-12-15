@@ -1,3 +1,4 @@
+import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { unarchived } from '../../../lib/archive';
 import { mapById } from '@ordo/shared';
 import { Anchor, Box, Group, Select, Text, Tooltip, type SelectProps } from '@mantine/core';
@@ -44,11 +45,11 @@ export function TaskRef({ task, closed, blocked }: { task: Task; closed?: boolea
 interface LabelSelectProps extends Omit<SelectProps, 'data'> {
   labels: TaskLabel[];
   /** Kind of label: given, what is typed and is none of them can be created. Optional. */
-  kind?: Exclude<TaskLabelKind, 'tag'>;
+  kind?: TaskLabelKind;
 }
 
 /** Titles of the panel creating a label. */
-const NEW_LABEL_TITLES: Record<TaskLabelKind, string> = { status: 'Nouveau statut', priority: 'Nouvelle priorité', type: 'Nouveau type', tag: 'Nouvelle étiquette' };
+const NEW_LABEL_TITLES: Record<TaskLabelKind, string> = { status: 'Nouveau statut', priority: 'Nouvelle priorité', type: 'Nouveau type' };
 
 /**
  * Creates a task label named as typed: its settings form (color, image…) in the side panel, resolving its id.
@@ -57,7 +58,7 @@ const NEW_LABEL_TITLES: Record<TaskLabelKind, string> = { status: 'Nouveau statu
  */
 function useLabelCreator(kind: TaskLabelKind) {
   const status = useTaskStatusItems();
-  const label = useTaskLabelItems(kind === 'status' ? 'tag' : kind);
+  const label = useTaskLabelItems(kind === 'status' ? 'priority' : kind);
   return kind === 'status' ? itemCreator(NEW_LABEL_TITLES.status, status) : itemCreator(NEW_LABEL_TITLES[kind], label);
 }
 
@@ -71,30 +72,31 @@ export function LabelSelect({ labels, value, onChange, kind, ...props }: LabelSe
   return <CreatableSelect onCreate={kind ? create : undefined} {...itemSelectProps(labels, value)} value={value} onChange={onChange} clearable placeholder="Aucun" {...props} />;
 }
 
-interface TagsSelectProps {
-  tags: TaskLabel[];
+interface TaskCategoriesSelectProps {
+  categories: TaskLabel[];
   value: string[];
   onChange: (value: string[]) => void;
 }
 
 /**
- * Multi-select of tags, with their color.
- * @param {TagsSelectProps} props Component props.
+ * Multi-select of the categories of a task, with their color: those usable for the tasks offered (those it has kept); one
+ * typed and missing is created usable for the tasks.
+ * @param {TaskCategoriesSelectProps} props Component props.
  * @returns {JSX.Element} Select.
  */
-export function TagsSelect({ tags, value, onChange }: TagsSelectProps) {
-  const create = useLabelCreator('tag');
+export function TaskCategoriesSelect({ categories, value, onChange }: TaskCategoriesSelectProps) {
+  const create = itemCreator('Nouvelle catégorie', useCategoryItems('TASKS', { colorRequired: true }));
   return (
     <BatchMultiSelect
       onCreate={create}
-      label="Étiquettes"
+      label="Catégories"
       placeholder={value.length ? undefined : 'Aucune'}
-      {...listSelectProps(tags, undefined, value)}
+      {...listSelectProps(categories, undefined, value)}
       value={value}
       onChange={onChange}
       searchable
       clearable
-      nothingFoundMessage="Aucune étiquette : tapez son libellé pour la créer"
+      nothingFoundMessage="Aucune catégorie : tapez son libellé pour la créer"
     />
   );
 }

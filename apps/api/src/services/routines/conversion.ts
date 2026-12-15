@@ -1,4 +1,5 @@
-import { type EffectiveTask, conversionLoss, momentsOfTaskDuration, taskDurationOfMoments, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens } from '@ordo/shared';
+import { usableAmong } from '../categories/usable';
+import { type EffectiveTask, conversionLoss, momentsOfTaskDuration, taskDurationOfMoments, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens, alarmTarget, routinesRingPage } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
@@ -17,6 +18,7 @@ import { effectiveTasks } from '../tasks/task-inheritance';
 import { effectiveRoutineOf, loadRoutineInheritance } from './routine-inheritance';
 import { parisToday } from '../../today';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
+import { moveCountdowns } from '../tasks/countdowns';
 import { automated } from '../tasks/task-automation-engine';
 import { firstOccurrence, occurrenceOn, occurrencesOf, placeLegacyRoutineComments, ROUTINE_LINKS, slotsOf } from './routines';
 import { assertTimingReadable, LATEST_CHECKS, loadScheduleContext, storedCases, storedCondition, storedMoments, type RoutineTiming } from './routine-occurrences';
@@ -54,13 +56,13 @@ const pickInherited = (task: EffectiveTask) => ({
 
 /**
  * Turns a task into a routine, in one transaction: a new routine, the task deleted. It keeps the label,
- * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition, « Durée » (that of its
+ * description, project, priority (as it goes), type, assignees, beneficiaries, categories usable for the routines, links, documents, place, slot condition, « Durée » (that of its
  * one moment) and reminders « À HH:MM »; its times, lists and checklist move to the routine; its comments go to the first occurrence; its one-off events become events
  * of that day of the routine. Its « Échéance » (as it goes: its own, its parent's, its milestone's or its first sprint's) is the due day of the first
  * occurrence (none: its « Ouverture », else today), its « Ouverture » the routine's « Ouverture » when it differs. It
  * repeats every day (chosen afterwards in its panel). A closed task (« Fermée », cancelled included) ticks that first
  * occurrence, each of its times of the day, when it closed (not when it is still to come: not late either). Refused for an archived task or one with sub-tasks. What it loses
- * (number, status, tags, milestone, sprints, GitHub item, effort, dates, links with tasks, shopping
+ * (number, status, categories not usable for the routines, milestone, sprints, GitHub item, effort, dates, links with tasks, shopping
  * lists, alarms' link, recurring events, parent) is asked first (`confirm`).
  * @param {string} id Task id.
  * @param {boolean} confirm Losses confirmed (false: CONFIRMATION_REQUIRED with them, nothing changed).
@@ -98,11 +100,13 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
   };
   const oneOff = task.calendarEvents.filter((event) => event.recurrence === null);
+  const keptCategories = await usableAmong('ROUTINES', task.categories.map((category) => category.id));
   const flag = (value: unknown) => (value === null || value === undefined ? 0 : 1);
   const lost = conversionLoss({
     number: flag(task.number),
     status: flag(task.statusId),
-    tags: task.tags.length,
+    // Its categories not usable for the routines (the others stay).
+    categories: task.categories.length - keptCategories.length,
     milestone: flag(task.milestoneId),
     sprints: task.sprints.length,
     // An issue is closed, a draft deleted.
@@ -179,6 +183,8 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
         assignees: { connect: task.assignees },
         beneficiaries: { connect: task.beneficiaries },
         beneficiaryRelations: { connect: task.beneficiaryRelations },
+        // Its categories usable for the routines (even archived: values already there).
+        categories: { connect: keptCategories.map((categoryId) => ({ id: categoryId })) },
         timeEntries: { connect: task.timeEntries },
         // Its documents stay linked (its project, hence its tree, is the same).
         libraryDocuments: { connect: task.libraryDocuments },
@@ -191,6 +197,9 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     await moveConvertedLists({ taskId: id }, { routineId: routine.id }, checklist && { id: checklist.id, occurrenceDate: firstDate });
     // A one-off event: the routine of that day done during it.
     await linkEventsOnTheirDay(routine.id, oneOff);
+    // Its timers follow it, on its first occurrence.
+    const ring = routinesRingPage();
+    await moveCountdowns({ taskId: id }, { routineId: routine.id, occurrenceDate: firstDate, path: ring.path, linkLabel: ring.label });
     // Alarms stay, without their task (as they stay without their project).
     await deleteTaskMadeRoutine(id);
     return routine.id;
@@ -199,12 +208,12 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
 
 /**
  * Turns a routine into a task, in one transaction: a new task, the routine deleted. It keeps the label,
- * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition, « Durée » (of its
+ * description, project, priority (as it goes), type, assignees, beneficiaries, categories usable for the tasks, links, documents, place, slot condition, « Durée » (of its
  * moment when it has only one) and reminders « À HH:MM »; its times and lists move to the task; the comments, checklist and events of its current occurrence (else the next, else the
  * first) go to the task, its « Échéance » that occurrence's due day and its « Ouverture » its first day when it
  * differs; it gets the first status « À faire » (not archived; none without any). Refused for an archived routine or
- * one with sub-routines. What it loses (repetition, ticks, reminders « avant », links with routines, categories, time
- * to spend, travel, the comments, checklists and events of the other occurrences, parent) is asked first (`confirm`).
+ * one with sub-routines. What it loses (repetition, ticks, reminders « avant », links with routines, categories not usable for
+ * the tasks, time to spend, travel, the comments, checklists and events of the other occurrences, parent) is asked first (`confirm`).
  * @param {string} id Routine id.
  * @param {boolean} confirm Losses confirmed (false: CONFIRMATION_REQUIRED with them, nothing changed).
  * @returns {Promise<string>} Id of the task.
@@ -258,12 +267,14 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     const checklist = routine.checklists.find((item) => onOccurrence(item.occurrenceDate));
     const eventIds = [...new Set(routine.eventLinks.filter((link) => onOccurrence(link.date)).map((link) => link.eventId))];
     const reminders = readReminders(routine.reminders);
+    const keptCategories = await usableAmong('TASKS', goesBy.categoryIds);
     const lost = conversionLoss({
       repetition: 1,
       checks: routine._count.checks,
       beforeReminders: reminders.filter((reminder) => reminder.at === null).length,
       routineLinks: sumOf([routine.requires, routine.requiredBy, routine.relationsA, routine.relationsB], (links) => links.length),
-      categories: routine.categories.length,
+      // Its categories not usable for the tasks (the others stay).
+      categories: routine.categories.length - keptCategories.length,
       travel: routine.travelBefore || routine.travelAfter ? 1 : 0,
       comments: routine.comments.length - comments.length,
       // Those of the other occurrences go (counted when started: one item ticked).
@@ -299,6 +310,8 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       assignees: { connect: routine.assignees },
       beneficiaries: { connect: routine.beneficiaries },
       beneficiaryRelations: { connect: routine.beneficiaryRelations },
+      // Its categories usable for the tasks (even archived: values already there).
+      categories: { connect: keptCategories.map((categoryId) => ({ id: categoryId })) },
       timeEntries: { connect: routine.timeEntries },
       calendarEvents: { connect: eventIds.map((eventId) => ({ id: eventId })) },
       // Its documents stay linked (its project, hence its tree, is the same).
@@ -307,6 +320,11 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     });
     if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null);
     await moveConvertedLists({ routineId: id }, { taskId: task.id }, checklist && { id: checklist.id, occurrenceDate: null });
+    // Its timers follow it, their ring linking to the task as an alarm of the task does (« Site #12 Maquette »).
+    const project = task.projectId ? await prisma.project.findUnique({ where: { id: task.projectId }, select: { id: true, label: true } }) : null;
+    // The task is given: its link is always found.
+    const ring = alarmTarget({ taskId: task.id, projectId: null }, () => task, () => project ?? undefined)!;
+    await moveCountdowns({ routineId: id }, { taskId: task.id, occurrenceDate: null, path: ring.to, linkLabel: ring.label });
     await prisma.routine.delete({ where: { id } });
     return task.id;
   });

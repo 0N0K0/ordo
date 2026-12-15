@@ -1,5 +1,6 @@
 import { type ChartConfig, chartConfigSchema, chartLabelSchema, dashboardLabelSchema, type DashboardSection, parseChartConfig, SECTION_SOURCES, sectionChartIssue } from '@ordo/shared';
 import { prisma } from '../../db';
+import { usableCategoryIds } from '../categories/usable';
 import type { Dashboard, DashboardChart, Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
@@ -192,7 +193,7 @@ async function assertChartRefs(config: ChartConfig, current: ChartConfig | null)
   await activeIds(prisma.client, added('clients'), 'Client', options);
   await activeIds(prisma.documentStatus, added('statuses'), 'Statut', options);
   await activeIds(prisma.treasuryAccount, added('accounts'), 'Compte', options);
-  await activeIds(prisma.treasuryCategory, added('categories'), 'Catégorie', options);
+  await usableCategoryIds('TREASURY', added('categories'), options);
 }
 
 /**

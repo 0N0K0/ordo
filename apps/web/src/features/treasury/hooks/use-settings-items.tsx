@@ -1,8 +1,9 @@
+import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { Checkbox, Group, SimpleGrid, Text, Textarea } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { treasuryAccountSchema, treasuryCategorySchema, treasuryCounterpartySchema, treasuryPaymentMethodSchema, type TreasuryDirection, MONEY_DECIMALS } from '@ordo/shared';
+import { treasuryAccountSchema, treasuryCounterpartySchema, treasuryPaymentMethodSchema, type TreasuryDirection, MONEY_DECIMALS } from '@ordo/shared';
 import { AmountInput } from '../../../components/inputs/AmountInput';
-import { itemMutations, treeItemInput, type TreeItemValues } from '../../../components/settings/settings-api';
+import { itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
 import { parisToday } from '../../../lib/dates';
 import { itemCreator } from '../../../components/settings/create-settings-item';
@@ -58,21 +59,6 @@ export function useAccountItems(): SettingsItemKind<TreasuryAccount, AccountExtr
       ),
     },
     ...itemMutations({ create: createAccount, update: updateAccount }, input),
-  };
-}
-
-/**
- * Categories (one tree, for money in and out alike), for their settings list and their form (a quick creation from an
- * entry, a line or a budget): label, color, image and parent.
- * @returns {SettingsItemKind<TreasuryCategory>} List and form.
- */
-export function useCategoryItems(): SettingsItemKind<TreasuryCategory> {
-  const { createCategory, updateCategory } = useTreasuryMutations();
-  return {
-    kind: 'TREASURY_CATEGORY',
-    shownIn: [accountingQueryKey],
-    schema: treasuryCategorySchema,
-    ...itemMutations({ create: createCategory, update: updateCategory }, (values: TreeItemValues) => treeItemInput(values)),
   };
 }
 
@@ -146,7 +132,7 @@ type Creator = (label: string) => Promise<string | null>;
  * @returns {Creator} Creator.
  */
 export function useCategoryCreator(categories: readonly TreasuryCategory[]): Creator {
-  return itemCreator('Nouvelle catégorie', useCategoryItems(), { tree: unarchived(categories) });
+  return itemCreator('Nouvelle catégorie', useCategoryItems('TREASURY'), { tree: unarchived(categories) });
 }
 
 /**

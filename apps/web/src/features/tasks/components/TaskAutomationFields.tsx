@@ -61,7 +61,7 @@ const FIELD_COLUMNS: Partial<Record<TaskAutomationField, string>> = {
   STATUS: 'status',
   PRIORITY: 'priority',
   TYPE: 'type',
-  TAGS: 'tags',
+  CATEGORIES: 'categories',
   ASSIGNEES: 'assignees',
   MILESTONE: 'milestone',
   SPRINTS: 'sprint',
@@ -84,7 +84,7 @@ function startValue(field: TaskAutomationField | null): string | null {
 }
 
 /**
- * Choices of a field of a list of items (statuses, tags, people, projects…), as the filters of the task table offer
+ * Choices of a field of a list of items (statuses, categories, people, projects…), as the filters of the task table offer
  * them (their avatars, the projects as their tree), the current values offered even when archived.
  * @param {FilterFields<string>} fields Fields of the filters of the tasks.
  * @param {TaskAutomationField} field Field.

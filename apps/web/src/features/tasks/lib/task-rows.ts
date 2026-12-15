@@ -60,8 +60,8 @@ export function sortValue(task: Task, column: TaskSortKey, context: TaskContext)
       const names = task.assigneeIds.map((id) => context.contributorById.get(id)?.name ?? '').sort(collator.compare);
       return names[0] ?? null;
     }
-    case 'tags': {
-      const names = task.tagIds.map((id) => context.tagById.get(id)?.label ?? '').sort(collator.compare);
+    case 'categories': {
+      const names = task.categoryIds.map((id) => context.categoryById.get(id)?.label ?? '').sort(collator.compare);
       return names[0] ?? null;
     }
     case 'effort':

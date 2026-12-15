@@ -1,11 +1,11 @@
 import { notFound, orNotFound } from '../../graphql/errors';
 
 /** Model delegate able to find one record by id (`prisma.project`, `tx.client`…). */
-interface FindByIdDelegate {
+export interface FindByIdDelegate {
   findUnique(args: { where: { id: string }; select: { id: true } }): PromiseLike<unknown>;
 }
 
-/** Model delegate able to count records by ids (`prisma.contributor`, `tx.taskTag`…). */
+/** Model delegate able to count records by ids (`prisma.contributor`, `tx.category`…). */
 interface CountByIdsDelegate {
   count(args: { where: { id: { in: string[] } } }): PromiseLike<number>;
 }

@@ -90,7 +90,7 @@ Question qui n'est pas la confirmation d'une action destructive, posée dans une
 - `Choice<T>` (interface) : une réponse : `value`, `label`, `icon`, `danger` (rouge).
 - `ChoiceList({ question, choices, onAnswer })` (`ChoiceList.tsx`) : la question, puis, dans le pied toujours visible de la modale, un bouton par réponse (l'un sous l'autre) et « Annuler » en bas à droite (`FormActions` sans bouton de soumission, réponses en `above`, dans un `role="group"` nommé par la question, `aria-labelledby`) ; une réponse `danger` (une suppression) donne le focus à « Annuler » à l'ouverture (`focusCancel`) : Entrée ne supprime rien sans choix ; `onAnswer(null)` pour « Annuler ». Utilisé par `ScopeChoices` (agenda) et `askChoice`.
 - `answerInModal(title, render)` : ouvre la modale et attend la réponse que donne son contenu ; `null` si elle est fermée sans réponse (« Annuler », Échap, clic à côté). Utilisé par `askScope` (agenda) et `askChoice`.
-- `askChoice(title, question, choices)` : `ChoiceList` dans `answerInModal`. Utilisé par `askSameDay` (routines : « Garder les deux » / « Fusionner »).
+- `askChoice(title, question, choices)` : `ChoiceList` dans `answerInModal`. Utilisé par `askSameDay` (routines : « Garder les deux » / « Fusionner ») et `useCategoryUsageChanges` (catégories : « Retirer des tâches », « Déplacer »).
 
 eslint interdit une promesse écrite à la main autour d'`openModal` (`answerInModal` ou `askChoice`).
 

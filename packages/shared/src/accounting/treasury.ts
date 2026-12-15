@@ -12,7 +12,7 @@ import { printedDay } from '../dates/days';
 import { recurrenceSchema, takingPlaceDates, type Recurrence } from '../dates/recurrence';
 import { changedAmountOn, itemExceptionsSchema } from '../dates/rule-exceptions';
 import { daySchema, isRealDay } from '../dates/times';
-import { colorSchema, optionalColorSchema } from '../core/workspace';
+import { colorSchema } from '../core/workspace';
 import { twoDigits } from '../core/numbers';
 import { personDetailsChangesSchema } from '../people/person-details';
 
@@ -76,14 +76,6 @@ export function directionOf(amount: number): TreasuryDirection {
 const label = requiredText();
 /** Name of a person (a counterparty, a relation). */
 const name = personNameSchema;
-
-/** Category of entries (one tree, for money in and out alike), possibly under a parent. */
-export const treasuryCategorySchema = z.object({
-  label,
-  color: optionalColorSchema.optional(),
-  parentId: z.string().nullable(),
-});
-export type TreasuryCategoryInput = z.input<typeof treasuryCategorySchema>;
 
 /**
  * Categories of an entry, a line, a budget or the payments of documents: a set (each once, in no order), possibly

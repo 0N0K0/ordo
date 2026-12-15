@@ -1,11 +1,11 @@
+import { categoriesShownFor } from '../../categories/lib/categories';
 import { expiringLotsKey, listsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingOrdersKey, shoppingUnitUsageKey, stockKey, treasuryKey } from '../../../api/query-keys';
 import { itemTouchedKeys, shoppingListTouchedKeys } from '../lib/touched-keys';
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { patchedById } from '../../../lib/sets';
-import type { ItemTarget, ProductStockInput, ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput, ShoppingUnitInput } from '@ordo/shared';
+import type { ItemTarget, ProductStockInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput, ShoppingUnitInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
-import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
 import type { ShoppingDataQuery, ShoppingListsQuery, ShoppingOrdersQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
@@ -102,14 +102,8 @@ graphql(`
 
 const ShoppingDataDocument = graphql(`
   query ShoppingData {
-    shoppingCategories {
-      id
-      archived
-      label
-      color
-      iconUrl
-      parentId
-      position
+    shoppingCategories: categories {
+      ...CategoryFields
     }
     shoppingStorages {
       id
@@ -163,26 +157,6 @@ const ShoppingListsDocument = graphql(`
   }
 `);
 
-const CreateCategory = graphql(`
-  mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {
-    createShoppingCategory(input: $input)
-  }
-`);
-const UpdateCategory = graphql(`
-  mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryPatch!) {
-    updateShoppingCategory(id: $id, input: $input)
-  }
-`);
-const DeleteCategory = graphql(`
-  mutation DeleteShoppingCategory($id: ID!) {
-    deleteShoppingCategory(id: $id)
-  }
-`);
-const MoveCategory = graphql(`
-  mutation MoveShoppingCategory($id: ID!, $parentId: ID, $index: Int) {
-    moveShoppingCategory(id: $id, parentId: $parentId, index: $index)
-  }
-`);
 const CreateUnit = graphql(`
   mutation CreateShoppingUnit($input: LabelInput!) {
     createShoppingUnit(input: $input) {
@@ -347,7 +321,14 @@ const DeleteItem = graphql(`
  * @returns {UseQueryResult} Query state.
  */
 export function useShoppingData() {
-  return useQuery({ queryKey: shoppingDataKey, queryFn: () => execute(ShoppingDataDocument) });
+  return useQuery({
+    queryKey: shoppingDataKey,
+    // Every category, those not usable for the shopping read as archived (shown on the rows having them, never offered).
+    queryFn: async (): Promise<ShoppingDataQuery> => {
+      const data = await execute(ShoppingDataDocument);
+      return { ...data, shoppingCategories: categoriesShownFor(data.shoppingCategories, 'SHOPPING') };
+    },
+  });
 }
 
 /**
@@ -524,17 +505,6 @@ export const targetVariables = (target: ItemTarget): { shoppingListId: string | 
  */
 export function useShoppingMutations() {
   return {
-    createCategory: useShoppingMutation(async (input: ShoppingCategoryInput) => (await execute(CreateCategory, { input })).createShoppingCategory),
-    // Some fields of a category: the settings and products only (the lists, lists and stock show it from them).
-    updateCategory: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingCategoryInput> }) => (await execute(UpdateCategory, variables)).updateShoppingCategory, {
-      invalidate: ({ input }) => touchedKeys(input, {}, [shoppingDataKey]),
-    }),
-    deleteCategory: useShoppingMutation(async (id: string) => (await execute(DeleteCategory, { id })).deleteShoppingCategory),
-    moveCategory: useOptimisticMutation(
-      async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategory, variables)).moveShoppingCategory,
-      (client, { id, parentId, index }) =>
-        client.setQueryData<ShoppingDataQuery>(shoppingDataKey, (data) => data && { ...data, shoppingCategories: moveInTree(data.shoppingCategories, id, parentId, index) }),
-    ),
     createUnit: useShoppingMutation(async (input: ShoppingUnitInput) => (await execute(CreateUnit, { input })).createShoppingUnit),
     // A renamed or deleted unit changes the label of every line in it: the shopping, the stock and the lists refreshed.
     updateUnit: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingUnitInput> }) => (await execute(UpdateUnit, variables)).updateShoppingUnit, {

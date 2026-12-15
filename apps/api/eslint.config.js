@@ -348,12 +348,8 @@ const FIXTURE_SYNTAX_RULES = [
     message: 'Utiliser ...EMPTY_ARTICLE (fixtures/factories).',
   },
   {
-    selector: "CallExpression[callee.object.property.name='calendarCategory'][callee.property.name='create']",
-    message: 'Utiliser calendarCategory(label, color, parentId, position) (fixtures/factories).',
-  },
-  {
-    selector: "CallExpression[callee.object.property.name='treasuryCategory'][callee.property.name=/^find(Many|First)$/]",
-    message: 'Utiliser treasuryCategoryIds() (fixtures/factories).',
+    selector: "CallExpression[callee.object.property.name='category'][callee.property.name=/^find(Many|First)$/]",
+    message: 'Utiliser treasuryCategoryIds() ou demoCategory() (fixtures/factories).',
   },
   {
     // A row of the demo written by hand (through the client or `modelDelegate`) skips the checks of its service.
@@ -448,8 +444,10 @@ const CORE_WRITES_OWN_TABLES = {
 // lists and orders to the treasury entries moved by `moveEntryLinks`; a relation become a member replaced by its
 // contributor through `setTeamMember`, each domain writing its rows), the accounting documents and the imported
 // documents by services/accounting, the settlements and the lines of split by services/treasury (those of a shopping
-// list or order by `appendShareLines`), the GitHub comment deletions pending by services/github.
+// list or order by `appendShareLines`), the GitHub comment deletions pending and the options of the
+// boards paired with the statuses, priorities and types by services/github.
 const DOMAIN_WRITERS = {
+  category: 'categories',
   contributor: 'people',
   user: 'account',
   client: 'projects',
@@ -465,6 +463,9 @@ const DOMAIN_WRITERS = {
   treasuryAllocation: 'treasury',
   treasuryEntryLine: 'treasury',
   githubPendingCommentDeletion: 'github',
+  githubStatusOption: 'github',
+  githubPriorityOption: 'github',
+  githubTypeOption: 'github',
   alarm: 'tasks',
   calendarEventRoutine: 'calendar',
   listLink: 'shopping',
@@ -476,11 +477,10 @@ const DOMAIN_WRITERS = {
   listItem: 'shopping',
 };
 
-// services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through
-// the services of their domain (services/tasks: task-github.ts, task-labels.ts, milestones.ts, sprints.ts;
-// services/core/comments.ts); the tasks themselves are in `DOMAIN_WRITERS`.
+// services/github reads the tasks, their categories, their milestones and sprints and their comments, and writes them through
+// the services of their domain (services/tasks: task-github.ts, milestones.ts, sprints.ts; services/core/comments.ts);
+// the tasks and the categories themselves are in `DOMAIN_WRITERS`.
 const GITHUB_WRITES_THROUGH = {
-  taskTag: 'tasks',
   milestone: 'tasks',
   sprint: 'tasks',
   comment: 'core/comments.ts',

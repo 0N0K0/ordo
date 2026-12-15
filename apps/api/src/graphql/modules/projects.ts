@@ -1,7 +1,6 @@
 import { PROJECT_RESOURCE_KINDS } from '@ordo/shared';
 import { done } from '../errors';
 import { prisma } from '../../db';
-import { projectCategories } from '../../services/projects/project-categories';
 import * as clients from '../../services/projects/clients';
 import { iconUrl } from '../../services/core/icons';
 import * as projects from '../../services/projects/projects';
@@ -40,7 +39,6 @@ const ProjectLossesRef = builder.objectRef<projects.ProjectLosses>('ProjectLosse
   fields: (t) => Object.fromEntries(PROJECT_LOSSES.map(([name, description]) => [name, t.exposeInt(name, { description })])),
 });
 
-labelObject('ProjectCategory');
 labelObject('ProjectStatus');
 
 builder.prismaObject('Client', {
@@ -136,10 +134,6 @@ builder.queryFields((t) => ({
     description: 'Every project, archived ones included, in manual order.',
     resolve: (query) => prisma.project.findMany({ ...query, orderBy: BY_POSITION }),
   }),
-  projectCategories: t.prismaField({
-    type: ['ProjectCategory'],
-    resolve: (query) => prisma.projectCategory.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
   projectDeletionLosses: t.field({
     type: ProjectLossesRef,
     description: 'What deleting a project takes with it and its sub-projects, and what leaves them.',
@@ -233,7 +227,6 @@ builder.mutationFields((t) => ({
   }),
 }));
 
-labelMutations('ProjectCategory', projectCategories);
 labelMutations('ProjectStatus', projectStatuses);
 
 // Resources of a project: files and links.

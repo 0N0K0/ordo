@@ -80,6 +80,7 @@ Une tâche ou une routine se fait parfois dans un lieu qui a ses horaires d’ou
 2. **Le lieu d’une tâche ou d’une routine** : un des lieux enregistrés, ou aucun. Avec un lieu, ses horaires d’ouverture s’ajoutent à la condition de créneaux, les deux à la fois : un moment n’est permis que pendant l’ouverture.
 3. **Le lieu d’un évènement** peut devenir un lieu enregistré, en gardant le texte libre possible.
 4. Rejoint [le lieu d’un évènement pas « Occupé(e) »](#agenda--le-lieu-dun-évènement-pas--occupée-) : savoir où se fait une tâche ou une routine, c’est son lieu.
+5. **Les magasins** sont proposés comme lieux : un magasin est un tiers qui a une adresse (voir [Tiers partagés](#tiers-partagés--clients-tiers-de-trésorerie-et-magasins)), choisi comme lieu sans être recopié dans les lieux ; ses horaires d’ouverture sont les siens.
 
 ## Agenda : vue par personne
 
@@ -205,24 +206,6 @@ La rédaction s’ouvre dans le panneau latéral, verrouillé pendant l’écrit
 
 Une fenêtre de rédaction flottante propre aux mails, qui garde les brouillons en cours de chaque fenêtre ouverte.
 
-## Économat : produits, listes, stock et commandes
-
-### Besoin
-
-- Des **listes d’achats**.
-- Des **listes** réutilisables dans les listes d’achats, les tâches, les routines et les évènements, qui peuvent contenir d’autres listes.
-- Des **produits** utilisables dans les listes et les listes d’achats.
-- Un **suivi du stock** après achat et consommation, qui dit ce qui manque.
-- Des **commandes** à distance suivies colis par colis.
-
-### Ce qui existe
-
-Les produits de l’espace, rangés par l’arbre des catégories des achats : chaque produit est à renouveler régulièrement ou occasionnel et peut avoir un seuil de stock ; « Manque » se coche à la main sur tout produit, et un produit à renouveler et suivi en stock manque aussi quand son stock, tous emplacements confondus, passe sous son seuil (sans seuil, à 0) ; un produit occasionnel ne manque que coché à la main. Le stock se saisit lot par lot (un produit, un emplacement, une quantité, une date). La liste (`List`, une liste d’éléments réutilisable) regroupe aussi des produits achetés ensemble ; une ligne de liste est un produit avec une quantité, un libellé, ou une autre liste avec un multiplicateur (un lien vivant, dépliée partout où la liste sert, une boucle refusée) ; une liste peut avoir un nombre de portions (demandée pour 6 quand elle est faite pour 4 : × 1,5). Le stock est celui des produits : ses lots sont rangés par produit et par emplacement ; entrées : les achats, les réceptions et la mise en stock à la main ; sorties : les coches des listes à cocher, l’usage d’une liste et les retours. Une liste d’achats se fait des produits en manque et / ou de listes ; une liste ajoutée n’y met, d’un produit suivi en stock (régulier ou occasionnel), que ce qui manque au stock. Une commande (un magasin, un jour, un numéro, un lien, le mouvement de trésorerie qui la paie) commande des éléments d’une liste d’achats (une liste d’achats en a plusieurs) ou ses propres produits (sans liste d’achats) ; ses livraisons (colis ou retraits, chacun avec ses éléments, son lieu sur la carte, sa période attendue et son suivi) ont un état lu : « À venir », « En retard », « Livrée le … », « À retirer avant le … », « Retirée le … » ; une livraison se réceptionne en un clic (ses éléments reçus comme prévu) ou élément par élément : quantité reçue, « Manquant » (remis à acheter), « Remplacé par… » (un autre produit, dont le stock reçoit l’achat) ; un élément acheté peut être renvoyé : la quantité renvoyée ressort du stock, le retour est lié à son remboursement en trésorerie. Les livraisons attendues sont dans l’agenda et dans « Ma journée » ; la carte « Bientôt périmés » (accueil, « Ma journée », lien vers l’onglet « Stock » de l’inventaire) lit les dates des lots.
-
-### Ce qu’il faut changer
-
-**Listes d’achats.** Remplies depuis les listes (multipliées, les listes imbriquées dépliées), les produits un par un, ou « les produits en manque ». Le mode collecte, les quantités additionnées par produit, le lien avec la trésorerie et les bénéficiaires restent.
-
 ## Fonctionnalités activables
 
 ### Besoin
@@ -245,3 +228,51 @@ Rien de général : seuls le type d’un espace (professionnel ou personnel) et 
    les colonnes et les réglages ; une route d’une fonctionnalité désactivée mène à une page claire.
 4. **API** : les tâches de fond d’une fonctionnalité désactivée ne tournent pas (synchronisation GitHub…), ses
    écritures sont refusées avec un message clair ; ses données ne sont ni supprimées ni modifiées.
+
+## Tiers partagés : clients, tiers de trésorerie et magasins
+
+### Besoin
+
+Un même interlocuteur n’existe qu’une fois. Exemple : « Carrefour » est le magasin de tes listes d’achats et de tes commandes, et le tiers de tes mouvements de trésorerie ; un client est aussi le tiers des mouvements qui le concernent.
+
+### Ce qui existe
+
+- Trois listes à part : les clients (fiche complète : adresse, contacts, numéros légaux, documents), les tiers de trésorerie (un nom, une note) et les magasins des achats (leurs produits, éléments et commandes).
+- Un mouvement prend un client ou un tiers, jamais les deux ; une ligne de répartition prend seulement un tiers.
+
+### Ce qu’il faut changer
+
+1. **Une seule liste de tiers**, avec des cases « Utilisable pour » comme les [catégories](business-rules/cross-cutting/categories.md) : Clients (facturation), Trésorerie, Achats (magasin).
+2. **Migration** : les clients, les tiers et les magasins deviennent des tiers en gardant leurs identifiants ; ceux de même nom sont fusionnés (« Fusionner » à la main ensuite pour les autres).
+3. **Un mouvement et une ligne de répartition** prennent un tiers (un client en est un).
+4. **Un magasin** est un tiers qui a une adresse, proposé comme lieu (voir [Lieux et leurs horaires d’ouverture](#lieux-et-leurs-horaires-douverture)).
+
+## Données des routines en production
+
+### Besoin
+
+Les routines de la production gardent des formes anciennes que le code lit encore à côté de la forme en vigueur. Les remettre toutes dans la forme d’aujourd’hui, sans rien perdre de la planification.
+
+### Ce qui existe
+
+- Des formes anciennes relues par le code (voir [Écarts](discrepancies.md)) ; un moment repéré par sa position plutôt que par un identifiant stable ; des identifiants orphelins dans les conditions de créneaux et dans les automatisations.
+
+### Ce qu’il faut changer
+
+1. **Une migration** qui réécrit les formes anciennes, donne à chaque moment un identifiant stable et retire les identifiants orphelins, testée sur des lignes de chaque forme.
+2. **Le code** ne lit plus que la forme en vigueur.
+
+## Densité des pages projet
+
+### Besoin
+
+Sur une page projet, le contenu arrive trop bas : l’habillage (titre, onglets, barres) prend trop de place avant la première ligne.
+
+### Ce qui existe
+
+- Un en-tête de projet, ses onglets, puis la barre d’outils de chaque onglet.
+
+### Ce qu’il faut changer
+
+1. **Moins d’habillage avant la première ligne** : en-tête et onglets compacts, barre d’outils sur une ligne, sans bande vide ([Le contenu d’abord](ux.md)).
+

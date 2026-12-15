@@ -8,7 +8,7 @@ import * as contributors from '../../services/people/contributors';
 import * as milestones from '../../services/tasks/milestones';
 import * as sprints from '../../services/tasks/sprints';
 import { iconUrl } from '../../services/core/icons';
-import { taskPriorities, taskStatuses, taskTags, taskTypes } from '../../services/tasks/task-labels';
+import { taskPriorities, taskStatuses, taskTypes } from '../../services/tasks/task-labels';
 import * as taskViews from '../../services/tasks/task-views';
 import * as tasks from '../../services/tasks/tasks';
 import { parseOptionalDay, readSlotCondition, readTaskHours, sumOf, TASK_CLOSE_REASONS, TASK_STATUS_CATEGORIES, taskFieldOrigin, VIEW_KINDS, type EffectiveTask, type TaskInheritableField } from '@ordo/shared';
@@ -214,7 +214,7 @@ builder.prismaObject('TaskStatus', {
   }),
 });
 
-for (const name of ['TaskPriority', 'TaskType', 'TaskTag'] as const) labelObject(name);
+for (const name of ['TaskPriority', 'TaskType'] as const) labelObject(name);
 
 const ViewKindEnum = builder.enumType('ViewKind', {
   values: VIEW_KINDS,
@@ -375,7 +375,7 @@ builder.prismaObject('Task', {
     closeReason: t.expose('closeReason', { type: TaskCloseReasonEnum, nullable: true, description: 'How it was closed (done or cancelled); null while open.' }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
-    tagIds: t.idList(relationIds('tags')),
+    categoryIds: t.idList(relationIds('categories')),
     assigneeIds: t.idList(relationIds('assignees')),
     beneficiaryIds: t.idList(relationIds('beneficiaries', '« Bénéficiaires »: contributors the task is for.')),
     beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', '« Bénéficiaires »: relations the task is for.')),
@@ -430,7 +430,7 @@ const taskFields = (t: InputFields) => ({
   assigneeIds: t.idList(),
   beneficiaryIds: t.idList(),
   beneficiaryRelationIds: t.idList(),
-  tagIds: t.idList(),
+  categoryIds: t.idList(),
   ...planningFields(t),
   duration: t.int({ description: '« Durée »: the time doing it takes, in minutes, 1 to 1 440; null: none.' }),
   parentId: t.id(),
@@ -529,8 +529,8 @@ const BulkTaskInput = builder.inputType('BulkTaskInput', {
     ...planningFields(t),
     addAssigneeIds: t.idList(),
     removeAssigneeIds: t.idList(),
-    addTagIds: t.idList(),
-    removeTagIds: t.idList(),
+    addCategoryIds: t.idList(),
+    removeCategoryIds: t.idList(),
     inheritFields: t.field({ type: [TaskInheritableFieldEnum], description: 'Fields made inherited from their parent again (« Rétablir l’héritage »); tasks without parent unchanged.' }),
     clearFields: t.field({ type: [TaskInheritableFieldEnum], description: 'Fields emptied on purpose (« Vider »; PROJECT refused). A field given a value becomes their own.' }),
   }),
@@ -623,10 +623,6 @@ builder.queryFields((t) => ({
   taskTypes: t.prismaField({
     type: ['TaskType'],
     resolve: (query) => prisma.taskType.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
-  taskTags: t.prismaField({
-    type: ['TaskTag'],
-    resolve: (query) => prisma.taskTag.findMany({ ...query, orderBy: BY_POSITION }),
   }),
 }));
 
@@ -821,9 +817,8 @@ builder.mutationFields((t) => ({
   }),
 }));
 
-// Statuses, priorities, types and tags share the same CRUD.
+// Statuses, priorities and types share the same CRUD.
 const labelInputs = { create: LabelInput, update: LabelUpdateInput };
 labelMutations('TaskStatus', taskStatuses, labelInputs);
 labelMutations('TaskPriority', taskPriorities, labelInputs);
 labelMutations('TaskType', taskTypes, labelInputs);
-labelMutations('TaskTag', taskTags, labelInputs);

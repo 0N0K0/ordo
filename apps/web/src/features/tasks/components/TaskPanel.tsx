@@ -35,7 +35,7 @@ import { DocumentsField } from '../../documents/components/DocumentsField';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { Comments } from '../../comments/components/Comments';
 import { hasTreeLinks, inProjectTree, linkableTasks } from '../lib/task-links';
-import { AssigneesSelect, LabelSelect, ProjectSelect, TagsSelect, TaskRef, TaskSelect } from './task-ui';
+import { AssigneesSelect, LabelSelect, ProjectSelect, TaskCategoriesSelect, TaskRef, TaskSelect } from './task-ui';
 import { useTaskActions } from '../hooks/use-task-actions';
 
 import { type TaskContext, taskName, taskNumber, useTaskContext } from '../hooks/use-task-context';
@@ -205,7 +205,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const milestone = context.milestonesFor(task.projectId, task.milestoneId).find((item) => item.id === task.milestoneId);
   const summaries = {
     relations: (task.parentId ? 1 : 0) + subtasks.length + task.blockedByIds.length + task.blockingIds.length + task.relatedIds.length,
-    ranking: [...summaryLabels(context.statuses, [task.statusId]), ...summaryLabels(context.priorities, [task.priorityId]), ...summaryLabels(context.types, [task.typeId]), ...summaryLabels(context.tags, task.tagIds)],
+    ranking: [...summaryLabels(context.statuses, [task.statusId]), ...summaryLabels(context.priorities, [task.priorityId]), ...summaryLabels(context.types, [task.typeId]), ...summaryLabels(context.categories, task.categoryIds)],
     people: task.assigneeIds.length + task.beneficiaryIds.length + task.beneficiaryRelationIds.length,
     workload: [task.effort != null && `Effort ${fmt.number(task.effort)}`, task.duration != null && `Durée ${formatDuration(task.duration * 60)}`, task.trackedSeconds > 0 && formatDuration(task.trackedSeconds)],
     periods: [
@@ -371,7 +371,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                 <LabelSelect kind="priority" label="Priorité" labels={context.priorities} value={task.priorityId} onChange={(priorityId) => save({ priorityId })} />
               </InheritedField>
               <LabelSelect kind="type" label="Type" labels={context.types} value={task.typeId} onChange={(typeId) => save({ typeId })} />
-              <TagsSelect tags={context.tags} value={task.tagIds} onChange={(tagIds) => save({ tagIds })} />
+              <TaskCategoriesSelect categories={context.categories} value={task.categoryIds} onChange={(categoryIds) => save({ categoryIds })} />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.people} collapsible defaultExpanded={false} summary={summaries.people}>
               <InheritedField {...inherited('ASSIGNEES')}>

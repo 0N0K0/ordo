@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that leaves `listId` to the lists: the items of a checklist point to it by `checklistId`, the items
 // and orders of a shopping list by `shoppingListId`. Its own SQL (read from the migration file, never copied here) run
@@ -65,7 +65,7 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
   }));
 }
 
-describe('migration de listId', () => {
+describe('migration de listId', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('renames the columns of the checklists and of the shopping lists keeping every row, and the column of the shopping list in the views of all the orders', async () => {
     const { id: workspaceId } = await freshWorkspace();
     const after = await migrated(workspaceId, async (tx) => {

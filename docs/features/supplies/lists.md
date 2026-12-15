@@ -116,7 +116,7 @@ Une liste à cocher par occurrence de routine ou d'évènement, une par tâche. 
 
 « Paramètres des listes » :
 
-- « Catégories de listes » : « Classent les listes (recettes, valises, trousses…) : une liste peut en avoir plusieurs. » Libellé (250 caractères au plus, unique) et couleur ; usage affiché ; supprimer une catégorie la retire des listes. Voir [Paramètres](../cross-cutting/settings.md).
+- « Catégories de listes » : « Classent les listes (recettes, valises, trousses…) : une liste peut en avoir plusieurs. » Libellé (250 caractères au plus, unique parmi ses sœurs), couleur et catégorie parente ; usage affiché ; supprimer une catégorie la retire des listes. Voir [Paramètres](../cross-cutting/settings.md). Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable ([Catégories](../../business-rules/cross-cutting/categories.md)) ; seules celles utilisables ici sont listées et proposées, et une catégorie créée ici l’est pour cette fonctionnalité.
 - Les catégories des éléments (celles des achats, aussi dans les paramètres des achats et de l’inventaire), avec leur usage partout (produits, listes d’achats, stock, listes, listes à cocher).
 - Les unités (celles des achats, aussi dans les paramètres des achats et de l’inventaire), avec leur usage partout (produits, listes d’achats, stock, listes, listes à cocher).
 - En dernier, « Colonnes des nouvelles vues » des tableaux « Listes », « Une liste » et « Listes à cocher » (la liste à cocher d’une tâche, d’une routine ou d’un évènement) ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).

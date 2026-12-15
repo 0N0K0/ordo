@@ -22,12 +22,9 @@ import { linkedDocumentsInputFields } from '../document-fields';
 import { relationIds } from '../relation-fields';
 import { EventScope } from './calendar';
 import { parisToday } from '../../today';
-import { TreeItemPatch, treeItemObject } from '../label-inputs';
 import { effectiveRoutineOf, type StoredInheritingRoutine } from '../../services/routines/routine-inheritance';
 import { FieldOriginRef, RoutineInheritableFieldEnum } from '../inheritance-fields';
 import type { EffectiveRoutine, RoutineInheritableField } from '@ordo/shared';
-
-treeItemObject('RoutineCategory', { description: 'Category of the routines, in a tree.', positionDescription: 'Manual order among its siblings.' });
 
 /** Selection computing the occurrences and times of the day of a routine (its parent's « quand » when it inherits it). */
 const TIMING = {
@@ -443,10 +440,6 @@ builder.prismaObject('Routine', {
 });
 
 
-const CategoryInput = builder.inputType('RoutineCategoryInput', {
-  fields: (t) => ({ label: t.string({ required: true }), color: t.string(), parentId: t.id() }),
-});
-
 /** Description of the exceptions given with a routine. */
 const ROUTINE_EXCEPTIONS_INPUT =
   'Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent\'s, EXCEPTIONS, adds them to its parent\'s and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring).';
@@ -728,10 +721,6 @@ builder.prismaObject('RoutineCheck', {
 });
 
 builder.queryFields((t) => ({
-  routineCategories: t.prismaField({
-    type: ['RoutineCategory'],
-    resolve: (query) => prisma.routineCategory.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
   routines: t.prismaField({
     type: ['Routine'],
     description: 'Every routine, archived ones included, in manual order.',
@@ -845,31 +834,6 @@ const RoutineOccurrenceChangedRef = builder.objectRef<routines.RoutineOccurrence
 });
 
 builder.mutationFields((t) => ({
-  createRoutineCategory: t.id({
-    args: { input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: async (_root, { input }) => (await routines.createCategory({ label: input.label, color: input.color ?? null, parentId: idOrNull(input.parentId) })).id,
-  }),
-  updateRoutineCategory: t.boolean({
-    description: 'Changes some fields of a category, checked as the whole category.',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: TreeItemPatch, required: true }) },
-    resolve: (_root, { id, input }) =>
-      done(
-        routines.updateCategory(id, {
-          label: input.label ?? undefined,
-          ...(input.color !== undefined && { color: input.color ?? null }),
-          ...(input.parentId !== undefined && { parentId: idOrNull(input.parentId) }),
-        }),
-      ),
-  }),
-  moveRoutineCategory: t.boolean({
-    description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
-    args: { id: t.arg.id({ required: true }), parentId: t.arg.id(), index: t.arg.int() },
-    resolve: (_root, { id, parentId, index }) => done(routines.moveCategory(id, idOrNull(parentId), index)),
-  }),
-  deleteRoutineCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(routines.deleteCategory(id)),
-  }),
   createRoutine: t.id({
     description: 'Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree.',
     args: { input: t.arg({ type: RoutineInputType, required: true }), copyOf: t.arg.id({ description: 'Routine the new one is a copy of.' }) },
