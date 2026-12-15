@@ -15,6 +15,9 @@ import { useDeleteSchedules } from './use-delete-schedules';
 import { runAction } from '../../../components/data-table/selection/selection-actions';
 import { useCancelOccurrence } from '../../routines/hooks/use-cancel-occurrence';
 
+/** Note of the question of the scope asked when the panel of a slot or of an occurrence of a routine opens. */
+const SCOPE_NOTE = 'Les modifications faites dans le panneau, enregistrées par « Enregistrer » ou à sa fermeture, s’y appliqueront.';
+
 /** Time of the day of a routine occurrence shown in the calendar. */
 interface RoutineSlotTimes {
   index: number;
@@ -70,9 +73,10 @@ export function useCalendarEdits() {
    * @param {ScheduleSlotTime} slot Slot.
    * @param {ScheduleSlotTime | null} change New day and hours, or null: deleted.
    * @param {() => void} [revert] Puts the slot back in the calendar (cancelled or failed). Optional.
+   * @param {() => void} [onChosen] Called once the days it applies to are chosen (closes the panel it was asked from). Optional.
    * @returns {Promise<void>}
    */
-  const changeSlot = async (schedule: WorkScheduleRule, slot: ScheduleSlotTime, change: ScheduleSlotTime | null, revert?: () => void) => {
+  const changeSlot = async (schedule: WorkScheduleRule, slot: ScheduleSlotTime, change: ScheduleSlotTime | null, revert?: () => void, onChosen?: () => void) => {
     const words = slotWords(schedule.ephemeris);
     // An éphéméride of a single day moved to another day moves with its period: nothing to choose.
     const wholePeriod = schedule.ephemeris && schedule.startDate === schedule.endDate && change && change.date !== slot.date;
@@ -80,6 +84,7 @@ export function useCalendarEdits() {
       ? 'ALL'
       : await askScope({ action: change ? 'update' : 'delete', allowFollowing: scheduleFollowingOffered(schedule, slot), title: `${change ? 'Modifier' : 'Supprimer'} ${words.recurring}` });
     if (!scope) return revert?.();
+    onChosen?.();
     let next: ReturnType<typeof changedScheduleSlot>;
     try {
       // A case on the last day of the month moved to another day: its new rule is asked first (given up: put back).
@@ -170,15 +175,17 @@ export function useCalendarEdits() {
    * sub-routines, what is lost), never archive it.
    * @param {RoutineOccurrenceRef} occurrence Occurrence.
    * @param {string | null} movedFrom Day of the rule it was moved from, if any.
+   * @param {() => void} [onChosen] Called once the occurrences deleted are chosen (closes the panel it was asked from). Optional.
    * @returns {Promise<void>}
    */
-  const deleteRoutine = async (occurrence: RoutineOccurrenceRef, movedFrom: string | null) => {
+  const deleteRoutine = async (occurrence: RoutineOccurrenceRef, movedFrom: string | null, onChosen?: () => void) => {
     const { routine, date, dueDate } = occurrence;
     const ruleDay = movedFrom ?? date;
     const following = routineFollowingOffered(routine, ruleDay);
     const FOLLOWING = following ? await fetchLostOnDelete({ routineOccurrence: { id: routine.id, date, scope: 'FOLLOWING' } }) : undefined;
     const scope = await askScope({ action: 'delete', title: 'Supprimer une occurrence de routine', allowFollowing: following, note: FOLLOWING && scopeLostNote({ FOLLOWING }) });
     if (!scope) return;
+    onChosen?.();
     if (scope === 'THIS') {
       patch.mutate({ id: routine.id, input: skippedRepetition(routine, ruleDay) }, toastCallbacks(`Occurrence du ${fmt.dayLong(dueDate)} supprimée.`));
       return;
@@ -192,7 +199,7 @@ export function useCalendarEdits() {
   };
 
   /**
-   * Opens the panel of a slot of a schedule (a créneau or an éphéméride), saved field by field: asks first, once,
+   * Opens the panel of a slot of a schedule (a créneau or an éphéméride), saved by « Enregistrer » or on closing: asks first, once,
    * which days its changes apply to (dismissed: it opens read only).
    * @param {WorkScheduleRule} schedule Schedule.
    * @param {string} label Label shown (its kind).
@@ -202,7 +209,7 @@ export function useCalendarEdits() {
   const openSlot = async (schedule: WorkScheduleRule, label: string, slot: ScheduleSlotTime) => {
     // Dismissed: no scope, the panel opens read only.
     const words = slotWords(schedule.ephemeris);
-    const scope = await askScope({ action: 'update', allowFollowing: scheduleFollowingOffered(schedule, slot), title: `Modifier ${words.recurring}`, note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
+    const scope = await askScope({ action: 'update', allowFollowing: scheduleFollowingOffered(schedule, slot), title: `Modifier ${words.recurring}`, note: SCOPE_NOTE });
     // An occurrence moved to another day, « Celle-ci et les suivantes » or « Toutes »: the values of its series on its
     // own day, as an event changed alone; the panel stays the one of that occurrence.
     const series = scope && scope !== 'THIS' ? movedScheduleSeries(schedule, slot)?.series : undefined;
@@ -213,16 +220,13 @@ export function useCalendarEdits() {
         slot={series ?? slot}
         scope={scope}
         onClose={close}
-        onDelete={(current, now) => {
-          close();
-          void changeSlot(current, now, null);
-        }}
+        onDelete={(current, now, leave) => void changeSlot(current, now, null, undefined, leave)}
       />
     ));
   };
 
   /**
-   * Opens the panel of an occurrence of a routine, saved field by field: asks first, once, which
+   * Opens the panel of an occurrence of a routine, saved by « Enregistrer » or on closing: asks first, once, which
    * occurrences its changes apply to (dismissed: it opens read only); a cancelled occurrence, or one of an archived
    * routine, opens without asking.
    * @param {RoutineOccurrenceRef} occurrence Occurrence.
@@ -234,21 +238,15 @@ export function useCalendarEdits() {
     const scope: CalendarEventScope | null =
       occurrence.cancelled || occurrence.archived
         ? 'THIS'
-        : await askScope({ action: 'update', title: 'Modifier une routine', allowFollowing: routineFollowingOffered(occurrence.routine, movedFrom ?? occurrence.date), note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
+        : await askScope({ action: 'update', title: 'Modifier une routine', allowFollowing: routineFollowingOffered(occurrence.routine, movedFrom ?? occurrence.date), note: SCOPE_NOTE });
     openFormPanel(`« ${occurrence.routine.label} » du ${fmt.dayLong(occurrence.dueDate)}`, (close) => (
       <RoutineOccurrenceForm
         occurrence={occurrence}
         movedFrom={movedFrom}
         scope={scope}
         onClose={close}
-        onCancel={() => {
-          close();
-          cancelOccurrence.cancel({ routineId: occurrence.routine.id, date: occurrence.date, dueDate: occurrence.dueDate, movedFrom });
-        }}
-        onDelete={() => {
-          close();
-          void deleteRoutine(occurrence, movedFrom);
-        }}
+        onCancel={(leave) => cancelOccurrence.cancel({ routineId: occurrence.routine.id, date: occurrence.date, dueDate: occurrence.dueDate, movedFrom }, leave)}
+        onDelete={(leave) => void deleteRoutine(occurrence, movedFrom, leave)}
         onRestore={() => {
           close();
           // As before its cancel (its day, kept apart, its times), as « Annuler » of the cancel does.

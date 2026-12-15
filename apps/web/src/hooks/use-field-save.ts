@@ -210,17 +210,6 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     return sent.length ? send(sent, always) : true;
   };
 
-  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure.
-  useEffect(
-    () => () => {
-      if (running.current === 0) return;
-      const toast = notifyProgress('Enregistrement…');
-      closed.current = toast;
-      void queue.current.then(() => (failedClosed.current ? toast.failure(failedClosed.current) : toast.success('Enregistré.')));
-    },
-    [],
-  );
-
   // Values changed elsewhere: taken, unless the field is being typed (it differs from what was saved).
   useEffect(() => {
     const before = seen.current;
@@ -259,27 +248,41 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     live && together.length ? fieldGroupState({ schema, values: toSaved(base.getValues()), saved: savedNow(), fields: together, errors: base.errors }) : { changed: false, invalid: false };
   const group: FieldGroup = { active: live && together.length > 0, saving: groupPending > 0, save: saveGroup, ...groupState() };
 
+  // The group changed: saved when the panel closes if valid, else the panel stays open with its errors; gone with its
+  // group changed but invalid (the panel could not stay open): an error toast says it was not saved.
+  const closeTogether = useGroupClose({
+    state: groupState,
+    save: saveGroup,
+    showErrors: () => base.setErrors((current) => ({ ...current, ...fieldErrors(schema, base.getValues(), together) })),
+    what: togetherName,
+  });
+
+  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure.
+  useEffect(
+    () => () => {
+      if (running.current === 0) return;
+      const toast = notifyProgress('Enregistrement…');
+      closed.current = toast;
+      void queue.current.then(() => (failedClosed.current ? toast.failure(failedClosed.current) : toast.success('Enregistré.')));
+    },
+    [],
+  );
+
   /**
-   * Saves every field that differs from what was saved (a text being typed, not left yet); those of the group are left
-   * to its closing (`useGroupClose`).
+   * Saves every field that differs from what was saved (a text being typed, not left yet), and the group changed when
+   * it is valid; an invalid one is not saved, its errors shown (the panel stays open, `useGroupClose`).
    * @returns {boolean} False when one is invalid (not saved, its error under it).
    */
   const flush = (): boolean => {
     const toSave = toSaved(base.getValues());
     const previous = savedNow();
     const fields = Object.keys(toSave).filter((field) => !sameValue(toSave[field], previous[field]));
-    return fields.length ? commit(fields) : true;
+    const solo = fields.length ? commit(fields) : true;
+    return closeTogether() && solo;
   };
 
   // What was not saved yet is saved before the panel closes, when the form goes away or the page.
   usePanelFlush(live ? flush : () => true);
-  // The group changed: saved when valid, else the panel stays open with its errors (or a toast tells it was lost).
-  useGroupClose({
-    state: groupState,
-    save: saveGroup,
-    showErrors: () => base.setErrors((current) => ({ ...current, ...fieldErrors(schema, base.getValues(), together) })),
-    what: togetherName,
-  });
 
   if (!live) {
     /**

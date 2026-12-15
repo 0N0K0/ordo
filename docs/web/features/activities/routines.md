@@ -278,7 +278,7 @@ Interne : `MovedTimes`.
 | Export | Rôle |
 | ------ | ---- |
 | `CancelledOccurrence` (interface) | `routineId`, `date` (le jour qui l’identifie), `dueDate`, `movedFrom`. |
-| `useCancelOccurrence()` | `{ cancel, restore }` : « Annuler » une occurrence, confirmé (`confirmCancelOccurrence`), `deleteOccurrence` `THIS`, toast « Occurrence du … annulée. » avec « Annuler » (`removeException` avec ses commentaires et `undo`) ; « Rétablir » une annulée telle qu’elle était avant (`removeException` avec `undo`, toast « Occurrence du … rétablie. »). Utilisé par l’agenda (`useCalendarEdits`) et `useRoutineOccurrenceMenu`. |
+| `useCancelOccurrence()` | `{ cancel, restore }` : « Annuler » une occurrence, confirmé (`confirmCancelOccurrence` ; `cancel(occurrence, onConfirmed?)` : `onConfirmed` appelé une fois confirmé, ferme le panneau d’où il est demandé), `deleteOccurrence` `THIS`, toast « Occurrence du … annulée. » avec « Annuler » (`removeException` avec ses commentaires et `undo`) ; « Rétablir » une annulée telle qu’elle était avant (`removeException` avec `undo`, toast « Occurrence du … rétablie. »). Utilisé par l’agenda (`useCalendarEdits`) et `useRoutineOccurrenceMenu`. |
 
 ### `hooks/use-routine-occurrence-menu.tsx`
 

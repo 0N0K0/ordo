@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { routineSlotSchema, scheduleSlotTimeSchema } from '@ordo/shared';
-import { closeGroup, committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupLostMessage, groupSaveState, soloFields } from '../src/lib/form';
+import { closeGroup, committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupLostMessage, groupSaveState, lostChangeMessage, soloFields } from '../src/lib/form';
 import { settledDocumentFill } from '../src/features/treasury/lib/entry-patch';
 
 // Fields that only make sense together: sent together by « Enregistrer », never on the change of one of them
@@ -153,6 +153,20 @@ describe('the form gone with its group not saved (page changed, panel replaced o
   it('nothing when the group did not change or was valid (saved on leaving)', () => {
     expect(groupLostMessage({ changed: false, invalid: false }, 'les totaux')).toBeNull();
     expect(groupLostMessage({ changed: true, invalid: false }, 'les totaux')).toBeNull();
+  });
+});
+
+describe('a change not saved while the form no longer shows it', () => {
+  it('turned read only while changed (its item archived elsewhere)', () => {
+    expect(lostChangeMessage('l’occurrence', 'readOnly')).toBe('Modification non enregistrée : l’occurrence, plus modifiable.');
+  });
+
+  it('a question of its save, asked once the panel closed, declined', () => {
+    expect(lostChangeMessage('le créneau', 'declined')).toBe('Modification non enregistrée : le créneau, question refusée.');
+  });
+
+  it('a field invalid, as the group of a panel saved field by field', () => {
+    expect(lostChangeMessage('l’éphéméride', 'invalid')).toBe(groupLostMessage({ changed: true, invalid: true }, 'l’éphéméride'));
   });
 });
 
