@@ -94,7 +94,8 @@ export { ORDER_MOVED_MESSAGE } from './holders';
 async function underOrderLock<T>(id: string, work: (order: ShoppingOrder) => Promise<T>, check: (id: string) => Promise<ShoppingOrder> = writableOrder): Promise<T> {
   const { holderId } = await check(id);
   return inTransaction(async () => {
-    return work(await lockedUnderHolder(holderId, () => findOrNotFound(prisma.shoppingOrder, id, 'Commande'), ORDER_MOVED_MESSAGE));
+    // Deleted, an archived order may be (`deletableOrder`); the other writes, not.
+    return work(await lockedUnderHolder(holderId, () => findOrNotFound(prisma.shoppingOrder, id, 'Commande'), ORDER_MOVED_MESSAGE, check !== writableOrder));
   });
 }
 
@@ -275,8 +276,9 @@ export async function setOrderList(id: string, shoppingListId: string | null, po
   const holderId = shoppingListId ?? id;
   return inTransaction(async () => {
     for (const holder of [...new Set([before.holderId, holderId])].sort()) await lockHolderItems(prisma, holder);
-    // Its list locked before it is checked: archived or closed by hand meanwhile, one waits for the other.
+    // Its list and itself locked before they are checked: archived or closed by hand meanwhile, one waits for the other.
     await lockRowsForShare(prisma, 'ShoppingList', [before.shoppingListId]);
+    await lockRowsForShare(prisma, 'ShoppingOrder', [id]);
     const order = await writableOrder(id);
     if (order.holderId !== before.holderId) throw clientError('CONFLICT', ORDER_MOVED_MESSAGE);
     if (order.shoppingListId === shoppingListId) return { order, positions: [] };

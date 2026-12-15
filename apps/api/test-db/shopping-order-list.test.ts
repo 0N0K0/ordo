@@ -171,6 +171,18 @@ describe('liste d’une commande', () => {
     for (const item of after.items) expect(item).toMatchObject({ shoppingListId: after.order.shoppingListId, holderId: after.order.holderId });
   });
 
+  it('serializes the archiving of an order without list with a purchase of its items: never bought once archived', async () => {
+    const { order } = await orderOfItsOwn();
+    const bread = await inWorkspace(async () => (await prisma.shoppingItem.findFirstOrThrow({ where: { orderId: order, label: 'Pain' } })).id);
+    const results = await Promise.allSettled([inWorkspace(() => setArchived('SHOPPING_ORDER', [order], true)), inWorkspace(() => setItemPurchased(bread, true))]);
+    for (const result of results) if (result.status === 'rejected') expect((result.reason as Error).message).toBe('Élément archivé : restaurez-le pour le modifier.');
+    const item = await inWorkspace(() => prisma.shoppingItem.findUniqueOrThrow({ where: { id: bread }, select: { purchasedAt: true } }));
+    const archived = await inWorkspace(() => prisma.shoppingOrder.findUniqueOrThrow({ where: { id: order }, select: { archivedAt: true } }));
+    // Bought, it was before the archiving.
+    if (item.purchasedAt && archived.archivedAt) expect(item.purchasedAt.getTime()).toBeLessThanOrEqual(archived.archivedAt.getTime());
+    expect(await refusalOf(inWorkspace(() => setItemPurchased(bread, false)))).toBe('Élément archivé : restaurez-le pour le modifier.');
+  });
+
   it('refuses to take an order out of a closed list', async () => {
     const { list, order } = await inWorkspace(async () => {
       const created = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
