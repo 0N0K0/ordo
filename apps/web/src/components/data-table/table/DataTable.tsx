@@ -1,7 +1,7 @@
 import { fittedLayout, movedColumnOrder } from './column-fit';
 import { dropProjection, withoutDescendants } from '../../tree/tree-dnd';
 import { TableSkeleton } from '../../feedback/Skeletons';
-import { Group, Paper, Stack, Table, type TableProps, type TableTrProps } from '@mantine/core';
+import { Group, Paper, Stack, Table, VisuallyHidden, type TableProps, type TableTrProps } from '@mantine/core';
 import { closestCenter, DndContext, pointerWithin, type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragOverEvent, type DragStartEvent, useDroppable } from '@dnd-kit/core';
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -26,7 +26,7 @@ import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_W
 import { DataViewBar, type DataViewBarProps } from '../toolbar/DataViewBar';
 import { GroupHeaderRow } from './GroupHeaderRow';
 import { NoMatch } from './NoMatch';
-import { bodyLayout, GROUP_PREFIX, hasSubRows, manualOrdered, NO_GROUP, viewItems, type GroupItem, type Item, type RowItem } from './table-rows';
+import { bodyLayout, dragItemsOf, foldedAfter, GROUP_PREFIX, hasSubRows, itemIds, manualOrdered, NO_GROUP, viewItems, type DragItem, type GroupItem, type Item, type RowItem } from './table-rows';
 import { ROW_ACTIONS_WIDTH } from '../cells/RowActions';
 import { GroupFooter, TableFooter } from './TableFooter';
 import { hasChosenTotal } from './column-total';
@@ -96,7 +96,11 @@ interface DataTableProps<R> extends Omit<TableProps, 'children'> {
   selectionActions?: (rows: R[], clear: () => void) => SelectionAction[];
   /** Rows checked, told ("3 listes sélectionnées"). Optional. Default = lignes. */
   selectionLabel?: (count: number) => string;
-  /** Parent of a row: the rows show as a tree under their parent (a row whose parent is not shown at the top). Optional. */
+  /**
+   * Parent of a row: the rows show as a tree under their parent; a row whose parent is left out by the search or the
+   * filter has its ancestors shown above it, toned down (« Hors filtre »), read only, neither counted, totalled, exported
+   * nor checked. Optional.
+   */
   parentKey?: (row: R) => string | null;
   /**
    * Saves a row dragged by hand (its place, its level in a tree). Optional: without, the order is that of the view
@@ -177,13 +181,6 @@ const collisionDetection: CollisionDetection = (args) => {
   const droppableContainers = args.droppableContainers.filter((container) => String(container.id).startsWith(COLUMN_PREFIX) === draggingColumn);
   return draggingColumn ? pointerWithin({ ...args, droppableContainers }) : closestCenter({ ...args, droppableContainers });
 };
-
-/** Row during a drag: its level and its parent row. */
-interface DragItem {
-  id: string;
-  depth: number;
-  parentId: string | null;
-}
 
 /**
  * Where a dragged row would land, as in the sidebar tree: the place from the hovered row, the level from the
@@ -270,7 +267,9 @@ export function DataTable<R>({
   );
   // Its bar sticks at the top of the page while it scrolls, its header just under it.
   useStickyHead(scroller);
-  const [expanded, setExpanded] = useState<ExpandedState>(true);
+  // Rows folded by hand: every other row is unfolded (those coming with a filter keystroke too); a row hidden by a filter
+  // comes back folded while the table is shown; remembered nowhere.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [drag, setDrag] = useState<{ activeId: string; overId: string | null; offsetX: number } | null>(null);
   // Width each column was fitted to: a second double click, the column unchanged, gives back its default width.
   const fitted = useRef(new Map<string, number>());
@@ -301,10 +300,13 @@ export function DataTable<R>({
   const sensors = useDragSensors('sortable');
 
   const items = useMemo(
-    (): Item<R>[] => viewItems(view, getKey, treeKey, inOrder),
+    (): Item<R>[] => viewItems(view, getKey, treeKey, inOrder, view.all),
     // inOrder reads the manual order (rank) and the sort: both in its deps through them.
-    [view.rows, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow], // eslint-disable-line react-hooks/exhaustive-deps
+    [view.rows, view.all, view.groups, view.groupColumn, getKey, treeKey, rank, manual, onMoveRow], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Keys of every row of the table: a row folded and hidden by a filter stays folded only while it is in the table.
+  const allKeys = useMemo(() => new Set(view.all.map(getKey)), [view.all, getKey]);
+  const expanded = useMemo((): ExpandedState => (folded.size ? Object.fromEntries(itemIds(items).flatMap((id) => (folded.has(id) ? [] : [[id, true]]))) : true), [folded, items]);
 
   const columns = useMemo(() => {
     const helper = createColumnHelper<typeof features, Item<R>>();
@@ -323,7 +325,7 @@ export function DataTable<R>({
     data: items,
     getRowId: (item) => item.id,
     getSubRows: (item) => item.children,
-    // Rows change with every filter keystroke: keep what was folded or unfolded.
+    // Rows change with every filter keystroke: keep what was folded.
     autoResetExpanded: false,
     columnResizeMode: 'onChange',
     state: { columnSizing, expanded },
@@ -331,7 +333,10 @@ export function DataTable<R>({
       const sizing = apply(updater, columnSizing as ColumnSizingState);
       view.setLayout({ ...layout, columnSizing: { ...layout.columnSizing, ...Object.fromEntries(Object.entries(sizing).map(([id, size]) => [id, clampWidth(size)])) } });
     },
-    onExpandedChange: (updater) => setExpanded((current) => apply(updater, current)),
+    onExpandedChange: (updater) => {
+      const next = apply(updater, expanded);
+      setFolded((current) => foldedAfter(current, items, next, allKeys));
+    },
   });
 
   // A row of the table has sub-rows: the first cell of the others keeps the place of the chevron.
@@ -347,11 +352,8 @@ export function DataTable<R>({
    * @returns {number} Level.
    */
   const levelOf = (row: { original: Item<R> }) => (row.original.kind === 'row' ? row.original.level : 0);
-  const allDragItems: DragItem[] = dataRows.map((row) => ({
-    id: row.id,
-    depth: row.depth - levelOf(row),
-    parentId: row.parentId && !row.parentId.startsWith(GROUP_PREFIX) ? row.parentId : null,
-  }));
+  // The rows kept only: an ancestor out of the filter is neither dragged, nor a place, nor a parent.
+  const allDragItems: DragItem[] = dragItemsOf(dataRows);
   // Key of the data of each row shown (a row in several groups has a row in each).
   const keyOfId = new Map(dataRows.map((row) => [row.id, (row.original as RowItem<R>).key]));
   /**
@@ -391,7 +393,8 @@ export function DataTable<R>({
       else if (path.length) {
         const current = path[path.length - 1].key;
         groupOfRow.set(row.id, current);
-        if (!firstOfGroup.has(current)) firstOfGroup.set(current, row.id);
+        // A row dropped on the heading goes before its first row kept (not an ancestor out of the filter).
+        if (!firstOfGroup.has(current) && !row.original.outside) firstOfGroup.set(current, row.id);
       }
     }
   }
@@ -459,7 +462,7 @@ export function DataTable<R>({
     // The new parent opens to show its new sub-row.
     if (projection.parentId) {
       const parentRowId = projection.parentId;
-      setExpanded((current) => (current === true ? current : { ...current, [parentRowId]: true }));
+      setFolded((current) => new Set([...current].filter((id) => id !== parentRowId)));
     }
   };
 
@@ -554,12 +557,15 @@ export function DataTable<R>({
   const rowEntry = (row: (typeof visibleRows)[number], item: RowItem<R>): Entry => {
     const data = item.row;
     const key = item.key;
-    const locked = readOnly?.(data) ?? false;
+    // An ancestor left out by the view: shown for its place only, read only.
+    const outside = item.outside ?? false;
+    const locked = outside || (readOnly?.(data) ?? false);
     const depth = row.id === drag?.activeId && projection ? projection.depth : row.depth - levelOf(row);
     return {
       key: row.id,
       render: (attrs) => {
-        const content = cells(data);
+        // An ancestor out of the filter: the read-only cells of its columns (`columnCell`), never the editors of the table.
+        const content = outside ? {} : cells(data);
         /**
          * Content of a cell: from the table's `cells`, else the column's own (a shared column).
          * @param {ShownColumn<R>} column Column.
@@ -577,6 +583,7 @@ export function DataTable<R>({
             archived={isArchived?.(data) ?? false}
             done={isDone?.(data) ?? false}
             struck={isStruck?.(data) ?? false}
+            outside={outside}
             checked={checks?.isChecked(key) ?? false}
             rowProps={rowProps?.(data) ?? {}}
           >
@@ -592,7 +599,7 @@ export function DataTable<R>({
                 )}
                 {leading && (
                   <Table.Td px={4} {...(leading.id && !locked ? view.cellProps(leading.id, key) : {})}>
-                    {leading.cell(data)}
+                    {!outside && leading.cell(data)}
                   </Table.Td>
                 )}
                 {shown.map((column, index) => {
@@ -614,7 +621,10 @@ export function DataTable<R>({
                             // Aligned on its folding siblings: only when some row of the table folds.
                             foldable && <span className={classes.chevronSpacer} />
                           )}
-                          <div style={{ minWidth: 0, flex: 1 }}>{cellOf(column)}</div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            {cellOf(column)}
+                            {outside && <VisuallyHidden> (hors filtre)</VisuallyHidden>}
+                          </div>
                         </Group>
                       ) : (
                         cellOf(column)
@@ -846,6 +856,8 @@ interface DataRowProps {
   done: boolean;
   /** Its label struck through. */
   struck: boolean;
+  /** An ancestor left out by the view (toned down, « Hors filtre »). */
+  outside: boolean;
   checked: boolean;
   rowProps: TableTrProps;
   /** Cells, receiving the drag handle to place in the first cell. */
@@ -858,7 +870,7 @@ interface DataRowProps {
  * @param {DataRowProps} props Component props.
  * @returns {JSX.Element} Row.
  */
-function DataRow({ id, attrs, draggable, dropTarget, active, archived, done, struck, checked, rowProps, children }: DataRowProps) {
+function DataRow({ id, attrs, draggable, dropTarget, active, archived, done, struck, outside, checked, rowProps, children }: DataRowProps) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id, disabled: !draggable });
   const { className, style, ...props } = rowProps;
   const handle = draggable ? (
@@ -891,6 +903,8 @@ function DataRow({ id, attrs, draggable, dropTarget, active, archived, done, str
       data-archived={archived || undefined}
       data-done={done || undefined}
       data-struck={struck || undefined}
+      data-outside={outside || undefined}
+      title={outside ? 'Hors filtre' : props.title}
       data-selected={checked || undefined}
       data-dragging={isDragging || undefined}
       data-drop-target={dropTarget || undefined}

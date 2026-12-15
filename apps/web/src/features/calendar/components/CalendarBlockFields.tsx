@@ -19,20 +19,32 @@ interface CalendarBlockFieldsProps {
   columns: BlockFieldColumns;
   /** Kinds the view hides (their fields disabled). */
   hidden: { routines: boolean; tasks: boolean };
-  /** Called with the fields chosen once a box is ticked or unticked. */
-  onChange: (value: CalendarViewConfig['blockFields']) => void;
+  /** Called with the fields chosen once a box is ticked or unticked, and the kind of the box. */
+  onChange: (value: CalendarViewConfig['blockFields'], kind: CalendarBlockKind) => void;
+  /** Title of the choices. Optional. Default = « Dans les encarts (semaine, jour) ». */
+  label?: string;
+  /** What they show. Optional. Default = the lines of a block, clipped by it. */
+  description?: string;
 }
 
 /**
- * Fields the blocks of the week and the day show under their time and label, a list of boxes per kind (« Évènements »,
- * « Routines », « Tâches »): the columns of its table that a block can show (`blockFieldColumns`); a kind the view
- * hides has its boxes disabled; « Aucun champ. » while a kind has none (its columns loading).
+ * Fields shown under the label of the items, a list of boxes per kind (« Évènements », « Routines », « Tâches »): the
+ * blocks of the week and the day of the agenda, the rows of « Ma journée »; the columns of its table that a block can
+ * show (`blockFieldColumns`); a kind hidden has its boxes disabled; « Aucun champ. » while a kind has none (its
+ * columns loading).
  * @param {CalendarBlockFieldsProps} props Component props.
  * @returns {JSX.Element} Choices.
  */
-export function CalendarBlockFields({ value, columns, hidden, onChange }: CalendarBlockFieldsProps) {
+export function CalendarBlockFields({
+  value,
+  columns,
+  hidden,
+  onChange,
+  label: title = 'Dans les encarts (semaine, jour)',
+  description = 'Sous l’heure et le libellé, une ligne par valeur ; un encart trop court coupe ses lignes.',
+}: CalendarBlockFieldsProps) {
   return (
-    <LabeledField label="Dans les encarts (semaine, jour)" description="Sous l’heure et le libellé, une ligne par valeur ; un encart trop court coupe ses lignes." gap="sm">
+    <LabeledField label={title} description={description} gap="sm">
       {KINDS.map(({ kind, label }) => {
         const offered = blockFieldColumns<never>(kind, columns[kind]);
         return (
@@ -47,7 +59,7 @@ export function CalendarBlockFields({ value, columns, hidden, onChange }: Calend
                     label={column.label}
                     disabled={kind !== 'events' && hidden[kind]}
                     checked={value[kind].includes(column.id)}
-                    onChange={(event) => onChange({ ...value, [kind]: toggledInList(value[kind], column.id, event.currentTarget.checked) })}
+                    onChange={(event) => onChange({ ...value, [kind]: toggledInList(value[kind], column.id, event.currentTarget.checked) }, kind)}
                   />
                 ))}
               </SimpleGrid>

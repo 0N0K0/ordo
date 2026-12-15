@@ -193,7 +193,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               clearable
               {...form.getInputProps('file')}
             />
-            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
+            <FormDescription field={fieldProps('note')} commit={() => commit(['note'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} minRows={2} />
           </>
         }
         side={

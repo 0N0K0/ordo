@@ -9,10 +9,9 @@
 
 ## Formulaires de données hors de la disposition commune
 
-Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui la suivent les panneaux d'une tâche, d'une routine, d'un évènement, d'un produit ou d'un élément des achats (`ShoppingForm`), d'une commande (`OrderForm`), d'une livraison (`DeliveryForm`), d'une boîte mail (`MailAccountForm`), d'un dossier de recherche (`MailSearchForm`), d'un graphique (`ChartEditor`) et les formulaires des finances (`ImportedDocumentForm`, `RecurringForm`, `CatalogItemForm`, `ClientPartyForms`, `EntryForm`, `BudgetForm`, `RelationForm`) ; les formulaires qui n'ont pas à la suivre sont dits dans [Panneaux](web/components/panels.md#detaillayouttsx). Ne la suivent pas encore, par domaine (à reprendre avec chaque chantier) :
+Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui la suivent tous les formulaires de données de l'application, sauf la bibliothèque ; les formulaires qui n'ont pas à la suivre sont dits dans [Panneaux](web/components/panels.md#detaillayouttsx). Ne la suit pas encore :
 
 - **Bibliothèque de documents** (`features/library`). _Gardé jusqu’à la réécriture de la bibliothèque._
-- **Activités, en dehors des trois panneaux** : alarmes (`AlarmForm`), minuteurs (`CountdownForm`), temps passés (`features/time`), créneaux et éphémérides (`features/calendar`, panneaux d'un créneau et d'une occurrence), personnes (contributeurs, membres, proches), projets (`ProjectForm`), espaces (`features/workspaces`).
 
 ## Plages par jours
 

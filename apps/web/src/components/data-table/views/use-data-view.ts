@@ -111,6 +111,8 @@ export interface DataView<R> {
   rows: R[];
   /** Number of rows before the search and the filter. */
   total: number;
+  /** Rows before the search and the filter (the archived ones only when shown): where a tree finds the ancestors left out. */
+  all: readonly R[];
   /** « Afficher les archivés » switch of the table, when its rows can be archived (`ShowArchivedSwitch` props). */
   archivedToggle: (ArchivedToggle & { label?: string }) | null;
   /** Groups of the rows (one of every row, without heading, when not grouped). */
@@ -252,6 +254,7 @@ export function useDataView<R>({
     sorting,
     rows: kept,
     total: rows.length,
+    all: pool,
     archivedToggle: archived ? { ...toggle, label: archivedLabel } : null,
     groups: applied?.groups ?? [{ key: '', label: '', rows: kept }],
     groupColumn,

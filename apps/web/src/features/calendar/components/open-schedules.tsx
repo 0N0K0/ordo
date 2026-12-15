@@ -1,6 +1,7 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import type { WorkSchedule } from '../api';
-import { ScheduleForm, WorkSchedulesManager } from './WorkSchedulesManager';
+import { ScheduleForm } from './ScheduleForm';
+import { WorkSchedulesManager } from './WorkSchedulesManager';
 import { schedulesAndEphemeridesTitle } from '../lib/schedule-text';
 
 /**

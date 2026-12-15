@@ -50,7 +50,7 @@ import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../components/feedback/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
-import { momentRow } from '../../routines/lib/routine-format';
+import { momentRow, routineColor } from '../../routines/lib/routine-format';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useTimeEntriesSince } from '../../time/api';
@@ -80,11 +80,11 @@ import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan,
 import { slotOccurrenceKey } from '../lib/slot-occurrences';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
+import { agendaRoutineMoments, calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
 import { useDayBlocks } from '../hooks/use-day-blocks';
 import { CalendarBlock } from '../components/CalendarBlock';
 import { CalendarBlockFields } from '../components/CalendarBlockFields';
-import { blockLineReaders, blockLinesProps, itemLines } from '../lib/block-fields';
+import { blockItemKind, blockLineReaders, blockLinesProps, itemLines, type BlockLine } from '../lib/block-fields';
 import { eventRow } from '../lib/event-filter-columns';
 import { taskRow } from '../../tasks/lib/task-columns';
 import { DayLoadAlert } from '../components/DayLoadAlert';
@@ -486,7 +486,7 @@ export function CalendarPage() {
       travelBefore: number;
       travelAfter: number;
       event: EventInput;
-      lines: () => string[];
+      lines: () => BlockLine[];
     };
     const routineParts: RoutinePart[] = [];
     if (showRoutines) {
@@ -500,14 +500,11 @@ export function CalendarPage() {
         if (!routine || (occurrence.archived && !showArchived) || parents.has(routine.id) || !kept.routine(routine.id)) continue;
         // Cancelled or archived: struck through or dimmed, read only.
         const locked = occurrence.cancelled || occurrence.archived;
-        const category = routine.categoryIds.map((id) => routineCategory.get(id)).find((item) => item?.color);
-        const color = category?.color ?? (routine.projectId ? context.projectById.get(routine.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
-        const slots = occurrence.slots.length
-          ? occurrence.slots
-          : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [], endDays: null, endTime: null, duration: null, at: null }];
+        const color = routineColor(routine, routineCategory, context.projectById) ?? 'var(--mantine-color-gray-6)';
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
-        for (const slot of slots) {
+        // Its moments possible in it, never one its days or its condition leave no window.
+        for (const slot of agendaRoutineMoments(occurrence)) {
           // Its days (a night: until midnight, then the end of its window on each day after, not dragged), its range
           // from its first day, and its block in it.
           const { parts, range: momentWindow } = routineMomentDays(occurrence, slot);
@@ -979,13 +976,27 @@ export function CalendarPage() {
             const day = parisParts(span.start).date;
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
-          // A block past the end of its range, a task with no day having time for it: the warning triangle before its
+          // The icon of the kind of an event, a task or a routine, in the colour of the text;
+          // a block past the end of its range, a task with no day having time for it: the warning triangle before its
           // title, named (both on the block of such a task put past its range); the fields chosen by the view under it.
           eventContent={(info) => {
-            const { overflow, dayAlert, lines } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown; lines?: unknown };
+            const { overflow, dayAlert, lines, kind } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown; lines?: unknown; kind?: unknown };
             const shown = itemLines(lines);
-            if (typeof overflow !== 'string' && !dayAlert && !shown.length) return true;
-            return <CalendarBlock timeText={info.timeText} title={info.event.title} overflow={typeof overflow === 'string' ? overflow : null} dayAlert={Boolean(dayAlert)} lines={shown} />;
+            const itemKind = blockItemKind(kind);
+            if (typeof overflow !== 'string' && !dayAlert && !shown.length && !itemKind) return true;
+            // In the month, an item at hours keeps the dot FullCalendar draws for it (hidden on a chip by the CSS).
+            const dotted = view === 'dayGridMonth' && !info.event.allDay;
+            return (
+              <CalendarBlock
+                timeText={info.timeText}
+                title={info.event.title}
+                overflow={typeof overflow === 'string' ? overflow : null}
+                dayAlert={Boolean(dayAlert)}
+                lines={shown}
+                kind={itemKind}
+                dot={dotted ? info.borderColor || info.backgroundColor || undefined : undefined}
+              />
+            );
           }}
           // An overloaded day: its alert in its head (week, day: its words beside it in the day), by its number (month).
           dayHeaderContent={(info) =>

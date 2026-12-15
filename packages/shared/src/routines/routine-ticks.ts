@@ -154,7 +154,17 @@ export interface RoutineTickSlot {
  * @param {RoutineTickSlot} slot Time of the day.
  * @returns {boolean} Allowed that day.
  */
-const allowedThatDay = (slot: RoutineTickSlot): boolean => !Array.isArray(slot.windows) || slot.windows.length > 0;
+const allowedThatDay = (slot: { windows?: unknown }): boolean => !Array.isArray(slot.windows) || slot.windows.length > 0;
+
+/**
+ * Whether a time of the day of an occurrence is shown (« Ma journée » on a day, the agenda, the times of the occurrence
+ * to change): done (it stays where it was done, even made impossible by a later change of the routine), or with a
+ * window (`windows` not empty: the day read, else some day of the occurrence). A moment possible on no day of its
+ * occurrence (the moment of Saturday in the occurrence of Tuesday) is never shown, cancelled or not.
+ * @param {{ doneAt?: Date | string | null, windows?: unknown }} slot Time of the day.
+ * @returns {boolean} Shown.
+ */
+export const routineMomentShown = (slot: { doneAt?: Date | string | null; windows?: unknown }): boolean => Boolean(slot.doneAt) || allowedThatDay(slot);
 
 /** An occurrence of a routine with its times of the day and their ticks. */
 export interface RoutineTickOccurrence extends RoutineDayOccurrence {
@@ -250,8 +260,9 @@ export function routineCountsOn(occurrence: Pick<RoutineTickOccurrence, 'startDa
 
 /**
  * Whether a time of the day of an occurrence is listed on a day (« Ma journée », the badge of the menu): a cancelled
- * occurrence on its due day; else once done, on the day it was done, not done yet on each day it is open that its
- * condition allows it (`routineSlotShownOn`, `windows` not empty).
+ * occurrence on its due day; else once done, on the day it was done, not done yet on each day it is open (`routineSlotShownOn`);
+ * cancelled or not, only when its condition allows it that day (`windows` not empty) or it is done: the same moments
+ * as before its cancel, never one possible on no day of the occurrence.
  * @param {RoutineTickOccurrence} occurrence Occurrence.
  * @param {RoutineTickSlot} slot Time of the day.
  * @param {string} day Day (YYYY-MM-DD).
@@ -259,8 +270,8 @@ export function routineCountsOn(occurrence: Pick<RoutineTickOccurrence, 'startDa
  * @returns {boolean} Listed that day.
  */
 export function routineSlotListedOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled'>, slot: RoutineTickSlot, day: string, now: Date = new Date()): boolean {
-  if (occurrence.cancelled) return occurrence.dueDate === day;
-  return routineSlotShownOn(occurrence, slot.doneAt ?? null, day, now) && (Boolean(slot.doneAt) || allowedThatDay(slot));
+  const shown = occurrence.cancelled ? occurrence.dueDate === day : routineSlotShownOn(occurrence, slot.doneAt ?? null, day, now);
+  return shown && routineMomentShown(slot);
 }
 
 /**

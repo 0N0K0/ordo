@@ -94,6 +94,8 @@ interface ActionsMenuProps extends ActionsSubject {
   width?: MenuProps['width'];
   /** Highest height of the menu, scrolled beyond (a long list of folders). Optional. */
   maxHeight?: number;
+  /** Not usable for now (a save of the item runs): the default button disabled, the menu kept closed. Optional. Default = false. */
+  disabled?: boolean;
 }
 
 /**
@@ -119,6 +121,7 @@ export function ActionsMenu({
   keepOpen = false,
   width,
   maxHeight,
+  disabled = false,
 }: ActionsMenuProps) {
   const menu = menuEntries(items);
   if (menu.length === 0) return null;
@@ -131,6 +134,7 @@ export function ActionsMenu({
       onChange={onChange}
       width={width}
       closeOnItemClick={!keepOpen}
+      disabled={disabled}
       {...(hover ? { trigger: 'click-hover' as const, openDelay: 60, closeDelay: 150 } : {})}
     >
       <Menu.Target>
@@ -142,6 +146,7 @@ export function ActionsMenu({
             color={variant === 'subtle' ? 'gray' : undefined}
             size={size}
             loading={loading}
+            disabled={disabled}
             aria-label={`Actions de ${subjectText({ name, about })}`}
             onClick={inRow || nested ? (event) => event.stopPropagation() : undefined}
             onPointerDown={inRow ? (event) => event.stopPropagation() : undefined}

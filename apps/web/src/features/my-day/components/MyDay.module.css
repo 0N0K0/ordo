@@ -54,6 +54,11 @@
     margin: 0 calc(var(--mantine-spacing-xs) * -1);
     padding: 0 var(--mantine-spacing-xs);
 
+    /* With lines under its name: its first line one step tall, half a step from the top. */
+    &[data-lines] {
+      padding-top: calc(var(--onoko-vertical-step) / 2);
+    }
+
     /* Bordures */
     border-radius: var(--mantine-radius-sm);
 
@@ -70,6 +75,11 @@
     /* Effets */
     &[data-finished] {
       opacity: var(--onoko-muted-opacity);
+    }
+
+    /* An event, a task or a routine: a border of its colour on its left (a shadow: the row keeps its size). */
+    &[data-kind] {
+      box-shadow: inset 3px 0 0 var(--item-color);
     }
 
     /* Animation */
@@ -102,6 +112,15 @@
 
     /* Dimension */
     min-width: 0;
+  }
+
+  /* Fields chosen under the name (« Compléments d’information »), one under the other, ending the row on the rhythm. */
+  .lines {
+    /* Espacement */
+    padding-bottom: calc(var(--onoko-vertical-step) / 2);
+
+    /* Typographie */
+    line-height: calc(var(--onoko-vertical-step) / 2);
   }
 
   /* Name of an item opening its panel: text, so underlined under the pointer and outlined on keyboard focus. */

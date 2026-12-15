@@ -1,6 +1,6 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import type { Contributor } from '../../people/api';
-import { MemberForm } from './TeamPanel';
+import { MemberForm } from './MemberForm';
 
 /**
  * Opens the panel of a member of the team or household (from the list of the members, or from its birthday in the
