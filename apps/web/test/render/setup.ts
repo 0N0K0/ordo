@@ -2,7 +2,8 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 // Rendering tests (`test/render/`, jsdom): what the browser gives Mantine and that jsdom lacks, and a clean page after
-// each test.
+// each test. The calls of the mocks are cleared after each test, not their implementations: a test that gives a mock
+// a behaviour of its own uses `mockImplementationOnce` / `mockReturnValueOnce` (nothing leaks to the next test).
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

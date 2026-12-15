@@ -46,5 +46,6 @@ describe('the focus of a destructive dialog', () => {
     act(() => screen.getByRole('button', { name: 'Choisir' }).click());
     opened();
     expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Supprimer' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Annuler' }));
   });
 });

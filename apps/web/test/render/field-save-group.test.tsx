@@ -243,8 +243,8 @@ describe('a group lost is told once', () => {
     const answer = deferred();
     const { result, unmount } = mount(() => answer.promise);
     const order: string[] = [];
-    vi.mocked(notifyError).mockImplementation((message) => void order.push(message));
-    vi.mocked(notifyProgress).mockImplementation((message) => {
+    vi.mocked(notifyError).mockImplementationOnce((message) => void order.push(message));
+    vi.mocked(notifyProgress).mockImplementationOnce((message) => {
       order.push(message);
       return { success: vi.fn(), error: vi.fn(), failure: vi.fn() };
     });
@@ -258,7 +258,7 @@ describe('a group lost is told once', () => {
     const answer = deferred();
     const { result, unmount } = mount(() => answer.promise);
     const progress = { success: vi.fn(), error: vi.fn(), failure: vi.fn() };
-    vi.mocked(notifyProgress).mockReturnValue(progress);
+    vi.mocked(notifyProgress).mockReturnValueOnce(progress);
     act(() => result.current.form.setValues({ note: 'tapée' }));
     unmount();
     const failure = new GraphQLRequestError({ message: 'Note refusée.', extensions: { code: 'BAD_USER_INPUT', fields: { note: 'Note refusée.' } } });

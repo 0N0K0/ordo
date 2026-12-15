@@ -177,6 +177,8 @@ const baseImports = (allow = []) => [
 // earlier block, so a file of several sets keeps the bans of all of them only if each set has its own rule name.
 // `no-restricted-imports` itself is set once for every file, then replaced only for a brick that wraps a banned piece
 // (`baseImports(allow)`, at the end of the file).
+// A ban of a set is disabled by its own name: `// eslint-disable-next-line restricted-imports/<set> -- <why>`.
+// `builtinRules` comes from `eslint/use-at-your-own-risk` (not a stable API of eslint): check it on each eslint upgrade.
 const SCOPED_IMPORT_SETS = ['pages', 'treasury', 'data-forms', 'item-reminders', 'people', 'feature-lib', 'shared-bricks', 'lib'];
 const RESTRICTED_IMPORTS_PLUGIN = { rules: Object.fromEntries(SCOPED_IMPORT_SETS.map((set) => [set, builtinRules.get('no-restricted-imports')])) };
 

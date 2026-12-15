@@ -15,6 +15,7 @@ Flux : PR vers `main` → CI → merge → déploiement staging. PR `main` → `
 
 - **PostgreSQL 9.6** : les migrations ne doivent utiliser aucune fonctionnalité de PostgreSQL 10+ (`gen_random_uuid()`, `EXECUTE FUNCTION` dans les triggers, colonnes `GENERATED`/`IDENTITY`, index `INCLUDE`, procédures, `NULLS NOT DISTINCT`, `jsonb_path_*`…). La base de développement (`docker-compose.yml`) et la CI sont aussi en PostgreSQL 9.6 : une migration refusée par cette version échoue en local, et la CI bloque.
 - **glibc ancienne** : une dépendance avec module natif doit fournir un binaire compatible (d'où `@node-rs/argon2` plutôt que `argon2`).
+- **Version de Node** : celle de `/opt/alt/alt-nodejs24` (Node 24 ; sa version mineure n’est pas écrite dans le dépôt). Une dépendance qui demande un Node plus récent (jsdom : `^24.15.0`) ne fait qu’avertir : `engine-strict=false` dans le `.npmrc` du dépôt, `npm ci` du déploiement ne s’arrête pas dessus.
 - **npm de cPanel inutilisable** : le `npm` de l'environnement Node de cPanel (`~/nodevenv/…`) installe dans son propre dossier et ignore les workspaces. On utilise le vrai npm : `/opt/alt/alt-nodejs24/root/usr/bin`. Ne jamais cliquer sur « Run NPM Install » dans cPanel.
 - **npm 11.19+** bloque les scripts d'installation des dépendances non listées dans `allowScripts` (`package.json` racine). Une nouvelle dépendance qui en a besoin doit y être ajoutée.
 - **Mise en veille** : Passenger endort l'app sans visite ; les tâches de fond (envois programmés, synchro GitHub, sonneries hors de l'app ; les relances d'impayés s'envoient à la main) s'arrêtent alors. Voir [Garder l'app éveillée](#garder-lapp-éveillée).
@@ -224,7 +225,7 @@ Settings → Branches (ou Rulesets) pour `main` et `prod` : PR obligatoire, chec
 
 ### CI — `.github/workflows/ci.yml`
 
-Sur chaque PR vers `main` ou `prod`, avec Node 24 et un service PostgreSQL 9.6 : `npm ci`, `prisma generate`, typecheck, lint, tests unitaires (`npm test`, voir [Tests](README.md#tests)), `migrate deploy` sur 9.6, `migrate diff --exit-code` (les migrations doivent mener exactement au schéma), tests d’intégration sur cette base migrée (`npm run test:db` avec `TEST_DB_NO_SEED=1` : les données de démo ne sont pas rechargées, la base est jetée ; voir [Tests](README.md#tests)), build.
+Sur chaque PR vers `main` ou `prod`, avec Node 24 (24.15 au moins : jsdom, des tests de rendu du web, le demande) et un service PostgreSQL 9.6 : `npm ci`, `prisma generate`, typecheck, lint, tests unitaires (`npm test`, voir [Tests](README.md#tests)), `migrate deploy` sur 9.6, `migrate diff --exit-code` (les migrations doivent mener exactement au schéma), tests d’intégration sur cette base migrée (`npm run test:db` avec `TEST_DB_NO_SEED=1` : les données de démo ne sont pas rechargées, la base est jetée ; voir [Tests](README.md#tests)), build.
 
 ### Déploiement — `.github/workflows/deploy.yml`
 
