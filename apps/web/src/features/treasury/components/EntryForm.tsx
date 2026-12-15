@@ -169,6 +169,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
     saved: current && entryValues(current, { status: current.status, copy: false, accountId: current.accountId }),
     onBlur: ON_BLUR,
     together: SETTLED,
+    togetherName: 'les documents réglés',
     // An empty entry takes the amount and the name of the documents it settles, saved with them.
     derive: (input) => settledFill(input),
     readOnly,

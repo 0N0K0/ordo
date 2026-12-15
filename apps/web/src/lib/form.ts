@@ -144,3 +144,13 @@ export const fieldChanges = (fields: readonly string[], values: Record<string, u
  * @returns {'none' | 'save' | 'stay'} Decision.
  */
 export const groupCloseDecision = ({ changed, invalid }: FieldGroupState): 'none' | 'save' | 'stay' => (!changed ? 'none' : invalid ? 'stay' : 'save');
+
+/**
+ * Error told when the form goes away (page changed, panel replaced, closed again) with its group changed but invalid,
+ * so not saved: what was not saved and why; none otherwise.
+ * @param {FieldGroupState} group State of the group.
+ * @param {string} what What the group is, as in a sentence (« la connexion », « les totaux »).
+ * @returns {string | null} Message; null: nothing lost.
+ */
+export const groupLostMessage = ({ changed, invalid }: FieldGroupState, what: string): string | null =>
+  changed && invalid ? `Modification non enregistrée : ${what}, un champ est invalide.` : null;

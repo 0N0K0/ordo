@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupSaveState, soloFields } from '../src/lib/form';
+import { committedFields, fieldChanges, fieldGroupState, groupCloseDecision, groupFields, groupLostMessage, groupSaveState, soloFields } from '../src/lib/form';
 import { settledDocumentFill } from '../src/features/treasury/lib/entry-patch';
 
 // Fields that only make sense together: sent together by « Enregistrer », never on the change of one of them
@@ -70,6 +70,17 @@ describe('closing the panel (or leaving the page) with a group', () => {
 
   it('stays open, its errors shown, when it changed and is invalid (nothing lost)', () => {
     expect(groupCloseDecision(fieldGroupState({ schema, values: { ...saved, totalVat: -1 }, saved, fields: TOTALS }))).toBe('stay');
+  });
+});
+
+describe('the form gone with its group not saved (page changed, panel replaced or closed again)', () => {
+  it('an error tells what was not saved and why', () => {
+    expect(groupLostMessage({ changed: true, invalid: true }, 'la connexion')).toBe('Modification non enregistrée : la connexion, un champ est invalide.');
+  });
+
+  it('nothing when the group did not change or was valid (saved on leaving)', () => {
+    expect(groupLostMessage({ changed: false, invalid: false }, 'les totaux')).toBeNull();
+    expect(groupLostMessage({ changed: true, invalid: false }, 'les totaux')).toBeNull();
   });
 });
 

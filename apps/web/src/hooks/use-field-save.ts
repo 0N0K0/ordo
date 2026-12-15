@@ -2,8 +2,8 @@ import type { UseFormReturnType } from '@mantine/form';
 import { useEffect, useRef, useState } from 'react';
 import { GraphQLRequestError } from '../api/graphql-client';
 import { usePanelFlush } from '../components/panels/panels';
-import { committedFields, fieldChanges, fieldErrors, fieldGroupState, fieldOf, groupCloseDecision, groupFields, sameValue, type FieldGroupState, type FormSchema } from '../lib/form';
-import { notifyFailure, notifyProgress, type ProgressToast } from '../components/feedback/notify';
+import { committedFields, fieldChanges, fieldErrors, fieldGroupState, fieldOf, groupCloseDecision, groupFields, groupLostMessage, sameValue, type FieldGroupState, type FormSchema } from '../lib/form';
+import { notifyError, notifyFailure, notifyProgress, type ProgressToast } from '../components/feedback/notify';
 
 /** Options of `useFieldSave`: how the fields of an existing item are saved. */
 export interface FieldSaveOptions<Values> {
@@ -43,6 +43,11 @@ export interface FieldSaveOptions<Values> {
    * Optional. Default = none.
    */
   derive?: (values: Values) => Partial<Values>;
+  /**
+   * What the group is, as in a sentence (« la connexion »): told in an error toast when the form goes away with the
+   * group changed but invalid (not saved). Optional. Default = « les champs à enregistrer ensemble ».
+   */
+  togetherName?: string;
 }
 
 /** Options of a `commit`. */
@@ -105,7 +110,8 @@ export interface FieldSave<Values> {
  * on leaving it, nor by a `commit` without `withGroup`); « Enregistrer » (`group.save`, `GroupSaveButton`) checks and
  * sends those changed together, with what they give to other fields (`derive`), put back with them on a failure.
  * Closing the panel (or leaving the page) saves a changed group when it is valid; invalid, the panel stays open, its
- * errors under it. A field whose change empties the group sends the emptied group with it (`commit(fields, {
+ * errors under it, and when it cannot (page changed, panel replaced or closed again) an error toast tells what was not
+ * saved and why (`togetherName`). A field whose change empties the group sends the emptied group with it (`commit(fields, {
  * withGroup: true })`: the status or the direction of an entry with its settled documents). A value of the group
  * changed elsewhere while it is typed and unsaved: the last save wins, as for any field.
  * @param {UseFormReturnType<Values>} base Form of the item (`useAppForm`).
@@ -117,7 +123,7 @@ export interface FieldSave<Values> {
  *   tells its value is chosen (`commitProps`: a color).
  */
 export function useFieldSave<Values extends Record<string, unknown>>(base: UseFormReturnType<Values>, options: FieldSaveOptions<Values>): FieldSave<Values> {
-  const { save, schema, saved, onBlur = [], readOnly = false, onSaved, toSaved = (values: Values) => values, check, together = [], derive } = options;
+  const { save, schema, saved, onBlur = [], readOnly = false, onSaved, toSaved = (values: Values) => values, check, together = [], derive, togetherName = 'les champs à enregistrer ensemble' } = options;
   const live = save !== null && !readOnly;
   // Values as saved (or being saved), and the last values of the cache seen.
   const savedValues = useRef<Values | null>(null);
@@ -203,9 +209,15 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     return sent.length ? send(sent, always) : true;
   };
 
-  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure.
+  // State of the group as last rendered, read when the form goes away.
+  const lostGroup = useRef<() => string | null>(() => null);
+
+  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure. Gone
+  // with its group changed but invalid (the panel could not stay open): an error toast says it was not saved.
   useEffect(
     () => () => {
+      const lost = lostGroup.current();
+      if (lost) notifyError(lost);
       if (running.current === 0) return;
       const toast = notifyProgress('Enregistrement…');
       closed.current = toast;
@@ -251,6 +263,9 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
   const groupState = (): FieldGroupState =>
     live && together.length ? fieldGroupState({ schema, values: toSaved(base.getValues()), saved: savedNow(), fields: together, errors: base.errors }) : { changed: false, invalid: false };
   const group: FieldGroup = { active: live && together.length > 0, saving: groupPending > 0, save: saveGroup, ...groupState() };
+  useEffect(() => {
+    lostGroup.current = () => groupLostMessage(groupState(), togetherName);
+  });
 
   /**
    * Saves every field that differs from what was saved (a text being typed, not left yet), and the group changed when

@@ -30,9 +30,10 @@ Calcul pur des formulaires ; le retour d’une mutation de formulaire (toast, er
 - `groupFields(together, extra)` : les champs envoyés par l’enregistrement d’un groupe : les siens et ceux auxquels il donne une valeur (`derive`), une fois chacun. Utilisé par `useFieldSave`.
 - `fieldChanges(fields, values, saved, always)` : les changements envoyés (les champs qui diffèrent de ce qui est enregistré, ou tous) ; un échec remet ces champs, les valeurs données par un groupe comprises. Utilisé par `useFieldSave`.
 - `groupCloseDecision(state)` : ce que fait la fermeture du panneau d’un groupe : `none` (inchangé), `save` (changé et valide), `stay` (changé et invalide : le panneau reste ouvert). Utilisé par `useFieldSave`.
+- `groupLostMessage(state, what)` : le message d’erreur d’un groupe changé mais invalide quand le formulaire disparaît sans pouvoir rester ouvert : « Modification non enregistrée : {what}, un champ est invalide. » ; `null` sinon. Utilisé par `useFieldSave`.
 - `groupSaveState({ changed, invalid, saving })` : état du bouton « Enregistrer » d’un groupe : désactivé tant que rien n’a changé ou qu’un champ est invalide, en attente pendant son enregistrement. Utilisé par `GroupSaveButton`.
 
-Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`, `groupFields`, `fieldChanges`, `groupCloseDecision`, `fieldGroupState`, `groupSaveState`).
+Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`, `groupFields`, `fieldChanges`, `groupCloseDecision`, `groupLostMessage`, `fieldGroupState`, `groupSaveState`).
 
 ### `params-request.ts`
 

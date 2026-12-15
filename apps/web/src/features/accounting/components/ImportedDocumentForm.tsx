@@ -133,6 +133,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
     saved: current && importedValues(current),
     onBlur: ON_BLUR,
     together: TOTALS,
+    togetherName: 'les totaux',
     readOnly,
   });
   const values = form.values;

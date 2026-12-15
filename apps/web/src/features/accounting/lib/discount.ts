@@ -16,18 +16,23 @@ export interface Discount {
 export const typedDiscount = (typed: number | string, type: DiscountType | null): Discount =>
   typeof typed === 'number' && typed > 0 ? { value: typed, type: type ?? 'PERCENT' } : { value: null, type };
 
-/**
- * Discount once its amount is left: without a value, there is none (its type with it).
- * @param {Discount} discount Discount.
- * @returns {Discount} Discount.
- */
-export const leftDiscount = (discount: Discount): Discount => (discount.value === null ? { value: null, type: null } : discount);
+/** Value and type of the discounts of a document saved together: its deposit and its overall discount. */
+const DOCUMENT_DISCOUNTS = [
+  ['depositValue', 'depositType'],
+  ['globalDiscountValue', 'globalDiscountType'],
+] as const;
+
+/** Discounts of a document's values. */
+type DocumentDiscounts = Partial<Record<(typeof DOCUMENT_DISCOUNTS)[number][0], number | null>> & Partial<Record<(typeof DOCUMENT_DISCOUNTS)[number][1], DiscountType | null>>;
 
 /**
- * Whether a change of a discount is saved at once: its type changed on a value already there (the value itself is
- * saved on leaving it; a type without a value is no discount, nothing to save).
- * @param {Discount} next Discount after the change.
- * @param {number | null} value Value before the change.
- * @returns {boolean} Saved at once.
+ * Values of a document as they are saved: a discount or deposit type without its value is none (null), so it is never
+ * sent alone, whatever the way (its change, leaving it, Enter, the panel closed); the form keeps the type chosen.
+ * @param {V} values Values of the form.
+ * @returns {V} Values as saved.
  */
-export const discountTypeSaved = (next: Discount, value: number | null): boolean => next.value !== null && next.value === value;
+export function withSavedDiscounts<V extends DocumentDiscounts>(values: V): V {
+  const saved = { ...values };
+  for (const [value, type] of DOCUMENT_DISCOUNTS) if (saved[value] === null || saved[value] === undefined) saved[type] = null;
+  return saved;
+}

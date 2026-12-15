@@ -92,6 +92,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
     saved: current && accountValues(current),
     onBlur: ['label', 'email', 'displayName'],
     together: CONNECTION,
+    togetherName: 'la connexion',
     readOnly: Boolean(current?.archived),
     // A server changed waits for its password, an error under it (under the receiving one with "same login").
     check: (values, fields) => {

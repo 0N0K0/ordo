@@ -470,7 +470,7 @@ const RESTRICTED_SYNTAX = [
   // (GroupSaveButton). A `commit` never sends them unless `withGroup` (a change that empties the group): never on
   // leaving a field or when a field tells its value is chosen (onBlur, onCommit). No « Enregistrer » written by hand.
   {
-    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXAttribute[name.name=/^(onBlur|onCommit)$/] CallExpression[callee.name='commit'] Property[key.name='withGroup']`,
+    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXAttribute[name.name=/^(onBlur|onCommit)$/] CallExpression[callee.name='commit'] Property[key.name='withGroup'], FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXAttribute[name.name=/^(onBlur|onCommit)$/] CallExpression[callee.name='commit'] Property[key.value='withGroup']`,
     message: 'Champs qui ne valent qu’ensemble : enregistrés par GroupSaveButton (components/actions), pas en quittant l’un d’eux (pas de commit(…, { withGroup }) dans onBlur / onCommit).',
   },
   {

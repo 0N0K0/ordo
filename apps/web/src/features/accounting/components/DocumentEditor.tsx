@@ -92,7 +92,7 @@ import * as fmt from '../../../lib/format';
 import { Comments } from '../../comments/components/Comments';
 import { countOf, plural } from '../../../lib/text';
 import { DiscountInput } from './DiscountInput';
-import { discountTypeSaved } from '../lib/discount';
+import { withSavedDiscounts } from '../lib/discount';
 import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { DetailHeader } from '../../../components/page/DetailHeader';
@@ -207,13 +207,15 @@ function Editor({ document }: { document: AccountingDocument }) {
     onBlur: ON_BLUR,
     // The terms give the due date of an invoice, saved with them.
     together: ['paymentTerms'],
+    togetherName: 'les conditions de règlement',
     derive: (input) => {
       const dueDate = isQuote ? null : dueDateForTerms(input.paymentTerms, input.issueDate);
       return dueDate ? { dueDate } : {};
     },
     readOnly: locked,
     // A blank line is ignored: not saved, it blocks nothing (a started line in error holds the lines).
-    toSaved: (input) => ({ ...input, lines: withoutBlankLines(input.lines) }),
+    // A discount or deposit type without its amount is none: never sent alone (the form keeps it).
+    toSaved: (input) => withSavedDiscounts({ ...input, lines: withoutBlankLines(input.lines) }),
   });
   const values = form.values;
   const { data: client } = useClientBilling(values.clientId);
@@ -657,10 +659,10 @@ function Editor({ document }: { document: AccountingDocument }) {
                     type={values.depositType ?? null}
                     currency={currency}
                     typeLabel="Type d’acompte"
-                    // The amount saved on leaving it, the type as soon as it changes on an amount there (a type alone is no discount).
+                    // The amount saved on leaving it, the type as soon as it changes (never without an amount: `withSavedDiscounts`).
                     onChange={({ value, type }) => {
                       form.setValues({ depositValue: value, depositType: type });
-                      if (discountTypeSaved({ value, type }, values.depositValue ?? null)) commit(['depositValue', 'depositType']);
+                      if (value === values.depositValue) commit(['depositValue', 'depositType']);
                     }}
                     onBlur={() => commit(['depositValue', 'depositType'])}
                   />
@@ -710,10 +712,10 @@ function Editor({ document }: { document: AccountingDocument }) {
                   type={values.globalDiscountType ?? null}
                   currency={currency}
                   typeLabel="Type de remise générale"
-                  // The amount saved on leaving it, the type as soon as it changes on an amount there (a type alone is no discount).
+                  // The amount saved on leaving it, the type as soon as it changes (never without an amount: `withSavedDiscounts`).
                   onChange={({ value, type }) => {
                     form.setValues({ globalDiscountValue: value, globalDiscountType: type });
-                    if (discountTypeSaved({ value, type }, values.globalDiscountValue ?? null)) commit(['globalDiscountValue', 'globalDiscountType']);
+                    if (value === values.globalDiscountValue) commit(['globalDiscountValue', 'globalDiscountType']);
                   }}
                   onBlur={() => commit(['globalDiscountValue', 'globalDiscountType'])}
                 />
