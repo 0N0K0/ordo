@@ -6,7 +6,7 @@ import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { DeleteMailsMutation, LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
 import type { MailSearchCriteria, MailSearchInput, MailSearchSortBy } from '@ordo/shared';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { MAIL_CHECK_MS, requestMailCheck } from '../lib/mail-check';
 
 export type MailAccount = MailAccountFieldsFragment;
@@ -837,7 +837,7 @@ function useMailMoveMutation<TVariables, TResult>(mutationFn: (variables: TVaria
 export function useMailAccountMutations() {
   return {
     test: useMutation({
-      mutationFn: async (variables: { input: MailAccountInput; id?: string }) => (await execute(TestMailAccountDocument, variables)).testMailAccount,
+      mutationFn: async (variables: { input: MailAccountInput; id?: string }) => (await executeLong(TestMailAccountDocument, variables)).testMailAccount,
     }),
     create: useMailMutation(async (input: MailAccountInput) => (await execute(CreateMailAccountDocument, { input })).createMailAccount),
     // Some settings: the account written from the answer; its connection, every mail view reloaded (folders, mails).
@@ -871,7 +871,7 @@ export function useMailActions() {
     ),
     link: useMailMoveMutation(async (variables: { accountId: string; folder: string; uid: number; projectId: string }) => (await execute(LinkMailDocument, variables)).linkMail),
     unlink: useMailMoveMutation(async (id: string) => (await execute(UnlinkMailDocument, { id })).unlinkMail),
-    send: useMailMoveMutation(async (input: SendMailInput) => (await execute(SendMailDocument, { input })).sendMail),
+    send: useMailMoveMutation(async (input: SendMailInput) => (await executeLong(SendMailDocument, { input })).sendMail),
     saveDraft: useMailMutation(async (input: SaveMailDraftInput) => (await execute(SaveMailDraftDocument, { input })).saveMailDraft),
     deleteDraft: useMailMutation(async (location: { accountId: string; folder: string; uid: number }) => (await execute(DeleteMailDraftDocument, { location })).deleteMailDraft),
     mark: useMailMutation(
@@ -880,7 +880,7 @@ export function useMailActions() {
     spam: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; spam: boolean }) => (await execute(ReportMailSpamDocument, variables)).reportMailSpam),
     move: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; target: string }) => (await execute(MoveMailsDocument, variables)).moveMails),
     schedule: useMailMoveMutation(async (variables: { input: SendMailInput; sendAt: string }) => (await execute(ScheduleMailDocument, variables)).scheduleMail),
-    sendScheduled: useMailMoveMutation(async (id: string) => (await execute(SendScheduledMailDocument, { id })).sendScheduledMail),
+    sendScheduled: useMailMoveMutation(async (id: string) => (await executeLong(SendScheduledMailDocument, { id })).sendScheduledMail),
     cancelScheduled: useMailMutation(async (id: string) => (await execute(CancelScheduledMailDocument, { id })).cancelScheduledMail),
   };
 }

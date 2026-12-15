@@ -1,5 +1,6 @@
 import { MutationObserver, notifyManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GraphQLRequestError, SAVE_TIMEOUT_MESSAGE, TIMEOUT_CODE } from '../src/api/graphql-client';
 import { everyCallMutate, HOLD_MS, invalidatingMutationOptions } from '../src/api/mutation';
 import { withUsage } from '../src/features/categories/lib/categories';
 
@@ -98,6 +99,29 @@ describe('a change shown at once', () => {
     }
     unsubscribe();
     expect(queryClient.getQueryData(KEY)).toBe('c');
+  });
+
+  it('a save not answered in time (maybe saved) is not put back: the data shown is read again from the server', async () => {
+    let saved = 'a';
+    const queryClient = new QueryClient();
+    const observer = new QueryObserver(queryClient, { queryKey: KEY, queryFn: async () => saved });
+    const shown: unknown[] = [];
+    notifyManager.setScheduler((callback) => callback());
+    const unsubscribe = observer.subscribe(notifyManager.batchCalls(() => shown.push(observer.getCurrentResult().data)));
+    await settled();
+    const options = invalidatingMutationOptions(
+      queryClient,
+      async () => {
+        // Saved, but its answer lost.
+        saved = 'b';
+        throw new GraphQLRequestError({ message: SAVE_TIMEOUT_MESSAGE, extensions: { code: TIMEOUT_CODE } });
+      },
+      { invalidate: [], holds: [KEY], optimistic: (client, value: string) => client.setQueryData(KEY, value) },
+    );
+    await expect(new MutationObserver(queryClient, options).mutate('b')).rejects.toThrow(SAVE_TIMEOUT_MESSAGE);
+    await settled();
+    unsubscribe();
+    expect(shown.filter((value, index) => value !== shown[index - 1])).toEqual(['a', 'b']);
   });
 
   it('a load landing once no change holds the query shows', async () => {

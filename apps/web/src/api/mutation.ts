@@ -2,6 +2,7 @@ import { movedTo } from '@ordo/shared';
 import { hashKey, MutationObserver, partialMatchKey, useMutation, useQueryClient, type MutateOptions, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useCallback, useId, useSyncExternalStore } from 'react';
 import { patchedById, replacedById } from '../lib/sets';
+import { GraphQLRequestError, TIMEOUT_CODE } from './graphql-client';
 
 /** Data of the queries holding an item, each by its key, as they were before a change shown at once. */
 export type HeldData = readonly (readonly [QueryKey, unknown])[];
@@ -157,6 +158,13 @@ function endShownChange(queryClient: QueryClient, change: ShownChange | undefine
 }
 
 /**
+ * Whether a save failed for want of an answer in time (`TIMEOUT_CODE`): it may have been saved all the same.
+ * @param {unknown} error Error of the save.
+ * @returns {boolean} Not answered in time.
+ */
+const unanswered = (error: unknown): boolean => error instanceof GraphQLRequestError && error.code === TIMEOUT_CODE;
+
+/**
  * Options of a mutation of the app (`useInvalidatingMutation`), for a query client: its request, its optimistic
  * change, the answer written in the cache, then the queries it changes refreshed.
  * @param {QueryClient} queryClient Query client.
@@ -234,8 +242,10 @@ export function invalidatingMutationOptions<V, R>(
     // An item-by-item rollback undoes this change only (a change saved meanwhile stays).
     // The last one failing after a save of the queue whose answer waited: that answer written over what is put back
     // (the data shown as last saved, not as before the first save).
-    onError: (_error, variables, context) => {
-      if (othersQueued(variables)) return;
+    // Not answered in time: maybe saved all the same, nothing put back (the queries holding the item read again once it
+    // is done, `onSettled`: the data shown is the server's).
+    onError: (error, variables, context) => {
+      if (othersQueued(variables) || unanswered(error)) return;
       if (rollback) rollback(queryClient, variables, context?.previous ?? []);
       else context?.previous.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
       const id = queueOf(variables);
@@ -254,8 +264,9 @@ export function invalidatingMutationOptions<V, R>(
         if (id !== undefined) QUEUE_KEYS.set(id, [...(QUEUE_KEYS.get(id) ?? []), ...own, ...(context?.stale ?? [])]);
         return;
       }
-      // The last one of a queue failing: the queries holding the item read again too (what is shown is put together).
-      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...own, ...(id !== undefined && error ? held : [])];
+      // The last one of a queue failing, or one not answered in time (maybe saved): the queries holding the item read
+      // again too (what is shown is put together, or the server's).
+      const touched = [...(id !== undefined ? (QUEUE_KEYS.get(id) ?? []) : []), ...own, ...((id !== undefined && error) || unanswered(error) ? held : [])];
       if (id !== undefined) {
         QUEUE_BEFORE.delete(id);
         QUEUE_KEYS.delete(id);

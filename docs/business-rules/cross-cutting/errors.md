@@ -22,7 +22,7 @@ Toute erreur destinée à l'utilisateur est une `GraphQLError` créée par `clie
 | `RULE_CHOICE_REQUIRED` | Déplacement d'une répétition le dernier jour du mois à un autre jour (« Celle-ci et les suivantes », « Toutes ») sans sa nouvelle règle (« Cette répétition tombe le dernier jour du mois : choisissez sa nouvelle règle pour la déplacer. », extension `movedRule` : `{ rule, start }`, la règle proposée et le jour d'où elle se montre). Le web demande la règle dans un formulaire et renvoie avec `movedRule`. | —                         |
 | `STALE_PAGE`          | Écriture venue d'une page construite avant la version déployée (« Cette page date d’avant une mise à jour : rechargez-la. », voir [Page d'une ancienne version](#page-dune-ancienne-version)). | 409                       |
 
-Le web ajoute deux erreurs à lui, sans réponse utile de l’API : serveur injoignable (« Le serveur est injoignable. », `NETWORK_ERROR`) et opération sans fichier restée sans réponse 2 minutes (« Le serveur ne répond pas : réessayez. », `TIMEOUT` : un enregistrement n’attend jamais sans fin ; un envoi de fichiers n’a pas de limite). Voir [API web](../../web/api.md).
+Le web ajoute deux erreurs à lui, sans réponse utile de l’API : serveur injoignable (« Le serveur est injoignable. », `NETWORK_ERROR`) et opération sans fichier restée sans réponse 2 minutes (`TIMEOUT` : une lecture « Le serveur ne répond pas : réessayez. », une modification « Le serveur ne répond pas : la modification a peut-être été enregistrée, vérifiez. », l’écran relu sur le serveur plutôt que remis comme avant ; un enregistrement n’attend jamais sans fin ; un envoi de fichiers et les opérations longues, `executeLong`, n’ont pas de limite). Voir [API web](../../web/api.md).
 
 ## Page d'une ancienne version
 

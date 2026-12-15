@@ -4,7 +4,7 @@ import { useInvalidatingMutation } from '../../../api/mutation';
 import { githubLinkTouchedKeys } from '../lib/touched-keys';
 import { graphql } from '../../../graphql';
 import type { GithubBoardQuery, GithubLinkPatch, GithubProjectLinkQuery } from '../../../graphql/graphql';
-import { execute } from '../../../api/graphql-client';
+import { execute, executeLong } from '../../../api/graphql-client';
 import { tasksQueryKey } from '../../tasks/api';
 import { commentsKey } from '../../comments/api';
 
@@ -238,7 +238,7 @@ export function useGithubMutations() {
     }),
     unlink: useGithubMutation(async (projectId: string) => (await execute(Unlink, { projectId })).unlinkGithubProject),
     resumeIterations: useGithubMutation(async (projectId: string) => (await execute(ResumeIterations, { projectId })).resumeGithubIterations),
-    sync: useGithubMutation(async (projectId: string) => (await execute(Sync, { projectId })).syncGithubProject),
+    sync: useGithubMutation(async (projectId: string) => (await executeLong(Sync, { projectId })).syncGithubProject),
     setLogin: useGithubMutation(async (variables: { id: string; login: string | null }) => (await execute(SetLogin, variables)).setContributorGithubLogin),
   };
 }
@@ -248,5 +248,5 @@ export function useGithubMutations() {
  * @returns {UseMutationResult} Mutation state (its result: the tasks sent, and why each other one is not).
  */
 export function useSendTasksToGithub() {
-  return useGithubMutation(async (ids: string[]) => (await execute(SendTasks, { ids })).sendTasksToGithub);
+  return useGithubMutation(async (ids: string[]) => (await executeLong(SendTasks, { ids })).sendTasksToGithub);
 }
