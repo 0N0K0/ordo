@@ -32,10 +32,11 @@ Calcul pur des formulaires ; le retour d’une mutation de formulaire (toast, er
 - `groupCloseDecision(state)` : ce que fait la fermeture du panneau d’un groupe : `none` (inchangé), `save` (changé et valide), `stay` (changé et invalide : le panneau reste ouvert). Utilisé par `closeGroup`.
 - `closeGroup(state, save, showErrors)` : fait ce que décide `groupCloseDecision` : rien (rend vrai), `save()` (rend ce qu'il rend), ou `showErrors()` (rend faux : le panneau reste ouvert). Utilisé par `useGroupClose`.
 - `lostChangeMessage(what, reason)` (`LostChangeReason`) : le message d’erreur d’un changement non enregistré que le formulaire ne montre plus : « Modification non enregistrée : {what}, {raison}. », raison `invalid` « un champ est invalide », `readOnly` « plus modifiable », `declined` « question refusée ». Utilisé par `groupLostMessage` et `useFormClose`.
+- `giveUpChange({ changed, drop, close, tell })` (`GiveUp`) : le changement d’un formulaire abandonné pour une action sur son élément (le supprimer, l’annuler) : `chosen()`, l’action choisie, retire le changement (`drop`) puis ferme le panneau (`close`) ; `declined()`, une question suivante de l’action refusée, le dit (`tell`) quand il y avait un changement. Utilisé par `useFormClose` (`giveUp`).
 - `groupLostMessage(state, what)` : le message d’erreur d’un groupe changé mais invalide quand le formulaire disparaît sans pouvoir rester ouvert : « Modification non enregistrée : {what}, un champ est invalide. » ; `null` sinon. Utilisé par `useGroupClose`.
 - `groupSaveState({ changed, invalid, saving })` : état du bouton « Enregistrer » d’un groupe : désactivé tant que rien n’a changé ou qu’un champ est invalide, en attente pendant son enregistrement. Utilisé par `GroupSaveButton`.
 
-Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`, `groupFields`, `fieldChanges`, `groupCloseDecision`, `closeGroup`, `groupLostMessage`, `lostChangeMessage`, `fieldGroupState` ; la fermeture des panneaux d'un créneau et d'une occurrence de routine, `groupSaveState`).
+Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`, `groupFields`, `fieldChanges`, `groupCloseDecision`, `closeGroup`, `groupLostMessage`, `lostChangeMessage`, `giveUpChange`, `fieldGroupState` ; la fermeture des panneaux d'un créneau et d'une occurrence de routine, `groupSaveState`).
 
 ### `params-request.ts`
 

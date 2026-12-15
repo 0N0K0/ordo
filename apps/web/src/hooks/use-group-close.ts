@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { showFormError } from '../components/feedback/form-feedback';
 import { ActionDeclined, notifyError } from '../components/feedback/notify';
 import { usePanelFlush } from '../components/panels/panels';
-import { closeGroup, fieldGroupState, groupLostMessage, lostChangeMessage, type FieldGroupState, type FormSchema } from '../lib/form';
+import { closeGroup, fieldGroupState, giveUpChange, groupLostMessage, lostChangeMessage, type FieldGroupState, type FormSchema, type GiveUp } from '../lib/form';
 
 /** A group of fields saved together by « Enregistrer », as its closing sees it. */
 interface GroupClose {
@@ -41,14 +41,18 @@ export function useGroupClose(group: GroupClose): () => boolean {
   return () => closeGroup(latest.current.state(), latest.current.save, latest.current.showErrors);
 }
 
+export type { GiveUp };
+
 /** What `useFormClose` gives to its form. */
 export interface FormClose<Values> {
   /** Saves the values (« Enregistrer »): its failure under the fields while they are shown, else in a toast. */
   submit: (values: Values) => Promise<void>;
   /** A save runs (its fields disabled meanwhile). */
   saving: boolean;
-  /** Closing of the form by an action of the panel (« Ouvrir la routine »): saves it as the panel closing does, then settles; false when it stays (invalid). */
+  /** Closing of the form by an action of the panel (« Ouvrir la routine »): waits for a save running, saves it as the panel closing does, then settles; false when it stays (invalid). */
   leave: () => Promise<boolean>;
+  /** Its change given up for an action on its item, closing the panel by `close` once chosen (`GiveUp`). */
+  giveUp: (close: () => void) => GiveUp;
 }
 
 /**
@@ -84,16 +88,25 @@ export function useFormClose<Values extends Record<string, unknown>>({
 }): FormClose<Values> {
   const [running, setRunning] = useState(0);
   const saving = running > 0;
-  // Shown: false once a save on closing started, or gone.
+  // The saves running (read when the panel closes, before a render shows them) and the last one started.
+  const runningNow = useRef(0);
+  const lastSave = useRef<Promise<void> | null>(null);
+  // Shown: false once a save on closing started, or gone (set again when mounted again, as in strict mode).
   const shown = useRef(true);
-  // The save started by the last closing, awaited by `leave`.
-  const closing = useRef<Promise<void> | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    shown.current = true;
+    return () => {
       shown.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
+  // Focused when a save started: its fields are disabled meanwhile, the focus goes back to it once done.
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (saving) return;
+    const element = focused.current;
+    focused.current = null;
+    if (element?.isConnected && shown.current && (!document.activeElement || document.activeElement === document.body)) element.focus();
+  }, [saving]);
   // Turned read only while changed: the change is dropped, and told.
   const wasActive = useRef(active);
   useEffect(() => {
@@ -109,30 +122,37 @@ export function useFormClose<Values extends Record<string, unknown>>({
    * @param {Values} values Values.
    * @returns {Promise<void>} Settled once saved or failed.
    */
-  const submit = async (values: Values) => {
+  const submit = (values: Values): Promise<void> => {
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) focused.current ??= document.activeElement;
+    runningNow.current += 1;
     setRunning((count) => count + 1);
-    try {
-      await save(values, () => shown.current);
-    } catch (error) {
-      if (shown.current) showFormError(form, error);
-      else if (error instanceof ActionDeclined) notifyError(lostChangeMessage(what, 'declined'));
-      else showFormError(null, error);
-    } finally {
-      setRunning((count) => count - 1);
-    }
+    const run = (async () => {
+      try {
+        await save(values, () => shown.current);
+      } catch (error) {
+        if (shown.current) showFormError(form, error);
+        else if (error instanceof ActionDeclined) notifyError(lostChangeMessage(what, 'declined'));
+        else showFormError(null, error);
+      } finally {
+        runningNow.current -= 1;
+        setRunning((count) => count - 1);
+      }
+    })();
+    lastSave.current = run;
+    return run;
   };
 
   const close = useGroupClose({
     state: () => {
       const values = form.getValues();
-      return active && !saving ? fieldGroupState({ schema, values, saved: form.getInitialValues(), fields: Object.keys(values), errors: form.errors }) : { changed: false, invalid: false };
+      return active && runningNow.current === 0 ? fieldGroupState({ schema, values, saved: form.getInitialValues(), fields: Object.keys(values), errors: form.errors }) : { changed: false, invalid: false };
     },
     save: () => {
       const values = form.getValues();
       // Saved once: the form going away right after the panel closed does not send it again.
       form.resetDirty(values);
       shown.current = false;
-      closing.current = submit(values);
+      void submit(values);
       return true;
     },
     showErrors: () => void form.validate(),
@@ -143,10 +163,13 @@ export function useFormClose<Values extends Record<string, unknown>>({
     submit,
     saving,
     leave: async () => {
-      closing.current = null;
+      // A save running (« Enregistrer »): waited for first, then what still differs is saved.
+      while (runningNow.current > 0) await lastSave.current;
+      lastSave.current = null;
       if (!close()) return false;
-      await closing.current;
+      await lastSave.current;
       return true;
     },
+    giveUp: (close) => giveUpChange({ changed: () => form.isDirty(), drop: () => form.resetDirty(), close, tell: () => notifyError(lostChangeMessage(what, 'declined')) }),
   };
 }
