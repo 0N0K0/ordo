@@ -26,8 +26,8 @@ export function useDefaultTableView(tableKey: string, projectId: string | null =
   const { data, isPending } = useTaskViews(projectId, 'TABLE', tableKey);
   const view = useMemo(() => {
     const saved = defaultView([...(data ?? [])].sort(byPosition));
-    return saved ? { ...saved, config: parseTableViewConfig(saved.config, tableKey) } : null;
-  }, [data, tableKey]);
+    return saved ? { ...saved, config: parseTableViewConfig(saved.config) } : null;
+  }, [data]);
   return { view, isPending };
 }
 

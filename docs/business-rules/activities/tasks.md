@@ -405,7 +405,6 @@ Source : `services/tasks/task-views.ts`, `tableViewConfigSchema` (voir [Tableaux
 Réglage de l’espace pour le tableau `tasks`, comme pour tout tableau de données : voir [Espaces](../cross-cutting/workspaces.md#colonnes-par-défaut-des-nouvelles-vues).
 
 - Sans réglage : les colonnes de l’app (colonnes masquées par défaut : `hours`, `location`, `blocking`, `related`, `milestone`, `createdAt`, `updatedAt`).
-- L’identifiant `title` de la colonne du libellé, dans une vue enregistrée, est relu comme `label` (`LEGACY_LABEL_COLUMNS`).
 
 ## Contributeurs
 

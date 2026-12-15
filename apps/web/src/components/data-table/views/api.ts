@@ -164,7 +164,7 @@ const tableColumnDefaultsKey = (tableKey: string) => ['table-column-defaults', t
 export function useTableColumnDefaults(tableKey: string) {
   return useQuery({
     queryKey: tableColumnDefaultsKey(tableKey),
-    queryFn: async () => readTableColumnDefaults((await execute(TableColumnDefaultsDocument, { tableKey })).tableColumnDefaults, tableKey),
+    queryFn: async () => readTableColumnDefaults((await execute(TableColumnDefaultsDocument, { tableKey })).tableColumnDefaults),
   });
 }
 
@@ -178,9 +178,9 @@ export function useSetTableColumnDefaults(tableKey: string) {
   const key = tableColumnDefaultsKey(tableKey);
   return useMutation({
     mutationFn: async (columns: TableColumnDefaults | null) =>
-      readTableColumnDefaults((await execute(SetTableColumnDefaultsDocument, { tableKey, layout: columns })).setTableColumnDefaults, tableKey),
+      readTableColumnDefaults((await execute(SetTableColumnDefaultsDocument, { tableKey, layout: columns })).setTableColumnDefaults),
     // Shown at once; the server's answer replaces it.
-    onMutate: (columns) => queryClient.setQueryData(key, readTableColumnDefaults(columns, tableKey)),
+    onMutate: (columns) => queryClient.setQueryData(key, readTableColumnDefaults(columns)),
     onSuccess: (columns) => queryClient.setQueryData(key, columns),
     onError: () => queryClient.invalidateQueries({ queryKey: key }),
   });

@@ -95,12 +95,10 @@ _Les entrées des routines sont gardées : traitées sur la branche des données
 
 - **Créneaux suivis par une routine :** `Routine.scheduleIds` / `excludedScheduleIds` sont lus comme sa condition de créneaux quand elle n’en a pas (`storedCondition`, `storedRhythm`, `services/routines/routine-occurrences.ts`) ; `scheduleId` / `scheduleAnchor` (créneau suivi) sont aussi l’ancienne forme, gardée et lue (`ROUTINE_ANCHORS`, `packages/shared/src/routines/routines.ts`).
 - **Fenêtre d’une routine :** `Routine.fromTime` / `dueTime` sont lus comme son moment unique quand elle n’a pas de moments (`packages/shared/src/routines/routine-inheritance.ts`, `routines.ts`).
-- **Ancien identifiant de la colonne du libellé :** `title` / `name` sont encore lus comme `label` dans les vues enregistrées et les colonnes par défaut de plusieurs tableaux (`LEGACY_LABEL_COLUMNS`, `legacyLabelColumn`, `withLabelColumn`, `packages/shared/src/tables/table-layout.ts`, appelés par `readTableColumnDefaults` et `apps/web/src/components/data-table/views/use-data-view.ts`), alors que la migration `20261118230000_label_column_ids` les a réécrits.
 - **« Ouverture » d’une routine :** les anciennes valeurs texte `"DD"` et `"MM-DD"` de `opensOn` sont encore lues (`readOpens`, `packages/shared/src/routines/routines.ts`).
 - **Cas d’une routine avec leur propre fin :** un cas gardé avec `until` est lu et converti, réécrit seulement au prochain enregistrement (`readRoutineCases`, `packages/shared/src/routines/routines.ts`).
 - **Moment d’une routine avec une seule heure :** lu comme 30 minutes depuis elle ou jusqu’à elle (`routineSlotSchema`, `packages/shared/src/routines/routines.ts`).
 - **Commentaires sans occurrence :** les commentaires de routines et d’évènements écrits avant les occurrences sont rangés à leur occurrence à la lecture (`placeLegacyComments`, `services/core/comments.ts`, appelé par `services/routines/routines.ts` et `services/calendar/calendar-events.ts`).
-- **Vues de tableaux :** les anciennes colonnes de libellé et valeurs de filtre sont converties à la lecture (`legacyLabelColumn`, `withFilterValues`, `packages/shared/src/tables/table-layout.ts`).
 - **Cas de la plus ancienne forme (`pattern`) :** encore lus (voir [Dates](business-rules/cross-cutting/dates.md#répétition-par-cas)).
 
 ### Contrainte tenue par le service seulement

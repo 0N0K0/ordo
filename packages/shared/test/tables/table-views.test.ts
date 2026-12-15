@@ -5,21 +5,16 @@ import { newTableViewConfig, tableViewConfig, tableViewConfigSchema, viewColumnL
 describe('newTableViewConfig: what a new view of a table starts with', () => {
   it('without columns chosen for the workspace, the app ones (an empty layout)', () => {
     expect(viewColumnLayout(newTableViewConfig(undefined))).toEqual({ columnOrder: [], hiddenColumns: [], columnSizing: {} });
-    expect(viewColumnLayout(newTableViewConfig(readTableColumnDefaults(null, 'tasks')))).toEqual({ columnOrder: [], hiddenColumns: [], columnSizing: {} });
+    expect(viewColumnLayout(newTableViewConfig(readTableColumnDefaults(null)))).toEqual({ columnOrder: [], hiddenColumns: [], columnSizing: {} });
   });
 
   it('the columns chosen for the workspace, their order and those hidden, no widths', () => {
-    const columns = readTableColumnDefaults({ columnOrder: ['label', 'due', 'state'], hiddenColumns: ['state'] }, 'tasks');
+    const columns = readTableColumnDefaults({ columnOrder: ['label', 'due', 'state'], hiddenColumns: ['state'] });
     expect(viewColumnLayout(newTableViewConfig(columns))).toEqual({ columnOrder: ['label', 'due', 'state'], hiddenColumns: ['state'], columnSizing: {} });
   });
 
-  it('the old id of the label column read as `label`', () => {
-    const columns = readTableColumnDefaults({ columnOrder: ['title', 'due'], hiddenColumns: [] }, 'tasks');
-    expect(newTableViewConfig(columns).columnOrder).toEqual(['label', 'due']);
-  });
-
   it('the settings of its own over the columns, the rest as a blank view', () => {
-    const columns = readTableColumnDefaults({ columnOrder: ['label', 'due'], hiddenColumns: ['due'] }, 'tasks');
+    const columns = readTableColumnDefaults({ columnOrder: ['label', 'due'], hiddenColumns: ['due'] });
     const config = newTableViewConfig(columns, { hiddenColumns: [], groupBy: 'due' });
     expect(config).toEqual({ ...tableViewConfig(), columnOrder: ['label', 'due'], hiddenColumns: [], groupBy: 'due' });
   });
