@@ -1,13 +1,12 @@
-import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
-import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
+import { FormDescription } from '../../../components/markdown/DescriptionSection';
+import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { unarchived } from '../../../lib/archive';
 import { ColorField } from '../../../components/inputs/ColorField';
-import { Fieldset, Select, SimpleGrid, Stack } from '@mantine/core';
+import { Select } from '@mantine/core';
 import { projectFormSchema, type ProjectFormValues, subtreeOf } from '@ordo/shared';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { MAX_PROJECT_DEPTH } from '@ordo/shared';
 import { useCreateProject, useUpdateProject, useProjectTree, type Project } from '../api';
 import { IconField } from '../../../components/inputs/IconField';
@@ -21,7 +20,8 @@ import { useActiveWorkspace } from '../../workspaces/api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 interface ProjectFormProps {
   /** Project to edit; creates a new one when absent. */
@@ -75,7 +75,9 @@ function projectInput(values: Partial<ProjectValues>) {
 
 /**
  * Project form: a new project, created by its button; an existing one (its panel, the settings sidebar of its page),
- * saved field by field, read only once archived.
+ * saved field by field, read only once archived. Laid out by `DetailLayout`: its label in the header; its description
+ * and « Relations » (parent, client) in the main column; the groups « Classement » (status, categories), « Périodes »
+ * (dates) and « Apparence » (colour, icon) on the side.
  * @param {ProjectFormProps} props Component props.
  * @param {Project} [props.project] Project to edit. Optional.
  * @param {{ clientId?: string, parentId?: string }} [props.defaults] Client or parent preselected on creation. Optional.
@@ -95,7 +97,7 @@ export function ProjectForm({ project, defaults, onDone }: ProjectFormProps) {
     initialValues: projectValues(project, defaults),
     schema: projectFormSchema,
   });
-  const { form, saving, commitProps } = useFieldSave(base, {
+  const { form, saving, commitProps, fieldProps, commit } = useFieldSave(base, {
     // Only the fields changed: the icon is not sent again, the client of a sub-project stays its parent's.
     save: project
       ? (changes) =>
@@ -141,50 +143,62 @@ export function ProjectForm({ project, defaults, onDone }: ProjectFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="md">
-          {project && !readOnly && <SaveStatus saving={saving} />}
-          <LabelField data-autofocus={onDone ? true : undefined} {...form.getInputProps('label')} />
-          <SimpleGrid cols={{ base: 1, xs: perso ? 1 : 2 }} spacing="md">
-            <Select label="Projet parent" placeholder="Aucun (projet racine)" {...treeSelectProps(parentOptions)} searchable clearable {...form.getInputProps('parentId')} />
-            {!perso && (
-              <ClientSelect
-                placeholder="Sans client"
-                description={parent ? 'Hérité du projet parent.' : undefined}
-                clearable
-                disabled={Boolean(parent)}
-                {...form.getInputProps('clientId')}
-                value={parent ? parent.clientId : form.values.clientId}
+      <DetailLayout
+        title={form.getInputProps('label')}
+        focusTitle={Boolean(onDone)}
+        readOnly={readOnly}
+        saving={project && !readOnly ? saving : undefined}
+        main={
+          <>
+            <FormDescription field={fieldProps('description')} commit={() => commit(['description'])} targets={NO_TARGETS} suggestions={NO_SUGGESTIONS} readOnly={readOnly} />
+            <PanelGroup title={PANEL_GROUPS.relations}>
+              <Select label="Projet parent" placeholder="Aucun (projet racine)" {...treeSelectProps(parentOptions)} searchable clearable {...form.getInputProps('parentId')} />
+              {!perso && (
+                <ClientSelect
+                  placeholder="Sans client"
+                  description={parent ? 'Hérité du projet parent.' : undefined}
+                  clearable
+                  disabled={Boolean(parent)}
+                  {...form.getInputProps('clientId')}
+                  value={parent ? parent.clientId : form.values.clientId}
+                />
+              )}
+            </PanelGroup>
+          </>
+        }
+        side={
+          <>
+            <PanelGroup title={PANEL_GROUPS.ranking}>
+              <StatusInput
+                statuses={workspace?.projectStatuses ?? []}
+                value={form.values.statusId}
+                onChange={(value) => form.setFieldValue('statusId', value)}
+                error={form.errors.statusId as string | undefined}
               />
-            )}
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
-            <StatusInput
-              statuses={workspace?.projectStatuses ?? []}
-              value={form.values.statusId}
-              onChange={(value) => form.setFieldValue('statusId', value)}
-              error={form.errors.statusId as string | undefined}
-            />
-            <ColorField placeholder="Aucune" {...commitProps('color')} />
-          </SimpleGrid>
-          <CategoriesInput
-            categories={workspace?.projectCategories ?? []}
-            value={form.values.categoryIds}
-            onChange={(value) => form.setFieldValue('categoryIds', value)}
-            error={form.errors.categoryIds as string | undefined}
-          />
-          <PeriodField label="Dates" {...formRange(form, 'startDate', 'endDate')} />
-          <MarkdownEditor label="Description" minRows={3} suggestions={NO_SUGGESTIONS} {...form.getInputProps('description')} value={form.getValues().description ?? ''} />
-          <IconField
-            {...formIconProps(form, 'icon', 'removeIcon')}
-            currentUrl={current?.iconUrl ?? null}
-            name={form.values.label}
-            color={form.values.color || null}
-            error={form.errors.icon as string | undefined}
-          />
-          {!project && <FormActions onCancel={onDone} submitLabel="Créer le projet" loading={createProject.isPending} />}
-        </Stack>
-      </Fieldset>
+              <CategoriesInput
+                categories={workspace?.projectCategories ?? []}
+                value={form.values.categoryIds}
+                onChange={(value) => form.setFieldValue('categoryIds', value)}
+                error={form.errors.categoryIds as string | undefined}
+              />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.periods}>
+              <PeriodField label="Dates" {...formRange(form, 'startDate', 'endDate')} />
+            </PanelGroup>
+            <PanelGroup title={PANEL_GROUPS.look}>
+              <ColorField placeholder="Aucune" {...commitProps('color')} />
+              <IconField
+                {...formIconProps(form, 'icon', 'removeIcon')}
+                currentUrl={current?.iconUrl ?? null}
+                name={form.values.label}
+                color={form.values.color || null}
+                error={form.errors.icon as string | undefined}
+              />
+            </PanelGroup>
+          </>
+        }
+        footer={!project && <FormActions onCancel={onDone} submitLabel="Créer le projet" loading={createProject.isPending} />}
+      />
     </form>
   );
 }

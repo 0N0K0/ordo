@@ -18,6 +18,8 @@ export const PANEL_GROUPS = {
   contact: 'Coordonnées',
   /** The birth date of a person and the reminders of its birthday. */
   birthday: 'Anniversaire',
+  /** The colour and the icon or image of an item. */
+  look: 'Apparence',
   quantity: 'Quantité et prix',
   conservation: 'Conservation',
   stock: 'Stock',

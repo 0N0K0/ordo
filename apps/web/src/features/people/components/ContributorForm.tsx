@@ -1,5 +1,5 @@
 import { unarchived } from '../../../lib/archive';
-import { Fieldset, Stack, TextInput } from '@mantine/core';
+import { TextInput } from '@mantine/core';
 import { contributorFormSchema, NO_CONTRIBUTOR_LINK, suggestHandle, type ContributorLinkValues } from '@ordo/shared';
 import { useState } from 'react';
 import { useAppForm } from '../../../hooks/use-app-form';
@@ -14,9 +14,8 @@ import { projectOptions } from '../../projects/lib/tree';
 import { useContributorMutations, useContributors, type Contributor } from '../api';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ContributorLinkField } from './ContributorLinkField';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 
 interface ContributorFormProps {
   contributor?: Contributor;
@@ -48,7 +47,8 @@ function contributorValues(contributor?: Contributor, defaultProjectIds: string[
 /**
  * Contributor form (name, mention handle, avatar, what its details come from — membership, relation, contact or
  * nothing, those details shown read only — and projects), in the side panel: a new contributor, added by its button;
- * an existing one, saved field by field, read only once archived.
+ * an existing one, saved field by field, read only once archived. Laid out by `DetailLayout`: its name in the header;
+ * its mention handle and avatar in the main column; what its details come from, and its projects, on the side.
  * @param {ContributorFormProps} props Component props.
  * @param {Contributor} [props.contributor] Contributor to edit. Optional.
  * @param {string[]} [props.defaultProjectIds] Projects of a new contributor. Optional.
@@ -78,49 +78,60 @@ export function ContributorForm({ contributor, defaultProjectIds = [], onDone }:
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-        <Stack gap="md">
-          {contributor && !readOnly && <SaveStatus saving={saving} />}
-          <LabelField
-            label="Nom"
-            data-autofocus
-            {...form.getInputProps('name')}
-            onChange={(event) => {
-              const name = event.currentTarget.value;
-              form.setFieldValue('name', name);
-              if (!handleTouched) form.setFieldValue('handle', suggestHandle(name));
-            }}
-          />
-          <TextInput
-            label="Identifiant de mention"
-            description="Utilisé dans le markdown : @identifiant."
-            leftSection="@"
-            required
-            {...form.getInputProps('handle')}
-            onChange={(event) => {
-              setHandleTouched(true);
-              form.setFieldValue('handle', event.currentTarget.value);
-            }}
-          />
-          <IconField {...formIconProps(form, 'avatar', 'removeAvatar')} currentUrl={current?.avatarUrl ?? null} name={form.values.name} />
-          <ContributorLinkField value={form.values.link} onChange={(link) => form.setFieldValue('link', link)} contributor={current} errors={form.errors} />
-          {/* The app user belongs to every project. */}
-          {!contributor?.isMe && (
-            <BatchMultiSelect
-              label="Projets"
-              description="Le contributeur est aussi rattaché à leurs sous-projets."
-              placeholder={form.values.projectIds.length ? undefined : 'Aucun'}
-              {...treeSelectProps(projectOptions(workspace, unarchived(workspace?.projects ?? [], form.values.projectIds)))}
-              value={form.values.projectIds}
-              onChange={(projectIds) => form.setFieldValue('projectIds', projectIds)}
-              searchable
-              clearable
-              nothingFoundMessage="Aucun projet"
+      <DetailLayout
+        title={{
+          label: 'Nom',
+          ...form.getInputProps('name'),
+          onChange: (event) => {
+            const name = event.currentTarget.value;
+            form.setFieldValue('name', name);
+            if (!handleTouched) form.setFieldValue('handle', suggestHandle(name));
+          },
+        }}
+        focusTitle
+        readOnly={readOnly}
+        saving={contributor && !readOnly ? saving : undefined}
+        main={
+          <>
+            <TextInput
+              label="Identifiant de mention"
+              description="Utilisé dans le markdown : @identifiant."
+              leftSection="@"
+              required
+              {...form.getInputProps('handle')}
+              onChange={(event) => {
+                setHandleTouched(true);
+                form.setFieldValue('handle', event.currentTarget.value);
+              }}
             />
-          )}
-          {!contributor && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={create.isPending} />}
-        </Stack>
-      </Fieldset>
+            <IconField {...formIconProps(form, 'avatar', 'removeAvatar')} currentUrl={current?.avatarUrl ?? null} name={form.values.name} />
+          </>
+        }
+        side={
+          <>
+            <PanelGroup>
+              <ContributorLinkField value={form.values.link} onChange={(link) => form.setFieldValue('link', link)} contributor={current} errors={form.errors} />
+            </PanelGroup>
+            {/* The app user belongs to every project. */}
+            {!contributor?.isMe && (
+              <PanelGroup>
+                <BatchMultiSelect
+                  label="Projets"
+                  description="Le contributeur est aussi rattaché à leurs sous-projets."
+                  placeholder={form.values.projectIds.length ? undefined : 'Aucun'}
+                  {...treeSelectProps(projectOptions(workspace, unarchived(workspace?.projects ?? [], form.values.projectIds)))}
+                  value={form.values.projectIds}
+                  onChange={(projectIds) => form.setFieldValue('projectIds', projectIds)}
+                  searchable
+                  clearable
+                  nothingFoundMessage="Aucun projet"
+                />
+              </PanelGroup>
+            )}
+          </>
+        }
+        footer={!contributor && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={create.isPending} />}
+      />
     </form>
   );
 }

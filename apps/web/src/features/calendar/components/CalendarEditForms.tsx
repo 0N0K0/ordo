@@ -23,6 +23,7 @@ import { useScheduleConversion } from '../hooks/use-schedule-conversion';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { ActionButton } from '../../../components/actions/ActionButton';
+import { DetailLayout } from '../../../components/panels/DetailLayout';
 
 /**
  * Note of the panel of a slot opened without choosing which days its changes apply to: read only.
@@ -65,6 +66,8 @@ function PanelFoot({ reading, secondary, danger, saving, dirty, onClose }: { rea
  * (declined: put back); or deleting it (its own question). Its « … » menu converts the schedule into an éphéméride or
  * the reverse (`useScheduleConversion`, the whole schedule whatever the scope; the panel closes once converted).
  * Closed without « Enregistrer », a valid change is saved, an invalid one keeps the panel open (`useFormClose`).
+ * Laid out by `DetailLayout`: its label and « … » menu in the header, what the changes apply to under it; its day and
+ * hours, then « Journée entière », in the main column (disabled while a save runs); its buttons in the foot.
  * @param {{ label: string, schedule: WorkScheduleRule, slot: ScheduleSlotTime, scope: CalendarEventScope | null, onDelete: (schedule: WorkScheduleRule, slot: ScheduleSlotTime, giveUp: GiveUp) => void, onClose: () => void }} props Component props.
  * @returns {JSX.Element} Panel.
  */
@@ -120,51 +123,57 @@ export function SlotEditForm({
   );
   return (
     <form onSubmit={(event: FormEvent<HTMLFormElement>) => form.onSubmit((submitted) => void save(submitted))(event)}>
-      <Stack gap="md">
-        <Text size="sm" c="dimmed">
-          {label}
-        </Text>
-        <Text size="sm" c="dimmed">
-          {scope === null ? slotReadingNote(schedule.ephemeris) : slotScopeNote(scope, schedule.ephemeris)}
-        </Text>
-        {/* Disabled while a save runs: nothing typed meanwhile is left unsaved. */}
-        <Fieldset variant="unstyled" disabled={reading || saving} p={0} m={0}>
-          <Stack gap="md">
-            <Switch
-              label="Journée entière"
-              checked={values.allDay}
-              onChange={(event) => form.setValues(event.currentTarget.checked ? { allDay: true, start: '00:00', end: '24:00' } : { allDay: false, start: '09:00', end: '17:00' })}
-            />
-            <PeriodField
-              label="Jour"
-              required
-              weekday
-              sameDay
-              value={[values.date, values.date]}
-              times={values.allDay ? undefined : [values.start, values.end]}
-              errors={[form.errors.date, form.errors.end ?? form.errors.start]}
-              onChange={([date], hours) => date && form.setValues({ date, ...(hours ? { start: hours[0] ?? '', end: hours[1] ?? '' } : {}) })}
-              data-autofocus
-            />
-          </Stack>
-        </Fieldset>
-        <PanelFoot
-          reading={reading}
-          secondary={menu}
-          danger={
-            <OccurrenceButton
-              action="delete"
-              // Not while a save of the slot runs: never two writes of its schedule at once.
-              disabled={saving}
-              // Its change given up once the deletion is chosen (the panel closes then), kept while it is declined.
-              onClick={() => onDelete(saved.current.schedule, saved.current.slot, giveUp(onClose))}
-            />
-          }
-          saving={saving}
-          dirty={form.isDirty()}
-          onClose={onClose}
-        />
-      </Stack>
+      <DetailLayout
+        title={label}
+        menu={menu}
+        notes={
+          <Text size="sm" c="dimmed">
+            {scope === null ? slotReadingNote(schedule.ephemeris) : slotScopeNote(scope, schedule.ephemeris)}
+          </Text>
+        }
+        main={
+          // Disabled while a save runs: nothing typed meanwhile is left unsaved.
+          <Fieldset variant="unstyled" disabled={reading || saving} p={0} m={0}>
+            <Stack gap="md">
+              <PeriodField
+                label="Jour"
+                required
+                weekday
+                sameDay
+                value={[values.date, values.date]}
+                times={values.allDay ? undefined : [values.start, values.end]}
+                errors={[form.errors.date, form.errors.end ?? form.errors.start]}
+                onChange={([date], hours) => date && form.setValues({ date, ...(hours ? { start: hours[0] ?? '', end: hours[1] ?? '' } : {}) })}
+                data-autofocus
+              />
+              <Switch
+                label="Journée entière"
+                checked={values.allDay}
+                onChange={(event) => form.setValues(event.currentTarget.checked ? { allDay: true, start: '00:00', end: '24:00' } : { allDay: false, start: '09:00', end: '17:00' })}
+              />
+            </Stack>
+          </Fieldset>
+        }
+        side={null}
+        footer={
+          <PanelFoot
+            reading={reading}
+            secondary={null}
+            danger={
+              <OccurrenceButton
+                action="delete"
+                // Not while a save of the slot runs: never two writes of its schedule at once.
+                disabled={saving}
+                // Its change given up once the deletion is chosen (the panel closes then), kept while it is declined.
+                onClick={() => onDelete(saved.current.schedule, saved.current.slot, giveUp(onClose))}
+              />
+            }
+            saving={saving}
+            dirty={form.isDirty()}
+            onClose={onClose}
+          />
+        }
+      />
     </form>
   );
 }
@@ -196,6 +205,8 @@ interface OccurrenceValues extends Record<string, unknown> {
  * first day. The occurrence of the cache is followed (moved or changed elsewhere). A cancelled occurrence is only given back
  * (« Rétablir »); one of an archived routine is read only, also when the routine is archived elsewhere while the panel
  * is open. Closed without « Enregistrer », a valid change is saved, an invalid one keeps the panel open (`useFormClose`).
+ * Laid out by `DetailLayout`: its tick and the label of its routine in the header, what the changes apply to under it;
+ * its opening, day and times in the main column (disabled while a save runs); its buttons in the foot.
  * @param {{ occurrence: RoutineOccurrenceRef, movedFrom: string | null, scope: CalendarEventScope | null, onCancel: (giveUp: GiveUp) => void, onDelete: (giveUp: GiveUp) => void, onRestore: () => void, onClose: () => void }} props Component props.
  * @returns {JSX.Element} Panel.
  */
@@ -342,48 +353,56 @@ export function RoutineOccurrenceForm({
   }
   return (
     <form onSubmit={(event: FormEvent<HTMLFormElement>) => form.onSubmit((values) => void closing.submit(values))(event)}>
-      <Stack gap="md">
-        <Text size="sm" c="dimmed">
-          {scope === null ? READING_NOTE : SCOPE_NOTES[scope]}
-        </Text>
-        {/* Disabled while a save runs: nothing typed meanwhile is left unsaved. */}
-        <Fieldset variant="unstyled" disabled={reading || saving} p={0} m={0}>
-          <Stack gap="md">
-            <OccurrenceOpening routine={cachedRoutine ?? occurrence.routine} occurrence={current}>
-              <PeriodField
-                label="Jour"
-                required
-                weekday
-                sameDay
-                optionalTimes
-                bounds={['À partir de', 'Avant']}
-                min={occurrence.routine.startDate}
-                value={[form.values.date, form.values.date]}
-                times={[form.values.fromTime, form.values.dueTime]}
-                errors={[form.errors.date, form.errors.dueTime ?? form.errors.fromTime]}
-                onChange={([date], hours) => date && form.setValues({ date, fromTime: hours?.[0] ?? null, dueTime: hours?.[1] ?? null })}
-              />
-            </OccurrenceOpening>
-          </Stack>
-        </Fieldset>
-        {/* Ticked (or its time changed, or unticked) here too, whatever the scope chosen: not a change of the occurrence. */}
-        <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} followed={followed} />
-        <PanelFoot
-          reading={reading}
-          secondary={openRoutine}
-          danger={
-            <>
-              {/* Its change given up once the cancel or the deletion is chosen (the panel closes then), kept while it is declined. */}
-              {/* Not while a save of the occurrence runs: never two writes of its routine at once. */}
-              <OccurrenceButton action="cancel" disabled={saving} onClick={() => onCancel(closing.giveUp(onClose))} />
-              <OccurrenceButton action="delete" disabled={saving} onClick={() => onDelete(closing.giveUp(onClose))} />
-            </>
-          }
-          saving={saving}
-          dirty={form.isDirty()}
-          onClose={onClose}
-        />
-      </Stack>
+      <DetailLayout
+        // Ticked (or its time changed, or unticked) here too, whatever the scope chosen: not a change of the occurrence.
+        status={<RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} followed={followed} />}
+        title={(cachedRoutine ?? occurrence.routine).label}
+        notes={
+          <Text size="sm" c="dimmed">
+            {scope === null ? READING_NOTE : SCOPE_NOTES[scope]}
+          </Text>
+        }
+        main={
+          // Disabled while a save runs: nothing typed meanwhile is left unsaved.
+          <Fieldset variant="unstyled" disabled={reading || saving} p={0} m={0}>
+            <Stack gap="md">
+              <OccurrenceOpening routine={cachedRoutine ?? occurrence.routine} occurrence={current}>
+                <PeriodField
+                  label="Jour"
+                  required
+                  weekday
+                  sameDay
+                  optionalTimes
+                  bounds={['À partir de', 'Avant']}
+                  min={occurrence.routine.startDate}
+                  value={[form.values.date, form.values.date]}
+                  times={[form.values.fromTime, form.values.dueTime]}
+                  errors={[form.errors.date, form.errors.dueTime ?? form.errors.fromTime]}
+                  onChange={([date], hours) => date && form.setValues({ date, fromTime: hours?.[0] ?? null, dueTime: hours?.[1] ?? null })}
+                />
+              </OccurrenceOpening>
+            </Stack>
+          </Fieldset>
+        }
+        side={null}
+        footer={
+          <PanelFoot
+            reading={reading}
+            secondary={openRoutine}
+            danger={
+              <>
+                {/* Its change given up once the cancel or the deletion is chosen (the panel closes then), kept while it is declined. */}
+                {/* Not while a save of the occurrence runs: never two writes of its routine at once. */}
+                <OccurrenceButton action="cancel" disabled={saving} onClick={() => onCancel(closing.giveUp(onClose))} />
+                <OccurrenceButton action="delete" disabled={saving} onClick={() => onDelete(closing.giveUp(onClose))} />
+              </>
+            }
+            saving={saving}
+            dirty={form.isDirty()}
+            onClose={onClose}
+          />
+        }
+      />
     </form>
   );
 }

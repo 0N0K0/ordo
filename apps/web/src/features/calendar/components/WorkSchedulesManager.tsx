@@ -3,7 +3,7 @@ import { countOf } from '../../../lib/text';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { EmptyState } from '../../../components/feedback/EmptyState';
-import { Fieldset, Group, Stack, Text, Tooltip } from '@mantine/core';
+import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { DEFAULT_SCHEDULE_KIND_LABEL, firstIssue, readReminders, readScheduleCases, readScheduleExceptions, type ReminderFields, type ScheduleCase, type ScheduleException, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
@@ -22,7 +22,6 @@ import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { notifyError, ON_ERROR } from '../../../components/feedback/notify';
 
 import { openFormPanel } from '../../../components/panels/panels';
@@ -46,7 +45,8 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { followBounds } from '../../../components/inputs/date-range';
 import { UnavailableSwitch } from './UnavailableSwitch';
 import { NO_KIND, NO_KIND_LABEL, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
-import { LabelField } from '../../../components/inputs/LabelField';
+import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { openScheduleForm } from './open-schedules';
 
@@ -100,6 +100,8 @@ const wordsOf = (ephemeris: boolean, perso: boolean) =>
  * time; occurrences of routines a change makes disappear confirmed first, declined: put back), read only once
  * archived. An éphéméride is the same form, its kinds those of éphémérides, with its reminders; a new one
  * lasts today, the whole day. « Indisponible » is set here without kind, on the kind otherwise (shown, read only).
+ * Laid out by `DetailLayout`: its label in the header; its period, cases and exceptions in the main column, then its
+ * comments; the groups « Classement » (kind, « Indisponible ») and « Alarmes » (reminders of an éphéméride) on the side.
  * @param {{ schedule?: WorkSchedule, ephemeris: boolean, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -134,25 +136,41 @@ export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkS
   // « Indisponible » of a schedule of a kind: that of the kind.
   const kind = types.find((item) => item.id === values.typeId);
   return (
-    <Stack gap="lg">
-      <form
-        noValidate
-        // A new schedule only: an existing one is saved field by field (Enter saves the text typed).
-        onSubmit={form.onSubmit(
-          (input) => create.mutate(input, formCallbacks(form, words.created, onDone)),
-          // An error on a field without input (a case, an exception…) is told.
-          (errors) => {
-            const message = Object.values(errors).find(Boolean);
-            if (message) notifyError(String(message));
-          },
-        )}
-      >
-        <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
-          <Stack gap="md">
-            {schedule && !readOnly && <SaveStatus saving={saving} />}
-            {/* The label on its own line: kept at the top while the form scrolls. */}
-            <LabelField data-autofocus placeholder={ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined} {...form.getInputProps('label')} />
-            <Group grow align="flex-start">
+    <form
+      noValidate
+      // A new schedule only: an existing one is saved field by field (Enter saves the text typed).
+      onSubmit={form.onSubmit(
+        (input) => create.mutate(input, formCallbacks(form, words.created, onDone)),
+        // An error on a field without input (a case, an exception…) is told.
+        (errors) => {
+          const message = Object.values(errors).find(Boolean);
+          if (message) notifyError(String(message));
+        },
+      )}
+    >
+      <DetailLayout
+        title={{ placeholder: ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined, ...form.getInputProps('label') }}
+        focusTitle
+        readOnly={readOnly}
+        saving={schedule && !readOnly ? saving : undefined}
+        main={
+          <ScheduleRepetition
+            periodError={(form.errors.startDate ?? form.errors.endDate) as string | undefined}
+            error={(form.errors.cases ?? form.errors.exceptions) as string | undefined}
+            value={{ startDate: values.startDate, endDate: values.endDate, cases: values.cases, exceptions: values.exceptions }}
+            onChange={(repetition) => form.setValues({ ...repetition })}
+          />
+        }
+        comments={
+          schedule && (
+            <PanelGroup title={PANEL_GROUPS.comments}>
+              <Comments target="SCHEDULE" id={schedule.id} title={null} readOnly={schedule.archived} />
+            </PanelGroup>
+          )
+        }
+        side={
+          <>
+            <PanelGroup title={PANEL_GROUPS.ranking}>
               <CreatableSelect
                 label="Type"
                 placeholder={ephemeris ? NO_KIND_LABEL : (defaultKind?.label ?? DEFAULT_SCHEDULE_KIND_LABEL)}
@@ -162,34 +180,29 @@ export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkS
                 {...itemSelectProps(types, form.values.typeId, undefined, schedule?.typeId)}
                 {...form.getInputProps('typeId')}
               />
-            </Group>
-            <UnavailableSwitch
-              checked={kind ? kind.unavailable : values.unavailable}
-              disabled={Boolean(kind)}
-              description={kind ? `Celui du type « ${kind.label} », réglé sur le type.` : undefined}
-              onChange={(unavailable) => form.setFieldValue('unavailable', unavailable)}
-            />
-            <ScheduleRepetition
-              periodError={(form.errors.startDate ?? form.errors.endDate) as string | undefined}
-              error={(form.errors.cases ?? form.errors.exceptions) as string | undefined}
-              value={{ startDate: values.startDate, endDate: values.endDate, cases: values.cases, exceptions: values.exceptions }}
-              onChange={(repetition) => form.setValues({ ...repetition })}
-            />
-            {ephemeris && (
-              <RemindersSelect
-                label="Rappels"
-                description="Comptés depuis le premier jour de chaque suite de jours qu’elle couvre (minuit pour une journée entière) : avant son début, 24 h au plus ; ou à une heure de ce jour ou de quelques jours avant."
-                value={values.reminders}
-                onChange={(reminders) => form.setFieldValue('reminders', reminders)}
-                error={form.errors.reminders as string | undefined}
+              <UnavailableSwitch
+                checked={kind ? kind.unavailable : values.unavailable}
+                disabled={Boolean(kind)}
+                description={kind ? `Celui du type « ${kind.label} », réglé sur le type.` : undefined}
+                onChange={(unavailable) => form.setFieldValue('unavailable', unavailable)}
               />
+            </PanelGroup>
+            {ephemeris && (
+              <PanelGroup title={PANEL_GROUPS.alarms}>
+                <RemindersSelect
+                  label="Rappels"
+                  description="Comptés depuis le premier jour de chaque suite de jours qu’elle couvre (minuit pour une journée entière) : avant son début, 24 h au plus ; ou à une heure de ce jour ou de quelques jours avant."
+                  value={values.reminders}
+                  onChange={(reminders) => form.setFieldValue('reminders', reminders)}
+                  error={form.errors.reminders as string | undefined}
+                />
+              </PanelGroup>
             )}
-            {!schedule && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
-          </Stack>
-        </Fieldset>
-      </form>
-      {schedule && <Comments target="SCHEDULE" id={schedule.id} readOnly={schedule.archived} />}
-    </Stack>
+          </>
+        }
+        footer={!schedule && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
+      />
+    </form>
   );
 }
 
