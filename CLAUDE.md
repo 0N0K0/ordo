@@ -21,6 +21,7 @@ Rules for every change in this repository, by Claude or any agent.
 - A stable id, never a position: an item is pointed at by its id (or a value that never changes, such as the day of an occurrence), never by its rank in a list.
 - A change of format is a migration that converts the stored rows, never a read of the old format kept in the code.
 - Constraints in the database: what the database can hold (unique, foreign key, not null, one target among several) is a database constraint, not only a check of the service.
+- Same workspace: a foreign key between two rows of a workspace is composite, `(column, workspaceId)` → `(id, workspaceId)`, join tables included (explicit, with their `workspaceId`); a link that clears its column on delete (`SET NULL`) keeps its single key plus the composite one, deferred (see `docs/data-model.md`).
 
 A breach of these rules, of the glossary or of the dependency directions in the current code is a discrepancy (rule 4 above): one entry per case, with its file, in `docs/discrepancies.md`.
 
