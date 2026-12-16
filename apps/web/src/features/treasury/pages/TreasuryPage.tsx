@@ -40,11 +40,12 @@ import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../components/entry-columns';
 import { forecastColumns, type ForecastRow } from '../lib/treasury-columns';
 import { useEntryEnv } from '../hooks/use-entry-env';
-import { type EntrySave } from '../lib/entry-env';
+import { type AnyEntry, type EntrySave } from '../lib/entry-env';
 import { bulkCellLabels, bulkSaver, changeOf } from '../../../components/data-table/selection/bulk-edit';
 import type { EntryValues } from '../lib/entry-values';
 import { EntryLinesTable } from '../components/EntryLinesTable';
-import { occurrenceAmountOf } from '../lib/realizations';
+import { occurrenceAmountOf, occurrenceAmounts } from '../lib/realizations';
+import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EntryUrl } from '../components/EntryUrl';
 import { EntryForm } from '../components/EntryForm';
 import { SettingsPanel } from '../components/SettingsPanel';
@@ -176,6 +177,32 @@ export function TreasuryPage() {
         const entry = forecastOf(target);
         return entry ? changeOf(change, entry) : {};
       });
+  /**
+   * Amount of a row of a forecast (`occurrenceAmounts`): that of its occurrence, changed in place when it is the
+   * forecast's (an occurrence with an amount of its own, its exception, shows it: it changes from its menu, as its
+   * date), with what is still expected under it once a part is realized.
+   * @param {ForecastRow} row Row.
+   * @param {AnyEntry} entry Its forecast.
+   * @param {boolean} [readOnly] Never changed in place (an archived forecast). Optional. Default = false.
+   * @returns {JSX.Element} Cell.
+   */
+  const forecastAmountCell = (row: ForecastRow, entry: AnyEntry, readOnly = false) => {
+    const { amount, editable, remaining } = occurrenceAmounts(entry, row.item);
+    return (
+      <StackedValues align="flex-end" gap={0}>
+        {editable && !readOnly ? (
+          <SignedAmountCell value={amount} label={forecastLabel('amount', row, 'Montant')} onSave={(change) => forecastSave(row)('amount')(entry, change)} />
+        ) : (
+          <SignedAmount value={amount} />
+        )}
+        {remaining !== null && (
+          <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+            Reste attendu : <SignedAmount value={remaining} size="xs" c="dimmed" />
+          </Text>
+        )}
+      </StackedValues>
+    );
+  };
   /**
    * Opens the form of an entry (new or changed) or the realization of a forecast.
    * @param {NonNullable<Dialog>} dialog Form.
@@ -312,6 +339,7 @@ export function TreasuryPage() {
                 // Read only: the texts of the columns.
                 return {
                   ...readOnlyCells(columns, row),
+                  amount: forecastAmountCell(row, entry, true),
                   label: (
                     <Group gap={4} wrap="nowrap">
                       <Text size="sm" truncate>
@@ -370,12 +398,7 @@ export function TreasuryPage() {
                 ),
                 // An entry: its cell (`entryFieldCells`); else the name of its payer.
                 ...(!entry && { payer: <Text size="sm">{item.payerName ?? ''}</Text> }),
-                // An occurrence with an amount of its own (its exception) shows it; it changes from its menu, as its date.
-                amount: entry && item.amount === entry.amount ? (
-                  <SignedAmountCell value={entry.amount} label={forecastLabel('amount', row, 'Montant')} onSave={(change) => forecastSave(row)('amount')(entry, change)} />
-                ) : (
-                  <SignedAmount value={item.amount} />
-                ),
+                amount: entry ? forecastAmountCell(row, entry) : <SignedAmount value={item.amount} />,
               };
             }}
             actions={(row) => {

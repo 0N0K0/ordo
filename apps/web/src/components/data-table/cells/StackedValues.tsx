@@ -34,12 +34,25 @@ export function StackedToggle({ hidden, expanded, onToggle, className, keepFocus
 
 /**
  * Several values of a cell, one under the other: up to 5; beyond, 4 and « X de plus », unfolded or folded again.
- * @param {{ children: ReactNode, gap?: number, wrap?: (values: ReactNode) => ReactNode, fold?: boolean }} props Values (each child is one), the gap between them (optional,
+ * @param {{ children: ReactNode, gap?: number, wrap?: (values: ReactNode) => ReactNode, fold?: boolean, align?: 'flex-start' | 'flex-end' }} props Values (each child is one), the gap between them (optional,
  * default = 2), what holds the values shown, « X de plus » kept out of it (the button opening the editor of the cell…; optional),
- * and whether they fold beyond 5 (optional, default = true; false: all shown, a box too small for them clips them).
+ * whether they fold beyond 5 (optional, default = true; false: all shown, a box too small for them clips them), and
+ * their side (optional, default = « flex-start »; « flex-end »: a column of numbers, aligned right).
  * @returns {JSX.Element | null} Values.
  */
-export function StackedValues({ children, gap = 2, wrap, fold = true }: { children: ReactNode; gap?: number; wrap?: (values: ReactNode) => ReactNode; fold?: boolean }) {
+export function StackedValues({
+  children,
+  gap = 2,
+  wrap,
+  fold = true,
+  align = 'flex-start',
+}: {
+  children: ReactNode;
+  gap?: number;
+  wrap?: (values: ReactNode) => ReactNode;
+  fold?: boolean;
+  align?: 'flex-start' | 'flex-end';
+}) {
   const [expanded, setExpanded] = useState(false);
   const values = Children.toArray(children);
   if (!values.length) return null;
@@ -47,7 +60,7 @@ export function StackedValues({ children, gap = 2, wrap, fold = true }: { childr
   const toggle = fold && values.length > MAX_STACKED && <StackedToggle hidden={values.length - shown} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />;
   const list = values.slice(0, shown);
   return (
-    <Stack gap={gap} align="flex-start" style={{ minWidth: 0 }}>
+    <Stack gap={gap} align={align} style={{ minWidth: 0 }}>
       {wrap
         ? wrap(
             <Stack gap={gap} style={{ minWidth: 0 }}>

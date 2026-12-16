@@ -14,7 +14,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
-- **Montant d’une occurrence réalisée en partie :** dans le prévisionnel, la cellule « Montant » d’une prévision (`TreasuryPage.tsx`) n’est modifiable que quand le montant de la ligne est celui de la série ; une occurrence dont une part est déjà réalisée montre ce qui reste attendu, en lecture seule, comme une occurrence « modifiée », alors qu’elle n’a pas de montant propre. Voir [Trésorerie](features/finances/treasury.md).
+Aucun pour l’instant.
 
 ## Écarts relevés par les tests
 
