@@ -219,8 +219,8 @@ export const SOURCE_LIST_CLOSED_MESSAGE = 'Liste d’achats clôturée : rouvrez
  * @returns {Promise<boolean>} Closed.
  */
 async function listClosed(shoppingListId: string): Promise<boolean> {
-  const list = await prisma.shoppingList.findUnique({ where: { id: shoppingListId }, select: { closedAt: true, tasks: { select: { closedAt: true } } } });
-  return Boolean(list && (list.closedAt || tasksClosed(list.tasks)));
+  const list = await prisma.shoppingList.findUnique({ where: { id: shoppingListId }, select: { closedAt: true, tasks: { select: { task: { select: { closedAt: true } } } } } });
+  return Boolean(list && (list.closedAt || tasksClosed(list.tasks.map((link) => link.task))));
 }
 
 /**

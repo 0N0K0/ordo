@@ -60,6 +60,17 @@ export function changedLinkRows<K extends string>(key: K, add: readonly string[]
   };
 }
 
+/**
+ * Ids linked, read from rows of a table of links (selected by their column: `{ sprints: { select: { sprintId: true } } }`).
+ * @template {string} K
+ * @param {readonly Record<K, string>[] | undefined} rows Rows of links.
+ * @param {K} key Column of the id linked (`sprintId`).
+ * @returns {string[]} Ids.
+ */
+export function linkedIds<K extends string>(rows: readonly Record<K, string>[] | undefined, key: K): string[] {
+  return (rows ?? []).map((row) => row[key]);
+}
+
 /** Category of a link, the only thing read of it (`include: { categories: CATEGORY_ID }`). */
 export const CATEGORY_ID = { select: { categoryId: true } } as const;
 
@@ -69,7 +80,7 @@ export const CATEGORY_ID = { select: { categoryId: true } } as const;
  * @returns {string[]} Ids.
  */
 export function categoryIdsOf(links: readonly { categoryId: string }[]): string[] {
-  return links.map((link) => link.categoryId);
+  return linkedIds(links, 'categoryId');
 }
 
 /**

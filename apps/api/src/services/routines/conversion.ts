@@ -8,7 +8,7 @@ import { findActive } from '../core/archive';
 import { moveComments } from '../core/comments';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
-import { categoryIdsOf, linkRows } from '../core/relations';
+import { categoryIdsOf, linkedIds, linkRows } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT } from '../projects/linked-documents';
 import { nextPositionIn } from '../core/ordering';
 import { linkEventsOnTheirDay } from '../calendar/occurrence-rows';
@@ -84,10 +84,10 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
       relationsA: { select: { taskBId: true } },
       relationsB: { select: { taskAId: true } },
       checklists: { select: { id: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } }, orderBy: { createdAt: 'asc' } },
-      timeEntries: { select: { id: true } },
-      calendarEvents: { select: { id: true, startDate: true, recurrence: true } },
+      timeEntries: { select: { timeEntryId: true } },
+      calendarEvents: { select: { event: { select: { id: true, startDate: true, recurrence: true } } } },
       alarms: { select: { id: true } },
-      shoppingLists: { select: { id: true } },
+      shoppingLists: { select: { shoppingListId: true } },
       ...LINKED_DOCUMENTS_SELECT,
     },
   });
@@ -101,7 +101,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     beneficiaries: byIds(goesBy.beneficiaryIds),
     beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
   };
-  const oneOff = task.calendarEvents.filter((event) => event.recurrence === null);
+  const oneOff = task.calendarEvents.map((link) => link.event).filter((event) => event.recurrence === null);
   const keptCategories = await usableAmong('ROUTINES', categoryIdsOf(task.categories));
   const flag = (value: unknown) => (value === null || value === undefined ? 0 : 1);
   const lost = conversionLoss({
@@ -187,10 +187,10 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
         beneficiaryRelations: { connect: task.beneficiaryRelations },
         // Its categories usable for the routines (even archived: values already there).
         categories: linkRows('categoryId', keptCategories),
-        timeEntries: { connect: task.timeEntries },
+        timeEntries: linkRows('timeEntryId', linkedIds(task.timeEntries, 'timeEntryId')),
         // Its documents stay linked (its project, hence its tree, is the same).
         libraryDocuments: { connect: task.libraryDocuments },
-        projectResources: { connect: task.projectResources },
+        projectResources: linkRows('resourceId', linkedIds(task.projectResources, 'resourceId')),
       },
     });
     if (ticked) await prisma.routineCheck.createMany({ data: Array.from({ length: ticked }, (_, slot) => ({ routineId: routine.id, date: firstDate, slot, doneAt: task.closedAt ?? undefined })) });
@@ -241,7 +241,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
         eventLinks: { select: { eventId: true, date: true } },
         // Its links with shopping lists go with it (the lists stay).
         _count: { select: { checks: true, shoppingListLinks: true } },
-        timeEntries: { select: { id: true } },
+        timeEntries: { select: { timeEntryId: true } },
         // Its latest ticks, as its panel reads them: of two occurrences due the same day, the same one is current.
         checks: LATEST_CHECKS,
       },
@@ -317,11 +317,11 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       beneficiaryRelations: { connect: routine.beneficiaryRelations },
       // Its categories usable for the tasks (even archived: values already there).
       categories: linkRows('categoryId', keptCategories),
-      timeEntries: { connect: routine.timeEntries },
-      calendarEvents: { connect: eventIds.map((eventId) => ({ id: eventId })) },
+      timeEntries: linkRows('timeEntryId', linkedIds(routine.timeEntries, 'timeEntryId')),
+      calendarEvents: linkRows('eventId', eventIds),
       // Its documents stay linked (its project, hence its tree, is the same).
       libraryDocuments: { connect: routine.libraryDocuments },
-      projectResources: { connect: routine.projectResources },
+      projectResources: linkRows('resourceId', linkedIds(routine.projectResources, 'resourceId')),
     });
     if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null);
     await moveConvertedLists({ routineId: id }, { taskId: task.id }, checklist && { id: checklist.id, occurrenceDate: null });

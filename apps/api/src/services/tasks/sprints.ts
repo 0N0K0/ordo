@@ -7,6 +7,7 @@ import { assertNotArchived, assertActive, assertParentsActive, refuseArchived } 
 import { findOrNotFound, deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 import { automated } from './task-automation-engine';
+import { changedLinkRows, idsOf, linkedIds } from '../core/relations';
 
 /**
  * Loads a sprint or throws NOT_FOUND.
@@ -100,9 +101,9 @@ export interface SprintTaskStatus {
 export async function sprintTaskStatuses(today: string): Promise<SprintTaskStatus[]> {
   const ended = await prisma.sprint.findMany({
     where: { endDate: { lt: parseDay(today) } },
-    select: { id: true, endDate: true, tasks: { select: { id: true } } },
+    select: { id: true, endDate: true, tasks: { select: { taskId: true } } },
   });
-  const taskIds = [...new Set(ended.flatMap((sprint) => sprint.tasks.map((task) => task.id)))];
+  const taskIds = [...new Set(ended.flatMap((sprint) => linkedIds(sprint.tasks, 'taskId')))];
   if (!taskIds.length) return [];
   const changes = await prisma.taskStatusChange.findMany({ where: { taskId: { in: taskIds } }, orderBy: { at: 'asc' }, select: { taskId: true, statusId: true, closed: true, at: true } });
   const byTask = groupBy(changes, (change) => change.taskId);
@@ -110,7 +111,7 @@ export async function sprintTaskStatuses(today: string): Promise<SprintTaskStatu
   for (const sprint of ended) {
     // Up to the end of its last day.
     const end = parseDay(addDays(formatDay(sprint.endDate), 1)).getTime();
-    for (const { id } of sprint.tasks) {
+    for (const id of linkedIds(sprint.tasks, 'taskId')) {
       const history = byTask.get(id);
       if (!history?.length) continue;
       const last = history.filter((change) => change.at.getTime() < end).at(-1) ?? history[0];
@@ -184,7 +185,8 @@ export function createSprintOfIteration(data: { projectId: string; label: string
  * @returns {Promise<void>}
  */
 export async function mergeSprintInto(fromId: string, intoId: string): Promise<void> {
-  const tasks = await prisma.task.findMany({ where: { sprints: { some: { id: fromId } } }, select: { id: true } });
-  if (tasks.length) await prisma.sprint.update({ where: { id: intoId }, data: { tasks: { connect: tasks } } });
+  // A task in both keeps its link to the sprint kept (`changedLinkRows`).
+  const tasks = await prisma.task.findMany({ where: { sprints: { some: { sprintId: fromId } } }, select: { id: true } });
+  if (tasks.length) await prisma.sprint.update({ where: { id: intoId }, data: { tasks: changedLinkRows('taskId', idsOf(tasks), []) } });
   await deletingFilterValues([fromId], () => prisma.sprint.delete({ where: { id: fromId } }));
 }

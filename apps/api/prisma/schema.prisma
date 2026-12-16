@@ -155,6 +155,18 @@ model Workspace {
   stockMovements                StockMovement[]
   shoppingDeliveries            ShoppingDelivery[]
   shoppingOrders                ShoppingOrder[]
+  taskSprints                   TaskSprint[]
+  taskProjectResources          TaskProjectResource[]
+  routineProjectResources       RoutineProjectResource[]
+  calendarEventProjectResources CalendarEventProjectResource[]
+  taskSavedCountdowns           TaskSavedCountdown[]
+  routineSavedCountdowns        RoutineSavedCountdown[]
+  calendarEventSavedCountdowns  CalendarEventSavedCountdown[]
+  listSavedCountdowns           ListSavedCountdown[]
+  taskTimeEntrys                TaskTimeEntry[]
+  routineTimeEntrys             RoutineTimeEntry[]
+  calendarEventTasks            CalendarEventTask[]
+  shoppingListTasks             ShoppingListTask[]
 }
 
 /// Kind of notification a workspace can give while another one is open (its alarms and reminders always ring).
@@ -338,32 +350,33 @@ model Countdown {
 /// Saved countdown (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
 /// again in one click, alone or from the tasks, routines, events and lists it is linked to.
 model SavedCountdown {
-  id              String          @id @default(cuid())
+  id              String                        @id @default(cuid())
   label           String
   /// Image shown as its avatar (none: its initials on its color).
   iconId          String?
-  icon            Icon?           @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  icon            Icon?                         @relation(fields: [iconId], references: [id], onDelete: SetNull)
   /// The same icon, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `icon`.
-  iconInWorkspace Icon?           @relation("SavedCountdownIconInWorkspace", fields: [iconId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  iconInWorkspace Icon?                         @relation("SavedCountdownIconInWorkspace", fields: [iconId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   color           String
-  position        Int             @default(0)
+  position        Int                           @default(0)
   /// Duration, in minutes (1 to 1 440).
   minutes         Int
   /// Ringtone at its end; none: the one of the settings.
   ringtone        String?
   /// Archived: hidden by default and read only until restored.
   archivedAt      DateTime?
-  createdAt       DateTime        @default(now())
-  tasks           Task[]          @relation("TaskSavedCountdowns")
-  routines        Routine[]       @relation("RoutineSavedCountdowns")
-  events          CalendarEvent[] @relation("EventSavedCountdowns")
-  lists           List[]          @relation("ListSavedCountdowns")
+  createdAt       DateTime                      @default(now())
+  tasks           TaskSavedCountdown[]
+  routines        RoutineSavedCountdown[]
+  events          CalendarEventSavedCountdown[]
+  lists           ListSavedCountdown[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId     String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId     String                        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace       Workspace                     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, label])
+  @@unique([id, workspaceId])
   @@index([workspaceId])
 }
 
@@ -1043,7 +1056,7 @@ model TaskType {
 }
 
 model Task {
-  id                       String             @id @default(cuid())
+  id                       String                @id @default(cuid())
   /// Human-readable number (#12) within its project, given by the database (trigger "task_project_number"): the
   /// next of the project on creation, and of the target project on a transfer; none without project. Links use the
   /// id, never the number.
@@ -1054,7 +1067,7 @@ model Task {
   /// « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a
   /// créneau, and their exceptions next to them as those of a créneau (never in the rules of the cases: occurrences
   /// « supprimées » only); no case: any time. With a slot condition, doable only when both allow it. Not shown in the agenda.
-  hours                    Json               @default("{\"cases\": [], \"exceptions\": []}")
+  hours                    Json                  @default("{\"cases\": [], \"exceptions\": []}")
   /// Markdown.
   description              String?
   /// Where it is done: free text, and its point when chosen from the map or a search (no travel time: no hours).
@@ -1062,36 +1075,36 @@ model Task {
   locationLat              Float?
   locationLon              Float?
   /// [{ url, label }], as those of the events.
-  links                    Json               @default("[]")
+  links                    Json                  @default("[]")
   /// None: a task of no project (no number, no sprint, milestone nor GitHub item). A deleted project leaves its tasks
   /// without project (the API takes them out first, as in a transfer).
   projectId                String?
-  project                  Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project                  Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// The same project, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `project`.
-  projectInWorkspace       Project?           @relation("TaskProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  projectInWorkspace       Project?              @relation("TaskProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   statusId                 String?
-  status                   TaskStatus?        @relation(fields: [statusId], references: [id], onDelete: SetNull)
+  status                   TaskStatus?           @relation(fields: [statusId], references: [id], onDelete: SetNull)
   /// The same status, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `status`.
-  statusInWorkspace        TaskStatus?        @relation("TaskStatusInWorkspace", fields: [statusId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  statusInWorkspace        TaskStatus?           @relation("TaskStatusInWorkspace", fields: [statusId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   priorityId               String?
-  priority                 TaskPriority?      @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  priority                 TaskPriority?         @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   /// The same priority, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `priority`.
-  priorityInWorkspace      TaskPriority?      @relation("TaskPriorityInWorkspace", fields: [priorityId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  priorityInWorkspace      TaskPriority?         @relation("TaskPriorityInWorkspace", fields: [priorityId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   typeId                   String?
-  type                     TaskType?          @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  type                     TaskType?             @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// The same type, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `type`.
-  typeInWorkspace          TaskType?          @relation("TaskTypeInWorkspace", fields: [typeId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  typeInWorkspace          TaskType?             @relation("TaskTypeInWorkspace", fields: [typeId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   milestoneId              String?
-  milestone                Milestone?         @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  milestone                Milestone?            @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   /// The same milestone, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `milestone`.
-  milestoneInWorkspace     Milestone?         @relation("TaskMilestoneInWorkspace", fields: [milestoneId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  milestoneInWorkspace     Milestone?            @relation("TaskMilestoneInWorkspace", fields: [milestoneId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Item of the GitHub board the task is synchronized with (ProjectV2Item node id).
-  githubItemId             String?            @unique
+  githubItemId             String?               @unique
   /// Content of the item: issue or draft issue node id.
   githubContentId          String?
   /// ISSUE or DRAFT_ISSUE; REMOVED: removed from the board (not sent again by the sync).
@@ -1104,83 +1117,83 @@ model Task {
   /// « Durée »: the time doing it takes, in minutes (1 minute to 24 hours); none: not said. Not inherited by its
   /// sub-tasks; a copy keeps it; a routine made from it gets it as the « Durée » of its moment.
   duration                 Int?
-  startDate                DateTime?          @db.Date
-  endDate                  DateTime?          @db.Date
+  startDate                DateTime?             @db.Date
+  endDate                  DateTime?             @db.Date
   /// Latest acceptable date (« Échéance »): an open task past it is overdue.
   /// Earliest acceptable date (« Ouverture »): the task is not to be done before it.
-  minDate                  DateTime?          @db.Date
-  deadline                 DateTime?          @db.Date
+  minDate                  DateTime?             @db.Date
+  deadline                 DateTime?             @db.Date
   /// Reminders at a time of the day (Paris time), 10 at most (`taskRemindersSchema`): [{ before: null, at: "HH:MM" }]
   /// rung every day from « Ouverture » to « Échéance » (the « Échéance » day only without « Ouverture »; never without
   /// « Échéance »), or [{ before: null, at: "HH:MM", days: N }] N days before the « Échéance ».
-  reminders                Json               @default("[]")
+  reminders                Json                  @default("[]")
   /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a countdown is launched for.
-  deadTimes                Json               @default("[]")
+  deadTimes                Json                  @default("[]")
   /// Parent task, possibly in another project of the same tree.
   parentId                 String?
-  parent                   Task?              @relation("TaskTree", fields: [parentId], references: [id], onDelete: SetNull)
+  parent                   Task?                 @relation("TaskTree", fields: [parentId], references: [id], onDelete: SetNull)
   /// The same parent, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `parent`.
-  parentInWorkspace        Task?              @relation("TaskParentInWorkspace", fields: [parentId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
-  children                 Task[]             @relation("TaskTree")
+  parentInWorkspace        Task?                 @relation("TaskParentInWorkspace", fields: [parentId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  children                 Task[]                @relation("TaskTree")
   /// Fields it takes from its parent, live: PROJECT, ASSIGNEES, BENEFICIARIES, SLOT_CONDITION, HOURS, MIN_DATE,
   /// DEADLINE, LOCATION, PRIORITY, MILESTONE. A field not listed is its own value (emptied on purpose when it has none);
   /// always empty for a top-level task. Its effective values: `effectiveTask` (@ordo/shared).
-  inheritedFields          String[]           @default([])
+  inheritedFields          String[]              @default([])
   /// Global manual order.
-  position                 Int                @default(0)
+  position                 Int                   @default(0)
   /// Closed task: it no longer blocks, is never overdue and counts as done. Independent of the status.
   closedAt                 DateTime?
   /// How it was closed: done (COMPLETED) or cancelled (NOT_PLANNED, struck through); none while open.
   closeReason              TaskCloseReason?
   archivedAt               DateTime?
   /// Archived along with its parent task: restoring the parent restores it.
-  archivedByCascade        Boolean            @default(false)
-  createdAt                DateTime           @default(now())
+  archivedByCascade        Boolean               @default(false)
+  createdAt                DateTime              @default(now())
   /// When its categories last changed without a write of the task itself (a category of it merged into another,
   /// deleted or renamed): the GitHub sync compares its labels with the issue from the later of this and `updatedAt`.
   categoriesChangedAt      DateTime?
-  updatedAt                DateTime           @updatedAt
+  updatedAt                DateTime              @updatedAt
   assignees                Contributor[]
   /// « Bénéficiaires »: whom the task is for (contributors, and relations out of the team or household).
-  beneficiaries            Contributor[]      @relation("TaskBeneficiaries")
-  beneficiaryRelations     TreasuryRelation[] @relation("TaskBeneficiaryRelations")
-  categories               TaskCategory[]     @relation("TaskCategories")
+  beneficiaries            Contributor[]         @relation("TaskBeneficiaries")
+  beneficiaryRelations     TreasuryRelation[]    @relation("TaskBeneficiaryRelations")
+  categories               TaskCategory[]        @relation("TaskCategories")
   /// Saved countdowns launched from it.
-  savedCountdowns          SavedCountdown[]   @relation("TaskSavedCountdowns")
+  savedCountdowns          TaskSavedCountdown[]
   /// Countdowns launched for it (running or rung).
   countdowns               Countdown[]
   /// Sprints of the project tree the task is planned in (it may run over several).
-  sprints                  Sprint[]           @relation("TaskSprints")
+  sprints                  TaskSprint[]
   /// Status changes (recorded by a database trigger).
   statusChanges            TaskStatusChange[]
   /// Tasks this task blocks.
-  blocking                 TaskBlock[]        @relation("Blocker")
+  blocking                 TaskBlock[]           @relation("Blocker")
   /// Tasks blocking this task.
-  blockedBy                TaskBlock[]        @relation("Blocked")
+  blockedBy                TaskBlock[]           @relation("Blocked")
   /// Symmetric relations, stored once with taskAId < taskBId.
-  relationsA               TaskRelation[]     @relation("RelationA")
-  relationsB               TaskRelation[]     @relation("RelationB")
+  relationsA               TaskRelation[]        @relation("RelationA")
+  relationsB               TaskRelation[]        @relation("RelationB")
   comments                 Comment[]
   /// Lists the task gets a checklist of.
   listLinks                ListLink[]
   checklists               Checklist[]
-  timeEntries              TimeEntry[]
+  timeEntries              TaskTimeEntry[]
   /// Calendar events about the task.
-  calendarEvents           CalendarEvent[]    @relation("CalendarEventTasks")
+  calendarEvents           CalendarEventTask[]
   alarms                   Alarm[]
   /// Shopping lists of the task (closed along with it).
-  shoppingLists            ShoppingList[]     @relation("ShoppingListTasks")
+  shoppingLists            ShoppingListTask[]
   /// Documents linked to it: of the library, and of its project tree (not inherited by its sub-tasks).
-  libraryDocuments         LibraryDocument[]  @relation("TaskLibraryDocuments")
-  projectResources         ProjectResource[]  @relation("TaskProjectResources")
+  libraryDocuments         LibraryDocument[]     @relation("TaskLibraryDocuments")
+  projectResources         TaskProjectResource[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId              String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace                Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId              String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace                Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// Rows pointing at it through their Countdown key with their workspace (see `Countdown`).
-  countdownTaskInWorkspace Countdown[]        @relation("CountdownTaskInWorkspace")
+  countdownTaskInWorkspace Countdown[]           @relation("CountdownTaskInWorkspace")
   /// Rows pointing at it through their Task key with their workspace (see `Task`).
-  taskParentInWorkspace    Task[]             @relation("TaskParentInWorkspace")
+  taskParentInWorkspace    Task[]                @relation("TaskParentInWorkspace")
 
   @@unique([projectId, number])
   @@unique([id, workspaceId])
@@ -1382,28 +1395,29 @@ model Milestone {
 
 /// Sprint of a project: a period the tasks of its project tree are planned in.
 model Sprint {
-  id                String    @id @default(cuid())
+  id                String       @id @default(cuid())
   projectId         String
-  project           Project   @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  project           Project      @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   label             String
   /// Markdown.
   goal              String?
-  startDate         DateTime  @db.Date
-  endDate           DateTime  @db.Date
+  startDate         DateTime     @db.Date
+  endDate           DateTime     @db.Date
   /// Iteration of a GitHub board the sprint mirrors.
-  githubIterationId String?   @unique
+  githubIterationId String?      @unique
   /// Title, first day and length of the iteration at the last sync ({ title, startDate, duration }), or { removed: true }
   /// once its iteration was deleted on GitHub (the sprint is then no longer sent).
   githubSnapshot    Json?
   /// Archived: hidden by default and read only until restored.
   archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-  tasks             Task[]    @relation("TaskSprints")
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  tasks             TaskSprint[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId       String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId       String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace         Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@unique([id, workspaceId])
   @@index([projectId])
   @@index([workspaceId])
 }
@@ -1715,7 +1729,7 @@ model TimeEntry {
   /// the migration): read and written through `project`.
   projectInWorkspace  Project?            @relation("TimeEntryProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Routines the time is spent on (several).
-  routines            Routine[]
+  routines            RoutineTimeEntry[]
   /// What was done (plain text, several lines).
   description         String?
   startedAt           DateTime
@@ -1738,7 +1752,7 @@ model TimeEntry {
   events              TimeEntryEvent[]
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
-  tasks               Task[]
+  tasks               TaskTimeEntry[]
   /// Comments (markdown).
   comments            Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -2080,10 +2094,10 @@ model CalendarSubscription {
 
 /// Calendar event, possibly recurring. Times are Paris times (no time zone of its own); all-day events have no times.
 model CalendarEvent {
-  id                                    String                   @id @default(cuid())
+  id                                    String                         @id @default(cuid())
   label                                 String
   /// Saved countdowns launched from it (the whole series).
-  savedCountdowns                       SavedCountdown[]         @relation("EventSavedCountdowns")
+  savedCountdowns                       CalendarEventSavedCountdown[]
   /// Countdowns launched for it (running or rung).
   countdowns                            Countdown[]
   /// Markdown.
@@ -2093,14 +2107,14 @@ model CalendarEvent {
   locationLat                           Float?
   locationLon                           Float?
   /// [{ url, label }]
-  links                                 Json                     @default("[]")
-  allDay                                Boolean                  @default(false)
+  links                                 Json                           @default("[]")
+  allDay                                Boolean                        @default(false)
   /// First day (of the first occurrence for a recurring event).
-  startDate                             DateTime                 @db.Date
+  startDate                             DateTime                       @db.Date
   /// HH:MM, null for an all-day event.
   startTime                             String?
   /// Last day, included.
-  endDate                               DateTime                 @db.Date
+  endDate                               DateTime                       @db.Date
   endTime                               String?
   /// Other hours on some weekdays of a weekly series on a single day (« Horaires »): [{ weekdays, startTime, endTime }],
   /// a weekday on one line at most; `startTime` / `endTime` are those of the days no line chooses. Null: every day.
@@ -2109,63 +2123,63 @@ model CalendarEvent {
   recurrence                            Json?
   /// Reminders, 10 at most: [{ before: minutes (24 hours at most), at: null }] before the start, or [{ before: null,
   /// at: "HH:MM" }] on the day of the start (Paris time).
-  reminders                             Json                     @default("[]")
+  reminders                             Json                           @default("[]")
   /// Travel time to the event and back from it, in minutes (timed events).
-  travelBefore                          Int                      @default(0)
-  travelAfter                           Int                      @default(0)
+  travelBefore                          Int                            @default(0)
+  travelAfter                           Int                            @default(0)
   projectId                             String?
-  project                               Project?                 @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project                               Project?                       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// The same project, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `project`.
-  projectInWorkspace                    Project?                 @relation("CalendarEventProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  projectInWorkspace                    Project?                       @relation("CalendarEventProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   calendarId                            String
   /// Deleting a calendar deletes its events.
-  calendar                              Calendar                 @relation(fields: [calendarId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  calendar                              Calendar                       @relation(fields: [calendarId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   contributors                          Contributor[]
   /// Relations without contributor taking part (those with one are among the contributors).
   relations                             TreasuryRelation[]
   /// « Bénéficiaires »: whom the event is for (« l’anniversaire est pour mon fils »), not those taking part.
-  beneficiaries                         Contributor[]            @relation("EventBeneficiaries")
-  beneficiaryRelations                  TreasuryRelation[]       @relation("EventBeneficiaryRelations")
-  categories                            CalendarEventCategory[]  @relation("CalendarEventCategories")
+  beneficiaries                         Contributor[]                  @relation("EventBeneficiaries")
+  beneficiaryRelations                  TreasuryRelation[]             @relation("EventBeneficiaryRelations")
+  categories                            CalendarEventCategory[]        @relation("CalendarEventCategories")
   exceptions                            CalendarEventException[]
   /// Cancelled but kept in the calendar (struck through); can be restored.
-  calledOff                             Boolean                  @default(false)
+  calledOff                             Boolean                        @default(false)
   /// « Occupé(e) »: keeps its contributors (none: « Moi ») busy (the whole series); false: it blocks nothing.
-  busy                                  Boolean                  @default(true)
+  busy                                  Boolean                        @default(true)
   /// Postponement of another event (its occurrence `postponedFromDate` for a recurring one).
   postponedFromId                       String?
-  postponedFrom                         CalendarEvent?           @relation("EventPostponement", fields: [postponedFromId], references: [id], onDelete: SetNull)
+  postponedFrom                         CalendarEvent?                 @relation("EventPostponement", fields: [postponedFromId], references: [id], onDelete: SetNull)
   /// The same postponedFrom, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `postponedFrom`.
-  postponedFromInWorkspace              CalendarEvent?           @relation("CalendarEventPostponedFromInWorkspace", fields: [postponedFromId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
-  postponedFromDate                     DateTime?                @db.Date
-  postponements                         CalendarEvent[]          @relation("EventPostponement")
+  postponedFromInWorkspace              CalendarEvent?                 @relation("CalendarEventPostponedFromInWorkspace", fields: [postponedFromId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  postponedFromDate                     DateTime?                      @db.Date
+  postponements                         CalendarEvent[]                @relation("EventPostponement")
   /// Times tracked on the event (its occurrences).
   timeEntryLinks                        TimeEntryEvent[]
   /// Tasks the event is about.
-  tasks                                 Task[]                   @relation("CalendarEventTasks")
+  tasks                                 CalendarEventTask[]
   /// Routines of a day the event is about (their occurrence of that day is done during it).
   routineLinks                          CalendarEventRoutine[]
   /// Documents linked to it (its whole series): of the library, and of its project tree.
-  libraryDocuments                      LibraryDocument[]        @relation("EventLibraryDocuments")
-  projectResources                      ProjectResource[]        @relation("EventProjectResources")
+  libraryDocuments                      LibraryDocument[]              @relation("EventLibraryDocuments")
+  projectResources                      CalendarEventProjectResource[]
   /// Archived: hidden by default and read only until restored.
   archivedAt                            DateTime?
-  createdAt                             DateTime                 @default(now())
-  updatedAt                             DateTime                 @updatedAt
+  createdAt                             DateTime                       @default(now())
+  updatedAt                             DateTime                       @updatedAt
   /// Comments (markdown).
   comments                              Comment[]
   /// Lists each occurrence gets a checklist of.
   listLinks                             ListLink[]
   checklists                            Checklist[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId                           String                   @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace                             Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId                           String                         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace                             Workspace                      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// Rows pointing at it through their CalendarEvent key with their workspace (see `CalendarEvent`).
-  calendarEventPostponedFromInWorkspace CalendarEvent[]          @relation("CalendarEventPostponedFromInWorkspace")
+  calendarEventPostponedFromInWorkspace CalendarEvent[]                @relation("CalendarEventPostponedFromInWorkspace")
   /// Rows pointing at it through their Countdown key with their workspace (see `Countdown`).
-  countdownEventInWorkspace             Countdown[]              @relation("CountdownEventInWorkspace")
+  countdownEventInWorkspace             Countdown[]                    @relation("CountdownEventInWorkspace")
 
   @@unique([id, workspaceId])
   @@index([startDate])
@@ -2701,29 +2715,30 @@ enum ProjectResourceKind {
 
 /// File or link of a project (mock-ups, repository, specifications…).
 model ProjectResource {
-  id              String              @id @default(cuid())
+  id              String                         @id @default(cuid())
   projectId       String
-  project         Project             @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  project         Project                        @relation(fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   kind            ProjectResourceKind
   label           String
   url             String?
-  attachmentId    String?             @unique
-  attachment      Attachment?         @relation(fields: [attachmentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  attachmentId    String?                        @unique
+  attachment      Attachment?                    @relation(fields: [attachmentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   note            String?
-  position        Int                 @default(0)
-  createdAt       DateTime            @default(now())
+  position        Int                            @default(0)
+  createdAt       DateTime                       @default(now())
   /// Treasury entries it supports.
-  treasuryEntries TreasuryEntry[]     @relation("TreasuryEntryProjectResources")
-  treasuryLines   TreasuryEntryLine[] @relation("TreasuryLineProjectResources")
+  treasuryEntries TreasuryEntry[]                @relation("TreasuryEntryProjectResources")
+  treasuryLines   TreasuryEntryLine[]            @relation("TreasuryLineProjectResources")
   /// Tasks, routines and events it is linked to.
-  tasks           Task[]              @relation("TaskProjectResources")
-  routines        Routine[]           @relation("RoutineProjectResources")
-  calendarEvents  CalendarEvent[]     @relation("EventProjectResources")
+  tasks           TaskProjectResource[]
+  routines        RoutineProjectResource[]
+  calendarEvents  CalendarEventProjectResource[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId     String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace       Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId     String                         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace       Workspace                      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([attachmentId, workspaceId])
+  @@unique([id, workspaceId])
   @@index([projectId])
   @@index([workspaceId])
 }
@@ -3656,7 +3671,7 @@ model ShoppingList {
   /// Orders of some of its items (each delivered, picked up or paid on its own).
   orders             ShoppingOrder[]
   /// Tasks the list is for (a list whose tasks are all closed is closed too).
-  tasks              Task[]                     @relation("ShoppingListTasks")
+  tasks              ShoppingListTask[]
   /// Project it is put in by hand (it is in a project by this field, by its tasks or by the routines of its occurrences).
   projectId          String?
   project            Project?                   @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -4112,7 +4127,7 @@ model List {
   /// Categories it is filed in (flat, set in the settings).
   categories         ListCategory[]        @relation("ListCategories")
   /// Saved countdowns launched from it.
-  savedCountdowns    SavedCountdown[]      @relation("ListSavedCountdowns")
+  savedCountdowns    ListSavedCountdown[]
   /// Countdowns launched for it (running or rung).
   countdowns         Countdown[]
   stockMovements     StockMovement[]
@@ -4378,7 +4393,7 @@ model Routine {
   /// the migration): read and written through `type`.
   typeInWorkspace             TaskType?                  @relation("RoutineTypeInWorkspace", fields: [typeId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Saved countdowns launched from it.
-  savedCountdowns             SavedCountdown[]           @relation("RoutineSavedCountdowns")
+  savedCountdowns             RoutineSavedCountdown[]
   /// Countdowns launched for it (running or rung).
   countdowns                  Countdown[]
   /// Parent routine (null for a top-level one). Deleting a routine deletes its sub-routines or puts them one level up
@@ -4468,7 +4483,7 @@ model Routine {
   mergedShoppingLinks         ShoppingListRoutineMerge[]
   /// Documents linked to it: of the library, and of its project tree (not inherited by its sub-routines).
   libraryDocuments            LibraryDocument[]          @relation("RoutineLibraryDocuments")
-  projectResources            ProjectResource[]          @relation("RoutineProjectResources")
+  projectResources            RoutineProjectResource[]
   /// Routines to do before this one ("étendre le linge" requires "laver le linge").
   requires                    RoutineDependency[]        @relation("RoutineDependent")
   /// Routines requiring this one.
@@ -4478,7 +4493,7 @@ model Routine {
   relationsB                  RoutineRelation[]          @relation("RoutineRelationB")
   /// Occurrences ticked as done.
   checks                      RoutineCheck[]
-  timeEntries                 TimeEntry[]
+  timeEntries                 RoutineTimeEntry[]
   /// Comments (markdown).
   comments                    Comment[]
   /// Lists each occurrence gets a checklist of.
@@ -4698,5 +4713,185 @@ model CreditNoteCategory {
 
   @@id([profileId, categoryId])
   @@index([categoryId])
+  @@index([workspaceId])
+}
+
+/// Sprint a task is planned in. A link of two rows of one workspace (keys holding the workspace).
+model TaskSprint {
+  taskId      String
+  task        Task      @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  sprintId    String
+  sprint      Sprint    @relation(fields: [sprintId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, sprintId])
+  @@index([sprintId])
+  @@index([workspaceId])
+}
+
+/// Document of its project tree linked to a task. A link of two rows of one workspace (keys holding the workspace).
+model TaskProjectResource {
+  taskId      String
+  task        Task            @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  resourceId  String
+  resource    ProjectResource @relation(fields: [resourceId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, resourceId])
+  @@index([resourceId])
+  @@index([workspaceId])
+}
+
+/// Document of its project tree linked to a routine. A link of two rows of one workspace (keys holding the workspace).
+model RoutineProjectResource {
+  routineId   String
+  routine     Routine         @relation(fields: [routineId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  resourceId  String
+  resource    ProjectResource @relation(fields: [resourceId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([routineId, resourceId])
+  @@index([resourceId])
+  @@index([workspaceId])
+}
+
+/// Document of a project linked to an event. A link of two rows of one workspace (keys holding the workspace).
+model CalendarEventProjectResource {
+  eventId     String
+  event       CalendarEvent   @relation(fields: [eventId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  resourceId  String
+  resource    ProjectResource @relation(fields: [resourceId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, resourceId])
+  @@index([resourceId])
+  @@index([workspaceId])
+}
+
+/// Saved timer launched from a task. A link of two rows of one workspace (keys holding the workspace).
+model TaskSavedCountdown {
+  taskId           String
+  task             Task           @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  savedCountdownId String
+  savedCountdown   SavedCountdown @relation(fields: [savedCountdownId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId      String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, savedCountdownId])
+  @@index([savedCountdownId])
+  @@index([workspaceId])
+}
+
+/// Saved timer launched from a routine. A link of two rows of one workspace (keys holding the workspace).
+model RoutineSavedCountdown {
+  routineId        String
+  routine          Routine        @relation(fields: [routineId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  savedCountdownId String
+  savedCountdown   SavedCountdown @relation(fields: [savedCountdownId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId      String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([routineId, savedCountdownId])
+  @@index([savedCountdownId])
+  @@index([workspaceId])
+}
+
+/// Saved timer launched from an event. A link of two rows of one workspace (keys holding the workspace).
+model CalendarEventSavedCountdown {
+  eventId          String
+  event            CalendarEvent  @relation(fields: [eventId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  savedCountdownId String
+  savedCountdown   SavedCountdown @relation(fields: [savedCountdownId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId      String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, savedCountdownId])
+  @@index([savedCountdownId])
+  @@index([workspaceId])
+}
+
+/// Saved timer launched from a list. A link of two rows of one workspace (keys holding the workspace).
+model ListSavedCountdown {
+  listId           String
+  list             List           @relation(fields: [listId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  savedCountdownId String
+  savedCountdown   SavedCountdown @relation(fields: [savedCountdownId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId      String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([listId, savedCountdownId])
+  @@index([savedCountdownId])
+  @@index([workspaceId])
+}
+
+/// Task a time is spent on. A link of two rows of one workspace (keys holding the workspace).
+model TaskTimeEntry {
+  taskId      String
+  task        Task      @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  timeEntryId String
+  timeEntry   TimeEntry @relation(fields: [timeEntryId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, timeEntryId])
+  @@index([timeEntryId])
+  @@index([workspaceId])
+}
+
+/// Routine a time is spent on. A link of two rows of one workspace (keys holding the workspace).
+model RoutineTimeEntry {
+  routineId   String
+  routine     Routine   @relation(fields: [routineId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  timeEntryId String
+  timeEntry   TimeEntry @relation(fields: [timeEntryId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([routineId, timeEntryId])
+  @@index([timeEntryId])
+  @@index([workspaceId])
+}
+
+/// Task linked to an event. A link of two rows of one workspace (keys holding the workspace).
+model CalendarEventTask {
+  eventId     String
+  event       CalendarEvent @relation(fields: [eventId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  taskId      String
+  task        Task          @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, taskId])
+  @@index([taskId])
+  @@index([workspaceId])
+}
+
+/// Task a shopping list is for. A link of two rows of one workspace (keys holding the workspace).
+model ShoppingListTask {
+  shoppingListId String
+  shoppingList   ShoppingList @relation(fields: [shoppingListId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  taskId         String
+  task           Task         @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId    String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([shoppingListId, taskId])
+  @@index([taskId])
   @@index([workspaceId])
 }

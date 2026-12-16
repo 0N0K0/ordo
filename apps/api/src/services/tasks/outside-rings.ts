@@ -33,6 +33,7 @@ import {
   type RingPage,
   type RingSettings,
 } from '@ordo/shared';
+import { linkedIds } from '../core/relations';
 import { prisma } from '../../db';
 import type { AlarmRing, Workspace } from '../../generated/prisma/client';
 import { runInWorkspace } from '../../workspace-context';
@@ -191,11 +192,11 @@ async function dueAlarms(workspace: Workspace, several: boolean, now: Date): Pro
   await capRunningTimers();
   const [alarms, running, tree] = await Promise.all([
     prisma.alarm.findMany({ where: { enabled: true }, include: { task: { select: { id: true, number: true, label: true, projectId: true } }, project: { select: { id: true, label: true } } } }),
-    prisma.timeEntry.findMany({ where: { endedAt: null }, select: { id: true, projectId: true, tasks: { select: { id: true } }, startedAt: true, endedAt: true, pausedAt: true, pausedSeconds: true, duration: true } }),
+    prisma.timeEntry.findMany({ where: { endedAt: null }, select: { id: true, projectId: true, tasks: { select: { taskId: true } }, startedAt: true, endedAt: true, pausedAt: true, pausedSeconds: true, duration: true } }),
     // An alarm of a project counts the timers of its sub-projects too.
     prisma.project.findMany({ select: { id: true, parentId: true } }),
   ]);
-  const entries = running.map(({ tasks, ...entry }) => ({ ...entry, taskIds: tasks.map((task) => task.id), startedAt: entry.startedAt.toISOString(), endedAt: null, pausedAt: entry.pausedAt?.toISOString() ?? null }));
+  const entries = running.map(({ tasks, ...entry }) => ({ ...entry, taskIds: linkedIds(tasks, 'taskId'), startedAt: entry.startedAt.toISOString(), endedAt: null, pausedAt: entry.pausedAt?.toISOString() ?? null }));
   const projects = new Map(alarms.flatMap((alarm) => (alarm.project ? [[alarm.project.id, alarm.project] as const] : [])));
   return alarms.flatMap((alarm) => {
     const target = alarmTarget(alarm, () => alarm.task ?? undefined, (id) => projects.get(id));

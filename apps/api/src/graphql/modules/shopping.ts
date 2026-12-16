@@ -187,7 +187,7 @@ builder.prismaObject('ShoppingList', {
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
-    taskIds: t.idList(relationIds('tasks')),
+    taskIds: t.idList(relationIds('tasks', undefined, 'taskId')),
     projectId: t.exposeID('projectId', { nullable: true, description: 'Project it is put in by hand (its own field).' }),
     projectIds: t.idList({
       description: 'Projects it is in: its own, those of its tasks and those of the routines of the occurrences it is for, each once (`shoppingListProjectIds`).',
@@ -217,8 +217,8 @@ builder.prismaObject('ShoppingList', {
     closedAt: t.expose('closedAt', { type: 'DateTime', nullable: true }),
     closed: t.boolean({
       description: 'Closed by hand, or along with its tasks (all of them closed).',
-      select: { closedAt: true, tasks: { select: { closedAt: true } } },
-      resolve: (list) => list.closedAt !== null || shopping.tasksClosed(list.tasks),
+      select: { closedAt: true, tasks: { select: { task: { select: { closedAt: true } } } } },
+      resolve: (list) => list.closedAt !== null || shopping.tasksClosed(list.tasks.map((link) => link.task)),
     }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     items: t.relation('items', { query: { orderBy: BY_POSITION } }),
@@ -323,7 +323,7 @@ builder.queryFields((t) => ({
     type: ['ShoppingList'],
     description: 'Shopping lists, latest first: all, or those of a task.',
     args: { taskId: t.arg.id() },
-    resolve: (query, _root, { taskId }) => prisma.shoppingList.findMany({ ...query, where: taskId ? { tasks: { some: { id: taskId } } } : {}, orderBy: { createdAt: 'desc' } }),
+    resolve: (query, _root, { taskId }) => prisma.shoppingList.findMany({ ...query, where: taskId ? { tasks: { some: { taskId } } } : {}, orderBy: { createdAt: 'desc' } }),
   }),
 }));
 

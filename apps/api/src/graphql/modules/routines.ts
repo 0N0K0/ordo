@@ -245,7 +245,7 @@ const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineE
 /** Selection of one sub-routine not archived: a routine that has one is a group (never ticked). */
 const ACTIVE_CHILD = { children: { where: { archivedAt: null }, select: { id: true }, take: 1 } } as const;
 
-builder.prismaObject('Routine', {
+export const RoutineRef = builder.prismaObject('Routine', {
   description: 'Task repeating on a calendar rule, ticked once done for its current occurrence.',
   fields: (t) => ({
     id: t.exposeID('id'),
@@ -327,7 +327,7 @@ builder.prismaObject('Routine', {
     beneficiaryIds: t.idList(relationIds('beneficiaries', '« Bénéficiaires »: contributors it is for.')),
     beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', '« Bénéficiaires »: relations it is for.')),
     libraryDocumentIds: t.idList(relationIds('libraryDocuments', 'Documents of the library linked to it (not inherited).')),
-    projectResourceIds: t.idList(relationIds('projectResources', 'Documents of projects linked to it, of its project tree (not inherited).')),
+    projectResourceIds: t.idList(relationIds('projectResources', 'Documents of projects linked to it, of its project tree (not inherited).', 'resourceId')),
     requiredIds: t.idList({
       description: 'Routines to do before this one.',
       select: { requires: { select: { requiredId: true } } },
@@ -442,8 +442,8 @@ builder.prismaObject('Routine', {
     }),
     trackedSeconds: t.int({
       description: 'Time tracked on it, finished entries only; a time on several routines is shared equally between them.',
-      select: { timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { routines: true } } } } },
-      resolve: (routine) => Math.round(sumOf(routine.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.routines))),
+      select: { timeEntries: { where: { timeEntry: { duration: { not: null } } }, select: { timeEntry: { select: { duration: true, _count: { select: { routines: true } } } } } } },
+      resolve: (routine) => Math.round(sumOf(routine.timeEntries, ({ timeEntry }) => (timeEntry.duration ?? 0) / Math.max(1, timeEntry._count.routines))),
     }),
   }),
 });

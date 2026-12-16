@@ -103,7 +103,7 @@ builder.prismaObjectFields('SavedCountdown', (t) => ({
 
 // The tasks, routines and lists list the saved timers launched from them (the occurrences of the events too).
 for (const type of ['Task', 'Routine', 'List'] as const) {
-  builder.prismaObjectField(type as 'List', 'savedCountdownIds', (t) => t.idList(relationIds('savedCountdowns', 'Saved timers launched from it.')));
+  builder.prismaObjectField(type as 'List', 'savedCountdownIds', (t) => t.idList(relationIds('savedCountdowns', 'Saved timers launched from it.', 'savedCountdownId')));
 }
 
 const SavedCountdownInput = builder.inputType('SavedCountdownInput', {

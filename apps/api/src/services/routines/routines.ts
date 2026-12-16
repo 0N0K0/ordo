@@ -137,7 +137,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
-import { CATEGORY_ID, categoryIdsOf, connectIds, idsChanged, linkRows, orderedPair, relinkRows, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, idsChanged, linkedIds, linkRows, relinkRows, orderedPair, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -1035,7 +1035,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   if (inTrees) data.relatedIds = keptInTree(data.relatedIds, source?.relatedIds ?? treeKept(data.relatedIds, current ? relatedOf(current) : []), moved, outside, 'relatedIds', Boolean(data.projectId));
   // Documents of projects of its tree too (not inherited: those of the project it goes by).
   const resources = data.projectResourceIds.length;
-  const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, current?.projectResources.map((resource) => resource.id) ?? []);
+  const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, linkedIds(current?.projectResources, 'resourceId'));
   if (inTrees || given('libraryDocumentIds')) data.projectResourceIds = (await checkLinkedDocuments(data, { projectId: data.projectId ?? null, previous: keptResourceIds, moved, rootOf })) ?? [];
   const storedLinks: StoredRoutineLinks | null = current && {
     categoryIds: categoryIdsOf(current.categories),
@@ -1169,7 +1169,7 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
         beneficiaryRelations: { connect: connectIds(data.beneficiaryRelationIds) },
         categories: linkRows('categoryId', data.categoryIds),
         libraryDocuments: { connect: connectIds(data.libraryDocumentIds) },
-        projectResources: { connect: connectIds(data.projectResourceIds) },
+        projectResources: linkRows('resourceId', data.projectResourceIds),
         // A copy keeps the saved timers of the routine copied.
         ...(copyOf && { savedCountdowns: await linkedSavedCountdowns('ROUTINE', copyOf, tx) }),
       },
@@ -1440,7 +1440,7 @@ async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, opt
         beneficiaryRelations: linksSet('beneficiaryRelationIds'),
         categories: changed('categoryIds') ? relinkRows('categoryId', data.categoryIds) : undefined,
         libraryDocuments: linksSet('libraryDocumentIds'),
-        projectResources: linksSet('projectResourceIds'),
+        projectResources: changed('projectResourceIds') ? relinkRows('resourceId', data.projectResourceIds) : undefined,
       },
     });
     return dropped;

@@ -40,7 +40,7 @@ import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
-import { connectIds } from '../core/relations';
+import { linkRows, relinkRows } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { assertRoutineOccurrences, shoppingListOccurrences, writeRoutineOccurrences } from './list-routines';
@@ -409,7 +409,7 @@ export const CLOSED_LIST_MESSAGE = 'Liste d’achats clôturée : rouvrez-la, ou
  * @param {string} id List id.
  * @returns {Promise<{ closedAt: Date | null }[]>} Tasks.
  */
-const shoppingListTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { closedAt: true } });
+const shoppingListTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { shoppingListId: id } } }, select: { closedAt: true } });
 
 /**
  * Loads a list whose items can be changed (added, changed, duplicated, made a product, removed, a list added or
@@ -508,8 +508,7 @@ export async function assertShoppingProject(projectId: string | null, current: s
  * @returns {Promise<ShoppingList>} List.
  */
 export async function createShoppingList({ label, taskIds, missing, projectId = null }: { label: string; taskIds: string[]; missing: boolean; projectId?: string | null }): Promise<ShoppingList> {
-  const tasks = connectIds(await assertTasks(taskIds));
-  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: { connect: tasks } };
+  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: linkRows('taskId', await assertTasks(taskIds)) };
   // The archived products are not offered anymore.
   const products = missing ? await missingProducts() : [];
   return inTransaction(async () => {
@@ -545,17 +544,15 @@ export async function updateShoppingList(id: string, { label, taskIds, projectId
     const list = await findOpenShoppingList(id);
     if (projectId !== undefined) await assertShoppingProject(projectId, list.projectId);
     const links = occurrences && (await assertRoutineOccurrences(occurrences, await shoppingListOccurrences(id)));
-    const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
+    const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { shoppingListId: id } } }, select: { id: true } });
   const tasks =
     taskIds === undefined
       ? null
-      : connectIds(
-          await assertTasks(
-            taskIds,
-            current.map((task) => task.id),
-          ),
+      : await assertTasks(
+          taskIds,
+          current.map((task) => task.id),
         );
-    const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: { set: tasks } }) };
+    const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: relinkRows('taskId', tasks) }) };
     if (links) await writeRoutineOccurrences(id, links);
     return prisma.shoppingList.update({ where: { id }, data });
   });

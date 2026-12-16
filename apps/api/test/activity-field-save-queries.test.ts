@@ -298,7 +298,7 @@ describe('save of one field of an activity: the queries it sends, the fields it 
     }
   });
 
-  it('lists changed (an item removed, a list emptied): written with `set`, for all the occurrences of a series and for a one-off event', async () => {
+  it('lists changed (an item removed, a list emptied): written again whole (`set`, or the link rows replaced), for all the occurrences of a series and for a one-off event', async () => {
     const oneOff = ROWS.calendarEvent;
     const recurrence = { ...DEFAULT_RECURRENCE, weekdays: [4] };
     const held = { categories: [{ categoryId: 'work' }, { categoryId: 'health' }], tasks: [{ id: 'task' }] };
@@ -349,7 +349,7 @@ describe('save of one field of an activity: the queries it sends, the fields it 
       projectResourceIds: [],
       routineLinks: [],
     };
-    const expected = { categories: relinkRows('categoryId', ['work']), tasks: { set: [] } };
+    const expected = { categories: relinkRows('categoryId', ['work']), tasks: relinkRows('taskId', []) };
     expect(await listsWritten({ ...(oneOff as Record<string, unknown>), ...held, recurrence }, () => updateCalendarEvent('event', input, 'ALL', '2026-12-10'))).toEqual(expected);
     expect(await listsWritten({ ...(oneOff as Record<string, unknown>), ...held }, () => patchCalendarEvent('event', { label: 'Yoga', categoryIds: ['work'], taskIds: [] }))).toEqual(expected);
   });

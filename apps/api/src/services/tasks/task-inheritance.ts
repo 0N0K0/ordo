@@ -3,7 +3,7 @@ import { prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
 import { toJson } from '../core/json';
-import { connectIds } from '../core/relations';
+import { connectIds, linkedIds } from '../core/relations';
 
 /** Columns of a task its inheritance reads (a Prisma selection). */
 export const INHERITING_TASK_SELECT = {
@@ -23,7 +23,7 @@ export const INHERITING_TASK_SELECT = {
   assignees: { select: { id: true } },
   beneficiaries: { select: { id: true } },
   beneficiaryRelations: { select: { id: true } },
-  sprints: { select: { id: true } },
+  sprints: { select: { sprintId: true } },
 } as const;
 
 /** Task row as `INHERITING_TASK_SELECT` loads it. */
@@ -53,7 +53,7 @@ function inheritingTask(row: InheritingTaskRow): InheritingTask {
     assigneeIds: ids(row.assignees),
     beneficiaryIds: ids(row.beneficiaries),
     beneficiaryRelationIds: ids(row.beneficiaryRelations),
-    sprintIds: ids(row.sprints),
+    sprintIds: linkedIds(row.sprints, 'sprintId'),
   };
 }
 

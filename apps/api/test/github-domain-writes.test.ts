@@ -88,8 +88,9 @@ describe('writes of the GitHub sync done by the domain of their rows', () => {
     const raw = () => sent().flatMap((query) => (query.query.startsWith('$raw.') ? [query.query] : []));
     await runInWorkspace(WORKSPACE, () => mergeSprintInto('paired', 'twin'));
     expect(own()).toEqual([
-      { query: 'task.findMany', args: { where: { sprints: { some: { id: 'paired' } } }, select: { id: true } } },
-      { query: 'sprint.update', args: { where: { id: 'twin' }, data: { tasks: { connect: [{ id: 'task' }] } } } },
+      // Those already in the twin keep their link (written once: `skipDuplicates`).
+      { query: 'task.findMany', args: { where: { sprints: { some: { sprintId: 'paired' } } }, select: { id: true } } },
+      { query: 'sprint.update', args: { where: { id: 'twin' }, data: { tasks: { createMany: { data: [{ taskId: 'task' }], skipDuplicates: true } } } } },
       { query: 'sprint.delete', args: { where: { id: 'paired' } } },
     ]);
     expect(raw()).toEqual(SAVED_FILTERS);

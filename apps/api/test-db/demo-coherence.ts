@@ -100,17 +100,17 @@ async function workspaceIssues(workspaceId: string): Promise<string[]> {
   }
 
   // --- Time spent on a routine: the routine ticked that day, when the time ended or later -----------------------
-  for (const entry of await prisma.timeEntry.findMany({ where: { routines: { some: {} } }, select: { startedAt: true, endedAt: true, routines: { select: { id: true, label: true } } } })) {
-    for (const routine of entry.routines) {
+  for (const entry of await prisma.timeEntry.findMany({ where: { routines: { some: {} } }, select: { startedAt: true, endedAt: true, routines: { select: { routine: { select: { id: true, label: true } } } } } })) {
+    for (const { routine } of entry.routines) {
       const ticked = await prisma.routineCheck.count({ where: { routineId: routine.id, date: parseDay(dayIn(entry.startedAt)), doneAt: { gte: entry.endedAt ?? now } } });
       if (!ticked) issues.push(`Routine « ${routine.label} » : temps du ${dayIn(entry.startedAt)} sans coche à sa fin ou après.`);
     }
   }
 
   // --- Calendar: exceptions on days of their rule ----------------------------------------------------------------
-  for (const event of await prisma.calendarEvent.findMany({ where: { tasks: { some: {} } }, select: { label: true, contributors: { select: { id: true } }, tasks: { select: { label: true, assignees: { select: { id: true } } } } } })) {
+  for (const event of await prisma.calendarEvent.findMany({ where: { tasks: { some: {} } }, select: { label: true, contributors: { select: { id: true } }, tasks: { select: { task: { select: { label: true, assignees: { select: { id: true } } } } } } } })) {
     const contributors = event.contributors.map((contributor) => contributor.id);
-    for (const task of event.tasks) {
+    for (const { task } of event.tasks) {
       if (!sharePeople(task.assignees.map((assignee) => assignee.id), contributors)) issues.push(`Évènement « ${event.label} » : sans contributeur en commun avec « ${task.label} ».`);
     }
   }

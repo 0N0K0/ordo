@@ -365,7 +365,7 @@ builder.prismaObject('Task', {
     deadTimes: t.field({ type: [DeadTimeRef], description: '« Temps morts »: waits a timer is launched for.', resolve: (task) => readDeadTimes(task.deadTimes) }),
     parentId: t.exposeID('parentId', { nullable: true }),
     milestoneId: t.exposeID('milestoneId', { nullable: true }),
-    sprintIds: t.idList(relationIds('sprints', 'Sprints the task is planned in.')),
+    sprintIds: t.idList(relationIds('sprints', 'Sprints the task is planned in.', 'sprintId')),
     githubUrl: t.exposeString('githubUrl', { nullable: true, description: 'Issue on GitHub (null for a draft issue or an unlinked task).' }),
     githubNumber: t.exposeInt('githubNumber', { nullable: true }),
     githubLinked: t.boolean({ description: 'Synchronized with an item of a GitHub board.', resolve: (task) => task.githubItemId !== null }),
@@ -380,7 +380,7 @@ builder.prismaObject('Task', {
     beneficiaryIds: t.idList(relationIds('beneficiaries', '« Bénéficiaires »: contributors the task is for.')),
     beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', '« Bénéficiaires »: relations the task is for.')),
     libraryDocumentIds: t.idList(relationIds('libraryDocuments', 'Documents of the library linked to it (not inherited).')),
-    projectResourceIds: t.idList(relationIds('projectResources', 'Documents of projects linked to it, of its project tree (not inherited).')),
+    projectResourceIds: t.idList(relationIds('projectResources', 'Documents of projects linked to it, of its project tree (not inherited).', 'resourceId')),
     blockingIds: t.idList({
       description: 'Tasks this task blocks.',
       select: { blocking: { select: { blockedId: true } } },
@@ -398,8 +398,8 @@ builder.prismaObject('Task', {
     commentCount: t.relationCount('comments'),
     trackedSeconds: t.int({
       description: 'Tracked time in seconds: each finished time entry is shared equally between its tasks.',
-      select: { timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { tasks: true } } } } },
-      resolve: (task) => Math.round(sumOf(task.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.tasks))),
+      select: { timeEntries: { where: { timeEntry: { duration: { not: null } } }, select: { timeEntry: { select: { duration: true, _count: { select: { tasks: true } } } } } } },
+      resolve: (task) => Math.round(sumOf(task.timeEntries, ({ timeEntry }) => (timeEntry.duration ?? 0) / Math.max(1, timeEntry._count.tasks))),
     }),
   }),
 });

@@ -133,6 +133,20 @@ describe('minuteur', () => {
   });
 });
 
+describe('tables de liaison', () => {
+  it('refuses a task linked to a sprint or a time of another workspace, keeps links in its own', async () => {
+    const elsewhere = await otherProject();
+    const sprintId = await runInWorkspace(other, async () => (await prisma.sprint.create({ data: { label: 'Sprint d’ailleurs', startDate: new Date('2026-11-02'), endDate: new Date('2026-11-13'), projectId: elsewhere } })).id);
+    await inWorkspace(async () => {
+      const task = await prisma.task.create({ data: { label: 'Tâche' } });
+      await expect(prisma.task.update({ where: { id: task.id }, data: { sprints: { create: [{ sprintId }] } } })).rejects.toThrow(refusedBy('TaskSprint_sprintId_workspaceId_fkey'));
+      const time = await prisma.timeEntry.create({ data: { startedAt: new Date('2026-11-02T09:00:00Z') } });
+      await expect(prisma.timeEntry.update({ where: { id: time.id }, data: { tasks: { create: [{ taskId: task.id }] } } })).resolves.toBeTruthy();
+      expect(await prisma.taskTimeEntry.findMany({ select: { taskId: true, workspaceId: true } })).toEqual([{ taskId: task.id, workspaceId: workspace.id }]);
+    });
+  });
+});
+
 describe('approvisionnement', () => {
   it('refuses a shopping list and an order in a project of another workspace', async () => {
     const elsewhere = await otherProject();
