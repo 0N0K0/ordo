@@ -358,10 +358,9 @@ describe('myDayRows: parents above their items, at each hour', () => {
 });
 
 describe('myDayRows: the deliveries of the orders', () => {
-  it('at its time, after the tasks; late today at its hours all the same (its period before today: at the head); received at the bottom', () => {
+  it('at its time, after the tasks; late today at its hours all the same; received at the bottom', () => {
     const layout = myDayRows(
       [
-        item('d-late', 'delivery', { late: true }),
         item('d-late-8', 'delivery', { late: true, time: { start: '08:00', end: '09:00' } }),
         item('t-17', 'task', { ownHours: true, windows: [{ fromTime: '17:00', dueTime: null }] }),
         item('d-17', 'delivery', { time: { start: '17:00', end: '19:00' } }),
@@ -369,7 +368,7 @@ describe('myDayRows: the deliveries of the orders', () => {
       ],
       { day: TODAY, now: NOW },
     );
-    expect(keys(layout)).toEqual({ header: ['d-late'], hours: ['8: d-late-8', '10:', '17: t-17 d-17'], unplaced: [], finished: ['d-done'] });
+    expect(keys(layout)).toEqual({ header: [], hours: ['8: d-late-8', '10:', '17: t-17 d-17'], unplaced: [], finished: ['d-done'] });
   });
 
   it('a period over several days: its start the first day, the head the middle days, its end the last day', () => {

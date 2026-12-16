@@ -122,7 +122,7 @@ type DeliveryTimes = { windowFrom: string | Date | null; windowTo: string | Date
 
 /** A delivery on a day of « Ma journée » (the fields of its `MyDayItem`): where its period puts it, late, or received. */
 export interface DeliveryDay {
-  /** First and last days of its period in Paris (YYYY-MM-DD); none: the day alone (late today, received that day). */
+  /** First and last days of its period in Paris (YYYY-MM-DD); none: the day alone (received that day). */
   startDate?: string;
   endDate?: string;
   /** Its times in Paris (HH:MM): the start of its period on its first day, the end on its last day. */
@@ -152,7 +152,7 @@ export function deliveryDays(delivery: DeliveryTimes): Required<Pick<DeliveryDay
 /**
  * A delivery on a day of « Ma journée »: received, on the day it was received only, done at that time (whatever its
  * period); not received and late now (`deliveryState`), today at its hours when its period is on today (it stays at
- * them: `myDayRows`), else at the head of the day; otherwise on the days of its period (its first day at its start, its last day at its end); none without period, nor on another day.
+ * them: `myDayRows`), not shown when its period ended a day before; otherwise on the days of its period (its first day at its start, its last day at its end); none without period, nor on another day.
  * @param {DeliveryTimes} delivery Delivery.
  * @param {string} day Day shown (YYYY-MM-DD).
  * @param {Date} now Now (today is read in Paris).
@@ -166,8 +166,8 @@ export function deliveryDay(delivery: DeliveryTimes, day: string, now: Date): De
   const today = parisParts(now).date;
   const days = deliveryDays(delivery);
   const within = days && days.startDate <= day && day <= days.endDate ? days : null;
-  // Late today: at its hours when its period is on today, else at the head of the day.
-  if (day === today && deliveryState({ pickup: false, windowFrom: delivery.windowFrom, windowTo: delivery.windowTo, receivedAt: null }, now.getTime()).kind === 'LATE') return { ...within, late: true };
+  // Late today: at its hours when its period is on today; its period ended a day before, not shown any more.
+  if (within && day === today && deliveryState({ pickup: false, windowFrom: delivery.windowFrom, windowTo: delivery.windowTo, receivedAt: null }, now.getTime()).kind === 'LATE') return { ...within, late: true };
   return within;
 }
 

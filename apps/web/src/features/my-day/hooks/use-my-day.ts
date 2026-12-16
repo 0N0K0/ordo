@@ -468,7 +468,7 @@ export function useMyDay(day: string): MyDay {
       }
     }
     items.push(...taskItems.values());
-    // Deliveries: received, the day they were received; late, today in the free zones; else on the days of their period.
+    // Deliveries: received, the day they were received; else on the days of their period, late ones today at their hours.
     for (const delivery of dayDeliveries) {
       const onDay = deliveryDay({ windowFrom: delivery.windowFrom, windowTo: delivery.windowTo, receivedAt: delivery.receivedAt }, day, new Date(now));
       if (onDay) items.push({ kind: 'delivery', key: joinedKey('delivery', delivery.id), delivery, ...onDay });
