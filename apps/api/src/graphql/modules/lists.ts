@@ -68,8 +68,8 @@ builder.prismaObject('ListItem', {
     perishable: t.exposeBoolean('perishable'),
     storageId: t.exposeID('storageId', { nullable: true }),
     optional: t.exposeBoolean('optional', { description: 'Not needed: bought if possible.' }),
-    memberIds: t.idList(relationIds('members')),
-    relationIds: t.idList(relationIds('relations')),
+    memberIds: t.idList(relationIds('members', { key: 'contributorId' })),
+    relationIds: t.idList(relationIds('relations', { key: 'relationId' })),
     position: t.exposeInt('position'),
   }),
 });
@@ -84,7 +84,7 @@ builder.prismaObject('List', {
     note: t.exposeString('note', { nullable: true }),
     portions: t.exposeInt('portions', { nullable: true, description: 'Portions it is made for (none: no portions).' }),
     projectId: t.exposeID('projectId', { nullable: true }),
-    categoryIds: t.idList(relationIds('categories')),
+    categoryIds: t.idList(relationIds('categories', { key: 'categoryId' })),
     position: t.exposeInt('position'),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
@@ -295,9 +295,11 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  createList: t.id({
+  createList: t.prismaField({
+    type: 'List',
+    description: 'Creates a list; gives it back as saved.',
     args: { input: t.arg({ type: ListInputRef, required: true }) },
-    resolve: async (_root, { input }) => (await lists.createList(listInput(input))).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.list, query, lists.createList(listInput(input))),
   }),
   updateList: t.prismaField({
     type: 'List',
@@ -316,29 +318,33 @@ builder.mutationFields((t) => ({
       );
     },
   }),
-  addListItem: t.id({
+  addListItem: t.prismaField({
+    type: 'ListItem',
+    description: 'Adds an item to a list; gives it back as saved.',
     args: { listId: t.arg.id({ required: true }), input: t.arg({ type: ListItemInputRef, required: true }) },
-    resolve: async (_root, { listId, input }) => (await lists.addListItem(listId, itemInput(input))).id,
+    resolve: (query, _root, { listId, input }) => reloaded(prisma.listItem, query, lists.addListItem(listId, itemInput(input))),
   }),
   addListProducts: t.int({
     description: 'Adds products of the workspace to a list; returns the number added.',
     args: { listId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
     resolve: (_root, { listId, productIds }) => lists.addListProducts(listId, productIds),
   }),
-  addListChild: t.id({
-    description: 'Puts a list inside a list, times a multiplier (a loop is refused).',
+  addListChild: t.prismaField({
+    type: 'ListItem',
+    description: 'Puts a list inside a list, times a multiplier (a loop is refused); gives it back as saved.',
     args: { listId: t.arg.id({ required: true }), childListId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
-    resolve: async (_root, { listId, childListId, multiplier }) => (await lists.addListChild(listId, { childListId, multiplier })).id,
+    resolve: (query, _root, { listId, childListId, multiplier }) => reloaded(prisma.listItem, query, lists.addListChild(listId, { childListId, multiplier })),
   }),
   setListChildMultiplier: t.boolean({
     description: 'Changes how many times a line of a list takes the list it contains.',
     args: { id: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
     resolve: (_root, { id, multiplier }) => done(lists.setListChildMultiplier(id, multiplier)),
   }),
-  updateListItem: t.boolean({
-    description: 'Changes some fields of an item of a list, checked as the whole item.',
+  updateListItem: t.prismaField({
+    type: 'ListItem',
+    description: 'Changes some fields of an item of a list, checked as the whole item; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ListItemPatchRef, required: true }) },
-    resolve: (_root, { id, input }) => done(lists.updateListItem(id, itemPatch(input))),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.listItem, query, lists.updateListItem(id, itemPatch(input))),
   }),
   deleteListItems: t.boolean({
     args: { ids: t.arg.idList({ required: true }) },
@@ -350,7 +356,12 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
     resolve: (_root, { id, multiplier }) => stock.useList(id, multiplier),
   }),
-  duplicateList: t.id({ args: { id: t.arg.id({ required: true }) }, resolve: async (_root, { id }) => (await lists.duplicateList(id)).id }),
+  duplicateList: t.prismaField({
+    type: 'List',
+    description: 'Copies a list; gives the copy back as saved.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (query, _root, { id }) => reloaded(prisma.list, query, lists.duplicateList(id)),
+  }),
   deleteList: t.boolean({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(lists.deleteList(id)),
@@ -387,14 +398,17 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), listId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
     resolve: (_root, { id, listId, multiplier }) => done(lists.addListToChecklist(id, listId, multiplier)),
   }),
-  addChecklistItem: t.id({
+  addChecklistItem: t.prismaField({
+    type: 'ChecklistItem',
+    description: 'Adds an item to a checklist; gives it back as saved.',
     args: { checklistId: t.arg.id({ required: true }), input: t.arg({ type: ListItemInputRef, required: true }) },
-    resolve: async (_root, { checklistId, input }) => (await lists.addChecklistItem(checklistId, itemInput(input))).id,
+    resolve: (query, _root, { checklistId, input }) => reloaded(prisma.checklistItem, query, lists.addChecklistItem(checklistId, itemInput(input))),
   }),
-  updateChecklistItem: t.boolean({
-    description: 'Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.',
+  updateChecklistItem: t.prismaField({
+    type: 'ChecklistItem',
+    description: 'Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ListItemPatchRef, required: true }) },
-    resolve: (_root, { id, input }) => done(lists.updateChecklistItem(id, itemPatch(input))),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.checklistItem, query, lists.updateChecklistItem(id, itemPatch(input))),
   }),
   setChecklistItemsChecked: t.boolean({
     args: { ids: t.arg.idList({ required: true }), checked: t.arg.boolean({ required: true }) },

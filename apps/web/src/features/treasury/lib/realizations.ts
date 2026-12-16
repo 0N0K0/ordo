@@ -1,4 +1,4 @@
-import { exceptionOn, forecastOccurrences, storedRepetition, toCents, type OccurringForecast, type Recurrence } from '@ordo/shared';
+import { changedAmountOn, exceptionOn, forecastOccurrences, storedRepetition, toCents, type OccurringForecast, type Recurrence } from '@ordo/shared';
 import { periodInWords } from '@ordo/shared';
 import { isRuleDay } from '../../../components/recurrence/exceptions';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
@@ -22,6 +22,41 @@ export const occurringOf = (entry: Pick<AnyEntry, 'date' | 'amount' | 'recurrenc
   ]),
   lines: entry.lines.map((line) => ({ id: line.id, mode: line.mode, value: line.value })),
 });
+
+/**
+ * Signed amount of an occurrence of a forecast, before any of its parts is realized: that of its exception « modifiée »
+ * (`changedAmountOn`), else the forecast's.
+ * @param {Pick<AnyEntry, 'amount' | 'recurrence' | 'exceptions'>} entry Forecast.
+ * @param {string | null} occurrence Day of the rule (none: a simple forecast).
+ * @returns {number} Amount.
+ */
+export const occurrenceAmountOf = (entry: Pick<AnyEntry, 'amount' | 'recurrence' | 'exceptions'>, occurrence: string | null): number =>
+  (occurrence ? changedAmountOn(storedRepetition(entry.recurrence, entry.exceptions), occurrence) : null) ?? entry.amount;
+
+/** Amounts a row of the forecast shows for a forecast: its occurrence's, and what is still expected of it. */
+export interface OccurrenceAmounts {
+  /** Signed amount of the occurrence (`occurrenceAmountOf`). */
+  amount: number;
+  /** The occurrence has no amount of its own (`changedAmountOn`): changed in place, it changes the forecast's. */
+  editable: boolean;
+  /** Signed amount still expected, when a part of it is realized; null: all of it. */
+  remaining: number | null;
+}
+
+/**
+ * Amount a row of the forecast shows for a forecast: the amount of its occurrence before any part is realized
+ * (`occurrenceAmountOf`), changed in place when it is the forecast's (an occurrence « modifiée » changes from its
+ * menu), with what is still expected under it once a part is realized (300 € expected, 100 € realized: 300 €, 200 €
+ * still expected).
+ * @param {Pick<AnyEntry, 'amount' | 'recurrence' | 'exceptions'>} entry Forecast.
+ * @param {{ amount: number, occurrenceDate?: string | null }} item Row: the amount still expected, the day of its rule.
+ * @returns {OccurrenceAmounts} Amounts.
+ */
+export function occurrenceAmounts(entry: Pick<AnyEntry, 'amount' | 'recurrence' | 'exceptions'>, item: { amount: number; occurrenceDate?: string | null }): OccurrenceAmounts {
+  const own = item.occurrenceDate ? changedAmountOn(storedRepetition(entry.recurrence, entry.exceptions), item.occurrenceDate) : null;
+  const amount = own ?? entry.amount;
+  return { amount, editable: own === null, remaining: toCents(item.amount) === toCents(amount) ? null : item.amount };
+}
 
 /**
  * An occurrence of a forecast realized, as a line of its exceptions: « Le 5 nov. 2026 : réalisée (mouvement du 6 nov.

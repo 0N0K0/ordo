@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipText, collator, countWith, elides, fileName, fitName, nameKey, safeFilename, sameName, UNNAMED_FILE } from '../../src/core/text';
+import { clipText, collator, countWith, elides, fileName, fitName, freeLabel, nameKey, safeFilename, sameName, UNNAMED_FILE } from '../../src/core/text';
 import { TEXT_MAX } from '../../src/core/rules';
 import { movedTo } from '../../src/core/collections';
 import { childrenByParent, isUnderOrSelf, pathOf, reaches, subtreeOf } from '../../src/core/tree';
@@ -21,6 +21,12 @@ describe('names built within 250 characters', () => {
     const name = fitName('Report de « ', 'y'.repeat(300), ' »');
     expect(name).toHaveLength(TEXT_MAX);
     expect(name.startsWith('Report de « ') && name.endsWith(' »')).toBe(true);
+  });
+
+  it('freeLabel: the label when free, else the first free number, within 250 characters', () => {
+    expect(freeLabel('Valise', new Set(['Courses']))).toBe('Valise');
+    expect(freeLabel('Valise', new Set(['Valise', 'Valise (2)']))).toBe('Valise (3)');
+    expect(freeLabel('L'.repeat(250), new Set(['L'.repeat(250)]))).toBe(`${'L'.repeat(246)} (2)`);
   });
 
   it('clipText: trimmed, then cut', () => {

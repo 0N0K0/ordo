@@ -159,18 +159,17 @@ builder.queryFields((t) => ({
   expectedDeliveries: t.prismaField({
     type: ['ShoppingDelivery'],
     description:
-      'Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with late, those not received whose period ended before now too; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.',
+      'Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.',
     args: {
       from: t.arg({ type: 'Date', required: true }),
       to: t.arg({ type: 'Date', required: true }),
       includeArchived: t.arg.boolean({ defaultValue: false }),
-      late: t.arg.boolean({ defaultValue: false }),
       receivedInPeriod: t.arg.boolean({ defaultValue: false }),
     },
-    resolve: (query, _root, { from, to, includeArchived, late, receivedInPeriod }) =>
+    resolve: (query, _root, { from, to, includeArchived, receivedInPeriod }) =>
       prisma.shoppingDelivery.findMany({
         ...query,
-        where: expectedDeliveriesWhere({ from, to, includeArchived: Boolean(includeArchived), late: Boolean(late), receivedInPeriod: Boolean(receivedInPeriod), now: new Date() }),
+        where: expectedDeliveriesWhere({ from, to, includeArchived: Boolean(includeArchived), receivedInPeriod: Boolean(receivedInPeriod) }),
         orderBy: [{ order: { date: 'desc' } }, { order: { createdAt: 'desc' } }, BY_POSITION_ONLY],
       }),
   }),
@@ -183,11 +182,12 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  createShoppingOrder: t.id({
-    description: 'Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards).',
+  createShoppingOrder: t.prismaField({
+    type: 'ShoppingOrder',
+    description: 'Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards); gives it back as saved.',
     args: { shoppingListId: t.arg.id(), input: t.arg({ type: OrderInput, required: true }) },
-    resolve: async (_root, { shoppingListId, input }) =>
-      (await orders.createOrder(shoppingListId || null, { storeId: input.storeId || null, date: input.date, number: input.number ?? null, url: input.url ?? null, projectId: input.projectId || null, itemIds: input.itemIds })).id,
+    resolve: (query, _root, { shoppingListId, input }) =>
+      reloaded(prisma.shoppingOrder, query, orders.createOrder(shoppingListId || null, { storeId: input.storeId || null, date: input.date, number: input.number ?? null, url: input.url ?? null, projectId: input.projectId || null, itemIds: input.itemIds })),
   }),
   updateShoppingOrder: t.prismaField({
     type: 'ShoppingOrder',
@@ -222,11 +222,12 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
     resolve: (_root, { id, entryId }) => done(attachEntry({ orderId: id }, entryId || null)),
   }),
-  createShoppingDelivery: t.id({
+  createShoppingDelivery: t.prismaField({
+    type: 'ShoppingDelivery',
+    description: 'Creates a delivery of an order, with some of its items; gives it back as saved.',
     args: { orderId: t.arg.id({ required: true }), input: t.arg({ type: DeliveryInput, required: true }) },
-    resolve: async (_root, { orderId, input }) =>
-      (
-        await orders.createDelivery(orderId, {
+    resolve: (query, _root, { orderId, input }) =>
+      reloaded(prisma.shoppingDelivery, query, orders.createDelivery(orderId, {
           label: input.label ?? null,
           trackingUrl: input.trackingUrl ?? null,
           pickup: input.pickup,
@@ -236,8 +237,7 @@ builder.mutationFields((t) => ({
           lat: input.lat ?? null,
           lon: input.lon ?? null,
           itemIds: input.itemIds,
-        })
-      ).id,
+        })),
   }),
   updateShoppingDelivery: t.prismaField({
     type: 'ShoppingDelivery',
@@ -254,10 +254,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), missing: t.arg.boolean({ required: true }) },
     resolve: (_root, { id, missing }) => done(purchases.setItemMissing(id, missing)),
   }),
-  updateShoppingPurchase: t.boolean({
-    description: 'Changes the purchase of an item bought: the quantity received, the product received instead of its own; its stock follows.',
+  updateShoppingPurchase: t.prismaField({
+    type: 'ShoppingItem',
+    description: 'Changes the purchase of an item bought: the quantity received, the product received instead of its own; its stock follows; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: PurchasePatch, required: true }) },
-    resolve: (_root, { id, input }) => done(purchases.updatePurchase(id, patchOf(input, ['quantity', 'replacementId']))),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingItem, query, purchases.updatePurchase(id, patchOf(input, ['quantity', 'replacementId']))),
   }),
   setShoppingItemReturn: t.boolean({
     description: 'Sends an item bought back to the store (its quantity leaves the stock), or changes its return: the quantity sent back, the treasury entry of its refund.',

@@ -5,7 +5,7 @@ import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '.
 import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import { EqualsIcon, TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { splitAmounts, splitOverrun, splitTotalAmount, type TreasuryLineMode, fromCents, MONEY_DECIMALS, NUMBER_DECIMALS } from '@ordo/shared';
+import { splitAmounts, splitOverrun, splitTotalAmount, type TreasuryLineMode, fromCents, toCents, MONEY_DECIMALS, NUMBER_DECIMALS } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
@@ -45,7 +45,7 @@ import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
 
 /** Why « Appliquer au mouvement » is disabled under an occurrence of a forecast with an amount of its own. */
-const OWN_AMOUNT_HINT = 'Cette occurrence a son propre montant, qui se change depuis son menu : la répartition et ce bouton sont ceux de la série.';
+const OWN_AMOUNT_HINT = 'Cette occurrence a son propre montant, qui se change depuis son menu : ce bouton changerait le montant de la série.';
 
 /** Key of the line of "me" (no member nor relation). */
 const ME = ME_KEY;
@@ -60,14 +60,22 @@ const ME = ME_KEY;
  * `splitOverrun`; never refused), followed by « Appliquer au mouvement », which gives the entry the total of its split
  * as its amount (`splitTotalAmount`; disabled, with why, when no amount is), with the lines of other entries linked to
  * it (« Non réparti lié à : », each unlinked from its cross). An entry that is not split yet shows how to start.
- * @param {{ entry: AnyEntry, env: EntryEnv, ownAmount?: boolean }} props Component props: `ownAmount`, unfolded under an
- *   occurrence of a forecast with an amount of its own (« modifiée »), whose amount does not follow the series: « Appliquer
- *   au mouvement » is disabled there (it would change the amount of the series). Optional. Default = false.
+ * @param {{ entry: AnyEntry, env: EntryEnv, amount?: number }} props Component props: `amount`, the signed amount of the
+ *   row it is unfolded under, an occurrence of a forecast with an amount of its own (« modifiée ») whose amount does not
+ *   follow the series: its lines (those of the series) are shown on it (their amounts, « Non réparti », what goes past
+ *   it), as the parts expected when it is realized (`pendingParts`), and saved on the series (a new line takes what the
+ *   series leaves; a line changing unit keeps its share of the series); « Appliquer au mouvement » is disabled there
+ *   (it would change the amount of the series), shown while something is left. Optional. Default = the amount of the
+ *   entry.
  * @returns {JSX.Element} Table.
  */
-export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyEntry; env: EntryEnv; ownAmount?: boolean }) {
+export function EntryLinesTable({ entry, env, amount = entry.amount }: { entry: AnyEntry; env: EntryEnv; amount?: number }) {
   const values = entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId });
-  const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
+  // Under an occurrence « modifiée »: its lines shown on its own amount, saved on the series (what a new line takes,
+  // the share kept when the unit of a line changes).
+  const ownAmount = toCents(amount) !== toCents(entry.amount);
+  const { amounts, remainder } = splitAmounts(amount, entry.lines);
+  const series = ownAmount ? splitAmounts(entry.amount, entry.lines) : { amounts, remainder };
   const sign = entry.amount < 0 ? -1 : 1;
   const { perso } = useActiveWorkspace();
   const rows: LineRow[] = values.lines.map((line, index) => ({
@@ -87,10 +95,10 @@ export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyE
   const { updateEntry } = useTreasuryMutations();
   const members = env.settings?.treasuryMembers ?? [];
   const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
-  // What is left to split, in the direction of the entry (cents): what a new line takes (nothing left: 0).
-  const left = Math.max(0, remainder * sign);
+  // What is left to split of the entry, in its direction (cents): what a new line takes (nothing left: 0).
+  const left = Math.max(0, series.remainder * sign);
   // How far the split goes past its amount (cents; allowed): told with its « Non réparti », as information.
-  const over = splitOverrun(entry.amount, entry.lines);
+  const over = splitOverrun(amount, entry.lines);
   // Lines of other entries linked to what its lines leave (split), unlinked here.
   const linkedToRemainder = remainderLinks(entry);
 
@@ -249,17 +257,17 @@ export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyE
                 {over > 0 && ` — ${splitOverText(over)}`}
               </Text>
             )}
-            {total && (
+            {(ownAmount ? remainder !== 0 : total) && (
               <ActionButton
                 priority="tertiary"
                 icon={<EqualsIcon aria-hidden />}
-                disabled={ownAmount || total.refusal !== undefined}
+                disabled={ownAmount || !total || total.refusal !== undefined}
                 hint={
-                  ownAmount
+                  ownAmount || !total
                     ? OWN_AMOUNT_HINT
                     : (total.refusal ?? `Le montant du mouvement devient ${signedText(total.amount, fmt.money)}, le total de la répartition.`)
                 }
-                onClick={() => !ownAmount && total.amount !== undefined && applyTotal(total.amount)}
+                onClick={() => !ownAmount && total?.amount !== undefined && applyTotal(total.amount)}
               >
                 Appliquer au mouvement
               </ActionButton>
@@ -369,7 +377,7 @@ export function EntryLinesTable({ entry, env, ownAmount = false }: { entry: AnyE
                 mode &&
                 saveLine('mode', row, (target) => {
                   if (target.line.mode === mode) return {};
-                  return { mode: mode as TreasuryLineMode, value: valueInMode(mode as TreasuryLineMode, target.amount * sign, values.amount) };
+                  return { mode: mode as TreasuryLineMode, value: valueInMode(mode as TreasuryLineMode, fromCents(series.amounts[target.index]) * sign, values.amount) };
                 })
               }
             />

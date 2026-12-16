@@ -1,7 +1,7 @@
 import { lineageOf, mapById, pathOf, placeSchema, type GeoPoint, type PlaceInput, type TravelMode } from '@ordo/shared';
 import { env } from '../../env';
-import { treeListService, type TreeListRows } from './trees';
-import { prisma } from '../../db';
+import { subtreeIds, treeListService, type TreeListRows } from './trees';
+import { inTransaction, prisma } from '../../db';
 import { type Place, type Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrNotFound } from './lookup';
@@ -186,9 +186,26 @@ export async function places(): Promise<PlaceView[]> {
   });
 }
 
+/**
+ * A saved place as `places` gives it (a zone with the point and the address of the place it is in).
+ * @param {PromiseLike<{ id: string }>} saved Its saving.
+ * @returns {Promise<PlaceView>} Place (« Lieu introuvable. » when missing).
+ */
+export async function placeView(saved: PromiseLike<{ id: string }>): Promise<PlaceView> {
+  const { id } = await saved;
+  return orNotFound(
+    places().then((views) => views.find((view) => view.id === id) ?? null),
+    'Lieu',
+  );
+}
+
 /** Conflicts of a place label: among the places at the top, among the zones of a place (the database checks these). */
 const PLACE_TAKEN = 'Un lieu porte déjà ce libellé.';
 const ZONE_TAKEN = 'Une zone de ce lieu porte déjà ce libellé.';
+
+/** Refusals of a place made a zone, of a zone made a place. */
+const PLACE_STAYS_PLACE = 'Un lieu garde son adresse : il ne peut pas devenir une zone.';
+const ZONE_STAYS_ZONE = 'Une zone n’a pas d’adresse : elle ne peut pas devenir un lieu.';
 
 /** Writes of the places and their zones. */
 export const PLACE_ROWS: TreeListRows<Place> = {
@@ -205,11 +222,15 @@ const placeTree = treeListService<Place, ReturnType<typeof placeSchema.parse>>(
   { notFound: 'Lieu', missingParent: 'Lieu' },
   {
     parse: async (input, current) => {
+      // A place keeps its address (never a zone), a zone has none (never a place): refused before the address is checked.
+      const parentId = (input as { parentId?: string | null }).parentId ?? null;
+      if (current && (current.parentId === null) !== (parentId === null)) throw clientError('BAD_USER_INPUT', current.parentId === null ? PLACE_STAYS_PLACE : ZONE_STAYS_ZONE);
       const data = parseInput(placeSchema, input);
       // A zone has no address of its own.
       if (data.parentId) Object.assign(data, { address: '', lat: null, lon: null });
-      // A label is unique among the places at the top, checked first here (the database holds it too, as for the zones).
-      if (!data.parentId) await assertLabelFree('place', data.label, { message: PLACE_TAKEN, exceptId: current?.id, where: { parentId: null } });
+      // A label is unique among the places at the top, checked first here when new or changed (the database holds it
+      // too, as for the zones).
+      if (!data.parentId && (!current || data.label !== current.label)) await assertLabelFree('place', data.label, { message: PLACE_TAKEN, exceptId: current?.id, where: { parentId: null } });
       return data;
     },
     moveInput: (current, parentId) => ({ label: current.label, address: current.address, lat: current.lat, lon: current.lon, parentId }),
@@ -218,8 +239,9 @@ const placeTree = treeListService<Place, ReturnType<typeof placeSchema.parse>>(
 );
 
 /**
- * Changes some fields of a place or a zone (`undefined`: unchanged), checked as the whole place (refused when archived,
- * or under a new parent archived); under another parent, it goes last.
+ * Changes some fields of a place or a zone (`undefined`: unchanged), checked as the place will be (refused when
+ * archived, under a new parent archived, or when a place would become a zone or a zone a place); only the fields that
+ * change are written; under another parent, it goes last.
  * @param {string} id Place.
  * @param {Partial<PlaceInput>} changes Fields given.
  * @returns {Promise<Place>} Place.
@@ -229,7 +251,8 @@ export function updatePlace(id: string, changes: Partial<PlaceInput>): Promise<P
 }
 
 /**
- * Saves a place (refused when archived, or under a new parent archived); under another parent, it goes last.
+ * Saves a place (refused when archived, under a new parent archived, or when a place would become a zone or a zone a
+ * place); only the fields that change are written; under another parent, it goes last.
  * @param {string | null} id Place to change, or null to create one.
  * @param {PlaceInput} input Label, address and point.
  * @returns {Promise<Place>} Place.
@@ -244,12 +267,18 @@ export async function savePlace(id: string | null, input: PlaceInput): Promise<P
 }
 
 /**
- * Deletes a place (events keep their address).
+ * Deletes a place and its zones (cascade; events keep their address), in one transaction (that of its caller when it
+ * has one): their ids then go to `forget` (dropped from the saved filters by its caller, `forgetFilterValues`).
  * @param {string} id Place.
+ * @param {(ids: readonly string[]) => Promise<void>} [forget] Run once deleted, with the ids of the place and its zones. Optional. Default = none.
  * @returns {Promise<void>}
  */
-export async function deletePlace(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.place.deleteMany({ where: { id } }), 'Lieu');
+export async function deletePlace(id: string, forget?: (ids: readonly string[]) => Promise<void>): Promise<void> {
+  await inTransaction(async () => {
+    const gone = await subtreeIds('place', id);
+    await deleteOrNotFound(prisma.place.deleteMany({ where: { id } }), 'Lieu');
+    await forget?.(gone);
+  });
 }
 
 /**
@@ -263,9 +292,7 @@ export async function deletePlace(id: string): Promise<void> {
 export async function movePlace(id: string, parentId: string | null, index: number): Promise<void> {
   const place = await orNotFound(prisma.place.findUnique({ where: { id }, select: { parentId: true, archivedAt: true } }), 'Lieu');
   refuseArchived(place);
-  if ((place.parentId === null) !== (parentId === null)) {
-    throw clientError('BAD_USER_INPUT', place.parentId === null ? 'Un lieu garde son adresse : il ne peut pas devenir une zone.' : 'Une zone n’a pas d’adresse : elle ne peut pas devenir un lieu.');
-  }
+  // A place made a zone, or a zone a place, is refused by the checks of the tree.
   await placeTree.move(id, parentId, index);
 }
 

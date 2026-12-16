@@ -64,12 +64,16 @@ const SendReminders = graphql(`
 
 const CreateStatus = graphql(`
   mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {
-    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category)
+    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category) {
+      id
+    }
   }
 `);
 const UpdateStatus = graphql(`
   mutation UpdateDocumentStatus($id: ID!, $label: String, $color: String, $category: DocumentStatusCategory) {
-    updateDocumentStatus(id: $id, label: $label, color: $color, category: $category)
+    updateDocumentStatus(id: $id, label: $label, color: $color, category: $category) {
+      id
+    }
   }
 `);
 const DeleteStatus = graphql(`
@@ -99,7 +103,9 @@ const RemoveSignedQuote = graphql(`
 `);
 const AddReminder = graphql(`
   mutation AddDocumentReminder($id: ID!, $note: String) {
-    addDocumentReminder(id: $id, note: $note)
+    addDocumentReminder(id: $id, note: $note) {
+      id
+    }
   }
 `);
 const DeleteReminder = graphql(`

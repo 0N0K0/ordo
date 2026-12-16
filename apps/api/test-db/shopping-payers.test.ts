@@ -189,8 +189,8 @@ describe('liste et commande payées', () => {
       const { id: accountId } = await createAccount({ label: 'Compte marché', openingBalance: 0, openingDate: '2026-10-01' });
       const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-11', label: 'Marché', amount: -10, categoryIds: [category.id], methodId: null });
       await attachEntry({ shoppingListId: list }, entry.id);
-      const read = await prisma.treasuryEntryLine.findMany({ where: { entryId: entry.id }, include: { categories: { select: { id: true } } }, orderBy: BY_POSITION_ONLY });
-      const kept = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entry.id }, include: { categories: { select: { id: true } } } });
+      const read = await prisma.treasuryEntryLine.findMany({ where: { entryId: entry.id }, include: { categories: { select: { categoryId: true } } }, orderBy: BY_POSITION_ONLY });
+      const kept = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entry.id }, include: { categories: { select: { categoryId: true } } } });
       return { lines: read.map((line) => [line.label, Number(line.value), line.categories.length]), entryCategories: kept.categories.length };
     });
     expect(lines).toEqual({
@@ -299,13 +299,14 @@ describe('liste et commande payées', () => {
 /**
  * Products milk, bread and coffee, and a list « Petit-déjeuner » asking for 2 milk, 1 bread, 1 coffee and
  * 3 croissants (an item of its own).
+ * @param {string} [label] Label of the list (unique in the workspace). Optional. Default = « Petit-déjeuner ».
  * @returns {Promise<{ milk: string, bread: string, coffee: string, list: string }>} Products and list.
  */
-async function breakfast() {
+async function breakfast(label = 'Petit-déjeuner') {
   const milk = (await prisma.shoppingProduct.create({ data: { label: 'Lait' } })).id;
   const bread = (await prisma.shoppingProduct.create({ data: { label: 'Pain' } })).id;
   const coffee = (await prisma.shoppingProduct.create({ data: { label: 'Café' } })).id;
-  const list = (await createList({ label: 'Petit-déjeuner', note: null, projectId: null, categoryIds: [] })).id;
+  const list = (await createList({ label, note: null, projectId: null, categoryIds: [] })).id;
   for (const [productId, label, quantity] of [
     [milk, 'Lait', 2],
     [bread, 'Pain', 1],
@@ -377,7 +378,8 @@ describe('liste ajoutée à une commande', () => {
      */
     const run = async (commented: boolean) => {
       const { list, order } = await inWorkspace(async () => {
-        const products = await breakfast();
+        // Run twice in the workspace: a list of its own each time.
+        const products = await breakfast(commented ? 'Petit-déjeuner commenté' : 'Petit-déjeuner');
         const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
         const order = await createOrder(list.id, ORDER);
         await addListToShoppingList({ orderId: order.id }, products.list, 1);

@@ -1,5 +1,5 @@
 import type { Prisma, ShoppingItem, ShoppingProduct } from '../../generated/prisma/client';
-import type { WithPeople } from './people';
+import { peopleData, peopleIds, type WithPeople } from './people';
 
 /**
  * Adds an item of a shopping list to the products (renewed regularly), and links it to the new product: its fields and
@@ -26,8 +26,7 @@ export async function productOfItem(tx: Prisma.TransactionClient, item: Shopping
       stockTracked,
       missing: !stockTracked && item.purchasedAt === null,
       ...(item.purchasedAt ? { lastPurchasedAt: item.purchasedAt, lastPrice: item.unitPrice } : {}),
-      members: { connect: item.members },
-      relations: { connect: item.relations },
+      ...peopleData(peopleIds(item), 'connect'),
     },
   });
   await tx.shoppingItem.update({ where: { id: item.id }, data: { productId: product.id } });

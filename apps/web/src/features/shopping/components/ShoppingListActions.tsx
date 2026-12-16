@@ -149,7 +149,7 @@ function useShoppingListActions(list: ShoppingList, grouping: ShoppingGrouping, 
     { label: 'Modifier la liste d’achats', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste d’achats', () => <ShoppingListForm list={list} />) },
     entryAction({ kind: 'shoppingList', payer: list, attach: mutations.attachEntry }),
     // Saved at once, then its page opens.
-    rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateShoppingList.mutateAsync({ id: source.id }), done: 'Liste d’achats dupliquée.', open: (copyId) => void navigate(shoppingListPath(copyId)) })),
+    rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateShoppingList.mutateAsync({ id: source.id }), done: 'Liste d’achats dupliquée.', open: (copy) => void navigate(shoppingListPath(copy.id)) })),
     'divider',
     ...exports,
     'divider',

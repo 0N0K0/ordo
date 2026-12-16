@@ -2,25 +2,19 @@
   /* The panel's width (not the window's) decides the columns: a narrow panel stacks them. */
   .root {
     /* Agencement */
-    display: flex;
-    flex-direction: column;
+    @mixin stack var(--mantine-spacing-lg);
     container-type: inline-size;
-
-    /* Espacement */
-    gap: var(--mantine-spacing-lg);
   }
 
   /* Under the title line, closer to it than the columns are. */
   .header {
     /* Agencement */
-    display: flex;
-    flex-direction: column;
+    @mixin stack var(--mantine-spacing-xs);
 
     /* Espacement */
     margin-block-start: calc(
       var(--mantine-spacing-xs) - var(--mantine-spacing-lg)
     );
-    gap: var(--mantine-spacing-xs);
 
     &:empty {
       /* Agencement */
@@ -95,14 +89,10 @@
   .column,
   .group {
     /* Agencement */
-    display: flex;
-    flex-direction: column;
+    @mixin stack var(--mantine-spacing-lg);
 
     /* Dimension */
     min-width: 0;
-
-    /* Espacement */
-    gap: var(--mantine-spacing-lg);
   }
 
   /* A titled group: a rule above it, its fields closer to each other than the groups. */
@@ -127,11 +117,7 @@
   /* The fields of a collapsible group, spaced as those of a group. */
   .groupFields {
     /* Agencement */
-    display: flex;
-    flex-direction: column;
-
-    /* Espacement */
-    gap: var(--mantine-spacing-sm);
+    @mixin stack var(--mantine-spacing-sm);
   }
 
   /* The fieldset that makes a part read only: no box of its own. */

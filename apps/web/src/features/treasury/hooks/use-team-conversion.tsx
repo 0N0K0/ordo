@@ -46,7 +46,7 @@ export function useTeamConversion() {
                 risks: `« ${member.name} » ne sera plus membre ${team} mais ${words.a} : ses lignes, ses budgets, ses coordonnées et son anniversaire passent ${words.to}. Cette personne reste le même contributeur (tâches, projets, agenda).`,
                 onConfirm: () =>
                   memberToRelation.mutate(member.id, {
-                    onSuccess: (relationId) =>
+                    onSuccess: ({ id: relationId }) =>
                       notifyWithUndo(`${member.name} est maintenant ${words.a}.`, () => relationToMember.mutate(relationId, toastCallbacks(`${member.name} est de nouveau membre.`))),
                     onError: onMutationError,
                   }),
@@ -73,7 +73,7 @@ export function useTeamConversion() {
             confirmLabel: 'Transformer',
             confirmIcon: <ArrowsLeftRightIcon aria-hidden />,
             risks: [
-              `« ${relation.name} » devient membre ${team} : ${relation.contributorId ? 'son contributeur' : 'un contributeur à son nom est créé, qui'} prend ses lignes, ses budgets, ses coordonnées et son anniversaire, et remplace ${words.the} dans les évènements, les bénéficiaires et les courses.`,
+              `« ${relation.name} » devient membre ${team} : ${relation.contributorId ? 'son contributeur' : 'un contributeur à son nom est créé, qui'} prend ses lignes, ses budgets, ses coordonnées et son anniversaire, et remplace ${words.the} dans les évènements, les bénéficiaires et les listes d’achats.`,
               ...losses,
             ].join(' '),
             run: () => relationToMember.mutateAsync(relation.id),

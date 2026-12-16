@@ -4,6 +4,7 @@ import { replaceConditionReference } from '../src/services/calendar/slot-conditi
 import { runInWorkspace } from '../src/workspace-context';
 import { Prisma } from '../src/generated/prisma/client';
 import { countingClient, rowsAnswer, type CountedQuery } from './query-counter';
+import { changedLinkRows } from '../src/services/core/relations';
 
 // A member made a relation and a relation made a member (`docs/business-rules/finances/treasury.md`, « Équipe ou
 // foyer », « Relations »): what is refused, and what each writes, in one transaction.
@@ -161,10 +162,10 @@ describe('relationToMember', () => {
     // the relation is deleted.
     const contributorId = (member.args as { where: { id: string } }).where.id;
     expect(sent(counter.queries, 'task', 'update').map((query) => query.args)).toEqual([
-      { where: { id: 'gift' }, data: { beneficiaries: { connect: { id: contributorId } }, beneficiaryRelations: { disconnect: { id: 'mamie' } } } },
+      { where: { id: 'gift' }, data: { beneficiaries: changedLinkRows('contributorId', [contributorId], []), beneficiaryRelations: changedLinkRows('relationId', [], ['mamie']) } },
     ]);
     expect(sent(counter.queries, 'shoppingItem', 'update').map((query) => query.args)).toEqual([
-      { where: { id: 'flowers' }, data: { members: { connect: { id: contributorId } }, relations: { disconnect: { id: 'mamie' } } } },
+      { where: { id: 'flowers' }, data: { members: changedLinkRows('contributorId', [contributorId], []), relations: changedLinkRows('relationId', [], ['mamie']) } },
     ]);
     const order = counter.queries.map((query) => `${query.model}.${query.operation}`);
     expect(order.lastIndexOf('shoppingItem.update')).toBeLessThan(order.indexOf('treasuryRelation.delete'));

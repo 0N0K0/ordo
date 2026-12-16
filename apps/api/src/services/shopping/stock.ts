@@ -1,3 +1,4 @@
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import {
   addDays,
   formatOptionalDay,
@@ -66,6 +67,7 @@ export const STOCK_LOCATION_ROWS: TreeListRows<StockLocation> = {
   writeOne: (id, data) => prisma.stockLocation.update({ where: { id }, data }),
   liftChildren: (id, parentId) => prisma.stockLocation.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.stockLocation.delete({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Places of the stock, in a tree; a deleted one's sub-places go up a level, its lots are left without place. */
@@ -86,8 +88,8 @@ export function createLocation(input: StockLocationInput): Promise<StockLocation
 }
 
 /**
- * Changes some fields of a place (`undefined`: unchanged), checked as the whole place: its name, color or parent
- * (under another parent, it goes last).
+ * Changes some fields of a place (`undefined`: unchanged), checked as the place will be: its name, color or parent
+ * (under another parent, it goes last); only the fields that change are written.
  * @param {string} id Place.
  * @param {Partial<StockLocationInput>} changes Fields given.
  * @returns {Promise<StockLocation>} Place.
@@ -200,15 +202,15 @@ export const ADDED_NOTE = 'Ajouté au stock';
  * none), with a quantity, if given, entered as a correction (« Ajouté au stock ») into its lot of that date there (a new
  * one when there is none). Refused for an archived product, or at an archived place.
  * @param {StockAddInput} input Product, place, quantity and date.
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string } | null>} Lot the quantity went into; none without quantity or at 0 (the product only followed).
  */
-export async function addToStock(input: StockAddInput): Promise<void> {
+export async function addToStock(input: StockAddInput): Promise<{ id: string } | null> {
   const data = parseInput(stockAddSchema, input);
   const product = await findOpenProduct(data.productId);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     await trackProduct(tx, product.id, data.locationId);
-    if (data.quantity) await addIn(tx, { product, locationId: data.locationId }, data.quantity, data.expiresAt, null, { kind: 'CORRECTION', note: ADDED_NOTE });
+    return data.quantity ? addIn(tx, { product, locationId: data.locationId }, data.quantity, data.expiresAt, null, { kind: 'CORRECTION', note: ADDED_NOTE }) : null;
   });
 }
 
@@ -264,24 +266,25 @@ async function findOpenLot(id: string): Promise<StockLot> {
  * the lock of its product. Refused when its product is archived.
  * @param {string} id Lot.
  * @param {Partial<StockLotInput>} changes Fields given.
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string }>} The lot it is now: itself, or the lot it was merged into.
  */
-export async function updateLot(id: string, changes: Partial<StockLotInput>): Promise<void> {
+export async function updateLot(id: string, changes: Partial<StockLotInput>): Promise<{ id: string }> {
   const found = await findOpenLot(id);
   const { values } = checkedPatch(stockLotSchema, { locationId: found.locationId, expiresAt: formatOptionalDay(found.expiresAt) }, changes);
   if (patchGives(changes, ['locationId'])) await assertActive(prisma.stockLocation, values.locationId, 'Emplacement', { keep: found.locationId, field: 'locationId' });
   const date = parseOptionalDay(values.expiresAt);
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const lot = await lockedLot(tx, found);
     const same = await tx.stockLot.findFirst({ where: { productId: lot.productId, locationId: values.locationId, expiresAt: date, id: { not: lot.id } }, orderBy: { createdAt: 'asc' } });
     if (same) {
       await tx.stockLot.update({ where: { id: same.id }, data: { quantity: toDecimal(roundNumber(fromDecimal(same.quantity) + fromDecimal(lot.quantity))) } });
       await tx.stockMovement.updateMany({ where: { lotId: lot.id }, data: { lotId: same.id, lotExpiresAt: date } });
       await tx.stockLot.delete({ where: { id: lot.id } });
-      return;
+      return { id: same.id };
     }
     await tx.stockLot.update({ where: { id }, data: givenColumns({ locationId: values.locationId, expiresAt: date }, changes) });
     if (patchGives(changes, ['expiresAt'])) await tx.stockMovement.updateMany({ where: { lotId: id }, data: { lotExpiresAt: date } });
+    return { id };
   });
 }
 
@@ -340,9 +343,9 @@ interface MoveSource {
  * @param {string | null} expiresAt Date of the lot.
  * @param {string | null} lotId Lot given.
  * @param {MoveSource | null} source Movement; none written when null (a take-back).
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string }>} Lot it went into.
  */
-async function addIn(tx: Tx, { product, locationId }: StockPlace, quantity: number, expiresAt: string | null, lotId: string | null, source: MoveSource | null): Promise<void> {
+async function addIn(tx: Tx, { product, locationId }: StockPlace, quantity: number, expiresAt: string | null, lotId: string | null, source: MoveSource | null): Promise<{ id: string }> {
   await lockProductStock(tx, product.id);
   const date = parseOptionalDay(expiresAt);
   const there = { productId: product.id, locationId };
@@ -351,6 +354,7 @@ async function addIn(tx: Tx, { product, locationId }: StockPlace, quantity: numb
     ? await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundNumber(fromDecimal(lot.quantity) + quantity)) } })
     : await tx.stockLot.create({ data: { ...there, quantity: toDecimal(roundNumber(quantity)), expiresAt: date } });
   if (source) await tx.stockMovement.create({ data: { ...source, ...there, lotId: target.id, lotExpiresAt: target.expiresAt, quantity: toDecimal(roundNumber(quantity)) } });
+  return { id: target.id };
 }
 
 /**
@@ -445,16 +449,16 @@ export async function setProductStock(id: string, changes: Partial<ProductStockI
  * without product is first added to the products (followed in stock). Refused for an item of an archived list (or order
  * without list: read only), or sent back (`RETURNED_MESSAGE`).
  * @param {StockPurchaseInput} input Purchase.
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string }>} Lot it went into.
  */
-export async function addPurchase(input: StockPurchaseInput): Promise<void> {
+export async function addPurchase(input: StockPurchaseInput): Promise<{ id: string }> {
   const data = parseInput(stockPurchaseSchema, input);
   // Refused for an item of an archived list, or of an archived order without list, and for an item sent back.
   const item = await findOrNotFound(prisma.shoppingItem, data.shoppingItemId, 'Élément');
   await assertItemBuyable(item);
   if (item.returnedAt) throw fieldError('shoppingItemId', RETURNED_MESSAGE);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
-  await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
+  return prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
 }
 
 /**
@@ -466,9 +470,9 @@ export async function addPurchase(input: StockPurchaseInput): Promise<void> {
  * @param {string | null} locationId Place.
  * @param {string | null} expiresAt Date.
  * @param {boolean} manual Added by hand (« Ajouter au stock »): kept when the item is unticked.
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string }>} Lot it went into.
  */
-async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, locationId: string | null, expiresAt: string | null, manual: boolean): Promise<void> {
+async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, locationId: string | null, expiresAt: string | null, manual: boolean): Promise<{ id: string }> {
   const bought = await orNotFound(tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: withPeople }), 'Élément');
   const productId = stockedProductId(bought);
   const product = productId
@@ -476,7 +480,7 @@ async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, l
     : await productOfItem(tx, bought, { stockTracked: true });
   refuseArchived(product, 'shoppingItemId');
   await trackProduct(tx, product.id, locationId);
-  await addIn(tx, { product, locationId }, quantity, expiresAt ?? formatOptionalDay(bought.expiresAt), null, { kind: 'PURCHASE', shoppingItemId, manual });
+  return addIn(tx, { product, locationId }, quantity, expiresAt ?? formatOptionalDay(bought.expiresAt), null, { kind: 'PURCHASE', shoppingItemId, manual });
 }
 
 /**

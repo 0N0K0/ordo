@@ -186,7 +186,7 @@ export function ContextForm({ label = '', onDone }: { label?: string; onDone: (c
       onSubmit={form.onSubmit((input) =>
         saveContext.mutate(
           { id: null, input },
-          formCallbacks(form, 'Contexte créé.', (id: string) => onDone(id)),
+          formCallbacks(form, 'Contexte créé.', (context: { id: string }) => onDone(context.id)),
         ),
       )}
     >

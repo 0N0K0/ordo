@@ -21,6 +21,8 @@ import {
   typicalWeeksRefusal,
   weekdayText,
   weekdayOfDate,
+  shade,
+  tint,
   twoDigits,
   dayOfMonthOf,
   SLOT_PATTERNS,
@@ -126,6 +128,7 @@ interface GridDay {
   label: string;
 }
 
+/** Colors of the PDF: text, borders, light fill, and the light yellow of today (its header, its column, its day of the month). */
 const COLORS = { ...PDF_TEXT, border: PDF_TABLE.border, light: PDF_TABLE.fill, today: '#fff8db' };
 /** Thickness of a thin line of slots, and the gap between two lanes (3 px and 1 px of the agenda). */
 const LINE = 2.25;
@@ -137,28 +140,6 @@ const PATTERN_OPACITY: Record<SlotPattern, number> = { hatched: 0.5, dotted: 0.5
 /** Height of a row of the legend, and the gap above it. */
 const LEGEND_ROW = 12;
 const LEGEND_GAP = 6;
-
-/**
- * Color mixed with white.
- * @param {string} hex Color (#rrggbb).
- * @param {number} ratio Share of the color (0 to 1).
- * @returns {string} Lighter color.
- */
-function tint(hex: string, ratio: number): string {
-  const channel = (index: number) => Math.round(255 - (255 - parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16)) * ratio);
-  return `#${[0, 1, 2].map((index) => twoDigits(channel(index).toString(16))).join('')}`;
-}
-
-/**
- * Color mixed with black.
- * @param {string} hex Color (#rrggbb).
- * @param {number} ratio Share of the color (0 to 1).
- * @returns {string} Darker color.
- */
-function shade(hex: string, ratio: number): string {
-  const channel = (index: number) => Math.round(parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) * ratio);
-  return `#${[0, 1, 2].map((index) => twoDigits(channel(index).toString(16))).join('')}`;
-}
 
 /**
  * Path of a circle in the content of a PDF (four curves), not painted.
@@ -409,7 +390,7 @@ function drawTimeGrid(
   const yOf = (minutes: number) => gridTop + ((Math.min(Math.max(minutes, startHour * 60), endHour * 60) - startHour * 60) / 60) * hourHeight;
 
   days.forEach((day, index) => {
-    if (day.date === today) doc.rect(columnX(index), gridTop, columnWidth, (endHour - startHour) * hourHeight).fill(tint('#fab005', 0.08));
+    if (day.date === today) doc.rect(columnX(index), gridTop, columnWidth, (endHour - startHour) * hourHeight).fill(COLORS.today);
   });
 
   // Pieces of timed items on each day (an item over midnight is cut).

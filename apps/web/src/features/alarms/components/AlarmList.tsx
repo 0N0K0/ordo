@@ -15,19 +15,7 @@ import { alarmTarget, describeAlarm, nextRing } from '../lib/alarm-labels';
 import { toAlarmInput } from '../lib/alarm-input';
 import { useAlarmMutations, type Alarm } from '../api';
 import { AlarmForm, type AlarmDefaults } from './AlarmForm';
-import { useScrollIntoView } from '../../../hooks/use-scroll-into-view';
-import type { ReactNode } from 'react';
 import * as fmt from '../../../lib/format';
-
-/**
- * A card opened (an alarm edited, a new one), scrolled into view when it shows.
- * @param {{ children: ReactNode }} props Card.
- * @returns {JSX.Element} Card.
- */
-function ShownCard({ children }: { children: ReactNode }) {
-  const ref = useScrollIntoView<HTMLDivElement>(true);
-  return <div ref={ref}>{children}</div>;
-}
 
 interface AlarmListProps {
   alarms: Alarm[];
@@ -84,25 +72,21 @@ export function AlarmList({ alarms, context, adding = null, onAdded, editing, on
     <Stack gap="sm">
       {adding && (
         // Another request (another task): a new form.
-        <ShownCard key={adding.taskId ?? ''}>
-          <ListCard>
-            <AlarmForm context={context} defaults={adding} onDone={() => onAdded?.()} />
-          </ListCard>
-        </ShownCard>
+        <ListCard key={adding.taskId ?? ''} opened>
+          <AlarmForm context={context} defaults={adding} onDone={() => onAdded?.()} />
+        </ListCard>
       )}
       {alarms.map((alarm) => {
         if (editing === alarm.id)
           return (
-            <ShownCard key={alarm.id}>
-              <ListCard muted={!alarm.enabled}>
-                <Stack gap="xs">
-                  <Group justify="flex-end">
-                    <EditToggle editing onChange={() => setEditing(null)} what={`« ${alarm.label} »`} />
-                  </Group>
-                  <AlarmForm context={context} alarm={alarm} onDone={() => setEditing(null)} />
-                </Stack>
-              </ListCard>
-            </ShownCard>
+            <ListCard key={alarm.id} muted={!alarm.enabled} opened>
+              <Stack gap="xs">
+                <Group justify="flex-end">
+                  <EditToggle editing onChange={() => setEditing(null)} what={`« ${alarm.label} »`} />
+                </Group>
+                <AlarmForm context={context} alarm={alarm} onDone={() => setEditing(null)} />
+              </Stack>
+            </ListCard>
           );
         const next = nextRing(alarm, now);
         // The next one shown, a cancelled one too (struck through): its menu gives it back.

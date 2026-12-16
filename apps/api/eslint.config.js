@@ -6,6 +6,17 @@ import { planReferencesConfig, SHARED_SYNTAX_RULES } from '../../packages/shared
 
 // Patterns of the bricks of the API (services/core, graphql, routes/http).
 const API_SYNTAX_RULES = [
+  // A mutation that creates or changes an item gives it back as saved, never its id alone.
+  {
+    selector: "CallExpression[callee.property.name='mutationFields'] Property[key.name='resolve'] MemberExpression[object.type='AwaitExpression'][property.name='id']",
+    message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant.',
+  },
+  // A link between two items (a block, a relation of tasks) and the lists put in a checklist create no item of their own.
+  {
+    selector:
+      "CallExpression[callee.property.name='mutationFields'] > ArrowFunctionExpression > ObjectExpression > Property[key.name=/^(create|duplicate|import|update|rename|convert|save|add(?!(TaskBlock|TaskRelation|ListToChecklist)$))/] > CallExpression[callee.property.name=/^(id|boolean)$/]",
+    message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant ni true.',
+  },
   // The stock of a product, all places together: one reading.
   {
     selector: "CallExpression[callee.property.name=/^(groupBy|aggregate)$/][callee.object.property.name='stockLot']",
@@ -14,6 +25,17 @@ const API_SYNTAX_RULES = [
   {
     selector: "Property[key.name='stockLots'] > ObjectExpression > Property[key.name='select'] > ObjectExpression > Property[key.name='quantity']",
     message: 'Utiliser quantitiesInStock(productIds) (services/shopping/stock-quantities) : le stock d’un produit, tous emplacements confondus, lu à un seul endroit.',
+  },
+  // The word of a person in « … introuvable. »: one list.
+  {
+    selector: "Literal[value=/^(Contributeur|Membre|Assigné)$/]",
+    message: 'Utiliser PERSON_WORDS.contributor / .member / .assignee (services/people/members) : le mot d’une personne introuvable, d’après ce qu’elle est cherchée.',
+  },
+  // The links of the categories and of the people: written by the bricks of the rows of a table of links.
+  {
+    selector:
+      "Property[key.name=/^(categories|invoiceCategories|creditNoteCategories|assignees|contributors|beneficiaries|beneficiaryRelations|members|relations)$/] > ObjectExpression > Property[key.name=/^(create|createMany|deleteMany|connect|set|disconnect)$/]",
+    message: 'Utiliser linkRows / relinkRows / changedLinkRows(clé, …) (\'categoryId\', \'contributorId\', \'relationId\'…) (services/core/relations) : les liens d’une ligne écrits à un seul endroit.',
   },
   // Database locks: one list of keys.
   {
@@ -479,8 +501,41 @@ const DOMAIN_WRITERS = {
   listItem: 'shopping',
   timeEntry: 'tasks',
   timeEntryEvent: 'tasks',
+  // The links of a time to a task or a routine, and of an event to a task.
+  taskTimeEntry: 'tasks',
+  routineTimeEntry: 'tasks',
+  calendarEventTask: 'calendar',
   treasuryEntry: 'treasury',
   companyProfile: 'accounting',
+  // The links of the categories, written by the domain of their item.
+  calendarEventCategory: 'calendar',
+  taskCategory: 'tasks',
+  routineCategory: 'routines',
+  projectCategory: 'projects',
+  listCategory: 'shopping',
+  treasuryEntryCategory: 'treasury',
+  treasuryLineCategory: 'treasury',
+  treasuryBudgetCategory: 'treasury',
+  invoiceCategory: 'accounting',
+  creditNoteCategory: 'accounting',
+  // The links of the people, written by the domain of their item (the projects of a contributor by its domain too).
+  calendarEventContributor: 'calendar',
+  calendarEventRelation: 'calendar',
+  calendarEventBeneficiary: 'calendar',
+  calendarEventBeneficiaryRelation: 'calendar',
+  taskAssignee: 'tasks',
+  taskBeneficiary: 'tasks',
+  taskBeneficiaryRelation: 'tasks',
+  routineAssignee: 'routines',
+  routineBeneficiary: 'routines',
+  routineBeneficiaryRelation: 'routines',
+  projectContributor: 'people',
+  shoppingProductMember: 'shopping',
+  shoppingProductRelation: 'shopping',
+  shoppingItemMember: 'shopping',
+  shoppingItemRelation: 'shopping',
+  listItemMember: 'shopping',
+  listItemRelation: 'shopping',
   comment: 'core/comments.ts',
 };
 
@@ -521,6 +576,8 @@ const NESTED_WRITERS = {
   shoppingProducts: 'shopping',
   shoppingItems: 'shopping',
   listItems: 'shopping',
+  timeEntries: 'tasks',
+  calendarEvents: 'calendar',
 };
 
 /**
@@ -530,7 +587,8 @@ const NESTED_WRITERS = {
  */
 const nestedWritesRefused = (writers) =>
   Object.entries(writers).map(([relation, owner]) => ({
-    selector: `Property[key.name='${relation}'] > ObjectExpression > Property[key.name=/^(create|createMany|connect|connectOrCreate|set|upsert|update|updateMany|delete|deleteMany|disconnect)$/]`,
+    // As an object (`{ create }`) or by the helpers that build one (`linkRows`, `relinkRows`).
+    selector: `Property[key.name='${relation}'] > ObjectExpression > Property[key.name=/^(create|createMany|connect|connectOrCreate|set|upsert|update|updateMany|delete|deleteMany|disconnect)$/], Property[key.name='${relation}'] > CallExpression[callee.name=/^(linkRows|relinkRows)$/]`,
     message: `Appeler le service de son domaine, services/${owner}, après l’écriture : une notion est écrite par les services de son domaine, jamais en écriture imbriquée d’un autre.`,
   }));
 

@@ -28,7 +28,7 @@ const budget = (id: string, categories: string[], amount: number) => ({
   repeatEvery: null,
   repeatUntil: null,
   archivedAt: null,
-  categories: categories.map((category) => ({ id: category })),
+  categories: categories.map((categoryId) => ({ categoryId })),
 });
 
 /**
@@ -43,7 +43,7 @@ const entry = (id: string, categories: string[], amount: number) => ({
   status: 'ACTUAL',
   date: new Date('2026-12-05T00:00:00Z'),
   amount: decimal(amount),
-  categories: categories.map((category) => ({ id: category })),
+  categories: categories.map((categoryId) => ({ categoryId })),
   contextId: null,
   recurrence: null,
   exceptions: [],
@@ -103,7 +103,7 @@ describe('budget report: a budget counts the movements of its exact set of categ
     const split = {
       ...entry('split', ['A'], -50),
       contextId: null,
-      lines: [{ id: 'line', mode: 'AMOUNT', value: decimal(-20), memberId: null, relationId: null, loan: false, date: null, contextId: 'holidays', categories: [{ id: 'A' }] }],
+      lines: [{ id: 'line', mode: 'AMOUNT', value: decimal(-20), memberId: null, relationId: null, loan: false, date: null, contextId: 'holidays', categories: [{ categoryId: 'A' }] }],
     };
     ROWS.treasuryBudget.push(holidays);
     const saved = ROWS.treasuryEntry;

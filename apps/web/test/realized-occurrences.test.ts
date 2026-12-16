@@ -1,6 +1,6 @@
 import { DEFAULT_RECURRENCE, storedRepetition } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
-import { realizedLines, realizedText } from '../src/features/treasury/lib/realizations';
+import { occurrenceAmountOf, occurrenceAmounts, realizedLines, realizedText } from '../src/features/treasury/lib/realizations';
 
 /** « Tous les lundis » from Monday 2 November 2026. */
 const MONDAYS = { ...DEFAULT_RECURRENCE, weekdays: [1] };
@@ -60,5 +60,34 @@ describe('occurrences of a forecast realized, among its exceptions', () => {
       'Le 16 nov. 2026 : réalisée (Charges et non réparti : mouvement du 10 déc. 2026)',
     ]);
     expect(texts([rent, charges])).toEqual(['Le 16 nov. 2026 : réalisée (Loyer : ligne de « Carte » du 5 déc. 2026)', 'Le 16 nov. 2026 : réalisée (Charges : mouvement du 10 déc. 2026)']);
+  });
+});
+
+describe('amount of an occurrence of a forecast, before any part of it is realized', () => {
+  it('that of its exception « modifiée », else the forecast\'s (a simple one: its own)', () => {
+    const changed = { ...FORECAST, exceptions: [{ date: '2026-11-09', kind: 'MOVED', amount: -1000 }] } as unknown as Parameters<typeof occurrenceAmountOf>[0];
+    expect([occurrenceAmountOf(changed, '2026-11-09'), occurrenceAmountOf(changed, '2026-11-16'), occurrenceAmountOf({ ...changed, recurrence: null }, null)]).toEqual([-1000, -900, -900]);
+  });
+});
+
+describe('amount a row of the forecast shows for a forecast', () => {
+  const changed = { ...FORECAST, exceptions: [{ date: '2026-11-09', kind: 'MOVED', amount: -1000 }] } as unknown as Parameters<typeof occurrenceAmounts>[0];
+
+  it('an occurrence realized in part: its amount, changed in place, and what is still expected under it', () => {
+    expect(occurrenceAmounts(changed, { amount: -100, occurrenceDate: '2026-11-16' })).toEqual({ amount: -900, editable: true, remaining: -100 });
+  });
+
+  it('an occurrence with an amount of its own: read only here, what is still expected under it once realized in part', () => {
+    expect(occurrenceAmounts(changed, { amount: -1000, occurrenceDate: '2026-11-09' })).toEqual({ amount: -1000, editable: false, remaining: null });
+    expect(occurrenceAmounts(changed, { amount: -200, occurrenceDate: '2026-11-09' })).toEqual({ amount: -1000, editable: false, remaining: -200 });
+  });
+
+  it('an occurrence « modifiée » to the amount of the series is still its own: read only here', () => {
+    const same = { ...FORECAST, exceptions: [{ date: '2026-11-09', kind: 'MOVED', amount: -900 }] } as unknown as Parameters<typeof occurrenceAmounts>[0];
+    expect(occurrenceAmounts(same, { amount: -900, occurrenceDate: '2026-11-09' })).toEqual({ amount: -900, editable: false, remaining: null });
+  });
+
+  it('a simple forecast, nothing realized: its amount alone', () => {
+    expect(occurrenceAmounts({ ...changed, recurrence: null }, { amount: -900, occurrenceDate: null })).toEqual({ amount: -900, editable: true, remaining: null });
   });
 });

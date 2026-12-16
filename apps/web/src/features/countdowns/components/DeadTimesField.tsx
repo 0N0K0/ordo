@@ -9,7 +9,7 @@ import { LabeledField } from '../../../components/inputs/LabeledField';
 import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
 import { useCountdowns, type DeadTimeOutput } from '../api';
 import { countdownOf, type CountdownItem } from '../lib/countdowns';
-import { openCountdownForm } from './open-countdown-form';
+import { useStartCountdown } from '../hooks/use-saved-countdowns';
 import { CountdownRow } from './CountdownRow';
 
 /** A dead time as typed: its duration as text, until it is valid. */
@@ -58,7 +58,7 @@ interface DeadTimesFieldProps {
 /**
  * « Temps morts » of a task or a routine: waits during which something else is done (« Lave-linge,
  * 1 h 30 »), with the ringtone at their end; not time spent. Each is saved once valid, on leaving its fields
- * (one left invalid holds the save, its error under it); « Lancer » opens the form launching its timer (its duration editable), and the timers launched for the item
+ * (one left invalid holds the save, its error under it); « Lancer » starts its timer at once (`useStartCountdown`; its duration changed afterwards), and the timers launched for the item
  * show under them.
  * @param {DeadTimesFieldProps} props Component props.
  * @returns {JSX.Element} Field.
@@ -68,6 +68,7 @@ export function DeadTimesField({ value, onChange, item, disabled = false }: Dead
   const savedKey = JSON.stringify(saved);
   const [rows, setRows] = useState<DeadTimeRow[]>(() => saved.map(rowOf));
   const { data: countdowns } = useCountdowns();
+  const startCountdown = useStartCountdown();
   const launched = item ? (countdowns ?? []).filter((countdown) => countdownOf(countdown, item)) : [];
 
   // Saved elsewhere (another tab, an undo): the rows saved follow, those being typed stay; a save of these rows keeps
@@ -149,7 +150,7 @@ export function DeadTimesField({ value, onChange, item, disabled = false }: Dead
                   item={row.label || undefined}
                   hint={!item ? 'Enregistrez d’abord l’élément.' : !deadTime ? 'Donnez-lui un libellé et une durée.' : 'Lancer le minuteur de ce temps mort.'}
                   disabled={disabled || !item || !deadTime}
-                  onClick={() => item && deadTime && openCountdownForm({ item, deadTimes: saved, deadTime: saved.find((other) => JSON.stringify(other) === JSON.stringify(deadTime)) ?? deadTime })}
+                  onClick={() => item && deadTime && startCountdown(deadTime, item)}
                 >
                   <TimerIcon aria-hidden />
                 </IconAction>

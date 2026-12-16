@@ -1,5 +1,6 @@
 import { PROJECT_RESOURCE_KINDS } from '@ordo/shared';
 import { done } from '../errors';
+import { CategoryRef } from './categories';
 import { prisma } from '../../db';
 import * as clients from '../../services/projects/clients';
 import { iconUrl } from '../../services/core/icons';
@@ -10,7 +11,7 @@ import { projectStatuses } from '../../services/projects/project-statuses';
 import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
 import { builder, type InputFields } from '../builder';
 import { labelMutations, labelObject } from '../label-inputs';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 
 /** Fields of `ProjectLosses`, with what each counts. */
 const PROJECT_LOSSES: [keyof projects.ProjectLosses, string][] = [
@@ -21,6 +22,7 @@ const PROJECT_LOSSES: [keyof projects.ProjectLosses, string][] = [
   ['dashboards', 'Dashboards deleted with the projects.'],
   ['resources', 'Resources deleted with the projects.'],
   ['mails', 'Mail copies deleted with the projects.'],
+  ['mailSearches', 'Mail search folders deleted with the projects.'],
   ['times', 'Times of the projects deleted with them: not billed, with no task, routine nor event.'],
   ['comments', 'Comments of those times, deleted with them.'],
   ['tasks', 'Tasks leaving the projects (out of any project).'],
@@ -69,7 +71,12 @@ builder.prismaObject('Project', {
     color: t.exposeString('color', { nullable: true }),
     position: t.exposeInt('position'),
     favorite: t.exposeBoolean('favorite'),
-    categories: t.relation('categories', { query: { orderBy: { label: 'asc' } } }),
+    categories: t.field({
+      type: [CategoryRef],
+      description: 'Its categories, by label.',
+      select: { categories: { select: { category: true }, orderBy: { category: { label: 'asc' } } } },
+      resolve: (project) => project.categories.map((link) => link.category),
+    }),
   }),
 });
 
@@ -260,18 +267,23 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  addProjectLink: t.boolean({
+  addProjectLink: t.prismaField({
+    type: 'ProjectResource',
+    description: 'Adds a link to a project; gives it back as saved.',
     args: { projectId: t.arg.id({ required: true }), label: t.arg.string({ required: true }), url: t.arg.string({ required: true }), note: t.arg.string() },
-    resolve: (_root, { projectId, label, url, note }) => done(resources.addProjectLink(projectId, { label, url, note: note ?? null })),
+    resolve: (query, _root, { projectId, label, url, note }) => reloaded(prisma.projectResource, query, resources.addProjectLink(projectId, { label, url, note: note ?? null })),
   }),
-  addProjectFiles: t.boolean({
+  addProjectFiles: t.prismaField({
+    type: ['ProjectResource'],
+    description: 'Adds files to a project; gives the resources created back as saved, in their order.',
     args: { projectId: t.arg.id({ required: true }), files: t.arg({ type: ['File'], required: true }) },
-    resolve: (_root, { projectId, files }) => done(resources.addProjectFiles(projectId, files)),
+    resolve: (query, _root, { projectId, files }) => reloadedAll(prisma.projectResource, query, resources.addProjectFiles(projectId, files)),
   }),
-  updateProjectResource: t.boolean({
-    description: 'Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only).',
+  updateProjectResource: t.prismaField({
+    type: 'ProjectResource',
+    description: 'Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only); gives it back as saved.',
     args: { id: t.arg.id({ required: true }), label: t.arg.string(), url: t.arg.string(), note: t.arg.string() },
-    resolve: (_root, { id, label, url, note }) => done(resources.updateProjectResource(id, { label: label ?? undefined, url, note })),
+    resolve: (query, _root, { id, label, url, note }) => reloaded(prisma.projectResource, query, resources.updateProjectResource(id, { label: label ?? undefined, url, note })),
   }),
   deleteProjectResource: t.boolean({
     args: { id: t.arg.id({ required: true }) },

@@ -11,7 +11,7 @@ import { viewPath } from '../../../components/data-table/views/use-saved-views';
 import { useMemo } from 'react';
 import { useNow } from '../../../hooks/use-now';
 import { RoutineDoneToggles } from '../../routines/components/DoneToggle';
-import { scheduleOf, currentRoutineState, movableOccurrence, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
+import { scheduleOf, currentRoutineState, movableOccurrence, routineOfTheDay, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
 import { usePostponeRoutine } from '../../routines/hooks/use-routine-move';
 import { useShoppingData, useShoppingLists } from '../../shopping/api';
 import classes from '../../../components/cards/CardList.module.css';
@@ -53,7 +53,7 @@ export function RoutinesCard({ today }: { today: string }) {
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
     const todo = unarchived(routines)
-      .filter((routine) => ['due', 'late'].includes(currentRoutineState(routine)))
+      .filter((routine) => routineOfTheDay(routine, today, instant))
       // Late ones first, then by time to leave (or to do it by), those of any time of the day last.
       .sort(
         (a, b) =>
@@ -62,7 +62,7 @@ export function RoutinesCard({ today }: { today: string }) {
           collator.compare(a.label, b.label),
       );
     return { items: todo.map((routine): ViewItem<Routine> => ({ key: routine.id, group: '', row: routine })), group: undefined };
-  }, [view, shown, routines, instant]);
+  }, [view, shown, routines, instant, today]);
   const loading = !data || isPending || (view !== null && columns.length === 0);
 
   return (

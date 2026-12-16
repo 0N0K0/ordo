@@ -7,6 +7,7 @@ import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ord
 import { findOrNotFound } from '../core/lookup';
 import { assertActive } from '../core/archive';
 import { toJson } from '../core/json';
+import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
 
 /**
  * Loads a view or throws NOT_FOUND.
@@ -142,3 +143,9 @@ export async function moveView(id: string, index: number): Promise<void> {
   const view = await findView(id);
   await moveInList('taskView', (item, position) => prisma.taskView.update(atPosition(item, position)), id, index, scopeOf(view));
 }
+
+/** Saved filters of the views of the tables and of the agenda (`TaskView.config`), rewritten when a row they cite goes. */
+export const TASK_VIEW_FILTER_ROWS: SavedFilterRows = {
+  rows: () => lockedFilterRows('TaskView', 'config'),
+  write: (id, config) => prisma.taskView.update({ where: { id }, data: { config } }),
+};

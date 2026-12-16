@@ -89,8 +89,8 @@ builder.prismaObject('ShoppingProduct', {
     stockThreshold: t.float({ nullable: true, description: 'Quantity in stock under which it is missing, all places together (none: 0).', resolve: (product) => fromDecimal(product.stockThreshold) }),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
     lastPrice: t.float({ nullable: true, resolve: (product) => fromDecimal(product.lastPrice) }),
-    memberIds: t.idList(relationIds('members')),
-    relationIds: t.idList(relationIds('relations')),
+    memberIds: t.idList(relationIds('members', { key: 'contributorId' })),
+    relationIds: t.idList(relationIds('relations', { key: 'relationId' })),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
   }),
 });
@@ -145,8 +145,8 @@ builder.prismaObject('ShoppingItem', {
     purchasedAt: t.expose('purchasedAt', { type: 'DateTime', nullable: true }),
     optional: t.exposeBoolean('optional', { description: 'Not needed: bought if possible (the list is done without it).' }),
     position: t.exposeInt('position'),
-    memberIds: t.idList(relationIds('members')),
-    relationIds: t.idList(relationIds('relations')),
+    memberIds: t.idList(relationIds('members', { key: 'contributorId' })),
+    relationIds: t.idList(relationIds('relations', { key: 'relationId' })),
     deliveryId: t.exposeID('deliveryId', { nullable: true, description: 'Delivery of its order it comes with.' }),
     missingFromDelivery: t.exposeBoolean('missingFromDelivery', { description: '« Manquant »: its delivery did not bring it; not bought, to buy again.' }),
     replacementId: t.exposeID('replacementId', { nullable: true, description: '« Remplacé par… »: the product received instead of its own (its stock received the purchase).' }),
@@ -187,7 +187,7 @@ builder.prismaObject('ShoppingList', {
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
-    taskIds: t.idList(relationIds('tasks')),
+    taskIds: t.idList(relationIds('tasks', { key: 'taskId' })),
     projectId: t.exposeID('projectId', { nullable: true, description: 'Project it is put in by hand (its own field).' }),
     projectIds: t.idList({
       description: 'Projects it is in: its own, those of its tasks and those of the routines of the occurrences it is for, each once (`shoppingListProjectIds`).',
@@ -217,8 +217,8 @@ builder.prismaObject('ShoppingList', {
     closedAt: t.expose('closedAt', { type: 'DateTime', nullable: true }),
     closed: t.boolean({
       description: 'Closed by hand, or along with its tasks (all of them closed).',
-      select: { closedAt: true, tasks: { select: { closedAt: true } } },
-      resolve: (list) => list.closedAt !== null || shopping.tasksClosed(list.tasks),
+      select: { closedAt: true, tasks: { select: { task: { select: { closedAt: true } } } } },
+      resolve: (list) => list.closedAt !== null || shopping.tasksClosed(list.tasks.map((link) => link.task)),
     }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     items: t.relation('items', { query: { orderBy: BY_POSITION } }),
@@ -323,7 +323,7 @@ builder.queryFields((t) => ({
     type: ['ShoppingList'],
     description: 'Shopping lists, latest first: all, or those of a task.',
     args: { taskId: t.arg.id() },
-    resolve: (query, _root, { taskId }) => prisma.shoppingList.findMany({ ...query, where: taskId ? { tasks: { some: { id: taskId } } } : {}, orderBy: { createdAt: 'desc' } }),
+    resolve: (query, _root, { taskId }) => prisma.shoppingList.findMany({ ...query, where: taskId ? { tasks: { some: { taskId } } } : {}, orderBy: { createdAt: 'desc' } }),
   }),
 }));
 
@@ -336,11 +336,12 @@ const NewShoppingListRef = builder.objectRef<{ id: string; lists: ListsAdded }>(
 });
 
 builder.mutationFields((t) => ({
-  createShoppingProduct: t.id({
-    description: 'Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).',
+  createShoppingProduct: t.prismaField({
+    type: 'ShoppingProduct',
+    description: 'Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place); gives it back as saved.',
     args: { input: t.arg({ type: ProductInput, required: true }), stock: t.arg({ type: ProductStockPatch }) },
-    resolve: async (_root, { input, stock }) =>
-      (await shopping.createProduct({ ...shoppingInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null }, stock ? productStockPatch(stock) : {})).id,
+    resolve: (query, _root, { input, stock }) =>
+      reloaded(prisma.shoppingProduct, query, shopping.createProduct({ ...shoppingInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null }, stock ? productStockPatch(stock) : {})),
   }),
   updateShoppingProduct: t.prismaField({
     type: 'ShoppingProduct',
@@ -398,9 +399,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), closed: t.arg.boolean({ required: true }) },
     resolve: (_root, { id, closed }) => done(shopping.setShoppingListClosed(id, closed)),
   }),
-  duplicateShoppingList: t.id({
+  duplicateShoppingList: t.prismaField({
+    type: 'ShoppingList',
+    description: 'Copies a shopping list; gives the copy back as saved.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: async (_root, { id }) => (await shopping.duplicateShoppingList(id)).id,
+    resolve: (query, _root, { id }) => reloaded(prisma.shoppingList, query, shopping.duplicateShoppingList(id)),
   }),
   attachShoppingListEntry: t.boolean({
     description: 'Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).',
@@ -411,10 +414,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(shopping.deleteShoppingList(id)),
   }),
-  addShoppingItem: t.id({
-    description: 'Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).',
+  addShoppingItem: t.prismaField({
+    type: 'ShoppingItem',
+    description: 'Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too); gives it back as saved.',
     args: { shoppingListId: t.arg.id(), orderId: t.arg.id(), input: t.arg({ type: ItemInput, required: true }) },
-    resolve: async (_root, { shoppingListId, orderId, input }) => (await shopping.addItem(itemTarget(shoppingListId, orderId), itemInput(input))).id,
+    resolve: (query, _root, { shoppingListId, orderId, input }) => reloaded(prisma.shoppingItem, query, shopping.addItem(itemTarget(shoppingListId, orderId), itemInput(input))),
   }),
   addShoppingProducts: t.int({
     description:
@@ -428,19 +432,21 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemPatch, required: true }) },
     resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingItem, query, shopping.updateItem(id, productIdsPatch(patchOf(input, ITEM_EMPTIED)))),
   }),
-  duplicateShoppingItem: t.id({
-    description: 'Adds the same item again to its list, not bought, without date (the same product bought with another date).',
+  duplicateShoppingItem: t.prismaField({
+    type: 'ShoppingItem',
+    description: 'Adds the same item again to its list, not bought, without date (the same product bought with another date); gives it back as saved.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: async (_root, { id }) => (await shopping.duplicateItem(id)).id,
+    resolve: (query, _root, { id }) => reloaded(prisma.shoppingItem, query, shopping.duplicateItem(id)),
   }),
   setShoppingItemPurchased: t.boolean({
     args: { id: t.arg.id({ required: true }), purchased: t.arg.boolean({ required: true }) },
     resolve: (_root, { id, purchased }) => done(shopping.setItemPurchased(id, purchased)),
   }),
-  saveShoppingItemAsProduct: t.id({
-    description: 'Adds an item of a list to the products of the workspace, linked to the new product; returns the product.',
+  saveShoppingItemAsProduct: t.prismaField({
+    type: 'ShoppingProduct',
+    description: 'Adds an item of a list to the products of the workspace, linked to the new product; gives the product back as saved.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: async (_root, { id }) => (await shopping.saveItemAsProduct(id)).id,
+    resolve: (query, _root, { id }) => reloaded(prisma.shoppingProduct, query, shopping.saveItemAsProduct(id)),
   }),
   deleteShoppingItem: t.boolean({
     args: { id: t.arg.id({ required: true }) },

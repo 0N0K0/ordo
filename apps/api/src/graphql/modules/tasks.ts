@@ -50,7 +50,7 @@ builder.prismaObject('Contributor', {
       description: 'Member of the team (professional workspace) or household (personal one); the app user always is.',
       resolve: (contributor) => isMember(contributor),
     }),
-    projectIds: t.idList(relationIds('projects', 'Projects the contributor is directly attached to; their sub-projects inherit it.')),
+    projectIds: t.idList(relationIds('projects', { description: 'Projects the contributor is directly attached to; their sub-projects inherit it.', key: 'projectId' })),
     link: t.field({
       type: ContributorLinkKindEnum,
       description: 'What its details come from: itself as a member (its own), a relation, a contact, or nothing.',
@@ -365,7 +365,7 @@ builder.prismaObject('Task', {
     deadTimes: t.field({ type: [DeadTimeRef], description: '« Temps morts »: waits a timer is launched for.', resolve: (task) => readDeadTimes(task.deadTimes) }),
     parentId: t.exposeID('parentId', { nullable: true }),
     milestoneId: t.exposeID('milestoneId', { nullable: true }),
-    sprintIds: t.idList(relationIds('sprints', 'Sprints the task is planned in.')),
+    sprintIds: t.idList(relationIds('sprints', { description: 'Sprints the task is planned in.', key: 'sprintId' })),
     githubUrl: t.exposeString('githubUrl', { nullable: true, description: 'Issue on GitHub (null for a draft issue or an unlinked task).' }),
     githubNumber: t.exposeInt('githubNumber', { nullable: true }),
     githubLinked: t.boolean({ description: 'Synchronized with an item of a GitHub board.', resolve: (task) => task.githubItemId !== null }),
@@ -375,12 +375,12 @@ builder.prismaObject('Task', {
     closeReason: t.expose('closeReason', { type: TaskCloseReasonEnum, nullable: true, description: 'How it was closed (done or cancelled); null while open.' }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
-    categoryIds: t.idList(relationIds('categories')),
-    assigneeIds: t.idList(relationIds('assignees')),
-    beneficiaryIds: t.idList(relationIds('beneficiaries', '« Bénéficiaires »: contributors the task is for.')),
-    beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', '« Bénéficiaires »: relations the task is for.')),
-    libraryDocumentIds: t.idList(relationIds('libraryDocuments', 'Documents of the library linked to it (not inherited).')),
-    projectResourceIds: t.idList(relationIds('projectResources', 'Documents of projects linked to it, of its project tree (not inherited).')),
+    categoryIds: t.idList(relationIds('categories', { key: 'categoryId' })),
+    assigneeIds: t.idList(relationIds('assignees', { key: 'contributorId' })),
+    beneficiaryIds: t.idList(relationIds('beneficiaries', { description: '« Bénéficiaires »: contributors the task is for.', key: 'contributorId' })),
+    beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', { description: '« Bénéficiaires »: relations the task is for.', key: 'relationId' })),
+    libraryDocumentIds: t.idList(relationIds('libraryDocuments', { description: 'Documents of the library linked to it (not inherited).' })),
+    projectResourceIds: t.idList(relationIds('projectResources', { description: 'Documents of projects linked to it, of its project tree (not inherited).', key: 'resourceId' })),
     blockingIds: t.idList({
       description: 'Tasks this task blocks.',
       select: { blocking: { select: { blockedId: true } } },
@@ -398,8 +398,8 @@ builder.prismaObject('Task', {
     commentCount: t.relationCount('comments'),
     trackedSeconds: t.int({
       description: 'Tracked time in seconds: each finished time entry is shared equally between its tasks.',
-      select: { timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { tasks: true } } } } },
-      resolve: (task) => Math.round(sumOf(task.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.tasks))),
+      select: { timeEntries: { where: { timeEntry: { duration: { not: null } } }, select: { timeEntry: { select: { duration: true, _count: { select: { tasks: true } } } } } } },
+      resolve: (task) => Math.round(sumOf(task.timeEntries, ({ timeEntry }) => (timeEntry.duration ?? 0) / Math.max(1, timeEntry._count.tasks))),
     }),
   }),
 });
@@ -722,9 +722,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), index: t.arg.int({ required: true }) },
     resolve: (_root, { id, index }) => done(taskViews.moveView(id, index)),
   }),
-  createSprint: t.id({
+  createSprint: t.prismaField({
+    type: 'Sprint',
+    description: 'Creates a sprint of a project; gives it back as saved.',
     args: { projectId: t.arg.id({ required: true }), input: t.arg({ type: SprintInput, required: true }) },
-    resolve: async (_root, { projectId, input }) => (await sprints.createSprint(projectId, input)).id,
+    resolve: (query, _root, { projectId, input }) => reloaded(prisma.sprint, query, sprints.createSprint(projectId, input)),
   }),
   updateSprint: t.prismaField({
     type: 'Sprint',

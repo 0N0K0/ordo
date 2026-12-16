@@ -41,14 +41,14 @@ const run = <T,>(work: () => Promise<T>): Promise<T> => runInWorkspace(workspace
 const EVERY_USAGE = { forEvents: true, forTasks: true, forRoutines: true, forProjects: true, forLists: true, forTreasury: true, forShopping: true };
 
 /**
- * Ids of the categories of a row read with `{ categories: { select: { id: true } } }`, sorted.
- * @param {{ categories: { id: string }[] }} row Row.
+ * Ids of the categories of a row read with `CATEGORY_IDS`, sorted.
+ * @param {{ categories: { categoryId: string }[] }} row Row.
  * @returns {string[]} Ids.
  */
-const idsOf = (row: { categories: { id: string }[] }): string[] => row.categories.map((category) => category.id).sort();
+const idsOf = (row: { categories: { categoryId: string }[] }): string[] => row.categories.map((link) => link.categoryId).sort();
 
 /** Select of the ids of the categories of a row. */
-const CATEGORY_IDS = { select: { categories: { select: { id: true } } } } as const;
+const CATEGORY_IDS = { select: { categories: { select: { categoryId: true } } } } as const;
 
 describe('catégories : fusion', () => {
   it('every item of every feature passes to the kept one, once when it had both; budgets kept; the merged one deleted', async () => {
@@ -68,7 +68,7 @@ describe('catégories : fusion', () => {
       await setInvoiceCategories({ invoiceCategoryIds: [food.id] });
       await prisma.category.update({
         where: { id: food.id },
-        data: { projects: { connect: [{ id: project.id }] }, lists: { connect: [{ id: list.id }] }, treasuryLines: { connect: [{ id: line.id }] } },
+        data: { projects: { create: [{ projectId: project.id }] }, lists: { create: [{ listId: list.id }] }, treasuryLines: { create: [{ lineId: line.id }] } },
       });
       const alone = await createBudget({ month: '2026-10', memberId: null, contextId: null, categoryIds: [food.id], amount: -100, repeatEvery: null, repeatUntil: null });
       const both = await createBudget({ month: '2026-10', memberId: null, contextId: null, categoryIds: [food.id, meals.id, other.id], amount: -200, repeatEvery: null, repeatUntil: null });
@@ -310,8 +310,8 @@ describe('catégories : labels GitHub des tâches', () => {
    * @returns {Promise<ReturnType<typeof mergeFields>>} Values sent and taken.
    */
   const nextSync = async (taskId: string, synced: string[], issueChanged: string) => {
-    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId }, select: { label: true, updatedAt: true, categoriesChangedAt: true, categories: { select: { label: true } } } });
-    const local = { title: task.label, labels: labelKeys(task.categories.map((category) => category.label)) };
+    const task = await prisma.task.findUniqueOrThrow({ where: { id: taskId }, select: { label: true, updatedAt: true, categoriesChangedAt: true, categories: { select: { category: { select: { label: true } } } } } });
+    const local = { title: task.label, labels: labelKeys(task.categories.map((link) => link.category.label)) };
     const remote = { title: 'Pain complet', labels: labelKeys([...synced, 'Urgent']) };
     return mergeFields(local, remote, { title: 'Pain', labels: labelKeys(synced) }, taskChangedAfter(task, issueChanged));
   };

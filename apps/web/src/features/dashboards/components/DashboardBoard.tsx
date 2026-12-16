@@ -38,9 +38,7 @@ import { notifyError, ON_ERROR, onMutationError } from '../../../components/feed
 import { moveEntries } from '../../../components/actions/move-entries';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 import { dashboardsKey, useDashboardMutations, useDashboards, type Dashboard, type DashboardChart, type DashboardsScope } from '../api';
-import { useQueryClient } from '@tanstack/react-query';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
-import { cachedItem } from '../../../api/mutation';
 import { ARCHIVED_MESSAGE } from '../../../lib/archive';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
@@ -150,7 +148,6 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
   const config = useMemo(() => (period === saved.period ? saved : { ...saved, period }), [saved, period]);
   const { data, isPending, error } = useChartData(config, scope, context);
   const { updateChart, duplicateChart, removeChart, moveChart } = useDashboardMutations();
-  const queryClient = useQueryClient();
   const view = useRef<HTMLDivElement>(null);
   const printView = useRef<HTMLDivElement>(null);
   // Drawn off screen at the size of an export while it is made.
@@ -275,10 +272,8 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                       duplicateRowsAction([chart], {
                         duplicate: (source) => duplicateChart.mutateAsync(source.id),
                         done: 'Graphique dupliqué.',
-                        open: (id) => {
-                          const copy = cachedItem(queryClient, dashboardsKey, id, (dashboards: Dashboard[]) => dashboards.flatMap((dashboard) => dashboard.charts));
-                          if (copy) onEdit(copy);
-                        },
+                        // The copy as saved, given back by the API.
+                        open: (copy) => onEdit(copy),
                       }),
                     ),
                     {
@@ -365,7 +360,7 @@ export function DashboardBoard({ projectId, title, section = 'GENERAL', archived
   // The sources of the charts of a treasury or accounting section (the first one by default); no invoicing in a personal workspace.
   const onlySource = SECTION_SOURCES[section]?.[0];
   const { perso } = useActiveWorkspace();
-  const newSources = offeredSources(section, perso, 'tasks');
+  const newSources = offeredSources(section, perso);
   const proposed = proposedCharts(section);
   const { context, isPending: contextPending } = useTaskContext();
   const { data: dashboards, isPending, error } = useDashboards(scope);
@@ -405,7 +400,7 @@ export function DashboardBoard({ projectId, title, section = 'GENERAL', archived
       placeholder: 'KPI, Sprint, Mensuel…',
       submitLabel: dashboard ? 'Renommer' : 'Créer',
       onSubmit: (label) =>
-        dashboard ? mutations.rename.mutate({ id: dashboard.id, label }, ON_ERROR) : mutations.create.mutate({ label, ...scope }, { onSuccess: (id) => select(id), onError: onMutationError }),
+        dashboard ? mutations.rename.mutate({ id: dashboard.id, label }, ON_ERROR) : mutations.create.mutate({ label, ...scope }, { onSuccess: (created) => select(created.id), onError: onMutationError }),
     });
 
   /**

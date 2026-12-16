@@ -24,6 +24,9 @@ import {
   routineSchedule,
   routineLateAt,
   routineStateAt,
+  stateLateFrom,
+  openingOver,
+  momentsRequired,
   windowText,
   momentWeekdaysOffered,
   rangeDayLabel,
@@ -142,15 +145,33 @@ export const doneAtParts = (doneAt: string): RoutineDoneAt => {
  * State of a routine now (`routineStateAt`): late once the last window of its current occurrence has ended (a night
  * due Monday: from Tuesday 06:00), « à faire » while its current occurrence is due, even when its slots or its
  * assignees do not allow it at this instant (« Faisable maintenant » tells that). A routine that has sub-routines (a
- * group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines).
+ * group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines). One whose current
+ * occurrence has no time of the day it must do (`stateLateFrom`: its moments all optional) is never late: « à faire »
+ * until one is ticked.
  * @param {Routine} routine Routine.
  * @param {Date} [now] Now. Optional. Default = now.
  * @returns {RoutineState} State.
  */
 export const currentRoutineState = (routine: Routine, now = new Date()): RoutineState => {
   if (routine.hasSubRoutines) return 'upcoming';
-  return routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
+  return routineStateAt(routine.currentDate, stateLateFrom(routine.currentLateFrom, routine.slots), isDone(routine), now);
 };
+
+/**
+ * Whether a routine is among the routines of the day (« Routines du jour » of the home page): to do or late now
+ * (`currentRoutineState`), except one never late (without a time of the day it must do, `momentsRequired`) whose
+ * opening is over (`openingOver`, as « Ma journée »); the table of the routines keeps it, « à faire ».
+ * @param {Routine} routine Routine.
+ * @param {string} today Today (Paris).
+ * @param {Date} [now] Now. Optional. Default = now.
+ * @returns {boolean} Of the day.
+ */
+export function routineOfTheDay(routine: Routine, today: string, now = new Date()): boolean {
+  const state = currentRoutineState(routine, now);
+  if (state === 'late') return true;
+  if (state !== 'due') return false;
+  return momentsRequired(routine.slots) || !routine.currentDueDate || !openingOver({ dueDate: routine.currentDueDate, lateFrom: routine.currentLateFrom }, today, now);
+}
 
 /**
  * What the « Échéance » cell of a routine shows now: its state (`currentRoutineState`), and, due, whether it is greyed
@@ -168,7 +189,7 @@ export const routineCellState = (routine: Routine, doable: boolean, now = new Da
 /**
  * When the current occurrence of a routine runs until once its due day is over, its last window still running (a
  * night due Monday, on Tuesday before 06:00: « 06:00 »; « 08:30 for 2 days 3 h 30 » due Thursday, on Friday: « sam. 30
- * nov. 12:00 »): its badge says « Jusqu’à … ». None on its due day or before, nor once late.
+ * nov. 12:00 »): its badge says « Jusqu’à … ». None on its due day or before, nor once its last window has ended.
  * @param {Routine} routine Routine.
  * @param {string} today Today (Paris).
  * @param {Date} [now] Now. Optional. Default = now.
@@ -277,7 +298,8 @@ const NO_MOMENTS_AT_HOUR: MomentsAtHour = { missedAfter: null, next: null };
 /**
  * Moments of the current occurrence of a routine at an instant, read only when the windows of its moments (`slots`)
  * are those of that day: an occurrence due that day, shown that day (nothing otherwise: one due a later day, one late
- * since a day before, none current). Among its required moments not ticked, possible, with windows that day, the first
+ * since a day before, none current). Among its required moments not ticked, possible, with windows that day (a moment
+ * allowed another day of its opening only, `windowsOn`, does not count), the first
  * whose windows are all over (« Après 14:00 ») and the next one to do: the one whose window runs, else the first to open
  * (lunch 12:00–14:00 and dinner 19:00–21:00: at 08:57 lunch; at 15:00, lunch unticked missed and dinner next). A
  * window running past midnight (a night) is never over that day.
@@ -292,7 +314,8 @@ export function momentsAtHour(routine: Pick<Routine, 'slots' | 'currentDate' | '
   let next: DayWindow | null = null;
   for (const slot of possibleSlots(routine.slots)) {
     const windows = Array.isArray(slot.windows) ? (slot.windows as DayWindow[]) : [];
-    if (slot.done || slot.optional || !windows.length) continue;
+    // A moment allowed another day of its opening only (its windows those of that day) does not count today.
+    if (slot.done || slot.optional || !windows.length || (slot.windowsOn && slot.windowsOn !== today)) continue;
     // A window is over once its end has passed (no end: until midnight, never over that day).
     const coming = windows.find((window) => window.dueTime === null || window.dueTime > hour);
     if (!coming) {

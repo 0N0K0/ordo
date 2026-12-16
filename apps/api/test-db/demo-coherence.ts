@@ -34,14 +34,14 @@ async function workspaceIssues(workspaceId: string): Promise<string[]> {
   for (const [what, count] of Object.entries(crossed)) if (count) issues.push(`${count} ${what} liés à un autre espace.`);
 
   // --- Tasks: assignees of their project, none open in an archived project or client --------------------------
-  const projects = await prisma.project.findMany({ select: { id: true, parentId: true, archivedAt: true, startDate: true, clientId: true, client: { select: { archivedAt: true } }, contributors: { select: { id: true } } } });
+  const projects = await prisma.project.findMany({ select: { id: true, parentId: true, archivedAt: true, startDate: true, clientId: true, client: { select: { archivedAt: true } }, contributors: { select: { contributorId: true } } } });
   const byId = new Map(projects.map((project) => [project.id, project]));
   const lineage = (id: string) => lineageOf(byId, id);
-  const tasks = await prisma.task.findMany({ select: { label: true, projectId: true, closedAt: true, assignees: { select: { id: true, userId: true } } } });
+  const tasks = await prisma.task.findMany({ select: { label: true, projectId: true, closedAt: true, assignees: { select: { contributor: { select: { id: true, userId: true } } } } } });
   for (const task of tasks.filter((item) => item.projectId)) {
     const tree = lineage(task.projectId!);
-    const allowed = new Set(tree.flatMap((project) => project.contributors.map((contributor) => contributor.id)));
-    if (task.assignees.some((assignee) => !assignee.userId && !allowed.has(assignee.id))) issues.push(`Tâche « ${task.label} » : assignée hors des contributeurs de son projet.`);
+    const allowed = new Set(tree.flatMap((project) => project.contributors.map((link) => link.contributorId)));
+    if (task.assignees.some(({ contributor }) => !contributor.userId && !allowed.has(contributor.id))) issues.push(`Tâche « ${task.label} » : assignée hors des contributeurs de son projet.`);
     if (!task.closedAt && tree.some((project) => project.archivedAt || project.client?.archivedAt)) issues.push(`Tâche « ${task.label} » : ouverte dans un projet ou un client archivé.`);
   }
 
@@ -100,18 +100,18 @@ async function workspaceIssues(workspaceId: string): Promise<string[]> {
   }
 
   // --- Time spent on a routine: the routine ticked that day, when the time ended or later -----------------------
-  for (const entry of await prisma.timeEntry.findMany({ where: { routines: { some: {} } }, select: { startedAt: true, endedAt: true, routines: { select: { id: true, label: true } } } })) {
-    for (const routine of entry.routines) {
+  for (const entry of await prisma.timeEntry.findMany({ where: { routines: { some: {} } }, select: { startedAt: true, endedAt: true, routines: { select: { routine: { select: { id: true, label: true } } } } } })) {
+    for (const { routine } of entry.routines) {
       const ticked = await prisma.routineCheck.count({ where: { routineId: routine.id, date: parseDay(dayIn(entry.startedAt)), doneAt: { gte: entry.endedAt ?? now } } });
       if (!ticked) issues.push(`Routine « ${routine.label} » : temps du ${dayIn(entry.startedAt)} sans coche à sa fin ou après.`);
     }
   }
 
   // --- Calendar: exceptions on days of their rule ----------------------------------------------------------------
-  for (const event of await prisma.calendarEvent.findMany({ where: { tasks: { some: {} } }, select: { label: true, contributors: { select: { id: true } }, tasks: { select: { label: true, assignees: { select: { id: true } } } } } })) {
-    const contributors = event.contributors.map((contributor) => contributor.id);
-    for (const task of event.tasks) {
-      if (!sharePeople(task.assignees.map((assignee) => assignee.id), contributors)) issues.push(`Évènement « ${event.label} » : sans contributeur en commun avec « ${task.label} ».`);
+  for (const event of await prisma.calendarEvent.findMany({ where: { tasks: { some: {} } }, select: { label: true, contributors: { select: { contributorId: true } }, tasks: { select: { task: { select: { label: true, assignees: { select: { contributorId: true } } } } } } } })) {
+    const contributors = event.contributors.map((link) => link.contributorId);
+    for (const { task } of event.tasks) {
+      if (!sharePeople(task.assignees.map((link) => link.contributorId), contributors)) issues.push(`Évènement « ${event.label} » : sans contributeur en commun avec « ${task.label} ».`);
     }
   }
   for (const exception of await prisma.calendarEventException.findMany({ select: { date: true, event: { select: { label: true, startDate: true, recurrence: true } } } })) {

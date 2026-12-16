@@ -1,15 +1,17 @@
 import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { usableCategoryIds } from '../categories/usable';
 import type { Prisma, Project } from '../../generated/prisma/client';
-import { fieldError, notFound, parseField, parseInput } from '../../graphql/errors';
+import { fieldError, notFound, parseField, parseInput, rethrowUnique } from '../../graphql/errors';
+import { assertLabelFree } from '../core/labels';
 import { assertActive, refuseArchived, isArchivedAs, cascadeArchive, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInOrder, nextPositionIn } from '../core/ordering';
 import { findOrNotFound } from '../core/lookup';
 import { assertDateRange } from '../core/date-range';
-import { connectIds } from '../core/relations';
+import { categoryIdsOf, linkRows, relinkRows } from '../core/relations';
 import { releaseProjectTasks } from '../tasks/tasks';
 import { projectTimeGoneWhere, releaseProjectTime } from '../tasks/time-entries';
 import { automated } from '../tasks/task-automation-engine';
@@ -139,7 +141,7 @@ function assertParent(tree: ProjectTree, parentId: string, movedId: string | nul
  * @returns {Promise<void>}
  */
 async function assertCategories(categoryIds: string[], projectId: string | null = null): Promise<void> {
-  const keep = projectId ? (await prisma.category.findMany({ where: { projects: { some: { id: projectId } } }, select: { id: true } })).map((category) => category.id) : [];
+  const keep = projectId ? categoryIdsOf(await prisma.projectCategory.findMany({ where: { projectId }, select: { categoryId: true } })) : [];
   await usableCategoryIds('PROJECTS', categoryIds, { keep, field: 'categoryIds' });
 }
 
@@ -152,6 +154,21 @@ async function assertCategories(categoryIds: string[], projectId: string | null 
 function siblingsWhere(parentId: string | null, clientId: string | null): Prisma.ProjectWhereInput {
   return parentId ? { parentId } : { parentId: null, clientId };
 }
+
+/** Refusal of a project label already taken among its siblings (archived ones included). */
+export const PROJECT_TAKEN = 'Un projet porte déjà ce libellé.';
+
+/**
+ * Refuses a label taken among the siblings a project would have (`siblingsWhere`, archived ones included); the base
+ * refuses one written at the same time (`rethrowUnique`, same message).
+ * @param {string} label Label.
+ * @param {string | null} parentId Parent project.
+ * @param {string | null} clientId Client (root projects only).
+ * @param {string} [exceptId] Project itself. Optional.
+ * @returns {Promise<void>}
+ */
+const assertProjectLabelFree = (label: string, parentId: string | null, clientId: string | null, exceptId?: string): Promise<void> =>
+  assertLabelFree('project', label, { message: PROJECT_TAKEN, exceptId, where: siblingsWhere(parentId, clientId) });
 
 interface ProjectDetailsInput {
   description?: string | null;
@@ -221,6 +238,7 @@ export async function createProject(
   const categoryIds = input.categoryIds ?? [];
   await assertCategories(categoryIds);
   const details = await parseDetails(input);
+  await assertProjectLabelFree(label, parentId, clientId);
   const iconId = input.icon ? await storeIcon(input.icon) : null;
 
   return prisma.project.create({
@@ -231,23 +249,26 @@ export async function createProject(
       parentId,
       iconId,
       position: await nextPositionIn('project', siblingsWhere(parentId, clientId)),
-      categories: { connect: connectIds(categoryIds) },
+      categories: linkRows('categoryId', categoryIds),
     },
-  });
+  }).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
 }
 
 /**
- * Places a project (and its sub-tree) under a new parent or client, at an index among its new siblings.
+ * Places a project (and its sub-tree) under a new parent or client, at an index among its new siblings, with its label
+ * (refused when one of them has it: `PROJECT_TAKEN`).
  * @param {ProjectTree} tree Project tree.
  * @param {Project} project Moved project.
  * @param {string | null} parentId New parent.
  * @param {string | null} clientId New client (ignored when a parent is given).
  * @param {number} index Target index among the active siblings.
+ * @param {string} [label] Its label there (renamed while moved). Optional. Default = its label.
  * @returns {Promise<void>}
  */
-async function placeProject(tree: ProjectTree, project: Project, parentId: string | null, clientId: string | null, index: number): Promise<void> {
+async function placeProject(tree: ProjectTree, project: Project, parentId: string | null, clientId: string | null, index: number, label = project.label): Promise<void> {
   const targetClientId = parentId ? assertParent(tree, parentId, project.id) : clientId;
   if (!parentId && targetClientId !== project.clientId) await assertAttachableClient(targetClientId);
+  await assertProjectLabelFree(label, parentId, targetClientId, project.id);
 
   const siblings = await prisma.project.findMany({
     where: { ...siblingsWhere(parentId, targetClientId), archivedAt: null },
@@ -261,16 +282,18 @@ async function placeProject(tree: ProjectTree, project: Project, parentId: strin
   );
   const descendantIds = tree.descendants(project.id).map((descendant) => descendant.id);
 
-  await prisma.$transaction([
-    ...order.map((id, position) =>
-      prisma.project.update({
-        where: { id },
-        data: id === project.id ? { position, parentId, clientId: targetClientId, archivedByCascade: false } : { position },
-      }),
-    ),
-    // Sub-projects follow the client of their root.
-    prisma.project.updateMany({ where: { id: { in: descendantIds } }, data: { clientId: targetClientId } }),
-  ]);
+  await prisma
+    .$transaction([
+      ...order.map((id, position) =>
+        prisma.project.update({
+          where: { id },
+          data: id === project.id ? { position, parentId, clientId: targetClientId, label, archivedByCascade: false } : { position },
+        }),
+      ),
+      // Sub-projects follow the client of their root.
+      prisma.project.updateMany({ where: { id: { in: descendantIds } }, data: { clientId: targetClientId } }),
+    ])
+    .catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
 }
 
 /**
@@ -301,12 +324,13 @@ export const updateProject = automated(async function updateProject(
 
   const parentId = input.parentId === undefined ? project.parentId : input.parentId;
   const clientId = parentId ? project.clientId : input.clientId === undefined ? project.clientId : input.clientId;
-  if (parentId !== project.parentId || (!parentId && clientId !== project.clientId)) {
-    await placeProject(await ProjectTree.load(), project, parentId, clientId, Number.MAX_SAFE_INTEGER);
-  }
-
+  // Checked before anything is written (a move is written at once).
   if (input.categoryIds) await assertCategories(input.categoryIds, id);
   const details = await parseDetails(input, project);
+  const moved = parentId !== project.parentId || (!parentId && clientId !== project.clientId);
+  // Moved: placed with its new label; renamed only: its label checked among its siblings.
+  if (moved) await placeProject(await ProjectTree.load(), project, parentId, clientId, Number.MAX_SAFE_INTEGER, label ?? project.label);
+  else if (label !== undefined && label !== project.label) await assertProjectLabelFree(label, parentId, clientId, id);
   const iconId = await resolveIconUpdate(project.iconId, input);
 
   const updated = await prisma.project.update({
@@ -315,9 +339,9 @@ export const updateProject = automated(async function updateProject(
       ...details,
       label,
       iconId,
-      ...(input.categoryIds && { categories: { set: connectIds(input.categoryIds) } }),
+      ...(input.categoryIds && { categories: relinkRows('categoryId', input.categoryIds) }),
     },
-  });
+  }).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
   if (iconId !== undefined) await deleteOrphanIcons([project.iconId]);
   return updated;
 });
@@ -383,6 +407,18 @@ export async function releaseProjects(projectIds: string[]): Promise<void> {
 }
 
 /**
+ * Ids of projects deleted and of the rows the database deletes with them (their milestones and sprints), to drop from
+ * the saved filters (`deletingFilterValues`), read before the deletion.
+ * @param {string[]} projectIds Projects deleted.
+ * @returns {Promise<string[]>} Ids.
+ */
+export async function projectRowIds(projectIds: string[]): Promise<string[]> {
+  const where = { projectId: { in: projectIds } };
+  const [milestones, sprints] = await Promise.all([prisma.milestone.findMany({ where, select: { id: true } }), prisma.sprint.findMany({ where, select: { id: true } })]);
+  return [...projectIds, ...milestones.map((row) => row.id), ...sprints.map((row) => row.id)];
+}
+
+/**
  * Deletes a project and its whole sub-tree. Their tasks are not deleted: they leave the project, as in a transfer out
  * of any project (`releaseProjects`).
  * @param {string} id Project id.
@@ -394,18 +430,18 @@ export const deleteProject = automated(async function deleteProject(id: string):
   const descendants = tree.descendants(id);
   const iconIds = [project.iconId, ...descendants.map((descendant) => descendant.iconId)];
   await releaseProjects([id, ...descendants.map((descendant) => descendant.id)]);
-  // Sub-projects are removed by the ON DELETE CASCADE of the parent relation.
-  await prisma.project.delete({ where: { id } });
+  // Sub-projects are removed by the ON DELETE CASCADE of the parent relation, their milestones and sprints with them.
+  await deletingFilterValues(() => projectRowIds([id, ...descendants.map((descendant) => descendant.id)]), () => prisma.project.delete({ where: { id } }));
   await deleteOrphanIcons(iconIds);
 });
 
 /**
  * What the deletion of projects takes with them and what leaves them, counted for its confirmation (`releaseProjects`
  * and the database cascades). Deleted with them: their milestones, sprints, GitHub links, views, dashboards, resources,
- * mail copies, the times left with nothing attached (not billed) and the comments of those times. Left without
- * project: their tasks, their other times, routines, events, alarms, lists, shopping lists and orders (by their own
- * field), accounting documents (imported ones
- * included), treasury entries (the entry or one of its lines in a project) and scheduled mails.
+ * mail copies, mail search folders, the times left with nothing attached (not billed) and the comments of those times.
+ * Left without project: their tasks, their other times, routines, events, alarms, lists, shopping lists and orders (by
+ * their own field), accounting documents (imported ones included), treasury entries (the entry or one of its lines in a
+ * project) and scheduled mails.
  */
 export interface ProjectLosses {
   milestones: number;
@@ -415,6 +451,7 @@ export interface ProjectLosses {
   dashboards: number;
   resources: number;
   mails: number;
+  mailSearches: number;
   times: number;
   comments: number;
   tasks: number;
@@ -438,7 +475,7 @@ export interface ProjectLosses {
 export async function projectLosses(projectIds: string[]): Promise<ProjectLosses> {
   const inProjects = { projectId: { in: projectIds } };
   const timesGone = projectTimeGoneWhere(projectIds);
-  const [milestones, sprints, githubLinks, views, dashboards, resources, mails, times, comments, tasks, allTimes, routines, events, alarms, lists, shoppingLists, shoppingOrders, documents, imported, treasuryEntries, scheduledMails] =
+  const [milestones, sprints, githubLinks, views, dashboards, resources, mails, mailSearches, times, comments, tasks, allTimes, routines, events, alarms, lists, shoppingLists, shoppingOrders, documents, imported, treasuryEntries, scheduledMails] =
     await Promise.all([
       prisma.milestone.count({ where: inProjects }),
       prisma.sprint.count({ where: inProjects }),
@@ -447,6 +484,7 @@ export async function projectLosses(projectIds: string[]): Promise<ProjectLosses
       prisma.dashboard.count({ where: inProjects }),
       prisma.projectResource.count({ where: inProjects }),
       prisma.mailMessage.count({ where: inProjects }),
+      prisma.mailSearch.count({ where: inProjects }),
       prisma.timeEntry.count({ where: timesGone }),
       prisma.comment.count({ where: { timeEntry: { is: timesGone } } }),
       prisma.task.count({ where: inProjects }),
@@ -471,6 +509,7 @@ export async function projectLosses(projectIds: string[]): Promise<ProjectLosses
     dashboards,
     resources,
     mails,
+    mailSearches,
     times,
     comments,
     tasks,

@@ -8,9 +8,29 @@ const breakpoints = require('./src/styles/breakpoints.json');
  */
 const below = (breakpoint) => `${parseFloat(breakpoint) - 0.01}em`;
 
+/**
+ * Mixins of the app (`@mixin name params;` in a CSS module), next to those of Mantine (`hover`, `light`, `dark`…).
+ * - `framed`: a box framed as the tables are (rounded, its content clipped, a light border);
+ * - `stack gap`: its children one under the other, `gap` apart.
+ */
+const mixins = {
+  framed: {
+    'border-radius': 'var(--mantine-radius-md)',
+    overflow: 'hidden',
+    border: '1px solid var(--mantine-color-default-border)',
+  },
+  /**
+   * Children one under the other.
+   * @param {object} _mixin Rule of the mixin.
+   * @param {string} gap Space between two children.
+   * @returns {object} Declarations.
+   */
+  stack: (_mixin, gap) => ({ display: 'flex', 'flex-direction': 'column', gap }),
+};
+
 module.exports = {
   plugins: {
-    'postcss-preset-mantine': {},
+    'postcss-preset-mantine': { mixins },
     'postcss-simple-vars': {
       variables: {
         'mantine-breakpoint-xs': '36em',

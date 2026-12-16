@@ -1,17 +1,17 @@
 import { CATEGORY_USAGE_FIELD_LIST, categoryKey, pathOf, subtreeOf, type CategoryUsageField } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
-import type { Category } from '../../generated/prisma/client';
+import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
 import { findActive, refuseArchived } from '../core/archive';
 import { withIdsReplaced } from '../core/json';
 import { findOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
-import { ID_ONLY, idsOf } from '../core/relations';
+import { changedLinkRows } from '../core/relations';
 import { replaceCategoryInShopping } from '../shopping/shopping';
 import { inTurnWithRules } from '../tasks/task-automation-engine';
 import { markCategoriesChanged } from '../tasks/task-github';
-import { CATEGORY_LINKS, CATEGORY_ROWS, lockCategories } from './categories';
+import { CATEGORY_LINK_KEYS, CATEGORY_LINKS, CATEGORY_ROWS, lockCategories } from './categories';
 
 /** Refusal of a category merged with itself. */
 export const CATEGORY_MERGED_WITH_ITSELF = 'Choisissez une autre catégorie que celle fusionnée.';
@@ -48,25 +48,21 @@ const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`;
  * @returns {Promise<void>}
  */
 async function moveLinks(fromId: string, intoId: string): Promise<void> {
-  const linked = await prisma.category.findUniqueOrThrow({
-    where: { id: fromId },
-    select: {
-      events: ID_ONLY,
-      tasks: ID_ONLY,
-      routines: ID_ONLY,
-      projects: ID_ONLY,
-      lists: ID_ONLY,
-      treasuryEntries: ID_ONLY,
-      treasuryLines: ID_ONLY,
-      treasuryBudgets: ID_ONLY,
-      invoiceProfiles: ID_ONLY,
-      creditNoteProfiles: ID_ONLY,
-    },
-  });
-  const data = Object.fromEntries(CATEGORY_LINKS.filter((relation) => linked[relation].length).map((relation) => [relation, { connect: linked[relation] }]));
+  const select = Object.fromEntries(CATEGORY_LINKS.map((relation) => [relation, { select: { [CATEGORY_LINK_KEYS[relation]]: true } }])) as Prisma.CategorySelect;
+  const linked: Record<string, unknown> = await prisma.category.findUniqueOrThrow({ where: { id: fromId }, select });
+  /**
+   * Ids of the items of a relation having the merged category.
+   * @param {(typeof CATEGORY_LINKS)[number]} relation Relation.
+   * @returns {string[]} Item ids.
+   */
+  const itemIds = (relation: (typeof CATEGORY_LINKS)[number]) => (linked[relation] as Record<string, string>[]).map((link) => link[CATEGORY_LINK_KEYS[relation]]);
+  // Its links written for the kept one (one already there kept); those of the merged one go with it.
+  const data = Object.fromEntries(
+    CATEGORY_LINKS.filter((relation) => itemIds(relation).length).map((relation) => [relation, changedLinkRows(CATEGORY_LINK_KEYS[relation], itemIds(relation), [])]),
+  );
   if (Object.keys(data).length) await CATEGORY_ROWS.writeOne(intoId, data);
   // Their tasks change categories: their labels go to GitHub as any change of the categories of a task.
-  await markCategoriesChanged(idsOf(linked.tasks));
+  await markCategoriesChanged(itemIds('tasks'));
 }
 
 /**

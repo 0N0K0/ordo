@@ -73,7 +73,7 @@ export function RelationForm({ relation, name = '', onDone }: { relation?: Treas
       onSubmit={form.onSubmit((input) =>
         createRelation.mutate(
           relationChanges(input) as RelationValues,
-          formCallbacks(form, `${words.noun} ${agreed('ajouté', words.feminine)}.`, (id: string) => onDone(id)),
+          formCallbacks(form, `${words.noun} ${agreed('ajouté', words.feminine)}.`, (relation: { id: string }) => onDone(relation.id)),
         ),
       )}
     >

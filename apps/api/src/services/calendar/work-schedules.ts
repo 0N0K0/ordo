@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { deletingFilterValues, forgetFilterValues } from '../workspaces/saved-filters';
 import {
   birthdayLookSchema,
   DEFAULT_SCHEDULE_KIND_LABEL,
@@ -36,7 +37,7 @@ import { assertActive, findActive, refuseArchived, refuseForeignArchived } from 
 import { prisma, unscopedPrisma } from '../../db';
 import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
-import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-contexts';
+import { assertKindContextsKept, deleteKindWithContexts, syncKindContexts } from '../treasury/treasury-contexts';
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields, patchCurrentWorkspaceSetting } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
@@ -257,7 +258,7 @@ export async function updateWorkSchedule(id: string, changes: Partial<WorkSchedu
 export async function deleteWorkSchedule(id: string, settle: ScheduleChangeSettler = NO_SETTLER): Promise<void> {
   await assertExists(prisma.workSchedule, id, 'Créneau de travail');
   const after = await settle((own) => own.filter((rule) => rule.id !== id));
-  await deleteOrNotFound(prisma.workSchedule.deleteMany({ where: { id } }), 'Créneau de travail');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.workSchedule.deleteMany({ where: { id } }), 'Créneau de travail'));
   await after();
 }
 
@@ -307,6 +308,7 @@ export const SCHEDULE_TYPE_ROWS: LabelRows<ScheduleType> = {
   insertOne: (data) => prisma.scheduleType.create({ data: data as Prisma.ScheduleTypeUncheckedCreateInput }),
   writeOne: (id, data) => prisma.scheduleType.update({ where: { id }, data }),
   removeById: (id) => prisma.scheduleType.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Kinds of time slots (label, color and display, checked here); the schedules of a deleted one stay, without kind. */
@@ -391,7 +393,9 @@ export async function updateScheduleType(id: string, input: object, settle: Sche
 export async function deleteScheduleType(id: string, settle: ScheduleChangeSettler = NO_SETTLER): Promise<void> {
   await assertExists(prisma.scheduleType, id, 'Type de créneau');
   const after = await settle((own) => own.map((rule) => (rule.typeId === id ? { ...rule, typeId: null, kindArchived: false } : rule)));
-  await scheduleTypes.remove(id);
+  // Its contexts of the budget go with it in every workspace (and the budgets of these contexts): their ids leave the
+  // saved filters of their workspace too.
+  await deleteKindWithContexts(id, () => scheduleTypes.remove(id));
   await after();
 }
 

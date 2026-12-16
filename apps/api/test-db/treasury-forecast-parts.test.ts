@@ -103,9 +103,9 @@ describe('réaliser une prévision décomposée part par part', () => {
     await runInWorkspace(workspace, async () => {
       const { card, forecast, rentLine, chargesLine } = await rent(true);
       await realizeForecast(forecast.id, '2026-11-05', { date: '2026-11-05', amount: -800 }, card.id, { lineIds: [rentLine], rest: false });
-      const charges = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: chargesLine }, select: { label: true, categories: { select: { id: true } } } });
+      const charges = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: chargesLine }, select: { label: true, categories: { select: { categoryId: true } } } });
       await updateEntry(forecast.id, {
-        lines: [{ id: chargesLine, label: charges.label, mode: 'PERCENT', value: 10, memberId: null, categoryIds: charges.categories.map((item) => item.id), contextId: null }],
+        lines: [{ id: chargesLine, label: charges.label, mode: 'PERCENT', value: 10, memberId: null, categoryIds: charges.categories.map((item) => item.categoryId), contextId: null }],
       });
       expect(await expectedOn(forecast.id)).toBe(-10000);
     });
@@ -136,21 +136,21 @@ describe('réaliser une prévision décomposée part par part', () => {
   it('a simple forecast whose lines are linked to each other: realized (into an entry, a split, by an import), the link joins the new lines', async () => {
     await runInWorkspace(workspace, async () => {
       const { accountId, card, forecast, rentLine, chargesLine } = await rent(false);
-      await prisma.treasuryEntryLine.update({ where: { id: rentLine }, data: { links: { connect: { id: chargesLine } } } });
+      await prisma.treasuryEntryLine.update({ where: { id: rentLine }, data: { links: { create: { toId: chargesLine } } } });
       /**
        * Lines of an entry linked to another line of it.
        * @param {string} entryId Entry.
        * @returns {Promise<number>} Count.
        */
-      const linkedOf = async (entryId: string) => prisma.treasuryEntryLine.count({ where: { entryId, links: { some: { entryId } } } });
+      const linkedOf = async (entryId: string) => prisma.treasuryEntryLine.count({ where: { entryId, links: { some: { to: { entryId } } } } });
       const actual = await realizeForecast(forecast.id, '2026-11-05', { date: '2026-11-05', amount: -900 });
       expect(await linkedOf(actual.id)).toBe(1);
       const again = await rent(false, ' 2');
-      await prisma.treasuryEntryLine.update({ where: { id: again.rentLine }, data: { links: { connect: { id: again.chargesLine } } } });
+      await prisma.treasuryEntryLine.update({ where: { id: again.rentLine }, data: { links: { create: { toId: again.chargesLine } } } });
       await realizeForecast(again.forecast.id, '2026-11-05', { date: '2026-11-05', amount: -900 }, card.id);
       expect(await linkedOf(card.id)).toBe(1);
       const third = await rent(false, ' 3');
-      await prisma.treasuryEntryLine.update({ where: { id: third.rentLine }, data: { links: { connect: { id: third.chargesLine } } } });
+      await prisma.treasuryEntryLine.update({ where: { id: third.rentLine }, data: { links: { create: { toId: third.chargesLine } } } });
       await importStatement({ accountId, mapping: null, rows: [{ date: '2026-11-06', label: 'LOYER', amount: -900, forecastId: third.forecast.id, occurrence: '2026-11-05' }] });
       expect(await prisma.treasuryEntry.count({ where: { id: third.forecast.id } })).toBe(0);
     });
@@ -231,7 +231,7 @@ describe('réaliser une prévision décomposée part par part', () => {
         ['Charges', -100],
         ['Loyer + charges', -50],
       ]);
-      const realizedGap = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: card.id, label: 'Loyer + charges' }, select: { realizedForecastId: true, categories: { select: { id: true } } } });
+      const realizedGap = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: card.id, label: 'Loyer + charges' }, select: { realizedForecastId: true, categories: { select: { categoryId: true } } } });
       expect(realizedGap).toEqual({ realizedForecastId: null, categories: [] });
     });
   });

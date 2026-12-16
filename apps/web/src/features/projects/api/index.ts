@@ -5,7 +5,7 @@ import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/m
 import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
-import { accountingQueryKey, clientDocumentCountQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
+import { accountingQueryKey, clientDocumentCountQueryKey, mailQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
 import type { ClientFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
@@ -176,6 +176,7 @@ graphql(`
     dashboards
     resources
     mails
+    mailSearches
     times
     comments
     tasks
@@ -423,8 +424,8 @@ export function useSetClientArchived() {
 export function useDeleteClient() {
   return useProjectTreeMutation({
     mutationFn: async (variables: { id: string; deleteProjects: boolean }) => (await execute(DeleteClientDocument, variables)).deleteClient,
-    // Tasks of deleted projects leave them: the tasks are refreshed too.
-    also: [tasksQueryKey],
+    // Tasks of deleted projects leave them, their mail copies and search folders go with them: all refreshed too.
+    also: [tasksQueryKey, mailQueryKey],
     optimistic: (workspace, { id, deleteProjects }) => ({
       ...workspace,
       clients: workspace.clients.filter((client) => client.id !== id),
@@ -547,8 +548,8 @@ export function useSetProjectArchived() {
 export function useDeleteProject() {
   return useProjectTreeMutation({
     mutationFn: async (variables: { id: string }) => (await execute(DeleteProjectDocument, variables)).deleteProject,
-    // Its tasks leave it: the tasks are refreshed too.
-    also: [tasksQueryKey],
+    // Its tasks leave it, its mail copies and search folders go with it: all refreshed too.
+    also: [tasksQueryKey, mailQueryKey],
     optimistic: (workspace, { id }) => {
       const removed = subtreeOf(workspace.projects, id);
       return { ...workspace, projects: workspace.projects.filter((project) => !removed.has(project.id)) };

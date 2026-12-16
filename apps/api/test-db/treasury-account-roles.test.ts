@@ -84,7 +84,7 @@ describe('rôles des comptes', () => {
       const invoice = await createDocument('INVOICE', { ...(await defaultFields('INVOICE', client.id, '2026-11-02')), label: 'Site', lines: [] }, { collectionAccountId: old.id });
       await unscopedPrisma.treasuryAccount.update({ where: { id: old.id }, data: { archivedAt: new Date() } });
       expect((await duplicateDocument(invoice.id, '2026-11-02')).collectionAccountId).toBe(current.id);
-      await unscopedPrisma.accountingDocument.update({ where: { id: invoice.id }, data: { status: 'FINAL', number: `F-${Date.now()}` } });
+      await unscopedPrisma.accountingDocument.update({ where: { id: invoice.id }, data: { status: 'FINAL', number: `F-${Date.now()}`, itemsNet: 0, globalDiscount: 0, deductions: 0, disbursements: 0, vatTotals: [] } });
       expect((await createFromDocument(invoice.id, 'CREDIT_NOTE', { issueDate: '2026-11-02' })).collectionAccountId).toBe(old.id);
     });
   });

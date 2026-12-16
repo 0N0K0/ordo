@@ -1,42 +1,70 @@
-import { Group, Stack } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { GearSixIcon, PlayIcon, TimerIcon } from '@phosphor-icons/react';
+import { useState } from 'react';
 import { SAVED_COUNTDOWNS_PATH } from '../../../app/pages';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { unarchived } from '../../../lib/archive';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
+import { ListCard } from '../../../components/items/ListCard';
+import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 import { useCountdowns, useSavedCountdowns } from '../api';
-import { useStartSavedCountdown } from '../hooks/use-saved-countdowns';
+import { useStartCountdown } from '../hooks/use-saved-countdowns';
 import { timerLabel } from '../lib/countdowns';
-import { openCountdownForm } from './open-countdown-form';
+import { CountdownForm } from './CountdownForm';
 import { CountdownRow } from './CountdownRow';
 
+interface CountdownListProps {
+  /** In a popover: small buttons, no empty state, and « Lancer un minuteur » leads to the page « Alarmes ». Optional. Default = false. */
+  compact?: boolean;
+  /** In a card: no empty state text but the button. Optional. Default = `compact`. */
+  bare?: boolean;
+  /** With the buttons of the saved timers (false: they have their cards beside, the page « Alarmes »). Optional. Default = true. */
+  withSaved?: boolean;
+  /** The form launching a timer open, held by the page (a request of another place); none: held here. Optional. */
+  launching?: boolean;
+  /** Opens (true) or closes (false) the form, with `launching`. Optional. */
+  onLaunchingChange?: (launching: boolean) => void;
+}
+
 /**
- * Timers of the user (every workspace), the soonest end first, each with its commands, « Lancer un
- * minuteur » (the form of « Ajouter › Minuteur »), the saved timers of the workspace started in one click and
- * « Minuteurs enregistrés », a link to where they are managed (the column « Minuteurs » of the page « Alarmes »,
- * `SAVED_COUNTDOWNS_PATH`): the page « Alarmes » (without them), the header, the home card.
- * @param {{ compact?: boolean, bare?: boolean, withSaved?: boolean }} props In a popover (`compact`: small button), or in
- *   a card (`bare`): no empty state text but the button (optional); without the buttons of the saved timers
- *   (`withSaved` false: they have their cards beside, the page « Alarmes »; optional, default = with them).
+ * Timers of the user (every workspace), the soonest end first, each with its commands, « Lancer un minuteur » (the
+ * form in a card at the top of the list, launched in place; in a popover, `compact`: the page « Alarmes » with it
+ * opened, `useAlarmPage`), the saved timers of the workspace started in one click and « Minuteurs enregistrés », a link
+ * to where they are managed (the column « Minuteurs » of the page « Alarmes », `SAVED_COUNTDOWNS_PATH`): the page
+ * « Alarmes » (without them), the header, the home card. The form is titled « Nouveau minuteur »; « Lancer un
+ * minuteur » waits while it is open.
+ * @param {CountdownListProps} props Component props.
  * @returns {JSX.Element} List.
  */
-export function CountdownList({ compact = false, bare = compact, withSaved = true }: { compact?: boolean; bare?: boolean; withSaved?: boolean }) {
+export function CountdownList({ compact = false, bare = compact, withSaved = true, launching, onLaunchingChange }: CountdownListProps) {
   const { data: countdowns, isPending } = useCountdowns();
   const { data: savedCountdowns = [] } = useSavedCountdowns();
-  const startSaved = useStartSavedCountdown();
+  const startSaved = useStartCountdown();
+  const alarmPage = useAlarmPage();
+  const [own, setOwn] = useState(false);
+  const launch = launching ?? own;
+  const setLaunch = onLaunchingChange ?? setOwn;
   const size = compact ? 'xs' : undefined;
   return (
     <Stack gap="sm">
+      {launch && (
+        <ListCard opened>
+          <Stack gap="sm">
+            <Text fw={600}>Nouveau minuteur</Text>
+            <CountdownForm onDone={() => setLaunch(false)} />
+          </Stack>
+        </ListCard>
+      )}
       {isPending ? (
         <ListSkeleton items={2} lines={1} />
       ) : countdowns?.length ? (
         countdowns.map((countdown) => <CountdownRow key={countdown.id} countdown={countdown} />)
       ) : (
-        !bare && <EmptyState compact icon={<TimerIcon aria-hidden />} message="Aucun minuteur en cours." />
+        !bare && !launch && <EmptyState compact icon={<TimerIcon aria-hidden />} message="Aucun minuteur en cours." />
       )}
       <Group gap="xs">
-        <ActionButton priority="secondary" size={size} icon={<TimerIcon aria-hidden />} onClick={() => openCountdownForm()}>
+        <ActionButton priority="secondary" size={size} icon={<TimerIcon aria-hidden />} disabled={launch} hint={launch ? 'Son formulaire est ouvert ci-dessus.' : undefined} onClick={() => (compact ? alarmPage.launchCountdown() : setLaunch(true))}>
           Lancer un minuteur
         </ActionButton>
         {(withSaved ? unarchived(savedCountdowns) : []).map((saved) => (

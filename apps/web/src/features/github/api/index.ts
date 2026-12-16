@@ -114,7 +114,9 @@ const RemoveToken = graphql(`
 `);
 const SaveLink = graphql(`
   mutation SaveGithubLink($projectId: ID!, $input: GithubLinkInput!) {
-    saveGithubLink(projectId: $projectId, input: $input)
+    saveGithubLink(projectId: $projectId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateLink = graphql(`

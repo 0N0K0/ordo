@@ -4,10 +4,10 @@ Choix et affichage des personnes : contributeurs (membres de l'équipe ou du foy
 
 ## `people-keys.ts`
 
-Valeurs des sélections qui mélangent les sortes de personnes : `« c:<id> »` (contributeur), `« m:<id> »` (membre), `« r:<id> »` (relation), construites avec `taggedKey` (`lib/tagged-key`).
+Valeurs des sélections qui mélangent les sortes de personnes : `« c:<id> »` (contributeur), `« m:<id> »` (membre), `« r:<id> »` (relation), construites par `personKey` et les sortes `PERSON_KEY_TAGS` de `@ordo/shared` (`people/person-keys.ts`).
 
 - `ME_KEY` : valeur `'me'` de « Moi » (l'utilisateur, ni membre ni relation) dans une sélection ou un filtre de personnes. Imposée par eslint.
-- `personKey(kind, id)` : clé d'une personne (`kind` = `'contributor' | 'member' | 'relation'`).
+- `personKey(kind, id)` : clé d'une personne (`kind` = `'contributor' | 'member' | 'relation'`), réexportée de `@ordo/shared`.
 - `personKeyOptions(kind, names)` : options `{ value: clé, label }` à partir d'une table nom par id.
 - `parsePersonKey(key)` : `{ kind, id }`, ou `null` pour aucune clé ou une clé inconnue.
 - `peopleKeys(people)` : valeurs d'une sélection multiple, sorte par sorte (`{ contributor?, member?, relation? }`).

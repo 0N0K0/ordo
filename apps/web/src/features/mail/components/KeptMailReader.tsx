@@ -20,7 +20,7 @@ interface KeptMailReaderProps {
 
 /**
  * A mail of a project read from its copy kept in Ordo (its box removed, or the mail gone from the server): header with
- * a « Copie » badge, files, body and comments (read only: a comment is added to a mail checked on its server); no reply
+ * a « Copie » badge, files, body and comments (added through the copy; read only in an archived project); no reply
  * (no box to send from); « Détacher du projet », disabled in an archived project.
  * @param {KeptMailReaderProps} props Component props.
  * @returns {JSX.Element} Reader.
@@ -53,8 +53,7 @@ export function KeptMailReader({ mail, projectId, archived, onDeleted }: KeptMai
       </Group>
       <MailFiles files={mail.attachments.filter((file) => !file.inline).map((file) => ({ key: file.id, name: file.filename, size: file.size, url: file.url }))} />
       <MailBody html={mail.html} text={mail.text} />
-      {/* Read only: a comment is added to a mail checked at its place on its server, which a kept copy no longer has. */}
-      <Comments target="MAIL" id={mail.messageId} projectId={projectId} readOnly />
+      <Comments target="MAIL" id={mail.messageId} mailCopyId={mail.id} projectId={projectId} readOnly={archived} />
     </Stack>
   );
 }

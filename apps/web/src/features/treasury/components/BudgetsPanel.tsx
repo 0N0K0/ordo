@@ -42,8 +42,7 @@ import { AmountInput } from '../../../components/inputs/AmountInput';
 import { Comments } from '../../comments/components/Comments';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { archiveItemsAction, deleteItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
-import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem, useCachedItem } from '../../../api/mutation';
+import { useCachedItem } from '../../../api/mutation';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { meName, relationNoun } from '../../../components/people/people-options';
@@ -355,7 +354,6 @@ export function BudgetsPanel() {
   const { data, isPending } = useTreasuryBudgets(month, month);
   const { data: settings } = useTreasurySettings();
   const { remove, create, update } = useTreasuryBudgetMutations();
-  const queryClient = useQueryClient();
   /**
    * « Supprimer » of budgets, on a row as on a selection.
    * @param {TreasuryBudget[]} rows Budgets.
@@ -696,10 +694,8 @@ export function BudgetsPanel() {
                       duplicateRowsAction([budget], {
                         duplicate: (source) => create.mutateAsync(budgetInput(budgetValues(source), undefined)),
                         done: 'Budget dupliqué.',
-                        open: (id) => {
-                          const copy = cachedItem(queryClient, treasuryKey, id, (budgets: { treasuryBudgets?: TreasuryBudget[] }) => budgets?.treasuryBudgets);
-                          if (copy) openBudget({ budget: copy });
-                        },
+                        // The copy as saved, given back by the API.
+                        open: (copy) => openBudget({ budget: copy }),
                       }),
                     ),
                   archiveItem,

@@ -1,3 +1,4 @@
+import { forgetFilterValues, replaceFilterRelation } from '../workspaces/saved-filters';
 import {
   birthdaySlotId,
   DEFAULT_SCHEDULE_DISPLAY,
@@ -21,7 +22,7 @@ import { NOTHING_AFTER } from '../core/occurrence-rows';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, findActive } from '../core/archive';
 import { checkedPatch } from '../core/patch';
-import { isMember, memberWhere } from '../people/members';
+import { isMember, memberWhere, PERSON_WORDS } from '../people/members';
 import { assertNoOtherLink, contributorDetails, CONTRIBUTOR_LINK_SELECT, emptyContributorDetails, keptDetailsHandedOver, settledWithDetailsLoss } from '../people/contributor-links';
 
 /** Refusal of a relation of a name another one has. */
@@ -45,7 +46,7 @@ export async function listMembers(): Promise<Contributor[]> {
  */
 export async function addMember(input: { contributorId?: string | null; name?: string | null }, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<Contributor> {
   if (input.contributorId) {
-    await assertExists(prisma.contributor, input.contributorId, 'Contributeur');
+    await assertExists(prisma.contributor, input.contributorId, PERSON_WORDS.contributor);
     // A contributor is linked to a membership, a relation or a contact, one at most.
     await assertNoOtherLink(input.contributorId, 'MEMBER');
     const after = await settle(personChange('contributor', input.contributorId, { member: true }));
@@ -66,7 +67,7 @@ export async function addMember(input: { contributorId?: string | null; name?: s
  * @returns {Promise<void>}
  */
 export async function removeMember(contributorId: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<void> {
-  const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id: contributorId }, select: { userId: true } }), 'Contributeur');
+  const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id: contributorId }, select: { userId: true } }), PERSON_WORDS.member);
   if (contributor.userId) throw clientError('BAD_USER_INPUT', 'Vous êtes toujours membre de votre équipe ou de votre foyer.');
   const after = await settle(personChange('contributor', contributorId, { member: false }));
   await setTeamMember(contributorId, false);
@@ -83,7 +84,7 @@ export async function removeMember(contributorId: string, settle: PeopleChangeSe
  * @returns {Promise<Contributor>} Member.
  */
 export async function updateMemberDetails(contributorId: string, input: PersonDetailsFields, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<Contributor> {
-  const contributor = await findActive(prisma.contributor, contributorId, 'Contributeur');
+  const contributor = await findActive(prisma.contributor, contributorId, PERSON_WORDS.member);
   const linked = contributorDetails(await prisma.contributor.findUniqueOrThrow({ where: { id: contributorId }, select: CONTRIBUTOR_LINK_SELECT }));
   if (linked.link !== 'MEMBER') throw clientError('BAD_USER_INPUT', 'Seul un membre de l’équipe ou du foyer a ses propres coordonnées : modifiez celles de sa relation ou de son contact.');
   const data = personDetailsData(input);
@@ -169,7 +170,7 @@ export async function saveRelation(id: string | null, input: RelationChanges, se
 }
 
 /**
- * Deletes a relation, in one transaction: its budgets go with it, its lines become the app user's and stop being loans
+ * Deletes a relation, in one transaction: its budgets go with it, its id leaves the saved filters (`forgetFilterValues`), its lines become the app user's and stop being loans
  * (a loan is always with a relation: the check "TreasuryEntryLine_loan_relation_check" of the migrations).
  * @param {string} id Relation.
  * @param {PeopleChangeSettler} [settle] Run once found, before it is deleted (its birthday goes). Optional. Default = none.
@@ -180,7 +181,9 @@ export async function deleteRelation(id: string, settle: PeopleChangeSettler = N
   const after = await settle(personChange('relation', id, null));
   await inTransaction(async () => {
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id, loan: true }, data: { loan: false } });
+    const budgets = await prisma.treasuryBudget.findMany({ where: { relationId: id }, select: { id: true } });
     await deleteOrNotFound(prisma.treasuryRelation.deleteMany({ where: { id } }), 'Relation');
+    await forgetFilterValues([id, ...budgets.map((budget) => budget.id)]);
   });
   await after();
 }
@@ -201,7 +204,7 @@ const ME_ALWAYS_MEMBER = 'Vous êtes toujours membre de votre équipe ou de votr
  * @returns {Promise<TreasuryRelation>} Relation created.
  */
 export async function memberToRelation(contributorId: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<TreasuryRelation> {
-  const member = await findActive(prisma.contributor, contributorId, 'Contributeur');
+  const member = await findActive(prisma.contributor, contributorId, PERSON_WORDS.member);
   if (member.userId) throw clientError('BAD_USER_INPUT', ME_ALWAYS_MEMBER);
   if (!isMember(member)) throw clientError('BAD_USER_INPUT', 'Ce contributeur n’est pas membre de l’équipe ou du foyer.');
   if (await prisma.treasuryRelation.count({ where: { name: member.name } })) throw clientError('BAD_USER_INPUT', SAME_RELATION_NAME);
@@ -233,7 +236,8 @@ export async function memberToRelation(contributorId: string, settle: PeopleChan
  * count in the budgets), its budgets the member's; the events it takes part in, the tasks, routines and events it is
  * a beneficiary of, the shopping products and items, list and stock items it is for, have the contributor instead;
  * the slot conditions citing its birthday cite the contributor's (the same birthday: the routines lose nothing, the
- * change still settled as any change of the people). The relation is then deleted, its description and its comments
+ * change still settled as any change of the people); the saved filters citing it cite the contributor instead
+ * (`replaceFilterRelation`). The relation is then deleted, its description and its comments
  * with it (a member has none). An archived relation is refused (restored first).
  * @param {string} id Relation.
  * @param {PeopleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
@@ -258,6 +262,7 @@ export async function relationToMember(id: string, settle: PeopleChangeSettler =
     // The rows of the relation given to its contributor instead, before it is deleted.
     const member = await setTeamMember(contributorId, true, { details: details.moved, replacing: id });
     await prisma.treasuryRelation.delete({ where: { id } });
+    await replaceFilterRelation(id, contributorId);
     await after();
     return member;
   });

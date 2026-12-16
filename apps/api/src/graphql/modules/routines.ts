@@ -1,6 +1,7 @@
 import { momentPossible, momentsDone, parseOptionalDay, sumOf } from '@ordo/shared';
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
+import { reloaded } from '../reload';
 import { env } from '../../env';
 import { clientError, done, orNotFound } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
@@ -71,6 +72,8 @@ interface SlotState {
   duration?: number | null;
   /** Start of its block placed by hand in the calendar (HH:MM); none: chained. Optional. */
   at?: string;
+  /** Day its windows are those of (`occurrenceSlots`); none: not told. Optional. */
+  windowsOn?: string | null;
 }
 
 /**
@@ -137,6 +140,12 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
     duration: t.int({ nullable: true, description: '« Durée » of its moment: the minutes doing it takes (its block in the calendar); null: not said.', resolve: (slot) => slot.duration ?? null }),
     at: t.string({ nullable: true, description: 'Start of its block placed by hand in its range in the calendar (HH:MM, its exception: this occurrence only); null: chained with the others.', resolve: (slot) => slot.at ?? null }),
+    windowsOn: t.field({
+      type: 'Date',
+      nullable: true,
+      description: 'Day its windows are those of: the day the occurrence shows on, else the first day of its opening that allows it (a moment allowed another day only); null: not told.',
+      resolve: (slot) => parseOptionalDay(slot.windowsOn ?? null),
+    }),
   }),
 });
 
@@ -236,13 +245,13 @@ const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineE
 /** Selection of one sub-routine not archived: a routine that has one is a group (never ticked). */
 const ACTIVE_CHILD = { children: { where: { archivedAt: null }, select: { id: true }, take: 1 } } as const;
 
-builder.prismaObject('Routine', {
+export const RoutineRef = builder.prismaObject('Routine', {
   description: 'Task repeating on a calendar rule, ticked once done for its current occurrence.',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     description: t.exposeString('description', { nullable: true }),
-    categoryIds: t.idList(relationIds('categories', 'Categories it is shown in.')),
+    categoryIds: t.idList(relationIds('categories', { description: 'Categories it is shown in.', key: 'categoryId' })),
     priorityId: t.exposeID('priorityId', { nullable: true, description: 'Priority, from the list of the tasks (its own: see effective).' }),
     typeId: t.exposeID('typeId', { nullable: true, description: 'Type, from the list of the tasks.' }),
     parentId: t.exposeID('parentId', { nullable: true }),
@@ -314,11 +323,11 @@ builder.prismaObject('Routine', {
     travelBefore: t.exposeInt('travelBefore', { description: TRAVEL_DESCRIPTIONS.before }),
     travelAfter: t.exposeInt('travelAfter', { description: TRAVEL_DESCRIPTIONS.after }),
     position: t.exposeInt('position', { description: 'Global manual order of every routine (not among siblings).' }),
-    assigneeIds: t.idList(relationIds('assignees')),
-    beneficiaryIds: t.idList(relationIds('beneficiaries', '« Bénéficiaires »: contributors it is for.')),
-    beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', '« Bénéficiaires »: relations it is for.')),
-    libraryDocumentIds: t.idList(relationIds('libraryDocuments', 'Documents of the library linked to it (not inherited).')),
-    projectResourceIds: t.idList(relationIds('projectResources', 'Documents of projects linked to it, of its project tree (not inherited).')),
+    assigneeIds: t.idList(relationIds('assignees', { key: 'contributorId' })),
+    beneficiaryIds: t.idList(relationIds('beneficiaries', { description: '« Bénéficiaires »: contributors it is for.', key: 'contributorId' })),
+    beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', { description: '« Bénéficiaires »: relations it is for.', key: 'relationId' })),
+    libraryDocumentIds: t.idList(relationIds('libraryDocuments', { description: 'Documents of the library linked to it (not inherited).' })),
+    projectResourceIds: t.idList(relationIds('projectResources', { description: 'Documents of projects linked to it, of its project tree (not inherited).', key: 'resourceId' })),
     requiredIds: t.idList({
       description: 'Routines to do before this one.',
       select: { requires: { select: { requiredId: true } } },
@@ -404,13 +413,13 @@ builder.prismaObject('Routine', {
       resolve: async (routine, _args, ctx) => slotStates(routine, await slotsOf(ctx)).slots,
     }),
     done: t.boolean({
-      description: 'Its current occurrence is done: every required time of the day ticked.',
+      description: 'Its current occurrence is done (`momentsDone`): at least one time of the day ticked, and every required one.',
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => {
         const context = await slotsOf(ctx);
         const { current } = routines.occurrencesOf(routine, undefined, context);
         const { slots } = slotStates(routine, context);
-        return current !== null && slots.length > 0 && momentsDone(slots, (index) => slots[index].done);
+        return current !== null && momentsDone(slots, (index) => slots[index].done);
       },
     }),
     hasSubRoutines: t.boolean({
@@ -433,8 +442,8 @@ builder.prismaObject('Routine', {
     }),
     trackedSeconds: t.int({
       description: 'Time tracked on it, finished entries only; a time on several routines is shared equally between them.',
-      select: { timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { routines: true } } } } },
-      resolve: (routine) => Math.round(sumOf(routine.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.routines))),
+      select: { timeEntries: { where: { timeEntry: { duration: { not: null } } }, select: { timeEntry: { select: { duration: true, _count: { select: { routines: true } } } } } } },
+      resolve: (routine) => Math.round(sumOf(routine.timeEntries, ({ timeEntry }) => (timeEntry.duration ?? 0) / Math.max(1, timeEntry._count.routines))),
     }),
   }),
 });
@@ -654,7 +663,23 @@ interface OccurrenceState {
   /** Of an archived routine: an occurrence before its archiving, read only. */
   archived: boolean;
   slots: SlotState[];
+  /** Open several days, in a period: its times of the day as each of its days within the period allows them (read only when asked). */
+  days: () => OccurrenceDay[];
 }
+
+/** A day of an occurrence open several days: its times of the day as that day allows them (`slotsOnDay`). */
+interface OccurrenceDay {
+  date: string;
+  slots: SlotState[];
+}
+
+const OccurrenceDayRef = builder.objectRef<OccurrenceDay>('RoutineOccurrenceDay').implement({
+  description: 'A day of an occurrence open several days, with its times of the day as that day allows them.',
+  fields: (t) => ({
+    date: t.field({ type: 'Date', resolve: (day) => parseDay(day.date) }),
+    slots: t.field({ type: [RoutineSlotRef], description: 'Its times of the day, their windows those of that day (none: not that day; done: as the occurrence has them).', resolve: (day) => day.slots }),
+  }),
+});
 
 const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurrence').implement({
   description: 'Occurrence of a routine on a day (for the calendar).',
@@ -684,6 +709,11 @@ const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurren
     reason: t.exposeString('reason', { nullable: true, description: '« Motif » of the exception it follows (cancelled: shown with it, struck through); null: none.' }),
     archived: t.exposeBoolean('archived', { description: 'Of an archived routine (an occurrence due before the day it was archived): read only.' }),
     slots: t.field({ type: [RoutineSlotRef], resolve: (occurrence) => occurrence.slots }),
+    days: t.field({
+      type: [OccurrenceDayRef],
+      description: 'Open several days (its first day before its real due day), neither cancelled nor read for a single day: each of its days within the period, its times of the day as that day allows them (each moment on its own days); none otherwise.',
+      resolve: (occurrence) => occurrence.days(),
+    }),
   }),
 });
 
@@ -786,6 +816,18 @@ builder.queryFields((t) => ({
             timing.calls += 1;
           }
           const ticks = new Map(checks.filter((check) => formatDay(check.date) === date).map((check) => [check.slot, check.doneAt]));
+          const slots = dayTickedSlots(routine, date, ticks, context, listDay);
+          /**
+           * Open several days: each of its days within the period, with the times of the day it allows (read only when
+           * the field is asked).
+           * @returns {OccurrenceDay[]} Days.
+           */
+          const days = (): OccurrenceDay[] => {
+            const list: OccurrenceDay[] = [];
+            if (listDay || cancelled || start >= due) return list;
+            for (let day = start < from ? from : start; day <= due && day <= to; day = addDays(day, 1)) list.push({ date: day, slots: routines.slotsOnDay(routine, date, day, slots, context) });
+            return list;
+          };
           return {
             routineId: routine.id,
             date,
@@ -799,7 +841,8 @@ builder.queryFields((t) => ({
             cancelled,
             reason,
             archived: routine.archivedAt !== null,
-            slots: dayTickedSlots(routine, date, ticks, context, listDay),
+            slots,
+            days,
           };
         });
       });
@@ -847,22 +890,25 @@ const RoutineOccurrenceChangedRef = builder.objectRef<routines.RoutineOccurrence
 });
 
 builder.mutationFields((t) => ({
-  createRoutine: t.id({
-    description: 'Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree.',
+  createRoutine: t.prismaField({
+    type: 'Routine',
+    description: 'Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree; gives it back as saved.',
     args: { input: t.arg({ type: RoutineInputType, required: true }), copyOf: t.arg.id({ description: 'Routine the new one is a copy of.' }) },
-    resolve: async (_root, { input, copyOf }) => (await routines.createRoutine(routineInput(input), idOrNull(copyOf))).id,
+    resolve: (query, _root, { input, copyOf }) => reloaded(prisma.routine, query, routines.createRoutine(routineInput(input), idOrNull(copyOf))),
   }),
-  convertTaskToRoutine: t.id({
+  convertTaskToRoutine: t.prismaField({
+    type: 'Routine',
     description:
-      'Turns a task (not archived, without sub-tasks) into a routine repeated every day: the task is deleted, what both have moves to the routine; returns the routine id. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
+      'Turns a task (not archived, without sub-tasks) into a routine repeated every day: the task is deleted, what both have moves to the routine; gives the routine back as saved. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
     args: { id: t.arg.id({ required: true }), confirm: t.arg.boolean({ description: 'What is lost is confirmed.' }) },
-    resolve: (_root, { id, confirm }) => convertTaskToRoutine(id, confirm ?? false),
+    resolve: async (query, _root, { id, confirm }) => reloaded(prisma.routine, query, { id: await convertTaskToRoutine(id, confirm ?? false) }),
   }),
-  convertRoutineToTask: t.id({
+  convertRoutineToTask: t.prismaField({
+    type: 'Task',
     description:
-      'Turns a routine (not archived, without sub-routines) into a task, dated by its current occurrence: the routine is deleted, what both have moves to the task; returns the task id. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
+      'Turns a routine (not archived, without sub-routines) into a task, dated by its current occurrence: the routine is deleted, what both have moves to the task; gives the task back as saved. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
     args: { id: t.arg.id({ required: true }), confirm: t.arg.boolean({ description: 'What is lost is confirmed.' }) },
-    resolve: (_root, { id, confirm }) => convertRoutineToTask(id, confirm ?? false),
+    resolve: async (query, _root, { id, confirm }) => reloaded(prisma.task, query, { id: await convertRoutineToTask(id, confirm ?? false) }),
   }),
   copySubRoutines: t.int({
     description: 'Copies the sub-routines of a routine under its copy (theirs too); returns how many were copied.',

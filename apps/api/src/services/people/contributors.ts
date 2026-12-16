@@ -1,4 +1,5 @@
 import { HANDLE_MAX, handleSchema, lineageOf, personNameSchema, suggestHandle } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { type Contributor, type Prisma } from '../../generated/prisma/client';
@@ -8,7 +9,7 @@ import { activeIds, assertActive, assertNoneArchived, findActive, type AlongArch
 import { hasWorkspace } from '../../workspace-context';
 import type { PersonDetailsData } from '../core/person-details';
 import { lineageIds } from '../core/trees';
-import { connectIds } from '../core/relations';
+import { contributorIdsOf, linkRows, relinkRows } from '../core/relations';
 import { NO_PEOPLE_SETTLER, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { contributorLink } from './contributor-links';
 import { automated } from '../tasks/task-automation-engine';
@@ -17,6 +18,7 @@ import { replaceRelationInRoutines } from '../routines/routines';
 import { replaceRelationInEvents } from '../calendar/calendar-events';
 import { replaceRelationInShopping } from '../shopping/people';
 import type { ContributorLinkInput } from '@ordo/shared';
+import { PERSON_WORDS } from './members';
 
 /**
  * Handle free in the workspace for a new contributor, made from a name (suggestHandle: letters, digits and « - »,
@@ -66,7 +68,7 @@ export async function createContributor(
   let created: Contributor;
   try {
     created = await prisma.contributor.create({
-      data: { ...data, iconId, projects: { connect: connectIds(input.projectIds ?? []) } },
+      data: { ...data, iconId, projects: linkRows('projectId', input.projectIds ?? []) },
     });
   } catch (error) {
     await deleteOrphanIcons([iconId]);
@@ -110,7 +112,7 @@ export async function updateContributor(
   // contact read where they are written over; a refusal or a failure after the save leaves everything as it was.
   return inTransaction(async () => {
     // Read only when archived.
-    const contributor = await findActive(prisma.contributor, id, 'Contributeur');
+    const contributor = await findActive(prisma.contributor, id, PERSON_WORDS.contributor);
     if (input.projectIds) await assertProjects(input.projectIds, id);
     const data = parseInput(z.object({ name: personNameSchema.optional(), handle: handleSchema.optional() }), {
       name: input.name ?? undefined,
@@ -123,7 +125,7 @@ export async function updateContributor(
     try {
       updated = await prisma.contributor.update({
         where: { id },
-        data: { ...data, iconId, ...(input.projectIds && { projects: { set: connectIds(input.projectIds) } }) },
+        data: { ...data, iconId, ...(input.projectIds && { projects: relinkRows('projectId', input.projectIds) }) },
       });
     } catch (error) {
       return rethrowUnique(error, 'Cet identifiant est déjà utilisé.', 'handle');
@@ -142,10 +144,10 @@ export async function updateContributor(
  * @returns {Promise<void>}
  */
 export const deleteContributor = automated(async function deleteContributor(id: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<void> {
-  const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id }, include: { user: { select: { id: true } } } }), 'Contributeur');
+  const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id }, include: { user: { select: { id: true } } } }), PERSON_WORDS.contributor);
   if (contributor.user) throw clientError('BAD_USER_INPUT', 'Votre propre profil ne peut pas être supprimé.');
   const after = await settle(personChange('contributor', id, null));
-  await prisma.contributor.delete({ where: { id } });
+  await deletingFilterValues([id], () => prisma.contributor.delete({ where: { id } }));
   await after();
   await deleteOrphanIcons([contributor.iconId]);
 });
@@ -157,7 +159,7 @@ export const deleteContributor = automated(async function deleteContributor(id: 
  * @returns {Promise<void>}
  */
 async function assertProjects(projectIds: string[], contributorId: string | null = null): Promise<void> {
-  const keep = contributorId ? (await prisma.project.findMany({ where: { contributors: { some: { id: contributorId } } }, select: { id: true } })).map((project) => project.id) : [];
+  const keep = contributorId ? (await prisma.projectContributor.findMany({ where: { contributorId }, select: { projectId: true } })).map((link) => link.projectId) : [];
   await activeIds(prisma.project, projectIds, 'Projet', { keep, field: 'projectIds' });
 }
 
@@ -170,11 +172,11 @@ async function assertProjects(projectIds: string[], contributorId: string | null
  */
 export async function setProjectContributors(projectId: string, contributorIds: string[]): Promise<void> {
   await assertActive(prisma.project, projectId, 'Projet');
-  const current = await prisma.contributor.findMany({ where: { projects: { some: { id: projectId } } }, select: { id: true } });
-  await activeIds(prisma.contributor, contributorIds, 'Contributeur', { keep: current.map((contributor) => contributor.id), field: 'contributorIds' });
+  const current = await prisma.projectContributor.findMany({ where: { projectId }, select: { contributorId: true } });
+  await activeIds(prisma.contributor, contributorIds, PERSON_WORDS.contributor, { keep: contributorIdsOf(current), field: 'contributorIds' });
   await prisma.project.update({
     where: { id: projectId },
-    data: { contributors: { set: connectIds(contributorIds) } },
+    data: { contributors: relinkRows('contributorId', contributorIds) },
   });
 }
 
@@ -190,13 +192,13 @@ export async function attachAssignees(assignments: { projectId: string; contribu
   const contributors = await prisma.contributor.findMany({
     // Archived ones are read only: not attached.
     where: { id: { in: ids }, user: { is: null }, archivedAt: null },
-    select: { id: true, projects: { select: { id: true } } },
+    select: { id: true, projects: { select: { projectId: true } } },
   });
   const projects = await prisma.project.findMany({ select: { id: true, parentId: true } });
   const byId = new Map(projects.map((project) => [project.id, project]));
 
   for (const contributor of contributors) {
-    const attached = new Set(contributor.projects.map((project) => project.id));
+    const attached = new Set(contributor.projects.map((link) => link.projectId));
     const connect: string[] = [];
     for (const { projectId, contributorIds } of assignments) {
       if (!contributorIds.includes(contributor.id)) continue;
@@ -207,7 +209,7 @@ export async function attachAssignees(assignments: { projectId: string; contribu
     if (connect.length > 0) {
       await prisma.contributor.update({
         where: { id: contributor.id },
-        data: { projects: { connect: connectIds(connect) } },
+        data: { projects: linkRows('projectId', connect) },
       });
     }
   }
@@ -242,7 +244,7 @@ export async function assertProjectContributors(projectId: string | null, ids: s
   if (!restoring) await assertNoneArchived('contributor', added, { field });
   if (!projectId || added.length === 0) return;
   const scope = await lineageIds('project', projectId);
-  const allowed = await prisma.contributor.count({ where: { id: { in: added }, OR: [{ userId: { not: null } }, { projects: { some: { id: { in: scope } } } }] } });
+  const allowed = await prisma.contributor.count({ where: { id: { in: added }, OR: [{ userId: { not: null } }, { projects: { some: { projectId: { in: scope } } } }] } });
   if (allowed !== new Set(added).size) {
     const message = 'Seuls les contributeurs du projet peuvent être choisis.';
     throw fieldError(field, message);
@@ -311,7 +313,7 @@ export function updateMemberOwnDetails(id: string, details: PersonDetailsData): 
  * @returns {Promise<void>}
  */
 export async function setGithubLogin(id: string, login: string | null): Promise<void> {
-  await assertActive(prisma.contributor, id, 'Contributeur');
+  await assertActive(prisma.contributor, id, PERSON_WORDS.contributor);
   const taken = login ? await prisma.contributor.findFirst({ where: { githubLogin: { equals: login, mode: 'insensitive' }, id: { not: id } }, select: { name: true } }) : null;
   if (taken) throw clientError('CONFLICT', `Ce login GitHub est déjà celui de ${taken.name}.`);
   await prisma.contributor.update({ where: { id }, data: { githubLogin: login } });

@@ -1,3 +1,4 @@
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import {
   atInWindow,
   conditionWithReference,
@@ -51,6 +52,7 @@ import {
   momentsInOpening,
   momentDaysInherited,
   momentsDone,
+  momentsRequired,
   momentPossible,
   momentWithHours,
   momentDurationFits,
@@ -126,7 +128,7 @@ import { assertBeneficiaries } from '../core/beneficiaries';
 import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { usableCategoryIds } from '../categories/usable';
-import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { scheduleRule } from '../calendar/work-schedules';
 import { assertConditionSchedules, citesReference, conditionReplaced, hasUnavailableSlots, type ConditionReference, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
 import type { PeopleChangeSettler } from '../calendar/birthdays';
@@ -135,7 +137,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
-import { connectIds, idsChanged, orderedPair, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, idsChanged, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -184,6 +186,7 @@ import {
 } from './routine-occurrences';
 import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, inheritEqualRoutineValues, loadRoutineInheritance, assertNotBoundByParent, ownExceptionsData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
+import { PERSON_WORDS } from '../people/members';
 
 /**
  * Current and next occurrences of a routine today (by due day): the current one is the oldest started on or before
@@ -288,7 +291,7 @@ export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: S
 }
 
 /**
- * Whether an occurrence is done: each of its required times of the day ticked.
+ * Whether an occurrence is done (`momentsDone`): at least one of its times of the day ticked, and each required one.
  * @param {RoutineTiming} routine Routine.
  * @param {string} date Occurrence (the day that identifies it).
  * @param {readonly { date: Date, slot: number }[]} checks Ticks of the routine.
@@ -298,7 +301,7 @@ export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: S
 function occurrenceDone(routine: RoutineTiming, date: string, checks: readonly { date: Date; slot: number }[], schedules: ScheduleContext): boolean {
   const ticked = new Set(checks.filter((check) => formatDay(check.date) === date).map((check) => check.slot));
   const slots = slotsOf(routine, date, schedules);
-  return ticked.size > 0 && momentsDone(slots.length ? slots : [{ optional: false }], (index) => ticked.has(index));
+  return momentsDone(slots, (index) => ticked.has(index));
 }
 
 /**
@@ -500,8 +503,9 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
     // Its own ticks, whichever it is (at 03:00 the next one may be ticked already).
     const ticked = new Set((ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot));
     const slots = slotsOf(routine, due, schedules);
-    // A done occurrence (every required time ticked) rings no more.
-    if (momentsDone(slots, (index) => ticked.has(index))) return [];
+    // A done occurrence (`momentsDone`: one time at least ticked, and every required one) rings no more; one without a
+    // time of the day it must do (`momentsRequired`: optional ones only) never rings.
+    if (!momentsRequired(slots) || momentsDone(slots, (index) => ticked.has(index))) return [];
     const span: RoutineSpan = occurrenceOn(routine, due, schedules) ?? { start: due, end: due };
     const open = slots.flatMap((slot, index) => (ticked.has(index) ? [] : [{ ...slot, index, done: false }]));
     const first = firstShownDay(routine, due, span, open, schedules);
@@ -583,9 +587,9 @@ export function slotsOnDay<S extends RoutineDaySlot & { done: boolean }>(given: 
     if (slot.done) return slot;
     const { moment, windows: allowed = [], starts = null } = windows[slot.moment] ?? {};
     // Moved, the days after its new day: only the end of a window started that day (none for hours its exception changed).
-    if (!moment || !allowed.length || (moved && !slot.endDays)) return { ...slot, windows: [], endDays: null, endTime: null };
+    if (!moment || !allowed.length || (moved && !slot.endDays)) return { ...slot, windows: [], endDays: null, endTime: null, windowsOn: null };
     const within = withinWindows(slot, allowed);
-    return { ...within, ...momentEndOn(moment, within, starts, day) };
+    return { ...within, ...momentEndOn(moment, within, starts, day), windowsOn: day };
   });
 }
 
@@ -624,7 +628,7 @@ function slotsOn(routine: RoutineTiming, occurrence: string, schedules: Schedule
   const { date, due, move } = occurrenceOrigin(liveExceptions(routine, schedules), occurrence);
   const base = date === due ? ruleSlotsOn(routine, date, schedules) : occurrenceSlots(routine, date, [due], schedules, due);
   return withMovedTimes(base, move?.times ?? null).map((slot, index) =>
-    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null },
+    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null, windowsOn: null },
   );
 }
 
@@ -870,7 +874,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
       ? prisma.routine.findUnique({
           where: { id },
           select: {
-            categories: { select: { id: true } },
+            categories: CATEGORY_ID,
             slotCondition: true,
             cases: true,
             startDate: true,
@@ -882,9 +886,9 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
             projectId: true,
             priorityId: true,
             typeId: true,
-            assignees: { select: { id: true } },
-            beneficiaries: { select: { id: true } },
-            beneficiaryRelations: { select: { id: true } },
+            assignees: CONTRIBUTOR_ID,
+            beneficiaries: CONTRIBUTOR_ID,
+            beneficiaryRelations: RELATION_ID,
             requires: { select: { requiredId: true } },
             reminders: true,
             inheritedFields: true,
@@ -934,7 +938,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const limit = restoring || copyOf || parentLimits ? null : repetitionLimitOf(next);
   if (limit && (!was || !repetitionLimitOf(was))) throw fieldError(limit.field, limit.message);
   // Undo: everything counts as kept.
-  const keptCategoryIds = restoring ? data.categoryIds : (current?.categories.map((category) => category.id) ?? []);
+  const keptCategoryIds = restoring ? data.categoryIds : categoryIdsOf(current?.categories ?? []);
   // Only the conditions it sets itself: one it inherits is its parent's, already checked there (restoring the inheritance
   // of a condition that cites an archived créneau chooses nothing).
   const ownConditions = conditionsOf({
@@ -943,7 +947,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
     ...(inherits('CASES') && { cases: [] }),
   });
   // Of a project: its contributors only (those already assigned stay).
-  const assigned = current?.assignees.map((assignee) => assignee.id) ?? [];
+  const assigned = contributorIdsOf(current?.assignees ?? []);
   const keptRequiredIds = restoring ? data.requiredIds : (current?.requires.map((dependency) => dependency.requiredId) ?? []);
   const keptRelatedIds = restoring ? data.relatedIds : current ? relatedOf(current) : [];
   // Each check reads what it points to on its own: all at once, the refusal of the first one in this order.
@@ -962,14 +966,14 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
       // inherited, the priority is its parent's (its own, unused, is not checked).
       given('priorityId') && !inherits('PRIORITY') && assertActive(prisma.taskPriority, data.priorityId, 'Priorité', { keep: restoring ? data.priorityId : current?.priorityId, field: 'priorityId', missingField: 'priorityId' }),
       given('typeId') && assertActive(prisma.taskType, data.typeId, 'Type', { keep: restoring ? data.typeId : current?.typeId, field: 'typeId', missingField: 'typeId' }),
-      given('assigneeIds') && assertAllExist(prisma.contributor, data.assigneeIds, 'Assigné', { field: 'assigneeIds' }),
+      given('assigneeIds') && assertAllExist(prisma.contributor, data.assigneeIds, PERSON_WORDS.assignee, { field: 'assigneeIds' }),
       // Archived beneficiaries, parent and required routines: no longer chosen, those already there stay.
       // A patch making them inherited again: its own (kept, unused) are not read again.
       given('beneficiaryIds', 'beneficiaryRelationIds') &&
         !(touched && inherits('BENEFICIARIES')) &&
         assertBeneficiaries(
           { contributorIds: data.beneficiaryIds, relationIds: data.beneficiaryRelationIds },
-          { keep: restoring ? 'all' : { contributorIds: current?.beneficiaries.map((beneficiary) => beneficiary.id), relationIds: current?.beneficiaryRelations.map((relation) => relation.id) } },
+          { keep: restoring ? 'all' : { contributorIds: current ? contributorIdsOf(current.beneficiaries) : undefined, relationIds: current ? relationIdsOf(current.beneficiaryRelations) : undefined } },
         ),
       given('parentId') && !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
       given('requiredIds') && assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
@@ -1031,13 +1035,13 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   if (inTrees) data.relatedIds = keptInTree(data.relatedIds, source?.relatedIds ?? treeKept(data.relatedIds, current ? relatedOf(current) : []), moved, outside, 'relatedIds', Boolean(data.projectId));
   // Documents of projects of its tree too (not inherited: those of the project it goes by).
   const resources = data.projectResourceIds.length;
-  const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, current?.projectResources.map((resource) => resource.id) ?? []);
+  const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, linkedIds(current?.projectResources, 'resourceId'));
   if (inTrees || given('libraryDocumentIds')) data.projectResourceIds = (await checkLinkedDocuments(data, { projectId: data.projectId ?? null, previous: keptResourceIds, moved, rootOf })) ?? [];
   const storedLinks: StoredRoutineLinks | null = current && {
-    categoryIds: current.categories.map((category) => category.id),
+    categoryIds: categoryIdsOf(current.categories),
     assigneeIds: assigned,
-    beneficiaryIds: current.beneficiaries.map((beneficiary) => beneficiary.id),
-    beneficiaryRelationIds: current.beneficiaryRelations.map((relation) => relation.id),
+    beneficiaryIds: contributorIdsOf(current.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(current.beneficiaryRelations),
     requiredIds: current.requires.map((dependency) => dependency.requiredId),
     relatedIds: relatedOf(current),
     ...linkedDocumentIds(current),
@@ -1160,12 +1164,12 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
         ...scalars(data),
         exceptions: toJson(exceptions),
         position,
-        assignees: { connect: connectIds(data.assigneeIds) },
-        beneficiaries: { connect: connectIds(data.beneficiaryIds) },
-        beneficiaryRelations: { connect: connectIds(data.beneficiaryRelationIds) },
-        categories: { connect: connectIds(data.categoryIds) },
+        assignees: linkRows('contributorId', data.assigneeIds),
+        beneficiaries: linkRows('contributorId', data.beneficiaryIds),
+        beneficiaryRelations: linkRows('relationId', data.beneficiaryRelationIds),
+        categories: linkRows('categoryId', data.categoryIds),
         libraryDocuments: { connect: connectIds(data.libraryDocumentIds) },
-        projectResources: { connect: connectIds(data.projectResourceIds) },
+        projectResources: linkRows('resourceId', data.projectResourceIds),
         // A copy keeps the saved timers of the routine copied.
         ...(copyOf && { savedCountdowns: await linkedSavedCountdowns('ROUTINE', copyOf, tx) }),
       },
@@ -1431,12 +1435,12 @@ async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, opt
         ...writtenScalars(data, options),
         // Its own exceptions (`savedExceptions`), when the save touches them.
         ...(touches(options, WHEN_KEYS) && { exceptions: toJson(exceptions) }),
-        assignees: linksSet('assigneeIds'),
-        beneficiaries: linksSet('beneficiaryIds'),
-        beneficiaryRelations: linksSet('beneficiaryRelationIds'),
-        categories: linksSet('categoryIds'),
+        assignees: changed('assigneeIds') ? relinkRows('contributorId', data.assigneeIds) : undefined,
+        beneficiaries: changed('beneficiaryIds') ? relinkRows('contributorId', data.beneficiaryIds) : undefined,
+        beneficiaryRelations: changed('beneficiaryRelationIds') ? relinkRows('relationId', data.beneficiaryRelationIds) : undefined,
+        categories: changed('categoryIds') ? relinkRows('categoryId', data.categoryIds) : undefined,
         libraryDocuments: linksSet('libraryDocumentIds'),
-        projectResources: linksSet('projectResourceIds'),
+        projectResources: changed('projectResourceIds') ? relinkRows('resourceId', data.projectResourceIds) : undefined,
       },
     });
     return dropped;
@@ -1720,10 +1724,10 @@ function outsideTree(rootOf: ProjectRootOf, others: readonly { id: string; proje
 
 /** People, categories, links of a routine to other routines and its documents, as its input (and its conversion into a task) reads them. */
 export const ROUTINE_LINKS = {
-  assignees: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
+  assignees: CONTRIBUTOR_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
+  categories: CATEGORY_ID,
   requires: { select: { requiredId: true } },
   ...RELATIONS,
   ...LINKED_DOCUMENTS_SELECT,
@@ -1750,7 +1754,7 @@ function storedInput(routine: RoutineWithLinks): RoutineInput {
   return {
     label: routine.label,
     description: routine.description,
-    categoryIds: routine.categories.map((category) => category.id),
+    categoryIds: categoryIdsOf(routine.categories),
     priorityId: routine.priorityId,
     typeId: routine.typeId,
     parentId: routine.parentId,
@@ -1775,9 +1779,9 @@ function storedInput(routine: RoutineWithLinks): RoutineInput {
     travelBefore: routine.travelBefore,
     travelAfter: routine.travelAfter,
     projectId: routine.projectId,
-    assigneeIds: routine.assignees.map((assignee) => assignee.id),
-    beneficiaryIds: routine.beneficiaries.map((beneficiary) => beneficiary.id),
-    beneficiaryRelationIds: routine.beneficiaryRelations.map((relation) => relation.id),
+    assigneeIds: contributorIdsOf(routine.assignees),
+    beneficiaryIds: contributorIdsOf(routine.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(routine.beneficiaryRelations),
     requiredIds: routine.requires.map((dependency) => dependency.requiredId),
     relatedIds: relatedOf(routine),
     ...linkedDocumentIds(routine),
@@ -2086,18 +2090,22 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
   return changed;
 }
 
+/** Deletion of routines whose transaction ran out of time (rolled back). */
+const ROUTINES_DELETE_TIMEOUT_ERROR = 'La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de routines.';
+
 /** Writes of the routines deleted (`deleteTreeItems`). */
 const ROUTINE_TREE_ROWS: TreeItemRows = {
   liftChildren: (id, parentId) => prisma.routine.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.routine.delete({ where: { id } }),
   removeAll: (ids) => prisma.routine.deleteMany({ where: { id: { in: ids } } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**
  * Deletes routines: each with its sub-routines, or alone (its sub-routines then go one level up). Their ticks,
  * dependencies, relations, lists and checklists go with them; their tracked time stays (without them), but the times
- * they leave with nothing attached (no project, task, other routine or event; not billed) are deleted with them.
- * Ids missing are skipped.
+ * they leave with nothing attached (no project, task, other routine or event; not billed) are deleted with them, and
+ * their ids leave the saved filters, in one transaction. Ids missing are skipped.
  * @param {string[]} ids Routine ids.
  * @param {boolean} deleteSubRoutines Their sub-routines are deleted too (else moved up a level).
  * @returns {Promise<number>} Number of routines given that were deleted.
@@ -2108,7 +2116,7 @@ export async function bulkDeleteRoutines(ids: string[], deleteSubRoutines: boole
     // Sub-routines left by their deleted parent keep, as their own, what they inherited.
     await freezeRoutineInheritance((await prisma.routine.findMany({ where: { parentId: { in: gone }, id: { notIn: gone } }, select: { id: true } })).map((routine) => routine.id));
     await releaseSubjectTime({ routineIds: gone });
-  });
+  }).catch((error: unknown) => rethrowTimeout(error, ROUTINES_DELETE_TIMEOUT_ERROR));
   return count;
 }
 
@@ -3465,8 +3473,8 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
  */
 export async function replaceRelationInRoutines(relationId: string, contributorId: string): Promise<void> {
   await replaceLinkedRow(
-    { field: 'beneficiaryRelations', id: relationId },
-    { field: 'beneficiaries', id: contributorId },
+    { field: 'beneficiaryRelations', key: 'relationId', id: relationId },
+    { field: 'beneficiaries', key: 'contributorId', id: contributorId },
     { rows: (where) => prisma.routine.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.routine.update({ where: { id }, data }) },
   );
 }

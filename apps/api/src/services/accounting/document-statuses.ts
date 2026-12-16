@@ -1,4 +1,5 @@
 import { DEFAULT_LABEL_COLOR, type DocumentStatusCategory, type DocumentStatusScope, labelFormSchema, STATUS_CATEGORIES_BY_SCOPE } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { prisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
 import { Prisma, type AccountingDocumentType, type DocumentStatus } from '../../generated/prisma/client';
@@ -161,7 +162,8 @@ export async function updateDocumentStatus(id: string, input: { label?: string |
 export async function deleteDocumentStatus(id: string): Promise<void> {
   const status = await findOrNotFound(prisma.documentStatus, id, 'Statut');
   await assertNotLast(status);
-  await prisma.$transaction(async (tx) => {
+  await deletingFilterValues([id], () =>
+    prisma.$transaction(async (tx) => {
     const replacement = await tx.documentStatus.findFirstOrThrow({
       where: { scope: status.scope, category: status.category, id: { not: id } },
       // An active status first, as the changes made by themselves.
@@ -170,7 +172,8 @@ export async function deleteDocumentStatus(id: string): Promise<void> {
     await tx.accountingDocument.updateMany({ where: { trackingStatusId: id }, data: { trackingStatusId: replacement.id } });
     await tx.importedDocument.updateMany({ where: { trackingStatusId: id }, data: { trackingStatusId: replacement.id } });
     await tx.documentStatus.delete({ where: { id } });
-  });
+  }),
+  );
 }
 
 /** Writes of the statuses of the documents as a settings list (their look and order). */

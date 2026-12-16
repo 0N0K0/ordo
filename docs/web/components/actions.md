@@ -75,7 +75,7 @@ Infobulle d'un bouton qui s'affiche aussi quand il est désactivé : le bouton e
 
 ### Types
 
-- `RowAction` : action d'un menu ou d'une ligne. Champs : `label`, `icon` (facultatif pour une entrée cochée), `checked` (choix d'un menu d'options : coche, sinon alignement ; avec icône, la coche va après le libellé), `description` (seconde ligne atténuée), `indent` (profondeur dans un arbre), `onClick`, `to`, `href`, `download`, `disabled`, `hint` (attribut `title`), `danger` (rouge, en dernier après un séparateur), `inMenu` (toujours dans le menu « … », jamais en bouton : « Archiver » / « Restaurer » : « Archiver » n'est jamais un bouton), `loading` (en cours, quelque chose est vérifié avant d'agir : son bouton tourne ; gardée dans le menu « … », c'est le bouton de ce menu qui tourne, l'entrée désactivée pendant ce temps).
+- `RowAction` : action d'un menu ou d'une ligne. Champs : `label`, `icon` (facultatif pour une entrée cochée), `checked` (choix d'un menu d'options : coche, sinon alignement ; avec icône, la coche va après le libellé), `checkedLabel` (nom de la coche lu par les lecteurs d’écran, dans le nom de l’entrée : « Zone choisie » ; sans lui, la coche n’est pas lue), `description` (seconde ligne atténuée), `indent` (profondeur dans un arbre), `keepOpen` (le menu reste ouvert après elle : plusieurs entrées cochées à la suite, les zones d’un lieu), `onClick`, `to`, `href`, `download`, `disabled`, `hint` (attribut `title`), `danger` (rouge, en dernier après un séparateur), `inMenu` (toujours dans le menu « … », jamais en bouton : « Archiver » / « Restaurer » : « Archiver » n'est jamais un bouton), `loading` (en cours, quelque chose est vérifié avant d'agir : son bouton tourne ; gardée dans le menu « … », c'est le bouton de ce menu qui tourne, l'entrée désactivée pendant ce temps).
 - `RowMenuEntry` : `RowAction`, titre de section `{ section: string }`, `'divider'`, ou une valeur fausse (`null`, `false`, `undefined`, `''`) pour une entrée non proposée.
 
 ### `ActionsMenu`
@@ -89,7 +89,7 @@ Menu des actions de quelque chose (ligne, en-tête de page), le même partout. ~
 - `variant` du bouton par défaut : `subtle` (ligne, liste) ou `light` (à côté de boutons).
 - `disabled` : inutilisable pour l'instant (un enregistrement de l'élément en cours) : le bouton par défaut désactivé, le menu fermé (le menu « … » du panneau d'un jour d'un créneau).
 - `inRow` : dans une ligne cliquable ou glissable, les clics et appuis restent dans le menu. `nested` : à l'intérieur d'un autre bouton (un onglet), le bouton est rendu en `span`.
-- `size`, `loading` (le bouton tourne), `position` (défaut `bottom-end`), `opened` / `onChange` (contrôlé), `hover` (ouverture au survol, menus de la barre du haut), `keepOpen` (reste ouvert après un choix), `width`, `maxHeight` (défile au-delà).
+- `size`, `loading` (le bouton tourne), `position` (défaut `bottom-end`), `opened` / `onChange` (contrôlé), `hover` (ouverture au survol, menus de la barre du haut), `keepOpen` (reste ouvert après un choix), `width`, `maxHeight` (défile au-delà), `withinPortal` (défaut vrai ; faux dans une bulle, qu’un clic dans un portail fermerait). Un arbre d’entrées cochées (les lieux enregistrés d’un champ d’adresse : un lieu, ses zones) est un `ActionsMenu` : `indent`, `description`, `checked` et `checkedLabel`, `keepOpen` ; avec `maxHeight`, tout le menu défile, son titre de section compris ; `Menu` de Mantine n’est importé que par `ActionsMenu` (garde eslint, sauf la bibliothèque à réécrire).
 
 ### `InlineActions`
 

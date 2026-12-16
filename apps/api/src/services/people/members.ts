@@ -1,6 +1,13 @@
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 
+/**
+ * Word of a person in « … introuvable. », after what it is looked up as: an assignee of a task, a routine or an event,
+ * a member of the team or household (treasury), else a contributor.
+ */
+// eslint-disable-next-line no-restricted-syntax -- PERSON_WORDS itself.
+export const PERSON_WORDS = { contributor: 'Contributeur', member: 'Membre', assignee: 'Assigné' } as const;
+
 /** Members of the team (professional workspace) or household (personal one): flagged as one, or the app user ("Moi"). */
 export const memberWhere = { OR: [{ teamMember: true }, { userId: { not: null } }] } satisfies Prisma.ContributorWhereInput;
 

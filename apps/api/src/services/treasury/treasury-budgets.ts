@@ -1,3 +1,4 @@
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import {
   type BudgetChartKind,
   budgetMonths,
@@ -26,10 +27,11 @@ import { assertContextsActive } from './treasury-contexts';
 import { occurringForecast, REALIZATIONS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, refuseArchived } from '../core/archive';
-import { connectIds, ID_ONLY, idsOf } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, linkRows, relinkRows } from '../core/relations';
 import { checkedPatch, patchGives } from '../core/patch';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { BY_POSITION } from '../core/ordering';
+import { PERSON_WORDS } from '../people/members';
 
 /** Key of a budget or of what it compares with: member or relation, context (null: everyday), set of categories. */
 interface Key {
@@ -58,7 +60,7 @@ export interface BudgetReportRow extends Key {
 type BudgetTouches = (...fields: (keyof TreasuryBudgetInput)[]) => boolean;
 
 /** A stored budget with the ids of its categories. */
-type StoredBudget = TreasuryBudget & { categories: { id: string }[] };
+type StoredBudget = TreasuryBudget & { categories: { categoryId: string }[] };
 
 /**
  * Validated budget data, from a budget checked by its schema: its columns, and its categories apart. An archived
@@ -70,9 +72,9 @@ type StoredBudget = TreasuryBudget & { categories: { id: string }[] };
  * @returns {Promise<object>} Data.
  */
 async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>, previous: StoredBudget | null, touches: BudgetTouches = () => true) {
-  const keep = previous && idsOf(previous.categories);
+  const keep = previous && categoryIdsOf(previous.categories);
   if (touches('categoryIds')) await usableCategoryIds('TREASURY', budget.categoryIds, { keep, field: 'categoryIds', missingField: 'categoryIds' });
-  if (touches('memberId')) await assertExists(prisma.contributor, budget.memberId, 'Membre');
+  if (touches('memberId')) await assertExists(prisma.contributor, budget.memberId, PERSON_WORDS.member);
   if (touches('relationId')) await assertActive(prisma.treasuryRelation, budget.relationId, 'Relation', { keep: previous?.relationId, field: 'relationId' });
   if (touches('contextId')) await assertContextsActive([budget.contextId], { keep: previous?.contextId, field: 'contextId' });
   return {
@@ -80,7 +82,7 @@ async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>,
     memberId: budget.relationId ? null : budget.memberId,
     relationId: budget.relationId ?? null,
     contextId: budget.contextId,
-    categories: connectIds(budget.categoryIds),
+    categoryIds: budget.categoryIds,
     amount: toDecimal(budget.amount),
     repeatEvery: budget.repeatEvery,
     repeatUntil: parseOptionalDay(budget.repeatEvery && budget.repeatUntil ? `${budget.repeatUntil}-01` : null),
@@ -93,8 +95,8 @@ async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>,
  * @returns {Promise<TreasuryBudget>} Budget.
  */
 export async function createBudget(input: TreasuryBudgetInput): Promise<TreasuryBudget> {
-  const { categories, ...data } = await budgetData(parseInput(treasuryBudgetSchema, input), null);
-  return prisma.treasuryBudget.create({ data: { ...data, categories: { connect: categories } } });
+  const { categoryIds, ...data } = await budgetData(parseInput(treasuryBudgetSchema, input), null);
+  return prisma.treasuryBudget.create({ data: { ...data, categories: linkRows('categoryId', categoryIds) } });
 }
 
 /**
@@ -106,14 +108,14 @@ export async function createBudget(input: TreasuryBudgetInput): Promise<Treasury
  * @returns {Promise<TreasuryBudget>} Budget.
  */
 export async function updateBudget(id: string, changes: Partial<TreasuryBudgetInput>): Promise<TreasuryBudget> {
-  const previous = await orNotFound(prisma.treasuryBudget.findUnique({ where: { id }, include: { categories: ID_ONLY } }), 'Budget');
+  const previous = await orNotFound(prisma.treasuryBudget.findUnique({ where: { id }, include: { categories: CATEGORY_ID } }), 'Budget');
   refuseArchived(previous);
   const stored = {
     month: monthOfDate(previous.month),
     memberId: previous.memberId,
     relationId: previous.relationId,
     contextId: previous.contextId,
-    categoryIds: idsOf(previous.categories),
+    categoryIds: categoryIdsOf(previous.categories),
     amount: fromDecimal(previous.amount),
     repeatEvery: previous.repeatEvery,
     repeatUntil: previous.repeatUntil ? monthOfDate(previous.repeatUntil) : null,
@@ -127,7 +129,7 @@ export async function updateBudget(id: string, changes: Partial<TreasuryBudgetIn
       month: touches('month') ? data.month : undefined,
       ...(touches('memberId', 'relationId') && { memberId: data.memberId, relationId: data.relationId }),
       contextId: touches('contextId') ? data.contextId : undefined,
-      categories: touches('categoryIds') ? { set: data.categories } : undefined,
+      categories: touches('categoryIds') ? relinkRows('categoryId', data.categoryIds) : undefined,
       amount: touches('amount') ? data.amount : undefined,
       ...(touches('repeatEvery', 'repeatUntil') && { repeatEvery: data.repeatEvery, repeatUntil: data.repeatUntil }),
     },
@@ -140,7 +142,7 @@ export async function updateBudget(id: string, changes: Partial<TreasuryBudgetIn
  * @returns {Promise<void>}
  */
 export async function deleteBudget(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryBudget.deleteMany({ where: { id } }), 'Budget');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.treasuryBudget.deleteMany({ where: { id } }), 'Budget'));
 }
 
 /**
@@ -189,7 +191,7 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
   const me = meId ?? 'me';
   const current = monthOfDay(today);
   const parts: BudgetPart[] = [];
-  const budgets = await prisma.treasuryBudget.findMany({ where: { archivedAt: null, month: { lte: parseDay(`${to}-01`) } }, include: { categories: ID_ONLY } });
+  const budgets = await prisma.treasuryBudget.findMany({ where: { archivedAt: null, month: { lte: parseDay(`${to}-01`) } }, include: { categories: CATEGORY_ID } });
   /**
    * Key of a month, a beneficiary, a context and a set of categories (in any order): a part counts in the budget of
    * the same key only.
@@ -209,7 +211,7 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
   for (const budget of budgets) {
     const months = budgetMonths({ month: monthOfDate(budget.month), repeatEvery: budget.repeatEvery, repeatUntil: budget.repeatUntil ? monthOfDate(budget.repeatUntil) : null }, from, to);
     for (const month of months) {
-      const key = { ...whom(budget), contextId: budget.contextId, categoryIds: [...new Set(idsOf(budget.categories))].sort() };
+      const key = { ...whom(budget), contextId: budget.contextId, categoryIds: [...new Set(categoryIdsOf(budget.categories))].sort() };
       let row = rows.get(keyOf(month, key));
       if (!row) {
         row = { month, ...key, budget: 0, actual: 0, forecast: 0, budgeted: true };
@@ -256,12 +258,12 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
       status: true,
       date: true,
       amount: true,
-      categories: ID_ONLY,
+      categories: CATEGORY_ID,
       contextId: true,
       recurrence: true,
       exceptions: true,
       ...REALIZATIONS,
-      lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY } },
+      lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID } },
     },
   });
   for (const entry of entries) {
@@ -281,11 +283,11 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
       // A loan is no spending: out of the budgets.
       lines.forEach(
         (line, index) =>
-          !line.loan && add(line.date && kind === 'actual' ? formatDay(line.date) : day, { ...whom(line), contextId: line.contextId, categoryIds: idsOf(line.categories) }, pending.lines[index] ?? 0, kind),
+          !line.loan && add(line.date && kind === 'actual' ? formatDay(line.date) : day, { ...whom(line), contextId: line.contextId, categoryIds: categoryIdsOf(line.categories) }, pending.lines[index] ?? 0, kind),
       );
       // What the lines leave: the app user's, without context (everyday spending); the whole entry: the app user's, in
       // its own context. A context is only ever chosen by the user: none counts as everyday spending.
-      add(day, { memberId: me, relationId: null, contextId: lines.length ? null : entry.contextId, categoryIds: lines.length ? [] : idsOf(entry.categories) }, remainder, kind);
+      add(day, { memberId: me, relationId: null, contextId: lines.length ? null : entry.contextId, categoryIds: lines.length ? [] : categoryIdsOf(entry.categories) }, remainder, kind);
     }
   }
   // What is expected of the invoices (due on final and imported ones, coming recurring ones) and credit notes, in

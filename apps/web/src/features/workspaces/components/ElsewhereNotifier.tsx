@@ -92,18 +92,7 @@ const ElsewhereRemindersDocument = graphql(`
         }
       }
       slots {
-        index
-        fromTime
-        dueTime
-        optional
-        done
-        doneAt
-        windows
-        possible
-        endDays
-        endTime
-        duration
-        at
+        ...OccurrenceSlotFields
       }
     }
     workSchedules {

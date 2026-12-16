@@ -3,7 +3,7 @@ import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseField } from '../../graphql/errors';
 import { assertNotArchived, type ArchivableKind, type ArchiveTargets } from '../core/archive';
-import { isMember } from './members';
+import { isMember, PERSON_WORDS } from './members';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { NOTHING_AFTER, refusedLoss, type OccurrenceLoss } from '../core/occurrence-rows';
 import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT, type StoredPersonDetails } from '../core/person-details';
@@ -101,7 +101,7 @@ export function keptPersonDetails(contributor: LinkedContributor): LostPersonDet
  * @returns {Promise<void>}
  */
 export async function assertNoOtherLink(contributorId: string, as: 'MEMBER' | 'RELATION', relationId: string | null = null): Promise<void> {
-  const contributor = contributorDetails(await orNotFound(prisma.contributor.findUnique({ where: { id: contributorId }, select: CONTRIBUTOR_LINK_SELECT }), 'Contributeur', as === 'RELATION' ? 'contributorId' : undefined));
+  const contributor = contributorDetails(await orNotFound(prisma.contributor.findUnique({ where: { id: contributorId }, select: CONTRIBUTOR_LINK_SELECT }), PERSON_WORDS.contributor, as === 'RELATION' ? 'contributorId' : undefined));
   const what = as === 'MEMBER' ? 'membre' : 'une relation';
   /**
    * Error of the link refused: under the contributor of a relation, a toast for a member.

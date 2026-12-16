@@ -84,7 +84,7 @@ export function OrderForm({ shoppingListId, order, projectId = null, onDone }: O
   const handleSubmit = form.onSubmit((input) =>
     createOrder.mutate(
       { shoppingListId, input },
-      formCallbacks(form, 'Commande ajoutée.', (id) => {
+      formCallbacks(form, 'Commande ajoutée.', ({ id }) => {
         onDone();
         void navigate(shoppingOrderPath(id));
       }),

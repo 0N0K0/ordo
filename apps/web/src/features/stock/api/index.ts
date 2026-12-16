@@ -99,12 +99,16 @@ const ProductStockDocument = graphql(`
 
 const CreateLocation = graphql(`
   mutation CreateStockLocation($input: StockLocationInput!) {
-    createStockLocation(input: $input)
+    createStockLocation(input: $input) {
+      id
+    }
   }
 `);
 const UpdateLocation = graphql(`
   mutation UpdateStockLocation($id: ID!, $input: TreeItemPatch!) {
-    updateStockLocation(id: $id, input: $input)
+    updateStockLocation(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const MoveLocation = graphql(`
@@ -119,12 +123,16 @@ const DeleteLocation = graphql(`
 `);
 const AddToStock = graphql(`
   mutation AddToStock($input: StockAddInput!) {
-    addToStock(input: $input)
+    addToStock(input: $input) {
+      id
+    }
   }
 `);
 const UpdateLot = graphql(`
   mutation UpdateStockLot($id: ID!, $input: StockLotPatch!) {
-    updateStockLot(id: $id, input: $input)
+    updateStockLot(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const SetLotQuantity = graphql(`
@@ -149,7 +157,9 @@ const SetProductStock = graphql(`
 `);
 const AddPurchase = graphql(`
   mutation AddStockPurchase($input: StockPurchaseInput!) {
-    addStockPurchase(input: $input)
+    addStockPurchase(input: $input) {
+      id
+    }
   }
 `);
 /**

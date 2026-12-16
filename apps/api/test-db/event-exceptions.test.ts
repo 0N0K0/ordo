@@ -7,7 +7,7 @@ import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { calendarEventFactory, parisAt, routineFactory, rule, timeEntryFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
-// Exceptions of a recurring event (`docs/business-rules/activities/calendar.md`, « Portées d’un évènement récurrent »):
+// Exceptions of a recurring event (`docs/business-rules/activities/calendar.md`, « Portées d’un évènement répété »):
 // « Cette occurrence », « Celle-ci et les suivantes », « Toutes », written in `CalendarEventException` (one row per
 // event and day) by the services, read back by the occurrences of the agenda; restored and changed from the list of
 // the exceptions with the save of the series (`restoreEventException`, `changeEventException`), with what their

@@ -1,3 +1,4 @@
+import { deletingFilterValues, forgetFilterValues } from '../workspaces/saved-filters';
 import {
   DEFAULT_SHOPPING_UNITS,
   formatOptionalDay,
@@ -19,7 +20,7 @@ import {
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
 import { productsMissing, productStockColumns } from './stock';
-import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
+import { BOUGHT_QUANTITY_MESSAGE, REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
 import { copiedSourceRows, COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
 import { assertItemBuyable, holderItems, lockedUnderHolder, lockHolderItems, lockPlace } from './holders';
@@ -39,7 +40,7 @@ import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
-import { connectIds } from '../core/relations';
+import { linkRows, relinkRows } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { assertRoutineOccurrences, shoppingListOccurrences, writeRoutineOccurrences } from './list-routines';
@@ -178,6 +179,7 @@ export const SHOPPING_STORE_ROWS: LabelRows<ShoppingStore> = {
   insertOne: (data) => prisma.shoppingStore.create({ data: data as Prisma.ShoppingStoreUncheckedCreateInput }),
   writeOne: (id, data) => prisma.shoppingStore.update({ where: { id }, data }),
   removeById: (id) => prisma.shoppingStore.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Writes of the storage modes. */
@@ -185,6 +187,7 @@ export const SHOPPING_STORAGE_ROWS: LabelRows<ShoppingStorage> = {
   insertOne: (data) => prisma.shoppingStorage.create({ data: data as Prisma.ShoppingStorageUncheckedCreateInput }),
   writeOne: (id, data) => prisma.shoppingStorage.update({ where: { id }, data }),
   removeById: (id) => prisma.shoppingStorage.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Stores (or suppliers) the products are bought at; products and items of a deleted one are left without one. */
@@ -276,7 +279,7 @@ async function missingProducts(): Promise<(ShoppingProduct & WithPeople)[]> {
  * @returns {Promise<void>}
  */
 export async function deleteProduct(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit'));
 }
 
 // Units ----------------------------------------------------------------------------------------------------------
@@ -286,6 +289,7 @@ export const SHOPPING_UNIT_ROWS: LabelRows<ShoppingUnit> = {
   insertOne: (data) => prisma.shoppingUnit.create({ data: data as Prisma.ShoppingUnitUncheckedCreateInput }),
   writeOne: (id, data) => prisma.shoppingUnit.update({ where: { id }, data }),
   removeById: (id) => prisma.shoppingUnit.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**
@@ -349,7 +353,7 @@ export function updateUnit(id: string, input: Partial<ShoppingUnitInput>): Promi
  * @returns {Promise<void>}
  */
 export async function deleteUnit(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingUnit.deleteMany({ where: { id } }), 'Unité');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.shoppingUnit.deleteMany({ where: { id } }), 'Unité'));
 }
 
 // Lists ----------------------------------------------------------------------------------------------------------
@@ -377,8 +381,7 @@ export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, pr
   perishable: source.perishable,
   storageId: source.storageId,
   position,
-  members: { connect: source.members },
-  relations: { connect: source.relations },
+  ...peopleData(peopleIds(source), 'connect'),
 });
 
 /**
@@ -405,7 +408,7 @@ export const CLOSED_LIST_MESSAGE = 'Liste d’achats clôturée : rouvrez-la, ou
  * @param {string} id List id.
  * @returns {Promise<{ closedAt: Date | null }[]>} Tasks.
  */
-const shoppingListTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { closedAt: true } });
+const shoppingListTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { shoppingListId: id } } }, select: { closedAt: true } });
 
 /**
  * Loads a list whose items can be changed (added, changed, duplicated, made a product, removed, a list added or
@@ -504,8 +507,7 @@ export async function assertShoppingProject(projectId: string | null, current: s
  * @returns {Promise<ShoppingList>} List.
  */
 export async function createShoppingList({ label, taskIds, missing, projectId = null }: { label: string; taskIds: string[]; missing: boolean; projectId?: string | null }): Promise<ShoppingList> {
-  const tasks = connectIds(await assertTasks(taskIds));
-  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: { connect: tasks } };
+  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: linkRows('taskId', await assertTasks(taskIds)) };
   // The archived products are not offered anymore.
   const products = missing ? await missingProducts() : [];
   return inTransaction(async () => {
@@ -541,17 +543,15 @@ export async function updateShoppingList(id: string, { label, taskIds, projectId
     const list = await findOpenShoppingList(id);
     if (projectId !== undefined) await assertShoppingProject(projectId, list.projectId);
     const links = occurrences && (await assertRoutineOccurrences(occurrences, await shoppingListOccurrences(id)));
-    const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
+    const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { shoppingListId: id } } }, select: { id: true } });
   const tasks =
     taskIds === undefined
       ? null
-      : connectIds(
-          await assertTasks(
-            taskIds,
-            current.map((task) => task.id),
-          ),
+      : await assertTasks(
+          taskIds,
+          current.map((task) => task.id),
         );
-    const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: { set: tasks } }) };
+    const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: relinkRows('taskId', tasks) }) };
     if (links) await writeRoutineOccurrences(id, links);
     return prisma.shoppingList.update({ where: { id }, data });
   });
@@ -611,7 +611,7 @@ export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
  * @returns {Promise<void>}
  */
 export async function deleteShoppingList(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste d’achats');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste d’achats'));
 }
 
 // Items ----------------------------------------------------------------------------------------------------------
@@ -680,10 +680,10 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
 
 /**
  * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
- * whole item; what the fields given refer to checked, and only their columns written. Its product stays as it is. Its
- * quantity typed by hand changed, a bought item keeps what was bought (a purchase is a fact). The unit of an
- * item replaced by another product does not change (`REPLACEMENT_UNIT_MESSAGE`). Read and written under the lock of
- * its list.
+ * whole item; what the fields given refer to checked, and only their columns written. Its product stays as it is. The
+ * quantity typed by hand of a bought item does not change (`BOUGHT_QUANTITY_MESSAGE`): what it keeps of the stock
+ * follows it, and a purchase is a fact. The unit of an item replaced by another product does not change
+ * (`REPLACEMENT_UNIT_MESSAGE`). Read and written under the lock of its list.
  * @param {string} id Item id.
  * @param {Partial<ShoppingItemInput>} changes Fields given.
  * @returns {Promise<ShoppingItem>} Item.
@@ -698,7 +698,8 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
     await assertGivenRefs(values, changes, current);
     // Replaced by another product: its unit stays that of the product received (the stock is counted in it).
     if (current.replacementId && patchGives(changes, ['unitId']) && values.unitId !== current.unitId) throw fieldError('unitId', REPLACEMENT_UNIT_MESSAGE);
-    // Its quantity typed by hand only: what was bought stays (a purchase is a fact).
+    // Bought: its quantity typed by hand stays, as what it keeps of the stock follows it (a purchase is a fact).
+    if (current.purchasedAt && patchGives(changes, ['typedQuantity']) && values.typedQuantity !== fromDecimal(current.typedQuantity)) throw fieldError('typedQuantity', BOUGHT_QUANTITY_MESSAGE);
     const item = await prisma.shoppingItem.update({
       where: { id },
       data: { ...givenShoppingColumns(itemFields(values), values, changes), ...givenColumns({ typedQuantity: toDecimal(values.typedQuantity) }, changes), ...givenColumns({ optional: values.optional }, changes) },

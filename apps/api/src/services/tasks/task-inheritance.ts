@@ -3,7 +3,7 @@ import { prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
 import { toJson } from '../core/json';
-import { connectIds } from '../core/relations';
+import { CONTRIBUTOR_ID, contributorIdsOf, linkedIds, RELATION_ID, relationIdsOf, relinkRows } from '../core/relations';
 
 /** Columns of a task its inheritance reads (a Prisma selection). */
 export const INHERITING_TASK_SELECT = {
@@ -20,10 +20,10 @@ export const INHERITING_TASK_SELECT = {
   location: true,
   locationLat: true,
   locationLon: true,
-  assignees: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
-  sprints: { select: { id: true } },
+  assignees: CONTRIBUTOR_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
+  sprints: { select: { sprintId: true } },
 } as const;
 
 /** Task row as `INHERITING_TASK_SELECT` loads it. */
@@ -35,7 +35,6 @@ type InheritingTaskRow = Prisma.TaskGetPayload<{ select: typeof INHERITING_TASK_
  * @returns {InheritingTask} Task.
  */
 function inheritingTask(row: InheritingTaskRow): InheritingTask {
-  const ids = (items: { id: string }[]) => items.map((item) => item.id);
   return {
     id: row.id,
     parentId: row.parentId,
@@ -50,10 +49,10 @@ function inheritingTask(row: InheritingTaskRow): InheritingTask {
     location: row.location,
     locationLat: row.locationLat,
     locationLon: row.locationLon,
-    assigneeIds: ids(row.assignees),
-    beneficiaryIds: ids(row.beneficiaries),
-    beneficiaryRelationIds: ids(row.beneficiaryRelations),
-    sprintIds: ids(row.sprints),
+    assigneeIds: contributorIdsOf(row.assignees),
+    beneficiaryIds: contributorIdsOf(row.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(row.beneficiaryRelations),
+    sprintIds: linkedIds(row.sprints, 'sprintId'),
   };
 }
 
@@ -168,8 +167,8 @@ export function clearedTaskData(fields: readonly TaskInheritableField[] | null |
   const cleared = new Set(fields ?? []);
   if (cleared.has('PROJECT')) throw fieldError('clear', 'Le projet d’une sous-tâche ne se vide pas : elle reste dans l’arborescence de projets de sa tâche parente.');
   return {
-    ...(cleared.has('ASSIGNEES') && { assignees: { set: [] } }),
-    ...(cleared.has('BENEFICIARIES') && { beneficiaries: { set: [] }, beneficiaryRelations: { set: [] } }),
+    ...(cleared.has('ASSIGNEES') && { assignees: relinkRows('contributorId', []) }),
+    ...(cleared.has('BENEFICIARIES') && { beneficiaries: relinkRows('contributorId', []), beneficiaryRelations: relinkRows('relationId', []) }),
     ...(cleared.has('SLOT_CONDITION') && { slotCondition: Prisma.DbNull }),
     ...(cleared.has('HOURS') && { hours: toJson(noTaskHours()) }),
     ...(cleared.has('MIN_DATE') && { minDate: null }),
@@ -215,8 +214,8 @@ export async function frozenTaskWrites(ids: readonly string[]): Promise<Prisma.P
       data: {
         inheritedFields: [],
         // The project is kept equal to the effective one anyway (`syncTaskProjects`).
-        ...(inherited.has('ASSIGNEES') && { assignees: { set: connectIds(task.assigneeIds) } }),
-        ...(inherited.has('BENEFICIARIES') && { beneficiaries: { set: connectIds(task.beneficiaryIds) }, beneficiaryRelations: { set: connectIds(task.beneficiaryRelationIds) } }),
+        ...(inherited.has('ASSIGNEES') && { assignees: relinkRows('contributorId', task.assigneeIds) }),
+        ...(inherited.has('BENEFICIARIES') && { beneficiaries: relinkRows('contributorId', task.beneficiaryIds), beneficiaryRelations: relinkRows('relationId', task.beneficiaryRelationIds) }),
         ...(inherited.has('SLOT_CONDITION') && { slotCondition: task.slotCondition === null ? Prisma.DbNull : toJson(task.slotCondition) }),
         ...(inherited.has('HOURS') && { hours: toJson(readTaskHours(task.hours)) }),
         ...(inherited.has('MIN_DATE') && { minDate: fromParent('MIN_DATE') ? parseOptionalDay(task.minDate) : null }),

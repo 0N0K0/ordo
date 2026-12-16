@@ -1,4 +1,5 @@
 import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, signatureSchema, type MailAccountFormValues } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import nodemailer from 'nodemailer';
 import { prisma } from '../../db';
 import type { MailAccount } from '../../generated/prisma/client';
@@ -186,7 +187,7 @@ export async function setMailSignature(id: string, signature: string): Promise<M
 export async function deleteMailAccount(id: string): Promise<void> {
   await findAccount(id);
   closeImap(id);
-  await prisma.mailAccount.delete({ where: { id } });
+  await deletingFilterValues([id], () => prisma.mailAccount.delete({ where: { id } }));
 }
 
 /**

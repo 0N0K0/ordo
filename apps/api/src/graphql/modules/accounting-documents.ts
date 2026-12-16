@@ -1,4 +1,4 @@
-import { ACCOUNTING_DOCUMENT_STATUSES, ACCOUNTING_UNITS, DISCOUNT_TYPES, formatDay, fromCents, LINE_KINDS, type AccountingDocumentInput, type AccountingLineInput } from '@ordo/shared';
+import { type DocumentTotals, type LineTotal, type VatBreakdown, ACCOUNTING_DOCUMENT_STATUSES, ACCOUNTING_UNITS, DISCOUNT_TYPES, formatDay, fromCents, LINE_KINDS, type AccountingDocumentInput, type AccountingLineInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as docs from '../../services/accounting/accounting-documents';
 import * as imported from '../../services/accounting/imported-documents';
@@ -9,13 +9,13 @@ import { clientError, done } from '../errors';
 import { AccountingDocumentTypeEnum } from './accounting';
 import { parisToday } from '../../today';
 import { batchedBy } from '../batch';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 import { patchOf } from '../patch-input';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
 
-/** Totals of a document, as stored. */
-interface DocumentTotals {
+/** Totals of a document, as stored (decimals). */
+interface StoredTotals {
   totalNet: { toNumber(): number };
   totalVat: { toNumber(): number };
   totalGross: { toNumber(): number };
@@ -26,7 +26,7 @@ interface DocumentTotals {
  * @param {{ float: Function }} t Field builder of the document type.
  * @returns {object} Fields.
  */
-function documentTotalFields<Field>(t: { float: (options: { resolve: (document: DocumentTotals) => number }) => Field }) {
+function documentTotalFields<Field>(t: { float: (options: { resolve: (document: StoredTotals) => number }) => Field }) {
   return {
     totalNet: t.float({ resolve: (document) => fromDecimal(document.totalNet) }),
     totalVat: t.float({ resolve: (document) => fromDecimal(document.totalVat) }),
@@ -61,6 +61,39 @@ const DocumentAttachment = builder.objectRef<{ id: string; filename: string; siz
     filename: t.exposeString('filename'),
     size: t.exposeInt('size'),
     url: t.string({ resolve: (attachment) => attachmentUrl(attachment) }),
+  }),
+});
+
+const LineTotalRef = builder.objectRef<LineTotal>('AccountingLineTotal').implement({
+  description: 'Amounts of a line, in cents (whole numbers, as floats: beyond 32 bits).',
+  fields: (t) => ({
+    gross: t.exposeFloat('gross', { description: 'Quantity × unit price.' }),
+    discount: t.exposeFloat('discount'),
+    net: t.exposeFloat('net', { description: 'After the line discount (a deduction: negative).' }),
+  }),
+});
+
+const VatTotalRef = builder.objectRef<VatBreakdown>('AccountingVatTotal').implement({
+  description: 'VAT at one rate, base and VAT in cents.',
+  fields: (t) => ({
+    rate: t.exposeFloat('rate'),
+    base: t.exposeFloat('base'),
+    vat: t.exposeFloat('vat'),
+  }),
+});
+
+const DocumentTotalsRef = builder.objectRef<DocumentTotals>('AccountingDocumentTotals').implement({
+  description: 'Totals of a document, in cents (whole numbers, as floats: beyond 32 bits), as computeTotals gives them.',
+  fields: (t) => ({
+    lines: t.field({ type: [LineTotalRef], description: 'Amounts of each line, in the order of the lines.', resolve: (totals) => totals.lines }),
+    itemsNet: t.exposeFloat('itemsNet'),
+    globalDiscount: t.exposeFloat('globalDiscount'),
+    deductions: t.exposeFloat('deductions'),
+    totalNet: t.exposeFloat('totalNet'),
+    vat: t.field({ type: [VatTotalRef], resolve: (totals) => totals.vat }),
+    totalVat: t.exposeFloat('totalVat'),
+    disbursements: t.exposeFloat('disbursements'),
+    totalGross: t.exposeFloat('totalGross'),
   }),
 });
 
@@ -110,6 +143,13 @@ builder.prismaObject('AccountingDocument', {
     globalDiscountValue: t.float({ nullable: true, resolve: (document) => fromDecimal(document.globalDiscountValue) }),
     currency: t.exposeString('currency'),
     ...documentTotalFields(t),
+    frozenTotals: t.field({
+      type: DocumentTotalsRef,
+      nullable: true,
+      description: 'Final documents: their totals frozen at validation (null for a draft or a model, whose totals follow its lines).',
+      select: { lines: true },
+      resolve: (document) => (document.status === 'FINAL' ? docs.documentTotals(document) : null),
+    }),
     invoicedNet: t.float({
       nullable: true,
       description: 'Quotes: amount excluding VAT already invoiced on it (final invoices minus credit notes).',
@@ -472,22 +512,25 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  createAccountingDocument: t.id({
+  createAccountingDocument: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Creates a draft document (a deposit invoice is made from a quote); gives it back as saved.',
     args: { type: t.arg({ type: AccountingDocumentTypeEnum, required: true }), input: t.arg({ type: DocumentInput, required: true }) },
-    resolve: async (_root, { type, input }) => {
+    resolve: (query, _root, { type, input }) => {
       if (type === 'DEPOSIT_INVOICE') throw clientError('BAD_USER_INPUT', 'Une facture d’acompte s’établit à partir d’un devis.');
-      return (await docs.createDocument(type, documentInput(input))).id;
+      return reloaded(prisma.accountingDocument, query, docs.createDocument(type, documentInput(input)));
     },
   }),
-  createDepositInvoice: t.id({
-    description: 'Deposit invoice from a quote of Ordo or an imported quote: a percentage of its total excluding VAT.',
+  createDepositInvoice: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Deposit invoice from a quote of Ordo or an imported quote: a percentage of its total excluding VAT; gives it back as saved.',
     args: {
       quoteId: t.arg.id(),
       importedQuoteId: t.arg.id(),
       percent: t.arg.float({ required: true }),
       issueDate: t.arg({ type: 'Date', required: true }),
     },
-    resolve: async (_root, { quoteId, importedQuoteId, percent, issueDate }) => (await docs.createDepositInvoice({ quoteId, importedQuoteId, percent, issueDate })).id,
+    resolve: (query, _root, { quoteId, importedQuoteId, percent, issueDate }) => reloaded(prisma.accountingDocument, query, docs.createDepositInvoice({ quoteId, importedQuoteId, percent, issueDate })),
   }),
   updateAccountingDocument: t.prismaField({
     type: 'AccountingDocument',
@@ -504,23 +547,28 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: async (_root, { id }) => (await docs.finalizeDocument(id)).number ?? '',
   }),
-  createDocumentFrom: t.id({
-    description: 'Invoice or deposit invoice from a quote, credit note from an invoice.',
+  createDocumentFrom: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Invoice or deposit invoice from a quote, credit note from an invoice; gives it back as saved.',
     args: {
       sourceId: t.arg.id({ required: true }),
       type: t.arg({ type: AccountingDocumentTypeEnum, required: true }),
       depositPercent: t.arg.float(),
       issueDate: t.arg({ type: 'Date', required: true }),
     },
-    resolve: async (_root, { sourceId, type, depositPercent, issueDate }) => (await docs.createFromDocument(sourceId, type, { depositPercent, issueDate })).id,
+    resolve: (query, _root, { sourceId, type, depositPercent, issueDate }) => reloaded(prisma.accountingDocument, query, docs.createFromDocument(sourceId, type, { depositPercent, issueDate })),
   }),
-  duplicateAccountingDocument: t.id({
+  duplicateAccountingDocument: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Copies a document as a new draft, dated issueDate; gives the copy back as saved.',
     args: { id: t.arg.id({ required: true }), issueDate: t.arg({ type: 'Date', required: true }) },
-    resolve: async (_root, { id, issueDate }) => (await docs.duplicateDocument(id, issueDate)).id,
+    resolve: (query, _root, { id, issueDate }) => reloaded(prisma.accountingDocument, query, docs.duplicateDocument(id, issueDate)),
   }),
-  addAccountingAttachments: t.boolean({
+  addAccountingAttachments: t.prismaField({
+    type: ['Attachment'],
+    description: 'Attaches files to a document; gives the attachments created back as saved, in their order.',
     args: { id: t.arg.id({ required: true }), files: t.arg({ type: ['File'], required: true }) },
-    resolve: (_root, { id, files }) => done(docs.addDocumentAttachments(id, files)),
+    resolve: (query, _root, { id, files }) => reloadedAll(prisma.attachment, query, docs.addDocumentAttachments(id, files)),
   }),
   setAccountingDocumentProject: t.boolean({
     description: 'Moves a document (draft or final) to a project, or out of any.',
@@ -546,12 +594,12 @@ builder.mutationFields((t) => ({
     args: { attachmentId: t.arg.id({ required: true }) },
     resolve: (_root, { attachmentId }) => done(docs.removeDocumentAttachment(attachmentId)),
   }),
-  createRecurringInvoice: t.id({
+  createRecurringInvoice: t.prismaField({
+    type: 'RecurringInvoice',
+    description: 'Makes a document the model of an invoice issued on a repetition; gives the repetition back as saved.',
     args: { documentId: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
-    resolve: async (_root, { documentId, input }) => {
-      const created = await recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings);
-      return created.id;
-    },
+    resolve: (query, _root, { documentId, input }) =>
+      reloaded(prisma.recurringInvoice, query, recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings)),
   }),
   updateRecurringInvoice: t.prismaField({
     type: 'RecurringInvoice',
@@ -578,9 +626,11 @@ builder.mutationFields((t) => ({
       return prisma.accountingDocument.findMany({ ...query, where: { id: { in: created } } });
     },
   }),
-  importDocument: t.id({
+  importDocument: t.prismaField({
+    type: 'ImportedDocument',
+    description: 'Records a document made outside Ordo, with its file; gives it back as saved.',
     args: { input: t.arg({ type: ImportedDocumentInput, required: true }), file: t.arg({ type: 'File' }) },
-    resolve: async (_root, { input, file }) => (await imported.importDocument(importedInput(input), file ?? null)).id,
+    resolve: (query, _root, { input, file }) => reloaded(prisma.importedDocument, query, imported.importDocument(importedInput(input), file ?? null)),
   }),
   updateImportedDocument: t.prismaField({
     type: 'ImportedDocument',

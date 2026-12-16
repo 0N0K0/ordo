@@ -21,6 +21,7 @@ Rules for every change in this repository, by Claude or any agent.
 - A stable id, never a position: an item is pointed at by its id (or a value that never changes, such as the day of an occurrence), never by its rank in a list.
 - A change of format is a migration that converts the stored rows, never a read of the old format kept in the code.
 - Constraints in the database: what the database can hold (unique, foreign key, not null, one target among several) is a database constraint, not only a check of the service.
+- Same workspace: a foreign key between two rows of a workspace is composite, `(column, workspaceId)` → `(id, workspaceId)`, join tables included (explicit, with their `workspaceId`); a link that clears its column on delete (`SET NULL`) keeps its single key plus the composite one, deferred (see `docs/data-model.md`).
 
 A breach of these rules, of the glossary or of the dependency directions in the current code is a discrepancy (rule 4 above): one entry per case, with its file, in `docs/discrepancies.md`.
 
@@ -54,7 +55,7 @@ Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work).
 
 Checked before every report:
 
-1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), the integration tests on the local database (`npm run test:db`: `DATABASE_URL` of `apps/api/.env`, migrations applied; the demo data are loaded again afterwards by the seed, the data typed by hand are not; never the account that administers the app, only the data of the workspaces), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 3).
+1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), the integration tests on the local database (`npm run test:db`: `DATABASE_URL` of `apps/api/.env`, migrations applied; the demo data are loaded again afterwards by the seed, the data typed by hand are not; never the account that administers the app, only the data of the workspaces), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 0).
 2. Docs updated in the same change (behaviour, rule, message, UI string, component, hook, function, export).
 3. Discrepancies found go to `docs/discrepancies.md`, one entry per case, with its file.
 4. The callers of what changed are listed.

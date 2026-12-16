@@ -5,12 +5,8 @@
     position: relative;
     z-index: 0;
 
-    /* Dimension */
-    border-radius: var(--mantine-radius-md);
-    overflow: hidden;
-
     /* Bordures */
-    border: 1px solid var(--mantine-color-default-border);
+    @mixin framed;
 
     /* A click picks a point. */
     &[data-picking] :global(.leaflet-container) {

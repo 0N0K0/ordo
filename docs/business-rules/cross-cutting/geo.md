@@ -26,12 +26,14 @@ Un **lieu** (« Maison », « Bureau »…) a une adresse et un point (latitude,
 
 ### Création et modification
 
-`savePlace(id | null, input)` (création, ou l’élément entier) et `updatePlace(id, input)` (les champs changés seulement, `PlacePatch`, vérifiés comme l’élément entier) passent par le service d’arbre commun (`treeListService` de `services/core/trees.ts`) :
+`savePlace(id | null, input)` (création, ou l’élément entier) et `updatePlace(id, input)` (les champs changés seulement, `PlacePatch`, vérifiés comme l’élément qu’il sera ; seuls ceux dont la valeur change sont écrits) passent par le service d’arbre commun (`treeListService` de `services/core/trees.ts`) :
 
 - Lieu ou zone introuvable : « Lieu introuvable. ». Parent introuvable : « Lieu introuvable. ».
 - Une zone ne peut pas être placée dans elle-même ni dans l’une de ses sous-zones : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. ».
 - Un élément archivé, ou un nouveau parent archivé, est refusé (« Élément archivé… »).
 - Sous un autre parent, l’élément va en dernier.
+- Un lieu reste un lieu, une zone reste une zone (messages du déplacement, ci-dessous) : un lieu ne passe pas sous un autre, une zone ne passe pas au premier niveau.
+- Le libellé d’un lieu est vérifié parmi les lieux quand il est nouveau ou changé.
 
 ### Déplacement
 
@@ -44,11 +46,11 @@ Un **lieu** (« Maison », « Bureau »…) a une adresse et un point (latitude,
 
 ### Suppression
 
-`deletePlace(id)` supprime le lieu et ses zones (« Lieu introuvable. » sinon). Les évènements, routines et tâches qui l’utilisaient gardent leur lieu **en texte** (avec son point).
+`deletePlace(id, forget?)` supprime le lieu et ses zones (« Lieu introuvable. » sinon), en une transaction, et donne leurs identifiants à `forget` : la mutation y passe `forgetFilterValues`, qui les retire des filtres enregistrés ([Filtres enregistrés](archiving.md#filtres-enregistrés)) ; `core` n’appelle pas lui-même un domaine. Les évènements, routines et tâches qui l’utilisaient gardent leur lieu **en texte** (avec son point).
 
 ### Lecture
 
-`places()` rend les lieux de l’espace en ordre manuel (puis par libellé), chaque zone avec :
+`placeView(saved)` rend un lieu tel que `places()` le donne (les mutations `savePlace` et `updatePlace` rendent ainsi le lieu enregistré). `places()` rend les lieux de l’espace en ordre manuel (puis par libellé), chaque zone avec :
 
 - `lat`, `lon` : le point du premier ancêtre localisé ;
 - `address` : la sienne, sinon celle de ce lieu ;

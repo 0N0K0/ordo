@@ -1,4 +1,4 @@
-import { Badge, Group, UnstyledButton } from '@mantine/core';
+import { Badge, Group, type MantineSize, UnstyledButton } from '@mantine/core';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { ItemBadge } from '../../../components/items/ItemBadge';
@@ -81,11 +81,13 @@ function DocumentStatusMenu({ document, onSelect }: { document: TrackedDocument;
 
 /**
  * Badge of a document not validated yet: « Brouillon ».
+ * @param {{ size?: MantineSize }} props Size (the header of a document: `md`). Optional. Default = `sm`.
  * @returns {JSX.Element} Badge.
  */
-export function DraftBadge() {
+export function DraftBadge({ size = 'sm' }: { size?: MantineSize }) {
   return (
-    <Badge size="sm" variant="light" color="gray">
+    <Badge size={size} variant="light" color="gray">
+      {/* eslint-disable-next-line no-restricted-syntax -- DraftBadge itself. */}
       {DRAFT_NAME}
     </Badge>
   );

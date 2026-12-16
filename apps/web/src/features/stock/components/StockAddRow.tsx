@@ -68,7 +68,7 @@ export function StockAddRow({ locationId: proposed = null }: { locationId?: stri
         searchable
         // The archived products are not offered.
         {...itemSelectProps(data?.shoppingProducts ?? [], productId)}
-        onCreate={async (label) => createProduct.mutateAsync({ ...blankInput(label, {}), missing: false, stock: { stockTracked: true, stockLocationId: locationId } })}
+        onCreate={async (label) => (await createProduct.mutateAsync({ ...blankInput(label, {}), missing: false, stock: { stockTracked: true, stockLocationId: locationId } })).id}
         value={productId}
         onChange={(id) => {
           setProductId(id);

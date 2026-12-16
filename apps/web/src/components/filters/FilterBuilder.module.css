@@ -9,11 +9,7 @@
 
   .child {
     /* Agencement */
-    display: flex;
-    flex-direction: column;
-
-    /* Espacement */
-    gap: calc(var(--mantine-spacing-xs) / 2);
+    @mixin stack calc(var(--mantine-spacing-xs) / 2);
   }
 
   .joiner {

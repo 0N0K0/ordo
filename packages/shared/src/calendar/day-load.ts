@@ -57,8 +57,8 @@ function eventMinutesOn(event: DayEvent, day: string, available: number): number
  * Busy time of a day for « Moi » and how overloaded it is: the events « Occupé(e) » where I am or with nobody
  * (`keepsBusy`: neither cancelled, nor free; none without « Moi »), their part of that day with their travel (an
  * all-day one at most the hours available), added up even when they overlap; plus the blocks of the routines and tasks of the day (`dayBlocks`: those with a « Durée » for it, those
- * without « Durée » with a range for the free time they take in it, 5 minutes at least; none for those without
- * either), each from its way there to its way back, whole on its day, less its part during an event about its item
+ * chained without « Durée » with a range for the free time they take in it, 5 minutes at least; nothing for those
+ * without either, nor for a line with no length in the free zones), each from its way there to its way back, whole on its day, less its part during an event about its item
  * (`withinEvents`: done during it, counted once). Overloaded past the hours available
  * (`warning`: 24 hours less the slots « Indisponible »), past 24 hours (`error`).
  * @param {Iterable<DayBlock>} blocks Blocks of the day (`dayBlocks`).

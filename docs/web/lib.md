@@ -6,7 +6,7 @@ Fonctions transverses de l'application web, et les hooks qui vont avec elles (fo
 
 ### `reload-app.ts`
 
-- `reloadApp()` : recharge la page sur la version déployée. L'app installée sert ses pages depuis le cache du service worker : une nouvelle version est cherchée (`registration.update()`), et s'il y en a une, elle prend la main d'abord (message `SKIP_WAITING`, la page se recharge une fois qu'elle est active, même si elle ne contrôlait pas la page) ; sinon un simple rechargement. Le « Recharger » des toasts (`RELOAD_ACTION`).
+- `reloadApp()` : recharge la page sur la version déployée. L'app installée sert ses pages depuis le cache du service worker : une nouvelle version est cherchée et, s'il y en a une, prend la main d'abord, la page se rechargeant une fois qu'elle est active (`window.ordoSwitchVersion`, déclaré ici, écrit dans `public/version-switch.js` : voir [App](app.md)) ; sinon un simple rechargement. Garde eslint : le message `SKIP_WAITING` ne s’écrit pas dans `src/`. Le « Recharger » des toasts (`RELOAD_ACTION`).
 
 ### `lazy.ts`
 

@@ -5,7 +5,7 @@ import { notifySuccess, onMutationError } from '../../../components/feedback/not
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { tasksQueryKey } from '../../tasks/api';
 import { TASK_PARAM, useTaskLink } from '../../tasks/hooks/use-task-link';
-import { fetchRoutine, useRoutineMutations } from '../api';
+import { useRoutineMutations } from '../api';
 import { closeRoutinePanels, openRoutineForm } from '../components/open-routine-form';
 
 /**
@@ -33,11 +33,11 @@ export function useConvertActivity() {
       disabled: hasChildren || convertTask.isPending,
       hint: hasChildren ? 'Une tâche qui a des sous-tâches ne devient pas une routine.' : undefined,
       onClick: () =>
-        void convertTask.mutateAsync(task.id).then(async (routineId) => {
+        void convertTask.mutateAsync(task.id).then((routine) => {
           notifySuccess('Tâche transformée en routine : choisissez sa répétition.');
           if (openTaskId === task.id) link.close();
-          const routine = await fetchRoutine(queryClient, routineId);
-          if (routine) openRoutineForm({ routine });
+          // The routine as saved, given back by the API.
+          openRoutineForm({ routine });
         }, onMutationError),
     }),
     /**
@@ -52,7 +52,7 @@ export function useConvertActivity() {
       disabled: hasChildren || convertToTask.isPending,
       hint: hasChildren ? 'Une routine qui a des sous-routines ne devient pas une tâche.' : undefined,
       onClick: () =>
-        void convertToTask.mutateAsync(routine.id).then(async (taskId) => {
+        void convertToTask.mutateAsync(routine.id).then(async ({ id: taskId }) => {
           notifySuccess('Routine transformée en tâche.');
           closeRoutinePanels([routine.id]);
           // The new task in the tasks first: its panel finds it.

@@ -1,6 +1,6 @@
 import { prisma } from '../../db';
 import { toDecimal } from '../core/decimal';
-import { connectIds } from '../core/relations';
+import { linkRows } from '../core/relations';
 
 /** Actual entry paying an invoice or refunding a credit note, checked by the invoicing. */
 export interface PaymentEntry {
@@ -35,7 +35,7 @@ export async function createPaymentEntry(payment: PaymentEntry): Promise<void> {
       valueDate: payment.date,
       label: payment.label,
       amount: toDecimal(payment.amount),
-      categories: { connect: connectIds(payment.categoryIds) },
+      categories: linkRows('categoryId', payment.categoryIds),
       methodId: payment.methodId,
       clientId: payment.clientId,
       projectId: payment.projectId,

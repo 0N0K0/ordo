@@ -1,11 +1,9 @@
 import { peopleOptions, personName, type PeopleGroup } from './people-options';
-import { taggedKey, parseTaggedKey } from '../../lib/tagged-key';
+import { PERSON_KEY_TAGS, personKey, type PersonKind } from '@ordo/shared';
+import { parseTaggedKey } from '../../lib/tagged-key';
 
-/** Kinds of people a field can hold: contributors, members of the team or household, relations (people out of it). */
-type PersonKind = 'contributor' | 'member' | 'relation';
-
-const PREFIX: Record<PersonKind, string> = { contributor: 'c', member: 'm', relation: 'r' };
-const KIND = new Map(Object.entries(PREFIX).map(([kind, prefix]) => [prefix, kind as PersonKind]));
+/** Kind of each tag of a key. */
+const KIND = new Map(Object.entries(PERSON_KEY_TAGS).map(([kind, prefix]) => [prefix, kind as PersonKind]));
 
 /** Value of « Moi » (no member nor relation: the app user) in a select or a filter of people. */
 // eslint-disable-next-line no-restricted-syntax -- ME_KEY itself.
@@ -14,13 +12,8 @@ export const ME_KEY = 'me';
 /** People of a field, by kind. */
 type People = Partial<Record<PersonKind, string[]>>;
 
-/**
- * Value of a person in a select mixing kinds: « c:<id> », « m:<id> », « r:<id> ».
- * @param {PersonKind} kind Kind.
- * @param {string} id Id.
- * @returns {string} Key.
- */
-export const personKey = (kind: PersonKind, id: string): string => taggedKey(PREFIX[kind], id);
+/** Value of a person in a select mixing kinds (« c:<id> », « m:<id> », « r:<id> »): the shared brick. */
+export { personKey };
 
 /**
  * Options of people of one kind, from their names by id: the value is their people key.
@@ -48,7 +41,7 @@ export function parsePersonKey(key: string | null | undefined): { kind: PersonKi
  * @param {People} people People.
  * @returns {string[]} Keys.
  */
-export const peopleKeys = (people: People): string[] => (Object.keys(PREFIX) as PersonKind[]).flatMap((kind) => (people[kind] ?? []).map((id) => personKey(kind, id)));
+export const peopleKeys = (people: People): string[] => (Object.keys(PERSON_KEY_TAGS) as PersonKind[]).flatMap((kind) => (people[kind] ?? []).map((id) => personKey(kind, id)));
 
 /**
  * Ids of one kind among select values.

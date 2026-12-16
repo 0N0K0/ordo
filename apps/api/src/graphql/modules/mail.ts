@@ -548,9 +548,11 @@ builder.mutationFields((t) => {
       args: { accountId: t.arg.id({ required: true }), path: t.arg.string({ required: true }) },
       resolve: (_root, { accountId, path }) => done(organize.deleteFolder(accountId, path)),
     }),
-    createMailSearch: t.id({
+    createMailSearch: t.prismaField({
+      type: 'MailSearch',
+      description: 'Creates a search folder; gives it as saved.',
       args: { input: t.arg({ type: MailSearchInput, required: true }) },
-      resolve: async (_root, { input }) => (await searches.createSearch(unchecked(input))).id,
+      resolve: (query, _root, { input }) => reloaded(prisma.mailSearch, query, searches.createSearch(unchecked(input))),
     }),
     updateMailSearch: t.prismaField({
       type: 'MailSearch',
@@ -563,10 +565,11 @@ builder.mutationFields((t) => {
       args: { id: t.arg.id({ required: true }) },
       resolve: (_root, { id }) => done(searches.deleteSearch(id)),
     }),
-    scheduleMail: t.id({
-      description: 'Schedules a mail (built now, sent at its time); its draft is removed.',
+    scheduleMail: t.prismaField({
+      type: 'ScheduledMail',
+      description: 'Schedules a mail (built now, sent at its time); its draft is removed; gives the scheduled mail as saved.',
       args: { input: t.arg({ type: SendMailInput, required: true }), sendAt: t.arg({ type: 'DateTime', required: true }) },
-      resolve: async (_root, { input, sendAt }) => (await scheduled.scheduleMail(input, sendAt)).id,
+      resolve: (query, _root, { input, sendAt }) => reloaded(prisma.scheduledMail, query, scheduled.scheduleMail(input, sendAt)),
     }),
     sendScheduledMail: t.boolean({
       description: 'Sends a scheduled (or failed) mail now.',

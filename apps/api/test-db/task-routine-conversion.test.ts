@@ -7,6 +7,7 @@ import { convertRoutineToTask, convertTaskToRoutine } from '../src/services/rout
 import { addComment } from '../src/services/core/comments';
 import { addListItem, checklist, copyEventListLinks, createList, moveConvertedLists, setListLinks } from '../src/services/shopping/lists';
 import { createTaskFromRoutine, deleteTaskMadeRoutine } from '../src/services/tasks/converted-tasks';
+import { createTimeEntry } from '../src/services/tasks/time-entries';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { alarmFactory, calendarEventFactory, parisAt, routineFactory, taskFactory } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
@@ -100,6 +101,24 @@ describe('routine transformée en tâche', () => {
       const taskId = await convertRoutineToTask(routineId, true);
       expect(await prisma.listLink.findMany({ where: { listId }, select: { taskId: true, routineId: true } })).toEqual([{ taskId, routineId: null }]);
       expect(await prisma.checklist.findUniqueOrThrow({ where: { id: checklistId } })).toMatchObject({ taskId, routineId: null, occurrenceDate: null });
+    });
+  });
+
+  it('gives the task its times and the events of its occurrence, and the routine those of the task', async () => {
+    await run(async () => {
+      const task = await taskFactory.create({ deadline: '2026-11-02' });
+      const time = await createTimeEntry({ taskIds: [task.id], startedAt: parisAt('2026-11-02', 8), duration: 1800 });
+      // Task made a routine: its time goes to the routine.
+      const routineId = await convertTaskToRoutine(task.id, true);
+      expect(await prisma.routineTimeEntry.findMany({ where: { routineId }, select: { timeEntryId: true } })).toEqual([{ timeEntryId: time.id }]);
+      // An event of its occurrence (the day of its rule), then the routine made a task: its time and the event go to the task.
+      const event = await calendarEventFactory.create({ startDate: '2026-11-02', endDate: '2026-11-02' });
+      const routine = await prisma.routine.findUniqueOrThrow({ where: { id: routineId }, select: { startDate: true } });
+      await linkEventsOnTheirDay(routineId, [{ id: event.id, startDate: routine.startDate }]);
+      const taskId = await convertRoutineToTask(routineId, true);
+      expect(await prisma.taskTimeEntry.findMany({ where: { taskId }, select: { timeEntryId: true } })).toEqual([{ timeEntryId: time.id }]);
+      expect(await prisma.calendarEventTask.findMany({ where: { taskId }, select: { eventId: true } })).toEqual([{ eventId: event.id }]);
+      expect(await prisma.timeEntry.count({ where: { id: time.id } })).toBe(1);
     });
   });
 

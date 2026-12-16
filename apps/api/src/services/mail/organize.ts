@@ -1,4 +1,5 @@
 import type { ImapFlow, ListResponse } from 'imapflow';
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import { mailFolderNameSchema, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import { assertActive, assertNotArchived } from '../core/archive';
@@ -374,6 +375,7 @@ export const MAIL_LABEL_ROWS: LabelRows<MailLabel> = {
   insertOne: (data) => prisma.mailLabel.create({ data: data as Prisma.MailLabelUncheckedCreateInput }),
   writeOne: (id, data) => prisma.mailLabel.update({ where: { id }, data }),
   removeById: (id) => prisma.mailLabel.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**

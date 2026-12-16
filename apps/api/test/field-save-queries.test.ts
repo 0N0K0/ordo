@@ -127,10 +127,11 @@ describe('save of one field: the queries it sends, the fields it writes', () => 
     }
   });
 
-  // Project and contributor: already a patch before (one read, one write), kept as such.
-  it('a project label: the project read and written', async () => {
+  // Project and contributor: already a patch before (one read, one write), kept as such; a new project label is checked
+  // among its siblings.
+  it('a project label: the project read, its label checked among its siblings, and written', async () => {
     const { queries, written } = await saveOf('project', () => updateProject('project', { label: 'Boutique' }));
-    expect(queries).toEqual(['taskAutomation.findMany', 'project.findUnique', 'project.update']);
+    expect(queries).toEqual(['taskAutomation.findMany', 'project.findUnique', 'project.count', 'project.update']);
     expect(written).toEqual(['label']);
   });
 

@@ -62,14 +62,17 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  createDashboard: t.id({
-    description: 'Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project.',
+  createDashboard: t.prismaField({
+    type: 'Dashboard',
+    description: 'Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project; gives it as saved.',
     args: { label: t.arg.string({ required: true }), projectId: t.arg.id(), section: t.arg({ type: SectionEnum, defaultValue: 'GENERAL' }) },
-    resolve: async (_root, { label, projectId, section }) => (await dashboards.createDashboard(label, projectId ?? null, section ?? 'GENERAL')).id,
+    resolve: (query, _root, { label, projectId, section }) => reloaded(prisma.dashboard, query, dashboards.createDashboard(label, projectId ?? null, section ?? 'GENERAL')),
   }),
-  renameDashboard: t.boolean({
+  renameDashboard: t.prismaField({
+    type: 'Dashboard',
+    description: 'Renames a dashboard; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), label: t.arg.string({ required: true }) },
-    resolve: (_root, { id, label }) => done(dashboards.renameDashboard(id, label)),
+    resolve: (query, _root, { id, label }) => reloaded(prisma.dashboard, query, dashboards.renameDashboard(id, label)),
   }),
   deleteDashboard: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -79,9 +82,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), index: t.arg.int({ required: true }) },
     resolve: (_root, { id, index }) => done(dashboards.moveDashboard(id, index)),
   }),
-  createDashboardChart: t.id({
+  createDashboardChart: t.prismaField({
+    type: 'DashboardChart',
+    description: 'Creates a chart at the end of a dashboard; gives it as saved.',
     args: { dashboardId: t.arg.id({ required: true }), input: t.arg({ type: ChartInput, required: true }) },
-    resolve: async (_root, { dashboardId, input }) => (await dashboards.createChart(dashboardId, input)).id,
+    resolve: (query, _root, { dashboardId, input }) => reloaded(prisma.dashboardChart, query, dashboards.createChart(dashboardId, input)),
   }),
   updateDashboardChart: t.prismaField({
     type: 'DashboardChart',
@@ -89,14 +94,17 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ChartPatch, required: true }) },
     resolve: (query, _root, { id, input }) => reloaded(prisma.dashboardChart, query, dashboards.updateChart(id, patchOf(input, []))),
   }),
-  duplicateDashboardChart: t.id({
+  duplicateDashboardChart: t.prismaField({
+    type: 'DashboardChart',
+    description: 'Copies a chart in its dashboard; gives the copy as saved.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: async (_root, { id }) => (await dashboards.duplicateChart(id)).id,
+    resolve: (query, _root, { id }) => reloaded(prisma.dashboardChart, query, dashboards.duplicateChart(id)),
   }),
-  transferDashboardChart: t.id({
-    description: 'Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); returns that dashboard.',
+  transferDashboardChart: t.prismaField({
+    type: 'Dashboard',
+    description: 'Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); gives that dashboard as saved.',
     args: { id: t.arg.id({ required: true }), dashboardId: t.arg.id(), projectId: t.arg.id() },
-    resolve: async (_root, { id, dashboardId, projectId }) => (await dashboards.transferChart(id, { dashboardId: dashboardId ?? null, projectId: projectId ?? null })).id,
+    resolve: (query, _root, { id, dashboardId, projectId }) => reloaded(prisma.dashboard, query, dashboards.transferChart(id, { dashboardId: dashboardId ?? null, projectId: projectId ?? null })),
   }),
   deleteDashboardChart: t.boolean({
     args: { id: t.arg.id({ required: true }) },

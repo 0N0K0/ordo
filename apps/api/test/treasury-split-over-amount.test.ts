@@ -223,12 +223,12 @@ describe('a split may go past the amount of its entry: never refused', () => {
   });
 
   it('an entry not split yet, with categories, given lines leaving nothing: its own line written at 0, keeping them', async () => {
-    ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), categories: [{ id: 'food' }] }), storedEntry({ id: 'moved', amount: decimal(-100), label: 'Glace' })];
+    ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), categories: [{ categoryId: 'food' }] }), storedEntry({ id: 'moved', amount: decimal(-100), label: 'Glace' })];
     await inPerso(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }));
     const created = createdLines();
     expect(created[0]).toEqual(['Courses', 'AMOUNT', 0]);
     const own = counter.queries.find((query) => query.model === 'treasuryEntryLine' && query.operation === 'create');
-    expect((own?.args as { data: { categories: unknown } }).data.categories).toEqual({ connect: [{ id: 'food' }] });
+    expect((own?.args as { data: { categories: unknown } }).data.categories).toEqual({ create: [{ categoryId: 'food' }] });
   });
 
   it('a statement import realizing a split forecast for less than its lines is not refused', async () => {
@@ -248,7 +248,7 @@ describe('a split may go past the amount of its entry: never refused', () => {
     ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null, projectId: null, tasks: [], routineOccurrences: [] };
     ROWS.shoppingOrder = { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, projectId: null, store: null, shoppingList: { label: 'Courses' } };
     // Its items as read under the lock of their holder: 30 € bought for one person.
-    ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ id: 'member' }], relations: [] };
+    ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ contributorId: 'member' }], relations: [] };
     await inPerso(() => attachEntry({ shoppingListId: 'list' }, 'entry'));
     expect(createdLines()).toEqual([['Courses', 'AMOUNT', -30]]);
     // Costing more than the entry itself: still in amounts, not in percentages.

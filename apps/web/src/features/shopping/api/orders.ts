@@ -74,8 +74,8 @@ const ShoppingOrdersDocument = graphql(`
 `);
 
 const ExpectedDeliveriesDocument = graphql(`
-  query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $late: Boolean, $receivedInPeriod: Boolean) {
-    expectedDeliveries(from: $from, to: $to, includeArchived: $includeArchived, late: $late, receivedInPeriod: $receivedInPeriod) {
+  query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $receivedInPeriod: Boolean) {
+    expectedDeliveries(from: $from, to: $to, includeArchived: $includeArchived, receivedInPeriod: $receivedInPeriod) {
       ...ShoppingDeliveryFields
       archived
       order {
@@ -97,8 +97,6 @@ export type ExpectedDelivery = ExpectedDeliveriesQuery['expectedDeliveries'][num
 export interface ExpectedDeliveriesOptions {
   /** Those of archived orders (by themselves or by their list) too. Optional. Default = false. */
   includeArchived?: boolean;
-  /** Those not received whose period ended before now too (today in « Ma journée »). Optional. Default = false. */
-  late?: boolean;
   /** Those received during the days too (« Ma journée »). Optional. Default = false. */
   receivedInPeriod?: boolean;
   /** Read now (the kind shown). Optional. Default = true. */
@@ -107,16 +105,16 @@ export interface ExpectedDeliveriesOptions {
 
 /**
  * Deliveries and pickups of the orders in a period, read by the server as the events and the routines are
- * (`expectedDeliveries`): those whose period meets the days, of the orders not archived unless asked, the late ones and
+ * (`expectedDeliveries`): those whose period meets the days, of the orders not archived unless asked, and
  * those received during the days when asked; the previous period kept while the next one loads.
  * @param {{ from: string, to: string } | null} range Days (none: not read).
  * @param {ExpectedDeliveriesOptions} [options] What else is read. Optional. Default = none.
  * @returns {UseQueryResult} Query state.
  */
-export function useExpectedDeliveries(range: { from: string; to: string } | null, { includeArchived = false, late = false, receivedInPeriod = false, enabled = true }: ExpectedDeliveriesOptions = {}) {
+export function useExpectedDeliveries(range: { from: string; to: string } | null, { includeArchived = false, receivedInPeriod = false, enabled = true }: ExpectedDeliveriesOptions = {}) {
   return useQuery({
-    queryKey: [...expectedDeliveriesKey, range?.from, range?.to, includeArchived, late, receivedInPeriod],
-    queryFn: async () => (await execute(ExpectedDeliveriesDocument, { from: range!.from, to: range!.to, includeArchived, late, receivedInPeriod })).expectedDeliveries,
+    queryKey: [...expectedDeliveriesKey, range?.from, range?.to, includeArchived, receivedInPeriod],
+    queryFn: async () => (await execute(ExpectedDeliveriesDocument, { from: range!.from, to: range!.to, includeArchived, receivedInPeriod })).expectedDeliveries,
     enabled: enabled && range !== null,
     placeholderData: keepPreviousData,
   });
@@ -124,7 +122,9 @@ export function useExpectedDeliveries(range: { from: string; to: string } | null
 
 const CreateOrder = graphql(`
   mutation CreateShoppingOrder($shoppingListId: ID, $input: ShoppingOrderInput!) {
-    createShoppingOrder(shoppingListId: $shoppingListId, input: $input)
+    createShoppingOrder(shoppingListId: $shoppingListId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateOrder = graphql(`
@@ -157,7 +157,9 @@ const AttachEntry = graphql(`
 `);
 const CreateDelivery = graphql(`
   mutation CreateShoppingDelivery($orderId: ID!, $input: ShoppingDeliveryInput!) {
-    createShoppingDelivery(orderId: $orderId, input: $input)
+    createShoppingDelivery(orderId: $orderId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateDelivery = graphql(`
@@ -185,7 +187,9 @@ const SetItemMissing = graphql(`
 `);
 const UpdatePurchase = graphql(`
   mutation UpdateShoppingPurchase($id: ID!, $input: ShoppingPurchasePatch!) {
-    updateShoppingPurchase(id: $id, input: $input)
+    updateShoppingPurchase(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const SetItemReturn = graphql(`

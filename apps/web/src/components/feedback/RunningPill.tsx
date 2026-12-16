@@ -1,6 +1,7 @@
 import { Group, Popover, Text, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import classes from './RunningPill.module.css';
 
 interface RunningPillProps {
@@ -24,12 +25,20 @@ interface RunningPillProps {
 
 /**
  * Pill of the app header for what runs, the same for the time chronos and the timers: a pulsing dot, what
- * it runs on and its clock (opening its details), then its commands.
+ * it runs on and its clock (opening its details), then its commands. Its details close when the page changes (a link in
+ * them, a timer launched on the page « Alarmes »): they would hide the page.
  * @param {RunningPillProps} props Component props.
  * @returns {JSX.Element} Pill.
  */
 export function RunningPill({ label, tone = 'chrono', paused = false, subject, clock, details, detailsWidth = 380, controls }: RunningPillProps) {
   const [opened, { toggle, close }] = useDisclosure(false);
+  // Another page (or the same one asked again): the details closed.
+  const { key } = useLocation();
+  const [seenKey, setSeenKey] = useState(key);
+  if (seenKey !== key) {
+    setSeenKey(key);
+    close();
+  }
   return (
     <Group gap={4} wrap="nowrap" className={classes.running} data-paused={paused || undefined} data-tone={tone}>
       <Popover opened={opened} onChange={(value) => !value && close()} width={detailsWidth} position="bottom-end" shadow="md" trapFocus>

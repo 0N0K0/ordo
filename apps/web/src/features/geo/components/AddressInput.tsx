@@ -1,7 +1,8 @@
 import { normalize } from '../../../lib/text';
 import { IconAction } from '../../../components/actions/IconAction';
 import { mapById } from '@ordo/shared';
-import { Checkbox, Combobox, Group, InputBase, Loader, Menu, ScrollArea, Stack, Text, useCombobox, type InputBaseProps } from '@mantine/core';
+import { Checkbox, Combobox, Group, InputBase, Loader, ScrollArea, Stack, Text, useCombobox, type InputBaseProps } from '@mantine/core';
+import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import type { GeoPoint } from '@ordo/shared';
@@ -142,38 +143,27 @@ export function AddressInput({ value, onChange, placeholder, withPlaces = true, 
               search.isFetching ? (
                 <Loader size={14} />
               ) : withPlaces && places?.length ? (
-                <Menu position="bottom-end" withinPortal={withinPortal}>
-                  <Menu.Target>
+                <ActionsMenu
+                  withinPortal={withinPortal}
+                  maxHeight={LIST_HEIGHT}
+                  target={
                     <IconAction label="Lieux enregistrés" size="sm" aria-label="Choisir un lieu enregistré">
                       <HouseIcon aria-hidden />
                     </IconAction>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Label>Lieux enregistrés</Menu.Label>
-                    {/* A long list scrolls in the menu. */}
-                    <ScrollArea.Autosize mah={LIST_HEIGHT} type="auto" offsetScrollbars>
-                      {tree.map((place) => (
-                        <Menu.Item
-                          key={place.id}
-                          leftSection={<ItemAvatar name={place.label} iconUrl={place.iconUrl} color={place.color} />}
-                          rightSection={place.parentId && ticked(place.id) ? <CheckIcon aria-label="Zone choisie" /> : undefined}
-                          // A zone ticked: the menu stays open to tick others.
-                          closeMenuOnClick={!place.parentId}
-                          aria-checked={place.parentId ? ticked(place.id) : undefined}
-                          onClick={() => choosePlace(place.id)}
-                          style={{ paddingLeft: `calc(var(--mantine-spacing-sm) + ${place.depth} * var(--mantine-spacing-md))` }}
-                        >
-                          <Text size="sm">{place.label}</Text>
-                          {place.address && !place.parentId && (
-                            <Text size="xs" c="dimmed">
-                              {place.address}
-                            </Text>
-                          )}
-                        </Menu.Item>
-                      ))}
-                    </ScrollArea.Autosize>
-                  </Menu.Dropdown>
-                </Menu>
+                  }
+                  items={[
+                    { section: 'Lieux enregistrés' },
+                    ...tree.map((place) => ({
+                      label: place.label,
+                      icon: <ItemAvatar name={place.label} iconUrl={place.iconUrl} color={place.color} />,
+                      description: place.address && !place.parentId ? place.address : undefined,
+                      indent: place.depth,
+                      // A zone ticked or not, the menu staying open to tick others.
+                      ...(place.parentId && { checked: ticked(place.id), checkedLabel: 'Zone choisie', keepOpen: true }),
+                      onClick: () => choosePlace(place.id),
+                    })),
+                  ]}
+                />
               ) : undefined
             }
             rightSectionPointerEvents="all"

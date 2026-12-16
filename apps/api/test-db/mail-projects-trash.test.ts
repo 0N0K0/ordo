@@ -244,8 +244,8 @@ describe('dossiers de recherche', () => {
     });
   });
 
-  it('keeps its project in its column: of the workspace and not archived when newly set, kept once archived, emptied when deleted', async () => {
-    const elsewhere = await runInWorkspace(await workspaceOf('PERSO', 'Maison'), () => projectFactory.create({ label: 'Ailleurs' }));
+  it('keeps its project in its column: of the workspace and not archived when newly set, kept once archived, the folder deleted with it', async () => {
+    const elsewhere = await runInWorkspace(await workspaceOf('PERSO', 'Maison'), () => projectFactory.create({ label: `Ailleurs ${Date.now()}` }));
     await inWorkspace(async () => {
       const base = { ...EMPTY_MAIL_SEARCH, label: 'Chantier' };
       const archived = await projectFactory.create({ label: 'Fini' });
@@ -266,7 +266,7 @@ describe('dossiers de recherche', () => {
       const other = await projectFactory.create({ label: 'Rénovation' });
       await updateSearch(search.id, { projectId: other.id });
       await prisma.project.delete({ where: { id: other.id } });
-      expect((await prisma.mailSearch.findUniqueOrThrow({ where: { id: search.id } })).projectId).toBeNull();
+      expect(await prisma.mailSearch.findUnique({ where: { id: search.id } })).toBeNull();
     });
   });
 });

@@ -10,8 +10,12 @@ export interface RowAction {
   label: string;
   /** Icon before the label. Optional for a checked entry (`checked`), whose tick takes its place. */
   icon?: ReactNode;
-  /** Choice of a menu of options (a sort): ticked when chosen, else aligned with the ticked one; with an icon, the tick goes after the label. Optional. */
+  /** Choice of a menu of options (a sort, a zone of a place): ticked when chosen, else aligned with the ticked one; with an icon, the tick goes after the label. Optional. */
   checked?: boolean;
+  /** Name of the tick read by screen readers (« Zone choisie »), part of the name of the entry; none: the tick is not read (a menu of options whose choice its button tells). Optional. */
+  checkedLabel?: string;
+  /** The menu stays open after it (several entries ticked in a row: the zones of a place). Optional. Default = closed, as the menu says (`keepOpen`). */
+  keepOpen?: boolean;
   /** Second line under the label, dimmed (what the entry holds). Optional. */
   description?: ReactNode;
   /** Depth of the entry in a tree (a folder): shifted right by as many steps. Optional. */
@@ -66,6 +70,15 @@ function menuEntries(items: readonly RowMenuEntry[]): ShownEntry[] {
   return titled.filter((item, index, all) => item !== 'divider' || (index > 0 && index < all.length - 1 && all[index - 1] !== 'divider'));
 }
 
+/**
+ * Tick of a checked entry: read by screen readers by its name (part of the name of the entry), or not read.
+ * @param {{ label?: string }} props Its name; none: hidden from screen readers.
+ * @returns {JSX.Element} Tick.
+ */
+function Tick({ label }: { label?: string }) {
+  return label ? <CheckIcon aria-label={label} role="img" /> : <CheckIcon aria-hidden />;
+}
+
 interface ActionsMenuProps extends ActionsSubject {
   items: readonly RowMenuEntry[];
   /** Button opening the menu, when it is not a « … » one (a sort, a caret, a labelled button). Optional. Default = three vertical dots. */
@@ -96,11 +109,14 @@ interface ActionsMenuProps extends ActionsSubject {
   maxHeight?: number;
   /** Not usable for now (a save of the item runs): the default button disabled, the menu kept closed. Optional. Default = false. */
   disabled?: boolean;
+  /** Rendered in a portal (false: inside a popover, which a click in a portal would close). Optional. Default = true. */
+  withinPortal?: boolean;
 }
 
 /**
  * Menu of the actions of something (a row, or a page header), the same everywhere: sections under their titles, the
- * destructive actions last, in red, after a separator.
+ * destructive actions last, in red, after a separator; entries in a tree (`indent`), with a second line
+ * (`description`), ticked (`checked`), some keeping the menu open (`keepOpen`: the zones of a saved place).
  * @param {ActionsMenuProps} props Component props.
  * @returns {JSX.Element | null} Menu, nothing without action.
  */
@@ -122,6 +138,7 @@ export function ActionsMenu({
   width,
   maxHeight,
   disabled = false,
+  withinPortal = true,
 }: ActionsMenuProps) {
   const menu = menuEntries(items);
   if (menu.length === 0) return null;
@@ -129,7 +146,7 @@ export function ActionsMenu({
     <Menu
       position={position}
       shadow="md"
-      withinPortal
+      withinPortal={withinPortal}
       opened={opened}
       onChange={onChange}
       width={width}
@@ -167,11 +184,12 @@ export function ActionsMenu({
             // eslint-disable-next-line no-restricted-syntax -- entries of a menu, read only: its place is its key.
             <Fragment key={`${index}-${item.label}`}>
               <Menu.Item
-                leftSection={item.checked === undefined || item.icon ? item.icon : item.checked ? <CheckIcon aria-hidden /> : <span style={{ width: '1.25em' }} />}
-                rightSection={item.icon && item.checked ? <CheckIcon aria-hidden /> : undefined}
+                leftSection={item.checked === undefined || item.icon ? item.icon : item.checked ? <Tick label={item.checkedLabel} /> : <span style={{ width: '1.25em' }} />}
+                rightSection={item.icon && item.checked ? <Tick label={item.checkedLabel} /> : undefined}
                 color={item.danger ? 'red' : undefined}
                 disabled={item.disabled || item.loading}
                 title={item.hint}
+                closeMenuOnClick={item.keepOpen ? false : undefined}
                 style={item.indent ? { paddingLeft: `calc(var(--mantine-spacing-sm) + ${item.indent} * var(--mantine-spacing-md))` } : undefined}
                 onClick={item.onClick}
                 {...linkProps(item)}

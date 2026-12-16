@@ -355,8 +355,13 @@ const RESTRICTED_SYNTAX = [
   },
   // The page « Alarmes » opened on a card by one brick (its history entry replaced from the page itself).
   {
-    selector: "CallExpression[callee.name='navigate'] > CallExpression.arguments[callee.name=/^(alarmEditPath|newAlarmPath)$/]",
-    message: 'Utiliser useAlarmPage (features/alarms/hooks/use-alarm-page) : edit(id), add(taskId).',
+    selector: "CallExpression[callee.name='navigate'] > CallExpression.arguments[callee.name=/^(alarmEditPath|newAlarmPath|newCountdownPath)$/]",
+    message: 'Utiliser useAlarmPage (features/alarms/hooks/use-alarm-page) : edit(id), add(taskId), launchCountdown().',
+  },
+  // A timer is launched in place, in a card of the list of timers (CountdownList): the other places lead to it.
+  {
+    selector: "CallExpression[callee.name=/^open\\w*Panel$/] JSXElement[openingElement.name.name='CountdownForm']",
+    message: 'Un minuteur se lance sur place, dans une carte de la liste des minuteurs (CountdownList) ; ailleurs : useAlarmPage().launchCountdown().',
   },
   // An element scrolled into view when it shows: one brick.
   {
@@ -464,6 +469,11 @@ const RESTRICTED_SYNTAX = [
   {
     selector: "Literal[value=/^Voir (l’agenda|les routines)$/], TemplateElement[value.raw=/^Voir (l’agenda|les routines) de « $/]",
     message: 'Utiliser calendarRingPage(espace) / routinesRingPage(espace) (@ordo/shared, dates/reminder-rings) : les liens des sonneries.',
+  },
+  // The switch to the version deployed is written once, outside the bundle.
+  {
+    selector: "Literal[value='SKIP_WAITING']",
+    message: 'Utiliser reloadApp (lib/reload-app) : le passage à la version déployée est écrit une fois (public/version-switch.js).',
   },
   // A page of one day moves from day to day the same way everywhere.
   {
@@ -1310,6 +1320,10 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser DRAFT_NAME, documentName(number, label ?) ou documentTitle(document) (@ordo/shared), DraftBadge (accounting) : « Brouillon ».',
   },
   {
+    selector: "JSXElement[openingElement.name.name='Badge'] Identifier[name='DRAFT_NAME']",
+    message: 'Utiliser DraftBadge({ size }) (features/accounting/components/TrackingBadge) : le badge « Brouillon » écrit une fois.',
+  },
+  {
     selector: "TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> MemberExpression[property.name='number']), TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> LogicalExpression[left.property.name='number'])",
     message: 'Utiliser documentTitle(document) (@ordo/shared) : « Facture F-2026-001 », « Facture Brouillon », sans espace en fin.',
   },
@@ -1605,9 +1619,21 @@ const RESTRICTED_SYNTAX = [
     selector: "VariableDeclarator[id.name=/^ME(_KEY)?$/][init.type='Literal']",
     message: 'Utiliser ME_KEY (components/people/people-keys) : la valeur de « Moi ».',
   },
+  // A TextInput titled « Libellé » (written, in braces, or one branch of a condition), titled « Nom » and bound to the
+  // name of the item, or bound to the label of the item whatever its title: the title field of a form.
   {
-    selector: "JSXOpeningElement[name.name='TextInput']:has(> JSXAttribute[name.name='label'][value.value='Libellé'])",
+    selector:
+      "JSXOpeningElement[name.name='TextInput']:has(> JSXAttribute[name.name='label']:matches([value.value='Libellé'], [value.expression.value='Libellé'], [value.expression.consequent.value='Libellé'], [value.expression.alternate.value='Libellé']))",
     message: 'Utiliser LabelField (components/inputs/LabelField) : le libellé requis, fixe en haut du panneau au défilement.',
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name='TextInput']:has(> JSXAttribute[name.name='label']:matches([value.value='Nom'], [value.expression.value='Nom'], [value.expression.consequent.value='Nom'], [value.expression.alternate.value='Nom'])):has(> JSXSpreadAttribute[argument.callee.property.name='getInputProps'][argument.arguments.0.value='name'])",
+    message: 'Utiliser LabelField label="Nom" (components/inputs/LabelField) : le nom de l’élément, fixe en haut du panneau au défilement.',
+  },
+  {
+    selector: "JSXOpeningElement[name.name='TextInput']:has(> JSXSpreadAttribute[argument.callee.property.name='getInputProps'][argument.arguments.0.value='label'])",
+    message: 'Utiliser LabelField (components/inputs/LabelField), avec son titre (label="Objet"…) : le champ du libellé de l’élément.',
   },
   {
     selector:
@@ -1986,8 +2012,8 @@ export default defineConfig([
     rules: { 'no-restricted-imports': baseImports(['SLOT_CONDITION_FIELDS']) },
   },
   {
-    // Menus of their own: the tree of the saved places in an address field; the library, to be rewritten.
-    files: ['src/features/geo/components/AddressInput.tsx', 'src/features/library/**'],
+    // Menus of their own: the library, to be rewritten.
+    files: ['src/features/library/**'],
     rules: { 'no-restricted-imports': baseImports(['Menu']) },
   },
   {

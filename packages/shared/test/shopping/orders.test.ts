@@ -119,13 +119,18 @@ describe('jours d’une livraison (agenda, « Ma journée »)', () => {
     expect(deliveryDay(delivery, '2026-12-14', now)).toBeNull();
   });
 
-  it('not received after its period: late today only, at the head of the day; on the days of its period before', () => {
+  it('not received after its period: late today at its hours when its period is on today, not shown once it ended a day before; on the days of its period before', () => {
     const delivery = { windowFrom: '2026-12-10T08:00:00.000Z', windowTo: '2026-12-11T18:00:00.000Z', receivedAt: null };
-    expect(deliveryDay(delivery, '2026-12-12', now)).toEqual({ late: true });
+    expect(deliveryDay(delivery, '2026-12-12', now)).toBeNull();
     expect(deliveryDay(delivery, '2026-12-11', now)?.time).toEqual({ start: '09:00', end: '19:00' });
     expect(deliveryDay(delivery, '2026-12-13', now)).toBeNull();
-    // Its period ends today, before now: late, at the head; ending later today: at its time.
-    expect(deliveryDay({ windowFrom: null, windowTo: '2026-12-12T10:59:00.000Z', receivedAt: null }, '2026-12-12', now)).toEqual({ late: true });
+    // Its period ends today, before now: late, still at its time (it cannot be fetched later); ending later today: at its time.
+    expect(deliveryDay({ windowFrom: null, windowTo: '2026-12-12T10:59:00.000Z', receivedAt: null }, '2026-12-12', now)).toEqual({
+      late: true,
+      startDate: '2026-12-12',
+      endDate: '2026-12-12',
+      time: { start: null, end: '11:59' },
+    });
     expect(deliveryDay({ windowFrom: null, windowTo: '2026-12-12T11:00:00.000Z', receivedAt: null }, '2026-12-12', now)?.late).toBeUndefined();
   });
 });

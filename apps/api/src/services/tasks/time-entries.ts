@@ -4,7 +4,7 @@ import { prisma } from '../../db';
 import type { Prisma, TimeEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertNoneArchived, refuseArchived } from '../core/archive';
-import { connectIds } from '../core/relations';
+import { linkedIds, linkRows, relinkRows } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { modelDelegate } from '../core/delegate';
 import { occurrenceRowMove, occurrenceRowsWhere, type OccurrenceRowStore } from '../core/occurrence-rows';
@@ -161,17 +161,17 @@ async function checkedSubjects(
 
 /**
  * Subjects of a stored time entry.
- * @param {{ tasks: { id: string }[], routines: { id: string }[], events: StoredEventLink[] }} entry Entry with its links.
+ * @param {{ tasks: { taskId: string }[], routines: { routineId: string }[], events: StoredEventLink[] }} entry Entry with its links.
  * @returns {TimeSubjects} Its subjects.
  */
-const subjectsOf = (entry: { tasks: { id: string }[]; routines: { id: string }[]; events: StoredEventLink[] }): TimeSubjects => ({
-  taskIds: entry.tasks.map((task) => task.id),
-  routineIds: entry.routines.map((routine) => routine.id),
+const subjectsOf = (entry: { tasks: { taskId: string }[]; routines: { routineId: string }[]; events: StoredEventLink[] }): TimeSubjects => ({
+  taskIds: linkedIds(entry.tasks, 'taskId'),
+  routineIds: linkedIds(entry.routines, 'routineId'),
   events: entry.events.map((link) => ({ eventId: link.eventId, occurrenceDate: formatOptionalDay(link.occurrenceDate) })),
 });
 
 /** Prisma `select` of the links of a time entry. */
-const LINKS = { tasks: { select: { id: true } }, routines: { select: { id: true } }, events: { select: { eventId: true, occurrenceDate: true } } } as const;
+const LINKS = { tasks: { select: { taskId: true } }, routines: { select: { routineId: true } }, events: { select: { eventId: true, occurrenceDate: true } } } as const;
 
 /**
  * Loads a time entry or throws NOT_FOUND.
@@ -317,8 +317,8 @@ const newSubjects = (input: TimeEntryInput): TimeSubjects => ({ taskIds: input.t
  * @returns {object} Nested writes.
  */
 const createLinks = (subjects: TimeSubjects, events: StoredEventLink[]) => ({
-  tasks: { connect: connectIds(subjects.taskIds) },
-  routines: { connect: connectIds(subjects.routineIds) },
+  tasks: linkRows('taskId', subjects.taskIds),
+  routines: linkRows('routineId', subjects.routineIds),
   events: { create: events },
 });
 
@@ -459,7 +459,7 @@ export async function updateTimeEntry(id: string, input: TimeEntryInput, wasRunn
         description,
         ...(input.startedAt && { startedAt }),
         ...((input.startedAt || duration !== undefined) && !running && seconds !== null && { duration: seconds, endedAt: new Date(startedAt.getTime() + seconds * 1000) }),
-        ...(relinked && { tasks: { set: connectIds(subjects.taskIds) }, routines: { set: connectIds(subjects.routineIds) } }),
+        ...(relinked && { tasks: relinkRows('taskId', subjects.taskIds), routines: relinkRows('routineId', subjects.routineIds) }),
         ...((input.events || otherDay) && { events: { deleteMany: {}, create: checked.events } }),
       },
     });
@@ -590,8 +590,8 @@ export async function timeLeftEmpty(gone: GoneSubjects): Promise<string[]> {
   const routineIds = new Set(gone.routineIds ?? []);
   const events = gone.events ?? [];
   const any: Prisma.TimeEntryWhereInput[] = [
-    ...(taskIds.size ? [{ tasks: { some: { id: { in: [...taskIds] } } } }] : []),
-    ...(routineIds.size ? [{ routines: { some: { id: { in: [...routineIds] } } } }] : []),
+    ...(taskIds.size ? [{ tasks: { some: { taskId: { in: [...taskIds] } } } }] : []),
+    ...(routineIds.size ? [{ routines: { some: { routineId: { in: [...routineIds] } } } }] : []),
     ...(events.length ? [{ events: { some: { OR: events.map(goneLinkWhere) } } }] : []),
   ];
   if (!any.length) return [];
@@ -608,7 +608,7 @@ export async function timeLeftEmpty(gone: GoneSubjects): Promise<string[]> {
       return item.on ? date === item.on : item.from ? date !== null && date >= item.from : true;
     });
   return entries
-    .filter((entry) => entry.tasks.every((task) => taskIds.has(task.id)) && entry.routines.every((routine) => routineIds.has(routine.id)) && entry.events.every(linkGone))
+    .filter((entry) => entry.tasks.every((link) => taskIds.has(link.taskId)) && entry.routines.every((link) => routineIds.has(link.routineId)) && entry.events.every(linkGone))
     .map((entry) => entry.id);
 }
 
@@ -624,4 +624,22 @@ export async function releaseSubjectTime(gone: GoneSubjects, client: Prisma.Tran
   if (ids.length) await client.timeEntry.deleteMany({ where: { id: { in: ids } } });
   const occurrences = (gone.events ?? []).filter((item) => item.on || item.from);
   if (occurrences.length) await client.timeEntryEvent.deleteMany({ where: { OR: occurrences.map(goneLinkWhere) } });
+}
+
+/** A task or a routine, as the times spent on it are linked. */
+export type TimeSubject = { taskId: string } | { routineId: string };
+
+/**
+ * Gives the times spent on a task or a routine to another (the item it becomes: a task made a routine, or the other way
+ * round): each time linked to the one it was linked to is linked to the other too (the first goes with its links once
+ * deleted). Run inside the transaction of the conversion (`inTransaction`).
+ * @param {TimeSubject} from Task or routine whose times are given.
+ * @param {TimeSubject} to Task or routine they are given to.
+ * @returns {Promise<void>}
+ */
+export async function giveSubjectTime(from: TimeSubject, to: TimeSubject): Promise<void> {
+  const given = 'taskId' in from ? await prisma.taskTimeEntry.findMany({ where: { taskId: from.taskId }, select: { timeEntryId: true } }) : await prisma.routineTimeEntry.findMany({ where: { routineId: from.routineId }, select: { timeEntryId: true } });
+  if (!given.length) return;
+  if ('taskId' in to) await prisma.taskTimeEntry.createMany({ data: given.map(({ timeEntryId }) => ({ taskId: to.taskId, timeEntryId })), skipDuplicates: true });
+  else await prisma.routineTimeEntry.createMany({ data: given.map(({ timeEntryId }) => ({ routineId: to.routineId, timeEntryId })), skipDuplicates: true });
 }

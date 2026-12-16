@@ -10,6 +10,7 @@ import { createClient } from '../src/services/projects/clients';
 import { createAccount, deleteEntry, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
 import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { linkableEntry } from '../src/services/treasury/treasury-pdf';
+import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays } from '../src/services/treasury/treasury-links';
 import { setArchived } from '../src/services/workspaces/archive';
 import { createCategory } from '../src/services/categories/categories';
 import { fromDecimal } from '../src/services/core/decimal';
@@ -24,12 +25,7 @@ import { freezeAt, freshWorkspace } from './database';
 let workspace: WorkspaceScope;
 
 /** What the offset of linked money in and out reads of an entry (`linkableEntry`). */
-const LINKABLE = {
-  links: { select: { id: true } },
-  linkedBy: { select: { id: true } },
-  linkedByLines: { select: { id: true } },
-  lines: { orderBy: BY_POSITION_ONLY, include: { links: { select: { id: true } }, linkedBy: { select: { id: true } }, linkedEntries: { select: { id: true } } } },
-} as const;
+const LINKABLE = { ...ENTRY_LINKS, lines: { orderBy: BY_POSITION_ONLY, include: LINE_LINKS } } as const;
 
 /** Every month, from the first day of the forecast: its rhythm alone, as stored. */
 const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' }).recurrence;
@@ -132,8 +128,8 @@ describe('mettre dans une répartition', () => {
       const transfer = await actual(accountId, 'Virement reçu', 200, '2026-11-30');
       await moveEntriesIntoSplit({ entryIds: [payment.id], targetId: transfer.id });
       const [line] = await linesOf(transfer.id);
-      const linked = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: line.id }, select: { linkedEntries: { select: { id: true } } } });
-      expect(linked.linkedEntries.map((item) => item.id)).toEqual([refund.id]);
+      const linked = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: line.id }, select: { linkedEntries: { select: { entryId: true } } } });
+      expect(lineEntryIds(linked)).toEqual([refund.id]);
       expect(await prisma.treasuryAllocation.count({ where: { entryId: transfer.id, documentId: invoice.id } })).toBe(1);
       const status = await prisma.accountingDocument.findUniqueOrThrow({ where: { id: invoice.id }, select: { trackingStatus: { select: { category: true } } } });
       expect(status.trackingStatus?.category).toBe('PAID');
@@ -223,8 +219,8 @@ describe('mettre des prévisions dans une prévision', () => {
         ['Séjour prévu', 0],
         ['Forfait', -100],
       ]);
-      const zero = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: paid.id, label: 'Séjour prévu' }, select: { categories: { select: { id: true } } } });
-      expect(zero.categories).toEqual([{ id: category }]);
+      const zero = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: paid.id, label: 'Séjour prévu' }, select: { categories: { select: { categoryId: true } } } });
+      expect(zero.categories).toEqual([{ categoryId: category }]);
       const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Voyage prévu', amount: -100, categoryIds: [category], methodId: null });
       const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
       await moveEntriesIntoSplit({ entryIds: [train.id], targetId: planned.id });
@@ -232,8 +228,8 @@ describe('mettre des prévisions dans une prévision', () => {
         ['Voyage prévu', 'AMOUNT', -40, null],
         ['Train', 'AMOUNT', -60, '2026-11-12'],
       ]);
-      const own = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: planned.id, label: 'Voyage prévu' }, select: { categories: { select: { id: true } } } });
-      expect(own.categories).toEqual([{ id: category }]);
+      const own = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: planned.id, label: 'Voyage prévu' }, select: { categories: { select: { categoryId: true } } } });
+      expect(own.categories).toEqual([{ categoryId: category }]);
     });
   });
 
@@ -350,14 +346,14 @@ describe('copier dans une répartition', () => {
       const other = await actual(accountId, 'Remboursement', 20);
       const rent = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-05', label: 'Loyer', amount: -40, categoryIds: [], methodId: null, recurrence: MONTHLY });
       const paid = await realizeForecast(rent.id, '2026-11-05', { date: '2026-11-05', amount: -40 });
-      await prisma.treasuryEntry.update({ where: { id: paid.id }, data: { note: 'Quittance', links: { connect: { id: other.id } } } });
+      await prisma.treasuryEntry.update({ where: { id: paid.id }, data: { note: 'Quittance', links: { create: { toId: other.id } } } });
       await moveEntriesIntoSplit({ entryIds: [paid.id], targetId: card.id, copy: true });
       const [line] = await linesOf(card.id);
       expect(line).toMatchObject({ label: 'Loyer', value: -40, realizedDate: null });
-      const copied = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: line.id }, select: { linkedEntries: { select: { id: true } }, links: { select: { id: true } } } });
+      const copied = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: line.id }, select: { linkedEntries: { select: { entryId: true } }, links: { select: { toId: true } } } });
       expect([copied.linkedEntries, copied.links]).toEqual([[], []]);
-      const source = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: paid.id }, select: { realizedForecastId: true, note: true, links: { select: { id: true } } } });
-      expect(source).toEqual({ realizedForecastId: rent.id, note: 'Quittance', links: [{ id: other.id }] });
+      const source = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: paid.id }, select: { realizedForecastId: true, note: true, links: { select: { toId: true } } } });
+      expect(source).toEqual({ realizedForecastId: rent.id, note: 'Quittance', links: [{ toId: other.id }] });
       expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: card.id } })).note).toBeNull();
     });
   });
@@ -385,8 +381,8 @@ describe('copier dans une répartition', () => {
       const card = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement carte', amount: -80, categoryIds: [category], methodId: null });
       const book = await actual(accountId, 'Livre', -50);
       await moveEntriesIntoSplit({ entryIds: [book.id], targetId: card.id });
-      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { id: true } } } });
-      expect(lines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.id)])).toEqual([
+      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { categoryId: true } } } });
+      expect(lines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.categoryId)])).toEqual([
         ['Prélèvement carte', -30, [category]],
         ['Livre', -50, []],
       ]);
@@ -399,8 +395,8 @@ describe('copier dans une répartition', () => {
       const full = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Carte 2', amount: -50, categoryIds: [category], methodId: null });
       const other = await actual(accountId, 'Autre livre', -50);
       await moveEntriesIntoSplit({ entryIds: [other.id], targetId: full.id });
-      const fullLines = await prisma.treasuryEntryLine.findMany({ where: { entryId: full.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { id: true } } } });
-      expect(fullLines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.id)])).toEqual([
+      const fullLines = await prisma.treasuryEntryLine.findMany({ where: { entryId: full.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { categoryId: true } } } });
+      expect(fullLines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.categoryId)])).toEqual([
         ['Carte 2', 0, [category]],
         ['Autre livre', -50, []],
       ]);
@@ -420,13 +416,13 @@ describe('liens d’une prévision simple réalisée', () => {
       const compensation = () =>
         createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-20', label: 'Compensation : Frais avancés', amount: 30, categoryIds: [], methodId: null, linkedEntryIds: [expense.id] });
       const realized = await realizeForecast((await compensation()).id, '2026-11-20', { date: '2026-11-21', amount: 30 });
-      const linksOf = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: realized.id }, select: { links: { select: { id: true } } } });
-      expect(linksOf.links).toEqual([{ id: expense.id }]);
+      const linksOf = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: realized.id }, select: { links: { select: { toId: true } } } });
+      expect(linksOf.links).toEqual([{ toId: expense.id }]);
       const transfer = await actual(accountId, 'Virement reçu', 30, '2026-11-30');
       await realizeForecast((await compensation()).id, '2026-11-20', { date: '2026-11-21', amount: 30 }, transfer.id);
       const [line] = await linesOf(transfer.id);
-      const lineLinks = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: line.id }, select: { linkedEntries: { select: { id: true } } } });
-      expect(lineLinks.linkedEntries).toEqual([{ id: expense.id }]);
+      const lineLinks = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: line.id }, select: { linkedEntries: { select: { entryId: true } } } });
+      expect(lineLinks.linkedEntries).toEqual([{ entryId: expense.id }]);
     });
   });
 
@@ -446,10 +442,10 @@ describe('liens d’une prévision simple réalisée', () => {
       });
       const [line] = await linesOf(shopping.id);
       const forecast = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-20', label: 'Compensation : Pour Paul', amount: 20, categoryIds: [], methodId: null, linkedLineIds: [line.id] });
-      const lineLinksOf = async (id: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id }, select: { linkedByLines: { select: { id: true } } } })).linkedByLines;
-      expect(await lineLinksOf(forecast.id)).toEqual([{ id: line.id }]);
+      const lineLinksOf = async (id: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id }, select: { linkedByLines: { select: { lineId: true } } } })).linkedByLines;
+      expect(await lineLinksOf(forecast.id)).toEqual([{ lineId: line.id }]);
       const realized = await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: 20 });
-      expect(await lineLinksOf(realized.id)).toEqual([{ id: line.id }]);
+      expect(await lineLinksOf(realized.id)).toEqual([{ lineId: line.id }]);
     });
   });
 
@@ -497,9 +493,9 @@ describe('liens d’une prévision simple réalisée', () => {
           await prisma.treasuryEntryLine.findMany({
             where: { entryId },
             orderBy: BY_POSITION_ONLY,
-            select: { id: true, value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } }, linkedEntries: { select: { id: true } } },
+            select: { id: true, value: true, links: { select: { toId: true } }, linkedBy: { select: { fromId: true } }, linkedEntries: { select: { entryId: true } } },
           })
-        ).map((line) => ({ id: line.id, amount: fromDecimal(line.value), linked: [...line.links, ...line.linkedBy, ...line.linkedEntries].map((other) => other.id) }));
+        ).map((line) => ({ id: line.id, amount: fromDecimal(line.value), linked: [...linkedBothWays(line), ...lineEntryIds(line)] }));
       expect((await linkedLinesOf(forecast.id)).map((line) => line.linked)).toEqual([[paul.id], [refund.id], [shopping.id]]);
       const realized = await realizeForecast(forecast.id, '2026-12-08', { date: '2026-12-09', amount: 100 });
       const mirror = await linkedLinesOf(realized.id);
@@ -541,11 +537,11 @@ describe('liens d’une prévision simple réalisée', () => {
         lines: [{ label: 'Courses', mode: 'AMOUNT', value: 40, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [shopping.id] }],
       });
       const [rest] = await linesOf(transfer.id);
-      const remainderLinksOf = async () => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: shopping.id }, select: { linkedByLines: { select: { id: true } } } })).linkedByLines;
-      expect(await remainderLinksOf()).toEqual([{ id: rest.id }]);
+      const remainderLinksOf = async () => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: shopping.id }, select: { linkedByLines: { select: { lineId: true } } } })).linkedByLines;
+      expect(await remainderLinksOf()).toEqual([{ lineId: rest.id }]);
       // Its lines saved again: the line linked to what they leave stays.
       await updateEntry(shopping.id, { lines: [{ id: paul.id, label: 'Pour Paul', mode: 'AMOUNT', value: -50, memberId: null, categoryIds: [], contextId: null }] });
-      expect(await remainderLinksOf()).toEqual([{ id: rest.id }]);
+      expect(await remainderLinksOf()).toEqual([{ lineId: rest.id }]);
       // An entry linked to it as a whole: refused, both ways.
       const other = await actual(accountId, 'Remboursement', 30);
       await expect(updateEntry(other.id, { linkedEntryIds: [shopping.id] })).rejects.toThrow('Un mouvement décomposé se lie par ses lignes.');
@@ -581,8 +577,8 @@ describe('liens d’une prévision simple réalisée', () => {
       const [linking] = await linesOf(transfer.id);
       const card = await actual(accountId, 'Carte', -100, '2026-11-30');
       await moveEntriesIntoSplit({ entryIds: [shopping.id], targetId: card.id });
-      const moved = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } } } });
-      expect(moved.map((line) => [fromDecimal(line.value), [...line.links, ...line.linkedBy].map((other) => other.id)])).toEqual([
+      const moved = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { value: true, links: { select: { toId: true } }, linkedBy: { select: { fromId: true } } } });
+      expect(moved.map((line) => [fromDecimal(line.value), linkedBothWays(line)])).toEqual([
         [-60, []],
         [-40, [linking.id]],
       ]);
@@ -616,8 +612,8 @@ describe('liens d’une prévision simple réalisée', () => {
       });
       const [linking] = await linesOf(transfer.id);
       const realized = await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: -100 });
-      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: realized.id }, orderBy: BY_POSITION_ONLY, select: { value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } } } });
-      expect(lines.map((line) => [fromDecimal(line.value), [...line.links, ...line.linkedBy].map((other) => other.id)])).toEqual([
+      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: realized.id }, orderBy: BY_POSITION_ONLY, select: { value: true, links: { select: { toId: true } }, linkedBy: { select: { fromId: true } } } });
+      expect(lines.map((line) => [fromDecimal(line.value), linkedBothWays(line)])).toEqual([
         [-60, []],
         [-40, [linking.id]],
       ]);
@@ -646,14 +642,14 @@ describe('liens entre lignes d’un même mouvement', () => {
       const [first, second] = await linesOf(shopping.id);
       const line = (id: string, label: string, value: number, linkedLineIds: string[]) => ({ id, label, mode: 'AMOUNT' as const, value, memberId: null, categoryIds: [], contextId: null, linkedLineIds });
       await updateEntry(shopping.id, { lines: [line(first.id, 'Avancé', -60, [second.id]), line(second.id, 'Remboursé', 20, [])] });
-      const links = await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { entryId: shopping.id } } } });
+      const links = await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { to: { entryId: shopping.id } } } } });
       expect(links).toBe(1);
       // Given on both sides (as the screen sends them back): still once.
       await updateEntry(shopping.id, { lines: [line(first.id, 'Avancé', -60, [second.id]), line(second.id, 'Remboursé', 20, [first.id])] });
-      expect(await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { entryId: shopping.id } } } })).toBe(1);
+      expect(await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { to: { entryId: shopping.id } } } } })).toBe(1);
       // Removed on both sides: gone.
       await updateEntry(shopping.id, { lines: [line(first.id, 'Avancé', -60, []), line(second.id, 'Remboursé', 20, [])] });
-      expect(await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { entryId: shopping.id } } } })).toBe(0);
+      expect(await prisma.treasuryEntryLine.count({ where: { entryId: shopping.id, links: { some: { to: { entryId: shopping.id } } } } })).toBe(0);
     });
   });
 });
@@ -714,16 +710,16 @@ describe('lignes liées au non réparti d’un mouvement décomposé', () => {
       await prisma.treasuryEntryLine.findMany({
         where: { entryId },
         orderBy: BY_POSITION_ONLY,
-        select: { value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } }, linkedEntries: { select: { id: true } } },
+        select: { value: true, links: { select: { toId: true } }, linkedBy: { select: { fromId: true } }, linkedEntries: { select: { entryId: true } } },
       })
-    ).map((line): [number, string[], string[]] => [fromDecimal(line.value), [...line.links, ...line.linkedBy].map((other) => other.id), line.linkedEntries.map((other) => other.id)]);
+    ).map((line): [number, string[], string[]] => [fromDecimal(line.value), linkedBothWays(line), lineEntryIds(line)]);
 
   /**
    * Lines of other entries linked to an entry.
    * @param {string} entryId Entry.
    * @returns {Promise<string[]>} Line ids.
    */
-  const remainderLinks = async (entryId: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryId }, select: { linkedByLines: { select: { id: true } } } })).linkedByLines.map((line) => line.id);
+  const remainderLinks = async (entryId: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryId }, select: { linkedByLines: { select: { lineId: true } } } })).linkedByLines.map((line) => line.lineId);
 
   it('settled by the last line realized (nothing left for its own line): the lines linked to it go to that line', async () => {
     await runInWorkspace(workspace, async () => {
@@ -792,7 +788,7 @@ describe('lignes liées au non réparti d’un mouvement décomposé', () => {
         [-60, [], []],
         [-40, [], []],
       ]);
-      expect(await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: linking }, select: { links: { select: { id: true } }, linkedBy: { select: { id: true } } } })).toEqual({ links: [], linkedBy: [] });
+      expect(await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: linking }, select: { links: { select: { toId: true } }, linkedBy: { select: { fromId: true } } } })).toEqual({ links: [], linkedBy: [] });
     });
   });
 
@@ -838,7 +834,7 @@ describe('lignes liées au non réparti d’un mouvement décomposé', () => {
       // « Délier » in the bar of its split: the link is gone from the line too.
       await updateEntry(shopping.id, { linkedLineIds: [] });
       expect(await remainderLinks(shopping.id)).toEqual([]);
-      expect(await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: linking }, select: { linkedEntries: { select: { id: true } } } })).toEqual({ linkedEntries: [] });
+      expect(await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: linking }, select: { linkedEntries: { select: { entryId: true } } } })).toEqual({ linkedEntries: [] });
     });
   });
 });
