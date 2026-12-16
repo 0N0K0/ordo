@@ -470,6 +470,11 @@ const RESTRICTED_SYNTAX = [
     selector: "Literal[value=/^Voir (l’agenda|les routines)$/], TemplateElement[value.raw=/^Voir (l’agenda|les routines) de « $/]",
     message: 'Utiliser calendarRingPage(espace) / routinesRingPage(espace) (@ordo/shared, dates/reminder-rings) : les liens des sonneries.',
   },
+  // The switch to the version deployed is written once, outside the bundle.
+  {
+    selector: "Literal[value='SKIP_WAITING']",
+    message: 'Utiliser reloadApp (lib/reload-app) : le passage à la version déployée est écrit une fois (public/version-switch.js).',
+  },
   // A page of one day moves from day to day the same way everywhere.
   {
     selector: "Literal[value='Jour précédent']",
