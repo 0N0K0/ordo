@@ -18,6 +18,7 @@ import { replaceRelationInRoutines } from '../routines/routines';
 import { replaceRelationInEvents } from '../calendar/calendar-events';
 import { replaceRelationInShopping } from '../shopping/people';
 import type { ContributorLinkInput } from '@ordo/shared';
+import { PERSON_WORDS } from './members';
 
 /**
  * Handle free in the workspace for a new contributor, made from a name (suggestHandle: letters, digits and « - »,
@@ -111,7 +112,7 @@ export async function updateContributor(
   // contact read where they are written over; a refusal or a failure after the save leaves everything as it was.
   return inTransaction(async () => {
     // Read only when archived.
-    const contributor = await findActive(prisma.contributor, id, 'Contributeur');
+    const contributor = await findActive(prisma.contributor, id, PERSON_WORDS.contributor);
     if (input.projectIds) await assertProjects(input.projectIds, id);
     const data = parseInput(z.object({ name: personNameSchema.optional(), handle: handleSchema.optional() }), {
       name: input.name ?? undefined,
@@ -143,7 +144,7 @@ export async function updateContributor(
  * @returns {Promise<void>}
  */
 export const deleteContributor = automated(async function deleteContributor(id: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<void> {
-  const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id }, include: { user: { select: { id: true } } } }), 'Contributeur');
+  const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id }, include: { user: { select: { id: true } } } }), PERSON_WORDS.contributor);
   if (contributor.user) throw clientError('BAD_USER_INPUT', 'Votre propre profil ne peut pas être supprimé.');
   const after = await settle(personChange('contributor', id, null));
   await deletingFilterValues([id], () => prisma.contributor.delete({ where: { id } }));
@@ -172,7 +173,7 @@ async function assertProjects(projectIds: string[], contributorId: string | null
 export async function setProjectContributors(projectId: string, contributorIds: string[]): Promise<void> {
   await assertActive(prisma.project, projectId, 'Projet');
   const current = await prisma.contributor.findMany({ where: { projects: { some: { id: projectId } } }, select: { id: true } });
-  await activeIds(prisma.contributor, contributorIds, 'Contributeur', { keep: current.map((contributor) => contributor.id), field: 'contributorIds' });
+  await activeIds(prisma.contributor, contributorIds, PERSON_WORDS.contributor, { keep: current.map((contributor) => contributor.id), field: 'contributorIds' });
   await prisma.project.update({
     where: { id: projectId },
     data: { contributors: { set: connectIds(contributorIds) } },
@@ -312,7 +313,7 @@ export function updateMemberOwnDetails(id: string, details: PersonDetailsData): 
  * @returns {Promise<void>}
  */
 export async function setGithubLogin(id: string, login: string | null): Promise<void> {
-  await assertActive(prisma.contributor, id, 'Contributeur');
+  await assertActive(prisma.contributor, id, PERSON_WORDS.contributor);
   const taken = login ? await prisma.contributor.findFirst({ where: { githubLogin: { equals: login, mode: 'insensitive' }, id: { not: id } }, select: { name: true } }) : null;
   if (taken) throw clientError('CONFLICT', `Ce login GitHub est déjà celui de ${taken.name}.`);
   await prisma.contributor.update({ where: { id }, data: { githubLogin: login } });

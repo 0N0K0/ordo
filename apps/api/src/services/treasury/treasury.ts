@@ -57,6 +57,7 @@ import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
 import { unpointedBy } from './treasury-pointing';
 import { forecastLineSource, relativePercent, realizedColumns, realizedSource, realizeIntoSplit, storedLineFields, WRONG_SETTLEMENT_WAY, type Realized, type SourceLine } from './treasury-moves';
+import { PERSON_WORDS } from '../people/members';
 
 /**
  * Balance of an account at the end of a day: opening balance plus its actual entries since the opening date.
@@ -285,7 +286,7 @@ async function assertLines(lines: readonly ParsedLine[], entryId: string | null,
       lines.flatMap((line) => (field === 'memberId' ? [line.memberId] : line[field])),
     );
   await allChecked<unknown>([
-    assertAllExist(prisma.contributor, allFresh('memberId'), 'Membre'),
+    assertAllExist(prisma.contributor, allFresh('memberId'), PERSON_WORDS.member),
     ...byLine,
     assertAllExist(prisma.libraryDocument, allFresh('libraryDocumentIds'), 'Document'),
     assertAllExist(prisma.projectResource, allFresh('projectResourceIds'), 'Document du projet'),

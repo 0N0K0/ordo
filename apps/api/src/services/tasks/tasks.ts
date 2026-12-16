@@ -26,6 +26,7 @@ import { assertHoursApart, taskHoursData } from './task-hours';
 import { adoptedTaskFields, assertHoursNotBoundByParent, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, inheritEqualTaskValues, tasksOffParentProject } from './task-inheritance';
 import { undoOnFailure } from '../core/undo';
 import { automated, registerTaskAutomationWrites } from './task-automation-engine';
+import { PERSON_WORDS } from '../people/members';
 
 /**
  * Checks that a project exists and is active.
@@ -125,7 +126,7 @@ async function assertReferences(refs: {
   await assertExists(prisma.taskStatus, refs.statusId, 'Statut');
   await assertExists(prisma.taskPriority, refs.priorityId, 'Priorité');
   await assertExists(prisma.taskType, refs.typeId, 'Type');
-  await assertAllExist(prisma.contributor, refs.assigneeIds, 'Assigné', { field: 'assigneeIds' });
+  await assertAllExist(prisma.contributor, refs.assigneeIds, PERSON_WORDS.assignee, { field: 'assigneeIds' });
   await assertAllExist(prisma.category, refs.categoryIds, 'Catégorie');
 }
 

@@ -1320,6 +1320,10 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser DRAFT_NAME, documentName(number, label ?) ou documentTitle(document) (@ordo/shared), DraftBadge (accounting) : « Brouillon ».',
   },
   {
+    selector: "JSXElement[openingElement.name.name='Badge'] Identifier[name='DRAFT_NAME']",
+    message: 'Utiliser DraftBadge({ size }) (features/accounting/components/TrackingBadge) : le badge « Brouillon » écrit une fois.',
+  },
+  {
     selector: "TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> MemberExpression[property.name='number']), TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> LogicalExpression[left.property.name='number'])",
     message: 'Utiliser documentTitle(document) (@ordo/shared) : « Facture F-2026-001 », « Facture Brouillon », sans espace en fin.',
   },

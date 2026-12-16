@@ -25,6 +25,7 @@ import { birthdays, peopleChanges, personChange, type PeopleChange } from './bir
 import { otherWorkspaceSchedules, scheduleRule, subscribedUnavailability } from './work-schedules';
 import { replaceRoutineSlotConditionReference } from '../routines/routines';
 import { replaceTaskSlotConditionReference } from '../tasks/tasks';
+import { PERSON_WORDS } from '../people/members';
 
 /** Field of the input the errors of a slot condition show under. */
 const FIELD = 'slotCondition';
@@ -212,7 +213,7 @@ async function birthdayPeople(ids: readonly string[]): Promise<{ archived: strin
     of('contributor').length ? prisma.contributor.findMany({ where: { id: { in: of('contributor').map((item) => item.id) } }, select }) : [],
     of('relation').length ? prisma.treasuryRelation.findMany({ where: { id: { in: of('relation').map((item) => item.id) } }, select }) : [],
   ]);
-  if (contributors.length !== of('contributor').length) throw notFound('Contributeur', FIELD);
+  if (contributors.length !== of('contributor').length) throw notFound(PERSON_WORDS.contributor, FIELD);
   if (relations.length !== of('relation').length) throw notFound('Relation', FIELD);
   const archived = new Set([...contributors, ...relations].filter((person) => person.archivedAt).map((person) => person.id));
   const active = named.filter((item) => !archived.has(item.id));

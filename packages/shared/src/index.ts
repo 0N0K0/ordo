@@ -30,6 +30,7 @@ export * from './treasury/treasury';
 export * from './dashboards/dashboards';
 export * from './calendar/work-schedules';
 export * from './core/geo';
+export * from './core/colors';
 export * from './core/links';
 export * from './core/documents';
 export * from './shopping/shopping';

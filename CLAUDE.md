@@ -54,7 +54,7 @@ Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work).
 
 Checked before every report:
 
-1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), the integration tests on the local database (`npm run test:db`: `DATABASE_URL` of `apps/api/.env`, migrations applied; the demo data are loaded again afterwards by the seed, the data typed by hand are not; never the account that administers the app, only the data of the workspaces), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 3).
+1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), the integration tests on the local database (`npm run test:db`: `DATABASE_URL` of `apps/api/.env`, migrations applied; the demo data are loaded again afterwards by the seed, the data typed by hand are not; never the account that administers the app, only the data of the workspaces), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 0).
 2. Docs updated in the same change (behaviour, rule, message, UI string, component, hook, function, export).
 3. Discrepancies found go to `docs/discrepancies.md`, one entry per case, with its file.
 4. The callers of what changed are listed.

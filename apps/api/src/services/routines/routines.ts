@@ -185,6 +185,7 @@ import {
 } from './routine-occurrences';
 import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, inheritEqualRoutineValues, loadRoutineInheritance, assertNotBoundByParent, ownExceptionsData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
+import { PERSON_WORDS } from '../people/members';
 
 /**
  * Current and next occurrences of a routine today (by due day): the current one is the oldest started on or before
@@ -963,7 +964,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
       // inherited, the priority is its parent's (its own, unused, is not checked).
       given('priorityId') && !inherits('PRIORITY') && assertActive(prisma.taskPriority, data.priorityId, 'Priorité', { keep: restoring ? data.priorityId : current?.priorityId, field: 'priorityId', missingField: 'priorityId' }),
       given('typeId') && assertActive(prisma.taskType, data.typeId, 'Type', { keep: restoring ? data.typeId : current?.typeId, field: 'typeId', missingField: 'typeId' }),
-      given('assigneeIds') && assertAllExist(prisma.contributor, data.assigneeIds, 'Assigné', { field: 'assigneeIds' }),
+      given('assigneeIds') && assertAllExist(prisma.contributor, data.assigneeIds, PERSON_WORDS.assignee, { field: 'assigneeIds' }),
       // Archived beneficiaries, parent and required routines: no longer chosen, those already there stay.
       // A patch making them inherited again: its own (kept, unused) are not read again.
       given('beneficiaryIds', 'beneficiaryRelationIds') &&

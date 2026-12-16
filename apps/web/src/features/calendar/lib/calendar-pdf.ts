@@ -1,4 +1,4 @@
-import { addDays, type CalendarPdfKind, DEFAULT_LABEL_COLOR, type SlotPattern, twoDigits } from '@ordo/shared';
+import { addDays, type CalendarPdfKind, channelsHex, DEFAULT_LABEL_COLOR, grayscale, type SlotPattern, tint } from '@ordo/shared';
 import { parisDay, parisParts } from '../../../lib/dates';
 import type { EventInput } from '@fullcalendar/core';
 import { itemLines } from './block-fields';
@@ -53,18 +53,6 @@ const MUTED_OPACITY = { token: '--onoko-muted-opacity', fallback: 0.5 };
 
 /** Gray of an archived item on screen (`.archived`: `filter: grayscale(0.6)`). */
 const ARCHIVED_GRAYSCALE = 0.6;
-
-/**
- * Color grayed as the CSS `grayscale()` filter does: mixed with its luminance.
- * @param {string} hex Color (#rrggbb).
- * @param {number} amount Share of gray (0 to 1).
- * @returns {string} Grayed color (#rrggbb).
- */
-function grayed(hex: string, amount: number): string {
-  const channels = [0, 1, 2].map((index) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16));
-  const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-  return `#${channels.map((value) => twoDigits(Math.round(value + (luminance - value) * amount).toString(16))).join('')}`;
-}
 
 /** Item of the calendar as the PDF draws it. */
 export interface PdfItem {
@@ -153,10 +141,7 @@ function hexColor(color: string | undefined, fallback: string): string {
   const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(computed);
   if (!match) return fallback;
   const alpha = match[4] === undefined ? 1 : Number(match[4]);
-  return `#${match
-    .slice(1, 4)
-    .map((value) => twoDigits(Math.round(255 - (255 - Number(value)) * alpha).toString(16)))
-    .join('')}`;
+  return tint(channelsHex(match.slice(1, 4).map(Number)), alpha);
 }
 
 /** A day, or a day and time without zone (YYYY-MM-DD, YYYY-MM-DDTHH:MM[:SS]). */
@@ -205,11 +190,11 @@ export function pdfItems(items: readonly EventInput[], classNames: { readonly [n
     // Not « Occupé(e) »: no background, its outline alone in its color.
     const outline = kind === 'event' && item.backgroundColor === 'transparent';
     const resolved = hexColor(print?.color ?? (filled && !outline ? item.backgroundColor : item.borderColor), FALLBACK_COLOR[kind]);
-    const color = archived ? grayed(resolved, ARCHIVED_GRAYSCALE) : resolved;
+    const color = archived ? grayscale(resolved, ARCHIVED_GRAYSCALE) : resolved;
     const struck = classes.includes(classNames.closed);
     // The edge of its calendar, grayed as the item when archived.
     const edgeRead = !print && classes.includes(classNames.calendarStripe) && item.borderColor ? hexColor(item.borderColor, resolved) : null;
-    const edge = edgeRead && edgeRead !== resolved ? (archived ? grayed(edgeRead, ARCHIVED_GRAYSCALE) : edgeRead) : null;
+    const edge = edgeRead && edgeRead !== resolved ? (archived ? grayscale(edgeRead, ARCHIVED_GRAYSCALE) : edgeRead) : null;
     const look = {
       label: item.title ?? '',
       kind,

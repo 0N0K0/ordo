@@ -143,6 +143,19 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `roundNumber(value, decimals = NUMBER_DECIMALS)` | Arrondi à 5 décimales (une moitié vers le haut, comme `round2`) : quantités du stock, des achats et des listes, multiplicateurs, temps facturé, pourcentages d’une répartition ; eslint refuse `Math.round(x * 1000) / 1000` (et 10 000, 100 000) écrit à la main (`SMALL_BRICK_RULES`). |
 | `decimalsOf(value, most = NUMBER_DECIMALS)` | Nombre de décimales d’un nombre, `most` au plus (1,5 : 1 ; 12 : 0) : `AmountInput` hors du champ. |
 
+## `colors.ts` — couleurs `#rrggbb`
+
+Une couleur `#rrggbb` est lue et écrite ici seulement (PDF de l’agenda, côté web et côté API) ; eslint refuse `parseInt(x, 16)` et `toString(16)` ailleurs (`SMALL_BRICK_RULES`, partagé, API et web).
+
+| Export                        | Rôle |
+| ----------------------------- | ---- |
+| `ColorChannels`               | Rouge, vert, bleu, de 0 à 255. |
+| `hexChannels(hex)`            | Canaux d’une couleur `#rrggbb`. |
+| `channelsHex(channels)`       | `#rrggbb` de canaux, chacun arrondi et gardé entre 0 et 255. |
+| `tint(hex, ratio)`            | Couleur posée sur du blanc (`ratio` : sa part, son opacité) : un fond clair, une couleur translucide imprimée. |
+| `shade(hex, ratio)`           | Couleur mêlée de noir : un contour plus sombre. |
+| `grayscale(hex, amount)`      | Couleur grisée comme le filtre CSS `grayscale()` (mêlée à sa luminance) : un élément archivé imprimé. |
+
 ## `calculation.ts` — calculs tapés dans un champ de nombre
 
 | Export                                  | Rôle |

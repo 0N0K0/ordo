@@ -100,6 +100,7 @@ import { effectiveTasks } from '../tasks/task-inheritance';
 import { effectiveRoutineOf, loadRoutineInheritance, type StoredInheritingRoutine } from '../routines/routine-inheritance';
 import { linkShownDays, loadLinkShownDays, resolveRoutineLinks, ROUTINE_LINK_SELECT, withLinkedRoutines, type RoutineLinkRow } from './routine-link-days';
 import { loadScheduleContext, type ScheduleContext } from '../routines/routine-occurrences';
+import { PERSON_WORDS } from '../people/members';
 
 /** One occurrence of an event in a period, with the fields of its series (or of its own changes). */
 export interface EventOccurrence {
@@ -643,7 +644,7 @@ async function parseEvent(
   const rootOf = await loadProjectRootOf();
   event.projectResourceIds =
     (await checkLinkedDocuments(event, { projectId: event.projectId, previous: keepResources, moved: rootOf(keepProject[0] ?? null) !== rootOf(event.projectId), rootOf })) ?? [];
-  await assertAllExist(prisma.contributor, event.contributorIds, 'Contributeur');
+  await assertAllExist(prisma.contributor, event.contributorIds, PERSON_WORDS.assignee);
   await assertProjectContributors(event.projectId ?? null, event.contributorIds, keep, 'contributorIds');
   await assertBeneficiaries({ contributorIds: event.beneficiaryIds, relationIds: event.beneficiaryRelationIds }, { keep: { contributorIds: keepBeneficiaries, relationIds: keepRelations } });
   await activeIds(prisma.treasuryRelation, event.relationIds, 'Relation', { keep: keepRelations, field: 'relationIds' });

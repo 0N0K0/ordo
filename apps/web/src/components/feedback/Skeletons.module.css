@@ -21,12 +21,8 @@
 
   /* Table: framed as the tables are. */
   .frame {
-    /* Dimension */
-    border-radius: var(--mantine-radius-md);
-    overflow: hidden;
-
     /* Bordures */
-    border: 1px solid var(--mantine-color-default-border);
+    @mixin framed;
   }
 
   /* Header and rows of a table: two steps each. */

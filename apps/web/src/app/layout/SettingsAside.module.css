@@ -23,11 +23,9 @@
 
   .content {
     /* Agencement */
-    display: flex;
-    flex-direction: column;
+    @mixin stack var(--mantine-spacing-md);
 
     /* Espacement */
     padding: var(--mantine-spacing-md);
-    gap: var(--mantine-spacing-md);
   }
 }

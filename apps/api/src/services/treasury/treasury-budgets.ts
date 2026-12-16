@@ -31,6 +31,7 @@ import { connectIds, ID_ONLY, idsOf } from '../core/relations';
 import { checkedPatch, patchGives } from '../core/patch';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { BY_POSITION } from '../core/ordering';
+import { PERSON_WORDS } from '../people/members';
 
 /** Key of a budget or of what it compares with: member or relation, context (null: everyday), set of categories. */
 interface Key {
@@ -73,7 +74,7 @@ type StoredBudget = TreasuryBudget & { categories: { id: string }[] };
 async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>, previous: StoredBudget | null, touches: BudgetTouches = () => true) {
   const keep = previous && idsOf(previous.categories);
   if (touches('categoryIds')) await usableCategoryIds('TREASURY', budget.categoryIds, { keep, field: 'categoryIds', missingField: 'categoryIds' });
-  if (touches('memberId')) await assertExists(prisma.contributor, budget.memberId, 'Membre');
+  if (touches('memberId')) await assertExists(prisma.contributor, budget.memberId, PERSON_WORDS.member);
   if (touches('relationId')) await assertActive(prisma.treasuryRelation, budget.relationId, 'Relation', { keep: previous?.relationId, field: 'relationId' });
   if (touches('contextId')) await assertContextsActive([budget.contextId], { keep: previous?.contextId, field: 'contextId' });
   return {

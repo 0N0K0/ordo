@@ -15,6 +15,11 @@ const API_SYNTAX_RULES = [
     selector: "Property[key.name='stockLots'] > ObjectExpression > Property[key.name='select'] > ObjectExpression > Property[key.name='quantity']",
     message: 'Utiliser quantitiesInStock(productIds) (services/shopping/stock-quantities) : le stock d’un produit, tous emplacements confondus, lu à un seul endroit.',
   },
+  // The word of a person in « … introuvable. »: one list.
+  {
+    selector: "Literal[value=/^(Contributeur|Membre|Assigné)$/]",
+    message: 'Utiliser PERSON_WORDS.contributor / .member / .assignee (services/people/members) : le mot d’une personne introuvable, d’après ce qu’elle est cherchée.',
+  },
   // Database locks: one list of keys.
   {
     selector: ':matches(TemplateElement[value.raw=/pg_advisory/], Literal[value=/pg_advisory/])',

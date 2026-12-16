@@ -77,7 +77,8 @@ import { accountingQueryKey } from '../api';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { AccountSelectField } from '../../treasury/components/AccountSelectField';
 
-import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, DRAFT_NAME, isFeminineDocumentType } from '../lib/labels';
+import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, isFeminineDocumentType } from '../lib/labels';
+import { DraftBadge } from './TrackingBadge';
 import { DeductDepositMenu } from './DeductDepositMenu';
 import { DocumentLinesEditor } from './DocumentLinesEditor';
 import { openDepositForm } from './new-document';
@@ -368,9 +369,13 @@ function Editor({ document }: { document: AccountingDocument }) {
         title={isTemplate ? 'Modèle de facture récurrente' : documentTitle(document)}
         badges={
           <>
-            <Badge variant="light" color={readOnly ? 'green' : isTemplate ? 'grape' : 'gray'}>
-              {readOnly ? 'Définitif' : isTemplate ? 'Modèle' : DRAFT_NAME}
-            </Badge>
+            {readOnly || isTemplate ? (
+              <Badge variant="light" color={readOnly ? 'green' : 'grape'}>
+                {readOnly ? 'Définitif' : 'Modèle'}
+              </Badge>
+            ) : (
+              <DraftBadge size="md" />
+            )}
             {archived && <ArchivedBadge feminine={archivedRecurring} />}
           </>
         }

@@ -54,8 +54,11 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Archivage](archivin
 
 ## Assignés
 
+Le mot d’une personne introuvable dit ce qu’elle est cherchée : « Assigné », « Membre » (trésorerie), sinon « Contributeur » (`PERSON_WORDS`, `services/people/members.ts`).
+
 Règle unique pour les assignés des tâches, des routines et des évènements :
 
+- Ils doivent exister : « Assigné introuvable. ».
 - Élément **sans projet** : n'importe quel contributeur.
 - Élément **avec projet** : seulement « Moi » et les contributeurs rattachés au projet ou à un de ses parents ; ceux déjà choisis restent valides. Sinon : « Seuls les contributeurs du projet peuvent être choisis. » (`assertProjectContributors`).
 - Un contributeur archivé n'est pas nouvellement choisi (sauf annulation d'une action, `restoring`).
@@ -81,6 +84,7 @@ Règle unique pour les assignés des tâches, des routines et des évènements :
 
 - Liste : « Moi » d'abord, puis par nom.
 - Ajouter un membre : un contributeur existant, ou un nouveau créé avec ce nom (un membre est toujours un contributeur). Un contributeur lié à une relation ou à un contact ne peut pas être membre : « Ce contributeur est la relation « X » : il ne peut pas aussi être membre. », « Ce contributeur est le contact « Prénom Nom · Client » : il ne peut pas aussi être membre. ».
+- Un membre retiré, changé ou transformé en relation doit exister : « Membre introuvable. » ; un contributeur ajouté comme membre : « Contributeur introuvable. ».
 - Retirer un membre : il reste contributeur (tâches, projets, lignes passées gardés), sans coordonnées ni anniversaire (les siens restent enregistrés, inutilisés).
 - Fiche du membre (`updateTreasuryMember`) : sa date de naissance, ses rappels d'anniversaire, ses adresses mail et ses téléphones, le seul endroit où ils se modifient ; refusé pour un contributeur qui n'est pas membre (« Seul un membre de l’équipe ou du foyer a ses propres coordonnées : modifiez celles de sa relation ou de son contact. ») ; archivé : lecture seule.
 - Ajouter ou retirer un membre, comme changer sa date de naissance, passe par la confirmation d'un anniversaire cité (voir plus bas).
