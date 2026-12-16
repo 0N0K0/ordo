@@ -3,15 +3,15 @@ import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
 import { toJson } from '../core/json';
-import { connectIds } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, CONTRIBUTOR_ID, contributorIdsOf, RELATION_ID, relationIdsOf, relinkRows } from '../core/relations';
 import { storedRoutineExceptions } from './routine-occurrences';
 
 /** People and categories of a routine its inheritance reads (a Prisma include). */
 const INHERITED_LINKS = {
-  assignees: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
+  assignees: CONTRIBUTOR_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
+  categories: CATEGORY_ID,
 } as const;
 
 /** Stored routine with the ids of its people and categories, as its inheritance reads it. */
@@ -29,11 +29,10 @@ export type StoredInheritingRoutine = Routine & {
  */
 export async function loadRoutineInheritance(): Promise<Map<string, StoredInheritingRoutine>> {
   const rows = await prisma.routine.findMany({ include: INHERITED_LINKS });
-  const ids = (items: { id: string }[]) => items.map((item) => item.id);
   return new Map(
     rows.map(({ assignees, beneficiaries, beneficiaryRelations, categories, ...row }) => [
       row.id,
-      { ...row, assigneeIds: ids(assignees), beneficiaryIds: ids(beneficiaries), beneficiaryRelationIds: ids(beneficiaryRelations), categoryIds: ids(categories) },
+      { ...row, assigneeIds: contributorIdsOf(assignees), beneficiaryIds: contributorIdsOf(beneficiaries), beneficiaryRelationIds: relationIdsOf(beneficiaryRelations), categoryIds: categoryIdsOf(categories) },
     ]),
   );
 }
@@ -163,9 +162,9 @@ export async function freezeRoutineInheritance(ids: readonly string[]): Promise<
         data: {
           inheritedFields: [],
           ...(inherited.has('PROJECT') && { projectId: routine.projectId }),
-          ...(inherited.has('ASSIGNEES') && { assignees: { set: connectIds(routine.assigneeIds) } }),
-          ...(inherited.has('BENEFICIARIES') && { beneficiaries: { set: connectIds(routine.beneficiaryIds) }, beneficiaryRelations: { set: connectIds(routine.beneficiaryRelationIds) } }),
-          ...(inherited.has('CATEGORIES') && { categories: { set: connectIds(routine.categoryIds) } }),
+          ...(inherited.has('ASSIGNEES') && { assignees: relinkRows('contributorId', routine.assigneeIds) }),
+          ...(inherited.has('BENEFICIARIES') && { beneficiaries: relinkRows('contributorId', routine.beneficiaryIds), beneficiaryRelations: relinkRows('relationId', routine.beneficiaryRelationIds) }),
+          ...(inherited.has('CATEGORIES') && { categories: relinkRows('categoryId', routine.categoryIds) }),
           ...(inherited.has('PRIORITY') && { priorityId: routine.priorityId }),
           ...(inherited.has('SLOT_CONDITION') && { slotCondition: json(routine.slotCondition), scheduleIds: routine.scheduleIds, excludedScheduleIds: routine.excludedScheduleIds }),
           ...(inherited.has('OPENS_ON') && { opensOn: json(routine.opensOn) }),

@@ -503,6 +503,37 @@ export function sectionChartIssue(section: DashboardSection, config: { source: C
   return only && chartSources(config).some((source) => !only.includes(source)) ? SECTION_SOURCE_MESSAGES[section] : null;
 }
 
+/** Source of the charts a personal workspace has not: the invoicing (its accounting documents). */
+export const PRO_CHART_SOURCE = 'documents' satisfies ChartSource;
+
+/** A stored chart configuration, read loosely (any shape, an old one too): its source, data sets and comparisons. */
+type StoredChartConfig = { source?: unknown; datasets?: unknown; comparisons?: unknown };
+
+/**
+ * A stored chart configuration without a source: null when its own source is that one (the chart goes); else its data
+ * sets of that source removed, with what points to them (a data set stacked on one stacks on its own, a comparison of
+ * one goes); the same object when it has none.
+ * @param {unknown} config Stored configuration (JSON).
+ * @param {ChartSource} source Source removed.
+ * @returns {unknown} Configuration, the same one when unchanged, null for a chart that goes.
+ */
+export function chartWithoutSource(config: unknown, source: ChartSource): unknown {
+  if (!config || typeof config !== 'object') return config;
+  const stored = config as StoredChartConfig;
+  if (stored.source === source) return null;
+  const datasets = Array.isArray(stored.datasets) ? (stored.datasets as ({ id?: unknown; source?: unknown; stack?: unknown } | null)[]) : [];
+  const removed = datasets.filter((dataset) => dataset?.source === source);
+  if (!removed.length) return config;
+  // Ids of the data sets removed, those that have one (what points to them).
+  const gone = new Set<unknown>(removed.map((dataset) => dataset?.id).filter((id) => typeof id === 'string'));
+  const comparisons = Array.isArray(stored.comparisons) ? (stored.comparisons as ({ a?: unknown; b?: unknown } | null)[]) : [];
+  return {
+    ...stored,
+    datasets: datasets.filter((dataset) => dataset?.source !== source).map((dataset) => (dataset && gone.has(dataset.stack) ? { ...dataset, stack: null } : dataset)),
+    comparisons: comparisons.filter((comparison) => !gone.has(comparison?.a) && !gone.has(comparison?.b)),
+  };
+}
+
 export const chartLabelSchema = requiredText();
 export const dashboardLabelSchema = requiredText();
 

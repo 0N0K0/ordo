@@ -1,6 +1,7 @@
 import {
   addDays,
   dayLoad,
+  minutesToTime,
   occurrenceKey,
   periodBlocks,
   timeToMinutes,
@@ -12,12 +13,12 @@ import {
   type SlotsOn,
 } from '@ordo/shared';
 import { createContext, useContext, useDeferredValue, useEffect, useMemo } from 'react';
-import { parisParts } from '../../../lib/dates';
+import { parisInstant, parisParts } from '../../../lib/dates';
 import { useNow } from '../../../hooks/use-now';
 import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useCalendarEvents, type EventOccurrence } from '../api';
-import { dayBlockRoutines, dayBlockTasks, daysWithin, taskDaysRange } from '../lib/day-block-items';
+import { dayBlockRoutines, dayBlockTasks, daysWithin, lateRoutineMoments, taskDaysRange, type LateRoutineMoment } from '../lib/day-block-items';
 import { useSlotRules } from './use-slot-rules';
 
 /** Blocks of the routines and tasks for « Moi », the load of each day of a period, and the tasks with no day. */
@@ -30,12 +31,18 @@ export interface DayBlocksData {
   loads: Map<string, DayLoad>;
   /** Tasks none of whose days up to their « Échéance » has time for them; none until everything is loaded. */
   alerts: ReadonlySet<string>;
+  /** Moments of the routines late now, placed today (`lateRoutineMoments`, their blocks by `lateRoutineBlockKey`). */
+  late: readonly LateRoutineMoment[];
+  /** Today the blocks were placed for (the day of `late`). */
+  today: string;
 }
 
 /** Blocks of the days placed, by day and all together. */
 interface PlacedDays extends PeriodBlocks {
   /** Blocks of all the days, by key. */
   blocks: Map<string, DayBlock>;
+  /** Moments of the routines late now, today. */
+  late: readonly LateRoutineMoment[];
 }
 
 /** The placement of the days ahead, one for the whole app (`DayBlocksProvider`). */
@@ -51,7 +58,7 @@ export interface DaysAhead {
   placed: PlacedDays;
   /** Everything read is loaded: the alerts are true. */
   ready: boolean;
-  /** Today, and the minute of now the tasks looking for their day today are tried from (0: none does). */
+  /** Today, and the minute of now (the free zones of today start there; the tasks looking for their day today are tried from it). */
   today: string;
   minute: number;
 }
@@ -98,21 +105,23 @@ interface PlaceSources {
   slotsOn: SlotsOn;
   meId: string | null;
   today: string;
-  /** Minute of now (0 when no task looks for its day today: then it changes nothing). */
+  /** Minute of now: the free zones of today start there, and the tasks looking for their day today are tried from it. */
   minute: number;
 }
 
 /**
- * Blocks of the routines and tasks for « Moi » placed day by day (`periodBlocks`, around the events), today from now on.
+ * Blocks of the routines and tasks for « Moi » placed day by day (`periodBlocks`, around the events), today from now on,
+ * with the moments of the routines late now placed today (`lateRoutineMoments`).
  * @param {PlaceSources} sources Tasks, routines, occurrences, events, priorities, slots, « Moi », now.
  * @returns {PlacedDays} Blocks by day and all together, days of the tasks, tasks with no day.
  */
 function placeDays({ tasks, routines, occurrences, events, priorities, slotsOn, meId, today, minute }: PlaceSources): PlacedDays {
-  const entries = dayBlockRoutines({ routines, occurrences, priorities });
+  const late = lateRoutineMoments({ routines, today, now: parisInstant(today, minutesToTime(minute)), slotsOn });
+  const entries = dayBlockRoutines({ routines, occurrences, priorities, late, today });
   const placed = periodBlocks(entries, { meId, events, slotsOn, now: { day: today, minute } }, tasks);
   const blocks = new Map<string, DayBlock>();
   for (const day of placed.byDay.values()) for (const [key, block] of day) blocks.set(key, block);
-  return { ...placed, blocks };
+  return { ...placed, blocks, late };
 }
 
 /**
@@ -121,7 +130,7 @@ function placeDays({ tasks, routines, occurrences, events, priorities, slotsOn, 
  * for it, today from now on; the routines and events (not archived, nor of an archived calendar, up to the day after:
  * the way there of an event just after midnight) read from the day before today to the last day of these tasks only
  * (none without such a task). Computed after the screen is drawn (`useDeferredValue`: a click or a keystroke never
- * waits for it), again only when what it is placed from changes, or each minute while a task looks for its day today.
+ * waits for it), again only when what it is placed from changes, or each minute (the free zones of today start now).
  * Null without tasks.
  * @returns {DaysAhead | null} Days ahead.
  */
@@ -143,8 +152,8 @@ export function useDaysAheadSource(): DaysAhead | null {
   const to = range?.to;
   const occurrences = useRoutineOccurrences(useMemo(() => (from && to ? { from, to } : null), [from, to]));
   const events = useCalendarEvents(useMemo(() => (from && to ? { from, to: addDays(to, 1) } : null), [from, to]));
-  // Now matters only to a task looking for its day today.
-  const minute = tasks?.some((task) => task.days[0].day === today) ? timeToMinutes(time) : 0;
+  // The free zones of today start now.
+  const minute = timeToMinutes(time);
   const sources = useMemo(
     () =>
       tasks && priorities
@@ -264,6 +273,6 @@ export function useDayBlocks(period: { from: string; to: string } | null): DayBl
         ? daysWithin(from, to, { from, to }).map((day) => [day, dayLoad(placed.byDay.get(day)?.values() ?? [], { day, meId, events: busyEvents, slotsOn })] as const)
         : [],
     );
-    return { blocks: placed.blocks, taskDays: placed.taskDays, loads, alerts };
+    return { blocks: placed.blocks, taskDays: placed.taskDays, loads, alerts, late: placed.late, today: ahead.today };
   }, [own, ownPlaced, deferredOwn, ahead, from, to, meId, slotsOn, alerts]);
 }

@@ -15,8 +15,8 @@ export function useEntryDuplicate(open: (entry: TreasuryEntry | ForecastEntry) =
   const { createEntry } = useTreasuryMutations();
   const queryClient = useQueryClient();
   return {
-    duplicate: (entry) =>
-      createEntry.mutateAsync(entryPayload(entryValues(entry, { status: entry.status, copy: true, accountId: entry.accountId })) as never),
+    // Its id: the copy opens as the lists of the cache hold it (a forecast as a forecast of its list).
+    duplicate: async (entry) => (await createEntry.mutateAsync(entryPayload(entryValues(entry, { status: entry.status, copy: true, accountId: entry.accountId })) as never)).id,
     done: 'Mouvement dupliqué.',
     open: (id) => {
       const copy = cachedItem(queryClient, treasuryKey, id, (data: unknown) => (Array.isArray(data) ? (data as (TreasuryEntry | ForecastEntry)[]) : undefined));

@@ -34,7 +34,7 @@ Constantes et fonctions :
 
 | Export           | Rôle                                                                  | Utilisé par                     |
 | ---------------- | --------------------------------------------------------------------- | ------------------------------- |
-| `mailQueryKey`   | `['mail']`, racine du cache des mails (déclarée dans `api/query-keys`, avec `mailSearchResultsKey`). | `MailReader`, hooks ci-dessous. |
+| `mailQueryKey`   | `['mail']`, racine du cache des mails (déclarée dans `api/query-keys`, avec `mailSearchesKey` et `mailSearchResultsKey`). | `MailReader`, hooks ci-dessous. |
 | `fetchMailDraft` | Charge un brouillon (`{ accountId, folder, uid }`) pour le reprendre. | `MailReader`.                   |
 | `fetchMailDeletion(mails)` | Ce que ferait la suppression de mails d’un dossier (`{ forGood, lostComments }`, requête `mailDeletion`), demandé juste avant, sans cache. | `useDeleteMails`. |
 | `fetchFolderLostComments(folder)` | Nombre de commentaires perdus avec un dossier supprimé (`{ accountId, path }`, requête `mailFolderLostComments`), sans cache. | `AccountFolders` (`askDelete`). |
@@ -172,7 +172,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/KeptMailReader.tsx`
 
-- `KeptMailReader({ mail, projectId, archived, onDeleted })` : lecteur d’un mail d’un projet gardé dans Ordo seulement, depuis sa copie (`LinkedMail`) : `MailHeader` avec un badge « Copie », phrase « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (`useConfirmUnlink` ; désactivé dans un projet archivé, info-bulle `ARCHIVED_PROJECT_HINT`), `MailFiles`, `MailBody`, `Comments` (cible `MAIL`, id = Message-ID, `readOnly` : l’API vérifie le mail sur son serveur à l’ajout) ; ni réponse ni transfert. Utilisé par `ProjectLiveMails`.
+- `KeptMailReader({ mail, projectId, archived, onDeleted })` : lecteur d’un mail d’un projet gardé dans Ordo seulement, depuis sa copie (`LinkedMail`) : `MailHeader` avec un badge « Copie », phrase « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (`useConfirmUnlink` ; désactivé dans un projet archivé, info-bulle `ARCHIVED_PROJECT_HINT`), `MailFiles`, `MailBody`, `Comments` (cible `MAIL`, id = Message-ID, `mailCopyId` = la copie, vérifiée par l’API à l’ajout ; `readOnly` dans un projet archivé) ; ni réponse ni transfert. Utilisé par `ProjectLiveMails`.
 - Interne : `KeptMailReaderProps`.
 
 ### `components/MailSearchBar.tsx`

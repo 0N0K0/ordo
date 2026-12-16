@@ -9,7 +9,6 @@ import { useMailComposer } from '../../features/mail/hooks/use-mail-composer';
 import { useDayAdd } from '../../features/my-day/hooks/use-day-add';
 import { useTaskContext } from '../../features/tasks/hooks/use-task-context';
 import { openTimerForm } from '../../features/time/components/open-timer-form';
-import { openCountdownForm } from '../../features/countdowns/components/open-countdown-form';
 import { useActiveWorkspace } from '../../features/workspaces/api';
 import classes from './QuickActions.module.css';
 import { usePageAddDay } from '../../components/page/page-add';
@@ -27,7 +26,7 @@ interface QuickAction {
 
 /**
  * Creation menu of the header, between the running timer and the account, on every page and at every width: « Ajouter » opens, on hover (or a click, by touch
- * or keyboard), a task, an event, a routine, a timer (chrono), a countdown (« Minuteur »), an alarm, a mail and a quote (not in a personal workspace). On a project
+ * or keyboard), a task, an event, a routine, a timer (chrono), a countdown (« Minuteur », launched on the page « Alarmes »), an alarm (there too), a mail and a quote (not in a personal workspace). On a project
  * page, the project (and its client for a quote) is preselected; on « Ma journée », the task, the event and the routine are prefilled
  * with the day shown, as the « Ajouter » of the page (`useDayAdd`). A running timer shows before it.
  * @returns {JSX.Element} Menu.
@@ -57,7 +56,7 @@ export function QuickActions() {
     { label: 'Routine', icon: <ArrowsClockwiseIcon aria-hidden />, onClick: () => add.routine(addDay, project ? { projectId: project.id } : undefined) },
     // Several timers run at once: the ones running keep running.
     { label: 'Chrono', icon: <PlayIcon aria-hidden />, onClick: openTimer },
-    { label: 'Minuteur', icon: <TimerIcon aria-hidden />, onClick: () => openCountdownForm() },
+    { label: 'Minuteur', icon: <TimerIcon aria-hidden />, onClick: () => alarmPage.launchCountdown() },
     { label: 'Alarme', icon: <AlarmIcon aria-hidden />, onClick: () => alarmPage.add() },
     { label: 'Mail', icon: <EnvelopeSimpleIcon aria-hidden />, onClick: () => openMail(project ? { projectId: project.id } : {}) },
     // No invoicing in a personal workspace.

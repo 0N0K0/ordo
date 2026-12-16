@@ -6,14 +6,14 @@ import type { ShoppingListProjectSources } from '@ordo/shared';
 /** Selection of what puts a shopping list in projects. */
 export const LIST_PROJECTS = {
   projectId: true,
-  tasks: { select: { projectId: true } },
+  tasks: { select: { task: { select: { projectId: true } } } },
   routineOccurrences: { select: { routine: { select: { projectId: true } } } },
 } as const;
 
 /** A shopping list read with `LIST_PROJECTS`. */
 export interface ListWithProjects {
   projectId: string | null;
-  tasks: { projectId: string | null }[];
+  tasks: { task: { projectId: string | null } }[];
   routineOccurrences: { routine: { projectId: string | null } }[];
 }
 
@@ -24,6 +24,6 @@ export interface ListWithProjects {
  */
 export const listProjectSources = (list: ListWithProjects): ShoppingListProjectSources => ({
   projectId: list.projectId,
-  taskProjectIds: list.tasks.map((task) => task.projectId),
+  taskProjectIds: list.tasks.map((link) => link.task.projectId),
   routineProjectIds: list.routineOccurrences.map((link) => link.routine.projectId),
 });

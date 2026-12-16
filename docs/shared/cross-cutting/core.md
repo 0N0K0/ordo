@@ -79,7 +79,7 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `fileTooLarge(name)`                      | Message « « `name` » est trop lourd (10 Mo maximum). ».                                                                                                                       |
 | `ICON_MIME_TYPES`                         | Types acceptés pour une icône : `image/png`, `image/jpeg`, `image/webp`, `image/svg+xml`.                                                                                     |
 | `MAX_PROJECT_DEPTH`                       | `5` : profondeur maximale des sous-projets (un projet racine est au niveau 1).                                                                                                |
-| `CLIENT_WITH_DOCUMENTS` | Refus de la suppression d’un client qui a des documents comptables : « Ce client a des documents comptables : archivez-le plutôt. » ; dit aussi d’abord par la fenêtre « Supprimer le client » (`DeleteClientDialog`), qui ne propose alors pas la suppression. |
+| `CLIENT_WITH_DOCUMENTS` | Refus de la suppression d’un client qui a des documents comptables : « Ce client a des documents comptables : archivez-le plutôt. » ; dit aussi d’abord par la fenêtre « Supprimer le client » (`DeleteClientDialog`), qui propose alors de l’archiver au lieu de le supprimer. |
 | `projectLabelSchema`                      | Libellé de projet : `requiredText()` (non unique).                                                                                                                            |
 | `projectLinkSchema` / `ProjectLinkInput`  | Lien de projet : `label` (requis, 250), `url` (http ou https, sinon « Lien invalide (http ou https). »), `note` (facultative, multiligne, 4 000).                             |
 | `WORKSPACE_KINDS`                         | `['PRO', 'PERSO']` : espace professionnel (facturation, clients, entreprise) ou personnel.                                                                                    |
@@ -143,6 +143,19 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `roundNumber(value, decimals = NUMBER_DECIMALS)` | Arrondi à 5 décimales (une moitié vers le haut, comme `round2`) : quantités du stock, des achats et des listes, multiplicateurs, temps facturé, pourcentages d’une répartition ; eslint refuse `Math.round(x * 1000) / 1000` (et 10 000, 100 000) écrit à la main (`SMALL_BRICK_RULES`). |
 | `decimalsOf(value, most = NUMBER_DECIMALS)` | Nombre de décimales d’un nombre, `most` au plus (1,5 : 1 ; 12 : 0) : `AmountInput` hors du champ. |
 
+## `colors.ts` — couleurs `#rrggbb`
+
+Une couleur `#rrggbb` est lue et écrite ici seulement (PDF de l’agenda, côté web et côté API) ; eslint refuse `parseInt(x, 16)` et `toString(16)` ailleurs (`SMALL_BRICK_RULES`, partagé, API et web).
+
+| Export                        | Rôle |
+| ----------------------------- | ---- |
+| `ColorChannels`               | Rouge, vert, bleu, de 0 à 255. |
+| `hexChannels(hex)`            | Canaux d’une couleur `#rrggbb`. |
+| `channelsHex(channels)`       | `#rrggbb` de canaux, chacun arrondi et gardé entre 0 et 255. |
+| `tint(hex, ratio)`            | Couleur posée sur du blanc (`ratio` : sa part, son opacité) : un fond clair, une couleur translucide imprimée. |
+| `shade(hex, ratio)`           | Couleur mêlée de noir : un contour plus sombre. |
+| `grayscale(hex, amount)`      | Couleur grisée comme le filtre CSS `grayscale()` (mêlée à sa luminance) : un élément archivé imprimé. |
+
 ## `calculation.ts` — calculs tapés dans un champ de nombre
 
 | Export                                  | Rôle |
@@ -162,6 +175,7 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `fileName(label, extension)`                    | Nom de fichier d'un export : `safeFilename(label)` + `.extension`.                                                                                                                                                     |
 | `clipText(text, max?)`                          | Texte coupé à `max` (par défaut `TEXT_MAX`) : titre venu de GitHub, libellé de relevé, libellé construit (« Nom — client »).                                                                                           |
 | `fitName(before, name, after?)`                 | Nom entre des mots fixes (« Report de l’évènement « X » », « Facture N — client ») : le nom est coupé pour que le tout tienne dans `TEXT_MAX`, les mots fixes restent entiers (coupé en entier s’ils dépassent seuls). |
+| `freeLabel(label, taken)`                       | Premier libellé libre parmi ceux pris (comparaison exacte) : le libellé lui-même s’il est libre, sinon « libellé (2) », « libellé (3) »…, coupé par `fitName` pour rester dans `TEXT_MAX` : copie d’une liste, projets d’un client supprimé gardés sans client.|
 | `plural(count, word, many?)`                    | Pluriel au-delà de 1 (français : 0 et 1 au singulier).                                                                                                                                                                 |
 | `agreed(word, feminine?, count?)`               | Accord d'un participe / adjectif (« supprimé », « archivées »).                                                                                                                                                        |
 | `countOf(count, word, many?)`                   | « 1 tâche », « 3 tâches ».                                                                                                                                                                                             |
@@ -279,6 +293,8 @@ Règles : [Personnes](../../business-rules/cross-cutting/people.md#coordonnées-
 | `personDetailsSchema`, `PersonDetailsInput`, `personDetailsChangesSchema` (`person-details.ts`) | Détails d'un membre de l'équipe ou du foyer ou d'une relation : `birthDate`, `birthdayReminders` (`birthdayRemindersSchema`), `emails`, `phones` ; la fiche d'un membre (`personDetailsSchema`), `treasuryRelationSchema` (en facultatif : omis, inchangé). |
 | `LostPersonDetails` (`person-details.ts`) | Coordonnées portées par la ligne d'un contributeur (un membre, ou un contributeur « Aucun » qui les a gardées) effacées quand il est lié à une relation ou à un contact qui a déjà les siennes (ou ne peut pas les tenir) : `birthDate`, nombre de `birthdayReminders`, `emails`, `phones` (adresses et numéros) ; extension `lost.details` du refus `CONFIRMATION_REQUIRED` de l'API, montrée par `linkLossDialog` (web). |
 | `CONTRIBUTOR_LINKS`, `ContributorLinkKind`, `contributorLinkSchema`, `ContributorLinkInput`, `ContributorLinkValues`, `NO_CONTRIBUTOR_LINK` (`contributor-link.ts`) | Ce dont viennent les coordonnées d'un contributeur, un seul : `MEMBER`, `RELATION` (`relationId`), `CONTACT` (`contactId`), `NONE` ; sans relation ou contact choisi : « Choisissez la relation. », « Choisissez le contact. » ; repris par `contributorFormSchema`. Règles : [Lien d'un contributeur](../../business-rules/cross-cutting/people.md#lien-dun-contributeur). |
+| `PersonKind`, `PERSON_KEY_TAGS`, `personKey` (`person-keys.ts`) | Clé d'une personne dans une sélection ou un filtre mêlant les sortes : « c:<id> » (contributeur), « m:<id> » (membre), « r:<id> » (relation) ; reprises par `people-keys` du web. |
+| `PEOPLE_FILTER_FIELDS`, `memberFilterValue(field, contributorId)` (`person-keys.ts`) | Forme d'un membre dans les valeurs de chaque colonne de personnes des tableaux (`whom`, `who`, `people` : « m:<id> » ; `beneficiaries` : « c:<id> » ; `assignees` : l'id seul) ; la valeur d'une relation transformée en membre dans un filtre enregistré (aucune pour une autre colonne). Règles : [Filtres enregistrés](../../business-rules/cross-cutting/archiving.md#filtres-enregistrés). |
 | `CARD`, `OPEN_PERSON_CARD`, `COMPANY_CARD` (`cards.ts`) | Les seuls « fiche » écrits : la fiche d'une personne, d'un client ou d'une société (« sa fiche », « la fiche liée »), l'action « Ouvrir la fiche » (anniversaire, coordonnées d'un contributeur), « fiche société ». Ailleurs, eslint refuse « fiche » (la liste réutilisable de l'économat est une « liste », [Glossaire](../../glossary.md)). Utilisés par `AlarmCenter`, `ContributorLinkField`, `link-loss`, `contributor-links`, `accounting-documents`, `workspaces`. |
 | `HANDLE_MAX` (`contributors.ts`) | `39` (comme les identifiants GitHub). |
 | `handleSchema` (`contributors.ts`) | Identifiant de mention `@` d'un contributeur : `trim`, minuscules, 2 à 39 caractères, lettres, chiffres, « - » et « _ », ni « - » ni « _ » au début ou à la fin. |

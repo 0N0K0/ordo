@@ -51,7 +51,7 @@ Une seule taille par sorte de texte, partout dans l'application (`packages/share
 
 ## Unicité
 
-L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) ; l'API transforme la violation en `CONFLICT` sous le champ (`rethrowUnique`). La comparaison de la base est exacte (sensible à la casse et aux accents). Pour les lieux de premier niveau (index unique partiel `Place_top_label_key`, `parentId` nul) et les calendriers (`Calendar_workspaceId_label_key`), le service la vérifie aussi avant d'écrire, avec la même comparaison exacte (`assertLabelFree`, `services/core/labels.ts` : erreur `BAD_USER_INPUT` sous `label`) ; la base refuse celui écrit en même temps (`CONFLICT`, même message). Les catégories parmi leurs sœurs, premier niveau compris : le service compare par la clé `categoryKey` (sans casse ni accents, ligatures écrites en deux lettres : « Cœur » est « COEUR »), la base refuse un libellé exactement égal écrit en même temps (`Category_workspaceId_parentId_label_key`, `Category_top_label_key`) ; voir [Catégories](categories.md).
+L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) ; l'API transforme la violation en `CONFLICT` sous le champ (`rethrowUnique`). La comparaison de la base est exacte (sensible à la casse et aux accents). Pour les lieux de premier niveau (index unique partiel `Place_top_label_key`, `parentId` nul) et les calendriers (`Calendar_workspaceId_label_key`), le service la vérifie aussi avant d'écrire, avec la même comparaison exacte (`assertLabelFree`, `services/core/labels.ts` : erreur `BAD_USER_INPUT` sous `label`) ; la base refuse celui écrit en même temps (`CONFLICT`, même message). Les projets parmi leurs frères (archivés compris : les sous-projets d’une même parente, les projets racines d’un même client, ou sans client) et les listes dans l’espace (archivées comprises) : le service le vérifie aussi avant d’écrire (`assertLabelFree`), la base refuse celui écrit en même temps (`Project_workspaceId_parentId_label_key`, `Project_client_top_label_key`, `Project_top_label_key`, `List_workspaceId_label_key` ; `CONFLICT`, même message). Les catégories parmi leurs sœurs, premier niveau compris : le service compare par la clé `categoryKey` (sans casse ni accents, ligatures écrites en deux lettres : « Cœur » est « COEUR »), la base refuse un libellé exactement égal écrit en même temps (`Category_workspaceId_parentId_label_key`, `Category_top_label_key`) ; voir [Catégories](categories.md).
 
 | Élément                                  | Unique dans                                                                                                         | Message                                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -67,6 +67,8 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Lieu                                     | l'espace, parmi les lieux de premier niveau, archivés compris (base, vérifié d'abord par le service) ; zone : parmi les zones d'un même lieu (base) | « Un lieu porte déjà ce libellé. », « Une zone de ce lieu porte déjà ce libellé. »  |
 | Compte de trésorerie                     | l'espace, archivés compris                                                                                          | « Un compte porte déjà ce libellé. »                                                |
 | Calendrier                               | l'espace, archivés compris (base, vérifié d'abord par le service)                                                   | « Un calendrier porte déjà ce libellé. »                                            |
+| Projet                                   | ses frères : les sous-projets de sa parente ; projet racine : ceux de son client, ou ceux sans client ; archivés compris (base, vérifié d’abord par le service)| « Un projet porte déjà ce libellé. »                                                |
+| Liste                                    | l’espace, archivées comprises (base, vérifié d’abord par le service)                                                | « Une liste porte déjà ce libellé. »                                                |
 | Identifiant de mention d'un contributeur | l'espace                                                                                                            | « Cet identifiant est déjà utilisé. »                                               |
 | Identifiant de connexion                 | l'application                                                                                                       | « Cet identifiant est déjà utilisé. »                                               |
 | Email                                    | l'application                                                                                                       | « Cette adresse est déjà utilisée. »                                                |
@@ -74,7 +76,7 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Numéro de document importé               | l'espace et son type                                                                                                | « Un document importé de ce type porte déjà ce numéro. »                            |
 | Numéro de tâche                          | son projet                                                                                                          | (numérotation automatique)                                                          |
 
-Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, listes, listes d’achats, comptes de trésorerie, emplacements (pas de contrainte dans le schéma).
+Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), listes d’achats (une liste d’achats se distingue par sa période, son projet, sa routine : « Courses » revient chaque semaine), comptes de trésorerie, emplacements (pas de contrainte dans le schéma).
 
 ## Comparaison des noms
 
@@ -92,7 +94,9 @@ Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord 
 
 ## Copies
 
-« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste d'achats, une liste, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
+« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste d'achats, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
+
+Un libellé unique parmi ses frères prend le premier numéro libre quand il est déjà pris (`freeLabel` : « Valise (2) », puis « Valise (3) »…, coupé pour rester dans les 250 caractères ; numéroté depuis le libellé entier : la copie de « Valise (2) » est « Valise (2) (2) ») : la copie d’une liste, et un projet racine d’un client supprimé gardé « sans client » quand un projet sans client porte déjà son libellé. La migration qui a rendu ces libellés uniques a numéroté de même les doublons déjà enregistrés (le premier par position garde son libellé).
 
 ## Textes venus d'ailleurs
 

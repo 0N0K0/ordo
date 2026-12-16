@@ -77,7 +77,8 @@ import { accountingQueryKey } from '../api';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { AccountSelectField } from '../../treasury/components/AccountSelectField';
 
-import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, DRAFT_NAME, isFeminineDocumentType } from '../lib/labels';
+import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, isFeminineDocumentType } from '../lib/labels';
+import { DraftBadge } from './TrackingBadge';
 import { DeductDepositMenu } from './DeductDepositMenu';
 import { DocumentLinesEditor } from './DocumentLinesEditor';
 import { openDepositForm } from './new-document';
@@ -223,12 +224,15 @@ function Editor({ document }: { document: AccountingDocument }) {
   // Fully paid final invoice: it can be printed receipted.
   const invoice = isInvoice(document.type);
   const receiptable = readOnly && invoice && (document.paid ?? 0) > 0 && (document.balance ?? 1) <= 0;
-  const totals = computeTotals({
-    lines: values.lines,
-    globalDiscountType: values.globalDiscountType ?? null,
-    globalDiscountValue: values.globalDiscountValue ?? null,
-    vatApplicable: values.vatApplicable,
-  });
+  // A final document shows its totals as frozen at its validation; a draft or a model, computed from what is typed.
+  const totals =
+    document.frozenTotals ??
+    computeTotals({
+      lines: values.lines,
+      globalDiscountType: values.globalDiscountType ?? null,
+      globalDiscountValue: values.globalDiscountValue ?? null,
+      vatApplicable: values.vatApplicable,
+    });
   const currency = document.currency;
   /**
    * Asks for confirmation, then makes the draft final (once its saves are done).
@@ -314,7 +318,7 @@ function Editor({ document }: { document: AccountingDocument }) {
    * @returns {void}
    */
   const createFrom = (type: 'INVOICE' | 'CREDIT_NOTE') =>
-    mutations.createFrom.mutate({ sourceId: document.id, type, issueDate: parisToday() }, { onSuccess: (id) => void navigate(documentPath(id)), onError: onMutationError });
+    mutations.createFrom.mutate({ sourceId: document.id, type, issueDate: parisToday() }, { onSuccess: ({ id }) => void navigate(documentPath(id)), onError: onMutationError });
 
   const canBillTime = document.type === 'INVOICE' && document.status === 'DRAFT' && !archived;
   const billedIds = values.timeEntryIds ?? [];
@@ -365,9 +369,13 @@ function Editor({ document }: { document: AccountingDocument }) {
         title={isTemplate ? 'Modèle de facture récurrente' : documentTitle(document)}
         badges={
           <>
-            <Badge variant="light" color={readOnly ? 'green' : isTemplate ? 'grape' : 'gray'}>
-              {readOnly ? 'Définitif' : isTemplate ? 'Modèle' : DRAFT_NAME}
-            </Badge>
+            {readOnly || isTemplate ? (
+              <Badge variant="light" color={readOnly ? 'green' : 'grape'}>
+                {readOnly ? 'Définitif' : 'Modèle'}
+              </Badge>
+            ) : (
+              <DraftBadge size="md" />
+            )}
             {archived && <ArchivedBadge feminine={archivedRecurring} />}
           </>
         }
@@ -469,7 +477,7 @@ function Editor({ document }: { document: AccountingDocument }) {
                 hint="Copie en brouillon, datée d’aujourd’hui"
                 duplicate={(source) => mutations.duplicate.mutateAsync({ id: source.id, issueDate: parisToday() })}
                 done="Document dupliqué en brouillon."
-                open={(id) => void navigate(documentPath(id))}
+                open={({ id }) => void navigate(documentPath(id))}
               />
             )}
           </>

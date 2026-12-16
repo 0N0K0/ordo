@@ -30,7 +30,7 @@ export function useEventForm(context: TaskContext | null) {
     // Dismissed: no scope, the panel opens read only (its comments can still be written).
     const scope: CalendarEventScope | null =
       occurrence?.occurrenceDate != null && !readOnly
-        ? await askScope({ action: 'update', allowFollowing: followingOffered(occurrence), title: 'Ouvrir un évènement récurrent', note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' })
+        ? await askScope({ action: 'update', allowFollowing: followingOffered(occurrence), title: 'Ouvrir un évènement répété', note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' })
         : 'ALL';
     openFormPanel(
       occurrence ? 'Évènement' : 'Nouvel évènement',

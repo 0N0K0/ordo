@@ -18,6 +18,7 @@ import { deleteAllAccountingDocuments } from '../accounting/accounting-documents
 import { releaseAllCollectionAccounts } from '../accounting/imported-documents';
 import { deleteAllTreasuryMoves } from '../treasury/treasury';
 import { ensureDefaultShoppingUnits } from '../shopping/shopping';
+import { dropBillingCharts, personalDashboardLosses, type PersonalDashboardLosses } from '../dashboards/dashboards';
 
 const workspaceInputSchema = z.object({
   label: workspaceLabelSchema,
@@ -145,10 +146,36 @@ async function professionalData(workspace: Workspace): Promise<string[]> {
 }
 
 /**
+ * Refuses a professional workspace becoming personal while it holds clients, invoicing documents, catalogue items or
+ * a company profile (« Cet espace a … : il ne peut pas devenir personnel. »).
+ * @param {Workspace} workspace Workspace, professional.
+ * @returns {Promise<void>}
+ */
+async function assertCanBecomePersonal(workspace: Workspace): Promise<void> {
+  const held = await professionalData(workspace);
+  if (!held.length) return;
+  const named = held.length === 1 ? held[0] : `${held.slice(0, -1).join(', ')} et ${held.at(-1)}`;
+  throw clientError('BAD_USER_INPUT', `Cet espace a ${named} : il ne peut pas devenir personnel.`);
+}
+
+/**
+ * What a professional workspace loses in becoming personal, counted for its confirmation: the invoicing taken out of
+ * its dashboards (`personalDashboardLosses`); refused as the change would be (`assertCanBecomePersonal`).
+ * @param {string} id Workspace.
+ * @returns {Promise<PersonalDashboardLosses>} Numbers (all 0 for a personal one).
+ */
+export async function personalSwitchLosses(id: string): Promise<PersonalDashboardLosses> {
+  const workspace = await findOrNotFound(unscopedPrisma.workspace, id, 'Espace');
+  if (workspace.kind === 'PERSO') return { dashboards: 0, charts: 0, trimmedCharts: 0 };
+  await assertCanBecomePersonal(workspace);
+  return runInWorkspace(workspace, personalDashboardLosses);
+}
+
+/**
  * Renames a workspace or changes its kind (`undefined`: unchanged), checked as the whole workspace; only the fields
  * given are written. It only becomes personal without clients, invoicing documents, catalogue items nor company
- * profile; a kind really changed sets it up as a new one of that kind, in the same transaction, under the lock of the
- * creation (two changes at once set it up once).
+ * profile, and then loses the invoicing of its dashboards (`dropBillingCharts`); a kind really changed sets it up as a
+ * new one of that kind, in the same transaction, under the lock of the creation (two changes at once set it up once).
  * @param {string} id Workspace.
  * @param {Partial<{ label: string, kind: WorkspaceKind }>} changes Label and kind given.
  * @returns {Promise<Workspace>} Workspace.
@@ -156,17 +183,12 @@ async function professionalData(workspace: Workspace): Promise<string[]> {
 export async function updateWorkspace(id: string, changes: Partial<{ label: string; kind: WorkspaceKind }>): Promise<Workspace> {
   const workspace = await findOrNotFound(unscopedPrisma.workspace, id, 'Espace');
   const { values } = checkedPatch(workspaceInputSchema, { label: workspace.label, kind: workspace.kind }, changes);
-  if (workspace.kind === 'PRO' && values.kind === 'PERSO') {
-    const held = await professionalData(workspace);
-    if (held.length) {
-      const named = held.length === 1 ? held[0] : `${held.slice(0, -1).join(', ')} et ${held.at(-1)}`;
-      throw clientError('BAD_USER_INPUT', `Cet espace a ${named} : il ne peut pas devenir personnel.`);
-    }
-  }
+  if (workspace.kind === 'PRO' && values.kind === 'PERSO') await assertCanBecomePersonal(workspace);
   if (values.kind === workspace.kind) return unscopedPrisma.workspace.update({ where: { id }, data: givenColumns(values, changes) });
   // Its kind changed: written and set up again under the lock, in one transaction (two changes at once set it up once).
   return inTransaction(async () => {
     await lockWorkspaceCreation();
+    if (values.kind === 'PERSO') await runInWorkspace(workspace, dropBillingCharts);
     const updated = await prisma.workspace.update({ where: { id }, data: givenColumns(values, changes) });
     await setUpWorkspace(updated);
     return updated;

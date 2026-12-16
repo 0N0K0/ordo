@@ -78,6 +78,13 @@ describe('rappels des routines', () => {
     expect((await remindedOccurrences(id)).map((occurrence) => occurrence.date)).not.toContain('2026-11-03');
   });
 
+  it('rings nothing for an occurrence without a time of the day it must do (only optional ones possible)', async () => {
+    // Every day, the morning required on Mondays only, the evening optional: Tuesday and Wednesday have the evening alone.
+    const id = await routine({ ...MORNING, moments: [{ fromTime: '08:00', dueTime: '09:00', onWeekdays: [1] }, { fromTime: '18:00', dueTime: '19:00', optional: true }] });
+    expect(await remindedOccurrences(id)).toEqual([]);
+    expect(await routineRingTimes(id)).toEqual([]);
+  });
+
   it('rings nothing for a routine that has sub-routines: each sub-routine rings its own', async () => {
     const parent = await routine({ ...MORNING, label: 'Rituel du matin' });
     const child = await routine({ ...MORNING, label: 'Ouvrir les volets', parentId: parent, inheritedFields: ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'] });

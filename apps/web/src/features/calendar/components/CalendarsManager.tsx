@@ -52,7 +52,7 @@ function OwnCalendars() {
       undeletable={() => (calendars.length === 1 ? 'Le dernier calendrier ne peut pas être supprimé' : null)}
       deleteMessage={(calendar) => (
         <>
-          Le calendrier « {calendar.label} » sera supprimé définitivement avec tous ses évènements (récurrents compris). Les temps suivis sur ces évènements sont conservés, sans eux.
+          Le calendrier « {calendar.label} » sera supprimé définitivement avec tous ses évènements (répétés compris). Les temps suivis sur ces évènements sont conservés, sans eux.
           <LostOnDeleteRisk query={{ calendarId: calendar.id }} /> Les autres espaces abonnés ne le verront plus.
         </>
       )}

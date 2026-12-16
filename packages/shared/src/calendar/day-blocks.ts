@@ -50,6 +50,16 @@ export interface DayBlockItem {
   from?: number;
   /** Start of its block placed by hand (`at` of its exception, in minutes from midnight); none: chained. Optional. */
   at?: number | null;
+  /**
+   * To place in the free zones of the day (`placeInFreeZones`) rather than chained: « N’importe quand » (a task without
+   * « Horaires », a moment of a routine without hours of its own), or late today. Its `windows` then limit its zones
+   * (null: the whole day); without « Durée », a block with no length. Optional. Default = false.
+   */
+  anytime?: boolean;
+  /** Late (placed in the free zones before the others of its priority). Optional. Default = false. */
+  late?: boolean;
+  /** Its due day (YYYY-MM-DD): among those to place in the free zones, the closest first. Optional. Default = none. */
+  dueDate?: string | null;
 }
 
 /** Block placed on a day, in minutes from its midnight. */
@@ -87,6 +97,8 @@ export interface DayBlocksContext {
   slotsOn: SlotsOn;
   /** Blocks of the day before running past its midnight (a night), from this day's midnight: skipped too. Optional. Default = none. */
   carried?: readonly DayInterval[];
+  /** First minute of the free zones (now, today): the items to place in them go from it on. Optional. Default = 0. */
+  from?: number;
 }
 
 /** Tries to skip what is in the way, at most (a safety limit). */
@@ -266,6 +278,78 @@ export function freeZones(windows: readonly DayInterval[], busy: readonly DayInt
   return zones;
 }
 
+/** An item to place in the free zones of a day (`placeInFreeZones`): « N’importe quand », or late today. */
+export interface ZoneItem {
+  /** « Durée »: minutes it keeps busy; none: a line with no length (nothing kept busy). Optional. Default = none. */
+  duration?: number | null;
+  /** Windows it can be done in that day, in minutes, in order; null: the whole day. Optional. Default = null. */
+  windows?: readonly DayInterval[] | null;
+  /** Rank of its priority (common to routines and tasks, 0 first); null: none (after the others). Optional. Default = none. */
+  priority?: number | null;
+  /** Late: before the others of its priority; none of its windows with a free zone long enough: any free zone of the day. Optional. Default = false. */
+  late?: boolean;
+  /** Its due day (YYYY-MM-DD): the closest placed first among equals. Optional. Default = none (after the others). */
+  dueDate?: string | null;
+  /** Minutes kept busy before and after it (the way there and back of a routine). Optional. Default = 0. */
+  before?: number;
+  after?: number;
+}
+
+/** What orders the items to place in the free zones. */
+export type ZoneRank = Pick<ZoneItem, 'priority' | 'late' | 'dueDate'>;
+
+/**
+ * Order of the items to place in the free zones: priority (none last), late first, due day closest first (none last),
+ * then as given.
+ * @param {{ item: ZoneRank, index: number }} a Item and its rank.
+ * @param {{ item: ZoneRank, index: number }} b Item and its rank.
+ * @returns {number} Comparison.
+ */
+export function byUrgency(a: { item: ZoneRank; index: number }, b: { item: ZoneRank; index: number }): number {
+  const [x, y] = [a.item, b.item];
+  return (
+    (x.priority ?? Number.MAX_SAFE_INTEGER) - (y.priority ?? Number.MAX_SAFE_INTEGER) ||
+    Number(!x.late) - Number(!y.late) ||
+    (x.dueDate ?? '9999-99-99').localeCompare(y.dueDate ?? '9999-99-99') ||
+    a.index - b.index
+  );
+}
+
+/**
+ * Places items in the free zones of a day, the one placement of « Ma journée » and of the agenda, in the order of
+ * `byUrgency` (priority, late, due day, as given): each at the start of the first free zone within its windows (none:
+ * anywhere) long enough for its « Durée » and its way there and back, which it then keeps busy; without « Durée », a
+ * line with no length at the start of the first one (nothing kept busy but its way there and back); a late one with no
+ * such zone within its windows (passed, or full) in the first free zone of the day long enough; none: no place (null).
+ * @param {readonly ZoneItem[]} items Items to place.
+ * @param {readonly DayInterval[]} zones Free zones of the day, in order, not overlapping (`freeZones`).
+ * @returns {(number | null)[]} Start of each item (minutes from midnight, its way there before it), in the order given; null: no place.
+ */
+export function placeInFreeZones(items: readonly ZoneItem[], zones: readonly DayInterval[]): (number | null)[] {
+  const starts: (number | null)[] = items.map(() => null);
+  let free: readonly DayInterval[] = zones;
+  /**
+   * First free part within some windows long enough for some minutes.
+   * @param {readonly DayInterval[]} windows Windows, in order.
+   * @param {number} length Minutes.
+   * @returns {DayInterval | undefined} Part.
+   */
+  const spotIn = (windows: readonly DayInterval[], length: number) =>
+    free
+      .flatMap((zone) => windows.map((window) => ({ start: Math.max(zone.start, window.start), end: Math.min(zone.end, window.end) })))
+      .find((part) => part.end > part.start && part.end - part.start >= length);
+  const ranked = items.map((item, index) => ({ item, index })).sort(byUrgency);
+  for (const { item, index } of ranked) {
+    const length = (item.before ?? 0) + (item.duration ?? 0) + (item.after ?? 0);
+    const windows = item.windows ?? [{ start: 0, end: Number.MAX_SAFE_INTEGER }];
+    const spot = spotIn(windows, length) ?? (item.late && item.windows ? spotIn([{ start: 0, end: Number.MAX_SAFE_INTEGER }], length) : undefined);
+    if (!spot) continue;
+    starts[index] = spot.start + (item.before ?? 0);
+    if (length) free = freeZones(free, [{ start: spot.start, end: spot.start + length }]);
+  }
+  return starts;
+}
+
 /**
  * Place of a block in the day as a date and a time (minutes past midnight on the days after).
  * @param {string} day Day (YYYY-MM-DD).
@@ -406,6 +490,12 @@ interface ChainStep {
   chosen: string[];
 }
 
+/** What placing the items in the free zones changed (to undo it): the intervals taken before, each block put. */
+interface ZonesPut {
+  taken: number;
+  put: { key: string; itemId: string; replaced: DayBlock | undefined; previous: DayBlock | undefined }[];
+}
+
 /** The blocks of a day placed item by item, in the order of the chaining; an item may be left out on the way. */
 interface DayPlacer {
   /** Blocks placed so far, by key. */
@@ -451,13 +541,13 @@ interface DayPlacer {
  * @param {DayBlocksContext} context Day, « Moi », events, slots.
  * @returns {DayPlacer} Placer.
  */
-function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn, carried = [] }: DayBlocksContext): DayPlacer {
+function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn, carried = [], from: zonesFrom = 0 }: DayBlocksContext): DayPlacer {
   const blocks = new Map<string, DayBlock>();
   const placedById = new Map<string, DayBlock>();
   const taken: DayInterval[] = [...carried];
   // The same intervals, by start (to find the earliest free start in one pass).
   const byStart = [...carried].sort((a, b) => a.start - b.start);
-  const counted = items.filter((item) => isMine(item, meId) && (item.duration || item.windows) && item.windows?.length !== 0);
+  const counted = items.filter((item) => isMine(item, meId) && (item.anytime || item.duration || item.windows) && item.windows?.length !== 0);
   // Out of the slots « Indisponible »: where a task without range may go.
   const free = freeWindows(slotsOn, day);
   // What the item placed now changed (none for those placed by hand).
@@ -502,8 +592,11 @@ function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn,
     };
     if (step) step.put = { key: item.key, itemId: item.itemId, replaced: blocks.get(item.key), previous: placedById.get(item.itemId) };
     const interval = { start: block.leave, end: block.back };
-    taken.push(interval);
-    byStart.splice(firstFrom(byStart, interval.start), 0, interval);
+    // A line with no length (in the free zones, without travel) keeps nothing busy.
+    if (interval.end > interval.start) {
+      taken.push(interval);
+      byStart.splice(firstFrom(byStart, interval.start), 0, interval);
+    }
     blocks.set(item.key, block);
     placedById.set(item.itemId, block);
   };
@@ -632,7 +725,11 @@ function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn,
   // Range chosen for each item sharing it, kept once its share is set, and the place in the order that chose it.
   const chosen = new Map<string, DayInterval>();
   const chosenAt = new Map<string, number>();
-  const list = chainList(counted.filter((item) => item.at == null));
+  const list = chainList(counted.filter((item) => item.at == null && !item.anytime));
+  // To place in the free zones once the chaining is placed, those left out, and what placing them changed.
+  const zoned = counted.filter((item) => item.at == null && item.anytime);
+  const zonedOut = new Set<DayBlockItem>();
+  let zonesPut: ZonesPut | null = null;
   // What placing each item of the order changed, the first ones first.
   const steps: ChainStep[] = [];
   /**
@@ -711,10 +808,85 @@ function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn,
       }
     }
   };
+  /**
+   * Events an item is done during that day (about it: its task, its routine that day), as intervals of the day.
+   * @param {DayBlockItem} item Item.
+   * @returns {DayInterval[]} Intervals, by start.
+   */
+  const linkedTo = (item: DayBlockItem): DayInterval[] =>
+    events
+      .filter((event) => (item.kind === 'task' ? event.taskIds.includes(item.itemId) : event.routineLinks?.some((link) => link.routineId === item.itemId && (link.shownDate ?? link.date) === day)))
+      .map((event) => eventInterval(event, day))
+      .filter((interval) => interval.end > 0 && interval.start < DAY_MINUTES)
+      .sort((a, b) => a.start - b.start);
+  /**
+   * Places the items to place in the free zones, once the chaining is placed (as « Ma journée »): one linked to an event
+   * that day at the start of the first one, keeping its « Durée » busy from there; the others by `placeInFreeZones` in
+   * the time out of the slots « Indisponible », the events keeping me busy and the blocks placed, from `from` on; with
+   * no zone long enough, one with a « Durée » as an item chained (`place`: a task after everything, past its range or
+   * the free time; a routine without range none), one without « Durée » none.
+   * @returns {void}
+   */
+  const placeZones = () => {
+    if (zonesPut) return;
+    const record: ZonesPut = { taken: taken.length, put: [] };
+    /**
+     * Puts the block of an item placed in the free zones, its change kept (to undo it).
+     * @param {DayBlockItem} item Item.
+     * @param {number} start Its start.
+     * @param {number} length Its minutes.
+     * @returns {void}
+     */
+    const putZoned = (item: DayBlockItem, start: number, length: number) => {
+      record.put.push({ key: item.key, itemId: item.itemId, replaced: blocks.get(item.key), previous: placedById.get(item.itemId) });
+      put(item, start, length, null);
+    };
+    const toPlace: DayBlockItem[] = [];
+    for (const item of zoned) {
+      if (zonedOut.has(item)) continue;
+      const [event] = linkedTo(item);
+      if (event) putZoned(item, Math.max(0, event.start), item.duration ?? 0);
+      else toPlace.push(item);
+    }
+    const busy = events.filter((event) => keepsBusy(event, { assigneeIds: [] }, meId, day)).map((event) => eventSpan(event, day));
+    const starts = placeInFreeZones(
+      toPlace.map((item) => ({ ...item, before: item.travelBefore, after: item.travelAfter })),
+      freeZones(free, [...busy, ...taken], zonesFrom),
+    );
+    toPlace.forEach((item, index) => {
+      const start = starts[index];
+      if (start !== null) putZoned(item, start, item.duration ?? 0);
+      else if (item.duration) {
+        // No zone long enough: as chained, past its range or the free time.
+        const [replaced, previous] = [blocks.get(item.key), placedById.get(item.itemId)];
+        place({ ...item, from: Math.max(item.from ?? 0, zonesFrom) });
+        if (blocks.get(item.key) !== replaced) record.put.push({ key: item.key, itemId: item.itemId, replaced, previous });
+      }
+    });
+    zonesPut = record;
+  };
+  /**
+   * Undoes the items placed in the free zones, the last one first.
+   * @returns {void}
+   */
+  const undoZones = () => {
+    if (!zonesPut) return;
+    for (const interval of taken.splice(zonesPut.taken)) byStart.splice(byStart.indexOf(interval, firstFrom(byStart, interval.start)), 1);
+    for (const undone of zonesPut.put.reverse()) {
+      if (undone.replaced) blocks.set(undone.key, undone.replaced);
+      else blocks.delete(undone.key);
+      if (undone.previous) placedById.set(undone.itemId, undone.previous);
+      else placedById.delete(undone.itemId);
+    }
+    zonesPut = null;
+  };
   return {
     blocks,
     placeTo: (item) => {
-      const last = item ? list.rank.get(item)! : list.order.length - 1;
+      const zone = !item || zoned.includes(item);
+      const last = item && !zone ? list.rank.get(item)! : list.order.length - 1;
+      // An item of the chaining placed again: those in the free zones after it.
+      if (steps.length <= last) undoZones();
       while (steps.length <= last) {
         const next = list.order[steps.length];
         step = { taken: taken.length, shares: [], chosen: [] };
@@ -722,11 +894,17 @@ function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn,
         steps.push(step);
         step = null;
       }
+      if (zone) placeZones();
     },
-    chains: (item) => list.rank.has(item) && !list.out.has(item),
+    chains: (item) => (list.rank.has(item) && !list.out.has(item)) || (zoned.includes(item) && !zonedOut.has(item)),
     fixes: (item) => fixed.includes(item),
-    rank: (item) => list.rank.get(item) ?? -1,
+    rank: (item) => list.rank.get(item) ?? (zoned.includes(item) ? list.order.length : -1),
     drop: (item) => {
+      undoZones();
+      if (zoned.includes(item)) {
+        zonedOut.add(item);
+        return list.order.length;
+      }
       // Placed again from the first change of the order, or from the share of its range it was counted in.
       const from = Math.min(leaveOut(list, item), chosenAt.get(item.key) ?? Infinity);
       undoFrom(from);
@@ -882,9 +1060,9 @@ export function periodBlocks(entries: readonly { day: string; item: DayBlockItem
     const reach = Math.max(DAY_MINUTES, ...[...fixed, ...trying].flatMap((item) => item.windows ?? []).map((window) => window.end));
     const [before, after] = [addDays(day, -1), addDays(day, Math.ceil(reach / DAY_MINUTES))];
     const events = context.events.filter((event) => event.startDate <= after && event.endDate >= before);
-    const dayContext = { ...context, events, day, carried: carried.day === addDays(day, -1) ? carried.intervals : [] };
-    // Today, from now on.
+    // Today, from now on (the tasks trying their day, the free zones).
     const from = now?.day === day ? now.minute : 0;
+    const dayContext = { ...context, events, day, carried: carried.day === addDays(day, -1) ? carried.intervals : [], from };
     let { kept, placed } = dayWithTasks(fixed, trying, dayContext, from);
     // Those with no day having time for them up to this one, their last: put all the same, past their range.
     const forced = (dueOn.get(day) ?? []).filter((task) => !taskDays.has(task.item.itemId) && !kept.some((item) => item.itemId === task.item.itemId));

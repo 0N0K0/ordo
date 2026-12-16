@@ -61,9 +61,11 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  createCatalogItem: t.id({
+  createCatalogItem: t.prismaField({
+    type: 'CatalogItem',
+    description: 'Adds an item to the catalog; gives it back as saved.',
     args: { input: t.arg({ type: CatalogItemInput, required: true }) },
-    resolve: async (_root, { input }) => (await catalog.createCatalogItem(itemInput(input))).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.catalogItem, query, catalog.createCatalogItem(itemInput(input))),
   }),
   updateCatalogItem: t.prismaField({
     type: 'CatalogItem',

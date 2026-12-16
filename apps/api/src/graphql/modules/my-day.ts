@@ -12,9 +12,9 @@ const MyDaySettingsRef = builder.objectRef<MyDaySettings>('MyDaySettings').imple
     routines: t.exposeBoolean('routines', { description: 'Routines shown.' }),
     schedules: t.exposeBoolean('schedules', { description: 'Créneaux, éphémérides and birthdays shown.' }),
     deliveries: t.exposeBoolean('deliveries', { description: 'Expected deliveries and pickups of the orders shown.' }),
-    hiddenCalendarIds: t.exposeStringList('hiddenCalendarIds', { description: 'Calendars left out (a calendar created later is shown). A calendar deleted since may stay listed.' }),
+    hiddenCalendarIds: t.exposeStringList('hiddenCalendarIds', { description: 'Calendars left out (a calendar created later is shown). A calendar deleted is dropped from it (one of another workspace may stay listed).' }),
     hiddenScheduleIds: t.exposeStringList('hiddenScheduleIds', {
-      description: 'Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted since may stay listed.',
+      description: 'Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted is dropped from it (one of another workspace may stay listed).',
     }),
     filters: t.field({ type: 'JSON', description: 'Filter of each kind of items of the workspace ({ events, tasks, routines, timers, slots, ephemerides }), as those of a view of the agenda.', resolve: (settings) => settings.filters }),
     blockFields: t.field({

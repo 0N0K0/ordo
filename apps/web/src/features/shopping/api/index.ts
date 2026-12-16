@@ -204,7 +204,9 @@ const DeleteStorage = graphql(`
 `);
 const DuplicateItem = graphql(`
   mutation DuplicateShoppingItem($id: ID!) {
-    duplicateShoppingItem(id: $id)
+    duplicateShoppingItem(id: $id) {
+      id
+    }
   }
 `);
 const CreateStore = graphql(`
@@ -228,7 +230,9 @@ const DeleteStore = graphql(`
 `);
 const CreateProduct = graphql(`
   mutation CreateShoppingProduct($input: ShoppingProductInput!, $stock: ProductStockPatch) {
-    createShoppingProduct(input: $input, stock: $stock)
+    createShoppingProduct(input: $input, stock: $stock) {
+      id
+    }
   }
 `);
 const UpdateProduct = graphql(`
@@ -282,7 +286,9 @@ const SetShoppingListClosed = graphql(`
 `);
 const DuplicateShoppingList = graphql(`
   mutation DuplicateShoppingList($id: ID!) {
-    duplicateShoppingList(id: $id)
+    duplicateShoppingList(id: $id) {
+      id
+    }
   }
 `);
 const AttachEntry = graphql(`
@@ -297,7 +303,9 @@ const DeleteShoppingList = graphql(`
 `);
 const AddItem = graphql(`
   mutation AddShoppingItem($shoppingListId: ID, $orderId: ID, $input: ShoppingItemInput!) {
-    addShoppingItem(shoppingListId: $shoppingListId, orderId: $orderId, input: $input)
+    addShoppingItem(shoppingListId: $shoppingListId, orderId: $orderId, input: $input) {
+      id
+    }
   }
 `);
 const AddProducts = graphql(`
@@ -319,7 +327,9 @@ const SetItemPurchased = graphql(`
 `);
 const SaveItemAsProduct = graphql(`
   mutation SaveShoppingItemAsProduct($id: ID!) {
-    saveShoppingItemAsProduct(id: $id)
+    saveShoppingItemAsProduct(id: $id) {
+      id
+    }
   }
 `);
 const DeleteItem = graphql(`

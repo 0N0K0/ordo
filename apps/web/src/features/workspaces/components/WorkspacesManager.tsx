@@ -7,9 +7,10 @@ import { Badge, Chip, Group, SegmentedControl, Stack, Text } from '@mantine/core
 import { TEXT_MAX, workspaceLabelSchema } from '@ordo/shared';
 import { ArrowSquareOutIcon, PlusIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
+import { ON_ERROR, onMutationError, toastCallbacks } from '../../../components/feedback/notify';
 
-import { useWorkspaceMutations, useWorkspaces, type NotificationSource, type Workspace, type WorkspaceKind } from '../api';
+import { fetchPersonalSwitchLosses, useWorkspaceMutations, useWorkspaces, type NotificationSource, type Workspace, type WorkspaceKind } from '../api';
+import { losesSomething, personalSwitchRisks } from '../lib/personal-losses';
 import { switchWorkspace } from '../api/switch';
 import { WorkspaceKindIcon } from './WorkspaceKindIcon';
 import { SettingsGrid } from '../../../components/settings/SettingsGrid';
@@ -51,6 +52,24 @@ function WorkspaceRow({ workspace, index, count, current, fallbackId }: Workspac
   const changeKind = (kind: WorkspaceKind) =>
     update.mutate({ id: workspace.id, input: { kind } }, toastCallbacks(kind === 'PERSO' ? 'Espace passé en personnel.' : 'Espace passé en professionnel.'));
 
+  const [counting, setCounting] = useState(false);
+
+  /**
+   * Chooses a kind: becoming personal takes the invoicing out of the dashboards, counted first (the kind locked
+   * meanwhile) and confirmed when something goes; a count refused (the workspace cannot become personal) or failed is
+   * told in an error toast, nothing changed; else changed at once.
+   * @param {WorkspaceKind} kind Kind chosen.
+   * @returns {Promise<void>}
+   */
+  const chooseKind = async (kind: WorkspaceKind) => {
+    if (kind !== 'PERSO') return changeKind(kind);
+    setCounting(true);
+    const losses = await fetchPersonalSwitchLosses(workspace.id).catch((error: Error) => void onMutationError(error)).finally(() => setCounting(false));
+    if (!losses) return;
+    if (!losesSomething(losses)) return changeKind(kind);
+    confirmDestructive({ title: 'Passer l’espace en personnel', risks: personalSwitchRisks(workspace.label, losses), confirmLabel: 'Passer en personnel', onConfirm: () => changeKind(kind) });
+  };
+
   /**
    * Opens the form renaming the workspace, in the side panel as elsewhere.
    * @returns {void}
@@ -77,7 +96,7 @@ function WorkspaceRow({ workspace, index, count, current, fallbackId }: Workspac
             </Badge>
           )}
         </Group>
-        <SegmentedControl size="xs" aria-label="Type d’espace" data={KINDS} value={workspace.kind} onChange={(kind) => changeKind(kind as WorkspaceKind)} />
+        <SegmentedControl size="xs" aria-label="Type d’espace" data={KINDS} value={workspace.kind} disabled={counting} onChange={(kind) => void chooseKind(kind as WorkspaceKind)} />
         <InlineActions
           name={workspace.label}
           items={[

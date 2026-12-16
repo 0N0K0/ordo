@@ -333,7 +333,9 @@ const UnsubscribeScheduleKindDocument = graphql(`
 
 const CreateWorkScheduleDocument = graphql(`
   mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {
-    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)
+    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf) {
+      ...WorkScheduleFields
+    }
   }
 `);
 
@@ -371,7 +373,9 @@ const SetCalledOffDocument = graphql(`
 
 const PostponeDocument = graphql(`
   mutation PostponeCalendarEvent($id: ID!, $occurrenceDate: Date, $input: CalendarEventInput!) {
-    postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input)
+    postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input) {
+      id
+    }
   }
 `);
 
@@ -472,13 +476,17 @@ const UnsubscribeCalendarDocument = graphql(`
 
 const CreateCalendarEventDocument = graphql(`
   mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
-    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
+    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf) {
+      id
+    }
   }
 `);
 
 const UpdateCalendarEventDocument = graphql(`
   mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON, $exceptions: CalendarEventExceptionsChange) {
-    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions)
+    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions) {
+      id
+    }
   }
 `);
 
@@ -762,7 +770,7 @@ export function useCalendarEventMutations() {
         const asked: { rule: Recurrence | null } = { rule: null };
         const id = await withMovedRuleChoice((movedRule) => {
           asked.rule = movedRule;
-          return withLossConfirmation(async (confirmLoss) => (await execute(UpdateCalendarEventDocument, { ...variables, confirmLoss, movedRule })).updateCalendarEvent);
+          return withLossConfirmation(async (confirmLoss) => (await execute(UpdateCalendarEventDocument, { ...variables, confirmLoss, movedRule })).updateCalendarEvent.id);
         });
         return { id, movedRule: asked.rule };
       },

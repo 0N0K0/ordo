@@ -242,7 +242,7 @@ Une tâche ou une routine a une liste de **temps morts** (`deadTimes`, JSON, lis
 | `ringtone` | Sonnerie de la banque, gardée seulement quand elle est choisie ; inconnue : aucune (celle des réglages) | —                                                |
 
 - 20 temps morts au plus (`DEAD_TIMES_MAX` : « 20 temps morts au plus. »). Lus par `readDeadTimes` (les invalides écartés).
-- Un temps mort lancé lance un minuteur rattaché à l’élément (la tâche ; la routine et l’occurrence d’où il est lancé), de la durée du temps mort, modifiable au lancement, avec sa sonnerie. Écran : voir [Temps morts](../../features/activities/alarms.md#temps-morts).
+- Un temps mort lancé lance un minuteur rattaché à l’élément (la tâche ; la routine et l’occurrence d’où il est lancé), de la durée du temps mort, avec sa sonnerie, aussitôt (un clic) ; sa durée se change ensuite (« + 1 min », « + 5 min »). Écran : voir [Temps morts](../../features/activities/alarms.md#temps-morts).
 - Un temps mort n’est **pas du temps passé** (aucun `TimeEntry`), ni compté dans la durée de ses moments.
 - Copiés par « Dupliquer » ; gardés par la transformation tâche ↔ routine. Une routine les envoie toujours en entier (`deadTimes` requis, comme `links` : un champ omis ne les efface jamais) ; une tâche : champ omis = inchangé, `null` = aucun.
 - Les temps morts restent à côté des minuteurs enregistrés : une attente propre à l’élément, quand un minuteur enregistré est un minuteur de l’espace, réutilisé partout.

@@ -17,6 +17,7 @@ import type { OccurrenceLoss } from '../../services/core/occurrence-rows';
 import { routineLinksLostOnDelete } from '../../services/calendar/occurrence-rows';
 import { startedChecklistsLost } from '../../services/shopping/lists';
 import { shoppingLinksLost } from '../../services/shopping/list-routines';
+import { RoutineRef } from './routines';
 
 const LostOnDeleteRef = builder.objectRef<OccurrenceLoss>('LostOnDelete').implement({
   description: 'What a deletion takes with it, for its confirmation.',
@@ -41,14 +42,19 @@ builder.prismaObject('TimeEntry', {
   fields: (t) => ({
     id: t.exposeID('id'),
     projectId: t.exposeID('projectId', { nullable: true }),
-    routines: t.relation('routines', { description: 'Routines the time is spent on.' }),
+    routines: t.field({
+      type: [RoutineRef],
+      description: 'Routines the time is spent on.',
+      select: (_args, _context, nestedSelection) => ({ routines: { select: { routine: nestedSelection(true) } } }),
+      resolve: (entry) => entry.routines.map((link) => link.routine),
+    }),
     description: t.exposeString('description', { nullable: true }),
     startedAt: t.expose('startedAt', { type: 'DateTime' }),
     endedAt: t.expose('endedAt', { type: 'DateTime', nullable: true }),
     pausedAt: t.expose('pausedAt', { type: 'DateTime', nullable: true }),
     pausedSeconds: t.exposeInt('pausedSeconds'),
     duration: t.exposeInt('duration', { nullable: true, description: 'Seconds, pauses excluded; null while running.' }),
-    taskIds: t.idList(relationIds('tasks')),
+    taskIds: t.idList(relationIds('tasks', { key: 'taskId' })),
     documentId: t.exposeID('documentId', { nullable: true, description: 'Invoice the time is billed on.' }),
     events: t.relation('events', { description: 'Calendar events (occurrences) the time was spent on.' }),
     documentNumber: t.string({
@@ -213,7 +219,7 @@ builder.queryFields((t) => ({
         ...query,
         where: {
           ...(projectIds ? { projectId: { in: projectIds } } : {}),
-          ...(routineId ? { routines: { some: { id: routineId } } } : {}),
+          ...(routineId ? { routines: { some: { routineId } } } : {}),
           // Those crossing the moment too (a timer running past midnight, started the evening before).
           ...(since ? { OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gte: since } }] } : {}),
           ...(until ? { startedAt: { lt: until } } : {}),

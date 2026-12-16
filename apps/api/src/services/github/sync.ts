@@ -74,7 +74,7 @@ import { linksByProject } from './links';
 import { deletePendingGithubComments, pendingGithubCommentDeletions } from './comment-deletions';
 import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
-import { connectIds } from '../core/relations';
+import { changedLinkRows, CONTRIBUTOR_ID, contributorIdsOf, relinkRows } from '../core/relations';
 import { BY_POSITION } from '../core/ordering';
 import { toJson } from '../core/json';
 import { parisToday } from '../../today';
@@ -114,14 +114,14 @@ interface SyncSummary {
 
 const linkedTask = { select: { id: true, githubContentId: true, githubContentType: true } } as const;
 const include = {
-  assignees: { select: { id: true, githubLogin: true } },
-  categories: { select: { id: true, label: true } },
-  sprints: { select: { id: true, startDate: true, githubIterationId: true } },
+  assignees: CONTRIBUTOR_ID,
+  categories: { select: { category: { select: { id: true, label: true } } } },
+  sprints: { select: { sprint: { select: { id: true, startDate: true, githubIterationId: true } } } },
   parent: { select: { githubContentId: true, githubContentType: true } },
   blockedBy: { select: { blocker: linkedTask } },
   relationsA: { select: { taskB: linkedTask } },
   relationsB: { select: { taskA: linkedTask } },
-  timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { tasks: true } } } },
+  timeEntries: { where: { timeEntry: { duration: { not: null } } }, select: { timeEntry: { select: { duration: true, _count: { select: { tasks: true } } } } } },
 } as const;
 interface LinkedTask {
   id: string;
@@ -129,14 +129,14 @@ interface LinkedTask {
   githubContentType: string | null;
 }
 type SyncedTask = Task & {
-  assignees: { id: string; githubLogin: string | null }[];
-  categories: { id: string; label: string }[];
-  sprints: { id: string; startDate: Date; githubIterationId: string | null }[];
+  assignees: { contributorId: string }[];
+  categories: { category: { id: string; label: string } }[];
+  sprints: { sprint: { id: string; startDate: Date; githubIterationId: string | null } }[];
   parent: { githubContentId: string | null; githubContentType: string | null } | null;
   blockedBy: { blocker: LinkedTask }[];
   relationsA: { taskB: LinkedTask }[];
   relationsB: { taskA: LinkedTask }[];
-  timeEntries: { duration: number | null; _count: { tasks: number } }[];
+  timeEntries: { timeEntry: { duration: number | null; _count: { tasks: number } } }[];
 };
 
 /** What a sync needs to translate values between both sides. */
@@ -202,7 +202,7 @@ const relatedOf = (task: SyncedTask) => [...task.relationsA.map((relation) => re
  * @param {SyncedTask} task Task.
  * @returns {number} Hours.
  */
-const trackedHours = (task: SyncedTask) => round2(sumOf(task.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.tasks)) / 3600);
+const trackedHours = (task: SyncedTask) => round2(sumOf(task.timeEntries, ({ timeEntry }) => (timeEntry.duration ?? 0) / Math.max(1, timeEntry._count.tasks)) / 3600);
 
 /**
  * Whether the type is synchronized for an item: in a field of the board, or as issue type (issues only).
@@ -235,7 +235,7 @@ type InheritedValues = Pick<EffectiveTask, 'priorityId' | 'milestoneId' | 'deadl
  */
 function inheritedValues(task: SyncedTask, maps: Maps): InheritedValues {
   const effective = effectiveTaskOf(maps.inheritance, task.id);
-  if (!effective) return { priorityId: task.priorityId, milestoneId: task.milestoneId, deadline: formatOptionalDay(task.deadline), assigneeIds: task.assignees.map((assignee) => assignee.id) };
+  if (!effective) return { priorityId: task.priorityId, milestoneId: task.milestoneId, deadline: formatOptionalDay(task.deadline), assigneeIds: contributorIdsOf(task.assignees) };
   return { ...effective, deadline: githubDeadline(maps.inheritance, effective) };
 }
 
@@ -264,7 +264,7 @@ function localFields(task: SyncedTask, link: GithubProjectLink, maps: Maps, type
   if (type === 'ISSUE') {
     // Closed as done or as cancelled (the state reason of the issue), or open.
     fields.closed = task.closedAt !== null ? (task.closeReason ?? 'COMPLETED') : false;
-    if (link.syncLabels) fields.labels = labelKeys(task.categories.map((category) => category.label));
+    if (link.syncLabels) fields.labels = labelKeys(task.categories.map((link) => link.category.label));
     // The parent is an issue of the board (archived or not: both sides always show the same parent), or has no counterpart.
     fields.parent = taskParentValue(task.parentId, task.parent?.githubContentType === 'ISSUE' ? task.parent.githubContentId : null);
     fields.milestone = inherited.milestoneId ? (maps.milestoneLabel.get(inherited.milestoneId) ?? null) : null;
@@ -278,8 +278,9 @@ function localFields(task: SyncedTask, link: GithubProjectLink, maps: Maps, type
     // A board item has one iteration, a task several sprints: the iteration of the item when it is one of them,
     // otherwise the latest sprint of the task.
     const current = currentIteration ? maps.iterationSprint.get(currentIteration) : undefined;
-    const latest = [...task.sprints].sort((a, b) => b.startDate.getTime() - a.startDate.getTime())[0];
-    fields.iteration = current && task.sprints.some((sprint) => sprint.id === current) ? currentIteration : latest ? (maps.sprintIteration.get(latest.id) ?? `ordo:${latest.id}`) : null;
+    const sprints = task.sprints.map((link) => link.sprint);
+    const latest = [...sprints].sort((a, b) => b.startDate.getTime() - a.startDate.getTime())[0];
+    fields.iteration = current && sprints.some((sprint) => sprint.id === current) ? currentIteration : latest ? (maps.sprintIteration.get(latest.id) ?? `ordo:${latest.id}`) : null;
   }
   if (usable(link.startFieldId, maps, type)) fields.start = formatOptionalDay(task.startDate);
   if (usable(link.endFieldId, maps, type)) fields.end = formatOptionalDay(task.endDate);
@@ -403,7 +404,7 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
   if ('iteration' in values) {
     // The sprint of the iteration is added: a task may be in several sprints, none is taken away from GitHub.
     const sprintId = values.iteration ? maps.iterationSprint.get(String(values.iteration)) : undefined;
-    if (sprintId && !task.sprints.some((sprint) => sprint.id === sprintId)) data.sprints = { connect: [{ id: sprintId }] };
+    if (sprintId && !task.sprints.some((link) => link.sprint.id === sprintId)) data.sprints = changedLinkRows('sprintId', [sprintId], []);
   }
   if ('start' in values) data.startDate = parseOptionalDay((values.start as string | null) || null);
   if ('end' in values) data.endDate = parseOptionalDay((values.end as string | null) || null);
@@ -412,13 +413,13 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
     // Assignees without GitHub login stay (those it went by, inherited ones included).
     const kept = inheritedValues(task, maps).assigneeIds.filter((id) => !maps.loginByContributor.has(id));
     const synced = (values.assignees as string[]).map((login) => maps.contributorByLogin.get(login)).filter((id): id is string => Boolean(id));
-    data.assignees = { set: connectIds([...kept, ...synced]) };
+    data.assignees = relinkRows('contributorId', [...kept, ...synced]);
   }
   if ('labels' in values) {
     // The categories of the task of those names stay; the others are usable for the tasks (made usable, or created).
     const names = (values.labels as string[]).map((key) => item.labels.find((entry) => nameKey(entry.name) === key)?.name ?? key);
-    const ids = await categoriesForLabels('TASKS', names, task.categories, DEFAULT_LABEL_COLOR, maps.categories);
-    data.categories = { set: connectIds(ids) };
+    const ids = await categoriesForLabels('TASKS', names, task.categories.map((link) => link.category), DEFAULT_LABEL_COLOR, maps.categories);
+    data.categories = relinkRows('categoryId', ids);
   }
   let inherited: readonly string[] = task.inheritedFields;
   if ('parent' in values) {
@@ -928,7 +929,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
      * @returns {{ label: string, color?: string }[]} Labels.
      */
     const shownCategories = (task: SyncedTask) =>
-      task.categories.map((category) => {
+      task.categories.map(({ category }) => {
         const known = maps.categoryById.get(category.id);
         return { label: category.label, color: known ? shownCategoryColor(maps.categoryById, known) : undefined };
       });

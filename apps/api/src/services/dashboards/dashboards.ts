@@ -1,4 +1,4 @@
-import { type ChartConfig, chartConfigSchema, chartLabelSchema, dashboardLabelSchema, type DashboardSection, parseChartConfig, SECTION_SOURCES, sectionChartIssue } from '@ordo/shared';
+import { type ChartConfig, chartConfigSchema, chartLabelSchema, chartWithoutSource, dashboardLabelSchema, type DashboardSection, parseChartConfig, PRO_CHART_SOURCE, SECTION_SOURCES, sectionChartIssue } from '@ordo/shared';
 import { prisma } from '../../db';
 import { usableCategoryIds } from '../categories/usable';
 import type { Dashboard, DashboardChart, Prisma } from '../../generated/prisma/client';
@@ -8,6 +8,7 @@ import { deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { requirePro } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
+import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
 
 /** What locks a dashboard: itself, and its project (a dashboard of an archived project is read only with it). */
 const LOCKS = { archivedAt: true, project: { select: { archivedAt: true } } } as const;
@@ -309,3 +310,88 @@ export async function transferChart(id: string, target: { dashboardId: string | 
 export const DASHBOARDS_ARCHIVE_WRITES = {
   DASHBOARD: (ids, archivedAt) => prisma.dashboard.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
+
+/** What a workspace becoming personal takes from its dashboards: dashboards and charts deleted, charts that lose data sets. */
+export interface PersonalDashboardLosses {
+  dashboards: number;
+  charts: number;
+  trimmedCharts: number;
+}
+
+/**
+ * What a workspace becoming personal takes from its dashboards: the dashboards of the accounting (with their
+ * charts), the charts of the invoicing elsewhere (their own source), and the charts that only lose their data sets of
+ * the invoicing (`chartWithoutSource`). Run in the workspace.
+ * @returns {Promise<PersonalDashboardLosses>} Numbers.
+ */
+export async function personalDashboardLosses(): Promise<PersonalDashboardLosses> {
+  const [dashboards, charts] = await Promise.all([prisma.dashboard.count({ where: { section: 'ACCOUNTING' } }), billingCharts()]);
+  return { dashboards, charts: charts.gone.length, trimmedCharts: charts.changed.length };
+}
+
+/**
+ * Charts out of the dashboards of the accounting that read the invoicing: those that go (their own source), and
+ * those that keep their own source and lose their data sets of the invoicing (with their new configuration).
+ * @returns {Promise<{ gone: string[], changed: { id: string, config: unknown }[] }>} Charts.
+ */
+async function billingCharts(): Promise<{ gone: string[]; changed: { id: string; config: unknown }[] }> {
+  const charts = await prisma.dashboardChart.findMany({ where: { dashboard: { section: { not: 'ACCOUNTING' } } }, select: { id: true, config: true } });
+  const gone: string[] = [];
+  const changed: { id: string; config: unknown }[] = [];
+  for (const chart of charts) {
+    // A configuration is always stored as an object: anything else is left alone.
+    if (!chart.config || typeof chart.config !== 'object') continue;
+    const config = chartWithoutSource(chart.config, PRO_CHART_SOURCE);
+    if (config === null) gone.push(chart.id);
+    else if (config !== chart.config) changed.push({ id: chart.id, config });
+  }
+  return { gone, changed };
+}
+
+/**
+ * Takes the invoicing out of the dashboards of a workspace becoming personal (`personalDashboardLosses`): its
+ * dashboards of the accounting deleted with their charts, the charts of the invoicing deleted, the data sets of the
+ * invoicing removed from the other charts. Archived ones too. Run in the workspace, in the transaction of the change.
+ * @returns {Promise<void>}
+ */
+export async function dropBillingCharts(): Promise<void> {
+  await prisma.dashboard.deleteMany({ where: { section: 'ACCOUNTING' } });
+  const { gone, changed } = await billingCharts();
+  if (gone.length) await prisma.dashboardChart.deleteMany({ where: { id: { in: gone } } });
+  for (const chart of changed) await prisma.dashboardChart.update({ where: { id: chart.id }, data: { config: toJson(chart.config) } });
+}
+
+/**
+ * Configuration of a chart once the rows it cites that went are dropped: as rewritten while it still validates; else
+ * its sprint (burndown) and its categories detailed kept as they were (gone: the chart draws nothing for them), so that
+ * it is not read as the default configuration of its section.
+ * @param {unknown} before Configuration as stored.
+ * @param {unknown} after Configuration rewritten.
+ * @returns {unknown} Configuration to write.
+ */
+function keptChartConfig(before: unknown, after: unknown): unknown {
+  if (chartConfigSchema.safeParse(after).success || !chartConfigSchema.safeParse(before).success) return after;
+  const stored = before as { sprintId?: unknown; treasury?: { detailCategoryId?: unknown }; datasets?: { treasury?: { detailCategoryId?: unknown } }[] };
+  const kept = after as typeof stored;
+  /**
+   * Treasury filters with their category detailed as stored.
+   * @param {{ detailCategoryId?: unknown } | undefined} filters Filters rewritten.
+   * @param {{ detailCategoryId?: unknown } | undefined} was Filters as stored.
+   * @returns {object | undefined} Filters.
+   */
+  const detailed = (filters: { detailCategoryId?: unknown } | undefined, was: { detailCategoryId?: unknown } | undefined) =>
+    was?.detailCategoryId === undefined ? filters : { ...filters, detailCategoryId: was.detailCategoryId };
+  return {
+    ...kept,
+    ...(stored.sprintId !== undefined && { sprintId: stored.sprintId }),
+    ...(kept.treasury && { treasury: detailed(kept.treasury, stored.treasury) }),
+    ...(kept.datasets && { datasets: kept.datasets.map((dataset, index) => ({ ...dataset, treasury: detailed(dataset.treasury, stored.datasets?.[index]?.treasury) })) }),
+  };
+}
+
+/** Saved filters of the charts (`DashboardChart.config`), rewritten when a row they cite goes. */
+export const CHART_FILTER_ROWS: SavedFilterRows = {
+  rows: () => lockedFilterRows('DashboardChart', 'config'),
+  write: (id, config) => prisma.dashboardChart.update({ where: { id }, data: { config } }),
+  settled: keptChartConfig,
+};

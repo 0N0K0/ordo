@@ -79,7 +79,7 @@ Stockage : quantité, prix unitaire, remises (d’une ligne, générale), acompt
 8. TVA par taux = pourcentage arrondi de la base (après remise et déductions) ; les taux de base et de TVA nulles ne sont pas listés.
 9. `totalNet` = articles nets − remise générale − déductions ; `totalGross` = `totalNet` + TVA + débours.
 
-Les totaux HT, TVA et TTC sont recalculés et stockés à chaque enregistrement (`documentData`). Un acompte de devis n’est gardé que si sa valeur et son type sont donnés.
+Les totaux HT, TVA et TTC d’un brouillon ou d’un modèle sont recalculés et stockés à chaque enregistrement (`documentData`). À la validation, tous les totaux sont **figés** : ceux du document (HT, TVA, TTC, articles nets, remise générale, déductions, débours, TVA par taux) et les montants de chaque ligne (brut, remise, net) sont enregistrés, et tout ce qui lit les totaux d’un document définitif (PDF, Factur-X, éditeur, acomptes, « déjà facturé » d’un devis, soldes) lit ceux-là (`documentTotals` ; champ GraphQL `frozenTotals`, en centimes, nul pour un brouillon ou un modèle) : un changement du calcul ne change jamais un document émis. Une facture émise ne change jamais : un document définitif enregistré avant le calcul exact des lignes (montant d’une ligne exact sur les 5 décimales, `lineGross`) garde ses totaux HT, TVA et TTC tels qu’ils étaient (son montant dû, son solde), même quand ils sont à un centime de ses lignes figées (une ligne 1 × 1,005 € : 1,00 € alors, 1,01 € aujourd’hui) ; la migration `20261216100000_frozen_document_totals`, qui a figé les lignes et la TVA par taux des documents définitifs avec le calcul actuel, n’a pas touché ces totaux. Les totaux d’un brouillon ou d’un modèle sont calculés depuis ses lignes à chaque lecture. Un acompte de devis n’est gardé que si sa valeur et son type sont donnés.
 
 Taux usuels proposés (`VAT_RATES`) : 20, 10, 5,5, 2,1, 0.
 
@@ -121,7 +121,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - Duplication (`duplicateDocument`) : copie en brouillon du même type, datée du jour donné, sans échéance ; une facture d’acompte garde son devis d’origine ; refusée sur un archivé.
 - Projet (`setDocumentProject`) : changeable sur un brouillon comme sur un définitif (le projet n’est pas imprimé) ; refusé si archivé ; projet archivé refusé sauf s’il est déjà le sien.
 - Compte d’encaissement (`collectionAccountId`, `setDocumentCollectionAccount`, mutation `setAccountingDocumentCollectionAccount`) : le compte de trésorerie sur lequel une facture, une facture d’acompte ou un avoir doit être encaissé (ou remboursé). Exception au verrou d’un document définitif, comme le projet et les pièces jointes : il n’est pas imprimé et ne change rien au document légal, il se change donc sur un brouillon, sur le modèle d’une récurrente et sur un définitif. Un seul champ écrit ; refusé sur un devis (« Un devis n’est pas encaissé : seules les factures et les avoirs ont un compte d’encaissement. », sous `accountId`) et sur un archivé ; compte cherché dans l’espace (« Compte introuvable. »), un compte archivé refusé sauf s’il est déjà le sien ; `null` : aucun. Voir [Prévisionnel](treasury.md#prévisionnel).
-- Pièces jointes (`addDocumentAttachments`, `removeDocumentAttachment`) : sur brouillons et définitifs (elles ne font pas partie du document), pas sur un archivé. Voir [Fichiers et pièces jointes](../cross-cutting/files-and-attachments.md).
+- Pièces jointes (`addDocumentAttachments`, `removeDocumentAttachment`) : sur brouillons et définitifs (elles ne font pas partie du document), pas sur un archivé ; l’ajout rend les pièces jointes créées, dans leur ordre. Voir [Fichiers et pièces jointes](../cross-cutting/files-and-attachments.md).
 
 ## Temps facturé
 
@@ -147,6 +147,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - compteur = max(prochain numéro enregistré, plus grand compteur déjà attribué + 1) ; au-delà de 99 999 : « Numérotation épuisée pour cette année. » ;
 - numéro (`documentNumber`) : préfixe + année sur deux chiffres + compteur sur cinq chiffres (« F2600042 ») ; unique par espace ;
 - le vendeur (profil de la société sans les catégories de trésorerie) et l’acheteur (client, adresse du service s’il en a une, service, contact) sont figés (`sellerSnapshot`, `buyerSnapshot`) ;
+- les totaux du document et les montants de ses lignes sont figés (voir [Lignes et totaux](#lignes-et-totaux)), depuis le brouillon relu sous son verrou (`FOR UPDATE`) : un enregistrement du brouillon pendant la validation la fait refuser (« Une autre modification passait en même temps : rien n’a été enregistré, réessayez. », `CONFLICT`), un enregistrement qui arrive après elle est refusé comme sur tout document définitif ;
 - le statut de suivi devient le premier statut « À envoyer » de sa portée ; `finalizedAt` est daté ;
 - un avoir validé recalcule le statut de paiement de sa facture et le sien (`syncPaymentStatus`).
 
@@ -215,7 +216,7 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 - Statut donné à la main : de la portée du document (sinon « Statut » introuvable) ; un statut archivé est refusé sauf s’il est déjà le sien.
 - Envoi (`sendingData`) : moyen parmi `MAIL`, `CHORUS`, `POST`, `HAND`, `OTHER` (« Moyen d’envoi inconnu. ») ; date pas dans le futur (« La date d’envoi ne peut pas être dans le futur. ») ; sans date ou aujourd’hui : maintenant ; un jour passé est enregistré à midi UTC. Le statut donné doit être de catégorie « Envoyé » (« Ce statut n’est pas un statut d’envoi. »). L’envoi d’un mail depuis l’éditeur note `MAIL`.
 - Acceptation (`acceptQuote`) : devis seulement (« Seul un devis peut être accepté. ») ; le devis signé remplace le précédent (l’ancien fichier est supprimé). `removeSignedQuote` retire le fichier.
-- Relance notée (`addReminder`) : factures et acomptes seulement (« Seule une facture peut être relancée. ») ; note multiligne de 4 000 caractères au plus (« 4 000 caractères maximum. »), refusée plutôt que coupée ; vide → null. Supprimer une relance est refusé sur un document archivé.
+- Relance notée (`addReminder`) : factures et acomptes seulement (« Seule une facture peut être relancée. ») ; note multiligne de 4 000 caractères au plus (« 4 000 caractères maximum. »), refusée plutôt que coupée ; vide → null. Rend la relance notée. Supprimer une relance est refusé sur un document archivé.
 
 Destinataire (`billingRecipient` ; `billingRecipients` pour une liste, champ `billingEmail`) : email du contact, sinon du service, sinon du client.
 

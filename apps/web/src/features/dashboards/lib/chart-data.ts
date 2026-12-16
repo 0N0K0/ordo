@@ -1,4 +1,4 @@
-import { budgetActualChartConfig, chartReadsPeriod, isTimeDimension, parseChartConfig, periodOnlySources, SECTION_SOURCES, type ChartFormValues, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
+import { budgetActualChartConfig, chartReadsPeriod, isTimeDimension, parseChartConfig, periodOnlySources, PRO_CHART_SOURCE, SECTION_SOURCES, type ChartFormValues, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { DIMENSION_LABELS, measureLabel, periodLabel } from './aggregate';
 
@@ -37,16 +37,15 @@ export function periodPartNames(config: ChartConfig): { name: string; of: string
 
 /**
  * Sources offered for a chart or one of its data sets: those of its section, or every one (no invoicing in a
- * personal workspace, unless it is the one already chosen).
+ * personal workspace: `PRO_CHART_SOURCE`).
  * @param {DashboardSection} section Section of the dashboard.
  * @param {boolean} perso Personal workspace.
- * @param {ChartSource} current Source chosen.
  * @returns {ChartSource[]} Sources.
  */
-export function offeredSources(section: DashboardSection, perso: boolean, current: ChartSource): ChartSource[] {
+export function offeredSources(section: DashboardSection, perso: boolean): ChartSource[] {
   const only = SECTION_SOURCES[section];
   if (only) return [...only];
-  return (Object.keys(SOURCE_LABELS) as ChartSource[]).filter((source) => !perso || source !== 'documents' || source === current);
+  return (Object.keys(SOURCE_LABELS) as ChartSource[]).filter((source) => !perso || source !== PRO_CHART_SOURCE);
 }
 
 /**

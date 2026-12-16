@@ -7,9 +7,6 @@ import { Group, Stack, Text, Tooltip } from '@mantine/core';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { firstIssue, readScheduleCases, workScheduleSchema } from '@ordo/shared';
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
-import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem } from '../../../api/mutation';
-import type { WorkSchedulesQuery } from '../../../graphql/graphql';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { EditableDate, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
@@ -24,7 +21,7 @@ import { openFormPanel } from '../../../components/panels/panels';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useDeleteSchedules } from '../hooks/use-delete-schedules';
-import { calendarQueryKey, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule, type WorkSchedulePatch } from '../api';
+import { useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule, type WorkSchedulePatch } from '../api';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { describeScheduleCase, scheduleExceptionText, schedulesAndEphemeridesTitle } from '../lib/schedule-text';
@@ -65,7 +62,6 @@ export function WorkSchedulesManager({ ephemeridesOnly = false }: { ephemeridesO
   const { isPending: schedulesPending } = useWorkSchedules();
   const convert = useScheduleConversion();
   const { duplicate, update } = useWorkScheduleMutations();
-  const queryClient = useQueryClient();
   const setArchived = useSlotSourceArchiving('WORK_SCHEDULE', []);
 
   /**
@@ -104,15 +100,13 @@ export function WorkSchedulesManager({ ephemeridesOnly = false }: { ephemeridesO
   /**
    * « Dupliquer » a schedule: saved at once with its dates, cases and type, without its exceptions, then its form opens.
    * @param {boolean} ephemeris The nature of the schedule (its toast).
-   * @returns {DuplicateOptions<WorkSchedule, string>} Options.
+   * @returns {DuplicateOptions<WorkSchedule, WorkSchedule>} Options.
    */
-  const duplicateSchedule = (ephemeris: boolean): DuplicateOptions<WorkSchedule, string> => ({
+  const duplicateSchedule = (ephemeris: boolean): DuplicateOptions<WorkSchedule, WorkSchedule> => ({
     duplicate: (schedule) => duplicate.mutateAsync({ input: { ...scheduleInputOf(schedule), exceptions: [] }, copyOf: schedule.id }),
     done: wordsFor(ephemeris).copied,
-    open: (id) => {
-      const copy = cachedItem(queryClient, [...calendarQueryKey, 'work-schedules'], id, (data: WorkSchedulesQuery) => data.workSchedules);
-      if (copy) openForm({ schedule: copy });
-    },
+    // The copy as saved, given back by the API.
+    open: (copy) => openForm({ schedule: copy }),
   });
   /**
    * Words of selected rows: those of their nature when they all have the same, else « élément(s) ».

@@ -6,7 +6,7 @@ import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { currentWorkspaceId } from '../../workspace-context';
 import { requirePro } from '../workspaces/current-workspace';
 import { checkedPatch, givenColumns } from '../core/patch';
-import { connectIds, ID_ONLY, idsOf } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, relinkRows } from '../core/relations';
 import type { ReportIssuer } from '../core/pdf-report';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 
@@ -30,8 +30,8 @@ export interface InvoiceCategories {
  */
 export async function invoiceCategories(): Promise<InvoiceCategories> {
   // eslint-disable-next-line no-restricted-syntax -- invoiceCategories itself.
-  const company = await prisma.companyProfile.findFirst({ select: { invoiceCategories: ID_ONLY, creditNoteCategories: ID_ONLY } });
-  return { invoiceCategoryIds: idsOf(company?.invoiceCategories ?? []), creditNoteCategoryIds: idsOf(company?.creditNoteCategories ?? []) };
+  const company = await prisma.companyProfile.findFirst({ select: { invoiceCategories: CATEGORY_ID, creditNoteCategories: CATEGORY_ID } });
+  return { invoiceCategoryIds: categoryIdsOf(company?.invoiceCategories ?? []), creditNoteCategoryIds: categoryIdsOf(company?.creditNoteCategories ?? []) };
 }
 
 /**
@@ -43,8 +43,8 @@ export async function invoiceCategories(): Promise<InvoiceCategories> {
 export async function setInvoiceCategorySets(sets: Partial<InvoiceCategories>): Promise<void> {
   const company = await getCompanyProfile();
   const data = {
-    ...(sets.invoiceCategoryIds && { invoiceCategories: { set: connectIds(sets.invoiceCategoryIds) } }),
-    ...(sets.creditNoteCategoryIds && { creditNoteCategories: { set: connectIds(sets.creditNoteCategoryIds) } }),
+    ...(sets.invoiceCategoryIds && { invoiceCategories: relinkRows('categoryId', sets.invoiceCategoryIds) }),
+    ...(sets.creditNoteCategoryIds && { creditNoteCategories: relinkRows('categoryId', sets.creditNoteCategoryIds) }),
   };
   if (Object.keys(data).length) await prisma.companyProfile.update({ where: { id: company.id }, data });
 }

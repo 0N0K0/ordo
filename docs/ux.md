@@ -52,6 +52,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Ce qui change ailleurs (un autre onglet, une autre personne) apparaît sans recharger ; un champ en cours de saisie n’est jamais écrasé.
 - Une valeur héritée d’un parent est grisée, avec « Hérité de … » et « Rétablir l’héritage », partout de la même façon.
 - Un formulaire très simple se modifie sur place, dans sa carte ou sa ligne : alarmes, minuteurs, catégories et autres listes de réglages.
+  - Exception : un élément d’une liste de réglages créé depuis un choix (une catégorie, une unité, un magasin tapés dans le champ d’un formulaire) a son formulaire dans le panneau latéral, par-dessus le formulaire en cours : il n’a pas de ligne où se faire sur place.
 - Une modale ne sert qu’à confirmer, sauf :
   - le sous-formulaire d’un champ ouvert depuis le panneau (répétition, exceptions, horaires) ;
   - l’aperçu d’un élément en lecture (un évènement, une occurrence de routine, une tâche de l’agenda), avec « Modifier » qui ferme la modale et ouvre le panneau ;

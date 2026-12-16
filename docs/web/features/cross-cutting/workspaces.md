@@ -13,7 +13,8 @@ Tous les fichiers de `apps/web/src/features/workspaces/` : requête des espaces,
 | `workspacesQueryKey`                  | Clé `['workspaces']`, réexportée de `api/query-keys` ; lue aussi par `api/current-week.ts` (semaine de l’espace actif).                                                                                                                                                            |
 | `useWorkspaces()`                     | Requête `Workspaces` + `currentWorkspaceId`, `staleTime: Infinity` ; à la réception, appelle `rememberWorkspace(currentWorkspaceId)` pour épingler les requêtes de l’onglet.                                                               |
 | `useActiveWorkspace()`                | `{ workspace, perso }` : l’espace affiché et s’il est personnel. Utilisé par toutes les vues qui diffèrent en PERSO (barre latérale, formulaires de projet, accueil, agenda, trésorerie, achats, tableaux de bord, bénéficiaires…).        |
-| `useWorkspaceMutations()`             | `{ create, update, setNotifications, setWeek, move, remove }` (`useInvalidatingMutation`) ; toutes invalident `workspacesQueryKey`, sauf `setWeek` qui invalide tout le cache (« cette semaine » change partout). `create` rend l’id créé. |
+| `PersonalSwitchLosses`, `fetchPersonalSwitchLosses(id)` | Ce qu’un espace perd en devenant personnel (requête `PersonalSwitchLosses` : `dashboards`, `charts`, `trimmedCharts`), lu juste avant la confirmation. Utilisé par `WorkspacesManager`. |
+| `useWorkspaceMutations()`             | `{ create, update, setNotifications, setWeek, move, remove }` (`useInvalidatingMutation`) ; `update` invalide aussi `dashboardsKey` (un espace devenu personnel perd la facturation de ses tableaux de bord) ; toutes invalident `workspacesQueryKey`, sauf `setWeek` qui invalide tout le cache (« cette semaine » change partout). `create` rend l’id créé. |
 
 ### `api/switch.ts`
 
@@ -49,7 +50,7 @@ Internes : `COOKIE`, `WINDOW_KEY`, `windowWorkspace`, `setCookie`, `ITEM_PAGES` 
 ### `components/WorkspacesManager.tsx`
 
 - `WorkspacesManager()` : `SettingsGrid` avec la section « Espaces » (une ligne par espace) et « Nouvel espace » (libellé limité à `TEXT_MAX`, type par défaut `PERSO`, toast « Espace créé. »). Utilisé par `SettingsPage` (onglet `workspaces`) et le panneau ouvert depuis le sélecteur.
-- `WorkspaceRow({ workspace, index, count, current, fallbackId })` (interne) : type (`SegmentedControl`), menu `InlineActions` (« Renommer » via `openLabelForm` + `workspaceLabelSchema`, `moveEntries`, « Ouvrir »), `RemoveButton` + `confirmDestructive` (bascule sur `fallbackId` si l’espace ouvert est supprimé), puces des notifications (`Chip.Group`). La semaine de l’espace se règle dans les paramètres de l’agenda (`WeekSettings`, voir [Agenda](../activities/calendar.md)).
+- `WorkspaceRow({ workspace, index, count, current, fallbackId })` (interne) : type (`SegmentedControl`, désactivé pendant le compte ; passer en personnel compte d’abord ce qui part, `fetchPersonalSwitchLosses`, son refus ou son échec en toast d’erreur, et le fait confirmer par `confirmDestructive` avec `personalSwitchRisks` quand quelque chose part), menu `InlineActions` (« Renommer » via `openLabelForm` + `workspaceLabelSchema`, `moveEntries`, « Ouvrir »), `RemoveButton` + `confirmDestructive` (bascule sur `fallbackId` si l’espace ouvert est supprimé), puces des notifications (`Chip.Group`). La semaine de l’espace se règle dans les paramètres de l’agenda (`WeekSettings`, voir [Agenda](../activities/calendar.md)).
 - Constantes internes : `KINDS`, `SOURCES`, `WEEKDAYS`.
 
 ### `components/WorkspaceSwitcher.tsx` (+ `WorkspaceSwitcher.module.css`)
@@ -59,6 +60,15 @@ Internes : `COOKIE`, `WINDOW_KEY`, `windowWorkspace`, `setCookie`, `ITEM_PAGES` 
 ### `components/ProOnly.tsx`
 
 `ProOnly({ children })` : garde de route ; en PERSO, `PageMessage` « Indisponible dans un espace personnel ». Utilisé par `app/router.tsx` pour `/accounting`, `/accounting/imported/:id`, `/accounting/:id` et `/clients/:id`.
+
+## `lib/`
+
+### `lib/personal-losses.ts`
+
+- `personalSwitchRisks(label, losses)` : risques de la confirmation d’un espace qui devient personnel : tableaux de bord de la facturation et graphiques de facturation supprimés, autres graphiques qui perdent leurs jeux de données de facturation, comptés (`countWith`, `countOf` ; « autres » seulement à côté de graphiques supprimés).
+- `losesSomething(losses)` : quelque chose part (la confirmation est demandée alors).
+
+Utilisés par `WorkspacesManager`.
 
 ## `pages/`
 

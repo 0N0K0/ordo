@@ -27,7 +27,7 @@ const budget = (id: string, categories: string[], amount: number) => ({
   repeatEvery: 1,
   repeatUntil: null,
   archivedAt: null,
-  categories: categories.map((category) => ({ id: category })),
+  categories: categories.map((categoryId) => ({ categoryId })),
 });
 
 /**
@@ -44,7 +44,7 @@ const entry = (id: string, status: 'ACTUAL' | 'FORECAST', day: string, categorie
   status,
   date: parseDay(day),
   amount: decimal(amount),
-  categories: categories.map((category) => ({ id: category })),
+  categories: categories.map((categoryId) => ({ categoryId })),
   contextId: null,
   recurrence: null,
   exceptions: [],

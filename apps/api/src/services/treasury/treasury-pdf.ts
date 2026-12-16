@@ -25,15 +25,16 @@ import {
   sumOf,
   toCents,
 } from '@ordo/shared';
+import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds, type LinksBothWays } from './treasury-links';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { BY_POSITION } from '../core/ordering';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { accountBalances } from './treasury';
-import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, startReport, writeHeading } from '../core/pdf-report';
+import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, type ReportFile, startReport, writeHeading } from '../core/pdf-report';
 import { issuerName, reportIssuer } from '../accounting/company';
 import { decimalCents, fromDecimal } from '../core/decimal';
-import { ID_ONLY, idsOf } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf } from '../core/relations';
 
 /** Period (and account) of a statement. */
 const statementSchema = z
@@ -71,11 +72,18 @@ type StatementEntry = {
   id: string;
   date: Date;
   amount: { toNumber(): number };
-  links: { id: string }[];
-  linkedBy: { id: string }[];
-  linkedByLines: { id: string }[];
-  lines: { id: string; mode: TreasuryLineMode; value: { toNumber(): number }; date: Date | null; links: { id: string }[]; linkedBy: { id: string }[]; linkedEntries: { id: string }[] }[];
+  links: readonly { toId: string }[];
+  linkedBy: readonly { fromId: string }[];
+  linkedByLines: readonly { lineId: string }[];
+  lines: (LinksBothWays & { id: string; mode: TreasuryLineMode; value: { toNumber(): number }; date: Date | null; linkedEntries: readonly { entryId: string }[] })[];
 };
+
+/**
+ * Ids as the offset of linked money in and out reads them (`{ id }`).
+ * @param {readonly string[]} ids Ids.
+ * @returns {{ id: string }[]} Rows.
+ */
+const asRows = (ids: readonly string[]) => ids.map((id) => ({ id }));
 
 /**
  * An entry of the statement as the offset of linked money in and out reads it: links of either side, amounts in euros.
@@ -87,15 +95,15 @@ export function linkableEntry(entry: StatementEntry): LinkableEntry {
     id: entry.id,
     date: formatDay(entry.date),
     amount: fromDecimal(entry.amount),
-    linkedEntries: [...entry.links, ...entry.linkedBy],
-    linkedByLines: entry.linkedByLines,
+    linkedEntries: asRows(linkedBothWays(entry)),
+    linkedByLines: asRows(linkingLineIds(entry)),
     lines: entry.lines.map((line) => ({
       id: line.id,
       mode: line.mode,
       value: fromDecimal(line.value),
       date: formatOptionalDay(line.date),
-      linkedLines: [...line.links, ...line.linkedBy],
-      linkedEntries: line.linkedEntries,
+      linkedLines: asRows(linkedBothWays(line)),
+      linkedEntries: asRows(lineEntryIds(line)),
     })),
   };
 }
@@ -108,9 +116,9 @@ export function linkableEntry(entry: StatementEntry): LinkableEntry {
  * Forecasts are left out. The running balance only counts an entry from the opening date of its account, and
  * an account opened during the period adds its opening balance that day.
  * @param {StatementInput} input Period and account.
- * @returns {Promise<{ filename: string, content: Buffer }>} File name and PDF.
+ * @returns {Promise<ReportFile>} PDF and its file name.
  */
-export async function treasuryStatementPdf(input: StatementInput): Promise<{ filename: string; content: Buffer }> {
+export async function treasuryStatementPdf(input: StatementInput): Promise<ReportFile> {
   const { from, to, accountId } = parseInput(statementSchema, input);
   const accounts = await prisma.treasuryAccount.findMany({ where: accountId ? { id: accountId } : {}, orderBy: BY_POSITION });
   if (accountId && !accounts.length) throw notFound('Compte');
@@ -121,17 +129,17 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
     where: { status: 'ACTUAL', accountId: { in: accounts.map((account) => account.id) }, date: { gte: parseDay(from), lte: parseDay(to) } },
     include: {
       account: { select: { label: true } },
-      categories: ID_ONLY,
+      categories: CATEGORY_ID,
       context: { select: { scheduleType: { select: { label: true } } } },
       method: { select: { label: true } },
       client: { select: { name: true } },
       counterparty: { select: { name: true } },
       allocations: { select: { document: { select: { number: true } }, importedDocument: { select: { number: true } } } },
-      links: { select: { id: true, label: true } },
-      linkedBy: { select: { id: true, label: true } },
-      linkedByLines: ID_ONLY,
+      links: { select: { toId: true, to: { select: { label: true } } } },
+      linkedBy: { select: { fromId: true, from: { select: { label: true } } } },
+      linkedByLines: ENTRY_LINKS.linkedByLines,
       libraryDocuments: { select: { title: true } },
-      projectResources: { select: { label: true } },
+      projectResources: { select: { resource: { select: { label: true } } } },
       lines: {
         orderBy: BY_POSITION,
         select: {
@@ -139,7 +147,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
           label: true,
           mode: true,
           value: true,
-          categories: ID_ONLY,
+          categories: CATEGORY_ID,
           loan: true,
           date: true,
           member: { select: { name: true } },
@@ -147,9 +155,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
           counterparty: { select: { name: true } },
           context: { select: { scheduleType: { select: { label: true } } } },
           project: { select: { label: true } },
-          links: ID_ONLY,
-          linkedBy: ID_ONLY,
-          linkedEntries: ID_ONLY,
+          ...LINE_LINKS,
         },
       },
     },
@@ -161,11 +167,11 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
   const categoryById = mapById(categories);
   /**
    * Full paths of some categories, one under the other.
-   * @param {readonly { id: string }[]} rows Categories.
+   * @param {readonly { categoryId: string }[]} rows Links to the categories.
    * @returns {string} Paths, empty without category.
    */
-  const categoryPaths = (rows: readonly { id: string }[]) =>
-    idsOf(rows)
+  const categoryPaths = (rows: readonly { categoryId: string }[]) =>
+    categoryIdsOf(rows)
       .map((id) => pathOf(categoryById, id, (category) => category.label))
       .sort(collator.compare)
       .join('\n');
@@ -333,8 +339,8 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
     pendingOpenings = pendingOpenings.filter((item) => item.day > day);
     if (counted(entry)) running += amounts[index];
 
-    const linked = [...entry.links, ...entry.linkedBy].map((item) => item.label);
-    const supports = [...entry.libraryDocuments.map((item) => item.title), ...entry.projectResources.map((item) => item.label)];
+    const linked = [...entry.links.map((link) => link.to.label), ...entry.linkedBy.map((link) => link.from.label)];
+    const supports = [...entry.libraryDocuments.map((item) => item.title), ...entry.projectResources.map((link) => link.resource.label)];
     const documents = entry.allocations.map((allocation) => allocation.document?.number ?? (allocation.importedDocument ? `${allocation.importedDocument.number} (importé)` : '')).filter(Boolean);
     const details = [
       // The context of a whole entry (those of a split one are on its lines).

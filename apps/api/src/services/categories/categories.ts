@@ -1,4 +1,5 @@
 import { ancestorsOf, CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, nameKey, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
@@ -63,6 +64,7 @@ export const CATEGORY_ROWS: TreeListRows<Category> = {
   writeOne: (id, data) => prisma.category.update({ where: { id }, data }),
   liftChildren: (id, parentId) => prisma.category.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.category.delete({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**
@@ -93,12 +95,14 @@ const categories = treeListService<Category, ParsedCategory, CategoryInput>('cat
     // The label checked when it is new or changed, or put under another parent: a category the migration kept next to one
     // of the same key (a wider key than its merge) still changes its other fields.
     if (!current || data.label !== current.label || parentId !== current.parentId) await assertLabelFree(data.label, parentId, current?.id);
-    if (parentId) {
+    // A usage checked against the parent when newly given (a new category, a usage checked) or under another parent.
+    const checked = CATEGORY_USAGES.filter((usage) => {
+      const field = CATEGORY_USAGE_FIELDS[usage];
+      return data[field] && (!current || !current[field] || parentId !== current.parentId);
+    });
+    if (parentId && checked.length) {
       const parent = await findOrNotFound(prisma.category, parentId, 'Catégorie parente');
-      for (const usage of CATEGORY_USAGES) {
-        const field = CATEGORY_USAGE_FIELDS[usage];
-        if (data[field] && !parent[field]) throw fieldError(field, parentNotUsableMessage(usage));
-      }
+      for (const usage of checked) if (!parent[CATEGORY_USAGE_FIELDS[usage]]) throw fieldError(CATEGORY_USAGE_FIELDS[usage], parentNotUsableMessage(usage));
     }
     return data;
   },
@@ -143,10 +147,11 @@ export async function createCategory(input: CategoryInput, usage?: CategoryUsage
  * @param {string} id Category.
  * @returns {Promise<string[]>} Tasks.
  */
-const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prisma.task.findMany({ where: { categories: { some: { id } } }, select: { id: true } }));
+const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prisma.task.findMany({ where: { categories: { some: { categoryId: id } } }, select: { id: true } }));
 
 /**
- * Updates a category, the fields given over those it has, checked as the whole category: under another parent it goes
+ * Updates a category, the fields given over those it has, checked as the category will be; only the fields that
+ * change are written (`treeListService`): under another parent it goes
  * last and keeps only the usages its new parent has (those not given); a usage unchecked is unchecked on its
  * sub-categories (by the database); the items that have it keep it; renamed to another label for GitHub (`nameKey`),
  * its tasks are marked changed in the same transaction (`markCategoriesChanged`: their labels go to GitHub). Read and
@@ -319,8 +324,25 @@ export async function categoriesForLabels(usage: CategoryUsage, labels: readonly
   return [...new Set(ids)];
 }
 
-/** Relations of a category to the items having it through a join table (events, tasks… invoicing settings). */
-export const CATEGORY_LINKS = ['events', 'tasks', 'routines', 'projects', 'lists', 'treasuryEntries', 'treasuryLines', 'treasuryBudgets', 'invoiceProfiles', 'creditNoteProfiles'] as const;
+/**
+ * Relations of a category to the items having it through a table of links (events, tasks… invoicing settings), each
+ * with the column of the item in its links.
+ */
+export const CATEGORY_LINK_KEYS = {
+  events: 'eventId',
+  tasks: 'taskId',
+  routines: 'routineId',
+  projects: 'projectId',
+  lists: 'listId',
+  treasuryEntries: 'entryId',
+  treasuryLines: 'lineId',
+  treasuryBudgets: 'budgetId',
+  invoiceProfiles: 'profileId',
+  creditNoteProfiles: 'profileId',
+} as const;
+
+/** Relations of a category to the items having it through a table of links (`CATEGORY_LINK_KEYS`). */
+export const CATEGORY_LINKS = Object.keys(CATEGORY_LINK_KEYS) as (keyof typeof CATEGORY_LINK_KEYS)[];
 
 /** What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level. */
 export interface CategoryUses {

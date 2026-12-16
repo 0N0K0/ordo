@@ -1,7 +1,9 @@
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import {
   addQuantities,
   checklistItemSchema,
   clipText,
+  freeLabel,
   itemNoteSchema,
   mapById,
   MARKDOWN_MAX,
@@ -30,7 +32,8 @@ import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type List, type ListItem, type Checklist, type ChecklistItem, type ShoppingItem, type ShoppingList } from '../../generated/prisma/client';
-import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
+import { assertLabelFree } from '../core/labels';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, createShoppingList, editablePlace, type ItemPlace, shoppingListPlace, tasksClosed } from './shopping';
 import { holderItems, lockPlace, OUT_OF_DELIVERY } from './holders';
@@ -42,7 +45,7 @@ import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './ref
 import { usableCategoryIds } from '../categories/usable';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { connectIds } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, linkRows, relinkRows } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { itemsToBuy } from './list-stock';
 import { partsOf, readSources, sourceRows, SOURCES_ORDER, withSource, type ListPart, type StoredSource } from './list-parts';
@@ -175,6 +178,9 @@ async function assertCategories(ids: string[], current: string[] = []): Promise<
   return usableCategoryIds('LISTS', ids, { keep: current, field: 'categoryIds' });
 }
 
+/** Refusal of a list label already taken (lists are unique by label in the workspace, archived ones included). */
+export const LIST_TAKEN = 'Une liste porte déjà ce libellé.';
+
 /** Image of a list given with a change: a new file, or the current one removed. */
 export interface ListIconChange {
   icon?: File | null;
@@ -188,8 +194,9 @@ export interface ListIconChange {
  */
 export async function createList({ icon, removeIcon: _removeIcon, ...input }: ListInput & ListIconChange): Promise<List> {
   const data = await newListData(input);
+  await assertLabelFree('list', data.label, { message: LIST_TAKEN });
   const iconId = icon ? await storeIcon(icon) : null;
-  return prisma.list.create({ data: { ...data, iconId, position: await nextPositionIn('list') } });
+  return prisma.list.create({ data: { ...data, iconId, position: await nextPositionIn('list') } }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
 }
 
 /**
@@ -202,7 +209,7 @@ async function newListData(input: ListInput, kept: { projectId: string | null; c
   const data = parseInput(listSchema, input);
   await assertActive(prisma.project, data.projectId, 'Projet', { keep: kept?.projectId, field: 'projectId' });
   const categories = await assertCategories(data.categoryIds, kept?.categoryIds);
-  return { label: data.label, color: data.color, note: data.note || null, portions: data.portions, projectId: data.projectId, categories: { connect: connectIds(categories) } };
+  return { label: data.label, color: data.color, note: data.note || null, portions: data.portions, projectId: data.projectId, categories: linkRows('categoryId', categories) };
 }
 
 /**
@@ -214,41 +221,44 @@ async function newListData(input: ListInput, kept: { projectId: string | null; c
  * @returns {Promise<List>} List.
  */
 export async function updateList(id: string, { icon, removeIcon, ...changes }: Partial<ListInput> & ListIconChange): Promise<List> {
-  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Liste');
+  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { categories: CATEGORY_ID } }), 'Liste');
   refuseArchived(list);
-  const current = list.categories.map((category) => category.id);
+  const current = categoryIdsOf(list.categories);
   const { values } = checkedPatch(listSchema, { label: list.label, color: list.color, note: list.note, portions: list.portions, projectId: list.projectId, categoryIds: current }, changes);
   if (patchGives(changes, ['projectId'])) await assertActive(prisma.project, values.projectId, 'Projet', { keep: list.projectId, field: 'projectId' });
   const categories = patchGives(changes, ['categoryIds']) ? await assertCategories(values.categoryIds, current) : null;
+  if (patchGives(changes, ['label']) && values.label !== list.label) await assertLabelFree('list', values.label, { message: LIST_TAKEN, exceptId: id });
   const iconId = await resolveIconUpdate(list.iconId, { icon, removeIcon });
   const updated = await prisma.list.update({
     where: { id },
     data: {
       ...givenColumns({ label: values.label, color: values.color, note: values.note || null, portions: values.portions, projectId: values.projectId }, changes),
       ...(iconId !== undefined && { iconId }),
-      ...(categories && { categories: { set: connectIds(categories) } }),
+      ...(categories && { categories: relinkRows('categoryId', categories) }),
     },
-  });
+  }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
   if (iconId !== undefined) await deleteOrphanIcons([list.iconId]);
   return updated;
 }
 
 /**
- * Copies a list (same label, color, image and portions) with its items (the lists it contains too) and saved timers,
+ * Copies a list (its label, numbered when taken: the first free « (2) », « (3) »…; same color, image and portions) with its items (the lists it contains too) and saved timers,
  * last of the list, in one go; its project and categories are kept even archived.
  * @param {string} id List.
  * @returns {Promise<List>} Copy.
  */
 export async function duplicateList(id: string): Promise<List> {
-  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: { select: { id: true } } } }), 'Liste');
+  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: CATEGORY_ID } }), 'Liste');
   refuseArchived(list);
-  const categoryIds = list.categories.map((category) => category.id);
+  const categoryIds = categoryIdsOf(list.categories);
   // Its project and categories go with it, even archived (they are already its own).
   const data = await newListData({ label: list.label, color: list.color, note: list.note, portions: list.portions, projectId: list.projectId, categoryIds }, { projectId: list.projectId, categoryIds });
   // The list, its saved timers and its items at once: a copy is whole or not made.
   return prisma.$transaction(async (tx) => {
+    // Its label unique among the lists: the first free « (2) », « (3) »…
+    const taken = new Set((await tx.list.findMany({ select: { label: true } })).map((other) => other.label));
     // The same image (an image may be used by several rows).
-    const copy = await tx.list.create({ data: { ...data, iconId: list.iconId, position: await nextPositionIn('list', {}, tx), savedCountdowns: await linkedSavedCountdowns('LIST', id, tx) } });
+    const copy = await tx.list.create({ data: { ...data, label: freeLabel(list.label, taken), iconId: list.iconId, position: await nextPositionIn('list', {}, tx), savedCountdowns: await linkedSavedCountdowns('LIST', id, tx) } });
     for (const item of list.items)
       await tx.listItem.create({
         data: {
@@ -269,12 +279,11 @@ export async function duplicateList(id: string): Promise<List> {
           storageId: item.storageId,
           optional: item.optional,
           position: item.position,
-          members: { connect: item.members },
-          relations: { connect: item.relations },
+          ...peopleData(peopleIds(item), 'connect'),
         },
       });
     return copy;
-  });
+  }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
 }
 
 /**
@@ -285,7 +294,7 @@ export async function duplicateList(id: string): Promise<List> {
  */
 export async function deleteList(id: string): Promise<void> {
   const list = await prisma.list.findUnique({ where: { id }, select: { iconId: true } });
-  await deleteOrNotFound(prisma.list.deleteMany({ where: { id } }), 'Liste');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.list.deleteMany({ where: { id } }), 'Liste'));
   // Its image, when nothing else uses it.
   await deleteOrphanIcons([list?.iconId]);
 }
@@ -334,8 +343,7 @@ export async function addListProducts(listId: string, productIds: string[]): Pro
           perishable: product.perishable,
           storageId: product.storageId,
           position: start + index,
-          members: { connect: product.members },
-          relations: { connect: product.relations },
+          ...peopleData(peopleIds(product), 'connect'),
         },
       }),
     ),
@@ -566,7 +574,7 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
                 perishable: part.perishable || product.perishable,
                 storageId: part.storageId ?? product.storageId,
                 optional: part.optional,
-                ...(part.memberIds.length || part.relationIds.length ? { members: { connect: connectIds(part.memberIds) }, relations: { connect: connectIds(part.relationIds) } } : {}),
+                ...(part.memberIds.length || part.relationIds.length ? peopleData(part, 'connect') : {}),
               },
             })
           : await prisma.shoppingItem.create({
@@ -581,8 +589,7 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
                 perishable: part.perishable,
                 storageId: part.storageId,
                 optional: part.optional,
-                members: { connect: connectIds(part.memberIds) },
-                relations: { connect: connectIds(part.relationIds) },
+                ...peopleData(part, 'connect'),
                 position,
               },
             });

@@ -1,7 +1,7 @@
 import { parisParts } from '../dates/days';
 import { DAY_MINUTES } from '../dates/time-slot';
 import { minutesToTime, timeToMinutes } from '../dates/times';
-import { freeZones, windowMinutes, type DayInterval } from './day-blocks';
+import { byUrgency, freeZones, placeInFreeZones, windowMinutes, type DayInterval } from './day-blocks';
 import { slotSpan, type TimeWindow } from './slot-conditions';
 import type { PlannedSlot } from './work-schedules';
 
@@ -47,8 +47,8 @@ export interface MyDayItem {
   /** Its due day (YYYY-MM-DD): the closest placed first among equals. Optional. Default = none (after the others). */
   dueDate?: string | null;
   /**
-   * Late (a routine whose occurrence is past due, a task past its « Échéance », a delivery not received after its
-   * period): placed in the free zones of today, before the others of its priority. Optional. Default = false.
+   * Late (a routine whose occurrence is past due, a task past its « Échéance »: placed in the free zones of today,
+   * before the others of its priority; a delivery not received after its period: at its hours). Optional. Default = false.
    */
   late?: boolean;
   /** Done (a task, a moment of a routine, a delivery received): at the bottom. Optional. Default = false. */
@@ -191,15 +191,16 @@ const noLimit = (windows: readonly TimeWindow[] | null): boolean => !windows || 
 
 /**
  * Whether an item is placed in the free zones of the day rather than at fixed hours: a task or a routine without hours
- * of its own (« N’importe quand », its windows from its condition only), and today a late task, routine or delivery.
+ * of its own (« N’importe quand », its windows from its condition only), and today a late task or routine (a late
+ * delivery stays at its hours).
  * @param {MyDayItem} item Item.
  * @param {boolean} today The day shown is today.
  * @returns {boolean} In the free zones.
  */
 function anytime(item: MyDayItem, today: boolean): boolean {
-  if (item.kind !== 'task' && item.kind !== 'routine' && item.kind !== 'delivery') return false;
+  if (item.kind !== 'task' && item.kind !== 'routine') return false;
   if (item.late && today) return true;
-  return item.kind !== 'delivery' && !item.ownHours && !item.time?.start && !item.time?.end;
+  return !item.ownHours && !item.time?.start && !item.time?.end;
 }
 
 /**
@@ -274,48 +275,28 @@ function busyOf(item: MyDayItem, placement: Placement, day: string): DayInterval
 }
 
 /**
- * Order of the items to place in the free zones: priority (none last), late first, due day closest first (none last),
- * then as given.
- * @param {Entry<MyDayItem>} a Item placed.
- * @param {Entry<MyDayItem>} b Item placed.
- * @returns {number} Comparison.
- */
-function byUrgency(a: Entry<MyDayItem>, b: Entry<MyDayItem>): number {
-  const [x, y] = [a.row.item, b.row.item];
-  return (
-    (x.priority ?? Number.MAX_SAFE_INTEGER) - (y.priority ?? Number.MAX_SAFE_INTEGER) ||
-    Number(!x.late) - Number(!y.late) ||
-    (x.dueDate ?? '9999-99-99').localeCompare(y.dueDate ?? '9999-99-99') ||
-    a.index - b.index
-  );
-}
-
-/**
- * Places the items to place in the free zones of the day, in the order of `byUrgency`: each at the start of the first
- * free zone within its windows (none: anywhere) long enough for its « Durée », which it then keeps busy; without
- * « Durée », a line with no length at the start of the first one (nothing kept busy); with no zone long enough, in
- * « Sans place » (`unplaced`).
+ * Places the items to place in the free zones of the day (`placeInFreeZones`, the placement shared with the agenda):
+ * each at its start, keeping its « Durée » busy; with no zone long enough, in « Sans place » (`unplaced`).
  * @param {Entry<T>[]} entries Items to place (block `anytime`).
  * @param {DayInterval[]} zones Free zones of the day, in order.
  * @returns {void}
  */
 function placeInZones<T extends MyDayItem>(entries: Entry<T>[], zones: DayInterval[]): void {
-  let free = zones;
-  for (const entry of [...entries].sort(byUrgency)) {
-    const { item } = entry.row;
-    const windows = noLimit(item.windows ?? null) ? WHOLE_DAY : item.windows!.map(windowMinutes);
-    const length = item.duration ?? 0;
-    // Each free zone within its windows, in order.
-    const spots = free.flatMap((zone) => windows.map((window) => ({ start: Math.max(zone.start, window.start), end: Math.min(zone.end, window.end) })));
-    const spot = spots.find((part) => part.end > part.start && part.end - part.start >= length);
-    if (!spot) {
-      entry.block = 'unplaced';
-      continue;
-    }
-    entry.block = 'hour';
-    entry.row.time = minutesToTime(spot.start);
-    if (length) free = freeZones(free, [{ start: spot.start, end: spot.start + length }]);
-  }
+  const starts = placeInFreeZones(
+    entries.map(({ row: { item } }) => ({
+      duration: item.duration,
+      priority: item.priority,
+      late: item.late,
+      dueDate: item.dueDate,
+      windows: noLimit(item.windows ?? null) ? null : item.windows!.map(windowMinutes),
+    })),
+    zones,
+  );
+  entries.forEach((entry, index) => {
+    const start = starts[index];
+    entry.block = start === null ? 'unplaced' : 'hour';
+    if (start !== null) entry.row.time = minutesToTime(start);
+  });
 }
 
 /**
@@ -517,6 +498,7 @@ export function myDayRows<T extends MyDayItem, S extends MyDaySlot = MyDaySlot>(
     hours,
     unplaced: nest(
       of('unplaced')
+        .map(({ row, index }) => ({ item: row.item, index, row }))
         .sort(byUrgency)
         .map(({ row }) => row),
       parents,

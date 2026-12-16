@@ -4,7 +4,6 @@
 
 ## Incohérences entre le web et l’API
 
-- **Quantité tapée d’un élément acheté :** le web la montre en lecture seule une fois l’élément acheté, mais l’API la laisse changer (`updateItem`, `apps/api/src/services/shopping/shopping.ts`) ; ce qu’un achat garde du stock suit cette quantité (`wantedInAll`, `apps/api/src/services/shopping/list-stock.ts`) : acheté avec 4 tapés et 2 pris du stock, un appel qui la met à 1 libère 3 du stock alors que l’achat est fait.
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Formulaires de données hors de la disposition commune
@@ -13,26 +12,9 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Bibliothèque de documents** (`features/library`). _Gardé jusqu’à la réécriture de la bibliothèque._
 
-## Plages par jours
-
-- **Coupure au milieu d'une occurrence de plusieurs jours :** « Celle-ci et les suivantes » sur un créneau d'un autre jour que le premier d'une occurrence mensuelle ou annuelle de plusieurs jours (le 15 pendant 3 jours, une plage le 2e jour, déplacée du 16 au 17) : la partie d'avant garde cette occurrence et la suite la recommence, une plage s'y montre deux fois. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
-
 ## Comportements à confirmer
 
-- **Non réparti d’une occurrence « modifiée » d’une prévision :** la répartition dépliée sous une occurrence qui a son propre montant (`TreasuryPage.tsx`, `EntryLinesTable.tsx`) compte ses lignes en pourcentage et son « Non réparti » sur le montant de la série, alors que la ligne montre celui de l’occurrence ; ses parts attendues (`pendingParts`, à la réalisation) le comptent bien sur l’occurrence. Voir [Trésorerie](features/finances/treasury.md).
-
-- **« Faite » d'une routine et d'une occurrence :** le champ `done` d'une routine (`apps/api/src/graphql/modules/routines.ts`, `momentsDone`) est vrai dès que chaque moment obligatoire possible est coché, même sans aucune coche (une occurrence dont le seul moment possible est facultatif, ou dont aucun moment n'est possible) ; `occurrenceDone` (`apps/api/src/services/routines/routines.ts`) demande en plus au moins une coche.
-- **Achat remplacé par un autre produit :** ce qu’il a pris du stock à l’achat (`stockTaken`) a été pris sur le produit d’origine, mais il est gardé sur le stock du produit reçu (`apps/api/src/services/shopping/list-stock.ts`), comme ce que demandent les listes d’un achat sans quantité tapée.
-- **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
-
-- **Graphique de facturation d’un espace devenu personnel :** un graphique de tableau de bord qui lit la facturation (source `documents`) reste tel quel quand l’espace passe en personnel : sa source « Facturation » reste proposée et choisie (`ChartEditor.tsx`, `DatasetsEditor.tsx`), et il est dessiné vide (l’espace n’a plus aucun document) ; le passage en personnel ne le compte pas (`updateWorkspace`, `services/workspaces/workspaces.ts`). Règles : [Espaces](business-rules/cross-cutting/workspaces.md#modification).
-- **Commentaires d’une copie gardée :** un mail d’un projet lu depuis sa copie gardée dans Ordo (boîte retirée ou archivée, mail parti du serveur) montre ses commentaires en lecture seule (`KeptMailReader.tsx`) : l’ajout d’un commentaire de mail vérifie le mail sur son serveur (`assertMailAt`, `services/mail/reader.ts`), ce qu’une copie ne permet pas. Les permettre sur une copie changerait cette règle ([Mails](business-rules/resources/mail.md#commentaires-sur-un-mail)).
-- **Liste à cocher supprimée avec son propriétaire :** une tâche, une routine ou un évènement supprimé (cascade), ou une occurrence disparue (`deleteGoneChecklists`, `services/shopping/lists.ts`), emporte sa liste à cocher sans rendre au stock ce que ses éléments cochés avaient sorti (la consommation reste, sans lien) ; « Retirer » un élément et « Refaire » la liste, eux, le rendent ([Listes](business-rules/supplies/lists.md)).
-- **Arbres de réglages réécrits entiers :** les listes de réglages en arbre (`treeListService`, `services/core/trees.ts`) reçoivent les champs changés seulement, mais vérifient l’élément entier et le réécrivent entier (ses colonnes), même pour un seul champ donné : sans effet visible, contre la règle « un champ par enregistrement » ([UX](ux.md#où-se-trouvent-les-formulaires)).
-- **Usages d’une catégorie réécrits à chaque modification :** une modification d’une catégorie (son libellé seul) réécrit aussi ses sept usages (`forEvents` … `forShopping`) avec son libellé, sa couleur et son parent, l’arbre de réglages vérifiant et enregistrant la catégorie entière (`apps/api/src/services/categories/categories.ts`) : sans effet sur les valeurs (les mêmes), mais pas seulement le champ changé.
-- **Sans tests :** `useDaysAheadSource`, `DayBlocksProvider` et `useDayBlocks` (`features/calendar/hooks/use-day-blocks.ts`, `features/calendar/components/DayBlocksProvider.tsx` : calcul partagé, lectures fusionnées, dernier placement chargé gardé) ne sont vérifiés que par relecture : les tests du web ne rendent ni composant ni hook (environnement `node`, sans bibliothèque de rendu).
-
-- **Libellé fixe** : la garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé).
+Aucun pour l’instant.
 
 ## Écarts relevés par les tests
 
@@ -42,23 +24,17 @@ Aucun pour l’instant.
 
 ## Documentation à mettre à jour ou à compléter
 
-- **Unicité des libellés dans les arbres :** aucune contrainte dans le schéma pour les projets, listes, listes d’achats et emplacements (les catégories en ont une parmi leurs sœurs, premier niveau compris : `Category_top_label_key`) (les comptes de trésorerie en ont une) ; à confirmer arbre par arbre (les tâches, évènements et routines n’ont pas de libellé unique ; les calendriers en ont un, tenu par la base : `Calendar_workspaceId_label_key`). Voir [Noms et libellés](business-rules/cross-cutting/naming.md). _emplacements : unicité parmi leurs frères tenue par la base (`Place` : `@@unique([workspaceId, parentId, label])`, `Place_top_label_key`) ; projets, listes et listes d’achats à voir plus tard_
 - **Partage multi-utilisateur :** aucun rôle ni permission par espace dans le code actuel ; prévu sur la branche `multi-user-sharing`. Voir [Espaces et accès](business-rules/cross-cutting/workspaces-and-access.md). À limiter alors aux espaces de l'utilisateur connecté : les lectures d'autres espaces par `unscopedPrisma` qui prennent aujourd'hui « tout espace autre que l'espace courant » — `foreignScheduleKinds` et `otherWorkspaceSchedules` (`services/calendar/work-schedules.ts`), `assertConditionSchedules` et `loadSlotsOn` (`services/calendar/slot-conditions.ts`), et `settleScheduleChange` (`services/routines/routines.ts`), qui lit et règle les routines des autres espaces par `runInWorkspace`. De même les contextes du budget partagés entre espaces (`syncKindContexts`, `addSharedContexts`, `assertKindContextsKept` dans `services/treasury/treasury-contexts.ts`, qui prennent « tous les espaces »). Les sonneries hors de l'app (`services/tasks/outside-rings.ts`) sont poussées à tous les utilisateurs pour tous les espaces : à limiter aux espaces de chacun. Les minuteurs (`services/tasks/countdowns.ts`, `startCountdown`) vérifient que l'espace envoyé (`workspaceId`) existe, pas qu'il est un espace de l'utilisateur, et enregistrent le lien (`path`) envoyé sans le vérifier (chemin de l'app). Le « Moi » des conditions des règles d'automatisation des tâches est celui du premier utilisateur (`firstUserContributorId`) : à revoir (l'utilisateur qui agit, ou l'auteur de la règle). _Gardé jusqu’au partage entre utilisateurs._
 
 ## Expérience utilisateur
 
 Écarts aux [règles d’expérience utilisateur](ux.md), relevés sans audit complet :
 
-- Formulaires très simples (minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.
 - **Actions qui défilent avec le contenu :** le pied d’un formulaire et la barre d’un tableau restent visibles ([UX](ux.md#toujours-visible-replié-au-besoin)), sauf : « Enregistrer » d’un document de la bibliothèque, au-dessus de ses commentaires, et ses trois ajouts dans l’en-tête de la page au lieu de la barre de son tableau (`features/library/components/LibraryForms.tsx`, `features/library/pages/LibraryPage.tsx` : la bibliothèque est à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Modèle de données
 
 Écarts aux règles du modèle de données ([Modèle de données](data-model.md#règles-du-modèle)).
-
-### Une notion à deux endroits
-
-- **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde.
 
 ### Notion écrite hors des services de son domaine
 
@@ -69,12 +45,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 
 - **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`, qui appelle `replaceTaskSlotConditionReference` et `replaceRoutineSlotConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`, `services/tasks/tasks.ts`, `services/routines/routines.ts`). _Gardé : traité sur la branche des données des routines._
-- **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`) ; une relation transformée en membre (`relationToMember`, `services/treasury/treasury-team.ts`) y reste citée par son identifiant, qui n’existe plus.
-- **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`). _Gardé : traité sur la branche des données des routines._
-- **« Ma journée » :** `UserWorkspaceSettings.myDay` garde `hiddenCalendarIds` et `hiddenScheduleIds` (`myDaySettingsSchema`, `packages/shared/src/calendar/my-day-settings.ts`, sur `packages/shared/src/calendar/calendar-views.ts`).
-- **Boîtes d’un dossier de recherche :** `MailSearch.criteria.accountIds` garde des identifiants de boîtes mail (`MailAccount`) dans le JSON des critères, sans clé étrangère (`packages/shared/src/mail/mail.ts`, `services/mail/searches.ts`).
-- **Drapeaux d’un dossier de recherche :** `MailSearch.criteria.labelIds` garde des identifiants de drapeaux (`MailLabel`) dans le JSON des critères, sans clé étrangère (`packages/shared/src/mail/mail.ts`, `services/mail/searches.ts`).
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`). _Gardé : traité sur la branche des données des routines._
 
 ### Position au lieu d’un identifiant
@@ -97,22 +68,15 @@ _Les entrées des routines sont gardées : traitées sur la branche des données
 
 - **Règlement d’une prévision :** un règlement n’est que sur un mouvement réel ; tenu par zod (`treasuryEntrySchema`, `packages/shared/src/treasury/treasury.ts`) : le statut est sur une autre table (`TreasuryEntry`), qu’une contrainte `CHECK` de `TreasuryAllocation` ne lit pas. Un déclencheur le tiendrait. _Gardé : un déclencheur ne vaut pas la logique cachée en base._
 - **Ligne pointée d’une prévision :** une ligne n’est pointée que dans un mouvement réel ; la base le tient pour le mouvement (`TreasuryEntry_pointed_actual_check`) mais pas pour ses lignes (le statut est sur une autre table) : seul le service le tient, en refusant de pointer une ligne d’une prévision (`setPointed`, `services/treasury/treasury-pointing.ts`) et en dépointant les lignes d’un mouvement passé en prévu (`updateEntry`, `services/treasury/treasury.ts`). Un déclencheur le tiendrait. Règles : [Pointage](business-rules/finances/treasury.md#pointage). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
-- **Budget sans catégorie :** un budget a au moins une catégorie (`treasuryBudgetSchema`), ce que la base ne peut pas dire d’une table de liaison (`_TreasuryBudgetCategories`) : seul le service le tient, et supprime le budget dont la seule catégorie est supprimée (`deleteCategory`, `services/treasury/treasury-settings.ts`). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
+- **Budget sans catégorie :** un budget a au moins une catégorie (`treasuryBudgetSchema`), ce que la base ne peut pas dire d’une table de liaison (`TreasuryBudgetCategory`) : seul le service le tient, et supprime le budget dont la seule catégorie est supprimée (`deleteCategory`, `services/treasury/treasury-settings.ts`). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
 - **Un lien par contributeur :** membre, relation ou contact, un seul (`assertNoOtherLink`, `services/people/contributor-links.ts`) ; la base refuse un contact membre (`Contributor_contact_not_member_check`), pas un membre ou un contact lié à une relation (`TreasuryRelation.contributorId`, une autre table) ([Modèle de données](data-model.md)). _Gardé : un déclencheur ne vaut pas la logique cachée en base._
-- **Même espace d’une clé étrangère :** aucune contrainte de la base ne tient que la ligne pointée soit du même espace que celle qui la pointe (les clés étrangères sont simples, sur `id`) ; seul le service le tient, en cherchant la ligne dans l’espace (client Prisma de l’espace). Ainsi du compte d’encaissement d’un document (`AccountingDocument.collectionAccountId`, `ImportedDocument.collectionAccountId`, `setDocumentCollectionAccount` et `setImportedCollectionAccount` dans `services/accounting/`), comme du compte d’un mouvement (`TreasuryEntry.accountId`). Une clé composée `(id, workspaceId)` la tiendrait (unique `(id, workspaceId)` sur la table pointée).
-- **Même espace du projet d’une liste d’achats ou d’une commande :** `ShoppingList.projectId` et `ShoppingOrder.projectId` sont des clés simples sur `Project.id` ; seul le service tient que le projet est de l’espace (`assertShoppingProject` de `services/shopping/shopping.ts`, client Prisma de l’espace).
-- **Même espace d’une occurrence de routine d’une liste d’achats :** `ShoppingListRoutine.routineId` et `shoppingListId` sont des clés simples ; seul le service tient que la routine et la liste sont de l’espace de la ligne (`assertRoutineOccurrences`, `writeRoutineOccurrences` de `services/shopping/list-routines.ts`).
-- **Même espace du projet d’un dossier de recherche :** `MailSearch.projectId` est une clé étrangère simple, sur `id` : seul le service tient que le projet soit de l’espace du dossier, en le cherchant dans l’espace (`createSearch`, `updateSearch`, `services/mail/searches.ts`) ; la migration qui a créé la colonne ne garde que les projets de l’espace du dossier (`20261215160000_mail_search_project`).
+- **Même espace d’une table de liaison :** les tables de liaison implicites de Prisma qui restent (`_TaskLibraryDocuments`… : deux colonnes `A` et `B`, sans `workspaceId`) n’ont pas de clé composée avec l’espace ; seul le service tient que les deux lignes liées soient de l’espace, en les cherchant dans l’espace (client Prisma de l’espace). Une table de liaison explicite avec `workspaceId` (comme `TaskBlock`, les liens des catégories, `TaskCategory`…, des personnes, `TaskAssignee`…, ou ceux de la trésorerie, `TreasuryEntryLink`…) la tiendrait.
 
 ## Mots du domaine
 
 Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 
-- **« récurrent » / « répété » pour un évènement :** « Évènement récurrent » (`features/tasks/components/event-cells.tsx`, `components/recurrence/scope-title.ts`, `features/calendar/hooks/use-event-form.tsx`) mais « Répété » (`features/calendar/components/EventForm.tsx`) ; la documentation dit « répétition ». (« Récurrente » de la trésorerie, `features/treasury/lib/treasury-columns.ts`, est l’origine « facture récurrente » : pas un écart.)
-- **Routine faite :** « Cocher comme faite » (`features/routines/components/RoutineTick.tsx`) et « Marquer comme faite » (`features/alarms/components/ring-routines.tsx`, `components/data-table/table/data-table.ts`).
-- **« courses » / « achats » :** l’interface dit « Liste d’achats » ; le message qui transforme une relation en membre dit encore « les courses » (`features/treasury/hooks/use-team-conversion.tsx`, cité par `docs/features/finances/treasury.md`).
 - **`schedule` / `slot` dans le code :** un créneau s’appelle `WorkSchedule`, `schedule` ou `slot` selon les fichiers, et `slot` nomme aussi une occurrence d’un créneau et le moment d’une routine (`RoutineCheck.slot`) (`packages/shared/src/calendar/slot-conditions.ts`, `work-schedules.ts`). _Gardé : traité sur la branche des données des routines._
-- **Moyen de paiement :** « Mode de règlement » d’un document comptable (`paymentMethods`, `features/accounting/components/DocumentEditor.tsx`) et « Moyen de paiement » de la trésorerie (`TreasuryPaymentMethod`) : deux notions proches, deux mots.
 - **Message d’arbre des dossiers de la bibliothèque :** un dossier de la bibliothèque mis sous lui-même ou sous un de ses sous-dossiers a son propre message (« … ni dans l’un de ses sous-dossiers. »), pas `TREE_LOOP_MESSAGE` (`services/library/library.ts`). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Sens des dépendances

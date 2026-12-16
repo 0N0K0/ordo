@@ -172,7 +172,7 @@ export function DatasetsEditor({ config, change, context, section }: DatasetsEdi
         <Accordion variant="separated" multiple chevronPosition="left">
           {config.datasets.map((dataset, index) => {
             const dateOptions = SOURCE_TIME_DIMENSIONS[dataset.source];
-            const sources = offeredSources(section, perso, dataset.source);
+            const sources = offeredSources(section, perso);
             return (
               <Accordion.Item key={dataset.id} value={dataset.id}>
                 <Group gap={4} wrap="nowrap" pr="xs">

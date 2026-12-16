@@ -288,6 +288,19 @@ describe('myDayRows: « N’importe quand » and late items in the free zones', 
     expect(keys(myDayRows([item('call', 'task')], { day: TODAY, now: NOW, open: [zone('00:00', '10:00')] }))).toMatchObject({ unplaced: ['call'] });
   });
 
+  it('late, its windows of today passed or full: in the first free zone of the day all the same', () => {
+    const morning = [{ fromTime: '08:00', dueTime: '10:00' }];
+    const items = [item('late', 'task', { late: true, windows: morning, duration: 30 }), item('ontime', 'task', { windows: morning, duration: 30 })];
+    // At 10:30 the morning is past: the late one in the first free zone, the other one nowhere.
+    expect(keys(myDayRows(items, { day: TODAY, now: NOW }))).toMatchObject({ hours: ['10: late'], unplaced: ['ontime'] });
+    // Its window still to come but full: the first free zone after it.
+    const afternoon = [{ fromTime: '14:00', dueTime: '15:00' }];
+    const full = [item('meeting', 'event', { time: { start: '14:00', end: '15:00' } }), item('late', 'task', { late: true, windows: afternoon, duration: 30 })];
+    expect(timesOf(myDayRows(full, { day: TODAY, now: NOW }))).toMatchObject({ late: '10:30' });
+    // Nowhere long enough in the whole day: « Sans place ».
+    expect(keys(myDayRows([item('late', 'task', { late: true, windows: morning, duration: 900 })], { day: TODAY, now: NOW }))).toMatchObject({ unplaced: ['late'] });
+  });
+
   it('the items hidden by the settings keep their hours and their zone, without being shown', () => {
     const items = [item('meeting', 'event', { hidden: true, time: { start: '10:00', end: '12:00' } }), item('first', 'task', { hidden: true, duration: 60, priority: 0 }), item('write', 'task', { duration: 30 })];
     const layout = myDayRows(items, { day: TODAY, now: NOW });
@@ -345,17 +358,17 @@ describe('myDayRows: parents above their items, at each hour', () => {
 });
 
 describe('myDayRows: the deliveries of the orders', () => {
-  it('at its time, after the tasks; late today in the free zones; received at the bottom', () => {
+  it('at its time, after the tasks; late today at its hours all the same; received at the bottom', () => {
     const layout = myDayRows(
       [
-        item('d-late', 'delivery', { late: true }),
+        item('d-late-8', 'delivery', { late: true, time: { start: '08:00', end: '09:00' } }),
         item('t-17', 'task', { ownHours: true, windows: [{ fromTime: '17:00', dueTime: null }] }),
         item('d-17', 'delivery', { time: { start: '17:00', end: '19:00' } }),
         item('d-done', 'delivery', { done: true, doneAt: '09:12' }),
       ],
       { day: TODAY, now: NOW },
     );
-    expect(keys(layout)).toEqual({ header: [], hours: ['10: d-late', '17: t-17 d-17'], unplaced: [], finished: ['d-done'] });
+    expect(keys(layout)).toEqual({ header: [], hours: ['8: d-late-8', '10:', '17: t-17 d-17'], unplaced: [], finished: ['d-done'] });
   });
 
   it('a period over several days: its start the first day, the head the middle days, its end the last day', () => {

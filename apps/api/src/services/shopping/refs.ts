@@ -31,7 +31,7 @@ export async function assertActiveRefs(next: ShoppingRefs, current?: ShoppingRef
   ] as const)
     await assertNotArchived(kind, next[key], { keep: current?.[key], field: key });
   await assertProductsActive([next.productId], { keep: current?.productId, field: 'productId' });
-  // A unit of the workspace (its foreign key alone would take one of another): « Unité introuvable. » otherwise.
+  // A unit of the workspace (else its foreign key refuses it, without a message under its field): « Unité introuvable. » otherwise.
   await assertExists(prisma.shoppingUnit, next.unitId, 'Unité', { field: 'unitId' });
 }
 

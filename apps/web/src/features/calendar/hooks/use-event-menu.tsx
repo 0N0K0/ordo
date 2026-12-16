@@ -144,7 +144,7 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
       rowMenuEntry(
         duplicateRowsAction([{ ...dayFields, recurrence: recurring ? null : (fields.recurrence ?? null) }], {
           // Copied by the server (refused for an archived event), with the saved timers of the event.
-          duplicate: async (copy: CalendarEventInput) => ({ id: await create.mutateAsync({ input: copy, copyOf: target.eventId }), fields: copy }),
+          duplicate: async (copy: CalendarEventInput) => ({ id: (await create.mutateAsync({ input: copy, copyOf: target.eventId })).id, fields: copy }),
           done: 'Évènement dupliqué.',
           open: ({ id, fields: copy }) => onDuplicated(id, copy),
         }),

@@ -43,7 +43,7 @@ const storedLine = (id: string, value: number, position: number, fields: Record<
   realizedLineId: null,
   realizedExpected: null,
   realizedWithRest: false,
-  categories: [{ id: 'food' }],
+  categories: [{ categoryId: 'food' }],
   libraryDocuments: [],
   projectResources: [],
   links: [],
@@ -224,7 +224,7 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   });
 
   it('a category archived the entry holds already: kept valid', async () => {
-    ROWS.treasuryEntry = storedEntry(tenLines(9, { categories: [{ id: 'old' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(9, { categories: [{ categoryId: 'old' }] }));
     await expect(saveOf(() => updateLine('line-3', { categoryIds: ['old'] }))).resolves.toBeTruthy();
   });
 
@@ -277,26 +277,26 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   it('a link to another line of the entry: one write, from that line (the link is one row, seen from both lines)', async () => {
     const { writes } = await saveOf(() => updateLine('line-3', { linkedLineIds: ['line-4'] }));
     expect(writes).toHaveLength(1);
-    expect((writes[0].args as { data: unknown }).data).toEqual({ links: { connect: [{ id: 'line-4' }] } });
+    expect((writes[0].args as { data: unknown }).data).toEqual({ links: { createMany: { data: [{ toId: 'line-4' }], skipDuplicates: true } } });
     // Linked from the other side already: unchanged, nothing written; unlinked, one write from it.
-    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedBy: [{ id: 'line-4' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedBy: [{ fromId: 'line-4' }] }));
     expect((await saveOf(() => updateLine('line-3', { linkedLineIds: ['line-4'] }))).writes).toHaveLength(0);
     const unlinked = await saveOf(() => updateLine('line-3', { linkedLineIds: [] }));
     // Removed the way it is stored (from the other line): disconnected there only.
-    expect((unlinked.writes[0].args as { data: unknown }).data).toEqual({ linkedBy: { disconnect: [{ id: 'line-4' }] } });
+    expect((unlinked.writes[0].args as { data: unknown }).data).toEqual({ linkedBy: { deleteMany: { fromId: { in: ['line-4'] } } } });
   });
 
   it('two changes of links one after the other, the second from a list not yet refreshed: what the first removed stays removed, nothing linked twice', async () => {
     // A–B stored from B (B → A); X removes it from A.
-    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedBy: [{ id: 'line-4' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedBy: [{ fromId: 'line-4' }] }));
     const removal = await saveOf(() => updateLine('line-3', {}, { linkedLineIds: { added: [], removed: ['line-4'] } }));
-    expect((removal.writes[0].args as { data: unknown }).data).toEqual({ linkedBy: { disconnect: [{ id: 'line-4' }] } });
+    expect((removal.writes[0].args as { data: unknown }).data).toEqual({ linkedBy: { deleteMany: { fromId: { in: ['line-4'] } } } });
     // Y, from B as shown before (still linked to A), adds a link to C: only C connected, A not linked again.
     ROWS.treasuryEntry = storedEntry(tenLines());
     const addition = await saveOf(() => updateLine('line-4', {}, { linkedLineIds: { added: ['line-5'], removed: [] } }));
-    expect(addition.writes.map((write) => (write.args as { data: unknown }).data)).toEqual([{ links: { connect: [{ id: 'line-5' }] } }]);
+    expect(addition.writes.map((write) => (write.args as { data: unknown }).data)).toEqual([{ links: { createMany: { data: [{ toId: 'line-5' }], skipDuplicates: true } } }]);
     // A link stored the other way already: never connected again from this side.
-    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedBy: [{ id: 'line-4' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedBy: [{ fromId: 'line-4' }] }));
     expect((await saveOf(() => updateLine('line-3', {}, { linkedLineIds: { added: ['line-4'], removed: [] } }))).writes).toHaveLength(0);
   });
 
@@ -327,17 +327,17 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   });
 
   it('a whole split sent with its entry: a link between two of its lines kept once, written again only when one side changes', async () => {
-    ROWS.treasuryEntry = storedEntry([storedLine('a', -50, 0, { links: [{ id: 'b' }] }), storedLine('b', -50, 1, { linkedBy: [{ id: 'a' }] })]);
+    ROWS.treasuryEntry = storedEntry([storedLine('a', -50, 0, { links: [{ toId: 'b' }] }), storedLine('b', -50, 1, { linkedBy: [{ fromId: 'a' }] })]);
     const sent = (id: string, linkedLineIds: string[], label: string | null = null) => ({ id, label, mode: 'AMOUNT' as const, value: -50, memberId: 'me', contextId: 'daily', categoryIds: ['food'], linkedLineIds });
     expect((await saveOf(() => updateEntry('entry', { lines: [sent('a', ['b']), sent('b', ['a'], 'Pain')] }))).writes.map(writtenFields)).toEqual([['label']]);
     // Unlinked on both sides: one disconnection, the way it is stored; given on one side only: kept, nothing written.
     const unlinked = await saveOf(() => updateEntry('entry', { lines: [sent('a', []), sent('b', [])] }));
-    expect(unlinked.writes.map((write) => (write.args as { data: unknown }).data)).toEqual([{ links: { disconnect: { id: 'b' } } }]);
+    expect(unlinked.writes.map((write) => (write.args as { data: unknown }).data)).toEqual([{ links: { deleteMany: { toId: { in: ['b'] } } } }]);
     expect((await saveOf(() => updateEntry('entry', { lines: [sent('a', []), sent('b', ['a'])] }))).writes).toHaveLength(0);
     // Linked again from the other side: connected once (never both ways).
     ROWS.treasuryEntry = storedEntry([storedLine('a', -50, 0), storedLine('b', -50, 1)]);
     const linked = await saveOf(() => updateEntry('entry', { lines: [sent('a', ['b']), sent('b', ['a'])] }));
-    expect(linked.writes.map((write) => (write.args as { data: unknown }).data)).toEqual([{ links: { connect: { id: 'b' } } }]);
+    expect(linked.writes.map((write) => (write.args as { data: unknown }).data)).toEqual([{ links: { create: [{ toId: 'b' }] } }]);
   });
   it('each save in one transaction, its entry locked first (FOR NO KEY UPDATE, in its workspace), then read; a change of the entry too', async () => {
     for (const save of [() => updateLine('line-3', { label: 'Pain' }), () => removeLine('line-3'), () => updateEntry('entry', { label: 'Marché' })]) {
@@ -353,7 +353,7 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   });
 
   it('its documents and links by what is added and removed: applied to the line as stored, the others kept', async () => {
-    ROWS.treasuryEntry = storedEntry(tenLines(3, { libraryDocuments: [{ id: 'invoice' }], linkedBy: [{ id: 'line-4' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(3, { libraryDocuments: [{ id: 'invoice' }], linkedBy: [{ fromId: 'line-4' }] }));
     const counting = countingClient((model, operation, args) => (model === 'libraryDocument' && operation === 'count' ? 1 : model === '$raw' ? [{ id: 'entry' }] : rows(model, operation, args)));
     fake.client = counting.client;
     try {
@@ -367,16 +367,16 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
     // A link given from the other line, not removed: kept, nothing written.
     expect((await saveOf(() => updateLine('line-3', {}, { linkedLineIds: { added: [], removed: [] } }))).writes).toHaveLength(0);
     const unlinked = await saveOf(() => updateLine('line-3', {}, { linkedLineIds: { added: [], removed: ['line-4'] } }));
-    expect((unlinked.writes[0].args as { data: unknown }).data).toEqual({ linkedBy: { disconnect: [{ id: 'line-4' }] } });
+    expect((unlinked.writes[0].args as { data: unknown }).data).toEqual({ linkedBy: { deleteMany: { fromId: { in: ['line-4'] } } } });
   });
 
   it('an entry linked to a line: read again (it may be deleted meanwhile), « Mouvement lié introuvable » when gone', async () => {
-    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedEntries: [{ id: 'other-entry' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(3, { linkedEntries: [{ entryId: 'other-entry' }] }));
     expect(await refusal(() => updateLine('line-3', { label: 'Pain' }))).toContain('Mouvement lié introuvable');
   });
 
   it('a line of another entry linked: read again (it may be deleted meanwhile), « Ligne liée introuvable » when gone', async () => {
-    ROWS.treasuryEntry = storedEntry(tenLines(3, { links: [{ id: 'elsewhere' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(3, { links: [{ toId: 'elsewhere' }] }));
     expect(await refusal(() => updateLine('line-3', { label: 'Pain' }))).toContain('Ligne liée introuvable');
   });
   it('several entries locked at once, each once, in the order of their ids (no deadlock between two saves)', async () => {
@@ -389,15 +389,15 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   });
 
   it('two ways stored for one link between two lines (old data): both disconnected when it is removed', async () => {
-    ROWS.treasuryEntry = storedEntry([storedLine('a', -50, 0, { links: [{ id: 'b' }], linkedBy: [{ id: 'b' }] }), storedLine('b', -50, 1, { links: [{ id: 'a' }], linkedBy: [{ id: 'a' }] })]);
+    ROWS.treasuryEntry = storedEntry([storedLine('a', -50, 0, { links: [{ toId: 'b' }], linkedBy: [{ fromId: 'b' }] }), storedLine('b', -50, 1, { links: [{ toId: 'a' }], linkedBy: [{ fromId: 'a' }] })]);
     const sent = (id: string) => ({ id, label: null, mode: 'AMOUNT' as const, value: -50, memberId: 'me', contextId: 'daily', categoryIds: ['food'], linkedLineIds: [] });
     const whole = await saveOf(() => updateEntry('entry', { lines: [sent('a'), sent('b')] }));
     expect(whole.writes.map((write) => [(write.args as { where: { id: string } }).where.id, (write.args as { data: unknown }).data])).toEqual([
-      ['a', { links: { disconnect: { id: 'b' } } }],
-      ['b', { links: { disconnect: { id: 'a' } } }],
+      ['a', { links: { deleteMany: { toId: { in: ['b'] } } } }],
+      ['b', { links: { deleteMany: { toId: { in: ['a'] } } } }],
     ]);
     const alone = await saveOf(() => updateLine('a', {}, { linkedLineIds: { added: [], removed: ['b'] } }));
-    expect((alone.writes[0].args as { data: unknown }).data).toEqual({ links: { disconnect: [{ id: 'b' }] }, linkedBy: { disconnect: [{ id: 'b' }] } });
+    expect((alone.writes[0].args as { data: unknown }).data).toEqual({ links: { deleteMany: { toId: { in: ['b'] } } }, linkedBy: { deleteMany: { fromId: { in: ['b'] } } } });
   });
 
   it('a realization into an entry, and entries put into a split: the forecast, the target and the entries moved locked first, together', async () => {

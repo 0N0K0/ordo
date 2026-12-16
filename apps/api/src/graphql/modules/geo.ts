@@ -1,6 +1,7 @@
 import { done } from '../errors';
 import { TRAVEL_MODES } from '@ordo/shared';
 import * as geo from '../../services/core/geo';
+import { forgetFilterValues } from '../../services/workspaces/saved-filters';
 import { iconUrl } from '../../services/core/icons';
 import { builder, type InputFields } from '../builder';
 import { patchOf } from '../patch-input';
@@ -88,17 +89,21 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  savePlace: t.id({
+  savePlace: t.field({
+    type: PlaceRef,
+    description: 'Creates a place or a zone (without id), or changes all its fields; gives it back as saved.',
     args: { id: t.arg.id(), input: t.arg({ type: PlaceInput, required: true }) },
-    resolve: async (_root, { id, input }) =>
-      (await geo.savePlace(id ?? null, { label: input.label, address: input.address ?? '', lat: input.lat ?? null, lon: input.lon ?? null, parentId: input.parentId || null })).id,
+    resolve: (_root, { id, input }) =>
+      geo.placeView(geo.savePlace(id ?? null, { label: input.label, address: input.address ?? '', lat: input.lat ?? null, lon: input.lon ?? null, parentId: input.parentId || null })),
   }),
-  updatePlace: t.boolean({
-    description: 'Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.',
+  updatePlace: t.field({
+    type: PlaceRef,
+    description:
+      'Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: PlacePatch, required: true }) },
     resolve: (_root, { id, input }) => {
       const changes = patchOf(input, ['lat', 'lon', 'parentId']);
-      return done(geo.updatePlace(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
+      return geo.placeView(geo.updatePlace(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
     },
   }),
   movePlace: t.boolean({
@@ -107,8 +112,8 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, parentId, index }) => done(geo.movePlace(id, parentId || null, index)),
   }),
   deletePlace: t.boolean({
-    description: 'Deletes a saved place (events keep their address).',
+    description: 'Deletes a saved place and its zones (events keep their address); their ids leave the saved filters.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(geo.deletePlace(id)),
+    resolve: (_root, { id }) => done(geo.deletePlace(id, forgetFilterValues)),
   }),
 }));

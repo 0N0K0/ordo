@@ -1,6 +1,6 @@
 import { modelDelegate } from './delegate';
 import { ancestorsOf, isUnderOrSelf, lineageOf, mapById, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import type { z } from 'zod';
 import { fieldError, notFound, parseInput } from '../../graphql/errors';
@@ -21,6 +21,8 @@ export interface TreeNodeRows {
   liftChildren(id: string, parentId: string | null): Prisma.PrismaPromise<unknown>;
   /** Deletes one row (`delete`). */
   removeOne(id: string): Prisma.PrismaPromise<unknown>;
+  /** Run once rows are deleted, in the same transaction: their ids dropped from the saved filters (`forgetFilterValues`). Optional. */
+  forget?(ids: readonly string[]): Promise<void>;
 }
 
 /** Writes of the deletion of items of a tree (tasks, routines), alone or with their sub-trees, given by their domain. */
@@ -81,12 +83,27 @@ export async function lineageIds(model: OrderedModel, id: string | null | undefi
 }
 
 /**
- * Deletes an item of a tree, its children going up a level (under its parent), at once.
+ * Deletes an item of a tree, its children going up a level (under its parent), at once (its id dropped from the saved
+ * filters when its domain gives `forget`).
  * @param {TreeNodeRows} rows Writes of the rows of its model, given by its domain.
  * @param {{ id: string, parentId: string | null }} item Item.
  * @returns {Promise<void>}
  */
 export async function deleteTreeNode(rows: TreeNodeRows, item: { id: string; parentId: string | null }): Promise<void> {
+  await inTransaction(async () => {
+    await removeTreeNode(rows, item);
+    await rows.forget?.([item.id]);
+  });
+}
+
+/**
+ * Deletes an item of a tree, its children going up a level (under its parent), at once, its saved filters left to
+ * its caller.
+ * @param {TreeNodeRows} rows Writes of the rows of its model, given by its domain.
+ * @param {{ id: string, parentId: string | null }} item Item.
+ * @returns {Promise<void>}
+ */
+async function removeTreeNode(rows: TreeNodeRows, item: { id: string; parentId: string | null }): Promise<void> {
   await prisma.$transaction([rows.liftChildren(item.id, item.parentId), rows.removeOne(item.id)]);
 }
 
@@ -119,7 +136,8 @@ export async function deletedTreeIds(model: OrderedModel, ids: readonly string[]
 /**
  * Deletes items of a tree (tasks, routines): with their whole sub-tree, or alone, their children going up a level.
  * Ids missing are skipped; selected items moved up by the deletion of their parent are deleted too. The tree is read
- * here, its rows deleted by its domain (`rows`).
+ * here, its rows deleted by its domain (`rows`), in one transaction (that of its caller when it has one), the ids
+ * deleted dropped from the saved filters once at the end when its domain gives `forget`.
  * @param {OrderedModel} model Model, read here.
  * @param {TreeItemRows} rows Writes of its rows, given by its domain.
  * @param {readonly string[]} ids Items.
@@ -128,20 +146,37 @@ export async function deletedTreeIds(model: OrderedModel, ids: readonly string[]
  * @returns {Promise<void>}
  */
 export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, ids: readonly string[], withSubtree: boolean, before?: (ids: string[]) => Promise<void>): Promise<void> {
-  const unique = [...new Set(ids)];
-  for (const id of await topmostIds(model, unique)) {
-    const item = await delegate(model).findUnique({ where: { id }, select: { id: true, parentId: true } });
-    if (!item) continue;
-    const gone = withSubtree ? await subtreeIds(model, id) : [id];
-    await before?.(gone);
-    if (withSubtree) await rows.removeAll(gone);
-    else await deleteTreeNode(rows, item);
-  }
-  // Selected items moved up by the deletion of their parent are still selected: deleted as well.
-  if (!withSubtree && unique.length) {
-    await before?.(unique);
-    await rows.removeAll(unique);
-  }
+  await inTransaction(async () => {
+    const unique = [...new Set(ids)];
+    const deleted = new Set<string>();
+    for (const id of await topmostIds(model, unique)) {
+      const item = await delegate(model).findUnique({ where: { id }, select: { id: true, parentId: true } });
+      if (!item) continue;
+      const gone = withSubtree ? await subtreeIds(model, id) : [id];
+      await before?.(gone);
+      if (withSubtree) await rows.removeAll(gone);
+      else await removeTreeNode(rows, item);
+      for (const goneId of gone) deleted.add(goneId);
+    }
+    // Selected items moved up by the deletion of their parent are still selected: deleted as well.
+    if (!withSubtree && unique.length) {
+      await before?.(unique);
+      await rows.removeAll(unique);
+      for (const goneId of unique) deleted.add(goneId);
+    }
+    if (deleted.size) await rows.forget?.([...deleted]);
+  });
+}
+
+/**
+ * Fields of a parsed item whose value differs from the item as stored (the values of a settings tree are plain: text,
+ * numbers, booleans, ids).
+ * @param {object} parsed Item as parsed.
+ * @param {Record<string, unknown>} stored Item as stored, in the shape of an input.
+ * @returns {Record<string, unknown>} Fields changed, with their parsed values.
+ */
+function changedFields(parsed: object, stored: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(parsed).filter(([field, value]) => (value ?? null) !== (stored[field] ?? null)));
 }
 
 /** Item of a tree as its service reads it. */
@@ -242,8 +277,10 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
   };
 
   /**
-   * Updates an item, the fields given over those it has (a field left undefined stays as stored: a patch), checked as
-   * the whole item; under another parent, it goes last.
+   * Updates an item: the fields given over those it has (a field left undefined stays as stored: a patch), checked as
+   * the item will be (its schema; the rules of its domain run for what changes); only the fields whose value changes
+   * are written (with what the domain derives from them, as the address a zone loses), so that two changes of two
+   * other fields at once never write over each other; under another parent, it goes last.
    * @param {string} id Item id.
    * @param {Partial<I>} input Fields given (all of them: the whole item).
    * @returns {Promise<R>} Row written.
@@ -252,9 +289,10 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
     const current = await find(id);
     await assertNotArchived(model, id);
     const given = Object.fromEntries(Object.entries(input as object).filter(([, value]) => value !== undefined));
-    const parsed = await parse({ ...(hooks.moveInput(current, current.parentId) as object), ...given }, current);
+    const stored = hooks.moveInput(current, current.parentId) as Record<string, unknown>;
+    const parsed = await parse({ ...stored, ...given }, current);
     const parentId = parsed.parentId ?? null;
-    const data = { ...parsed, ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
+    const data = { ...changedFields(parsed, stored), ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
     return hooks.save ? hooks.save(id, data, current, parsed) : rows.writeOne(id, data);
   };
 

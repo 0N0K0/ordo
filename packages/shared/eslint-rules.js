@@ -175,6 +175,11 @@ export const ISSUE_RULES = [
 
 /** Small computations written once in @ordo/shared: for the shared code, the API and the web. */
 export const SMALL_BRICK_RULES = [
+  // Colors written as #rrggbb: read and written at one place.
+  {
+    selector: "CallExpression[callee.name='parseInt'][arguments.1.value=16], CallExpression[callee.object.name='Number'][callee.property.name='parseInt'][arguments.1.value=16], CallExpression[callee.property.name='toString'][arguments.0.value=16]",
+    message: 'Utiliser hexChannels(hex), channelsHex(channels), tint, shade ou grayscale (@ordo/shared, core/colors) : une couleur #rrggbb lue et écrite à un seul endroit.',
+  },
   {
     // text.replace(/&/g, '&amp;')…: an HTML escape written by hand.
     selector: "CallExpression[callee.property.name='replace'][arguments.1.value='&amp;']",

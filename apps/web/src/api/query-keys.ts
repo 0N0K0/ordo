@@ -117,6 +117,9 @@ export const listKey = [...listsKey, 'one'];
 /** Root key of the mail queries (accounts, folders, mails, searches, flags). */
 export const mailQueryKey = ['mail'] as const;
 
+/** Key of the search folders. */
+export const mailSearchesKey = [...mailQueryKey, 'searches'];
+
 /** Key of the mails found by a search folder or an advanced search. */
 export const mailSearchResultsKey = [...mailQueryKey, 'search-results'];
 

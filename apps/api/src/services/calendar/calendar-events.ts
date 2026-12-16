@@ -85,7 +85,7 @@ import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../people/contributors';
 import { assertAllExist } from '../core/lookup';
 import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
-import { connectIds, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, linkedIds, linkRows, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { loadProjectRootOf } from '../projects/project-tree';
 import { releaseSubjectTime, type GoneOccurrences } from '../tasks/time-entries';
@@ -100,6 +100,7 @@ import { effectiveTasks } from '../tasks/task-inheritance';
 import { effectiveRoutineOf, loadRoutineInheritance, type StoredInheritingRoutine } from '../routines/routine-inheritance';
 import { linkShownDays, loadLinkShownDays, resolveRoutineLinks, ROUTINE_LINK_SELECT, withLinkedRoutines, type RoutineLinkRow } from './routine-link-days';
 import { loadScheduleContext, type ScheduleContext } from '../routines/routine-occurrences';
+import { PERSON_WORDS } from '../people/members';
 
 /** One occurrence of an event in a period, with the fields of its series (or of its own changes). */
 export interface EventOccurrence {
@@ -216,15 +217,15 @@ export type EventSeriesFields = Pick<EventOccurrence, (typeof OWN_FIELDS)[number
 /** Event with what its occurrences are built from (`occurrenceInclude`). */
 export type EventWithRelations = CalendarEvent & {
   exceptions: CalendarEventException[];
-  contributors: { id: string }[];
-  relations: { id: string }[];
-  beneficiaries: { id: string }[];
-  beneficiaryRelations: { id: string }[];
-  categories: { id: string }[];
-  tasks: { id: string }[];
+  contributors: { contributorId: string }[];
+  relations: { relationId: string }[];
+  beneficiaries: { contributorId: string }[];
+  beneficiaryRelations: { relationId: string }[];
+  categories: { categoryId: string }[];
+  tasks: { taskId: string }[];
   libraryDocuments: { id: string }[];
-  projectResources: { id: string }[];
-  savedCountdowns: { id: string }[];
+  projectResources: { resourceId: string }[];
+  savedCountdowns: { savedCountdownId: string }[];
   routineLinks: RoutineLinkRow[];
   postponedFrom: { label: string } | null;
   postponements: { id: string; label: string; startDate: Date; startTime: string | null; postponedFromDate: Date | null }[];
@@ -237,13 +238,13 @@ export type EventWithRelations = CalendarEvent & {
 /** Prisma `include` of an event for its occurrences (toOccurrence). */
 export const occurrenceInclude = {
   exceptions: true,
-  contributors: { select: { id: true } },
-  relations: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
-  savedCountdowns: { select: { id: true } },
-  tasks: { select: { id: true } },
+  contributors: CONTRIBUTOR_ID,
+  relations: RELATION_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
+  categories: CATEGORY_ID,
+  savedCountdowns: { select: { savedCountdownId: true } },
+  tasks: { select: { taskId: true } },
   ...LINKED_DOCUMENTS_SELECT,
   routineLinks: { select: ROUTINE_LINK_SELECT },
   postponedFrom: { select: { label: true } },
@@ -550,7 +551,7 @@ async function moveRoutineLinks(
   }
 }
 
-/** Ids of the lists of an event, as its input gives them (`relationIdsOf`). */
+/** Ids of the lists of an event, as its input gives them (`eventRelationIds`). */
 type EventRelationIds = Record<'contributorIds' | 'relationIds' | 'beneficiaryIds' | 'beneficiaryRelationIds' | 'categoryIds' | 'taskIds' | 'libraryDocumentIds' | 'projectResourceIds', string[]>;
 
 /** Lists of an event, its project and its repetition as saved, read once before a change (`heldEvent`). */
@@ -572,18 +573,18 @@ async function heldEvent(id: string): Promise<HeldEvent> {
     where: { id },
     select: {
       projectId: true,
-      contributors: { select: { id: true } },
-      categories: { select: { id: true } },
-      beneficiaries: { select: { id: true } },
-      beneficiaryRelations: { select: { id: true } },
-      relations: { select: { id: true } },
-      tasks: { select: { id: true } },
+      contributors: CONTRIBUTOR_ID,
+      categories: CATEGORY_ID,
+      beneficiaries: CONTRIBUTOR_ID,
+      beneficiaryRelations: RELATION_ID,
+      relations: RELATION_ID,
+      tasks: { select: { taskId: true } },
       ...LINKED_DOCUMENTS_SELECT,
       recurrence: true,
     },
   });
   const none = { contributors: [], categories: [], beneficiaries: [], beneficiaryRelations: [], relations: [], tasks: [], libraryDocuments: [], projectResources: [] };
-  return { ids: relationIdsOf(event ?? none), projectId: event?.projectId ?? null, recurrence: event?.recurrence ?? null };
+  return { ids: eventRelationIds(event ?? none), projectId: event?.projectId ?? null, recurrence: event?.recurrence ?? null };
 }
 
 /**
@@ -643,7 +644,7 @@ async function parseEvent(
   const rootOf = await loadProjectRootOf();
   event.projectResourceIds =
     (await checkLinkedDocuments(event, { projectId: event.projectId, previous: keepResources, moved: rootOf(keepProject[0] ?? null) !== rootOf(event.projectId), rootOf })) ?? [];
-  await assertAllExist(prisma.contributor, event.contributorIds, 'Contributeur');
+  await assertAllExist(prisma.contributor, event.contributorIds, PERSON_WORDS.assignee);
   await assertProjectContributors(event.projectId ?? null, event.contributorIds, keep, 'contributorIds');
   await assertBeneficiaries({ contributorIds: event.beneficiaryIds, relationIds: event.beneficiaryRelationIds }, { keep: { contributorIds: keepBeneficiaries, relationIds: keepRelations } });
   await activeIds(prisma.treasuryRelation, event.relationIds, 'Relation', { keep: keepRelations, field: 'relationIds' });
@@ -710,15 +711,25 @@ function eventRelations(event: Awaited<ReturnType<typeof parseEvent>>, held?: Ev
     if (!held) return { connect: connectIds(event[field]) };
     return sameInheritedValue(held[field], event[field]) ? undefined : { set: connectIds(event[field]) };
   };
+  /**
+   * Write of one list kept in a link table (`CalendarEventTask`, `CalendarEventContributor`…): created, replaced when it changes, none when it stays.
+   * @param {keyof EventRelationIds} field List.
+   * @param {K} key Column of the link rows holding the id of the row linked.
+   * @returns {object | undefined} Write.
+   */
+  const linksWrite = <K extends string>(field: keyof EventRelationIds, key: K) => {
+    if (!held) return linkRows(key, event[field]);
+    return sameInheritedValue(held[field], event[field]) ? undefined : relinkRows(key, event[field]);
+  };
   return {
-    contributors: write('contributorIds'),
-    relations: write('relationIds'),
-    beneficiaries: write('beneficiaryIds'),
-    beneficiaryRelations: write('beneficiaryRelationIds'),
-    categories: write('categoryIds'),
-    tasks: write('taskIds'),
+    contributors: linksWrite('contributorIds', 'contributorId'),
+    relations: linksWrite('relationIds', 'relationId'),
+    beneficiaries: linksWrite('beneficiaryIds', 'contributorId'),
+    beneficiaryRelations: linksWrite('beneficiaryRelationIds', 'relationId'),
+    categories: linksWrite('categoryIds', 'categoryId'),
+    tasks: linksWrite('taskIds', 'taskId'),
     libraryDocuments: write('libraryDocumentIds'),
-    projectResources: write('projectResourceIds'),
+    projectResources: linksWrite('projectResourceIds', 'resourceId'),
   };
 }
 
@@ -727,16 +738,16 @@ function eventRelations(event: Awaited<ReturnType<typeof parseEvent>>, held?: Ev
  * @param {Pick<EventWithRelations, 'contributors' | 'relations' | 'beneficiaries' | 'beneficiaryRelations' | 'categories' | 'tasks' | 'libraryDocuments' | 'projectResources'>} event Event (its lists, each item with its id).
  * @returns {EventRelationIds} Ids of its contributors, relations, beneficiaries, categories, tasks and documents.
  */
-function relationIdsOf(
+function eventRelationIds(
   event: Pick<EventWithRelations, 'contributors' | 'relations' | 'beneficiaries' | 'beneficiaryRelations' | 'categories' | 'tasks' | 'libraryDocuments' | 'projectResources'>,
 ): EventRelationIds {
   return {
-    contributorIds: event.contributors.map((contributor) => contributor.id),
-    relationIds: event.relations.map((relation) => relation.id),
-    beneficiaryIds: event.beneficiaries.map((beneficiary) => beneficiary.id),
-    beneficiaryRelationIds: event.beneficiaryRelations.map((relation) => relation.id),
-    categoryIds: event.categories.map((category) => category.id),
-    taskIds: event.tasks.map((task) => task.id),
+    contributorIds: contributorIdsOf(event.contributors),
+    relationIds: relationIdsOf(event.relations),
+    beneficiaryIds: contributorIdsOf(event.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(event.beneficiaryRelations),
+    categoryIds: categoryIdsOf(event.categories),
+    taskIds: linkedIds(event.tasks, 'taskId'),
     ...linkedDocumentIds(event),
   };
 }
@@ -1172,7 +1183,7 @@ async function pruneEventExceptions(id: string, client: Prisma.TransactionClient
  */
 export async function patchCalendarEvent(id: string, changes: Partial<CalendarEventInput>, confirmLoss?: boolean): Promise<EventOccurrence[]> {
   const event = await findEventWithRelations(id);
-  if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement récurrent se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
+  if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement répété se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
   const given: Partial<CalendarEventInput> = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
   const stored = seriesInput(event, formatDay(event.startDate));
   // Moved to other days without its links given: its links move with it, those out of its new days dropped.
@@ -1860,8 +1871,8 @@ export function toOccurrence(event: EventWithRelations, date: string | null, giv
     calendarId: event.calendarId,
     archived: event.archivedAt !== null,
     busy: event.busy,
-    ...relationIdsOf(event),
-    savedCountdownIds: event.savedCountdowns.map((saved) => saved.id),
+    ...eventRelationIds(event),
+    savedCountdownIds: linkedIds(event.savedCountdowns, 'savedCountdownId'),
     routineLinks: linksWithin(event.routineLinks, startDate, endDate),
     calledOff: event.calledOff || (change?.calledOff ?? false),
     reason: change?.reason ?? null,
@@ -2254,7 +2265,7 @@ function seriesInput(event: EventWithRelations, date: string): CalendarEventInpu
     projectId: event.projectId,
     calendarId: event.calendarId,
     busy: event.busy,
-    ...relationIdsOf(event),
+    ...eventRelationIds(event),
     routineLinks: linksWithin(event.routineLinks, date, addDays(date, span)),
   };
 }
@@ -2412,6 +2423,17 @@ const EVENT_LINKED_ROWS = {
  * @returns {Promise<void>}
  */
 export async function replaceRelationInEvents(relationId: string, contributorId: string): Promise<void> {
-  await replaceLinkedRow({ field: 'relations', id: relationId }, { field: 'contributors', id: contributorId }, EVENT_LINKED_ROWS);
-  await replaceLinkedRow({ field: 'beneficiaryRelations', id: relationId }, { field: 'beneficiaries', id: contributorId }, EVENT_LINKED_ROWS);
+  await replaceLinkedRow({ field: 'relations', key: 'relationId', id: relationId }, { field: 'contributors', key: 'contributorId', id: contributorId }, EVENT_LINKED_ROWS);
+  await replaceLinkedRow({ field: 'beneficiaryRelations', key: 'relationId', id: relationId }, { field: 'beneficiaries', key: 'contributorId', id: contributorId }, EVENT_LINKED_ROWS);
+}
+
+/**
+ * Links events to a task (a routine made a task: the events of its occurrence kept go to it), each once. Run inside the
+ * transaction of the conversion (`inTransaction`).
+ * @param {string} taskId Task.
+ * @param {readonly string[]} eventIds Events.
+ * @returns {Promise<void>}
+ */
+export async function linkEventsToTask(taskId: string, eventIds: readonly string[]): Promise<void> {
+  if (eventIds.length) await prisma.calendarEventTask.createMany({ data: [...new Set(eventIds)].map((eventId) => ({ eventId, taskId })), skipDuplicates: true });
 }

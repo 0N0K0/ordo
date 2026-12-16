@@ -1,6 +1,7 @@
 import { NOTIFICATION_SOURCES, WORKSPACE_KINDS } from '@ordo/shared';
 import { done } from '../errors';
 import * as workspaces from '../../services/workspaces/workspaces';
+import type { PersonalDashboardLosses } from '../../services/dashboards/dashboards';
 import { currentWorkspaceId } from '../../workspace-context';
 import { patchOf } from '../patch-input';
 import { builder } from '../builder';
@@ -43,7 +44,22 @@ const WorkspacePatch = builder.inputType('WorkspacePatch', {
   fields: (t) => ({ label: t.string(), kind: t.field({ type: WorkspaceKind }) }),
 });
 
+const PersonalSwitchLossesRef = builder.objectRef<PersonalDashboardLosses>('PersonalSwitchLosses').implement({
+  description: 'What a professional workspace loses in becoming personal (the invoicing of its dashboards), for its confirmation.',
+  fields: (t) => ({
+    dashboards: t.exposeInt('dashboards', { description: 'Dashboards of the accounting page, deleted with their charts.' }),
+    charts: t.exposeInt('charts', { description: 'Other charts of the invoicing (their own source), deleted.' }),
+    trimmedCharts: t.exposeInt('trimmedCharts', { description: 'Charts of another source that lose their data sets of the invoicing (kept).' }),
+  }),
+});
+
 builder.queryFields((t) => ({
+  personalSwitchLosses: t.field({
+    type: PersonalSwitchLossesRef,
+    description: 'What a workspace loses in becoming personal, counted for its confirmation (nothing for a personal one); refused as the change would be.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, { id }) => workspaces.personalSwitchLosses(id),
+  }),
   workspaces: t.prismaField({
     type: ['Workspace'],
     description: 'Workspaces, in the order of the switcher.',

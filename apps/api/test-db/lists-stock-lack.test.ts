@@ -4,6 +4,7 @@ import { prisma } from '../src/db';
 import { addItem, addProducts, createShoppingList, deleteItem, duplicateItem, duplicateShoppingList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
 import { addListItem, addListToShoppingList, createShoppingListFrom, createList, deleteList, removeListFromShoppingList } from '../src/services/shopping/lists';
 import { addPurchase, addToStock, useList } from '../src/services/shopping/stock';
+import { BOUGHT_QUANTITY_MESSAGE, updatePurchase } from '../src/services/shopping/purchases';
 import { createDelivery, createOrder, setDeliveryReceived } from '../src/services/shopping/orders';
 import { COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER } from '../src/services/shopping/list-parts';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
@@ -323,18 +324,32 @@ describe('liste d’achats : ce qui manque au stock', () => {
     expect(bought).toBe(1);
   });
 
-  it('buys what it was to buy then, and keeps it once its quantity typed by hand changes (a purchase is a fact)', async () => {
-    const { bought, edited } = await inWorkspace(async () => {
-      const { cake } = await recipes();
+  it('refuses to change the quantity typed by hand of a bought item: what it keeps of the stock does not move', async () => {
+    const { before, after, kept, same } = await inWorkspace(async () => {
+      const oil = (await prisma.shoppingProduct.create({ data: { label: 'Huile', stockTracked: true, autoStock: false } })).id;
+      await addToStock({ productId: oil, locationId: null, quantity: 2, expiresAt: null });
       const list = await newList();
-      await addListToShoppingList({ shoppingListId: list }, cake, 1);
-      const flour = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list, label: 'Farine' } });
-      // 5 asked, 3 in stock: 2 bought.
-      const purchased = await setItemPurchased(flour.id, true);
-      const changed = await updateItem(flour.id, { typedQuantity: 1 });
-      return { bought: fromDecimal(purchased.quantity), edited: [fromDecimal(changed.quantity), fromDecimal(changed.typedQuantity)] };
+      // 3 asked, 2 in stock, 4 typed and bought: it took the 2 of the stock.
+      const first = await itemNeeding(list, oil, 3);
+      await updateItem(first, { typedQuantity: 4 });
+      const bought = await setItemPurchased(first, true);
+      const second = await itemNeeding(list, oil, 4);
+      const beforeChange = (await itemsToBuy([list])).get(second)?.quantity;
+      await expect(updateItem(first, { typedQuantity: 1 })).rejects.toThrow(BOUGHT_QUANTITY_MESSAGE);
+      // The same quantity given again is no change.
+      const unchanged = await updateItem(first, { typedQuantity: 4, note: 'Bio' });
+      const afterChange = (await itemsToBuy([list])).get(second)?.quantity;
+      const now = await prisma.shoppingItem.findUniqueOrThrow({ where: { id: first } });
+      return {
+        before: beforeChange,
+        after: afterChange,
+        kept: [fromDecimal(bought.stockTaken), fromDecimal(now.quantity), fromDecimal(now.typedQuantity), fromDecimal(now.stockTaken)],
+        same: unchanged.note,
+      };
     });
-    expect([bought, edited]).toEqual([2, [2, 1]]);
+    expect([before, after]).toEqual([4, 4]);
+    expect(kept).toEqual([2, 4, 4, 2]);
+    expect(same).toBe('Bio');
   });
 
   it.each([
@@ -365,6 +380,49 @@ describe('liste d’achats : ce qui manque au stock', () => {
     expect(before).toEqual([2, 4]);
     expect(inStock).toBe(stockAfter);
     expect(after).toBe(4);
+  });
+
+  it.each([
+    ['what its lists ask for', null],
+    ['what it took of the stock then plus a quantity typed by hand', 4],
+  ])('a purchase replaced by another product keeps of the stock of the product received %s, and gives back the stock of its own', async (_label, typed) => {
+    const { list, bought, organic, milkProbe, organicProbe } = await inWorkspace(async () => {
+      const milk = (await prisma.shoppingProduct.create({ data: { label: 'Lait', stockTracked: true } })).id;
+      const organic = (await prisma.shoppingProduct.create({ data: { label: 'Lait bio', stockTracked: true } })).id;
+      await addToStock({ productId: milk, locationId: null, quantity: 2, expiresAt: null });
+      await addToStock({ productId: organic, locationId: null, quantity: 3, expiresAt: null });
+      const list = await newList();
+      // 5 asked, 2 in stock: 3 to buy, 2 taken of the stock; the others of each product after it.
+      const bought = await itemNeeding(list, milk, 5);
+      const milkProbe = await itemNeeding(list, milk, 2);
+      const organicProbe = await itemNeeding(list, organic, 3);
+      if (typed !== null) await updateItem(bought, { typedQuantity: typed });
+      return { list, bought, organic, milkProbe, organicProbe };
+    });
+    /**
+     * What the item bought takes of the stock and what the others are to buy.
+     * @returns {Promise<{ taken: number | null, milk: number | null, organic: number | null }>} Quantities.
+     */
+    const read = () =>
+      inWorkspace(async () => {
+        const toBuy = await itemsToBuy([list]);
+        return { taken: toBuy.get(bought)?.taken ?? null, milk: toBuy.get(milkProbe)?.quantity ?? null, organic: toBuy.get(organicProbe)?.quantity ?? null };
+      });
+    expect(await read()).toEqual({ taken: 2, milk: 2, organic: 0 });
+    await inWorkspace(() => setItemPurchased(bought, true));
+    // Bought (3, or 4 typed, not in the stock): it keeps the 2 it took of the milk.
+    expect(await inWorkspace(() => prisma.shoppingItem.findUniqueOrThrow({ where: { id: bought } }))).toMatchObject({ purchasedAt: expect.any(Date) });
+    expect(await read()).toMatchObject({ milk: 2, organic: 0 });
+    // Replaced by organic milk: the 2 go back to the milk, and are taken of the organic milk.
+    await inWorkspace(() => updatePurchase(bought, { replacementId: organic }));
+    expect(await read()).toMatchObject({ milk: 0, organic: 2 });
+    // Its replacement taken back: as bought.
+    await inWorkspace(() => updatePurchase(bought, { replacementId: null }));
+    expect(await read()).toMatchObject({ milk: 2, organic: 0 });
+    // Replaced again then unticked: as before the purchase.
+    await inWorkspace(() => updatePurchase(bought, { replacementId: organic }));
+    await inWorkspace(() => setItemPurchased(bought, false));
+    expect(await read()).toEqual({ taken: 2, milk: 2, organic: 0 });
   });
 
   it('frees for the others what entered the stock beyond what was bought', async () => {

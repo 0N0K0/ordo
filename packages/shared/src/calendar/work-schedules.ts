@@ -1357,7 +1357,7 @@ export interface SlotWords {
   of: string;
   /** « au créneau » / « à l’éphéméride ». */
   to: string;
-  /** « un créneau récurrent » / « une éphéméride récurrente ». */
+  /** « un créneau répété » / « une éphéméride répétée ». */
   recurring: string;
   /** « Créneau modifié. » / « Éphéméride modifiée. ». */
   changed: string;
@@ -1380,7 +1380,7 @@ export const slotWords = (ephemeris?: boolean): SlotWords =>
         the: 'l’éphéméride',
         of: 'de l’éphéméride',
         to: 'à l’éphéméride',
-        recurring: 'une éphéméride récurrente',
+        recurring: 'une éphéméride répétée',
         changed: 'Éphéméride modifiée.',
         outside: 'Ce jour est en dehors de la période de l’éphéméride.',
         lastHours: 'Ce sont les derniers horaires de l’éphéméride : supprimez l’éphéméride elle-même.',
@@ -1390,7 +1390,7 @@ export const slotWords = (ephemeris?: boolean): SlotWords =>
         the: 'le créneau',
         of: 'du créneau',
         to: 'au créneau',
-        recurring: 'un créneau récurrent',
+        recurring: 'un créneau répété',
         changed: 'Créneau modifié.',
         outside: 'Ce jour est en dehors de la période du créneau.',
         lastHours: 'Ce sont les derniers horaires du créneau : supprimez le créneau lui-même.',
@@ -1964,12 +1964,14 @@ function slotChange(given: WorkScheduleRule, slot: ScheduleSlotTime, change: Sch
   if (caseIndex < 0) throw new UserError('Horaires introuvables ce jour-là.');
   const item = cases[caseIndex];
   const range = slotRangeIndex(item, periodStart, slot);
-  // Split only when the case had days before this one.
+  // Cut before the first day of the occurrence the slot is in (a following day of one over several days: its whole
+  // occurrence goes with the change, never kept by the part before); split only when the case had days before it.
+  const cut = caseSpanOn(item, periodStart, slot.date)?.start ?? slot.date;
   let earlier = false;
   const scanStart = [item.start, periodStart, schedule.startDate].reduce<string>((latest, day) => (day && day > latest ? day : latest), periodStart);
-  for (let day = scanStart; day < slot.date && !earlier; day = addDays(day, 1)) earlier = caseOn(item, periodStart, day);
+  for (let day = scanStart; day < cut && !earlier; day = addDays(day, 1)) earlier = caseOn(item, periodStart, day);
   const split = scope === 'FOLLOWING' && earlier;
-  const since = split ? slot.date : null;
+  const since = split ? cut : null;
   /**
    * A piece of the case, its occurrences kept from the day split at (all of them without split).
    * @param {ScheduleCase} piece Piece.
@@ -1977,7 +1979,7 @@ function slotChange(given: WorkScheduleRule, slot: ScheduleSlotTime, change: Sch
    */
   const following = (piece: ScheduleCase) => (since ? caseFrom(piece, since, periodStart) : piece);
   const pieces: (ScheduleCase | null)[] = [];
-  if (split) pieces.push(caseUntil(item, addDays(slot.date, -1), periodStart));
+  if (split) pieces.push(caseUntil(item, addDays(cut, -1), periodStart));
   /**
    * A piece of the case on its other days, its hours kept to the days it still has (`recutRangeDays`).
    * @param {ScheduleCase} piece Piece.
@@ -2122,8 +2124,9 @@ function slotRangeIndex(item: ScheduleCase, periodStart: string, slot: ScheduleS
 
 /**
  * Whether « Celle-ci et les suivantes » is offered for a slot of a schedule (créneau or éphéméride): the case of that
- * day (the one « Celle-ci et les suivantes » cuts) has an occurrence before it and one after it within its period
- * (never on its first nor its last day; the other cases do not count).
+ * day (the one « Celle-ci et les suivantes » cuts) has an occurrence before the one of that day (a following day of an
+ * occurrence over several days: before its first day) and one after it within its period (never on its first nor its
+ * last day; the other cases do not count).
  * @param {WorkScheduleRule} schedule Schedule.
  * @param {ScheduleSlotTime} slot Slot.
  * @returns {boolean} Offered.
@@ -2142,9 +2145,11 @@ export function scheduleFollowingOffered(schedule: WorkScheduleRule, slot: Sched
   const end = exception ? exceptionEnd(exception) : schedule.endDate;
   const rule = end !== null && (item.rule.until === null || item.rule.until > end) ? { ...item.rule, until: end } : item.rule;
   const start = item.start ?? from;
+  // Cut before the first day of the occurrence of that day (`changedScheduleSlot`): an occurrence before that one.
+  const cut = caseSpanOn(item, from, slot.date)?.start ?? slot.date;
   // Out of an exception period, the days its periods cover are not shown: never « before ».
   const covered = new Set<string>();
   if (!exception)
-    for (const period of schedule.exceptions) for (let day = period.date; day <= exceptionEnd(period) && day < slot.date; day = addDays(day, 1)) covered.add(day);
-  return hasOccurrenceBefore(rule, start, slot.date, covered, from) && hasOccurrenceAfter(rule, start, slot.date);
+    for (const period of schedule.exceptions) for (let day = period.date; day <= exceptionEnd(period) && day < cut; day = addDays(day, 1)) covered.add(day);
+  return hasOccurrenceBefore(rule, start, cut, covered, from) && hasOccurrenceAfter(rule, start, slot.date);
 }

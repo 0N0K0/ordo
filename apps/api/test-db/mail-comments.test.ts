@@ -5,11 +5,13 @@ import { addComment } from '../src/services/core/comments';
 import { deleteDraft } from '../src/services/mail/drafts';
 import { assertMailAt, deleteMessages, DRAFT_COMMENTS } from '../src/services/mail/reader';
 import { deleteFolder } from '../src/services/mail/organize';
+import { assertMailCopy } from '../src/services/mail/linked';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { projectFactory } from '../prisma/fixtures/factories';
+import { projectFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
 
-// Comments of a mail (`docs/business-rules/resources/mail.md`): the mail checked on its server when one is added;
+// Comments of a mail (`docs/business-rules/resources/mail.md`): the mail checked on its server (or its copy kept in a
+// project, for a mail read from it) when one is added;
 // deleted with the mail when it is deleted for good, unless a project keeps a copy of it.
 
 /**
@@ -107,6 +109,25 @@ describe('commentaires d’un mail', () => {
     await expect(inWorkspace(() => assertMailAt({ accountId, folder: 'INBOX', uid: 1 }, 'two@example.org'))).rejects.toThrow('Élément introuvable.');
     await expect(inWorkspace(() => assertMailAt({ accountId, folder: 'INBOX', uid: 9 }, 'one@example.org'))).rejects.toThrow('Élément introuvable.');
     await expect(inWorkspace(() => addComment('MAIL', 'one@example.org', 'Trois'))).resolves.toMatchObject({ mailHeaderId: 'one@example.org' });
+  });
+
+  it('checks the copy kept in a project when a comment is added to a mail read from it', async () => {
+    /**
+     * A copy of a mail kept in a new project of the workspace open.
+     * @param {string} messageId Message-ID.
+     * @returns {Promise<string>} Copy id.
+     */
+    const copyOf = async (messageId: string) => {
+      const project = await projectFactory.create({ label: 'Chantier' });
+      return (await prisma.mailMessage.create({ data: { projectId: project.id, messageId, subject: 'Devis', fromAddress: 'a@example.org', to: [], cc: [], date: new Date() } })).id;
+    };
+    const copy = await inWorkspace(() => copyOf('kept@example.org'));
+    const elsewhere = await runInWorkspace(await workspaceOf('PERSO', 'Maison'), () => copyOf('kept@example.org'));
+    await expect(inWorkspace(() => assertMailCopy(copy, 'kept@example.org'))).resolves.toBeUndefined();
+    await expect(inWorkspace(() => assertMailCopy(copy, 'one@example.org'))).rejects.toThrow('Élément introuvable.');
+    await expect(inWorkspace(() => assertMailCopy('unknown', 'kept@example.org'))).rejects.toThrow('Élément introuvable.');
+    // A copy of another workspace is not read from this one.
+    await expect(inWorkspace(() => assertMailCopy(elsewhere, 'kept@example.org'))).rejects.toThrow('Élément introuvable.');
   });
 
   it('keeps them while the mail is only in the trash', async () => {

@@ -1,6 +1,7 @@
 import { prisma } from '../../db';
 import { fieldError } from '../../graphql/errors';
 import { assertAllExist } from '../core/lookup';
+import { linkedIds } from '../core/relations';
 import { loadProjectRootOf, type ProjectRootOf } from './project-tree';
 
 /** Documents of an item (task, routine, event) as sent: of the library, and of the projects; undefined: unchanged. */
@@ -61,18 +62,29 @@ export function outOfTree(rootOf: ProjectRootOf, projectId: string | null, resou
   return resources.filter((resource) => rootOf(resource.projectId) !== root).map((resource) => resource.id);
 }
 
+/**
+ * Project documents linked to an item, with their project (`LINKED_RESOURCES_WITH_PROJECT`), as `outOfTree` reads them.
+ * @param {readonly { resourceId: string, resource: { projectId: string } }[]} links Links of the item.
+ * @returns {{ id: string, projectId: string }[]} Project documents.
+ */
+export const resourcesWithProject = (links: readonly { resourceId: string; resource: { projectId: string } }[]) =>
+  links.map((link) => ({ id: link.resourceId, projectId: link.resource.projectId }));
+
+/** Selection of the project documents linked to an item (its relation `projectResources`), with their project. */
+export const LINKED_RESOURCES_WITH_PROJECT = { select: { resourceId: true, resource: { select: { projectId: true } } } } as const;
+
 /** Selection of the ids of the documents linked to an item. */
 export const LINKED_DOCUMENTS_SELECT = {
   libraryDocuments: { select: { id: true } },
-  projectResources: { select: { id: true } },
+  projectResources: { select: { resourceId: true } },
 } as const;
 
 /**
  * Ids of the documents linked to a loaded item (`LINKED_DOCUMENTS_SELECT`).
- * @param {{ libraryDocuments: { id: string }[], projectResources: { id: string }[] }} item Item.
+ * @param {{ libraryDocuments: { id: string }[], projectResources: { resourceId: string }[] }} item Item.
  * @returns {{ libraryDocumentIds: string[], projectResourceIds: string[] }} Ids.
  */
-export const linkedDocumentIds = (item: { libraryDocuments: { id: string }[]; projectResources: { id: string }[] }) => ({
+export const linkedDocumentIds = (item: { libraryDocuments: { id: string }[]; projectResources: { resourceId: string }[] }) => ({
   libraryDocumentIds: item.libraryDocuments.map((document) => document.id),
-  projectResourceIds: item.projectResources.map((resource) => resource.id),
+  projectResourceIds: linkedIds(item.projectResources, 'resourceId'),
 });

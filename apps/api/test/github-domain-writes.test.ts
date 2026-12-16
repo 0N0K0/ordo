@@ -4,6 +4,10 @@ import { mergeSprintInto, writePulledSprintValues, writeSprintGithubLink } from 
 import { writeTasksGithubLinks } from '../src/services/tasks/task-github';
 import { forgetGithubComments } from '../src/services/core/comments';
 import { countingClient, rowsAnswer, type CountedQuery, type FakeAnswer } from './query-counter';
+import { runInWorkspace } from '../src/workspace-context';
+
+/** Workspace the services run in. */
+const WORKSPACE = { id: 'workspace', kind: 'PRO' as const };
 
 // The writes of the GitHub sync on the tasks, sprints and comments are done by the services of their domain: the same
 // rows and the same values as the sync wrote (`docs/business-rules/cross-cutting/github.md`).
@@ -13,6 +17,8 @@ const fake = vi.hoisted(() => ({ state: { client: {} as object, updated: 1, task
 vi.mock('../src/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/db')>()),
   prisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.state.client, key) }),
+  // The work runs on the counting client (no database).
+  inTransaction: <T>(work: () => Promise<T>) => work(),
 }));
 
 /** A sprint read by the sync, and its last change. */
@@ -76,16 +82,23 @@ describe('writes of the GitHub sync done by the domain of their rows', () => {
 
   it('a sprint merged into its twin: its tasks join the twin, then it is deleted', async () => {
     fake.state.tasks = [{ id: 'task' }];
-    await mergeSprintInto('paired', 'twin');
-    expect(sent()).toEqual([
-      { query: 'task.findMany', args: { where: { sprints: { some: { id: 'paired' } } }, select: { id: true } } },
-      { query: 'sprint.update', args: { where: { id: 'twin' }, data: { tasks: { connect: [{ id: 'task' }] } } } },
+    // The saved filters, locked and read in the workspace to drop the sprint deleted (none holds it here), apart.
+    const SAVED_FILTERS = ['$raw.$executeRaw', '$raw.$executeRaw', ...Array<string>(4).fill('$raw.$queryRawUnsafe')];
+    const own = () => sent().filter((query) => !query.query.startsWith('$raw.'));
+    const raw = () => sent().flatMap((query) => (query.query.startsWith('$raw.') ? [query.query] : []));
+    await runInWorkspace(WORKSPACE, () => mergeSprintInto('paired', 'twin'));
+    expect(own()).toEqual([
+      // Those already in the twin keep their link (written once: `skipDuplicates`).
+      { query: 'task.findMany', args: { where: { sprints: { some: { sprintId: 'paired' } } }, select: { id: true } } },
+      { query: 'sprint.update', args: { where: { id: 'twin' }, data: { tasks: { createMany: { data: [{ taskId: 'task' }], skipDuplicates: true } } } } },
       { query: 'sprint.delete', args: { where: { id: 'paired' } } },
     ]);
+    expect(raw()).toEqual(SAVED_FILTERS);
     counter.reset();
     fake.state.tasks = [];
-    await mergeSprintInto('paired', 'twin');
-    expect(sent().map((query) => query.query)).toEqual(['task.findMany', 'sprint.delete']);
+    await runInWorkspace(WORKSPACE, () => mergeSprintInto('paired', 'twin'));
+    expect(own().map((query) => query.query)).toEqual(['task.findMany', 'sprint.delete']);
+    expect(raw()).toEqual(SAVED_FILTERS);
   });
 
   it('a board unlinked: the GitHub columns of the tasks and of their comments cleared as given', async () => {

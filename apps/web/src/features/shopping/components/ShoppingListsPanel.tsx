@@ -160,7 +160,7 @@ export function ShoppingListsPanel({ projectId, projectIds, createProjectId }: {
               duplicateRowsAction(checked, {
                 duplicate: (list) => duplicateShoppingList.mutateAsync({ id: list.id }),
                 done: checked.length > 1 ? `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} ${plural(checked.length, 'dupliquée')}.` : 'Liste d’achats dupliquée.',
-                open: (copyId) => void navigate(shoppingListPath(copyId)),
+                open: (copy) => void navigate(shoppingListPath(copy.id)),
               }),
               allClosed
                 ? {

@@ -6,6 +6,7 @@ import { patchedInput, patchRoutine, patchTouched } from '../src/services/routin
 import { updateSprint } from '../src/services/tasks/sprints';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
+import { relinkRows } from '../src/services/core/relations';
 
 /** A sub-routine going by the project and the « quand » of its parent, with its own beneficiaries. */
 const ROUTINE = {
@@ -40,7 +41,7 @@ const ROUTINE = {
   archivedAt: null,
   categories: [],
   assignees: [],
-  beneficiaries: [{ id: 'ann' }],
+  beneficiaries: [{ contributorId: 'ann' }],
   beneficiaryRelations: [],
   requires: [],
   relationsA: [],
@@ -86,7 +87,7 @@ const OWN_INPUT = {
 };
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
-  routine: [ROUTINE, { ...ROUTINE, id: 'parent', label: 'Jardin', parentId: null, inheritedFields: [], beneficiaries: [{ id: 'bob' }] }],
+  routine: [ROUTINE, { ...ROUTINE, id: 'parent', label: 'Jardin', parentId: null, inheritedFields: [], beneficiaries: [{ contributorId: 'bob' }] }],
   calendarEvent: {
     id: 'event',
     label: 'Dentiste',
@@ -297,10 +298,10 @@ describe('save of one field of an activity: the queries it sends, the fields it 
     }
   });
 
-  it('lists changed (an item removed, a list emptied): written with `set`, for all the occurrences of a series and for a one-off event', async () => {
+  it('lists changed (an item removed, a list emptied): written again whole (`set`, or the link rows replaced), for all the occurrences of a series and for a one-off event', async () => {
     const oneOff = ROWS.calendarEvent;
     const recurrence = { ...DEFAULT_RECURRENCE, weekdays: [4] };
-    const held = { categories: [{ id: 'work' }, { id: 'health' }], tasks: [{ id: 'task' }] };
+    const held = { categories: [{ categoryId: 'work' }, { categoryId: 'health' }], tasks: [{ id: 'task' }] };
     /**
      * Lists the write of the event sets (the one of its label).
      * @param {Record<string, unknown>} row Event as stored.
@@ -348,7 +349,7 @@ describe('save of one field of an activity: the queries it sends, the fields it 
       projectResourceIds: [],
       routineLinks: [],
     };
-    const expected = { categories: { set: [{ id: 'work' }] }, tasks: { set: [] } };
+    const expected = { categories: relinkRows('categoryId', ['work']), tasks: relinkRows('taskId', []) };
     expect(await listsWritten({ ...(oneOff as Record<string, unknown>), ...held, recurrence }, () => updateCalendarEvent('event', input, 'ALL', '2026-12-10'))).toEqual(expected);
     expect(await listsWritten({ ...(oneOff as Record<string, unknown>), ...held }, () => patchCalendarEvent('event', { label: 'Yoga', categoryIds: ['work'], taskIds: [] }))).toEqual(expected);
   });
@@ -358,7 +359,7 @@ describe('save of one field of an activity: the queries it sends, the fields it 
     const oneOff = ROWS.calendarEvent;
     ROWS.calendarEvent = { ...(oneOff as Record<string, unknown>), recurrence: { ...DEFAULT_RECURRENCE, weekdays: [4] } };
     try {
-      await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => patchCalendarEvent('event', { label: 'Yoga' }))).rejects.toThrow('Un évènement récurrent se modifie pour les occurrences choisies');
+      await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => patchCalendarEvent('event', { label: 'Yoga' }))).rejects.toThrow('Un évènement répété se modifie pour les occurrences choisies');
     } finally {
       ROWS.calendarEvent = oneOff;
     }

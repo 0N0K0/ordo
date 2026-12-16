@@ -43,9 +43,10 @@ export function htaccessBlock(): string {
     '  <FilesMatch "\\.html$">',
     `    Header always set Content-Security-Policy "${contentSecurityPolicy()}"`,
     '  </FilesMatch>',
-    // The page, the service worker and the version it loads (version.js) are always checked again; a missing file is
-    // not a success, so never cached.
-    '  <FilesMatch "(\\.html|\\.webmanifest|^sw\\.js|^version\\.js)$">',
+    // The page, the service worker, the version it loads (version.js) and the scripts the page loads outside the
+    // bundle (version-switch.js, boot-rescue.js: unhashed names) are always checked again; a missing file is not a
+    // success, so never cached.
+    '  <FilesMatch "(\\.html|\\.webmanifest|^sw\\.js|^version\\.js|^version-switch\\.js|^boot-rescue\\.js)$">',
     '    Header set Cache-Control "no-cache"',
     '  </FilesMatch>',
     // Built files carry a hash of their content in their name: kept for good.

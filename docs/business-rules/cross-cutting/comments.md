@@ -45,7 +45,7 @@ Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_targ
 | `LIBRARY_DOCUMENT`  | `libraryDocumentId`  | aucun                                 |
 | `MAIL`              | `mailHeaderId`       | aucun (le mail reste sur son serveur) |
 
-- Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
+- Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID), ou, pour un mail lu depuis sa copie gardée dans un projet, cette copie (« Élément introuvable. » si elle n’est pas celle de ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
 - Pour les autres cibles, l’élément doit exister (« Élément introuvable. »).
 - Supprimer l’élément supprime ses commentaires (`onDelete: Cascade`). Un mail n’est pas en base : ses commentaires sont supprimés quand il est supprimé pour de bon, sauf si une copie liée à un projet le garde (`forgetMailComments`).
 
@@ -53,12 +53,12 @@ Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_targ
 
 Source : `TARGET_MODELS` (`occurrences`), `onOccurrences`, `commentsWhere`, `remapOccurrenceRows`.
 
-- Un commentaire d’une routine ou d’un évènement récurrent porte sur **une occurrence**, pas sur toute la série : `occurrenceDate`, le jour de l’occurrence (pour une routine, le jour de ses coches, `RoutineCheck.date` ; pour un évènement, la date d’occurrence, comme `TimeEntryEvent.occurrenceDate`).
+- Un commentaire d’une routine ou d’un évènement répété porte sur **une occurrence**, pas sur toute la série : `occurrenceDate`, le jour de l’occurrence (pour une routine, le jour de ses coches, `RoutineCheck.date` ; pour un évènement, la date d’occurrence, comme `TimeEntryEvent.occurrenceDate`).
 - Un évènement unique n’a qu’une occurrence : ses commentaires ont `occurrenceDate` vide.
-- `addComment` : l’occurrence est requise pour une routine et un évènement récurrent (« Occurrence manquante. ») ; refusée pour un évènement unique et les autres éléments (« Cet élément n’a pas d’occurrences. ») ; date invalide sous `occurrenceDate` (« Date invalide. »). L’API ne vérifie pas que la date est bien une occurrence de la règle.
+- `addComment` : l’occurrence est requise pour une routine et un évènement répété (« Occurrence manquante. ») ; refusée pour un évènement unique et les autres éléments (« Cet élément n’a pas d’occurrences. ») ; date invalide sous `occurrenceDate` (« Date invalide. »). L’API ne vérifie pas que la date est bien une occurrence de la règle.
 - Modifier ou supprimer un commentaire ne change pas son occurrence.
 - Les commentaires suivent leur occurrence quand elle change :
-  - évènement : série coupée (« celle-ci et les suivantes ») : ceux des occurrences à partir de la coupure passent au nouvel évènement, décalés d’autant de jours que l’occurrence ; série déplacée (« toute la série ») : décalés d’autant de jours ; évènement unique devenu récurrent : sa première occurrence affichée ; série devenue unique : ceux de la première occurrence deviennent ceux de l’évènement unique (les autres restent à leur date) ;
+  - évènement : série coupée (« celle-ci et les suivantes ») : ceux des occurrences à partir de la coupure passent au nouvel évènement, décalés d’autant de jours que l’occurrence ; série déplacée (« toute la série ») : décalés d’autant de jours ; évènement unique devenu répété : sa première occurrence affichée ; série devenue unique : ceux de la première occurrence deviennent ceux de l’évènement unique (les autres restent à leur date) ;
   - routine : une occurrence déplacée (exception, ou changée depuis l’agenda) emmène ses commentaires à son nouveau jour, et les ramène quand l’exception est retirée ; les autres occurrences gardent les leurs.
 - Les temps d’un évènement (`TimeEntryEvent`) suivent leur occurrence de la même façon (même brique, `remapOccurrenceRows`) ; un temps n’est lié qu’une fois à une occurrence (contrainte de la base) : son lien déplacé vers une occurrence où il est déjà est supprimé (`dropClash`), le même lien deux fois.
 - Une occurrence **supprimée** (évènement : « cette occurrence », « celle-ci et les suivantes » ; routine : « Supprimer celle-ci et les suivantes ») supprime ses commentaires, sa liste à cocher et, pour une routine, ses liens avec des évènements (`deleteGoneOccurrenceRows` ; ceux d’un évènement : `goneRoutineLinks`) ; tout l’évènement ou toute la routine : en cascade. La confirmation en donne le nombre (`lostOnDelete`, `commentsLostOnDelete`, avec les temps, les listes à cocher commencées et les liens).
@@ -74,8 +74,8 @@ Source : `placeLegacyComments` (`services/core/comments.ts`), `placeLegacyRoutin
 - Les commentaires existants n’ont pas d’occurrence (`occurrenceDate` vide) : la migration `20261120120000_comment_occurrences` n’ajoute que la colonne.
 - L’API les place la première fois qu’ils sont lus (`comments`, `commentCounts`, `lostOnDelete`), ou avant un changement des occurrences (déplacement, coupure, report, suppression), avec les règles d’occurrences de l’application, puis les enregistre :
   - routine : l’occurrence en cours le jour où le commentaire a été écrit (`createdAt`, heure de Paris), calculée comme `currentDate` (règle, cas, créneaux, exceptions, « Ouverture ») ; aucune en cours ce jour-là : la suivante ; aucune non plus (écrit après la fin de sa répétition) : la dernière (`lastOccurrenceBefore`, cherchée sur dix ans en arrière) ; sinon la première ; sinon le premier jour de la routine. Une routine archivée est calculée comme si elle ne l’était pas ;
-  - évènement récurrent : la première occurrence affichée de la série (occurrences supprimées et occurrences annulées sautées ; cherchée sur dix ans ; aucune : laissés sans date).
-- Un commentaire sans date d’un évènement **unique** est le sien (sa seule occurrence) : il n’est jamais déplacé. Sur un évènement récurrent, un commentaire sans date ne peut être qu’ancien : un évènement unique devenu récurrent passe aussitôt les siens à sa première occurrence affichée. Aucun marqueur n’est donc nécessaire.
+  - évènement répété : la première occurrence affichée de la série (occurrences supprimées et occurrences annulées sautées ; cherchée sur dix ans ; aucune : laissés sans date).
+- Un commentaire sans date d’un évènement **unique** est le sien (sa seule occurrence) : il n’est jamais déplacé. Sur un évènement répété, un commentaire sans date ne peut être qu’ancien : un évènement unique devenu répété passe aussitôt les siens à sa première occurrence affichée. Aucun marqueur n’est donc nécessaire.
 
 ## Archivage : lecture seule
 

@@ -1,6 +1,7 @@
 import { labelFormSchema } from '@ordo/shared';
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client';
+import { inTransaction } from '../../db';
 import { fieldError, parseInput, rethrowUnique } from '../../graphql/errors';
 import { assertActive } from './archive';
 import { deleteOrNotFound } from './lookup';
@@ -30,6 +31,8 @@ interface LabelDelegate {
 export interface LabelRows<T> extends InsertableRows<T> {
   /** Deletes the row of this id (`deleteMany`): how many were deleted (0 or 1). */
   removeById(id: string): Prisma.PrismaPromise<{ count: number }>;
+  /** Run once a row is deleted, in the same transaction: its id dropped from the saved filters (`forgetFilterValues`). Optional. */
+  forget?(ids: readonly string[]): Promise<void>;
 }
 
 export interface LabelMessages {
@@ -51,8 +54,8 @@ export interface LabelOptions {
 }
 
 /**
- * Refuses a label already taken in a table without unique index on it (the service checks it): another row of the
- * workspace (among those of `where`) with this exact label is a conflict under `label`.
+ * Refuses a label already taken, checked before writing (the database refuses one written at the same time): another
+ * row of the workspace (among those of `where`) with this exact label is refused under `label`.
  * @param {string} model Table (`calendar`, `place`…).
  * @param {string} label Label wanted.
  * @param {{ message: string, exceptId?: string, where?: object }} options Message of the conflict, row changed (left out), rows compared. `exceptId` and `where` optional.
@@ -133,12 +136,15 @@ export function createLabelService<T extends { id: string } = Label>(model: Labe
     },
 
     /**
-     * Deletes an item; what uses it loses it.
+     * Deletes an item; what uses it loses it (the saved filters too, when its domain gives `forget`), in one transaction.
      * @param {string} id Item id.
      * @returns {Promise<void>}
      */
     async remove(id: string): Promise<void> {
-      await deleteOrNotFound(rows.removeById(id), messages.notFound);
+      await inTransaction(async () => {
+        await deleteOrNotFound(rows.removeById(id), messages.notFound);
+        await rows.forget?.([id]);
+      });
     },
   };
 }

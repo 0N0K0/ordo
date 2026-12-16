@@ -87,6 +87,22 @@ export function fitName(before: string, name: string, after = ''): string {
 }
 
 /**
+ * First label free among those taken, for a label unique among its siblings (a copy, a row moved among others): the
+ * label itself when it is free, else « label (2) », « label (3) »…, the label cut so that the whole stays within
+ * `TEXT_MAX`.
+ * @param {string} label Label wanted.
+ * @param {ReadonlySet<string>} taken Labels taken (compared exactly).
+ * @returns {string} Free label.
+ */
+export function freeLabel(label: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(label)) return label;
+  for (let n = 2; ; n++) {
+    const candidate = fitName('', label, ` (${n})`);
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/**
  * A word in the plural beyond one (« tâches »), in the singular for one or none (« tâche »), as French counts.
  * @param {number} count Count.
  * @param {string} word Word, in the singular.

@@ -250,7 +250,7 @@ function alarms(stored: unknown, summary: string, { startTime, endTime }: { star
   });
 }
 
-export type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { id: string; label: string }[] };
+export type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { categoryId: string; category: { label: string } }[] };
 
 /**
  * Weekdays and hours of each VEVENT of a series: one for its first hours (the days no other line chooses), one per
@@ -349,7 +349,7 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
         endTime: group.endTime,
         calledOff: event.calledOff,
       }),
-      ...(event.categories.length ? [`CATEGORIES:${event.categories.map((category) => text(category.label)).join(',')}`] : []),
+      ...(event.categories.length ? [`CATEGORIES:${event.categories.map((link) => text(link.category.label)).join(',')}`] : []),
     ];
     const time = event.allDay ? null : group.startTime;
     if (own) {
@@ -390,7 +390,7 @@ export async function calendarIcs(calendarId: string | null): Promise<{ filename
   const events = await prisma.calendarEvent.findMany({
     // Archived events left out, and the archived calendars from the file of all of them.
     where: calendarId ? { calendarId, archivedAt: null } : { archivedAt: null, calendar: { archivedAt: null } },
-    include: { ...occurrenceInclude, categories: { select: { id: true, label: true } } },
+    include: { ...occurrenceInclude, categories: { select: { categoryId: true, category: { select: { label: true } } } } },
     orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }],
   });
   await withLinkedRoutines(events.flatMap((event) => event.routineLinks));

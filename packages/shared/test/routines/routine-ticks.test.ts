@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  momentsDone,
+  momentsRequired,
+  openingOver,
+  stateLateFrom,
   possibleSlots,
   routineBulkDoneAt,
   routineCountsOn,
@@ -15,7 +19,7 @@ import {
   type RoutineTickSlot,
 } from '../../src/routines/routine-ticks';
 import { caseSpans } from '../../src/dates/repetition';
-import { routineOpenDate } from '../../src/routines/routines';
+import { routineOpenDate, routineStateAt } from '../../src/routines/routines';
 import { conditionWindows, scheduleSlotsOn, windowsAllowed, type SlotCondition } from '../../src/calendar/slot-conditions';
 import { rule } from '../rules';
 import { schedule, scheduleCase } from '../calendar/schedules';
@@ -363,6 +367,20 @@ describe('routineDayEntries', () => {
     expect(routineDayEntries([routine('p'), routine('a', 'p')], occurrences, DAY, { today: DAY }).map((entry) => entry.slot.index)).toEqual([1]);
   });
 
+  it('late now: its required moments not done listed as late, its optional ones still listed on the day', () => {
+    const lateFields = { currentLateFrom: '2026-11-25T08:00:00Z', slots: [slot(0, false), slot(1, false, { optional: true })] };
+    const occurrences = [occurrence('l', [slot(0, false), slot(1, false, { optional: true })])];
+    const entries = routineDayEntries([routine('l', null, lateFields)], occurrences, DAY, { today: DAY, now: NOW, allowedToday: () => null });
+    expect(entries.map((entry) => [entry.slot.index, entry.late])).toEqual([
+      [1, false],
+      [0, true],
+    ]);
+    // Only optional moments, none ticked: not done, never late, its moments still listed.
+    const optionalOnly = routine('o', null, { currentLateFrom: '2026-11-25T08:00:00Z', slots: [slot(0, false, { optional: true })] });
+    const only = routineDayEntries([optionalOnly], [occurrence('o', [slot(0, false, { optional: true })])], DAY, { today: DAY, now: NOW, allowedToday: () => null });
+    expect(only.map((entry) => [entry.slot.index, entry.late])).toEqual([[0, false]]);
+  });
+
   it('never lists a group, nor its ticks; lists it again once it has no sub-routine not archived', () => {
     const occurrences = [occurrence('p', [slot(0, true)]), occurrence('a', [slot(0, false)])];
     const listed = (routines: RoutineDayRoutine[]) => routineDayEntries(routines, occurrences, DAY, { today: DAY }).map((entry) => entry.routine.id);
@@ -554,5 +572,61 @@ describe('a routine open several days, each moment on its own days', () => {
     const saturday = '2026-12-05T14:30:00Z';
     expect(listed('2026-12-05', on([], [B], saturday))).toEqual([[1, '14:00']]);
     expect(listed('2026-12-06', on([], [B], saturday))).toEqual([]);
+  });
+});
+
+describe('momentsDone: « faite », the same rule everywhere', () => {
+  const required = { optional: false, windows: [{}] };
+  const optional = { optional: true, windows: [{}] };
+  const impossible = { optional: false, windows: [] };
+  const ticks = (...indexes: number[]) => (index: number) => indexes.includes(index);
+
+  it('needs at least one tick, and each required moment possible ticked', () => {
+    expect(momentsDone([required, optional], ticks(0))).toBe(true);
+    expect(momentsDone([required, optional], ticks(1))).toBe(false);
+    expect(momentsDone([required, impossible], ticks(0))).toBe(true);
+    expect(momentsDone([required, impossible], ticks(1))).toBe(false);
+    expect(momentsDone([optional, impossible], ticks(1))).toBe(true);
+  });
+
+  it('an occurrence of optional or impossible moments only is done once one is ticked, not before', () => {
+    expect(momentsDone([optional], ticks())).toBe(false);
+    expect(momentsDone([optional, optional], ticks(1))).toBe(true);
+    expect(momentsDone([impossible], ticks())).toBe(false);
+    expect(momentsDone([optional, impossible], ticks())).toBe(false);
+    expect(momentsDone([], ticks())).toBe(false);
+  });
+});
+
+describe('an occurrence without a time of the day it must do: never late', () => {
+  const required = { optional: false, windows: [{}] };
+  const optional = { optional: true, windows: [{}] };
+  const impossible = { optional: false, windows: [] };
+  const LATE_FROM = '2026-11-25T08:00:00Z';
+
+  it('has a required time only when one is neither optional nor impossible', () => {
+    expect([momentsRequired([required, optional]), momentsRequired([optional]), momentsRequired([optional, impossible]), momentsRequired([])]).toEqual([true, false, false, false]);
+  });
+
+  it('is late from the end of its last window only with a required time; « À faire » otherwise, until one is ticked', () => {
+    expect(stateLateFrom(LATE_FROM, [required, optional])).toBe(LATE_FROM);
+    expect(stateLateFrom(LATE_FROM, [optional, impossible])).toBeNull();
+    expect(routineStateAt(DAY, stateLateFrom(LATE_FROM, [optional]), false, NOW)).toBe('due');
+    expect(routineStateAt(DAY, stateLateFrom(LATE_FROM, [required]), false, NOW)).toBe('late');
+  });
+
+  it('lists none of its moments as late in the list of a day', () => {
+    const optionalOnly = routine('o', null, { currentLateFrom: LATE_FROM, slots: [slot(0, false, { optional: true }), slot(1, false, { windows: [] })] });
+    const entries = routineDayEntries([optionalOnly], [occurrence('o', [slot(0, false, { optional: true }), slot(1, false, { windows: [] })])], DAY, { today: DAY, now: NOW, allowedToday: () => null });
+    expect(entries.every((entry) => !entry.late)).toBe(true);
+  });
+});
+
+describe('openingOver: the end of the opening of an occurrence', () => {
+  it('over a day after its due day once its last window has ended, never on its due day', () => {
+    const night = { dueDate: '2026-11-24', lateFrom: '2026-11-25T05:00:00Z' };
+    expect(openingOver(night, '2026-11-24', NOW)).toBe(false);
+    expect(openingOver(night, '2026-11-25', new Date('2026-11-25T04:00:00Z'))).toBe(false);
+    expect(openingOver(night, '2026-11-25', NOW)).toBe(true);
   });
 });

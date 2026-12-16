@@ -115,7 +115,7 @@ function OrdoActions({ document, onDuplicated }: { document: AccountingDocumentS
             duplicateRowsAction([document], {
               duplicate: (source) => duplicate.mutateAsync({ id: source.id, issueDate: parisToday() }),
               done: 'Document dupliqué en brouillon.',
-              open: onDuplicated,
+              open: ({ id }) => onDuplicated(id),
               loading: duplicate.isPending,
             }),
           ),
@@ -359,7 +359,7 @@ export function DocumentsTable({ tableKey, projectId = null, title, documents, i
           duplicateRowsAction(copied, {
             duplicate: (document) => documentMutations.duplicate.mutateAsync({ id: document.id, issueDate: parisToday() }),
             done: `${countOf(copied.length, 'document')} ${plural(copied.length, 'dupliqué')} en brouillon.`,
-            open: (id) => void navigate(documentPath(id)),
+            open: ({ id }) => void navigate(documentPath(id)),
             disabled: copied.length === 0,
           }),
           {

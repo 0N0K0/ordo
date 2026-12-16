@@ -7,6 +7,8 @@ import { createCategory, deleteCategory, moveCategory, updateCategory } from '..
 import { bulkDeleteRoutines } from '../src/services/routines/routines';
 import { bulkDeleteTasks } from '../src/services/tasks/tasks';
 import { deleteCatalogItem } from '../src/services/accounting/catalog';
+import { updatePlace } from '../src/services/core/geo';
+import { updateLocation } from '../src/services/shopping/stock';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, type CountedQuery, type FakeAnswer, rowsAnswer } from './query-counter';
 
@@ -29,13 +31,18 @@ vi.mock('../src/services/core/delegate', () => ({
   modelDelegate: (model: string, client?: object) => Reflect.get(client ?? fake.state.client, model),
 }));
 
-/** A category usable for nothing (the rows above). */
-const NO_USAGE = { forEvents: false, forTasks: false, forRoutines: false, forProjects: false, forLists: false, forTreasury: false, forShopping: false };
-
 /** Rows of the settings lists, the tasks, the routines and the catalogue (the other models have none): an item at the top, its child. */
 const ROWS = [
   { id: 'row', parentId: null, position: 0, archivedAt: null, iconId: null, label: 'A', color: '#112233' },
   { id: 'child', parentId: 'row', position: 1, archivedAt: null, iconId: null, label: 'B', color: '#112233' },
+];
+
+/** Saved places: two at the top with their address, a zone of the first. */
+const PLACES = [
+  { id: 'home', parentId: null, position: 0, archivedAt: null, label: 'Maison', address: '1 rue A', lat: 1, lon: 2 },
+  { id: 'office', parentId: null, position: 1, archivedAt: null, label: 'Bureau', address: '2 rue B', lat: 3, lon: 4 },
+  { id: 'kitchen', parentId: 'home', position: 0, archivedAt: null, label: 'Cuisine', address: '', lat: null, lon: null },
+  { id: 'desk', parentId: 'office', position: 0, archivedAt: null, label: 'Poste', address: '', lat: null, lon: null },
 ];
 
 /**
@@ -47,10 +54,10 @@ const answer: FakeAnswer = (model, operation, args) => {
   const where = (args as { where?: { id?: unknown; NOT?: unknown } } | undefined)?.where;
   if (operation === 'deleteMany' && where?.id === 'missing') return { count: 0 };
   if (operation === 'findMany' && where?.NOT) return [];
-  const owned = (Object.values(SETTINGS_LISTS) as string[]).includes(model) || model === 'routine' || model === 'task' || model === 'catalogItem';
+  const owned = (Object.values(SETTINGS_LISTS) as string[]).includes(model) || ['routine', 'task', 'catalogItem', 'stockLocation'].includes(model);
   const ids = (where?.id as { in?: string[] } | undefined)?.in;
   if (operation === 'count' && owned && ids && Object.keys(where ?? {}).length === 1) return ids.filter((id) => ROWS.some((row) => row.id === id)).length;
-  return rowsAnswer(owned ? { [model]: ROWS } : {})(model, operation, args);
+  return rowsAnswer(owned ? { [model]: model === 'place' ? [...ROWS, ...PLACES] : ROWS } : {})(model, operation, args);
 };
 
 const counter = countingClient(answer);
@@ -120,15 +127,38 @@ describe('rows of the settings lists and trees written by their domain', () => {
     await run(() => deleteCategory('child'));
     expect(writes()).toEqual([
       { query: 'category.create', args: { data: { label: 'C', color: '#445566', parentId: null, forEvents: false, position: 0 } } },
-      { query: 'category.update', args: { where: { id: 'child' }, data: { label: 'D', color: '#112233', parentId: 'row', ...NO_USAGE } } },
+      // The label alone: neither its color, parent nor usages.
+      { query: 'category.update', args: { where: { id: 'child' }, data: { label: 'D' } } },
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.
       { query: 'category.update', args: { where: { id: 'row' }, data: { position: 0 } } },
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.
       { query: 'category.update', args: { where: { id: 'child' }, data: { position: 1 } } },
       // The budgets it was the only category of go with it.
-      { query: 'treasuryBudget.deleteMany', args: { where: { categories: { some: { id: 'child' }, every: { id: 'child' } } } } },
+      { query: 'treasuryBudget.deleteMany', args: { where: { categories: { some: { categoryId: 'child' }, every: { categoryId: 'child' } } } } },
       { query: 'category.updateMany', args: { where: { parentId: 'child' }, data: { parentId: 'row' } } },
       { query: 'category.delete', args: { where: { id: 'child' } } },
+    ]);
+  });
+
+  it('a settings tree: only the fields whose value changes are written', async () => {
+    await run(() => updateLocation('child', { color: '#445566' }));
+    // A field given with its stored value is not written.
+    await run(() => updateLocation('child', { label: 'B', color: '#112233' }));
+    await run(() => updatePlace('home', { label: 'Domicile' }));
+    expect(writes()).toEqual([
+      { query: 'stockLocation.update', args: { where: { id: 'child' }, data: { color: '#445566' } } },
+      { query: 'stockLocation.update', args: { where: { id: 'child' }, data: {} } },
+      { query: 'place.update', args: { where: { id: 'home' }, data: { label: 'Domicile' } } },
+    ]);
+  });
+
+  it('a settings tree: under another parent, the parent and its position', async () => {
+    await run(() => updateLocation('child', { parentId: null }));
+    // A zone under another place: its address and point (none) left as they are.
+    await run(() => updatePlace('desk', { parentId: 'home' }));
+    expect(writes()).toEqual([
+      { query: 'stockLocation.update', args: { where: { id: 'child' }, data: { parentId: null, position: 0 } } },
+      { query: 'place.update', args: { where: { id: 'desk' }, data: { parentId: 'home', position: 0 } } },
     ]);
   });
 

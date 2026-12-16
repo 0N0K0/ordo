@@ -262,6 +262,21 @@ const EventOccurrence = builder.objectRef<events.EventOccurrence>('CalendarEvent
   }),
 });
 
+// An event as saved: the answer of its creation and of its change.
+builder.prismaObject('CalendarEvent', {
+  description: 'Event as saved (the answer of its creation and its change; the calendar reads its occurrences, CalendarEventOccurrence).',
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    label: t.exposeString('label'),
+    calendarId: t.exposeID('calendarId'),
+    allDay: t.exposeBoolean('allDay'),
+    startDate: t.expose('startDate', { type: 'Date' }),
+    startTime: t.exposeString('startTime', { nullable: true }),
+    endDate: t.expose('endDate', { type: 'Date' }),
+    endTime: t.exposeString('endTime', { nullable: true }),
+  }),
+});
+
 /** Planned time slots (a créneau or an éphéméride); also the periods of the contexts of the treasury. */
 export const WorkScheduleRef = builder.prismaObject('WorkSchedule', {
   description: 'Planned time slots: a period, its cases (which days, which hours) and exceptions (days or periods without slots, or with hours of their own).',
@@ -680,16 +695,20 @@ builder.mutationFields((t) => ({
     args: { calendarId: t.arg.id({ required: true }) },
     resolve: (_root, { calendarId }) => done(calendars.unsubscribe(calendarId)),
   }),
-  createCalendarEvent: t.id({
+  createCalendarEvent: t.prismaField({
+    type: 'CalendarEvent',
+    description: 'Creates an event; gives it back as saved.',
     args: {
       input: t.arg({ type: CalendarEventInput, required: true }),
       written: t.arg({ type: [EventExceptionWrittenInput], description: 'Exceptions written from its list (a day or a period), kept in its table.' }),
       copyOf: t.arg.id({ description: 'Event the new one is a copy of (« Dupliquer »): refused when archived, its saved timers kept.' }),
     },
-    resolve: async (_root, { input, written, copyOf }) => (await events.createCalendarEvent(eventInput(input), written ?? [], copyOf ?? null)).id,
+    resolve: (query, _root, { input, written, copyOf }) => reloaded(prisma.calendarEvent, query, events.createCalendarEvent(eventInput(input), written ?? [], copyOf ?? null)),
   }),
-  updateCalendarEvent: t.id({
-    description: 'Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.',
+  updateCalendarEvent: t.prismaField({
+    type: 'CalendarEvent',
+    description:
+      'Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series; gives back the event saved (after a split of the series: the new one).',
     args: {
       id: t.arg.id({ required: true }),
       input: t.arg({ type: CalendarEventInput, required: true }),
@@ -699,14 +718,16 @@ builder.mutationFields((t) => ({
       movedRule: t.arg({ type: 'JSON', description: MOVED_RULE_DESCRIPTION }),
       exceptions: t.arg({ type: EventExceptionsInput, description: 'Exceptions of the series restored and changed alone with the save, first, in the same transaction: all or nothing.' }),
     },
-    resolve: async (_root, { id, input, scope, occurrenceDate, confirmLoss, movedRule, exceptions }) =>
-      (
-        await events.updateCalendarEvent(id, eventInput(input), scope, occurrenceDate, confirmLoss ?? false, chosenRule(movedRule), {
+    resolve: (query, _root, { id, input, scope, occurrenceDate, confirmLoss, movedRule, exceptions }) =>
+      reloaded(
+        prisma.calendarEvent,
+        query,
+        events.updateCalendarEvent(id, eventInput(input), scope, occurrenceDate, confirmLoss ?? false, chosenRule(movedRule), {
           restored: exceptions?.restored ?? [],
           changed: (exceptions?.changed ?? []).map((change) => ({ ...change, startTime: change.startTime ?? null, endTime: change.endTime ?? null })),
           written: exceptions?.written ?? [],
         })
-      ).id,
+      ),
   }),
   patchCalendarEvent: t.field({
     type: [EventOccurrence],
@@ -738,10 +759,11 @@ builder.mutationFields((t) => ({
     },
     resolve: (_root, { id, scope, occurrenceDate, calledOff, confirmLoss }) => done(events.setEventCalledOff(id, scope, occurrenceDate, calledOff, confirmLoss ?? false)),
   }),
-  postponeCalendarEvent: t.id({
-    description: 'Cancels an event (or one occurrence) and creates its postponement, linked to it.',
+  postponeCalendarEvent: t.prismaField({
+    type: 'CalendarEvent',
+    description: 'Cancels an event (or one occurrence) and creates its postponement, linked to it; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), occurrenceDate: t.arg({ type: 'Date' }), input: t.arg({ type: CalendarEventInput, required: true }) },
-    resolve: async (_root, { id, occurrenceDate, input }) => (await events.postponeCalendarEvent(id, occurrenceDate, eventInput(input))).id,
+    resolve: (query, _root, { id, occurrenceDate, input }) => reloaded(prisma.calendarEvent, query, events.postponeCalendarEvent(id, occurrenceDate, eventInput(input))),
   }),
   subscribeScheduleKind: t.boolean({
     description: 'Shows a kind of schedules of another workspace (without typeId: its schedules without kind), read only; an archived kind is refused.',
@@ -786,15 +808,16 @@ builder.mutationFields((t) => ({
     args: { workspaceId: t.arg.id({ required: true }), typeId: t.arg.id() },
     resolve: (_root, { workspaceId, typeId }) => done(schedules.unsubscribeScheduleKind(workspaceId, typeId ?? null)),
   }),
-  createWorkSchedule: t.id({
-    description: 'Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.',
+  createWorkSchedule: t.prismaField({
+    type: 'WorkSchedule',
+    description: 'Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed; gives it back as saved.',
     args: {
       input: t.arg({ type: WorkScheduleInput, required: true }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
       copyOf: t.arg.id({ description: 'Schedule it copies: its rules out of the limits of their durations are kept in the copy.' }),
     },
-    resolve: async (_root, { input, confirmLoss, copyOf }) =>
-      (await schedules.createWorkSchedule(scheduleInput(input), (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false), copyOf ?? null)).id,
+    resolve: (query, _root, { input, confirmLoss, copyOf }) =>
+      reloaded(prisma.workSchedule, query, schedules.createWorkSchedule(scheduleInput(input), (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false), copyOf ?? null)),
   }),
   updateWorkSchedule: t.prismaField({
     type: 'WorkSchedule',

@@ -210,6 +210,16 @@ export const alarmEditPath = (id: string): string => `${PAGES.alarms.path}?${new
  */
 export const newAlarmPath = (taskId?: string): string => `${PAGES.alarms.path}?${new URLSearchParams({ [ALARM_PARAMS.add]: '1', ...(taskId && { [ALARM_PARAMS.task]: taskId }) })}`;
 
+/** Parameter of the address of the page « Alarmes » opening the launch of a timer in its column « Minuteurs ». */
+export const COUNTDOWN_PARAMS = { launch: 'countdown' } as const;
+
+/**
+ * Page « Alarmes » with the form launching a timer opened in a card at the top of its column « Minuteurs »
+ * (`?countdown=new`); led to by `useAlarmPage().launchCountdown` only.
+ * @returns {string} Path.
+ */
+export const newCountdownPath = (): string => `${PAGES.alarms.path}?${new URLSearchParams({ [COUNTDOWN_PARAMS.launch]: 'new' })}`;
+
 /**
  * Time page on the time of a task.
  * @param {string} taskId Task.

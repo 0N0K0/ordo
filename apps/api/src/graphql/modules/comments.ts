@@ -7,6 +7,7 @@ import { readOccurrenceKey } from '@ordo/shared';
 import { placeLegacyEventComments } from '../../services/calendar/calendar-events';
 import { placeLegacyRoutineComments } from '../../services/routines/routines';
 import { assertMailAt } from '../../services/mail/reader';
+import { assertMailCopy } from '../../services/mail/linked';
 import { deleteCommentWithGithub } from '../../services/github/comment-deletions';
 import { MailLocationInput } from './mail';
 
@@ -76,12 +77,14 @@ builder.mutationFields((t) => ({
       id: t.arg.string({ required: true }),
       body: t.arg.string({ required: true }),
       occurrenceDate: t.arg({ type: 'Date', description: 'Occurrence of a routine or a recurring event (required for them).' }),
-      mail: t.arg({ type: MailLocationInput, description: 'Place of a mail on its server (required for a mail): it must be the mail the Message-ID names.' }),
+      mail: t.arg({ type: MailLocationInput, description: 'Place of a mail on its server (a mail needs it, or `mailCopyId`): it must be the mail the Message-ID names.' }),
+      mailCopyId: t.arg.id({ description: 'Copy of a mail kept in a project, for a mail read from it (in place of `mail`): it must be a copy of the mail the Message-ID names.' }),
     },
-    resolve: async (query, _root, { target, id, body, occurrenceDate, mail }) => {
+    resolve: async (query, _root, { target, id, body, occurrenceDate, mail, mailCopyId }) => {
       if (target === 'MAIL') {
-        if (!mail) throw clientError('BAD_USER_INPUT', 'Emplacement du mail manquant.');
-        await assertMailAt(mail, id);
+        if (mailCopyId) await assertMailCopy(mailCopyId, id);
+        else if (mail) await assertMailAt(mail, id);
+        else throw clientError('BAD_USER_INPUT', 'Emplacement du mail manquant.');
       }
       return reloaded(prisma.comment, query, comments.addComment(target, id, body, occurrenceDate ?? null));
     },

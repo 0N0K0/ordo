@@ -5,7 +5,7 @@ import { Prisma } from '../../generated/prisma/client';
  * again and deletion of a workspace; the creation of the account; a list put inside a list (in a workspace); the
  * items of a shopping list written (in a list: lists added or taken out, items changed, bought, removed); the lots of a
  * product written (in a product: a quantity in or out, a lot moved, corrected); the GitHub link of a project written
- * (in a project: its columns and its correspondences).
+ * (in a project: its columns and its correspondences); the saved filters rewritten after a deletion (in a workspace).
  */
 export const LOCKS = {
   workspaceCreation: 7_301_001,
@@ -14,6 +14,7 @@ export const LOCKS = {
   shoppingListItems: 7_301_004,
   productStock: 7_301_005,
   githubLink: 7_301_006,
+  savedFilters: 7_301_007,
 } as const;
 
 /**

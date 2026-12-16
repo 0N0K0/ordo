@@ -109,6 +109,25 @@ graphql(`
     globalDiscountType
     globalDiscountValue
     totalVat
+    frozenTotals {
+      lines {
+        gross
+        discount
+        net
+      }
+      itemsNet
+      globalDiscount
+      deductions
+      totalNet
+      vat {
+        rate
+        base
+        vat
+      }
+      totalVat
+      disbursements
+      totalGross
+    }
     finalizedAt
     updatedAt
     sentAt
@@ -252,7 +271,9 @@ const LatestDocumentDateDocument = graphql(`
 
 const CreateDocument = graphql(`
   mutation CreateAccountingDocument($type: AccountingDocumentType!, $input: AccountingDocumentInput!) {
-    createAccountingDocument(type: $type, input: $input)
+    createAccountingDocument(type: $type, input: $input) {
+      id
+    }
   }
 `);
 const UpdateDocument = graphql(`
@@ -274,22 +295,30 @@ const FinalizeDocument = graphql(`
 `);
 const CreateFromDocument = graphql(`
   mutation CreateDocumentFrom($sourceId: ID!, $type: AccountingDocumentType!, $depositPercent: Float, $issueDate: Date!) {
-    createDocumentFrom(sourceId: $sourceId, type: $type, depositPercent: $depositPercent, issueDate: $issueDate)
+    createDocumentFrom(sourceId: $sourceId, type: $type, depositPercent: $depositPercent, issueDate: $issueDate) {
+      id
+    }
   }
 `);
 const CreateDepositInvoice = graphql(`
   mutation CreateDepositInvoice($quoteId: ID, $importedQuoteId: ID, $percent: Float!, $issueDate: Date!) {
-    createDepositInvoice(quoteId: $quoteId, importedQuoteId: $importedQuoteId, percent: $percent, issueDate: $issueDate)
+    createDepositInvoice(quoteId: $quoteId, importedQuoteId: $importedQuoteId, percent: $percent, issueDate: $issueDate) {
+      id
+    }
   }
 `);
 const DuplicateDocument = graphql(`
   mutation DuplicateAccountingDocument($id: ID!, $issueDate: Date!) {
-    duplicateAccountingDocument(id: $id, issueDate: $issueDate)
+    duplicateAccountingDocument(id: $id, issueDate: $issueDate) {
+      id
+    }
   }
 `);
 const AddAttachments = graphql(`
   mutation AddAccountingAttachments($id: ID!, $files: [File!]!) {
-    addAccountingAttachments(id: $id, files: $files)
+    addAccountingAttachments(id: $id, files: $files) {
+      id
+    }
   }
 `);
 const SetDocumentProject = graphql(`
@@ -319,7 +348,9 @@ const RemoveAttachment = graphql(`
 `);
 const CreateRecurring = graphql(`
   mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {
-    createRecurringInvoice(documentId: $documentId, input: $input)
+    createRecurringInvoice(documentId: $documentId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateRecurring = graphql(`
@@ -344,17 +375,23 @@ const DeleteRecurring = graphql(`
 `);
 const AddProjectLink = graphql(`
   mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {
-    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)
+    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note) {
+      id
+    }
   }
 `);
 const AddProjectFiles = graphql(`
   mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {
-    addProjectFiles(projectId: $projectId, files: $files)
+    addProjectFiles(projectId: $projectId, files: $files) {
+      id
+    }
   }
 `);
 const UpdateProjectResource = graphql(`
   mutation UpdateProjectResource($id: ID!, $label: String, $url: String, $note: String) {
-    updateProjectResource(id: $id, label: $label, url: $url, note: $note)
+    updateProjectResource(id: $id, label: $label, url: $url, note: $note) {
+      id
+    }
   }
 `);
 const DeleteProjectResource = graphql(`
@@ -604,7 +641,9 @@ const SetImportedTrackingStatus = graphql(`
 `);
 const ImportDocument = graphql(`
   mutation ImportDocument($input: ImportedDocumentInput!, $file: File) {
-    importDocument(input: $input, file: $file)
+    importDocument(input: $input, file: $file) {
+      id
+    }
   }
 `);
 const UpdateImportedDocument = graphql(`

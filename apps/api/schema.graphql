@@ -41,6 +41,11 @@ type AccountingDocument {
   derived: [AccountingDocument!]!
   dueDate: Date
   finalizedAt: DateTime
+
+  """
+  Final documents: their totals frozen at validation (null for a draft or a model, whose totals follow its lines).
+  """
+  frozenTotals: AccountingDocumentTotals
   globalDiscountType: DiscountType
   globalDiscountValue: Float
   id: ID!
@@ -184,6 +189,23 @@ enum AccountingDocumentStatus {
   TEMPLATE
 }
 
+"""
+Totals of a document, in cents (whole numbers, as floats: beyond 32 bits), as computeTotals gives them.
+"""
+type AccountingDocumentTotals {
+  deductions: Float!
+  disbursements: Float!
+  globalDiscount: Float!
+  itemsNet: Float!
+
+  """Amounts of each line, in the order of the lines."""
+  lines: [AccountingLineTotal!]!
+  totalGross: Float!
+  totalNet: Float!
+  totalVat: Float!
+  vat: [AccountingVatTotal!]!
+}
+
 enum AccountingDocumentType {
   CREDIT_NOTE
   DEPOSIT_INVOICE
@@ -228,6 +250,19 @@ enum AccountingLineKind {
   TEXT
 }
 
+"""
+Amounts of a line, in cents (whole numbers, as floats: beyond 32 bits).
+"""
+type AccountingLineTotal {
+  discount: Float!
+
+  """Quantity × unit price."""
+  gross: Float!
+
+  """After the line discount (a deduction: negative)."""
+  net: Float!
+}
+
 enum AccountingUnit {
   DAY
   DEPOSIT
@@ -235,6 +270,13 @@ enum AccountingUnit {
   HOUR
   MONTH
   UNIT
+}
+
+"""VAT at one rate, base and VAT in cents."""
+type AccountingVatTotal {
+  base: Float!
+  rate: Float!
+  vat: Float!
 }
 
 """Address found by a search (OpenStreetMap)."""
@@ -530,6 +572,20 @@ type Calendar {
   Number of other workspaces subscribed to it (archiving it removes their subscriptions, for good).
   """
   subscriberCount: Int!
+}
+
+"""
+Event as saved (the answer of its creation and its change; the calendar reads its occurrences, CalendarEventOccurrence).
+"""
+type CalendarEvent {
+  allDay: Boolean!
+  calendarId: ID!
+  endDate: Date!
+  endTime: String
+  id: ID!
+  label: String!
+  startDate: Date!
+  startTime: String
 }
 
 """An occurrence of a series deleted, cancelled or changed alone."""
@@ -2859,28 +2915,45 @@ input MilestoneUpdateInput {
 
 type Mutation {
   acceptQuote(date: Date!, file: File, id: ID!): Boolean!
-  addAccountingAttachments(files: [File!]!, id: ID!): Boolean!
-  addChecklistItem(checklistId: ID!, input: ListItemInput!): ID!
+
+  """
+  Attaches files to a document; gives the attachments created back as saved, in their order.
+  """
+  addAccountingAttachments(files: [File!]!, id: ID!): [Attachment!]!
+
+  """Adds an item to a checklist; gives it back as saved."""
+  addChecklistItem(checklistId: ID!, input: ListItemInput!): ChecklistItem!
   addComment(
     body: String!
     id: String!
 
     """
-    Place of a mail on its server (required for a mail): it must be the mail the Message-ID names.
+    Place of a mail on its server (a mail needs it, or `mailCopyId`): it must be the mail the Message-ID names.
     """
     mail: MailLocationInput
+
+    """
+    Copy of a mail kept in a project, for a mail read from it (in place of `mail`): it must be a copy of the mail the Message-ID names.
+    """
+    mailCopyId: ID
 
     """Occurrence of a routine or a recurring event (required for them)."""
     occurrenceDate: Date
     target: CommentTarget!
   ): Comment!
-  addDocumentReminder(id: ID!, note: String): Boolean!
+
+  """Notes a reminder of an invoice; gives it back as saved."""
+  addDocumentReminder(id: ID!, note: String): DocumentReminder!
   addLibraryFiles(files: [File!]!, folderId: ID): [ID!]!
   addLibraryLink(folderId: ID, note: String, title: String!, url: String!): ID!
 
-  """Puts a list inside a list, times a multiplier (a loop is refused)."""
-  addListChild(childListId: ID!, listId: ID!, multiplier: Float!): ID!
-  addListItem(input: ListItemInput!, listId: ID!): ID!
+  """
+  Puts a list inside a list, times a multiplier (a loop is refused); gives it back as saved.
+  """
+  addListChild(childListId: ID!, listId: ID!, multiplier: Float!): ListItem!
+
+  """Adds an item to a list; gives it back as saved."""
+  addListItem(input: ListItemInput!, listId: ID!): ListItem!
 
   """Adds products of the workspace to a list; returns the number added."""
   addListProducts(listId: ID!, productIds: [ID!]!): Int!
@@ -2890,30 +2963,38 @@ type Mutation {
   Adds a list (times a multiplier) to a shopping list or an order (one of them; an order of a list: on its list and into the order), summed with their items; a product followed in stock brings only what the stock lacks.
   """
   addListToShoppingList(listId: ID!, multiplier: Float!, orderId: ID, shoppingListId: ID): ListsAdded!
-  addProjectFiles(files: [File!]!, projectId: ID!): Boolean!
-  addProjectLink(label: String!, note: String, projectId: ID!, url: String!): Boolean!
 
   """
-  Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too).
+  Adds files to a project; gives the resources created back as saved, in their order.
   """
-  addShoppingItem(input: ShoppingItemInput!, orderId: ID, shoppingListId: ID): ID!
+  addProjectFiles(files: [File!]!, projectId: ID!): [ProjectResource!]!
+
+  """Adds a link to a project; gives it back as saved."""
+  addProjectLink(label: String!, note: String, projectId: ID!, url: String!): ProjectResource!
+
+  """
+  Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too); gives it back as saved.
+  """
+  addShoppingItem(input: ShoppingItemInput!, orderId: ID, shoppingListId: ID): ShoppingItem!
 
   """
   Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.
   """
   addShoppingProducts(orderId: ID, productIds: [ID!]!, shoppingListId: ID): Int!
 
-  """Adds an item bought on a shopping list to the stock."""
-  addStockPurchase(input: StockPurchaseInput!): Boolean!
+  """
+  Adds an item bought on a shopping list to the stock; gives the lot it went into as saved.
+  """
+  addStockPurchase(input: StockPurchaseInput!): StockLot!
 
   """blockerId blocks blockedId."""
   addTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
-  Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date.
+  Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date; gives the lot the quantity went into as saved (none without quantity or at 0: the product only followed).
   """
-  addToStock(input: StockAddInput!): Boolean!
+  addToStock(input: StockAddInput!): StockLot
 
   """
   Adds a line to the split of an entry, after its other lines, checked as a change of its split; gives the entry back as saved.
@@ -2921,7 +3002,7 @@ type Mutation {
   addTreasuryEntryLine(entryId: ID!, input: TreasuryEntryLineInput!): TreasuryEntry!
 
   """
-  Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.
+  Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name; gives it as saved.
   """
   addTreasuryMember(
     """
@@ -2930,7 +3011,7 @@ type Mutation {
     confirmLoss: Boolean
     contributorId: ID
     name: String
-  ): ID!
+  ): Contributor!
 
   """
   Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).
@@ -3067,30 +3148,36 @@ type Mutation {
   confirmEmailChange(token: String!): Boolean!
 
   """
-  Turns a routine (not archived, without sub-routines) into a task, dated by its current occurrence: the routine is deleted, what both have moves to the task; returns the task id. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.
+  Turns a routine (not archived, without sub-routines) into a task, dated by its current occurrence: the routine is deleted, what both have moves to the task; gives the task back as saved. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.
   """
   convertRoutineToTask(
     """What is lost is confirmed."""
     confirm: Boolean
     id: ID!
-  ): ID!
+  ): Task!
 
   """
-  Turns a task (not archived, without sub-tasks) into a routine repeated every day: the task is deleted, what both have moves to the routine; returns the routine id. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.
+  Turns a task (not archived, without sub-tasks) into a routine repeated every day: the task is deleted, what both have moves to the routine; gives the routine back as saved. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.
   """
   convertTaskToRoutine(
     """What is lost is confirmed."""
     confirm: Boolean
     id: ID!
-  ): ID!
+  ): Routine!
 
   """
   Copies the sub-routines of a routine under its copy (theirs too); returns how many were copied.
   """
   copySubRoutines(fromId: ID!, toId: ID!): Int!
-  createAccountingDocument(input: AccountingDocumentInput!, type: AccountingDocumentType!): ID!
+
+  """
+  Creates a draft document (a deposit invoice is made from a quote); gives it back as saved.
+  """
+  createAccountingDocument(input: AccountingDocumentInput!, type: AccountingDocumentType!): AccountingDocument!
   createAlarm(input: AlarmInput!): Alarm!
   createCalendar(input: LabelColorInput!): Calendar!
+
+  """Creates an event; gives it back as saved."""
   createCalendarEvent(
     """
     Event the new one is a copy of (« Dupliquer »): refused when archived, its saved timers kept.
@@ -3102,8 +3189,10 @@ type Mutation {
     Exceptions written from its list (a day or a period), kept in its table.
     """
     written: [CalendarEventExceptionWritten!]
-  ): ID!
-  createCatalogItem(input: CatalogItemInput!): ID!
+  ): CalendarEvent!
+
+  """Adds an item to the catalog; gives it back as saved."""
+  createCatalogItem(input: CatalogItemInput!): CatalogItem!
 
   """
   Creates a category, last among its siblings. Created for a usage: a category of the same label at the same level, not usable for it yet, becomes usable for it instead (given back, all else kept); refused when archived.
@@ -3128,43 +3217,61 @@ type Mutation {
   ): Contributor!
 
   """
-  Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project.
+  Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project; gives it as saved.
   """
-  createDashboard(label: String!, projectId: ID, section: DashboardSection = GENERAL): ID!
-  createDashboardChart(dashboardId: ID!, input: DashboardChartInput!): ID!
+  createDashboard(label: String!, projectId: ID, section: DashboardSection = GENERAL): Dashboard!
+
+  """Creates a chart at the end of a dashboard; gives it as saved."""
+  createDashboardChart(dashboardId: ID!, input: DashboardChartInput!): DashboardChart!
 
   """
-  Deposit invoice from a quote of Ordo or an imported quote: a percentage of its total excluding VAT.
+  Deposit invoice from a quote of Ordo or an imported quote: a percentage of its total excluding VAT; gives it back as saved.
   """
-  createDepositInvoice(importedQuoteId: ID, issueDate: Date!, percent: Float!, quoteId: ID): ID!
+  createDepositInvoice(importedQuoteId: ID, issueDate: Date!, percent: Float!, quoteId: ID): AccountingDocument!
   createDocumentFolder(name: String!, parentId: ID): ID!
 
-  """Invoice or deposit invoice from a quote, credit note from an invoice."""
-  createDocumentFrom(depositPercent: Float, issueDate: Date!, sourceId: ID!, type: AccountingDocumentType!): ID!
-  createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): ID!
-  createList(input: ListInput!): ID!
+  """
+  Invoice or deposit invoice from a quote, credit note from an invoice; gives it back as saved.
+  """
+  createDocumentFrom(depositPercent: Float, issueDate: Date!, sourceId: ID!, type: AccountingDocumentType!): AccountingDocument!
+
+  """Creates a tracking status of documents; gives it as saved."""
+  createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): DocumentStatus!
+
+  """Creates a list; gives it back as saved."""
+  createList(input: ListInput!): List!
   createMailAccount(input: MailAccountInput!): MailAccount!
 
   """Creates a folder (under another one, or at the top); returns its path."""
   createMailFolder(accountId: ID!, name: String!, parent: String): String!
   createMailLabel(input: LabelColorInput!): MailLabel!
-  createMailSearch(input: MailSearchInput!): ID!
+
+  """Creates a search folder; gives it as saved."""
+  createMailSearch(input: MailSearchInput!): MailSearch!
   createMilestone(input: MilestoneInput!): Milestone!
   createProject(input: ProjectInput!): Project!
   createProjectStatus(input: LabelColorInput!): ProjectStatus!
-  createRecurringInvoice(documentId: ID!, input: RecurringInvoiceInput!): ID!
 
   """
-  Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree.
+  Makes a document the model of an invoice issued on a repetition; gives the repetition back as saved.
+  """
+  createRecurringInvoice(documentId: ID!, input: RecurringInvoiceInput!): RecurringInvoice!
+
+  """
+  Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree; gives it back as saved.
   """
   createRoutine(
     """Routine the new one is a copy of."""
     copyOf: ID
     input: RoutineInput!
-  ): ID!
+  ): Routine!
   createSavedCountdown(input: SavedCountdownInput!): SavedCountdown!
   createScheduleType(input: ScheduleTypeInput!): ScheduleType!
-  createShoppingDelivery(input: ShoppingDeliveryInput!, orderId: ID!): ID!
+
+  """
+  Creates a delivery of an order, with some of its items; gives it back as saved.
+  """
+  createShoppingDelivery(input: ShoppingDeliveryInput!, orderId: ID!): ShoppingDelivery!
 
   """
   Creates a shopping list: empty, with the missing products (missing; without quantity, to fill in) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).
@@ -3180,19 +3287,23 @@ type Mutation {
   ): NewShoppingList!
 
   """
-  Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards).
+  Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards); gives it back as saved.
   """
-  createShoppingOrder(input: ShoppingOrderInput!, shoppingListId: ID): ID!
+  createShoppingOrder(input: ShoppingOrderInput!, shoppingListId: ID): ShoppingOrder!
 
   """
-  Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).
+  Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place); gives it back as saved.
   """
-  createShoppingProduct(input: ShoppingProductInput!, stock: ProductStockPatch): ID!
+  createShoppingProduct(input: ShoppingProductInput!, stock: ProductStockPatch): ShoppingProduct!
   createShoppingStorage(input: LabelColorInput!): ShoppingStorage!
   createShoppingStore(input: LabelColorInput!): ShoppingStore!
   createShoppingUnit(input: LabelInput!): ShoppingUnit!
-  createSprint(input: SprintInput!, projectId: ID!): ID!
-  createStockLocation(input: StockLocationInput!): ID!
+
+  """Creates a sprint of a project; gives it back as saved."""
+  createSprint(input: SprintInput!, projectId: ID!): Sprint!
+
+  """Creates a place of the stock; gives it back as saved."""
+  createStockLocation(input: StockLocationInput!): StockLocation!
   createTask(input: TaskInput!): Task!
   createTaskAutomation(input: TaskAutomationInput!): TaskAutomation!
   createTaskPriority(input: TaskLabelInput!): TaskPriority!
@@ -3200,25 +3311,33 @@ type Mutation {
   createTaskType(input: TaskLabelInput!): TaskType!
   createTaskView(input: TaskViewInput!): TaskView!
   createTimeEntry(input: TimeEntryInput!): TimeEntry!
-  createTreasuryAccount(input: TreasuryAccountInput!): ID!
 
-  """Creates a budget."""
-  createTreasuryBudget(input: TreasuryBudgetInput!): ID!
-  createTreasuryCounterparty(input: TreasuryCounterpartyInput!): ID!
-  createTreasuryEntry(input: TreasuryEntryInput!): ID!
-  createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): ID!
+  """Creates an account; gives it as saved."""
+  createTreasuryAccount(input: TreasuryAccountInput!): TreasuryAccount!
 
-  """Creates a relation."""
+  """Creates a budget; gives it as saved."""
+  createTreasuryBudget(input: TreasuryBudgetInput!): TreasuryBudget!
+
+  """Creates a counterparty; gives it as saved."""
+  createTreasuryCounterparty(input: TreasuryCounterpartyInput!): TreasuryCounterparty!
+
+  """Creates an entry (actual or forecast); gives it as saved."""
+  createTreasuryEntry(input: TreasuryEntryInput!): TreasuryEntry!
+
+  """Creates a payment method; gives it as saved."""
+  createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): TreasuryPaymentMethod!
+
+  """Creates a relation; gives it as saved."""
   createTreasuryRelation(
     """
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).
     """
     confirmLoss: Boolean
     input: TreasuryRelationInput!
-  ): ID!
+  ): TreasuryRelation!
 
   """
-  Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.
+  Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed; gives it back as saved.
   """
   createWorkSchedule(
     """
@@ -3231,7 +3350,7 @@ type Mutation {
     """
     copyOf: ID
     input: WorkScheduleInput!
-  ): ID!
+  ): WorkSchedule!
   createWorkspace(input: WorkspaceInput!): Workspace!
   deleteAccountingDocument(id: ID!): Boolean!
   deleteAlarm(id: ID!): Boolean!
@@ -3294,7 +3413,9 @@ type Mutation {
   deleteMails(accountId: ID!, folder: String!, uids: [Int!]!): TrashedMails!
   deleteMilestone(id: ID!): Boolean!
 
-  """Deletes a saved place (events keep their address)."""
+  """
+  Deletes a saved place and its zones (events keep their address); their ids leave the saved filters.
+  """
   deletePlace(id: ID!): Boolean!
 
   """
@@ -3382,15 +3503,25 @@ type Mutation {
 
   """Deletes a workspace and everything in it (not the last one)."""
   deleteWorkspace(id: ID!): Boolean!
-  duplicateAccountingDocument(id: ID!, issueDate: Date!): ID!
-  duplicateDashboardChart(id: ID!): ID!
-  duplicateList(id: ID!): ID!
 
   """
-  Adds the same item again to its list, not bought, without date (the same product bought with another date).
+  Copies a document as a new draft, dated issueDate; gives the copy back as saved.
   """
-  duplicateShoppingItem(id: ID!): ID!
-  duplicateShoppingList(id: ID!): ID!
+  duplicateAccountingDocument(id: ID!, issueDate: Date!): AccountingDocument!
+
+  """Copies a chart in its dashboard; gives the copy as saved."""
+  duplicateDashboardChart(id: ID!): DashboardChart!
+
+  """Copies a list; gives the copy back as saved."""
+  duplicateList(id: ID!): List!
+
+  """
+  Adds the same item again to its list, not bought, without date (the same product bought with another date); gives it back as saved.
+  """
+  duplicateShoppingItem(id: ID!): ShoppingItem!
+
+  """Copies a shopping list; gives the copy back as saved."""
+  duplicateShoppingList(id: ID!): ShoppingList!
 
   """
   Duplicates a task, with the same label, with its sub-tasks when asked; not its comments.
@@ -3419,7 +3550,11 @@ type Mutation {
     entryIds: [ID!]!
     label: String!
   ): TreasuryEntry!
-  importDocument(file: File, input: ImportedDocumentInput!): ID!
+
+  """
+  Records a document made outside Ordo, with its file; gives it back as saved.
+  """
+  importDocument(file: File, input: ImportedDocumentInput!): ImportedDocument!
 
   """
   Creates the operations of a bank statement in an account (or realizes their forecasts); keeps the column mapping.
@@ -3598,12 +3733,12 @@ type Mutation {
   ): [TreasuryEntry!]!
 
   """
-  Cancels an event (or one occurrence) and creates its postponement, linked to it.
+  Cancels an event (or one occurrence) and creates its postponement, linked to it; gives it back as saved.
   """
-  postponeCalendarEvent(id: ID!, input: CalendarEventInput!, occurrenceDate: Date): ID!
+  postponeCalendarEvent(id: ID!, input: CalendarEventInput!, occurrenceDate: Date): CalendarEvent!
 
   """
-  Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry.
+  Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry as saved.
   """
   realizeTreasuryForecast(
     amount: Float!
@@ -3623,7 +3758,7 @@ type Mutation {
 
     """Parts realized: what the lines of the forecast leave."""
     partRest: Boolean
-  ): ID!
+  ): TreasuryEntry!
   recordDocumentPayment(id: ID!, input: DocumentPaymentInput!): Boolean!
 
   """
@@ -3679,7 +3814,9 @@ type Mutation {
     confirmLoss: Boolean
     contributorId: ID!
   ): Boolean!
-  renameDashboard(id: ID!, label: String!): Boolean!
+
+  """Renames a dashboard; gives it back as saved."""
+  renameDashboard(id: ID!, label: String!): Dashboard!
   renameDocumentFolder(id: ID!, name: String!): Boolean!
 
   """Renames a folder; returns its new path."""
@@ -3752,27 +3889,35 @@ type Mutation {
   """
   saveDefaultScheduleKind(input: DefaultScheduleKindPatch!): DefaultScheduleKind!
 
-  """Links a project to a board, or changes the settings of its link."""
-  saveGithubLink(input: GithubLinkInput!, projectId: ID!): Boolean!
+  """
+  Links a project to a board, or changes the settings of its link; gives the link back as saved.
+  """
+  saveGithubLink(input: GithubLinkInput!, projectId: ID!): GithubProjectLink!
 
   """
   Saves a draft in the drafts folder of its account, replacing its previous version.
   """
   saveMailDraft(input: SaveMailDraftInput!): SavedMailDraft!
-  savePlace(id: ID, input: PlaceInput!): ID!
 
   """
-  Adds an item of a list to the products of the workspace, linked to the new product; returns the product.
+  Creates a place or a zone (without id), or changes all its fields; gives it back as saved.
   """
-  saveShoppingItemAsProduct(id: ID!): ID!
+  savePlace(id: ID, input: PlaceInput!): Place!
 
   """
-  Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace).
+  Adds an item of a list to the products of the workspace, linked to the new product; gives the product back as saved.
   """
-  saveTreasuryContext(id: ID, input: LabelColorInput!): ID!
+  saveShoppingItemAsProduct(id: ID!): ShoppingProduct!
 
-  """Schedules a mail (built now, sent at its time); its draft is removed."""
-  scheduleMail(input: SendMailInput!, sendAt: DateTime!): ID!
+  """
+  Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace); gives it as saved.
+  """
+  saveTreasuryContext(id: ID, input: LabelColorInput!): TreasuryContext!
+
+  """
+  Schedules a mail (built now, sent at its time); its draft is removed; gives the scheduled mail as saved.
+  """
+  scheduleMail(input: SendMailInput!, sendAt: DateTime!): ScheduledMail!
 
   """
   Mails the reminder of several unpaid invoices (one mail each, with the PDF), noted as reminders.
@@ -4089,9 +4234,9 @@ type Mutation {
   testPushSubscription(id: ID!): Boolean!
 
   """
-  Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); returns that dashboard.
+  Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); gives that dashboard as saved.
   """
-  transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): ID!
+  transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): Dashboard!
 
   """
   Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.
@@ -4102,7 +4247,7 @@ type Mutation {
     """
     confirmLoss: Boolean
     contributorId: ID!
-  ): ID!
+  ): TreasuryRelation!
 
   """
   Makes a relation a member of the team or household, in one transaction: its contributor (a new one when it has none) becomes a member with its details, lines (no longer loans), budgets, events, beneficiaries and people of the shopping; the relation is deleted with its description and comments. Gives the member.
@@ -4113,7 +4258,7 @@ type Mutation {
     """
     confirmLoss: Boolean
     id: ID!
-  ): ID!
+  ): Contributor!
 
   """
   Undo of « Celle-ci et les suivantes » (splitAlarm), in one transaction: the alarm gets back the repetition and exceptions it had, the new alarm is deleted; refused once either one changed (the new one must still be what the split made; a rung occurrence changes nothing) or no longer exists. Its schedule goes on from the last occurrence either one rang. Gives the alarm.
@@ -4159,7 +4304,7 @@ type Mutation {
   updateCalendar(id: ID!, input: LabelColorPatch!): Calendar!
 
   """
-  Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.
+  Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series; gives back the event saved (after a split of the series: the new one).
   """
   updateCalendarEvent(
     """
@@ -4180,7 +4325,7 @@ type Mutation {
     movedRule: JSON
     occurrenceDate: Date
     scope: CalendarEventScope!
-  ): ID!
+  ): CalendarEvent!
 
   """
   Changes some fields of a catalogue item, checked as the whole item; gives it back as saved.
@@ -4191,9 +4336,9 @@ type Mutation {
   updateCategory(id: ID!, input: CategoryPatch!): Category!
 
   """
-  Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.
+  Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows; gives it back as saved.
   """
-  updateChecklistItem(id: ID!, input: ListItemPatch!): Boolean!
+  updateChecklistItem(id: ID!, input: ListItemPatch!): ChecklistItem!
   updateClient(id: ID!, input: ClientUpdateInput!): Client!
 
   """
@@ -4227,7 +4372,9 @@ type Mutation {
 
   """Changes some fields of a chart; gives it back as saved."""
   updateDashboardChart(id: ID!, input: DashboardChartPatch!): DashboardChart!
-  updateDocumentStatus(category: DocumentStatusCategory, color: String, id: ID!, label: String): Boolean!
+
+  """Changes some fields of a tracking status; gives it back as saved."""
+  updateDocumentStatus(category: DocumentStatusCategory, color: String, id: ID!, label: String): DocumentStatus!
 
   """
   Changes some settings of the link of a project, checked as the whole link; gives it back as saved.
@@ -4245,8 +4392,10 @@ type Mutation {
   """
   updateList(id: ID!, input: ListPatch!): List!
 
-  """Changes some fields of an item of a list, checked as the whole item."""
-  updateListItem(id: ID!, input: ListItemPatch!): Boolean!
+  """
+  Changes some fields of an item of a list, checked as the whole item; gives it back as saved.
+  """
+  updateListItem(id: ID!, input: ListItemPatch!): ListItem!
 
   """
   Changes some settings of an account, checked as the whole account; gives it back as saved.
@@ -4266,15 +4415,15 @@ type Mutation {
   updateMyDaySettings(input: MyDaySettingsPatch!): MyDaySettings!
 
   """
-  Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.
+  Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last; gives it back as saved.
   """
-  updatePlace(id: ID!, input: PlacePatch!): Boolean!
+  updatePlace(id: ID!, input: PlacePatch!): Place!
   updateProject(id: ID!, input: ProjectUpdateInput!): Project!
 
   """
-  Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only).
+  Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only); gives it back as saved.
   """
-  updateProjectResource(id: ID!, label: String, note: String, url: String): Boolean!
+  updateProjectResource(id: ID!, label: String, note: String, url: String): ProjectResource!
   updateProjectStatus(id: ID!, input: LabelColorPatch!): ProjectStatus!
 
   """
@@ -4344,9 +4493,9 @@ type Mutation {
   updateShoppingProduct(id: ID!, input: ShoppingProductPatch!): ShoppingProduct!
 
   """
-  Changes the purchase of an item bought: the quantity received, the product received instead of its own; its stock follows.
+  Changes the purchase of an item bought: the quantity received, the product received instead of its own; its stock follows; gives it back as saved.
   """
-  updateShoppingPurchase(id: ID!, input: ShoppingPurchasePatch!): Boolean!
+  updateShoppingPurchase(id: ID!, input: ShoppingPurchasePatch!): ShoppingItem!
   updateShoppingStorage(id: ID!, input: LabelColorPatch!): ShoppingStorage!
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
@@ -4358,13 +4507,15 @@ type Mutation {
   """
   updateSprint(id: ID!, input: SprintPatch!): Sprint!
 
-  """Changes some fields of a place, checked as the whole place."""
-  updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
+  """
+  Changes some fields of a place, checked as the whole place; gives it back as saved.
+  """
+  updateStockLocation(id: ID!, input: TreeItemPatch!): StockLocation!
 
   """
-  Changes some fields of a lot (its place, its date), checked as the whole lot.
+  Changes some fields of a lot (its place, its date), checked as the whole lot; gives it back as saved.
   """
-  updateStockLot(id: ID!, input: StockLotPatch!): Boolean!
+  updateStockLot(id: ID!, input: StockLotPatch!): StockLot!
   updateTask(
     id: ID!
     input: TaskUpdateInput!
@@ -4381,8 +4532,10 @@ type Mutation {
   updateTaskView(id: ID!, input: TaskViewUpdateInput!): TaskView!
   updateTimeEntry(id: ID!, input: TimeEntryUpdateInput!): TimeEntry!
 
-  """Changes some fields of an account, checked as the whole account."""
-  updateTreasuryAccount(id: ID!, input: TreasuryAccountPatch!): Boolean!
+  """
+  Changes some fields of an account, checked as the whole account; gives it back as saved.
+  """
+  updateTreasuryAccount(id: ID!, input: TreasuryAccountPatch!): TreasuryAccount!
 
   """
   Changes some fields of a budget and of its repetitions, checked as the whole budget; gives it back as saved.
@@ -4390,9 +4543,9 @@ type Mutation {
   updateTreasuryBudget(id: ID!, input: TreasuryBudgetPatch!): TreasuryBudget!
 
   """
-  Changes some fields of a counterparty, checked as the whole counterparty.
+  Changes some fields of a counterparty, checked as the whole counterparty; gives it back as saved.
   """
-  updateTreasuryCounterparty(id: ID!, input: TreasuryCounterpartyPatch!): Boolean!
+  updateTreasuryCounterparty(id: ID!, input: TreasuryCounterpartyPatch!): TreasuryCounterparty!
 
   """
   Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.
@@ -4416,8 +4569,10 @@ type Mutation {
     input: TreasuryMemberDetailsInput!
   ): Contributor!
 
-  """Changes some fields of a payment method, checked as the whole method."""
-  updateTreasuryPaymentMethod(id: ID!, input: TreasuryPaymentMethodPatch!): Boolean!
+  """
+  Changes some fields of a payment method, checked as the whole method; gives it back as saved.
+  """
+  updateTreasuryPaymentMethod(id: ID!, input: TreasuryPaymentMethodPatch!): TreasuryPaymentMethod!
 
   """
   Changes some fields of a relation, checked as the whole relation; gives it back as saved.
@@ -4475,12 +4630,12 @@ type MyDaySettings {
   filters: JSON!
 
   """
-  Calendars left out (a calendar created later is shown). A calendar deleted since may stay listed.
+  Calendars left out (a calendar created later is shown). A calendar deleted is dropped from it (one of another workspace may stay listed).
   """
   hiddenCalendarIds: [String!]!
 
   """
-  Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted since may stay listed.
+  Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted is dropped from it (one of another workspace may stay listed).
   """
   hiddenScheduleIds: [String!]!
 
@@ -4518,6 +4673,22 @@ type NewShoppingList {
 """Kind of notification a workspace can give while another one is open."""
 enum NotificationSource {
   MAILS
+}
+
+"""
+What a professional workspace loses in becoming personal (the invoicing of its dashboards), for its confirmation.
+"""
+type PersonalSwitchLosses {
+  """Other charts of the invoicing (their own source), deleted."""
+  charts: Int!
+
+  """Dashboards of the accounting page, deleted with their charts."""
+  dashboards: Int!
+
+  """
+  Charts of another source that lose their data sets of the invoicing (kept).
+  """
+  trimmedCharts: Int!
 }
 
 """
@@ -4598,6 +4769,8 @@ input ProductStockPatch {
 type Project {
   """Archived: hidden by default, read only."""
   archived: Boolean!
+
+  """Its categories, by label."""
   categories: [Category!]!
   clientId: ID
   color: String
@@ -4657,6 +4830,9 @@ type ProjectLosses {
 
   """Lists kept without project."""
   lists: Int!
+
+  """Mail search folders deleted with the projects."""
+  mailSearches: Int!
 
   """Mail copies deleted with the projects."""
   mails: Int!
@@ -4917,9 +5093,9 @@ type Query {
   documentStatuses: [DocumentStatus!]!
 
   """
-  Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with late, those not received whose period ended before now too; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.
+  Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.
   """
-  expectedDeliveries(from: Date!, includeArchived: Boolean = false, late: Boolean = false, receivedInPeriod: Boolean = false, to: Date!): [ShoppingDelivery!]!
+  expectedDeliveries(from: Date!, includeArchived: Boolean = false, receivedInPeriod: Boolean = false, to: Date!): [ShoppingDelivery!]!
 
   """
   Lots expired or expiring within some days (today in Paris included, up to 365): with a date and a quantity, of a product not archived; by date, then the oldest.
@@ -5077,6 +5253,11 @@ type Query {
   Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than 15 days, today in Paris), the first payable first.
   """
   overdueInvoices: [AccountingDocument!]!
+
+  """
+  What a workspace loses in becoming personal, counted for its confirmation (nothing for a personal one); refused as the change would be.
+  """
+  personalSwitchLosses(id: ID!): PersonalSwitchLosses!
   places: [Place!]!
 
   """
@@ -5523,7 +5704,9 @@ type Routine {
   deadTimes: [DeadTime!]!
   description: String
 
-  """Its current occurrence is done: every required time of the day ticked."""
+  """
+  Its current occurrence is done (`momentsDone`): at least one time of the day ticked, and every required one.
+  """
   done: Boolean!
 
   """
@@ -5896,6 +6079,11 @@ type RoutineOccurrence {
   date: Date!
 
   """
+  Open several days (its first day before its real due day), neither cancelled nor read for a single day: each of its days within the period, its times of the day as that day allows them (each moment on its own days); none otherwise.
+  """
+  days: [RoutineOccurrenceDay!]!
+
+  """
   Real due day: the last day of it that its condition allows a moment on (its last day when that day does).
   """
   dueDate: Date!
@@ -5947,6 +6135,18 @@ type RoutineOccurrenceChanged {
   Its rank in that occurrence (another case due on its new day may come first); null: not one of it (merged into another occurrence): nothing to follow.
   """
   slot: Int
+}
+
+"""
+A day of an occurrence open several days, with its times of the day as that day allows them.
+"""
+type RoutineOccurrenceDay {
+  date: Date!
+
+  """
+  Its times of the day, their windows those of that day (none: not that day; done: as the occurrence has them).
+  """
+  slots: [RoutineSlot!]!
 }
 
 type RoutineOccurrenceDeletion {
@@ -6164,6 +6364,11 @@ type RoutineSlot {
   Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
   """
   windows: JSON!
+
+  """
+  Day its windows are those of: the day the occurrence shows on, else the first day of its opening that allows it (a moment allowed another day only); null: not told.
+  """
+  windowsOn: Date
 }
 
 """

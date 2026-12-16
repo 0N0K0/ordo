@@ -356,12 +356,16 @@ const EntrySearchDocument = graphql(`
 
 const CreateMethod = graphql(`
   mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {
-    createTreasuryPaymentMethod(input: $input)
+    createTreasuryPaymentMethod(input: $input) {
+      id
+    }
   }
 `);
 const UpdateMethod = graphql(`
   mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {
-    updateTreasuryPaymentMethod(id: $id, input: $input)
+    updateTreasuryPaymentMethod(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteMethod = graphql(`
@@ -371,12 +375,16 @@ const DeleteMethod = graphql(`
 `);
 const CreateCounterparty = graphql(`
   mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {
-    createTreasuryCounterparty(input: $input)
+    createTreasuryCounterparty(input: $input) {
+      id
+    }
   }
 `);
 const UpdateCounterparty = graphql(`
   mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {
-    updateTreasuryCounterparty(id: $id, input: $input)
+    updateTreasuryCounterparty(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteCounterparty = graphql(`
@@ -387,12 +395,16 @@ const DeleteCounterparty = graphql(`
 
 const CreateAccount = graphql(`
   mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {
-    createTreasuryAccount(input: $input)
+    createTreasuryAccount(input: $input) {
+      id
+    }
   }
 `);
 const UpdateAccount = graphql(`
   mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {
-    updateTreasuryAccount(id: $id, input: $input)
+    updateTreasuryAccount(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteAccount = graphql(`
@@ -402,7 +414,9 @@ const DeleteAccount = graphql(`
 `);
 const CreateEntry = graphql(`
   mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {
-    createTreasuryEntry(input: $input)
+    createTreasuryEntry(input: $input) {
+      id
+    }
   }
 `);
 const UpdateEntry = graphql(`
@@ -447,7 +461,9 @@ const DeleteEntry = graphql(`
 `);
 const RealizeForecast = graphql(`
   mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {
-    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)
+    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest) {
+      id
+    }
   }
 `);
 const MoveIntoSplit = graphql(`
@@ -843,7 +859,9 @@ export function useTreasuryMutations() {
 
 const AddMember = graphql(`
   mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {
-    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss)
+    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss) {
+      id
+    }
   }
 `);
 
@@ -863,7 +881,9 @@ const UpdateMember = graphql(`
 
 const CreateRelation = graphql(`
   mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {
-    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)
+    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss) {
+      id
+    }
   }
 `);
 
@@ -883,19 +903,25 @@ const DeleteRelation = graphql(`
 
 const TurnMemberIntoRelation = graphql(`
   mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {
-    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss)
+    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss) {
+      id
+    }
   }
 `);
 
 const TurnRelationIntoMember = graphql(`
   mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {
-    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)
+    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss) {
+      id
+    }
   }
 `);
 
 const SaveContext = graphql(`
   mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {
-    saveTreasuryContext(id: $id, input: $input)
+    saveTreasuryContext(id: $id, input: $input) {
+      id
+    }
   }
 `);
 
@@ -998,7 +1024,9 @@ const BudgetsDocument = graphql(`
 
 const CreateBudget = graphql(`
   mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
-    createTreasuryBudget(input: $input)
+    createTreasuryBudget(input: $input) {
+      ...TreasuryBudgetFields
+    }
   }
 `);
 

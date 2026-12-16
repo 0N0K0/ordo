@@ -43,10 +43,10 @@ Le nom d’un client n’est pas unique.
 
 `deleteClient(id, deleteProjects)` :
 
-- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` de `@ordo/shared` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; la fenêtre de suppression le dit d’abord et ne propose pas la suppression (nombre de documents : champ `documentCount` du client) ; voir [Facturation](../finances/accounting.md).
+- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` de `@ordo/shared` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; la fenêtre de suppression le dit d’abord et propose de l’archiver au lieu de le supprimer (nombre de documents : champ `documentCount` du client) ; voir [Facturation](../finances/accounting.md).
 - Les contributeurs de ses contacts archivés avec lui restent archivés, seuls (`archivedByCascade = false`).
 - `deleteProjects = true` : tous les projets du client (archivés compris, avec leurs sous-projets) sont supprimés, puis le client. Icônes orphelines supprimées.
-- `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel. Puis le client est supprimé.
+- `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel ; un projet racine dont un projet sans client porte déjà le libellé prend le premier numéro libre (« Site (2) », `freeLabel`, voir [Noms et libellés](naming.md#copies)). Puis le client est supprimé.
 - Les données de facturation liées au client suivent les règles du schéma Prisma (voir [Facturation](../finances/accounting.md)).
 
 ### Déplacement
@@ -61,7 +61,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 | Champ                  | Règle                                                                                                                                         | Message                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `label`                | requis, coupé, 250 caractères au plus (`projectLabelSchema`) ; non unique                                                                     | « Le libellé est requis. », « 250 caractères maximum. » |
+| `label`                | requis, coupé, 250 caractères au plus (`projectLabelSchema`) ; unique parmi ses frères, archivés compris (sous-projets d’une même parente ; projets racines d’un même client, ou sans client), vérifié aussi au déplacement | « Le libellé est requis. », « 250 caractères maximum. », « Un projet porte déjà ce libellé. » (`PROJECT_TAKEN`) |
 | `description`          | facultative, markdown, 65 536 caractères au plus ; blanche devient `null` (`descriptionSchema` = `markdownSchema`)                            | « Texte trop long. »                                    |
 | `startDate`, `endDate` | jours `YYYY-MM-DD` facultatifs (`dateSchema`) ; la fin doit suivre le début (`assertDateRange`, comparée aux dates actuelles en modification) | « La fin doit suivre le début. »                        |
 | `color`                | comme pour un client                                                                                                                          | « Couleur invalide (format #rrggbb). »                  |
@@ -84,12 +84,12 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 - `updateProject` refuse un projet archivé (« Élément archivé… »).
 - `undefined` laisse un champ inchangé, `null` l’efface. `parentId: null` fait du projet une racine ; `clientId: null` le détache de son client.
-- Changer le parent, ou le client d’une racine, déplace le projet avec son sous-arbre **à la fin** de la nouvelle liste (`placeProject` avec l’index `Number.MAX_SAFE_INTEGER`), et remet `archivedByCascade` à `false`.
+- Changer le parent, ou le client d’une racine, déplace le projet avec son sous-arbre **à la fin** de la nouvelle liste (`placeProject` avec l’index `Number.MAX_SAFE_INTEGER`), avec son nouveau libellé s’il en change en même temps, et remet `archivedByCascade` à `false` ; refusé si un de ses nouveaux frères porte ce libellé (« Un projet porte déjà ce libellé. »).
 - `categoryIds` remplace la liste complète des catégories (`set`).
 
 ### Déplacement
 
-`moveProject(id, { parentId, clientId, index })` place le projet (et ses sous-projets) à un index parmi ses **frères actifs** sous un parent ou à la racine d’un client (`clientId: null` = « Sans client »). Mêmes contrôles d’arbre que ci-dessus. Un projet archivé ne se déplace pas (« Élément archivé : restaurez-le pour le modifier. »), ni sous un parent archivé (même message, champ `parentId`).
+`moveProject(id, { parentId, clientId, index })` place le projet (et ses sous-projets) à un index parmi ses **frères actifs** sous un parent ou à la racine d’un client (`clientId: null` = « Sans client »). Refusé si un de ses nouveaux frères porte son libellé (« Un projet porte déjà ce libellé. »). Mêmes contrôles d’arbre que ci-dessus. Un projet archivé ne se déplace pas (« Élément archivé : restaurez-le pour le modifier. »), ni sous un parent archivé (même message, champ `parentId`).
 
 ### Favoris
 
@@ -110,11 +110,11 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 | Avec le projet                                                                                                                                                                                                  | Sans projet (`SetNull`)                                                                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Supprimés : jalons, sprints, lien GitHub, vues (des tâches et des tableaux du projet), tableaux de bord, temps passés sans tâche, ni routine, ni évènement, non facturés (supprimés avant par l'API : un temps a au moins un rattachement), avec leurs commentaires, mails liés (copies, `MailMessage`), ressources | Gardés sans projet : tâches (sorties avant par l'API), temps passés (sortis avant par l'API, avec leurs tâches, routines et évènements ; les facturés même sans rien), alarmes (avec leur tâche), routines, évènements, documents comptables, documents importés, mouvements et lignes de trésorerie, listes, listes d’achats et commandes (leur propre projet), envois programmés |
+| Supprimés : jalons, sprints, lien GitHub, vues (des tâches et des tableaux du projet), tableaux de bord, temps passés sans tâche, ni routine, ni évènement, non facturés (supprimés avant par l'API : un temps a au moins un rattachement), avec leurs commentaires, mails liés (copies, `MailMessage`), dossiers de recherche de mails (`MailSearch`), ressources | Gardés sans projet : tâches (sorties avant par l'API), temps passés (sortis avant par l'API, avec leurs tâches, routines et évènements ; les facturés même sans rien), alarmes (avec leur tâche), routines, évènements, documents comptables, documents importés, mouvements et lignes de trésorerie, listes, listes d’achats et commandes (leur propre projet), envois programmés |
 
 Écran (confirmation) : voir [Projets et clients](../../features/cross-cutting/projects.md#actions-et-confirmations). Supprimer un client avec ses projets (`deleteClient(id, true)`) fait de même (`releaseProjects`).
 
-Ce que la suppression emporte et ce qui sort des projets est compté pour sa confirmation (`projectLosses(projectIds)`, `services/projects/projects.ts`, type `ProjectLosses`), par les mêmes conditions que la suppression : requête `projectDeletionLosses(id)` (le projet et ses sous-projets, `projectDeletionLosses`) et `clientProjectsLosses(id)` (tous les projets du client, ses sous-projets compris, `clientProjectsLosses` de `services/projects/clients.ts`). Supprimés : `milestones`, `sprints`, `githubLinks`, `views`, `dashboards`, `resources`, `mails` (mails liés), `times` (temps rattachés à rien d’autre, non facturés), `comments` (de ces temps). Gardés sans projet : `tasks`, `keptTimes` (les autres temps des projets), `routines`, `events`, `alarms`, `lists`, `shoppingLists` (listes d’achats par leur propre projet), `shoppingOrders` (commandes), `documents` (documents comptables et importés), `treasuryEntries` (un mouvement compte une fois, par lui-même ou par une de ses lignes dans les projets), `scheduledMails`. Projet ou client introuvable : « Projet introuvable. » / « Client introuvable. ».
+Ce que la suppression emporte et ce qui sort des projets est compté pour sa confirmation (`projectLosses(projectIds)`, `services/projects/projects.ts`, type `ProjectLosses`), par les mêmes conditions que la suppression : requête `projectDeletionLosses(id)` (le projet et ses sous-projets, `projectDeletionLosses`) et `clientProjectsLosses(id)` (tous les projets du client, ses sous-projets compris, `clientProjectsLosses` de `services/projects/clients.ts`). Supprimés : `milestones`, `sprints`, `githubLinks`, `views`, `dashboards`, `resources`, `mails` (mails liés), `mailSearches` (dossiers de recherche de mails), `times` (temps rattachés à rien d’autre, non facturés), `comments` (de ces temps). Gardés sans projet : `tasks`, `keptTimes` (les autres temps des projets), `routines`, `events`, `alarms`, `lists`, `shoppingLists` (listes d’achats par leur propre projet), `shoppingOrders` (commandes), `documents` (documents comptables et importés), `treasuryEntries` (un mouvement compte une fois, par lui-même ou par une de ses lignes dans les projets), `scheduledMails`. Projet ou client introuvable : « Projet introuvable. » / « Client introuvable. ».
 
 ## Statuts et catégories de projet
 
@@ -139,7 +139,7 @@ Source : `services/projects/project-resources.ts`. Une ressource est un fichier 
 | `note`       | facultative, texte multiligne, 4 000 caractères au plus, vide devient `null` | « 4 000 caractères maximum. »                                           |
 | fichier      | non vide, 10 Mo au plus (`MAX_ATTACHMENT_BYTES`)                             | « Ce fichier est vide. », « « x.pdf » est trop lourd (10 Mo maximum). » |
 
-- Ajout (`addProjectLink`, `addProjectFiles`) : le projet doit exister et ne pas être archivé ; chaque ressource va en fin de liste. Le libellé d’un fichier est son nom.
+- Ajout (`addProjectLink`, `addProjectFiles`) : le projet doit exister et ne pas être archivé ; chaque ressource va en fin de liste. Le libellé d’un fichier est son nom. Chacune rend ce qu’elle a créé (le lien ; les fichiers, dans leur ordre).
 - Modification (`updateProjectResource`) : renomme et change la note ; pour un lien, change aussi l’adresse. Seuls les champs changés sont envoyés : un libellé, une note ou une adresse omis sont conservés, `null` efface la note ; vérifiée comme la ressource entière, seuls les champs donnés écrits.
 - Suppression : un fichier est supprimé avec sa ressource (cascade depuis la pièce jointe).
 - Déplacement : ordre manuel dans la liste du projet.
