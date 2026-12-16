@@ -232,9 +232,9 @@ export function useMyDay(day: string): MyDay {
   const taskAlerts = dayBlocks?.alerts;
   // Times of that day, for the tasks « en cours » a past day (today, their status is enough).
   const entries = useTimeEntriesSince(parisMidnight(day), past, parisMidnight(addDays(day, 1)));
-  // Deliveries and pickups of the orders not archived, with « Livraisons »: those of the day, received that day, and
-  // today the late ones. A secondary source: never holding the page back nor failing it.
-  const expected = useExpectedDeliveries({ from: day, to: day }, { late: day === today, receivedInPeriod: true, enabled: settings.deliveries });
+  // Deliveries and pickups of the orders not archived, with « Livraisons »: those of the day and those received that
+  // day. A secondary source: never holding the page back nor failing it.
+  const expected = useExpectedDeliveries({ from: day, to: day }, { receivedInPeriod: true, enabled: settings.deliveries });
   const dayDeliveries = settings.deliveries && !expected.isPlaceholderData ? (expected.data ?? NONE) : NONE;
 
   // The filter of each kind of items of the workspace, as in the agenda; no chronos in the day.

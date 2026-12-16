@@ -31,7 +31,7 @@ const DELIVERY = { label: null, trackingUrl: null, pickup: false, windowFrom: nu
 const NOW = parisAt('2026-12-11', 9);
 
 /** A reading of one day, nothing else. */
-const DAY: ExpectedDeliveriesQuery = { from: '2026-12-11', to: '2026-12-11', includeArchived: false, late: false, receivedInPeriod: false, now: NOW };
+const DAY: ExpectedDeliveriesQuery = { from: '2026-12-11', to: '2026-12-11', includeArchived: false, receivedInPeriod: false };
 
 beforeEach(async () => {
   freezeAt(NOW);
@@ -101,7 +101,7 @@ describe('livraisons d’une période', () => {
     expect(await found({ from: '2026-10-25', to: '2026-10-25' })).toEqual(['octobre soir']);
   });
 
-  it('with late, those not received whose period ended before now; with receivedInPeriod, those received during the days', async () => {
+  it('not those not received whose period ended before the days; with receivedInPeriod, those received during the days', async () => {
     await inWorkspace(async () => {
       const order = await createOrder(null, ORDER);
       await createDelivery(order.id, { ...DELIVERY, label: 'en retard', windowTo: '2026-12-01T10:00:00.000Z' });
@@ -109,7 +109,6 @@ describe('livraisons d’une période', () => {
       await setDeliveryReceived(received.id, true);
     });
     expect(await found()).toEqual([]);
-    expect(await found({ late: true })).toEqual(['en retard']);
     // Received now (the 11th): that day only.
     expect(await found({ receivedInPeriod: true })).toEqual(['reçue']);
     expect(await found({ receivedInPeriod: true, from: '2026-12-12', to: '2026-12-12' })).toEqual([]);

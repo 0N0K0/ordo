@@ -159,18 +159,17 @@ builder.queryFields((t) => ({
   expectedDeliveries: t.prismaField({
     type: ['ShoppingDelivery'],
     description:
-      'Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with late, those not received whose period ended before now too; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.',
+      'Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.',
     args: {
       from: t.arg({ type: 'Date', required: true }),
       to: t.arg({ type: 'Date', required: true }),
       includeArchived: t.arg.boolean({ defaultValue: false }),
-      late: t.arg.boolean({ defaultValue: false }),
       receivedInPeriod: t.arg.boolean({ defaultValue: false }),
     },
-    resolve: (query, _root, { from, to, includeArchived, late, receivedInPeriod }) =>
+    resolve: (query, _root, { from, to, includeArchived, receivedInPeriod }) =>
       prisma.shoppingDelivery.findMany({
         ...query,
-        where: expectedDeliveriesWhere({ from, to, includeArchived: Boolean(includeArchived), late: Boolean(late), receivedInPeriod: Boolean(receivedInPeriod), now: new Date() }),
+        where: expectedDeliveriesWhere({ from, to, includeArchived: Boolean(includeArchived), receivedInPeriod: Boolean(receivedInPeriod) }),
         orderBy: [{ order: { date: 'desc' } }, { order: { createdAt: 'desc' } }, BY_POSITION_ONLY],
       }),
   }),

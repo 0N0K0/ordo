@@ -5152,7 +5152,6 @@ export type ExpectedDeliveriesQueryVariables = Exact<{
   from: string;
   to: string;
   includeArchived?: boolean | null | undefined;
-  late?: boolean | null | undefined;
   receivedInPeriod?: boolean | null | undefined;
 }>;
 
@@ -12862,12 +12861,11 @@ fragment ShoppingOrderFields on ShoppingOrder {
   createdAt
 }`) as unknown as TypedDocumentString<ShoppingOrdersQuery, ShoppingOrdersQueryVariables>;
 export const ExpectedDeliveriesDocument = new TypedDocumentString(`
-    query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $late: Boolean, $receivedInPeriod: Boolean) {
+    query ExpectedDeliveries($from: Date!, $to: Date!, $includeArchived: Boolean, $receivedInPeriod: Boolean) {
   expectedDeliveries(
     from: $from
     to: $to
     includeArchived: $includeArchived
-    late: $late
     receivedInPeriod: $receivedInPeriod
   ) {
     ...ShoppingDeliveryFields

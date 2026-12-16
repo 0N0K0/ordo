@@ -4983,9 +4983,9 @@ type Query {
   documentStatuses: [DocumentStatus!]!
 
   """
-  Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with late, those not received whose period ended before now too; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.
+  Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.
   """
-  expectedDeliveries(from: Date!, includeArchived: Boolean = false, late: Boolean = false, receivedInPeriod: Boolean = false, to: Date!): [ShoppingDelivery!]!
+  expectedDeliveries(from: Date!, includeArchived: Boolean = false, receivedInPeriod: Boolean = false, to: Date!): [ShoppingDelivery!]!
 
   """
   Lots expired or expiring within some days (today in Paris included, up to 365): with a date and a quantity, of a product not archived; by date, then the oldest.

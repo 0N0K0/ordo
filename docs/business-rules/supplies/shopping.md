@@ -266,10 +266,10 @@ Source : `apps/api/src/services/shopping/orders.ts`, `apps/api/src/graphql/modul
 
 ### Livraisons d'une période
 
-Source : `apps/api/src/services/shopping/expected-deliveries.ts` (`expectedDeliveriesWhere`), requête `expectedDeliveries(from, to, includeArchived, late, receivedInPeriod)` de `graphql/modules/orders.ts`. Lues par l'agenda et « Ma journée » comme les évènements et les routines, filtrées par la base :
+Source : `apps/api/src/services/shopping/expected-deliveries.ts` (`expectedDeliveriesWhere`), requête `expectedDeliveries(from, to, includeArchived, receivedInPeriod)` de `graphql/modules/orders.ts`. Lues par l'agenda et « Ma journée » comme les évènements et les routines, filtrées par la base :
 
 - celles dont la période, telle que l'agenda la dessine, touche les jours (de minuit du premier à minuit après le dernier, à l'heure de Paris) : avec ses deux bornes, un début avant la fin des jours et une fin après leur début (une période qui finit à minuit n'est pas sur le lendemain) ; son début seul, 30 minutes à partir de lui (`DELIVERY_ONE_BOUND_MINUTES`) ; sa fin seule, 30 minutes jusqu'à elle ; sans période, jamais ;
-- avec `late`, aussi celles pas réceptionnées dont la période a fini avant maintenant (« Ma journée » aujourd'hui) ; avec `receivedInPeriod`, aussi celles réceptionnées pendant les jours (« Ma journée ») ;
+- avec `receivedInPeriod`, aussi celles réceptionnées pendant les jours (« Ma journée ») ;
 - celles des commandes non archivées seulement (ni la commande sans liste, ni sa liste : `UNARCHIVED_ORDER`), sauf `includeArchived` (« Afficher les archivés » de l'agenda) ; chaque livraison dit `archived` (sa commande archivée, seule ou par sa liste : lecture seule) ;
 - avec sa commande (son nom, son lien) et ses éléments ; les commandes les plus récentes d'abord, puis dans l'ordre de leurs livraisons.
 
