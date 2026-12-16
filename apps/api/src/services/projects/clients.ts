@@ -1,8 +1,8 @@
-import { CLIENT_WITH_DOCUMENTS, clientDetailsSchema, personNameSchema, optionalColorSchema, type ClientDetailsInput } from '@ordo/shared';
+import { CLIENT_WITH_DOCUMENTS, clientDetailsSchema, freeLabel, personNameSchema, optionalColorSchema, type ClientDetailsInput } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { Prisma, type Client } from '../../generated/prisma/client';
-import { clientError, parseInput } from '../../graphql/errors';
+import { clientError, parseInput, rethrowUnique } from '../../graphql/errors';
 import { archivedAlong, isArchivedAs, findActive } from '../core/archive';
 import { checkedPatch, givenColumns } from '../core/patch';
 import { contactsArchivedAlongClient } from '../accounting/client-parties';
@@ -11,7 +11,7 @@ import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { requirePro } from '../workspaces/current-workspace';
 import { findOrNotFound } from '../core/lookup';
-import { projectLosses, releaseProjects, type ProjectLosses } from './projects';
+import { PROJECT_TAKEN, projectLosses, releaseProjects, type ProjectLosses } from './projects';
 import { automated } from '../tasks/task-automation-engine';
 
 /**
@@ -138,7 +138,7 @@ export async function setClientArchived(id: string, archived: boolean): Promise<
 
 /**
  * Deletes a client; its projects are either deleted (their tasks, their time and their alarms outlive them, `releaseProjects`) or moved to "no
- * client". A client with accounting documents is refused (`CLIENT_WITH_DOCUMENTS`), nothing changed: it is archived.
+ * client" (a root project whose label a root project without client has is numbered: « Site (2) »). A client with accounting documents is refused (`CLIENT_WITH_DOCUMENTS`), nothing changed: it is archived.
  * @param {string} id Client id.
  * @param {boolean} deleteProjects Whether to delete the projects too.
  * @returns {Promise<void>}
@@ -150,7 +150,7 @@ export const deleteClient = automated(async function deleteClient(id: string, de
   const projects = await prisma.project.findMany({
     where: { clientId: id },
     orderBy: BY_POSITION,
-    select: { id: true, iconId: true, parentId: true },
+    select: { id: true, iconId: true, parentId: true, label: true },
   });
 
   // The contributors of its contacts archived along with it stay archived, on their own.
@@ -163,15 +163,29 @@ export const deleteClient = automated(async function deleteClient(id: string, de
     return;
   }
 
-  // Detached trees keep their structure; root projects go to the end of the "no client" list.
+  // Detached trees keep their structure; root projects go to the end of the "no client" list, a label already taken
+  // there numbered (the first free « (2) », « (3) »…: a label is unique among siblings).
   const start = await nextPositionIn('project', { clientId: null, parentId: null });
   const roots = projects.filter((project) => project.parentId === null);
-  await prisma.$transaction([
-    contributorsAlone,
-    prisma.project.updateMany({ where: { clientId: id }, data: { clientId: null, archivedByCascade: false } }),
-    ...roots.map((project, index) => prisma.project.update(atPosition(project.id, start + index))),
-    prisma.client.delete({ where: { id } }),
-  ]);
+  const clientless = new Set((await prisma.project.findMany({ where: { clientId: null, parentId: null }, select: { label: true } })).map((project) => project.label));
+  // Taken: the labels there, and those of its roots that keep theirs.
+  const taken = new Set([...clientless, ...roots.filter((project) => !clientless.has(project.label)).map((project) => project.label)]);
+  const labels = roots.map((project) => {
+    if (!clientless.has(project.label)) return project.label;
+    const label = freeLabel(project.label, taken);
+    taken.add(label);
+    return label;
+  });
+  await prisma
+    .$transaction([
+      contributorsAlone,
+      // The numbered ones first: then they leave their client without meeting a root of the same label.
+      ...roots.flatMap((project, index) => (labels[index] === project.label ? [] : [prisma.project.update({ where: { id: project.id }, data: { label: labels[index] } })])),
+      prisma.project.updateMany({ where: { clientId: id }, data: { clientId: null, archivedByCascade: false } }),
+      ...roots.map((project, index) => prisma.project.update(atPosition(project.id, start + index))),
+      prisma.client.delete({ where: { id } }),
+    ])
+    .catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
   await deleteOrphanIcons([client.iconId]);
 });
 

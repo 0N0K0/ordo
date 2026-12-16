@@ -60,6 +60,7 @@ export async function withDisposableUser(name: string, test: (user: { id: string
  * @returns {Promise<void>} Once given.
  */
 export async function needOf(itemId: string, needed: number): Promise<void> {
-  const list = await prisma.list.create({ data: { label: `Besoin de ${needed}` } });
+  // A label of its own: lists are unique by label in the workspace.
+  const list = await prisma.list.create({ data: { label: `Besoin de ${needed} — ${itemId}` } });
   await prisma.shoppingItemSource.create({ data: { itemId, listId: list.id, label: list.label, needed } });
 }

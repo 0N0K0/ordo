@@ -665,6 +665,9 @@ model Project {
   workspaceId    String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace      Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// A label unique among its siblings: the sub-projects of a parent here; the root projects of a client
+  /// (`Project_client_top_label_key`) and those without client (`Project_top_label_key`), partial indexes of the migration.
+  @@unique([workspaceId, parentId, label])
   @@index([clientId])
   @@index([parentId])
   @@index([workspaceId])
@@ -3467,6 +3470,8 @@ model List {
   workspaceId      String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace        Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// A label unique among the lists of the workspace, archived ones included.
+  @@unique([workspaceId, label])
   @@index([projectId])
   @@index([workspaceId])
 }

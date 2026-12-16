@@ -51,8 +51,8 @@ export interface LabelOptions {
 }
 
 /**
- * Refuses a label already taken in a table without unique index on it (the service checks it): another row of the
- * workspace (among those of `where`) with this exact label is a conflict under `label`.
+ * Refuses a label already taken, checked before writing (the database refuses one written at the same time): another
+ * row of the workspace (among those of `where`) with this exact label is refused under `label`.
  * @param {string} model Table (`calendar`, `place`…).
  * @param {string} label Label wanted.
  * @param {{ message: string, exceptId?: string, where?: object }} options Message of the conflict, row changed (left out), rows compared. `exceptId` and `where` optional.

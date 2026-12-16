@@ -46,7 +46,7 @@ Le nom d’un client n’est pas unique.
 - Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` de `@ordo/shared` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; la fenêtre de suppression le dit d’abord et propose de l’archiver au lieu de le supprimer (nombre de documents : champ `documentCount` du client) ; voir [Facturation](../finances/accounting.md).
 - Les contributeurs de ses contacts archivés avec lui restent archivés, seuls (`archivedByCascade = false`).
 - `deleteProjects = true` : tous les projets du client (archivés compris, avec leurs sous-projets) sont supprimés, puis le client. Icônes orphelines supprimées.
-- `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel. Puis le client est supprimé.
+- `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel ; un projet racine dont un projet sans client porte déjà le libellé prend le premier numéro libre (« Site (2) », `freeLabel`, voir [Noms et libellés](naming.md#copies)). Puis le client est supprimé.
 - Les données de facturation liées au client suivent les règles du schéma Prisma (voir [Facturation](../finances/accounting.md)).
 
 ### Déplacement
@@ -61,7 +61,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 | Champ                  | Règle                                                                                                                                         | Message                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `label`                | requis, coupé, 250 caractères au plus (`projectLabelSchema`) ; non unique                                                                     | « Le libellé est requis. », « 250 caractères maximum. » |
+| `label`                | requis, coupé, 250 caractères au plus (`projectLabelSchema`) ; unique parmi ses frères, archivés compris (sous-projets d’une même parente ; projets racines d’un même client, ou sans client), vérifié aussi au déplacement | « Le libellé est requis. », « 250 caractères maximum. », « Un projet porte déjà ce libellé. » (`PROJECT_TAKEN`) |
 | `description`          | facultative, markdown, 65 536 caractères au plus ; blanche devient `null` (`descriptionSchema` = `markdownSchema`)                            | « Texte trop long. »                                    |
 | `startDate`, `endDate` | jours `YYYY-MM-DD` facultatifs (`dateSchema`) ; la fin doit suivre le début (`assertDateRange`, comparée aux dates actuelles en modification) | « La fin doit suivre le début. »                        |
 | `color`                | comme pour un client                                                                                                                          | « Couleur invalide (format #rrggbb). »                  |
@@ -84,12 +84,12 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 - `updateProject` refuse un projet archivé (« Élément archivé… »).
 - `undefined` laisse un champ inchangé, `null` l’efface. `parentId: null` fait du projet une racine ; `clientId: null` le détache de son client.
-- Changer le parent, ou le client d’une racine, déplace le projet avec son sous-arbre **à la fin** de la nouvelle liste (`placeProject` avec l’index `Number.MAX_SAFE_INTEGER`), et remet `archivedByCascade` à `false`.
+- Changer le parent, ou le client d’une racine, déplace le projet avec son sous-arbre **à la fin** de la nouvelle liste (`placeProject` avec l’index `Number.MAX_SAFE_INTEGER`), avec son nouveau libellé s’il en change en même temps, et remet `archivedByCascade` à `false` ; refusé si un de ses nouveaux frères porte ce libellé (« Un projet porte déjà ce libellé. »).
 - `categoryIds` remplace la liste complète des catégories (`set`).
 
 ### Déplacement
 
-`moveProject(id, { parentId, clientId, index })` place le projet (et ses sous-projets) à un index parmi ses **frères actifs** sous un parent ou à la racine d’un client (`clientId: null` = « Sans client »). Mêmes contrôles d’arbre que ci-dessus. Un projet archivé ne se déplace pas (« Élément archivé : restaurez-le pour le modifier. »), ni sous un parent archivé (même message, champ `parentId`).
+`moveProject(id, { parentId, clientId, index })` place le projet (et ses sous-projets) à un index parmi ses **frères actifs** sous un parent ou à la racine d’un client (`clientId: null` = « Sans client »). Refusé si un de ses nouveaux frères porte son libellé (« Un projet porte déjà ce libellé. »). Mêmes contrôles d’arbre que ci-dessus. Un projet archivé ne se déplace pas (« Élément archivé : restaurez-le pour le modifier. »), ni sous un parent archivé (même message, champ `parentId`).
 
 ### Favoris
 

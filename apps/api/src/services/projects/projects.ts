@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import { usableCategoryIds } from '../categories/usable';
 import type { Prisma, Project } from '../../generated/prisma/client';
-import { fieldError, notFound, parseField, parseInput } from '../../graphql/errors';
+import { fieldError, notFound, parseField, parseInput, rethrowUnique } from '../../graphql/errors';
+import { assertLabelFree } from '../core/labels';
 import { assertActive, refuseArchived, isArchivedAs, cascadeArchive, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInOrder, nextPositionIn } from '../core/ordering';
@@ -153,6 +154,21 @@ function siblingsWhere(parentId: string | null, clientId: string | null): Prisma
   return parentId ? { parentId } : { parentId: null, clientId };
 }
 
+/** Refusal of a project label already taken among its siblings (archived ones included). */
+export const PROJECT_TAKEN = 'Un projet porte déjà ce libellé.';
+
+/**
+ * Refuses a label taken among the siblings a project would have (`siblingsWhere`, archived ones included); the base
+ * refuses one written at the same time (`rethrowUnique`, same message).
+ * @param {string} label Label.
+ * @param {string | null} parentId Parent project.
+ * @param {string | null} clientId Client (root projects only).
+ * @param {string} [exceptId] Project itself. Optional.
+ * @returns {Promise<void>}
+ */
+const assertProjectLabelFree = (label: string, parentId: string | null, clientId: string | null, exceptId?: string): Promise<void> =>
+  assertLabelFree('project', label, { message: PROJECT_TAKEN, exceptId, where: siblingsWhere(parentId, clientId) });
+
 interface ProjectDetailsInput {
   description?: string | null;
   statusId?: string | null;
@@ -221,6 +237,7 @@ export async function createProject(
   const categoryIds = input.categoryIds ?? [];
   await assertCategories(categoryIds);
   const details = await parseDetails(input);
+  await assertProjectLabelFree(label, parentId, clientId);
   const iconId = input.icon ? await storeIcon(input.icon) : null;
 
   return prisma.project.create({
@@ -233,21 +250,24 @@ export async function createProject(
       position: await nextPositionIn('project', siblingsWhere(parentId, clientId)),
       categories: { connect: connectIds(categoryIds) },
     },
-  });
+  }).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
 }
 
 /**
- * Places a project (and its sub-tree) under a new parent or client, at an index among its new siblings.
+ * Places a project (and its sub-tree) under a new parent or client, at an index among its new siblings, with its label
+ * (refused when one of them has it: `PROJECT_TAKEN`).
  * @param {ProjectTree} tree Project tree.
  * @param {Project} project Moved project.
  * @param {string | null} parentId New parent.
  * @param {string | null} clientId New client (ignored when a parent is given).
  * @param {number} index Target index among the active siblings.
+ * @param {string} [label] Its label there (renamed while moved). Optional. Default = its label.
  * @returns {Promise<void>}
  */
-async function placeProject(tree: ProjectTree, project: Project, parentId: string | null, clientId: string | null, index: number): Promise<void> {
+async function placeProject(tree: ProjectTree, project: Project, parentId: string | null, clientId: string | null, index: number, label = project.label): Promise<void> {
   const targetClientId = parentId ? assertParent(tree, parentId, project.id) : clientId;
   if (!parentId && targetClientId !== project.clientId) await assertAttachableClient(targetClientId);
+  await assertProjectLabelFree(label, parentId, targetClientId, project.id);
 
   const siblings = await prisma.project.findMany({
     where: { ...siblingsWhere(parentId, targetClientId), archivedAt: null },
@@ -261,16 +281,18 @@ async function placeProject(tree: ProjectTree, project: Project, parentId: strin
   );
   const descendantIds = tree.descendants(project.id).map((descendant) => descendant.id);
 
-  await prisma.$transaction([
-    ...order.map((id, position) =>
-      prisma.project.update({
-        where: { id },
-        data: id === project.id ? { position, parentId, clientId: targetClientId, archivedByCascade: false } : { position },
-      }),
-    ),
-    // Sub-projects follow the client of their root.
-    prisma.project.updateMany({ where: { id: { in: descendantIds } }, data: { clientId: targetClientId } }),
-  ]);
+  await prisma
+    .$transaction([
+      ...order.map((id, position) =>
+        prisma.project.update({
+          where: { id },
+          data: id === project.id ? { position, parentId, clientId: targetClientId, label, archivedByCascade: false } : { position },
+        }),
+      ),
+      // Sub-projects follow the client of their root.
+      prisma.project.updateMany({ where: { id: { in: descendantIds } }, data: { clientId: targetClientId } }),
+    ])
+    .catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
 }
 
 /**
@@ -301,12 +323,13 @@ export const updateProject = automated(async function updateProject(
 
   const parentId = input.parentId === undefined ? project.parentId : input.parentId;
   const clientId = parentId ? project.clientId : input.clientId === undefined ? project.clientId : input.clientId;
-  if (parentId !== project.parentId || (!parentId && clientId !== project.clientId)) {
-    await placeProject(await ProjectTree.load(), project, parentId, clientId, Number.MAX_SAFE_INTEGER);
-  }
-
+  // Checked before anything is written (a move is written at once).
   if (input.categoryIds) await assertCategories(input.categoryIds, id);
   const details = await parseDetails(input, project);
+  const moved = parentId !== project.parentId || (!parentId && clientId !== project.clientId);
+  // Moved: placed with its new label; renamed only: its label checked among its siblings.
+  if (moved) await placeProject(await ProjectTree.load(), project, parentId, clientId, Number.MAX_SAFE_INTEGER, label ?? project.label);
+  else if (label !== undefined && label !== project.label) await assertProjectLabelFree(label, parentId, clientId, id);
   const iconId = await resolveIconUpdate(project.iconId, input);
 
   const updated = await prisma.project.update({
@@ -317,7 +340,7 @@ export const updateProject = automated(async function updateProject(
       iconId,
       ...(input.categoryIds && { categories: { set: connectIds(input.categoryIds) } }),
     },
-  });
+  }).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
   if (iconId !== undefined) await deleteOrphanIcons([project.iconId]);
   return updated;
 });

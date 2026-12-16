@@ -26,7 +26,7 @@ Tableau de données commun (vue `lists`, voir [Tableau de données](../../web/co
 - Interrupteur « Afficher les archivées » ; une liste archivée est en lecture seule.
 - Un clic sur une ligne ouvre la page de la liste.
 - « Nouvelle liste » crée une liste « Nouvelle liste » (dans le projet de l'onglet) et ouvre sa page.
-- Menu d'une liste : « Modifier » (ou « Voir » si archivée), « Utiliser cette liste… », « Dupliquer » (toast « Liste dupliquée. »), « Archiver » / « Restaurer », « Supprimer ».
+- Menu d'une liste : « Modifier » (ou « Voir » si archivée), « Utiliser cette liste… », « Dupliquer » (la copie s’appelle « Valise (2) », le premier numéro libre ; toast « Liste dupliquée. »), « Archiver » / « Restaurer », « Supprimer ».
 - Sélection (« 3 listes sélectionnées ») : « Dupliquer » (pas si une liste archivée est sélectionnée), « Archiver » / « Restaurer », « Supprimer ».
 - État vide : « Aucune liste : une recette, le contenu d'une valise, une trousse… à ajouter aux listes d'achats ou à cocher pour une routine, un évènement, une tâche. »
 

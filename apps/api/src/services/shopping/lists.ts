@@ -2,6 +2,7 @@ import {
   addQuantities,
   checklistItemSchema,
   clipText,
+  freeLabel,
   itemNoteSchema,
   mapById,
   MARKDOWN_MAX,
@@ -30,7 +31,8 @@ import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type List, type ListItem, type Checklist, type ChecklistItem, type ShoppingItem, type ShoppingList } from '../../generated/prisma/client';
-import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
+import { assertLabelFree } from '../core/labels';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, createShoppingList, editablePlace, type ItemPlace, shoppingListPlace, tasksClosed } from './shopping';
 import { holderItems, lockPlace, OUT_OF_DELIVERY } from './holders';
@@ -175,6 +177,9 @@ async function assertCategories(ids: string[], current: string[] = []): Promise<
   return usableCategoryIds('LISTS', ids, { keep: current, field: 'categoryIds' });
 }
 
+/** Refusal of a list label already taken (lists are unique by label in the workspace, archived ones included). */
+export const LIST_TAKEN = 'Une liste porte déjà ce libellé.';
+
 /** Image of a list given with a change: a new file, or the current one removed. */
 export interface ListIconChange {
   icon?: File | null;
@@ -188,8 +193,9 @@ export interface ListIconChange {
  */
 export async function createList({ icon, removeIcon: _removeIcon, ...input }: ListInput & ListIconChange): Promise<List> {
   const data = await newListData(input);
+  await assertLabelFree('list', data.label, { message: LIST_TAKEN });
   const iconId = icon ? await storeIcon(icon) : null;
-  return prisma.list.create({ data: { ...data, iconId, position: await nextPositionIn('list') } });
+  return prisma.list.create({ data: { ...data, iconId, position: await nextPositionIn('list') } }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
 }
 
 /**
@@ -220,6 +226,7 @@ export async function updateList(id: string, { icon, removeIcon, ...changes }: P
   const { values } = checkedPatch(listSchema, { label: list.label, color: list.color, note: list.note, portions: list.portions, projectId: list.projectId, categoryIds: current }, changes);
   if (patchGives(changes, ['projectId'])) await assertActive(prisma.project, values.projectId, 'Projet', { keep: list.projectId, field: 'projectId' });
   const categories = patchGives(changes, ['categoryIds']) ? await assertCategories(values.categoryIds, current) : null;
+  if (patchGives(changes, ['label']) && values.label !== list.label) await assertLabelFree('list', values.label, { message: LIST_TAKEN, exceptId: id });
   const iconId = await resolveIconUpdate(list.iconId, { icon, removeIcon });
   const updated = await prisma.list.update({
     where: { id },
@@ -228,13 +235,13 @@ export async function updateList(id: string, { icon, removeIcon, ...changes }: P
       ...(iconId !== undefined && { iconId }),
       ...(categories && { categories: { set: connectIds(categories) } }),
     },
-  });
+  }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
   if (iconId !== undefined) await deleteOrphanIcons([list.iconId]);
   return updated;
 }
 
 /**
- * Copies a list (same label, color, image and portions) with its items (the lists it contains too) and saved timers,
+ * Copies a list (its label, numbered when taken: the first free « (2) », « (3) »…; same color, image and portions) with its items (the lists it contains too) and saved timers,
  * last of the list, in one go; its project and categories are kept even archived.
  * @param {string} id List.
  * @returns {Promise<List>} Copy.
@@ -247,8 +254,10 @@ export async function duplicateList(id: string): Promise<List> {
   const data = await newListData({ label: list.label, color: list.color, note: list.note, portions: list.portions, projectId: list.projectId, categoryIds }, { projectId: list.projectId, categoryIds });
   // The list, its saved timers and its items at once: a copy is whole or not made.
   return prisma.$transaction(async (tx) => {
+    // Its label unique among the lists: the first free « (2) », « (3) »…
+    const taken = new Set((await tx.list.findMany({ select: { label: true } })).map((other) => other.label));
     // The same image (an image may be used by several rows).
-    const copy = await tx.list.create({ data: { ...data, iconId: list.iconId, position: await nextPositionIn('list', {}, tx), savedCountdowns: await linkedSavedCountdowns('LIST', id, tx) } });
+    const copy = await tx.list.create({ data: { ...data, label: freeLabel(list.label, taken), iconId: list.iconId, position: await nextPositionIn('list', {}, tx), savedCountdowns: await linkedSavedCountdowns('LIST', id, tx) } });
     for (const item of list.items)
       await tx.listItem.create({
         data: {
@@ -274,7 +283,7 @@ export async function duplicateList(id: string): Promise<List> {
         },
       });
     return copy;
-  });
+  }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
 }
 
 /**

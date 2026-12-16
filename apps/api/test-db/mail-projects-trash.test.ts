@@ -245,7 +245,7 @@ describe('dossiers de recherche', () => {
   });
 
   it('keeps its project in its column: of the workspace and not archived when newly set, kept once archived, the folder deleted with it', async () => {
-    const elsewhere = await runInWorkspace(await workspaceOf('PERSO', 'Maison'), () => projectFactory.create({ label: 'Ailleurs' }));
+    const elsewhere = await runInWorkspace(await workspaceOf('PERSO', 'Maison'), () => projectFactory.create({ label: `Ailleurs ${Date.now()}` }));
     await inWorkspace(async () => {
       const base = { ...EMPTY_MAIL_SEARCH, label: 'Chantier' };
       const archived = await projectFactory.create({ label: 'Fini' });
