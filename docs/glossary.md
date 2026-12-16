@@ -126,7 +126,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Article ou prestation | `ITEM` (`LineKind`, nature d’un `CatalogItem`) | Type d’une ligne (et nature d’un article du catalogue) qui facture un article ou une prestation, avec TVA ; à côté de « Débours », « Texte », « Déjà facturé ». | « produit », « service », « article » ou « prestation » seul |
 | Document importé | `ImportedDocument` | Devis ou facture émis hors d’Ordo. | — |
 | Société | `CompanyProfile` | L’entreprise de l’utilisateur, imprimée sur les documents. | — |
-| Mode de règlement | `paymentMethods` (document) | Moyens acceptés, imprimés sur un document. | — |
+| Mode de règlement | `paymentMethods` (document, et sa valeur par défaut dans la société) | Ce qui est proposé au client pour payer, imprimé sur un devis ou une facture : un texte libre (« Virement bancaire ou chèque », suggestions `PAYMENT_METHOD_PRESETS`). Pas un « Moyen de paiement » : rien ne les lie. | « moyen de paiement » pour lui |
 | Mouvement | `TreasuryEntry` | Argent entré ou sorti d’un compte, réel ou prévu. | « écriture », « opération », « transaction » |
 | Réel / Prévu, prévision | `ACTUAL` / `FORECAST` | État d’un mouvement. | — |
 | Entrées / Sorties | `IN` / `OUT` | Sens d’un mouvement ou d’un budget (le signe de son montant) ; une catégorie n’en a pas. | « recettes », « dépenses » |
@@ -144,7 +144,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Compte d’encaissement par défaut | `defaultCollection` (compte) | Compte que prennent les nouvelles factures et les nouveaux avoirs. | — |
 | Compte du badge | `navBadge` (compte) | Compte dont le badge de « Trésorerie » dans le menu montre le solde du jour. | — |
 | Catégorie | `Category` (`forTreasury`) | Catégorie utilisable pour la trésorerie : des mouvements, des lignes et des budgets, en un seul arbre pour les entrées comme les sorties ; chacun en a plusieurs, qui se combinent (« Équipement + Informatique »). Détail d’une catégorie (graphiques) : une part par combinaison de ses autres catégories. | — |
-| Moyen de paiement | `TreasuryPaymentMethod` | Virement, carte, chèque… | « mode de paiement » |
+| Moyen de paiement | `TreasuryPaymentMethod` (`methodId` d’un mouvement) | Ce par quoi un mouvement a été payé ou encaissé (virement, carte, chèque…) : un paramètre de la trésorerie, en entrée et / ou en sortie, choisi sur un mouvement et sur le paiement enregistré depuis une facture. Pas le « Mode de règlement » d’un document. | « mode de paiement », « mode de règlement » pour lui |
 | Tiers | `TreasuryCounterparty` | Payeur ou bénéficiaire qui n’est pas un client. | « contrepartie » dans l’interface |
 | Budget | `TreasuryBudget` | Montant prévu d’un mois (signé : sorties permises ou entrées attendues) pour un bénéficiaire, un contexte et un ensemble de catégories ; il compte les mouvements qui ont exactement ces catégories. | — |
 | Hors budget | `budgeted: false`, `OUTSIDE` | Ce qu’aucun budget ne couvre (aucun budget de son mois, bénéficiaire, contexte et ensemble de catégories). | — |

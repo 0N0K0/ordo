@@ -77,7 +77,6 @@ _Les entrées des routines sont gardées : traitées sur la branche des données
 Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 
 - **`schedule` / `slot` dans le code :** un créneau s’appelle `WorkSchedule`, `schedule` ou `slot` selon les fichiers, et `slot` nomme aussi une occurrence d’un créneau et le moment d’une routine (`RoutineCheck.slot`) (`packages/shared/src/calendar/slot-conditions.ts`, `work-schedules.ts`). _Gardé : traité sur la branche des données des routines._
-- **Moyen de paiement :** « Mode de règlement » d’un document comptable (`paymentMethods`, `features/accounting/components/DocumentEditor.tsx`) et « Moyen de paiement » de la trésorerie (`TreasuryPaymentMethod`) : deux notions proches, deux mots.
 - **Message d’arbre des dossiers de la bibliothèque :** un dossier de la bibliothèque mis sous lui-même ou sous un de ses sous-dossiers a son propre message (« … ni dans l’un de ses sous-dossiers. »), pas `TREE_LOOP_MESSAGE` (`services/library/library.ts`). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Sens des dépendances
