@@ -172,7 +172,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/KeptMailReader.tsx`
 
-- `KeptMailReader({ mail, projectId, archived, onDeleted })` : lecteur d’un mail d’un projet gardé dans Ordo seulement, depuis sa copie (`LinkedMail`) : `MailHeader` avec un badge « Copie », phrase « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (`useConfirmUnlink` ; désactivé dans un projet archivé, info-bulle `ARCHIVED_PROJECT_HINT`), `MailFiles`, `MailBody`, `Comments` (cible `MAIL`, id = Message-ID, `readOnly` : l’API vérifie le mail sur son serveur à l’ajout) ; ni réponse ni transfert. Utilisé par `ProjectLiveMails`.
+- `KeptMailReader({ mail, projectId, archived, onDeleted })` : lecteur d’un mail d’un projet gardé dans Ordo seulement, depuis sa copie (`LinkedMail`) : `MailHeader` avec un badge « Copie », phrase « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (`useConfirmUnlink` ; désactivé dans un projet archivé, info-bulle `ARCHIVED_PROJECT_HINT`), `MailFiles`, `MailBody`, `Comments` (cible `MAIL`, id = Message-ID, `mailCopyId` = la copie, vérifiée par l’API à l’ajout ; `readOnly` dans un projet archivé) ; ni réponse ni transfert. Utilisé par `ProjectLiveMails`.
 - Interne : `KeptMailReaderProps`.
 
 ### `components/MailSearchBar.tsx`

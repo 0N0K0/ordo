@@ -12,8 +12,10 @@ interface CommentsProps {
   id: string;
   /** Occurrence of a routine or a recurring event whose comments these are; none: a one-off event or another item. Optional. */
   occurrenceDate?: string | null;
-  /** Place of a mail on its server, checked by the API when a comment is added (required for a mail). Optional. */
+  /** Place of a mail on its server, checked by the API when a comment is added (a mail needs it, or `mailCopyId`). Optional. */
   mail?: MailLocationInput | null;
+  /** Copy of a mail kept in a project, for a mail read from it (in place of `mail`), checked by the API. Optional. */
+  mailCopyId?: string | null;
   /** Project of the item: « #12 » is task 12 of it. Optional. */
   projectId?: string | null;
   /** Heading above the thread. Optional. Default = « Commentaires ». */
@@ -28,7 +30,7 @@ interface CommentsProps {
  * @param {CommentsProps} props Component props.
  * @returns {JSX.Element} Comments.
  */
-export function Comments({ target, id, occurrenceDate = null, mail = null, projectId = null, title = 'Commentaires', readOnly = false }: CommentsProps) {
+export function Comments({ target, id, occurrenceDate = null, mail = null, mailCopyId = null, projectId = null, title = 'Commentaires', readOnly = false }: CommentsProps) {
   const { context } = useTaskContext();
   const comments = useComments(target, id, occurrenceDate);
   const mutations = useCommentMutations(target);
@@ -38,7 +40,7 @@ export function Comments({ target, id, occurrenceDate = null, mail = null, proje
       loading={comments.isPending}
       suggestions={context?.suggestionsFor(projectId) ?? { ...NO_SUGGESTIONS, projectId }}
       targets={context?.targetsFor(projectId) ?? { ...NO_TARGETS, projectId }}
-      actions={threadActions(mutations, { add: (body) => ({ target, id, body, occurrenceDate, mail }), remove: (commentId) => commentId })}
+      actions={threadActions(mutations, { add: (body) => ({ target, id, body, occurrenceDate, mail, mailCopyId }), remove: (commentId) => commentId })}
       readOnly={readOnly}
     />
   );

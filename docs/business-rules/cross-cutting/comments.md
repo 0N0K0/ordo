@@ -45,7 +45,7 @@ Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_targ
 | `LIBRARY_DOCUMENT`  | `libraryDocumentId`  | aucun                                 |
 | `MAIL`              | `mailHeaderId`       | aucun (le mail reste sur son serveur) |
 
-- Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
+- Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID), ou, pour un mail lu depuis sa copie gardée dans un projet, cette copie (« Élément introuvable. » si elle n’est pas celle de ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
 - Pour les autres cibles, l’élément doit exister (« Élément introuvable. »).
 - Supprimer l’élément supprime ses commentaires (`onDelete: Cascade`). Un mail n’est pas en base : ses commentaires sont supprimés quand il est supprimé pour de bon, sauf si une copie liée à un projet le garde (`forgetMailComments`).
 

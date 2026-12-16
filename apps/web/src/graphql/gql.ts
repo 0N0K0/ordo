@@ -183,7 +183,7 @@ type Documents = {
     "\n  mutation MergeCategories($fromId: ID!, $intoId: ID!) {\n    mergeCategories(fromId: $fromId, intoId: $intoId) {\n      id\n    }\n  }\n": typeof types.MergeCategoriesDocument,
     "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": typeof types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": typeof types.CommentCountsDocument,
-    "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": typeof types.AddCommentDocument,
+    "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput, $mailCopyId: ID) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail, mailCopyId: $mailCopyId) {\n      id\n    }\n  }\n": typeof types.AddCommentDocument,
     "\n  mutation UpdateComment($id: ID!, $body: String!) {\n    updateComment(id: $id, body: $body) {\n      id\n    }\n  }\n": typeof types.UpdateCommentDocument,
     "\n  mutation DeleteComment($id: ID!) {\n    deleteComment(id: $id)\n  }\n": typeof types.DeleteCommentDocument,
     "\n  fragment DeadTimeFields on DeadTime {\n    label\n    minutes\n    ringtone\n  }\n": typeof types.DeadTimeFieldsFragmentDoc,
@@ -726,7 +726,7 @@ const documents: Documents = {
     "\n  mutation MergeCategories($fromId: ID!, $intoId: ID!) {\n    mergeCategories(fromId: $fromId, intoId: $intoId) {\n      id\n    }\n  }\n": types.MergeCategoriesDocument,
     "\n  query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {\n    comments(target: $target, id: $id, occurrenceDate: $occurrenceDate) {\n      id\n      body\n      createdAt\n      githubAuthor\n    }\n  }\n": types.CommentsDocument,
     "\n  query CommentCounts($target: CommentTarget!, $ids: [String!]!) {\n    commentCounts(target: $target, ids: $ids) {\n      id\n      count\n    }\n  }\n": types.CommentCountsDocument,
-    "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n": types.AddCommentDocument,
+    "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput, $mailCopyId: ID) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail, mailCopyId: $mailCopyId) {\n      id\n    }\n  }\n": types.AddCommentDocument,
     "\n  mutation UpdateComment($id: ID!, $body: String!) {\n    updateComment(id: $id, body: $body) {\n      id\n    }\n  }\n": types.UpdateCommentDocument,
     "\n  mutation DeleteComment($id: ID!) {\n    deleteComment(id: $id)\n  }\n": types.DeleteCommentDocument,
     "\n  fragment DeadTimeFields on DeadTime {\n    label\n    minutes\n    ringtone\n  }\n": types.DeadTimeFieldsFragmentDoc,
@@ -1776,7 +1776,7 @@ export function graphql(source: "\n  query CommentCounts($target: CommentTarget!
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {\n      id\n    }\n  }\n"): typeof import('./graphql').AddCommentDocument;
+export function graphql(source: "\n  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput, $mailCopyId: ID) {\n    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail, mailCopyId: $mailCopyId) {\n      id\n    }\n  }\n"): typeof import('./graphql').AddCommentDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

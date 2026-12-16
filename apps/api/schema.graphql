@@ -2866,9 +2866,14 @@ type Mutation {
     id: String!
 
     """
-    Place of a mail on its server (required for a mail): it must be the mail the Message-ID names.
+    Place of a mail on its server (a mail needs it, or `mailCopyId`): it must be the mail the Message-ID names.
     """
     mail: MailLocationInput
+
+    """
+    Copy of a mail kept in a project, for a mail read from it (in place of `mail`): it must be a copy of the mail the Message-ID names.
+    """
+    mailCopyId: ID
 
     """Occurrence of a routine or a recurring event (required for them)."""
     occurrenceDate: Date

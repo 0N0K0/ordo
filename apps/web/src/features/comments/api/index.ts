@@ -32,8 +32,8 @@ const CommentCountsDocument = graphql(`
 `);
 
 const AddCommentDocument = graphql(`
-  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {
-    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {
+  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput, $mailCopyId: ID) {
+    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail, mailCopyId: $mailCopyId) {
       id
     }
   }

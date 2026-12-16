@@ -3,7 +3,7 @@ import type { ParsedMail } from 'mailparser';
 import { simpleParser } from 'mailparser';
 import { prisma } from '../../db';
 import type { MailMessage } from '../../generated/prisma/client';
-import { errorMessage, orNotFound } from '../../graphql/errors';
+import { errorMessage, notFound, orNotFound } from '../../graphql/errors';
 import { attachmentUrl, storeFetchedFile } from '../core/attachments';
 import { isInbox, withImap, withMailbox } from './imap';
 import { findSpecialFolder } from './organize';
@@ -80,6 +80,18 @@ export async function linkMessage(accountId: string, folder: string, uid: number
   await assertActive(prisma.project, projectId, 'Projet');
   const parsed = await fetchParsed(accountId, folder, uid);
   return copyToProject(parsed, { projectId, accountId, sent: false });
+}
+
+/**
+ * Checks that a copy kept in a project is the one of the mail a Message-ID names (a comment added to a mail read from
+ * its copy): « Élément introuvable. » otherwise.
+ * @param {string} copyId Copy id.
+ * @param {string} messageId Message-ID (without angle brackets).
+ * @returns {Promise<void>}
+ */
+export async function assertMailCopy(copyId: string, messageId: string): Promise<void> {
+  const copy = await prisma.mailMessage.findUnique({ where: { id: copyId }, select: { messageId: true } });
+  if (copy?.messageId !== messageId) throw notFound('Élément');
 }
 
 /**
