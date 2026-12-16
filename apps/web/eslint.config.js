@@ -4,6 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import { builtinRules } from 'eslint/use-at-your-own-risk';
 import { INHERITANCE_RULES, ISSUE_RULES, GLOSSARY_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_RULES, SMALL_BRICK_RULES, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
@@ -144,27 +145,73 @@ const FEATURE_LIB_PURE = [
   },
 ];
 
-// The imports banned in the treasury: the same, and a table made by hand.
+// The imports banned in the treasury, on top of those of every file: a table made by hand.
 const TREASURY_PATHS = [
-  ...RESTRICTED_PATHS,
   { name: '@mantine/core', importNames: ['Table'], message: 'Utiliser DataTable (components/data-table) : la trésorerie n’a pas de tableau fait à la main (la répartition est EntryLinesTable).' },
 ];
 
-// The same, Menu allowed: the genuinely special menus.
-// A treasury entry is chosen outside the treasury through one picker (searched by its label, chosen in a click).
+// A treasury entry is chosen outside the treasury through one picker (searched by its label, chosen in a click; the
+// treasury reads its own api/ by a relative path, not seen by this pattern).
 const NO_ENTRY_SEARCH = {
   group: ['**/treasury/api'],
   importNames: ['useTreasuryEntrySearch'],
   message: 'Utiliser EntryPicker (features/treasury/components/EntryPicker) : un mouvement de trésorerie cherché par son libellé et choisi en un clic, le même partout.',
 };
 
-const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
+// The patterns banned in every file (rule `no-restricted-imports`, with the paths RESTRICTED_PATHS).
+const BASE_PATTERNS = [NO_RULE_FIELD, NO_API_CODE, NO_ENTRY_SEARCH];
 
-// ActionsMenu itself: wraps Menu and draws the « … » button.
-const RESTRICTED_PATHS_ACTIONS_MENU = RESTRICTED_PATHS_BUT_MENU.filter((path) => path.name !== '@phosphor-icons/react');
+/**
+ * Severity and options of `no-restricted-imports` (the imports banned in every file), for a brick that wraps some of the
+ * banned pieces: the entries of RESTRICTED_PATHS that name one of `allow` are left out, every pattern is kept.
+ * @param {string[]} [allow] Names the brick may import (the whole entry naming one of them is left out).
+ * @returns {Array} Severity and options of the rule.
+ */
+const baseImports = (allow = []) => [
+  'error',
+  { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.some((name) => allow.includes(name))), patterns: BASE_PATTERNS },
+];
 
-// The date bricks themselves (and the theme), which wrap Mantine's date pickers.
-const RESTRICTED_PATHS_DATE_BRICKS = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('DatePickerInput'));
+// The imports banned in a set of files only (pages, treasury, lib/…) are rules of their own, `restricted-imports/<set>`,
+// each the core `no-restricted-imports`: in a flat config the options of a rule set by a later block replace those of an
+// earlier block, so a file of several sets keeps the bans of all of them only if each set has its own rule name.
+// `no-restricted-imports` itself is set once for every file, then replaced only for a brick that wraps a banned piece
+// (`baseImports(allow)`, at the end of the file).
+// A ban of a set is disabled by its own name: `// eslint-disable-next-line restricted-imports/<set> -- <why>`.
+// `builtinRules` comes from `eslint/use-at-your-own-risk` (not a stable API of eslint): check it on each eslint upgrade.
+const SCOPED_IMPORT_SETS = ['pages', 'treasury', 'data-forms', 'item-reminders', 'people', 'feature-lib', 'shared-bricks', 'lib'];
+const RESTRICTED_IMPORTS_PLUGIN = { rules: Object.fromEntries(SCOPED_IMPORT_SETS.map((set) => [set, builtinRules.get('no-restricted-imports')])) };
+
+// The data forms (a task, a routine, an event, a product or an item of the shopping, an order, a delivery, a mail
+// account, a search folder, a chart, the finances, a time, a schedule, a contributor, a project…).
+const DATA_FORMS = [
+  'src/features/tasks/components/TaskPanel.tsx',
+  'src/features/routines/components/RoutineForm.tsx',
+  'src/features/calendar/components/EventForm.tsx',
+  'src/features/shopping/components/ShoppingForm.tsx',
+  'src/features/shopping/components/OrderForm.tsx',
+  'src/features/shopping/components/DeliveryForm.tsx',
+  'src/features/mail/components/MailAccountForm.tsx',
+  'src/features/mail/components/MailSearchForm.tsx',
+  'src/features/dashboards/components/ChartEditor.tsx',
+  'src/features/accounting/components/ImportedDocumentForm.tsx',
+  'src/features/accounting/components/RecurringForm.tsx',
+  'src/features/accounting/components/ClientPartyForms.tsx',
+  'src/features/accounting/components/CatalogPanel.tsx',
+  'src/features/treasury/components/EntryForm.tsx',
+  'src/features/treasury/components/BudgetsPanel.tsx',
+  'src/features/treasury/components/RelationForm.tsx',
+  'src/features/accounting/components/ProjectResourcesPanel.tsx',
+  'src/features/treasury/components/MemberForm.tsx',
+  'src/features/calendar/components/CalendarEditForms.tsx',
+  'src/features/calendar/components/ScheduleForm.tsx',
+  'src/features/time/components/TimeEntryForm.tsx',
+  'src/features/people/components/ContributorForm.tsx',
+  'src/features/projects/components/ProjectForm.tsx',
+  'src/features/tasks/components/TaskCreateForm.tsx',
+  'src/features/tasks/components/MilestonesPanel.tsx',
+  'src/features/tasks/components/SprintsPanel.tsx',
+];
 
 // A count in a template followed by the text after it: `${count} tâches`, `${n} ${plural(n, 'tâche')}` (the expressions
 // and the texts of a template are two lists: expression i is followed by text i + 1).
@@ -233,8 +280,8 @@ const NO_APP = {
   message: "Une brique commune (components/, api/, hooks/, lib/) n'importe pas app/ : recevoir la donnée en paramètre ou par un contexte, ou ranger la brique dans components/.",
 };
 
-// What every shared brick may not import.
-const SHARED_PATTERNS = [NO_FEATURES, NO_APP, NO_RULE_FIELD, NO_API_CODE];
+// What every shared brick may not import, on top of what every file may not.
+const SHARED_PATTERNS = [NO_FEATURES, NO_APP];
 
 // Dates, numbers and amounts: one format per role, in lib/format; and every other shared brick (no-restricted-syntax).
 const RESTRICTED_SYNTAX = [
@@ -1766,9 +1813,10 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
+    plugins: { 'restricted-imports': RESTRICTED_IMPORTS_PLUGIN },
     rules: {
-      // Multi-selects check several options in one go: BatchMultiSelect, not Mantine's directly.
-      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, NO_ENTRY_SEARCH] }],
+      // Mantine pieces wrapped by a shared brick, single paths to the shared code, the API code, the entry search.
+      'no-restricted-imports': baseImports(),
       // Dates, numbers and amounts: one format per role, in lib/format.
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
       // Every request carries the version of the page (the API refuses the writes of an older one).
@@ -1787,12 +1835,9 @@ export default defineConfig([
     // laid out by hand in a page.
     files: ['src/features/**/pages/**/*.tsx'],
     rules: {
-      'no-restricted-imports': [
+      'restricted-imports/pages': [
         'error',
-        {
-          paths: RESTRICTED_PATHS,
-          patterns: [NO_RULE_FIELD, NO_API_CODE, { group: ['**/HiddenChecklist'], message: 'Utiliser CalendarDisplayChoices (features/calendar/components) : les choix d’affichage de l’agenda, les mêmes partout.' }],
-        },
+        { patterns: [{ group: ['**/HiddenChecklist'], message: 'Utiliser CalendarDisplayChoices (features/calendar/components) : les choix d’affichage de l’agenda, les mêmes partout.' }] },
       ],
     },
   },
@@ -1801,59 +1846,18 @@ export default defineConfig([
     // form. TeamPanel is out of the single table.
     files: ['src/features/treasury/**/*.{ts,tsx}'],
     ignores: ['src/features/treasury/components/TeamPanel.tsx'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: TREASURY_PATHS,
-          patterns: [NO_RULE_FIELD, NO_API_CODE],
-        },
-      ],
-    },
+    rules: { 'restricted-imports/treasury': ['error', { paths: TREASURY_PATHS }] },
   },
   {
-    // The data forms (a task, a routine, an event, a product or an item of the shopping, an order, a delivery, a mail
-    // account, a search folder, a chart, the finances, a time, a schedule, a contributor, a project…) share one layout (DetailLayout, PanelGroup) and one description section: no
-    // columns, header, save state or markdown view laid out by hand in them.
-    files: [
-      'src/features/tasks/components/TaskPanel.tsx',
-      'src/features/routines/components/RoutineForm.tsx',
-      'src/features/calendar/components/EventForm.tsx',
-      'src/features/shopping/components/ShoppingForm.tsx',
-      'src/features/shopping/components/OrderForm.tsx',
-      'src/features/shopping/components/DeliveryForm.tsx',
-      'src/features/mail/components/MailAccountForm.tsx',
-      'src/features/mail/components/MailSearchForm.tsx',
-      'src/features/dashboards/components/ChartEditor.tsx',
-      'src/features/accounting/components/ImportedDocumentForm.tsx',
-      'src/features/accounting/components/RecurringForm.tsx',
-      'src/features/accounting/components/ClientPartyForms.tsx',
-      'src/features/accounting/components/CatalogPanel.tsx',
-      'src/features/treasury/components/EntryForm.tsx',
-      'src/features/treasury/components/BudgetsPanel.tsx',
-      'src/features/treasury/components/RelationForm.tsx',
-      'src/features/accounting/components/ProjectResourcesPanel.tsx',
-      'src/features/treasury/components/MemberForm.tsx',
-      'src/features/calendar/components/CalendarEditForms.tsx',
-      'src/features/calendar/components/ScheduleForm.tsx',
-      'src/features/time/components/TimeEntryForm.tsx',
-      'src/features/people/components/ContributorForm.tsx',
-      'src/features/projects/components/ProjectForm.tsx',
-      'src/features/tasks/components/TaskCreateForm.tsx',
-      'src/features/tasks/components/MilestonesPanel.tsx',
-      'src/features/tasks/components/SprintsPanel.tsx',
-    ],
+    // The data forms share one layout (DetailLayout, PanelGroup) and one description section: no columns, header, save
+    // state or markdown view laid out by hand in them.
+    files: DATA_FORMS,
     rules: {
-      'no-restricted-imports': [
+      'restricted-imports/data-forms': [
         'error',
         {
-          paths: [
-            ...RESTRICTED_PATHS,
-            ITEM_REMINDERS_PATH,
-            { name: '@mantine/core', importNames: ['Grid', 'SimpleGrid', 'Divider'], message: 'Utiliser DetailLayout et PanelGroup (components/panels/DetailLayout) : la disposition commune des panneaux.' },
-          ],
+          paths: [{ name: '@mantine/core', importNames: ['Grid', 'SimpleGrid', 'Divider'], message: 'Utiliser DetailLayout et PanelGroup (components/panels/DetailLayout) : la disposition commune des panneaux.' }],
           patterns: [
-            NO_RULE_FIELD, NO_API_CODE,
             {
               group: ['**/feedback/SaveStatus', '**/page/DetailHeader', '**/markdown/MarkdownView', '**/markdown/MarkdownEditor'],
               message: 'Utiliser DetailLayout (en-tête, « Enregistré ») et DescriptionSection / FormDescription (components/markdown/DescriptionSection).',
@@ -1864,22 +1868,19 @@ export default defineConfig([
     },
   },
   {
-    // The other places where the « Rappels » of a task, a routine or an event are edited: their field (ItemReminders).
-    files: ['src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+    // The places where the « Rappels » of a task, a routine or an event are edited: their field (ItemReminders).
+    files: [...DATA_FORMS, 'src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
+    rules: { 'restricted-imports/item-reminders': ['error', { paths: [ITEM_REMINDERS_PATH] }] },
   },
   {
     // The contributors, their queries and their mutations are read from the people api (useContributors,
     // useContributorMutations): the people screens never read them from the task data nor from the task context.
     files: ['src/features/people/{components,hooks}/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
+      'restricted-imports/people': [
         'error',
         {
-          paths: RESTRICTED_PATHS,
           patterns: [
-            NO_RULE_FIELD,
-            NO_API_CODE,
             { group: ['**/tasks/api', '**/tasks/api/**', '**/tasks/hooks/use-task-context'], message: 'Utiliser useContributors, useContributorMutations et Contributor (features/people/api) : les contributeurs sont rangés dans leur domaine.' },
           ],
         },
@@ -1887,18 +1888,9 @@ export default defineConfig([
     },
   },
   {
-    // lib/ of a feature: pure computation (the options of a rule replace those of the blocks above, so they are
-    // repeated here, the treasury and the alarms with their own).
+    // lib/ of a feature: pure computation.
     files: ['src/features/*/lib/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
-  },
-  {
-    files: ['src/features/treasury/lib/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: TREASURY_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
-  },
-  {
-    files: ['src/features/alarms/lib/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
+    rules: { 'restricted-imports/feature-lib': ['error', { patterns: FEATURE_LIB_PURE }] },
   },
   {
     // Several values of a cell are shown one under the other (StackedValues, StackedLines, the `values` of a column),
@@ -1953,52 +1945,50 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
+    // The shared bricks depend on no feature and not on app/.
     files: ['src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}', 'src/api/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: SHARED_PATTERNS }] },
+    rules: { 'restricted-imports/shared-bricks': ['error', { patterns: SHARED_PATTERNS }] },
   },
   {
+    // src/lib/: pure computation.
     files: ['src/lib/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [...SHARED_PATTERNS, ...LIB_PURE] }] },
+    rules: { 'restricted-imports/lib': ['error', { patterns: LIB_PURE }] },
   },
+  // The bricks that wrap a banned piece: `no-restricted-imports` replaced, without the entry of that piece.
   {
     // operatorsFor reads the operators of each kind.
     files: ['src/components/filters/filter-meta.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: SHARED_PATTERNS }] },
+    rules: { 'no-restricted-imports': baseImports(['FILTER_OPERATORS']) },
   },
   {
     // NumberField wraps NumberInput.
     files: ['src/components/inputs/NumberField.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('NumberInput')), patterns: SHARED_PATTERNS }] },
+    rules: { 'no-restricted-imports': baseImports(['NumberInput']) },
   },
   {
     // ActionsMenu wraps Menu.
     files: ['src/components/actions/ActionsMenu.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: SHARED_PATTERNS }] },
+    rules: { 'no-restricted-imports': baseImports(['Menu', 'DotsThreeIcon']) },
   },
   {
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: SHARED_PATTERNS }] },
-  },
-  {
-    // The one picker of a treasury entry, in the treasury, used by the other features.
-    files: ['src/features/treasury/components/EntryPicker.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: TREASURY_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': baseImports(['RINGTONES']) },
   },
   {
     // The one reading of the state of a delivery, with its words and its colour.
     files: ['src/features/shopping/lib/delivery-format.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('deliveryState')), patterns: [NO_RULE_FIELD, NO_API_CODE, ...FEATURE_LIB_PURE] }] },
+    rules: { 'no-restricted-imports': baseImports(['deliveryState']) },
   },
   {
     // The one editor of the slot conditions of tasks and routines.
     files: ['src/features/calendar/components/SlotConditionBuilder.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('SLOT_CONDITION_FIELDS')), patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': baseImports(['SLOT_CONDITION_FIELDS']) },
   },
   {
     // Menus of their own: the tree of the saved places in an address field; the library, to be rewritten.
     files: ['src/features/geo/components/AddressInput.tsx', 'src/features/library/**'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_BUT_MENU, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': baseImports(['Menu']) },
   },
   {
     // To be rewritten entirely: not brought in line.
@@ -2011,11 +2001,8 @@ export default defineConfig([
   { files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'], ignores: ['src/app/router.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/page-imports': 'error' } },
   { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
-    files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx', 'src/components/page/PeriodPicker.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: SHARED_PATTERNS }] },
-  },
-  {
-    files: ['src/app/theme.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+    // The date bricks themselves and the theme, which wrap Mantine's date pickers.
+    files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx', 'src/components/page/PeriodPicker.tsx', 'src/app/theme.ts'],
+    rules: { 'no-restricted-imports': baseImports(['DatePickerInput']) },
   },
 ]);

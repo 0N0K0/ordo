@@ -5,8 +5,10 @@ import {
   productStockSchema,
   parseOptionalDay,
   type ItemTarget,
+  type RoutineOccurrenceLink,
   type ShoppingItemInput,
   shoppingItemSchema,
+  shoppingListFormSchema,
   shoppingListLabelSchema,
   type ShoppingProductInput,
   shoppingProductSchema,
@@ -20,7 +22,7 @@ import { productsMissing, productStockColumns } from './stock';
 import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
 import { copiedSourceRows, COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
-import { assertItemBuyable, holderItems, lockHolderItems } from './holders';
+import { assertItemBuyable, holderItems, lockedUnderHolder, lockHolderItems, lockPlace } from './holders';
 import { itemsToBuy, itemToBuy, type ItemToBuy } from './list-stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
@@ -40,6 +42,8 @@ import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
+import { assertRoutineOccurrences, shoppingListOccurrences, writeRoutineOccurrences } from './list-routines';
+import { lockRowsForShare } from '../core/locks';
 
 /**
  * Checks the category and the store of a product or an item.
@@ -481,33 +485,63 @@ async function assertTasks(taskIds: string[], current: string[] = []): Promise<s
 }
 
 /**
+ * Checks the project given to a shopping list or an order: one of the workspace (« Projet introuvable. »), not newly
+ * archived (« Élément archivé… », under `projectId`). In the transaction of the caller, the project locked first
+ * (`lockRowsForShare`): archived meanwhile, its archiving waits for the write, or the write sees it archived.
+ * @param {string | null} projectId Project chosen (none: none).
+ * @param {string | null} [current] Project it has now (still valid when archived). Optional. Default = none.
+ * @returns {Promise<void>}
+ */
+export async function assertShoppingProject(projectId: string | null, current: string | null = null): Promise<void> {
+  await lockRowsForShare(prisma, 'Project', [projectId]);
+  await assertActive(prisma.project, projectId, 'Projet', { keep: current, field: 'projectId', missingField: 'projectId' });
+}
+
+/**
  * Creates a list: empty, or with the missing products (not archived), by label, each without quantity (to fill in on
- * the list).
- * @param {{ label: string, taskIds: string[], missing: boolean }} input List, and whether it takes the missing products.
+ * the list); in a project of its own when given (`assertShoppingProject`).
+ * @param {{ label: string, taskIds: string[], missing: boolean, projectId?: string | null }} input List, and whether it takes the missing products.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function createShoppingList({ label, taskIds, missing }: { label: string; taskIds: string[]; missing: boolean }): Promise<ShoppingList> {
+export async function createShoppingList({ label, taskIds, missing, projectId = null }: { label: string; taskIds: string[]; missing: boolean; projectId?: string | null }): Promise<ShoppingList> {
   const tasks = connectIds(await assertTasks(taskIds));
-  const data = { label: parseInput(shoppingListLabelSchema, label), tasks: { connect: tasks } };
+  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: { connect: tasks } };
   // The archived products are not offered anymore.
   const products = missing ? await missingProducts() : [];
   return inTransaction(async () => {
+    await assertShoppingProject(projectId);
     const list = await prisma.shoppingList.create({ data });
     await createItems(shoppingListPlace(list.id), products.map((product, position) => copyOf(product, product.id, position)));
     return list;
   });
 }
 
+/** Changes of a shopping list: each given alone (`undefined`: unchanged). */
+export interface ShoppingListChanges {
+  label?: string;
+  taskIds?: string[];
+  /** Its own project (null: none). */
+  projectId?: string | null;
+  /** Occurrences of routines it is for (replaced). */
+  routineOccurrences?: RoutineOccurrenceLink[];
+}
+
 /**
- * Renames a list and / or attaches it to some tasks (or to none): each given alone (`undefined`: unchanged), the tasks
- * checked when given.
+ * Renames a list, attaches it to some tasks (or to none), puts it in a project of its own (or in none) and / or makes
+ * it for some occurrences of routines: each given alone (`undefined`: unchanged), checked when given (a task, a
+ * project or a routine it has already stays valid, archived).
  * @param {string} id List id.
- * @param {{ label?: string, taskIds?: string[] }} changes Label and / or tasks.
+ * @param {ShoppingListChanges} changes Fields given.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function updateShoppingList(id: string, { label, taskIds }: { label?: string; taskIds?: string[] }): Promise<ShoppingList> {
-  await findOpenShoppingList(id);
-  const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
+export async function updateShoppingList(id: string, { label, taskIds, projectId, routineOccurrences }: ShoppingListChanges): Promise<ShoppingList> {
+  const occurrences = routineOccurrences === undefined ? null : parseInput(shoppingListFormSchema.shape.routineOccurrences, routineOccurrences);
+  // Checked and written in one transaction: the project and the routines chosen locked, what the list has read after them.
+  return inTransaction(async () => {
+    const list = await findOpenShoppingList(id);
+    if (projectId !== undefined) await assertShoppingProject(projectId, list.projectId);
+    const links = occurrences && (await assertRoutineOccurrences(occurrences, await shoppingListOccurrences(id)));
+    const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
   const tasks =
     taskIds === undefined
       ? null
@@ -517,7 +551,10 @@ export async function updateShoppingList(id: string, { label, taskIds }: { label
             current.map((task) => task.id),
           ),
         );
-  return prisma.shoppingList.update({ where: { id }, data: { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(tasks && { tasks: { set: tasks } }) } });
+    const data = { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(projectId !== undefined && { projectId }), ...(tasks && { tasks: { set: tasks } }) };
+    if (links) await writeRoutineOccurrences(id, links);
+    return prisma.shoppingList.update({ where: { id }, data });
+  });
 }
 
 /**
@@ -546,7 +583,7 @@ const shownQuantity = (item: { id: string; purchasedAt: Date | null; quantity: P
   item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null);
 
 /**
- * Copies a list, open, attached to no task, without its orders: all its items, none bought on the copy; each copy keeps
+ * Copies a list, open, in its project (its own field), attached to no task nor occurrence, without its orders: all its items, none bought on the copy; each copy keeps
  * the quantity typed by hand of its original (none: none) and the shares of its lists (`copiedSourceRows`): the copy
  * holds the same lists added with the same needs, its quantities computed from them against the stock of today, as a
  * new list where nothing is bought yet (the purchases of the original claim nothing there). Refused when archived.
@@ -559,7 +596,7 @@ export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
     await lockHolderItems(prisma, id);
     const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste d’achats');
     refuseArchived(list);
-    const copy = await prisma.shoppingList.create({ data: { label: list.label } });
+    const copy = await prisma.shoppingList.create({ data: { label: list.label, projectId: list.projectId } });
     await createItems(
       shoppingListPlace(copy.id),
       list.items.map((item, position) => ({ ...copyOf(item, item.productId, position, item.typedQuantity), sources: { create: copiedSourceRows(item.sources) } })),
@@ -621,7 +658,7 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: ids } }, include: withPeople, orderBy: { label: 'asc' } });
   return inTransaction(async () => {
     // Those already in it read under the lock: two adds at once add a product once.
-    await lockHolderItems(prisma, place.holderId);
+    await lockPlace(place);
     // Not bought yet: an item bought is never reused (one paid with its list among them).
     const there = await prisma.shoppingItem.findMany({ where: { ...holderItems(place.holderId), productId: { in: ids }, purchasedAt: null }, select: { id: true, productId: true, orderId: true } });
     // Already there: in the order (an order of a list), else anywhere among the items of the list (or of the order).
@@ -655,8 +692,7 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
   const found = await findItem(id);
   return inTransaction(async () => {
     // Read under the lock: bought or not, as it is now.
-    await lockHolderItems(prisma, found.holderId);
-    const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
+    const current = await lockedUnderHolder(found.holderId, () => orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément'));
     await assertItemEditable(current);
     const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), expiresAt: formatOptionalDay(current.expiresAt), typedQuantity: fromDecimal(current.typedQuantity), optional: current.optional }, changes);
     await assertGivenRefs(values, changes, current);
@@ -688,9 +724,8 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
   await assertItemBuyable(item);
   const now = new Date();
   return inTransaction(async () => {
-    await lockHolderItems(prisma, item.holderId);
     // Read again under the lock: bought, it keeps what it is to buy now; unticked, nothing (read from what it wants).
-    const current = await findItem(id);
+    const current = await lockedUnderHolder(item.holderId, () => findItem(id));
     if (purchased && current.purchasedAt) return current;
     if (!purchased && !current.purchasedAt) return current;
     const toBuy = purchased ? await itemToBuy(current) : undefined;
@@ -711,8 +746,7 @@ export async function duplicateItem(id: string): Promise<ShoppingItem> {
   await assertItemEditable(found);
   return inTransaction(async () => {
     // The item and what it is to buy read under the lock of its holder: as they are now.
-    await lockHolderItems(prisma, found.holderId);
-    const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
+    const item = await lockedUnderHolder(found.holderId, () => orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément'));
     // It is to buy, typed by hand, the quantity the item shows (`shownQuantity`), without its lists.
     const toBuy = await itemsToBuy([item.holderId]);
     return prisma.shoppingItem.create({

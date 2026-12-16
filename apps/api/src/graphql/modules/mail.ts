@@ -24,7 +24,7 @@ builder.prismaObject('MailSearch', {
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
-    criteria: t.field({ type: 'JSON', description: 'accountIds, scope, folder, state, labelIds, unread, text, from, to, subject, body, since, until, attachments, projectId.', resolve: (search) => searches.searchCriteria(search) }),
+    criteria: t.field({ type: 'JSON', description: 'accountIds, scope, folder, state, labelIds, unread, text, from, to, subject, body, since, until, attachments, projectId (kept in a column of its own).', resolve: (search) => searches.searchCriteria(search) }),
     position: t.exposeInt('position'),
   }),
 });

@@ -36,6 +36,7 @@ import {
   boundByParent,
   withOwnExceptions,
   possibleSlots,
+  type MomentHours,
 } from '@ordo/shared';
 import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
 import { describeSlotCondition } from '../../calendar/lib/slot-condition-text';
@@ -43,6 +44,7 @@ import { exceptionInWords, inheritedExceptionLine, skippedLines, type ExceptionL
 
 import { treeOptions, type TreeOption } from '../../../components/tree/tree-select';
 import type { Routine } from '../api';
+import { routineRow } from './routine-inheritance';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { inProjectTree } from '../../tasks/lib/task-links';
 import * as fmt from '../../../lib/format';
@@ -69,6 +71,20 @@ export function ruleOf(routine: Pick<Routine, 'recurrence'>): Recurrence | null 
  * @returns {boolean} Times of its own.
  */
 export const hasOwnTimes = (routine: Routine): boolean => !routine.slotCondition && !(routine.cases as unknown[] | null)?.length && ((routine.moments as unknown[] | null) ?? []).length <= 1;
+
+/**
+ * Whether no moment of a routine has hours of its own (« N’importe quand »: those of its rule and of its cases, as it
+ * goes by them, `routineRow`; `momentSpan` none): its times of a day then come from its condition on calendar schedules
+ * only.
+ * @param {Routine} routine Routine.
+ * @returns {boolean} Without hours.
+ */
+export function momentsWithoutHours(routine: Routine): boolean {
+  const row = routineRow(routine);
+  const moments = (row.moments as MomentHours[] | null) ?? [];
+  const cases = (row.cases as { slots?: MomentHours[] }[] | null) ?? [];
+  return [...moments, ...cases.flatMap((item) => item.slots ?? [])].every((moment) => momentSpan(moment) === null);
+}
 
 /** Rows of one moment of a routine (`momentRow`): their times are those of that moment. */
 const momentRows = new WeakSet<Routine>();

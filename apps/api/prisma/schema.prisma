@@ -115,6 +115,8 @@ model Workspace {
   shoppingStorages              ShoppingStorage[]
   shoppingUnits                 ShoppingUnit[]
   calendarEventRoutines         CalendarEventRoutine[]
+  shoppingListRoutines          ShoppingListRoutine[]
+  shoppingListRoutineMerges     ShoppingListRoutineMerge[]
   comments                      Comment[]
   shoppingProducts              ShoppingProduct[]
   shoppingLists                 ShoppingList[]
@@ -644,9 +646,13 @@ model Project {
   timeEntries    TimeEntry[]
   alarms         Alarm[]
   mails          MailMessage[]
+  mailSearches   MailSearch[]
   scheduledMails ScheduledMail[]
   events         CalendarEvent[]
   lists          List[]
+  /// Shopping lists and orders put in the project by their own field.
+  shoppingLists  ShoppingList[]
+  shoppingOrders ShoppingOrder[]
   documents      AccountingDocument[]
   resources      ProjectResource[]
   imported       ImportedDocument[]
@@ -1664,14 +1670,20 @@ model MailSearch {
   id          String    @id @default(cuid())
   label       String
   /// { accountIds, scope ('inbox' | 'all' | 'folder'), folder, state ('all' | 'todo' | 'done'), labelIds, unread, text,
-  /// from, to, subject, body, since, until (YYYY-MM-DD), attachments, projectId } (`mailSearchCriteriaSchema`, @ordo/shared)
+  /// from, to, subject, body, since, until (YYYY-MM-DD), attachments } (`mailSearchCriteriaSchema` @ordo/shared, but
+  /// its project, kept in `projectId`)
   criteria    Json
+  /// Project whose linked mails the folder shows; emptied when the project is deleted (the folder then searches as
+  /// one without project).
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   position    Int       @default(0)
   createdAt   DateTime  @default(now())
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@index([projectId])
   @@index([workspaceId])
 }
 
@@ -3064,29 +3076,76 @@ model ShoppingProduct {
 
 /// Shopping list, possibly attached to a task (closed when the task is).
 model ShoppingList {
-  id          String          @id @default(cuid())
-  label       String
+  id                 String                     @id @default(cuid())
+  label              String
   /// Orders of some of its items (each delivered, picked up or paid on its own).
-  orders      ShoppingOrder[]
+  orders             ShoppingOrder[]
   /// Tasks the list is for (a list whose tasks are all closed is closed too).
-  tasks       Task[]          @relation("ShoppingListTasks")
+  tasks              Task[]                     @relation("ShoppingListTasks")
+  /// Project it is put in by hand (it is in a project by this field, by its tasks or by the routines of its occurrences).
+  projectId          String?
+  project            Project?                   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Occurrences of routines it is for (« Achats de Noël » for that year's « Noël »).
+  routineOccurrences ShoppingListRoutine[]
+  /// Links with occurrences of routines dropped by merges, made again if they are undone.
+  mergedRoutineLinks ShoppingListRoutineMerge[]
   /// Closed by hand.
-  closedAt    DateTime?
+  closedAt           DateTime?
   /// Treasury entry paying its items in no order (bought in a store; attaching it added their split by person).
-  entryId     String?
-  entry       TreasuryEntry?  @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  entryId            String?
+  entry              TreasuryEntry?             @relation(fields: [entryId], references: [id], onDelete: SetNull)
   /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  items       ShoppingItem[]
+  archivedAt         DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  items              ShoppingItem[]
   /// Comments (markdown).
-  comments    Comment[]
+  comments           Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId        String                     @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace          Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
+  @@index([projectId])
+  @@index([workspaceId])
+}
+
+/// Occurrence of a routine (the day that identifies it) a shopping list is for: it follows the occurrence when it moves,
+/// and goes with it when it disappears. A list may be for several occurrences, an occurrence have several lists.
+model ShoppingListRoutine {
+  id             String       @id @default(cuid())
+  shoppingListId String
+  shoppingList   ShoppingList @relation(fields: [shoppingListId], references: [id], onDelete: Cascade)
+  routineId      String
+  routine        Routine      @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  /// Day that identifies the occurrence of the routine.
+  date           DateTime     @db.Date
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId    String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([shoppingListId, routineId, date])
+  @@index([routineId])
+  @@index([workspaceId])
+}
+
+/// Link of a shopping list with an occurrence of a routine that a merge of that occurrence into another day dropped (the
+/// list had a link with the occurrence of that day already): made again on its day when the merge is undone, deleted
+/// then, or once the routine no longer has that merge.
+model ShoppingListRoutineMerge {
+  id             String       @id @default(cuid())
+  routineId      String
+  routine        Routine      @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  /// Day that identified the occurrence merged (the day of its rule, its exception's).
+  date           DateTime     @db.Date
+  shoppingListId String
+  shoppingList   ShoppingList @relation(fields: [shoppingListId], references: [id], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId    String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([routineId, date, shoppingListId])
+  @@index([shoppingListId])
   @@index([workspaceId])
 }
 
@@ -3111,6 +3170,9 @@ model ShoppingOrder {
   /// Treasury entry paying it (attaching it added its split by person).
   entryId        String?
   entry          TreasuryEntry?     @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  /// Project it is put in by hand (never taken from its list).
+  projectId      String?
+  project        Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// Items it orders: some of its list, or its own (gone with it).
   items          ShoppingItem[]
   deliveries     ShoppingDelivery[]
@@ -3127,6 +3189,7 @@ model ShoppingOrder {
   @@index([shoppingListId])
   @@index([storeId])
   @@index([entryId])
+  @@index([projectId])
   @@index([workspaceId])
 }
 
@@ -3585,32 +3648,32 @@ model ChecklistItem {
 
 /// Task repeating on a calendar rule, simply ticked once done for its current occurrence.
 model Routine {
-  id                   String                 @id @default(cuid())
+  id                   String                     @id @default(cuid())
   label                String
   /// Plain text, several lines.
   description          String?
   /// Categories it is shown in (a sub-routine is shown under its parent).
-  categories           Category[]             @relation("RoutineCategories")
+  categories           Category[]                 @relation("RoutineCategories")
   /// Priority and type, from the lists of the tasks (shared by both); a deleted one is cleared.
   priorityId           String?
-  priority             TaskPriority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)
+  priority             TaskPriority?              @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   typeId               String?
-  type                 TaskType?              @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  type                 TaskType?                  @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// Saved countdowns launched from it.
-  savedCountdowns      SavedCountdown[]       @relation("RoutineSavedCountdowns")
+  savedCountdowns      SavedCountdown[]           @relation("RoutineSavedCountdowns")
   /// Countdowns launched for it (running or rung).
   countdowns           Countdown[]
   /// Parent routine (null for a top-level one). Deleting a routine deletes its sub-routines or puts them one level up
   /// (chosen by the API).
   parentId             String?
-  parent               Routine?               @relation("RoutineTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children             Routine[]              @relation("RoutineTree")
+  parent               Routine?                   @relation("RoutineTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children             Routine[]                  @relation("RoutineTree")
   /// Fields it takes from its parent, live: PROJECT, ASSIGNEES, BENEFICIARIES, SLOT_CONDITION, OPENS_ON,
   /// LOCATION, CATEGORIES, PRIORITY, START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS. A field not listed is its own value (emptied
   /// on purpose when it has none); always empty for a top-level routine. Its effective values: `effectiveRoutine`.
-  inheritedFields      String[]               @default([])
+  inheritedFields      String[]                   @default([])
   /// First occurrence: the rule repeats from it.
-  startDate            DateTime               @db.Date
+  startDate            DateTime                   @db.Date
   /// Repetition (the shared recurrence rule of the events and tasks).
   recurrence           Json
   /// Time window to do it in ("HH:MM", Paris time), e.g. dropping the children at school between 8:20 and 8:30:
@@ -3619,31 +3682,31 @@ model Routine {
   dueTime              String?
   /// Cases (days, as the calendar schedules, and times of the day, each ticked apart) instead of the repetition and
   /// the time window; empty: the repetition.
-  cases                Json                   @default("[]")
+  cases                Json                       @default("[]")
   /// Exceptions, in the common shape of the exceptions of a rule: [{ date, to?, kind, startDate?, times, apart?,
   /// merged?, mergedRows?, previous? }] by day of the rule (YYYY-MM-DD): occurrences removed (NONE), cancelled, changed
   /// or moved (MOVED).
-  exceptions           Json                   @default("[]")
+  exceptions           Json                       @default("[]")
   /// Calendar schedule ("créneau") it follows instead of its own times and repetition: it occurs on the days of the
   /// schedule, before its start (START), during it (WHOLE) or after its end (END).
   scheduleId           String?
-  schedule             WorkSchedule?          @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  schedule             WorkSchedule?              @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
   scheduleAnchor       String?
   /// Former form: calendar schedules it followed (one or another), read into its condition.
-  scheduleIds          String[]               @default([])
+  scheduleIds          String[]                   @default([])
   /// Former form: calendar schedules it was done out of, read into its condition.
-  excludedScheduleIds  String[]               @default([])
+  excludedScheduleIds  String[]                   @default([])
   /// Times of the day, following its rule: [{ fromTime, dueTime, optional }]; none: fromTime / dueTime.
-  moments              Json                   @default("[]")
+  moments              Json                       @default("[]")
   /// On or out of calendar schedules, in groups (and / or), following its rule; none: any time (or, saved before
   /// it, scheduleIds / excludedScheduleIds).
   slotCondition        Json?
   /// Reminders, 10 at most: [{ before: minutes (24 hours at most), at: null }] before the first day of an occurrence
   /// (« Ouverture ») at the start of each time of the day (« dès »), or [{ before: null, at: "HH:MM" }] on that day.
-  reminders            Json                   @default("[]")
+  reminders            Json                       @default("[]")
   /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a countdown is launched for, from an occurrence
   ///.
-  deadTimes            Json                   @default("[]")
+  deadTimes            Json                       @default("[]")
   /// « Ouverture » of the occurrences of its rule: { mode: DAY, day, month } | { mode: WEEKDAY, position, weekday,
   /// month } | { mode: WEEK, week, weekday } | { mode: BEFORE, days }; null: from their first day.
   opensOn              Json?
@@ -3652,36 +3715,40 @@ model Routine {
   locationLat          Float?
   locationLon          Float?
   /// [{ url, label }], as those of the events.
-  links                Json                   @default("[]")
+  links                Json                       @default("[]")
   /// Travel time to the place and back from it, in minutes.
-  travelBefore         Int                    @default(0)
-  travelAfter          Int                    @default(0)
+  travelBefore         Int                        @default(0)
+  travelAfter          Int                        @default(0)
   /// Project its tracked time goes to, if any.
   projectId            String?
-  project              Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project              Project?                   @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// Global manual order of every routine (as the tasks: not among siblings).
-  position             Int                    @default(0)
+  position             Int                        @default(0)
   archivedAt           DateTime?
   /// Archived along with its parent routine: restoring the parent restores it.
-  archivedByCascade    Boolean                @default(false)
-  createdAt            DateTime               @default(now())
-  updatedAt            DateTime               @updatedAt
-  assignees            Contributor[]          @relation("RoutineAssignees")
+  archivedByCascade    Boolean                    @default(false)
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+  assignees            Contributor[]              @relation("RoutineAssignees")
   /// « Bénéficiaires »: whom the routine is for (contributors, and relations out of the team or household).
-  beneficiaries        Contributor[]          @relation("RoutineBeneficiaries")
-  beneficiaryRelations TreasuryRelation[]     @relation("RoutineBeneficiaryRelations")
+  beneficiaries        Contributor[]              @relation("RoutineBeneficiaries")
+  beneficiaryRelations TreasuryRelation[]         @relation("RoutineBeneficiaryRelations")
   /// Events its occurrence of a day is done during.
   eventLinks           CalendarEventRoutine[]
+  /// Shopping lists for some of its occurrences.
+  shoppingListLinks    ShoppingListRoutine[]
+  /// Links with shopping lists its merged occurrences dropped, made again if the merges are undone.
+  mergedShoppingLinks  ShoppingListRoutineMerge[]
   /// Documents linked to it: of the library, and of its project tree (not inherited by its sub-routines).
-  libraryDocuments     LibraryDocument[]      @relation("RoutineLibraryDocuments")
-  projectResources     ProjectResource[]      @relation("RoutineProjectResources")
+  libraryDocuments     LibraryDocument[]          @relation("RoutineLibraryDocuments")
+  projectResources     ProjectResource[]          @relation("RoutineProjectResources")
   /// Routines to do before this one ("étendre le linge" requires "laver le linge").
-  requires             RoutineDependency[]    @relation("RoutineDependent")
+  requires             RoutineDependency[]        @relation("RoutineDependent")
   /// Routines requiring this one.
-  requiredBy           RoutineDependency[]    @relation("RoutineRequired")
+  requiredBy           RoutineDependency[]        @relation("RoutineRequired")
   /// Symmetric relations (« Relative à »), stored once with routineAId < routineBId.
-  relationsA           RoutineRelation[]      @relation("RoutineRelationA")
-  relationsB           RoutineRelation[]      @relation("RoutineRelationB")
+  relationsA           RoutineRelation[]          @relation("RoutineRelationA")
+  relationsB           RoutineRelation[]          @relation("RoutineRelationB")
   /// Occurrences ticked as done.
   checks               RoutineCheck[]
   timeEntries          TimeEntry[]
@@ -3691,8 +3758,8 @@ model Routine {
   listLinks            ListLink[]
   checklists           Checklist[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId          String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace            Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId          String                     @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace            Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
   @@index([projectId])

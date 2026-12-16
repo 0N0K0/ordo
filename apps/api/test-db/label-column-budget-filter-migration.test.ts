@@ -1,23 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import pg from 'pg';
 import { describe, expect, it } from 'vitest';
-import { env } from '../src/env';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows, migrationRunIn } from './migration-run';
 
 // The migration that leaves only the current ids and values in the stored table views and column defaults: the old id
 // of the label column (`title` / `name`) renamed `label`, the old value `none` of the « who » and « context » filters
 // of the budget tables renamed `me`. Its own SQL (read from the migration file, never copied here) run over rows
-// written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
-// (`migratedRows`; nothing stays), then run a second time on the rows it wrote.
+// written as they were before it, on the database as it was right before it, rolled back afterwards
+// (`migratedRows`; nothing stays), then run a second time on the rows it wrote (`migrationRunIn`).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261215100000_label_column_and_budget_filter_values';
-
-/** Its SQL, as the database runs it, for its second run. */
-const MIGRATION_SQL = readFileSync(fileURLToPath(new URL(`../prisma/migrations/${MIGRATION}/migration.sql`, import.meta.url)), 'utf8');
 
 /**
  * A saved view holding a column wherever a column id is kept.
@@ -88,22 +81,6 @@ async function rowsOf(tx: Prisma.TransactionClient, workspaceId: string): Promis
 }
 
 /**
- * Runs the migration a second time on the schema of the test (its own connection: the file holds its transaction).
- * @param {Prisma.TransactionClient} tx Client of the schema of the test.
- * @returns {Promise<void>} Once run.
- */
-async function replayed(tx: Prisma.TransactionClient): Promise<void> {
-  const [{ schema }] = (await tx.$queryRawUnsafe(`SELECT current_schema() AS schema`)) as { schema: string }[];
-  const connection = new pg.Client({ connectionString: env.DATABASE_URL, options: `-c search_path="${schema}"` });
-  await connection.connect();
-  try {
-    await connection.query(MIGRATION_SQL);
-  } finally {
-    await connection.end();
-  }
-}
-
-/**
  * Runs the migration over the views and column defaults of a workspace written as before it, and reads them.
  * @param {string} workspaceId Workspace.
  * @param {{ id: string; kind: string; tableKey: string | null; config: object }[]} views Views of before.
@@ -128,7 +105,7 @@ function migrated(workspaceId: string, views: { id: string; kind: string; tableK
     },
     async (tx) => {
       const once = await rowsOf(tx, workspaceId);
-      await replayed(tx);
+      await migrationRunIn(tx, MIGRATION);
       return { ...once, replayed: await rowsOf(tx, workspaceId) };
     },
   );

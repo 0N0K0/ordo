@@ -141,6 +141,12 @@ const ShoppingListsDocument = graphql(`
       archived
       label
       taskIds
+      projectId
+      projectIds
+      routineOccurrences {
+        routineId
+        date
+      }
       closed
       closedAt
       createdAt
@@ -243,8 +249,8 @@ const DeleteProduct = graphql(`
   }
 `);
 const CreateShoppingList = graphql(`
-  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!]) {
-    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds) {
+  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!], $projectId: ID) {
+    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds, projectId: $projectId) {
       id
       lists {
         added
@@ -254,11 +260,17 @@ const CreateShoppingList = graphql(`
   }
 `);
 const UpdateShoppingList = graphql(`
-  mutation UpdateShoppingList($id: ID!, $label: String, $taskIds: [ID!]) {
-    updateShoppingList(id: $id, label: $label, taskIds: $taskIds) {
+  mutation UpdateShoppingList($id: ID!, $label: String, $taskIds: [ID!], $projectId: ID, $routineOccurrences: [ShoppingListRoutineOccurrenceInput!]) {
+    updateShoppingList(id: $id, label: $label, taskIds: $taskIds, projectId: $projectId, routineOccurrences: $routineOccurrences) {
       id
       label
       taskIds
+      projectId
+      projectIds
+      routineOccurrences {
+        routineId
+        date
+      }
       closed
     }
   }
@@ -537,13 +549,19 @@ export function useShoppingMutations() {
     ),
     // Its lots go with it: the stock too.
     deleteProduct: useInvalidatingMutation(async ({ id }: { id: string }) => (await execute(DeleteProduct, { id })).deleteShoppingProduct, { invalidate: [shoppingKey, stockKey] }),
-    createShoppingList: useShoppingMutation(async (variables: { label: string; taskIds: string[]; missing: boolean; listIds: string[] }) => (await execute(CreateShoppingList, variables)).createShoppingList),
-    // Its label and / or its tasks: the list written from the answer; its tasks, the lists of each task reloaded.
-    updateShoppingList: useInvalidatingMutation(async (variables: { id: string; label?: string; taskIds?: string[] }) => (await execute(UpdateShoppingList, variables)).updateShoppingList, {
-      invalidate: shoppingListTouchedKeys,
-      holds: [shoppingListsKey],
-      written: (client, saved) => writeInLists(client, shoppingListsKey, saved, true),
-    }),
+    createShoppingList: useShoppingMutation(
+      async (variables: { label: string; taskIds: string[]; missing: boolean; listIds: string[]; projectId?: string | null }) => (await execute(CreateShoppingList, variables)).createShoppingList,
+    ),
+    // Its label, its tasks, its project and / or its occurrences: the list written from the answer; its tasks, the lists of each task reloaded.
+    updateShoppingList: useInvalidatingMutation(
+      async (variables: { id: string; label?: string; taskIds?: string[]; projectId?: string | null; routineOccurrences?: { routineId: string; date: string }[] }) =>
+        (await execute(UpdateShoppingList, variables)).updateShoppingList,
+      {
+        invalidate: shoppingListTouchedKeys,
+        holds: [shoppingListsKey],
+        written: (client, saved) => writeInLists(client, shoppingListsKey, saved, true),
+      },
+    ),
     setClosed: useShoppingMutation(async (variables: { id: string; closed: boolean }) => (await execute(SetShoppingListClosed, variables)).setShoppingListClosed),
     duplicateShoppingList: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DuplicateShoppingList, { id })).duplicateShoppingList),
     deleteShoppingList: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteShoppingList, { id })).deleteShoppingList),

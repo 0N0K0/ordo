@@ -1,4 +1,4 @@
-import { type ShoppingListPayment, shoppingListPayment, returnedInFull, shoppingShares } from '@ordo/shared';
+import { type ShoppingListPayment, shoppingListPayment, shoppingListProject, returnedInFull, shoppingShares } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound } from '../../graphql/errors';
@@ -8,8 +8,9 @@ import { lockEntries } from '../treasury/treasury-locks';
 import { appendShareLines } from '../treasury/treasury-shares';
 import { lockHolderItems } from './holders';
 import { itemsToBuy } from './list-stock';
-import { ORDER_NAME, orderName } from './orders';
+import { ORDER_MOVED_MESSAGE, ORDER_NAME, orderName } from './orders';
 import { peopleIds, withPeople } from './people';
+import { LIST_PROJECTS, listProjectSources } from './list-projects';
 
 // Links of the shopping to the treasury entries: the entry paying a shopping list (its items bought in no order: in a
 // store) or an order (its items); the entry refunding a return is written by `purchases.ts`, the links moved by
@@ -26,6 +27,8 @@ interface PayerRow {
   entryId: string | null;
   /** Name of the lines of split it adds: the name of the list, or of the order (`shoppingOrderLabel`). */
   label: string;
+  /** Its project, which an entry without one takes: the one project of a list (`shoppingListProject`), the own one of an order. */
+  projectId: string | null;
   /** Its items: those of the list bought in no order, or those of the order. */
   items: Prisma.ShoppingItemWhereInput;
   /** Message refusing to attach it again to its entry. */
@@ -54,23 +57,26 @@ async function holderOf(payer: Payer): Promise<string> {
 async function payerOf(payer: Payer): Promise<PayerRow> {
   if ('shoppingListId' in payer) {
     const list = await findActive(prisma.shoppingList, payer.shoppingListId, 'Liste d’achats');
+    const projects = await prisma.shoppingList.findUniqueOrThrow({ where: { id: list.id }, select: LIST_PROJECTS });
     return {
       holderId: list.id,
       entryId: list.entryId,
       label: list.label,
+      projectId: shoppingListProject(listProjectSources(projects)),
       // Bought in the store: those bought, in no order.
       items: { shoppingListId: list.id, orderId: null, purchasedAt: { not: null } },
       attached: 'La liste d’achats est déjà rattachée à ce mouvement.',
       link: (entryId) => prisma.shoppingList.update({ where: { id: list.id }, data: { entryId } }),
     };
   }
-  const order = await orNotFound(prisma.shoppingOrder.findUnique({ where: { id: payer.orderId }, select: { ...ORDER_NAME, id: true, shoppingListId: true, holderId: true, entryId: true, archivedAt: true } }), 'Commande');
+  const order = await orNotFound(prisma.shoppingOrder.findUnique({ where: { id: payer.orderId }, select: { ...ORDER_NAME, id: true, shoppingListId: true, holderId: true, entryId: true, archivedAt: true, projectId: true } }), 'Commande');
   refuseArchived(order);
   await assertNotArchived('SHOPPING_LIST', order.shoppingListId);
   return {
     holderId: order.holderId,
     entryId: order.entryId,
     label: orderName(order),
+    projectId: order.projectId,
     items: { orderId: order.id },
     attached: 'La commande est déjà rattachée à ce mouvement.',
     link: (entryId) => prisma.shoppingOrder.update({ where: { id: order.id }, data: { entryId } }),
@@ -85,7 +91,8 @@ export const ATTACHED_ELSEWHERE = 'Détachez d’abord du mouvement actuel.';
  * one line of split by person its items are for (an item for several people split evenly), named after it
  * (`appendShareLines` of the treasury, in amounts; they may take its split past its amount, never refused): for a
  * list, its items bought in no order (those of an order count for the order); for an order, its items (not bought
- * yet: what they are to buy now). Refused when it is attached to another entry already (detached first).
+ * yet: what they are to buy now). An entry without project takes the project of the list or the order (`appendShareLines`).
+ * Refused when it is attached to another entry already (detached first).
  * Detaching leaves the lines. In one transaction: the items of its holder locked first (`lockHolderItems`: an item put in
  * an order, or taken out of one, and another attachment of it wait), then the entry (`lockEntries`: a save of its split
  * at the same time waits, its lines read as saved), then the list or order read again (its link) and its items: the
@@ -105,6 +112,8 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
     await lockEntries([entryId]);
     // Read under the locks: attached at the same time to another entry, the second one is refused.
     const found = await payerOf(payer);
+    // An order moved to another list in between: its items are no longer under the lock taken.
+    if (found.holderId !== holderId) throw clientError('CONFLICT', ORDER_MOVED_MESSAGE);
     if (found.entryId === entryId) throw clientError('BAD_USER_INPUT', found.attached);
     if (found.entryId !== null) throw clientError('BAD_USER_INPUT', ATTACHED_ELSEWHERE);
     const items = await prisma.shoppingItem.findMany({ where: found.items, include: withPeople });
@@ -114,7 +123,7 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
       items.map((item) => ({ quantity: item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null), unitPrice: fromDecimal(item.unitPrice), ...peopleIds(item) })),
     );
     const shares = [...[...members].map(([memberId, cents]) => ({ memberId, relationId: null, cents })), ...[...relations].map(([relationId, cents]) => ({ memberId: null, relationId, cents }))];
-    await appendShareLines(entryId, found.label, shares);
+    await appendShareLines(entryId, found.label, shares, found.projectId);
     await found.link(entryId);
   });
 }

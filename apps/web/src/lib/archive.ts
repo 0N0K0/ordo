@@ -1,5 +1,5 @@
 import type { ArchivableKind } from '../graphql/graphql';
-import { agreed } from '@ordo/shared';
+import { agreed, ancestorsOf, type TreeItem } from '@ordo/shared';
 
 export type { ArchivableKind };
 
@@ -101,4 +101,15 @@ export function archivedIds(items: readonly MaybeArchived[] | null | undefined):
  */
 export function archivedLabel(item: { label: string; archived?: boolean | null }, feminine = false): string {
   return item.archived ? `${item.label} (${agreed('archivé', feminine)})` : item.label;
+}
+
+/**
+ * Nearest parent not archived of an item of a tree (its parent, else the next one up; an archived ancestor is never
+ * shown, as in the tables): its children go under it. A loop in the parents stops.
+ * @param {ReadonlyMap<string, T>} byId Items of the tree, by id.
+ * @param {string} id Item.
+ * @returns {T | undefined} Parent; none: at the top.
+ */
+export function unarchivedParent<T extends TreeItem & { archived?: boolean | null }>(byId: ReadonlyMap<string, T>, id: string): T | undefined {
+  return unarchived(ancestorsOf(byId, id))[0];
 }

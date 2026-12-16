@@ -2,7 +2,7 @@ import { momentPossible, momentsDone, parseOptionalDay, sumOf } from '@ordo/shar
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
 import { env } from '../../env';
-import { clientError, done } from '../errors';
+import { clientError, done, orNotFound } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
 import * as routines from '../../services/routines/routines';
 import { convertRoutineToTask, convertTaskToRoutine } from '../../services/routines/conversion';
@@ -698,6 +698,9 @@ const SAME_DAY_DESCRIPTION = 'Onto a day that has its own occurrence: KEEP_BOTH 
 /** Days of a period of occurrences, at most. */
 const OCCURRENCE_DAYS = 100;
 
+/** Most days of a period the occurrences of one routine are read for (`routineOccurrenceDays`): three years. */
+const OCCURRENCE_DAYS_OF_ONE = 1100;
+
 builder.prismaObject('RoutineCheck', {
   description: 'Time of the day of a routine ticked as done, for an occurrence.',
   fields: (t) => ({
@@ -802,6 +805,16 @@ builder.queryFields((t) => ({
       });
       if (timing) console.info(`routineOccurrences ${from}…${to}: end of ${timing.calls} occurrences in ${timing.ms.toFixed(1)} ms.`);
       return result;
+    },
+  }),
+  routineOccurrenceDays: t.field({
+    type: ['Date'],
+    description: `Days that identify the occurrences of one routine in a period (both days included, ${OCCURRENCE_DAYS_OF_ONE} days at most), in order: the occurrences a shopping list can be for.`,
+    args: { routineId: t.arg.id({ required: true }), from: t.arg({ type: 'Date', required: true }), to: t.arg({ type: 'Date', required: true }) },
+    resolve: async (_root, { routineId, from, to }, ctx) => {
+      if (to < from || daysBetween(from, to) >= OCCURRENCE_DAYS_OF_ONE) throw clientError('BAD_USER_INPUT', `Période de ${OCCURRENCE_DAYS_OF_ONE} jours au plus.`);
+      const routine = await orNotFound(prisma.routine.findUnique({ where: { id: routineId }, select: TIMING }), 'Routine');
+      return routines.occurrencesBetween(routine, from, to, await slotsOf(ctx)).map((day) => parseDay(day));
     },
   }),
   routineChecks: t.prismaField({

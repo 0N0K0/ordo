@@ -38,6 +38,7 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { TrackedTime } from '../../time/components/TrackedTime';
 import { onRoutine } from '../../time/api';
 import { RoutineDoneToggles } from './DoneToggle';
+import { OccurrenceShopping } from '../../shopping/components/OccurrenceShopping';
 import { addSubRoutineEntry, openRoutineForm } from './open-routine-form';
 import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
@@ -647,6 +648,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
                 onChange={(documents) => form.setValues({ ...documents })}
               />
               {routine && <ListsSection owner={{ routineId: routine.id }} occurrenceDate={routine.currentDate || null} label={routine.label} />}
+              {routine && commentsDate && <OccurrenceShopping routineId={routine.id} date={commentsDate} />}
             </PanelGroup>
           </>
         }

@@ -4,8 +4,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that leaves the stock without inventories and the products without quantity nor date: its own SQL
 // (read from the migration file, never copied here) run over inventories, movements, lots, products and saved views
-// written as they were before it, on the database as it was right before it (`migratedRows`: a schema of its own,
-// dropped at the end; nothing stays).
+// written as they were before it, on the database as it was right before it (`migratedRows`: all in one transaction rolled back afterwards; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261213100000_stock_without_counts';

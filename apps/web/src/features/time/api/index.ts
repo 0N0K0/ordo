@@ -132,6 +132,7 @@ const LostOnDeleteDocument = graphql(`
       comments
       checklists
       links
+      shoppingLists
     }
   }
 `);
@@ -280,13 +281,14 @@ export interface LostOnDeleteQuery {
 
 /**
  * What a deletion takes with it: times without project left with nothing attached, comments, checklists started (one
- * item ticked) and links between routines and events of what is deleted.
+ * item ticked), links between routines and events and links of shopping lists with occurrences of what is deleted.
  */
 export interface LostOnDelete {
   times: number;
   comments: number;
   checklists: number;
   links: number;
+  shoppingLists: number;
 }
 
 /**

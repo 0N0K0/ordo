@@ -248,7 +248,7 @@ Utilisés par `ScheduleSettings`.
 
 ### `hooks/use-preview-resources.tsx`
 
-`usePreviewResources({ documents, lists, taskId? })` : lignes de « Ressources » de l’aperçu d’un élément que dessinent des composants de lecture, chacune seulement quand elle a quelque chose : « Documents » (`DocumentBadges` sur `useLinkedDocuments`), « Listes » (`ListLinksList` sur `useListLinks`), « Achats » d’une tâche (`ShoppingListLinks` sur `taskShoppingLists`). Utilisé par `CalendarItemPreview`.
+`usePreviewResources({ documents, lists, taskId?, routineOccurrence? })` : lignes de « Ressources » de l’aperçu d’un élément (« Achats » : les listes d’achats d’une tâche, `taskShoppingLists`, ou d’une occurrence de routine `{ routineId, date }`, `occurrenceShoppingLists`) que dessinent des composants de lecture, chacune seulement quand elle a quelque chose : « Documents » (`DocumentBadges` sur `useLinkedDocuments`), « Listes » (`ListLinksList` sur `useListLinks`), « Achats » d’une tâche (`ShoppingListLinks` sur `taskShoppingLists`). Utilisé par `CalendarItemPreview`.
 
 ### `hooks/use-cached-occurrence.ts`
 
@@ -469,6 +469,7 @@ Utilisés par `CalendarItemPreview`. Tests : `apps/web/test/item-preview.test.ts
 - `dayBlockRoutines({ routines, occurrences, priorities })` : routines à placer en blocs, chaque moment possible (`agendaRoutineMoments`) d’une occurrence ni annulée ni archivée d’une routine qui n’est pas parente, avec une « Durée » ou une plage, sur son jour (sa plage `routineMomentDays`, son début placé à la main `placedMinute`, ordre manuel `manualOrder`, trajets, `travelWithin` pour une routine sur des créneaux, `requiredIds`, rang de priorité). Testé (`apps/web/test/day-block-items.test.ts`). Utilisé par `useDaysAheadSource`, `useDayBlocks`.
 - `taskDayMoved(task, to)` : dates d’une tâche dont le bloc va à un autre jour (elle se fait ce jour-là) : `minDate` ce jour, et `deadline` aussi quand il est après son échéance réelle (`dueDay`) ; seulement celles qui changent (rien : le bloc revient). Testé (`apps/web/test/task-day-moved.test.ts`). Utilisé par `CalendarPage` ; `eventAllow` refuse de poser le bloc sur son jour ou sur un jour passé.
 - `daysWithin(start, end, period)` : jours d’une période dans la période affichée. Utilisé par `CalendarPage`, `useDayBlocks`.
+- `priorityRanks(priorities)` : rang d’une priorité dans la liste des priorités (commune aux routines et aux tâches ; aucune : `null`). Utilisé par `dayBlockTasks`, `dayBlockRoutines`, `useMyDay` (l’ordre des zones libres).
 
 ### `lib/day-load-words.ts`
 

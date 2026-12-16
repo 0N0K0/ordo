@@ -5,7 +5,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that gives the lists (« sheets » before) their names in the database: its own SQL (read from the
 // migration file, never copied here) run over lists, their items, links and shares, and the values stored that name
-// them, written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
+// them, written as they were before it, on the database as it was right before it, all in one transaction rolled back afterwards
 // (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */

@@ -5,13 +5,13 @@ import { prisma } from '../src/db';
 import { copySentToProjects, unlinkMail } from '../src/services/mail/linked';
 import { deleteMessages, mailDeletion, restoreMessages } from '../src/services/mail/reader';
 import { folderLostComments } from '../src/services/mail/organize';
-import { createSearch, keptMailCopies, updateSearch } from '../src/services/mail/searches';
+import { createSearch, keptMailCopies, searchCriteria, updateSearch } from '../src/services/mail/searches';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { projectFactory } from '../prisma/fixtures/factories';
+import { projectFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
 
 // Mails of the projects and the trash (`docs/business-rules/resources/mail.md`): a copy unlinked only from a project
-// not archived; the boxes and flags of a search folder checked; the copies kept in Ordo only; a mail moved to the trash
+// not archived; the boxes, flags and project of a search folder checked; the copies kept in Ordo only; a mail moved to the trash
 // put back; the comments lost with a deletion for good counted.
 
 /**
@@ -241,6 +241,32 @@ describe('dossiers de recherche', () => {
       await prisma.mailSearch.update({ where: { id: search.id }, data: { criteria: { ...EMPTY_MAIL_SEARCH, accountIds: [archivedAccountId] } } });
       await expect(updateSearch(search.id, { label: 'Renommée' })).resolves.toMatchObject({ label: 'Renommée' });
       await expect(updateSearch(search.id, { labelIds: [label.id] })).rejects.toThrow('Élément archivé');
+    });
+  });
+
+  it('keeps its project in its column: of the workspace and not archived when newly set, kept once archived, emptied when deleted', async () => {
+    const elsewhere = await runInWorkspace(await workspaceOf('PERSO', 'Maison'), () => projectFactory.create({ label: 'Ailleurs' }));
+    await inWorkspace(async () => {
+      const base = { ...EMPTY_MAIL_SEARCH, label: 'Chantier' };
+      const archived = await projectFactory.create({ label: 'Fini' });
+      await prisma.project.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
+      await expect(createSearch({ ...base, projectId: elsewhere.id })).rejects.toThrow('Projet introuvable.');
+      await expect(createSearch({ ...base, projectId: archived.id })).rejects.toThrow('Élément archivé');
+      const project = await projectFactory.create({ label: 'Chantier' });
+      const search = await createSearch({ ...base, projectId: project.id });
+      const stored = await prisma.mailSearch.findUniqueOrThrow({ where: { id: search.id } });
+      expect(stored.projectId).toBe(project.id);
+      expect(stored.criteria).not.toHaveProperty('projectId');
+      expect(searchCriteria(stored).projectId).toBe(project.id);
+      // Archived once chosen: it stays; another criterion written without touching it.
+      await prisma.project.update({ where: { id: project.id }, data: { archivedAt: new Date() } });
+      await expect(updateSearch(search.id, { unread: true })).resolves.toMatchObject({ projectId: project.id });
+      await expect(updateSearch(search.id, { projectId: archived.id })).rejects.toThrow('Élément archivé');
+      await expect(updateSearch(search.id, { projectId: null })).resolves.toMatchObject({ projectId: null });
+      const other = await projectFactory.create({ label: 'Rénovation' });
+      await updateSearch(search.id, { projectId: other.id });
+      await prisma.project.delete({ where: { id: other.id } });
+      expect((await prisma.mailSearch.findUniqueOrThrow({ where: { id: search.id } })).projectId).toBeNull();
     });
   });
 });

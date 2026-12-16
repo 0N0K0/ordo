@@ -257,17 +257,6 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     what: togetherName,
   });
 
-  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure.
-  useEffect(
-    () => () => {
-      if (running.current === 0) return;
-      const toast = notifyProgress('Enregistrement…');
-      closed.current = toast;
-      void queue.current.then(() => (failedClosed.current ? toast.failure(failedClosed.current) : toast.success('Enregistré.')));
-    },
-    [],
-  );
-
   /**
    * Saves every field that differs from what was saved (a text being typed, not left yet), and the group changed when
    * it is valid; an invalid one is not saved, its errors shown (the panel stays open, `useGroupClose`).
@@ -283,6 +272,18 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
 
   // What was not saved yet is saved before the panel closes, when the form goes away or the page.
   usePanelFlush(live ? flush : () => true);
+
+  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure;
+  // declared after the flush, so that the saves the form going away starts (a text typed, not left) are followed too.
+  useEffect(
+    () => () => {
+      if (running.current === 0) return;
+      const toast = notifyProgress('Enregistrement…');
+      closed.current = toast;
+      void queue.current.then(() => (failedClosed.current ? toast.failure(failedClosed.current) : toast.success('Enregistré.')));
+    },
+    [],
+  );
 
   if (!live) {
     /**

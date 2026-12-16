@@ -21,10 +21,22 @@ export const shoppingOrderSchema = z.object({
   date: daySchema(),
   number: optionalText(),
   url: shoppingLinkSchema,
+  /** Project it is put in (never taken from its list); none: none. */
+  projectId: z.string().nullable().default(null),
   /** Items of its list it orders (an order without list: its own items, added one by one). */
   itemIds: itemIdsSchema,
 });
 export type ShoppingOrderInput = z.input<typeof shoppingOrderSchema>;
+
+/**
+ * Places of the items of an order a change of its list gives back (its undo): whole numbers from 0, each item and each
+ * place once, 500 at most.
+ */
+export const orderItemPositionsSchema = z
+  .array(z.object({ id: z.string().min(1), position: z.number().int('Position invalide.').min(0, 'Position invalide.').max(2_147_483_647, 'Position invalide.') }))
+  .max(ORDER_ITEMS_MAX)
+  .refine((items) => new Set(items.map((item) => item.id)).size === items.length && new Set(items.map((item) => item.position)).size === items.length, 'Chaque élément et chaque place une fois.');
+export type OrderItemPosition = z.infer<typeof orderItemPositionsSchema>[number];
 
 /** Message of the items of their list given to an order without list. */
 export const ORDER_WITHOUT_LIST_ITEMS = 'Cette commande n’a pas de liste d’achats : ajoutez-lui ses produits un par un.';
@@ -139,7 +151,7 @@ export function deliveryDays(delivery: DeliveryTimes): Required<Pick<DeliveryDay
 
 /**
  * A delivery on a day of « Ma journée »: received, on the day it was received only, done at that time (whatever its
- * period); not received and late now (`deliveryState`), today at the head of the day; otherwise on the days of its
+ * period); not received and late now (`deliveryState`), today in the free zones of the day (`myDayRows`); otherwise on the days of its
  * period (its first day at its start, its last day at its end); none without period, nor on another day.
  * @param {DeliveryTimes} delivery Delivery.
  * @param {string} day Day shown (YYYY-MM-DD).

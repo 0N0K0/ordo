@@ -5,7 +5,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that leaves `listId` to the lists: the items of a checklist point to it by `checklistId`, the items
 // and orders of a shopping list by `shoppingListId`. Its own SQL (read from the migration file, never copied here) run
-// over rows written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
+// over rows written as they were before it, on the database as it was right before it, all in one transaction rolled back afterwards
 // (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */

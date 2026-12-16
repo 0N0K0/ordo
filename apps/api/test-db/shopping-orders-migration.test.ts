@@ -4,7 +4,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes orders of the remote orders of the shopping lists (a list paid in a store keeping its link to
 // the treasury, an order taking the link of its list): run over rows written as they were before it, on the database
-// as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
+// as it was right before it, all in one transaction rolled back afterwards (`migratedRows`; nothing stays).
 
 /** Rows read after the migration. */
 interface After {

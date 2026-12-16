@@ -9,7 +9,9 @@ import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
-import { EditableText } from '../../../components/data-table/cells/EditableCells';
+import { EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
+import { treeSelectProps } from '../../../components/tree/tree-select';
+import { unarchived } from '../../../lib/archive';
 import { applyDiff, bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
@@ -20,7 +22,7 @@ import { ItemBadge } from '../../../components/items/ItemBadge';
 import { openNewShoppingList } from './open-new-shopping-list';
 import { ShoppingListActionsMenu } from './ShoppingListActions';
 import { TasksCell } from './shopping-cells';
-import { shoppingListClosed, shoppingListsOfProjects, shoppingListTasks, taskOptions } from '../lib/shopping-format';
+import { shoppingListClosed, shoppingOfProjects, shoppingListTasks, taskOptions } from '../lib/shopping-format';
 import { archiveItemsAction, deleteRowsAction, duplicateRowsAction, forEachRow } from '../../../components/data-table/selection/selection-actions';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
@@ -30,6 +32,9 @@ import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwit
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShoppingProgressBadge } from './ShoppingProgressBadge';
 import { SHOPPING_LISTS_START_FOOTER } from '../lib/start-footers';
+
+/** Fields of a shopping list changed from its row (or the rows checked). */
+type ListChange = { label?: string; taskIds?: string[]; projectId?: string | null };
 
 /** A shopping list, one and many, in the counts of the selection (« 3 listes d’achats archivées »). */
 const LIST_WORDS: [string, string] = ['liste d’achats', 'listes d’achats'];
@@ -44,14 +49,15 @@ const LIST_VIEWS: FirstTableView[] = [
  * Shopping lists, the data table of every table: tabs of views (« En cours » and « Clôturées » made at first), each with
  * its search, filters, sorts and groups; the name and the tasks of an open list changed in place (or of the lists
  * checked), the actions of each one in its menu (as on its page). The archived lists are hidden until « Afficher les
- * archivées », read only. On a project page, only the lists of its tasks, with
- * the views of the project.
- * @param {{ projectId?: string, projectIds?: ReadonlySet<string> }} props Component props.
+ * archivées », read only. On a project page, only the lists in the project or one of its sub-projects (by their own
+ * project, their tasks or the routines of their occurrences), with the views of the project.
+ * @param {{ projectId?: string, projectIds?: ReadonlySet<string>, createProjectId?: string }} props Component props.
  * @param {string} [props.projectId] Project of the page (its views). Optional.
  * @param {ReadonlySet<string>} [props.projectIds] Projects (a project and its sub-projects) whose lists are shown. Optional.
+ * @param {string} [props.createProjectId] Project a new list is put in at first (that of the page, not archived). Optional.
  * @returns {JSX.Element} Lists.
  */
-export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: string; projectIds?: ReadonlySet<string> }) {
+export function ShoppingListsPanel({ projectId, projectIds, createProjectId }: { projectId?: string; projectIds?: ReadonlySet<string>; createProjectId?: string }) {
   const { data: lists, isPending } = useShoppingLists();
   const { context } = useTaskContext();
   const { updateShoppingList, duplicateShoppingList, setClosed, deleteShoppingList } = useShoppingMutations();
@@ -62,7 +68,7 @@ export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: stri
   const lockedOf = (list: ShoppingList) => list.archived || closedOf(list);
   const columns = useShoppingListColumns(lists);
   // Without sort, the latest first.
-  const scoped = useMemo(() => (projectIds ? shoppingListsOfProjects(lists ?? [], context, projectIds) : (lists ?? [])), [lists, context, projectIds]);
+  const scoped = useMemo(() => (projectIds ? shoppingOfProjects(lists ?? [], projectIds) : (lists ?? [])), [lists, projectIds]);
   const { shown, toggle: archivedToggle } = useArchivedToggle(scoped);
   const rows = useMemo(() => [...shown].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [shown]);
   const view = useDataView({ tableKey: 'shopping-lists', projectId: projectId ?? null, columns, rows, title: 'Listes d’achats', first: LIST_VIEWS, startFooter: SHOPPING_LISTS_START_FOOTER, getKey: (list) => list.id });
@@ -70,23 +76,23 @@ export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: stri
   /**
    * Saves lists, the closed and archived ones left as they are.
    * @param {ShoppingList[]} targets Lists.
-   * @param {(list: ShoppingList) => { label?: string, taskIds?: string[] }} changeFor Change of each.
+   * @param {(list: ShoppingList) => ListChange} changeFor Change of each.
    * @returns {void}
    */
-  const saveLists = (targets: ShoppingList[], changeFor: (list: ShoppingList) => { label?: string; taskIds?: string[] }) => {
+  const saveLists = (targets: ShoppingList[], changeFor: (list: ShoppingList) => ListChange) => {
     for (const list of targets) {
       if (lockedOf(list)) continue;
       updateShoppingList.mutate({ id: list.id, ...changeFor(list) }, ON_ERROR);
     }
   };
   const cellLabelOf = bulkCellLabels(view, (list: ShoppingList) => list.label);
-  const bulk = bulkSaver<ShoppingList, { label?: string; taskIds?: string[] }>(view, (list, change) => saveLists([list], () => change), saveLists);
+  const bulk = bulkSaver<ShoppingList, ListChange>(view, (list, change) => saveLists([list], () => change), saveLists);
 
   return (
     <DataTable
       view={view}
       getKey={(list) => list.id}
-      loading={isPending || Boolean(projectIds && !context)}
+      loading={isPending}
       framed
       verticalSpacing="xs"
       bar={{
@@ -95,13 +101,13 @@ export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: stri
         actions: (
           <Group gap="md">
             <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />
-            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openNewShoppingList({ projectIds })}>
+            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openNewShoppingList({ projectId: createProjectId ?? null })}>
               Nouvelle liste d’achats
             </ActionButton>
           </Group>
         ),
       }}
-      empty={<EmptyState icon={<ListChecksIcon aria-hidden />} message={projectIds ? 'Aucune liste : une liste rattachée à une tâche du projet s’affiche ici.' : 'Aucune liste pour le moment.'} />}
+      empty={<EmptyState icon={<ListChecksIcon aria-hidden />} message={projectIds ? 'Aucune liste d’achats : une liste du projet, de l’une de ses tâches ou d’une occurrence de l’une de ses routines s’affiche ici.' : 'Aucune liste pour le moment.'} />}
       cells={(list) => {
         return {
           ...readOnlyCells(columns, list),
@@ -123,6 +129,16 @@ export function ShoppingListsPanel({ projectId, projectIds }: { projectId?: stri
               options={taskOptions(context, list.taskIds)}
               value={list.taskIds}
               onSave={(taskIds) => bulk('tasks')(list, (target) => ({ taskIds: applyDiff(target.taskIds, list.taskIds, taskIds) }))}
+            />
+          ),
+          project: context && (
+            <EditableSelect
+              value={list.projectId ?? null}
+              label={cellLabelOf('project', list, 'Projet')}
+              nullable
+              readOnly={lockedOf(list)}
+              {...treeSelectProps(context.projectOptions(unarchived(context.projects, list.projectId)))}
+              onSave={(next) => bulk('project')(list, { projectId: next })}
             />
           ),
           progress: <ShoppingProgressBadge items={list.items} />,

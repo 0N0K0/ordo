@@ -31,7 +31,7 @@ export function lostDetailsText(details: LostPersonDetails): string {
  * @returns {LossDialog} Dialog.
  */
 export function linkLossDialog(lost: LinkLoss): LossDialog {
-  const occurrences = { times: lost.times ?? 0, comments: lost.comments ?? 0, checklists: lost.checklists ?? 0, links: lost.links ?? 0 };
+  const occurrences = { times: lost.times ?? 0, comments: lost.comments ?? 0, checklists: lost.checklists ?? 0, links: lost.links ?? 0, shoppingLists: lost.shoppingLists ?? 0 };
   if (!lost.details) return occurrencesLost(occurrences);
   return {
     title: 'Coordonnées effacées',

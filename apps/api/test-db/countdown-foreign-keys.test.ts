@@ -11,11 +11,11 @@ import { parisToday } from '../src/today';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { calendarEventFactory, projectFactory, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace, withDisposableUser } from './database';
-import { migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows, undoneOnError } from './migration-run';
 
 // A timer points to the item it was launched for (a task, a routine, an event, a list) by a foreign key, one item at
 // most: the migration that adds the keys (its own SQL, read from the migration file, run over timers written as they
-// were before it; `migratedRows`: a schema of its own, dropped at the end) and what deleting each kind of item does to
+// were before it; `migratedRows`: all in one transaction rolled back afterwards) and what deleting each kind of item does to
 // its timers (the link emptied, the timer kept with its name and the link of its ring).
 
 /** Folder of the migration tested. */
@@ -45,7 +45,7 @@ interface TimerRow {
   path: string | null;
 }
 
-describe('migration des liens des minuteurs vers leurs éléments', () => {
+describe('migration des liens des minuteurs vers leurs éléments', { timeout: MIGRATION_TEST_TIMEOUT }, () => {
   it('keeps the links to items that exist, empties the others, keeps one item of several; then refuses an unknown item or two', async () => {
     const after = await migratedRows(
       MIGRATION,
@@ -98,7 +98,7 @@ describe('migration des liens des minuteurs vers leurs éléments', () => {
           ['"taskId", "listId"', `'t-task', 't-list'`],
         ]) {
           refusals.push(
-            await insert(columns, values).then(
+            await undoneOnError(tx, () => insert(columns, values)).then(
               () => 'accepted',
               (error: Error) => (/Countdown_one_target_check/.test(error.message) ? 'two items' : /foreign key|Foreign key/i.test(error.message) ? 'unknown item' : error.message),
             ),

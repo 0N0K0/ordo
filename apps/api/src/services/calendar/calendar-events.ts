@@ -1211,7 +1211,7 @@ async function leavingOccurrences(event: EventWithRelations, after: Recurrence):
   const lost = await lostOccurrences('eventId', event.id, gone);
   const links = await eventRoutineLinksGone(event, gone);
   return {
-    loss: { times: lost.times, comments: lost.comments, checklists: lost.checklists, links: links.length },
+    loss: { times: lost.times, comments: lost.comments, checklists: lost.checklists, links: links.length, shoppingLists: 0 },
     settle: async (tx) => {
       await lost.settle(tx);
       if (links.length) await tx.calendarEventRoutine.deleteMany({ where: { id: { in: links.map((link) => link.id) } } });

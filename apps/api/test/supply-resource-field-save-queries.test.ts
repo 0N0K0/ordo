@@ -65,7 +65,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   shoppingOrder: { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, storeId: 'shop', date: new Date('2026-12-10T00:00:00Z'), number: null, url: null, entryId: null },
   shoppingDelivery: { id: 'delivery', orderId: 'order', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
   list: { id: 'list', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
-  mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, position: 0 },
+  mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, projectId: 'project', position: 0 },
   mailAccount: {
     id: 'account',
     label: 'Pro',
@@ -248,9 +248,10 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateList('list', { color: 'vert' }))).rejects.toThrow('Certains champs sont invalides.');
   });
 
-  it('a search folder label: its criteria not written again; a criterion: the criteria only', async () => {
+  it('a search folder label: its criteria not written again; a criterion: the criteria only; its project: its column only', async () => {
     expect((await saveOf('mailSearch', () => updateSearch('search', { label: 'Urgent' }))).written).toEqual(['label']);
     expect((await saveOf('mailSearch', () => updateSearch('search', { unread: true }))).written).toEqual(['criteria']);
+    expect((await saveOf('mailSearch', () => updateSearch('search', { projectId: null }))).written).toEqual(['projectId']);
   });
 
   it('a mail account label: its connection left open; its server: closed, its password asked again', async () => {

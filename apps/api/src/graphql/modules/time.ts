@@ -16,6 +16,7 @@ import { commentsLostOnDelete } from '../../services/core/comments';
 import type { OccurrenceLoss } from '../../services/core/occurrence-rows';
 import { routineLinksLostOnDelete } from '../../services/calendar/occurrence-rows';
 import { startedChecklistsLost } from '../../services/shopping/lists';
+import { shoppingLinksLost } from '../../services/shopping/list-routines';
 
 const LostOnDeleteRef = builder.objectRef<OccurrenceLoss>('LostOnDelete').implement({
   description: 'What a deletion takes with it, for its confirmation.',
@@ -24,6 +25,7 @@ const LostOnDeleteRef = builder.objectRef<OccurrenceLoss>('LostOnDelete').implem
     comments: t.exposeInt('comments', { description: 'Comments of the items and occurrences deleted.' }),
     checklists: t.exposeInt('checklists', { description: 'Checklists started (one item ticked at least) of the items and occurrences deleted; those not started go too, uncounted.' }),
     links: t.exposeInt('links', { description: 'Links between routines and events of the items and occurrences deleted.' }),
+    shoppingLists: t.exposeInt('shoppingLists', { description: 'Links of shopping lists with the routines and occurrences deleted (the lists stay).' }),
   }),
 });
 
@@ -223,7 +225,7 @@ builder.queryFields((t) => ({
   lostOnDelete: t.field({
     type: LostOnDeleteRef,
     description:
-      'What a deletion of tasks, routines, occurrences of a routine, an event (occurrences) or a calendar takes with it: the times without project, not billed, left with nothing attached, and the comments, started checklists and links between routines and events of the tasks, routines, events and occurrences deleted.',
+      'What a deletion of tasks, routines, occurrences of a routine, an event (occurrences) or a calendar takes with it: the times without project, not billed, left with nothing attached, and the comments, started checklists, links between routines and events and links of shopping lists of the tasks, routines, events and occurrences deleted.',
     args: {
       taskIds: t.arg.idList(),
       routineIds: t.arg.idList(),
@@ -256,6 +258,7 @@ builder.queryFields((t) => ({
         comments: await commentsLostOnDelete(gone),
         checklists: await startedChecklistsLost(gone, tasksGone),
         links: await routineLinksLostOnDelete(gone, await Promise.all(events.map(routineLinksGoneWhere))),
+        shoppingLists: await shoppingLinksLost(gone),
       };
     },
   }),

@@ -213,7 +213,8 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
  * first) go to the task, its « Échéance » that occurrence's due day and its « Ouverture » its first day when it
  * differs; it gets the first status « À faire » (not archived; none without any). Refused for an archived routine or
  * one with sub-routines. What it loses (repetition, ticks, reminders « avant », links with routines, categories not usable for
- * the tasks, time to spend, travel, the comments, checklists and events of the other occurrences, parent) is asked first (`confirm`).
+ * the tasks, time to spend, travel, the comments, checklists and events of the other occurrences, its links with
+ * shopping lists (the lists stay), parent) is asked first (`confirm`).
  * @param {string} id Routine id.
  * @param {boolean} confirm Losses confirmed (false: CONFIRMATION_REQUIRED with them, nothing changed).
  * @returns {Promise<string>} Id of the task.
@@ -236,10 +237,11 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
         comments: { select: { id: true, occurrenceDate: true } },
         checklists: { select: { id: true, occurrenceDate: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } } },
         eventLinks: { select: { eventId: true, date: true } },
+        // Its links with shopping lists go with it (the lists stay).
+        _count: { select: { checks: true, shoppingListLinks: true } },
         timeEntries: { select: { id: true } },
         // Its latest ticks, as its panel reads them: of two occurrences due the same day, the same one is current.
         checks: LATEST_CHECKS,
-        _count: { select: { checks: true } },
       },
     });
     // What it goes by, its inherited fields from its parent: the task, without parent, keeps them.
@@ -280,6 +282,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       // Those of the other occurrences go (counted when started: one item ticked).
       checklists: routine.checklists.filter((item) => item !== checklist && item.items.length > 0).length,
       events: routine.eventLinks.filter((link) => !onOccurrence(link.date)).length,
+      shoppingLists: routine._count.shoppingListLinks,
       parent: routine.parentId === null ? 0 : 1,
     });
     assertConversionConfirmed(lost, confirm, 'Transformer la routine en tâche lui fait perdre ce qu’une tâche n’a pas : confirmez pour continuer.');

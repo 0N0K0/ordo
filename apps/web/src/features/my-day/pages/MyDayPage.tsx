@@ -34,7 +34,7 @@ import {
   scheduleChoices,
 } from "../../calendar/lib/layer-label";
 import type { TaskContext } from "../../tasks/hooks/use-task-context";
-import { MyDayRowView } from "../components/MyDayRows";
+import { DaySlotRow, MyDayRowView } from "../components/MyDayRows";
 import classes from "../components/MyDay.module.css";
 import { useDayAdd } from "../hooks/use-day-add";
 import {
@@ -250,11 +250,13 @@ function MyDayAdd({ addDay, context }: { addDay: AddDay | null; context: TaskCon
 }
 
 /**
- * « Ma journée »: the routines, tasks and events of a day of the current workspace with their hours (today by
- * default; previous and next day, or a day picked), in four blocks: its head (éphémérides, events of the whole day,
- * birthdays, late items), the items without hours, the hours (their slots as a background, « Indisponible » greyed,
- * the hour of now marked today), then those done and cancelled; a message when its data cannot be loaded. Each row: its state button (none for an event), its
- * chrono, its name opening its panel, its menu; the tasks and routines linked to an event under it.
+ * « Ma journée »: the routines, tasks and events of a day of the current workspace as one timeline (today by default;
+ * previous and next day, or a day picked), in four blocks: its head (what lasts all day: slots of the whole day,
+ * éphémérides, events of the whole day, birthdays), the hours (each item at its hour, « N’importe quand » and late ones
+ * in the free zones, under their parents; the slots as a background, « Indisponible » greyed, the hour of now marked
+ * today), « Sans place » (no free zone long enough), then those done and cancelled; a message when its data cannot be
+ * loaded. Each row: its state button (none for an event), its chrono, its name opening its panel, its menu; the items
+ * under a row (linked to an event, the children of a parent) foldable.
  * @returns {JSX.Element} Page.
  */
 export function MyDayPage() {
@@ -286,7 +288,8 @@ export function MyDayPage() {
   const empty =
     layout !== null &&
     !layout.header.length &&
-    !layout.unscheduled.length &&
+    !layout.daySlots.length &&
+    !layout.unplaced.length &&
     !layout.finished.length &&
     !layout.hours.some((hour) => hour.rows.length);
 
@@ -344,14 +347,14 @@ export function MyDayPage() {
         />
       ) : (
         <Paper withBorder radius="md">
-          <Block rows={layout.header} context={context} today={today} day={day} />
-          <Block
-            title="Sans horaire"
-            rows={layout.unscheduled}
-            context={context}
-            today={today}
-            day={day}
-          />
+          {(layout.header.length > 0 || layout.daySlots.length > 0) && (
+            <Stack gap={0} className={classes.block}>
+              {layout.daySlots.map((slot) => (
+                <DaySlotRow key={`${slot.scheduleId}:${slot.start}`} slot={slot} />
+              ))}
+              <Rows rows={layout.header} context={context} today={today} day={day} />
+            </Stack>
+          )}
           {layout.hours.map((hour) => (
             <HourBlock
               key={hour.hour}
@@ -361,6 +364,13 @@ export function MyDayPage() {
               day={day}
             />
           ))}
+          <Block
+            title="Sans place"
+            rows={layout.unplaced}
+            context={context}
+            today={today}
+            day={day}
+          />
           <Block
             title="Faits et annulés"
             rows={layout.finished}

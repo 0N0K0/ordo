@@ -5,7 +5,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes the stock that of the products: its own SQL (read from the migration file, never copied
 // here) run over items of the stock (« articles »), their lots, movements and comments written as they were before it,
-// on the database as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
+// on the database as it was right before it, all in one transaction rolled back afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261210140000_stock_by_product';

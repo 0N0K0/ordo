@@ -5,7 +5,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that makes the products those of the workspace and each base list (« référence ») a sheet: its own SQL (read
 // from the migration file, never copied here) run over base lists and products written as they were before it, on the
-// database as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
+// database as it was right before it, all in one transaction rolled back afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261210120000_shopping_products';
