@@ -16,6 +16,22 @@ const models = Object.entries(getDatamodel().datamodel.models);
 /** Relation fields of each model: field name → related model. */
 const relations = new Map(models.map(([model, { fields }]) => [model, new Map(fields.filter((field) => field.kind === 'object').map((field) => [field.name, field.type]))]));
 
+/** Names of the relations whose foreign key holds the workspace (`(key, workspaceId)`), on the side holding the key. */
+const workspaceKeyed = new Set(
+  models.flatMap(([, { fields }]) => fields.filter((field) => field.kind === 'object' && field.relationFromFields?.includes('workspaceId') && field.type !== 'Workspace').map((field) => field.relationName)),
+);
+
+/**
+ * Relations of each model whose rows created through them take their workspace from the row they are created from
+ * (field name → whether): the key of the related rows holds the workspace, Prisma gives it to them and refuses it given.
+ */
+const workspaceGiven = new Map(
+  models.map(([model, { fields }]) => [
+    model,
+    new Set(fields.filter((field) => field.kind === 'object' && !field.relationFromFields?.length && workspaceKeyed.has(field.relationName)).map((field) => field.name)),
+  ]),
+);
+
 /** Relation fields of each model holding the foreign key (set through them, Prisma's "checked" input). */
 const owningRelations = new Map(
   models.map(([model, { fields }]) => [model, new Set(fields.filter((field) => field.kind === 'object' && field.relationFromFields?.length).map((field) => field.name))]),
@@ -54,17 +70,18 @@ const isObject = (value: unknown): value is Data => {
  * @param {string} model Related model.
  * @param {Data} ops Nested write.
  * @param {string} workspaceId Workspace.
+ * @param {boolean} [given] The rows created take their workspace from the row they are created from (`workspaceGiven`). Optional. Default = false.
  * @returns {Data} Nested write.
  */
-function nestedWrite(model: string, ops: Data, workspaceId: string): Data {
+function nestedWrite(model: string, ops: Data, workspaceId: string, given = false): Data {
   const out: Data = { ...ops };
-  if (out.create) out.create = each(out.create, (data) => createData(model, data, workspaceId));
-  if (isObject(out.createMany) && out.createMany.data && scoped(model)) {
+  if (out.create) out.create = each(out.create, (data) => createData(model, data, workspaceId, given));
+  if (isObject(out.createMany) && out.createMany.data && scoped(model) && !given) {
     out.createMany = { ...out.createMany, data: each(out.createMany.data, (data) => ({ ...data, workspaceId })) };
   }
-  if (out.connectOrCreate) out.connectOrCreate = each(out.connectOrCreate, (item) => ({ ...item, create: createData(model, item.create as Data, workspaceId) }));
+  if (out.connectOrCreate) out.connectOrCreate = each(out.connectOrCreate, (item) => ({ ...item, create: createData(model, item.create as Data, workspaceId, given) }));
   if (out.upsert) {
-    out.upsert = each(out.upsert, (item) => ({ ...item, create: createData(model, item.create as Data, workspaceId), update: updateData(model, item.update as Data, workspaceId) }));
+    out.upsert = each(out.upsert, (item) => ({ ...item, create: createData(model, item.create as Data, workspaceId, given), update: updateData(model, item.update as Data, workspaceId) }));
   }
   if (out.update) {
     out.update = each(out.update, (item) => ('where' in item && isObject(item.data) ? { ...item, data: updateData(model, item.data, workspaceId) } : updateData(model, item, workspaceId)));
@@ -82,9 +99,10 @@ function nestedWrite(model: string, ops: Data, workspaceId: string): Data {
 function relationWrites(model: string, data: Data, workspaceId: string): Data {
   const fields = relations.get(model);
   if (!fields || !isObject(data)) return data;
+  const given = workspaceGiven.get(model);
   const out: Data = { ...data };
   for (const [name, target] of fields) {
-    if (isObject(out[name])) out[name] = nestedWrite(target, out[name], workspaceId);
+    if (isObject(out[name])) out[name] = nestedWrite(target, out[name], workspaceId, given?.has(name));
   }
   return out;
 }
@@ -104,18 +122,22 @@ function updateData(model: string, data: Data, workspaceId: string): Data {
 
 /**
  * Data of a creation, with its workspace: as a relation when the data sets its other foreign keys through their
- * relations (Prisma's "checked" input), as the foreign key otherwise.
+ * relations (Prisma's "checked" input), as the foreign key otherwise; none when it is created through a relation whose
+ * key holds the workspace (Prisma gives it the workspace of the row it is created from).
+ * A row is never created with the row it points at through such a key (`{ task: { create } }` from a comment): Prisma
+ * would take the workspace from both; the services create the row pointed at first.
  * @param {string} model Model.
  * @param {Data} data Data.
  * @param {string} workspaceId Workspace.
+ * @param {boolean} [given] Created through such a relation. Optional. Default = false.
  * @returns {Data} Data.
  */
-function createData(model: string, data: Data, workspaceId: string): Data {
+function createData(model: string, data: Data, workspaceId: string, given = false): Data {
   if (!isObject(data)) return data;
   const owning = owningRelations.get(model);
   const { workspaceId: _ignored, workspace: _ignoredToo, ...rest } = data;
   const out = relationWrites(model, rest, workspaceId);
-  if (!scoped(model)) return out;
+  if (!scoped(model) || given) return out;
   const checked = Object.keys(out).some((key) => owning?.has(key) && out[key] !== undefined);
   return checked ? { ...out, workspace: { connect: { id: workspaceId } } } : { ...out, workspaceId };
 }

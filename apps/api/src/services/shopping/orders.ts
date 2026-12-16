@@ -124,7 +124,7 @@ const orderColumns = (data: ReturnType<typeof shoppingOrderSchema.parse>) => ({ 
  * back to the list or into this one: `BOUGHT_IN_PAID_ORDER`). An order without list takes no item of a list: its items are
  * added one by one (`ORDER_WITHOUT_LIST_ITEMS`). In the transaction of the caller, under the lock of the holder taken
  * by it (`underOrderLock`), the items read after it; the database refuses an item of another list
- * (`ShoppingItem_orderId_holderId_fkey`).
+ * (`ShoppingItem_orderId_holderId_workspaceId_fkey`).
  * @param {{ id: string, shoppingListId: string | null }} order Order.
  * @param {string[]} itemIds Items of its list.
  * @returns {Promise<void>}
@@ -199,7 +199,7 @@ export async function deleteOrder(id: string): Promise<void> {
     // Bought with it, they cannot go back to a list paid by an entry.
     await assertNotBackToPaidShoppingList({ orderId: id, shoppingListId: { not: null } });
     await assertNotOutOfPaidOrder({ orderId: id });
-    // The items of its list leave it first: its key would take them with it (`ShoppingItem_orderId_holderId_fkey`).
+    // The items of its list leave it first: its key would take them with it (`ShoppingItem_orderId_holderId_workspaceId_fkey`).
     await prisma.shoppingItem.updateMany({ where: { orderId: id, shoppingListId: { not: null } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
     await prisma.shoppingOrder.deleteMany({ where: { id } });
   }, deletableOrder);
