@@ -1,5 +1,5 @@
 import { Badge, Group, Text, Tooltip } from '@mantine/core';
-import { entrySeconds, exceptionDay, formatClock, formatDuration, routineSchema } from '@ordo/shared';
+import { entrySeconds, exceptionDay, formatClock, formatDuration, momentsRequired, routineLateAt, routineSchema } from '@ordo/shared';
 import { ArrowBendUpRightIcon } from '@phosphor-icons/react';
 import { parisToday, parisParts } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
@@ -19,7 +19,8 @@ import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
  * time (late), time to leave (its way there has started), or the window of its next moment to do (grey before it opens,
  * or when its slots or its assignees do not allow it now). A moment of the day whose windows are over, not ticked, shows late (« Après 14:00 »)
  * before the next one (lunch missed, dinner to come: « Après 14:00 » then « Aujourd’hui 19:00–21:00 »). Its hours are
- * those of Paris, compared with the time in Paris.
+ * those of Paris, compared with the time in Paris. Without a moment it must do (optional ones only), never late: past
+ * its last window, « Depuis » its due day.
  * @param {{ routine: Routine, busy?: boolean }} props Component props: `busy` when its slots or its assignees do not allow it now. Optional. Default = false.
  * @returns {JSX.Element} Badge.
  */
@@ -47,11 +48,22 @@ function DueBadge({ routine, busy = false }: { routine: Routine; busy?: boolean 
       </Badge>
     );
   }
+  // Without a moment it must do (`momentsRequired`: optional ones only), never late: once its last window has ended
+  // (`routineLateAt` of its windows, not its state), the day it was due.
+  const required = momentsRequired(routine.slots);
+  if (!required && routine.currentDueDate && routineLateAt(routine.currentLateFrom, false, instant)) {
+    return (
+      <Badge variant="light" color="gray">
+        Depuis <RealDueDate day={routine.currentDueDate} ruleDay={routine.currentRuleDueDate ?? routine.currentDueDate} reason={ROUTINE_DUE_SHIFT_REASON} noneLabel={NO_ROUTINE_DUE_DAY} />
+      </Badge>
+    );
+  }
   // Past the end of the windows of a moment that day (an occurrence ending on its due day; a night or a moment of
-  // several days runs on); without a moment to read (none that day), past the window the API gives.
+  // several days runs on); without a moment to read (none that day), past the window the API gives. Never without a
+  // moment it must do.
   const endsThatDay = !routine.currentLateFrom || parisParts(routine.currentLateFrom).date === routine.currentDueDate;
   const { missedAfter, next } = momentsAtHour(routine, instant);
-  const missed = !endsThatDay ? null : (missedAfter ?? (!next && dueTime && now > dueTime ? dueTime : null));
+  const missed = !endsThatDay || !required ? null : (missedAfter ?? (!next && dueTime && now > dueTime ? dueTime : null));
   const late = missed && (
     <Badge variant="light" color={LATE_COLOR}>
       Après {missed}

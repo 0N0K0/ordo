@@ -52,6 +52,7 @@ import {
   momentsInOpening,
   momentDaysInherited,
   momentsDone,
+  momentsRequired,
   momentPossible,
   momentWithHours,
   momentDurationFits,
@@ -502,8 +503,9 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
     // Its own ticks, whichever it is (at 03:00 the next one may be ticked already).
     const ticked = new Set((ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot));
     const slots = slotsOf(routine, due, schedules);
-    // A done occurrence (`momentsDone`: one time at least ticked, and every required one) rings no more.
-    if (momentsDone(slots, (index) => ticked.has(index))) return [];
+    // A done occurrence (`momentsDone`: one time at least ticked, and every required one) rings no more; one without a
+    // time of the day it must do (`momentsRequired`: optional ones only) never rings.
+    if (!momentsRequired(slots) || momentsDone(slots, (index) => ticked.has(index))) return [];
     const span: RoutineSpan = occurrenceOn(routine, due, schedules) ?? { start: due, end: due };
     const open = slots.flatMap((slot, index) => (ticked.has(index) ? [] : [{ ...slot, index, done: false }]));
     const first = firstShownDay(routine, due, span, open, schedules);

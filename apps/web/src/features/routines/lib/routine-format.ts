@@ -24,6 +24,7 @@ import {
   routineSchedule,
   routineLateAt,
   routineStateAt,
+  stateLateFrom,
   windowText,
   momentWeekdaysOffered,
   rangeDayLabel,
@@ -142,14 +143,16 @@ export const doneAtParts = (doneAt: string): RoutineDoneAt => {
  * State of a routine now (`routineStateAt`): late once the last window of its current occurrence has ended (a night
  * due Monday: from Tuesday 06:00), « à faire » while its current occurrence is due, even when its slots or its
  * assignees do not allow it at this instant (« Faisable maintenant » tells that). A routine that has sub-routines (a
- * group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines).
+ * group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines). One whose current
+ * occurrence has no time of the day it must do (`stateLateFrom`: its moments all optional) is never late: « à faire »
+ * until one is ticked.
  * @param {Routine} routine Routine.
  * @param {Date} [now] Now. Optional. Default = now.
  * @returns {RoutineState} State.
  */
 export const currentRoutineState = (routine: Routine, now = new Date()): RoutineState => {
   if (routine.hasSubRoutines) return 'upcoming';
-  return routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
+  return routineStateAt(routine.currentDate, stateLateFrom(routine.currentLateFrom, routine.slots), isDone(routine), now);
 };
 
 /**
@@ -168,7 +171,7 @@ export const routineCellState = (routine: Routine, doable: boolean, now = new Da
 /**
  * When the current occurrence of a routine runs until once its due day is over, its last window still running (a
  * night due Monday, on Tuesday before 06:00: « 06:00 »; « 08:30 for 2 days 3 h 30 » due Thursday, on Friday: « sam. 30
- * nov. 12:00 »): its badge says « Jusqu’à … ». None on its due day or before, nor once late.
+ * nov. 12:00 »): its badge says « Jusqu’à … ». None on its due day or before, nor once its last window has ended.
  * @param {Routine} routine Routine.
  * @param {string} today Today (Paris).
  * @param {Date} [now] Now. Optional. Default = now.

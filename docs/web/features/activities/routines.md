@@ -194,7 +194,7 @@ Internes : `CellProps`, `LABEL_FIELDS`.
 | `RoutineTimerToggle({ routine, mine })`               | « Démarrer le chrono » d’une routine (`TimerToggle` sur `routineIds: [id]`), ou l’arrêt de celui qui tourne dessus (`mine`) ; archivée, aucun départ. Utilisé par `ChronoCell` et les lignes de « Ma journée ». |
 | `AddRoutineRow({ categoryId, projectId, groupName })` | Ligne d'ajout : routine quotidienne dès aujourd'hui.                                      |
 
-Interne : `DueBadge({ routine, busy? })` (« D'ici … » pendant l'« Ouverture », « Jusqu’à … » (`runningUntil`), « Après 14:00 » pour un moment du jour manqué d'une occurrence qui finit le jour de son échéance (`momentsAtHour`), devant le badge du moment suivant, « Partir maintenant », « Aujourd'hui 19:00–21:00 » (fenêtre du prochain moment, `windowOf`) ; `busy` (ses créneaux ou ses assignés ne le permettent pas maintenant) : gris, sans « Partir maintenant » ; à l'heure de Paris par `parisParts`, rafraîchi chaque minute).
+Interne : `DueBadge({ routine, busy? })` (« D'ici … » pendant l'« Ouverture », « Jusqu’à … » (`runningUntil`), « Après 14:00 » pour un moment du jour manqué d'une occurrence qui finit le jour de son échéance (`momentsAtHour`), devant le badge du moment suivant (jamais sans moment obligatoire, `momentsRequired` : sa dernière fenêtre finie, « Depuis » et son échéance), « Partir maintenant », « Aujourd'hui 19:00–21:00 » (fenêtre du prochain moment, `windowOf`) ; `busy` (ses créneaux ou ses assignés ne le permettent pas maintenant) : gris, sans « Partir maintenant » ; à l'heure de Paris par `parisParts`, rafraîchi chaque minute).
 
 ### `components/RoutineSettings.tsx`
 

@@ -211,6 +211,25 @@ export function momentsDone(slots: readonly { optional: boolean; windows?: unkno
 }
 
 /**
+ * Whether an occurrence has a time of the day it must do: one neither optional nor possible on no day of it
+ * (`momentPossible`). Without any (its moments all optional, or only optional ones possible), it is never late and
+ * rings no reminder: it stays « À faire » until one is ticked (« Faite »).
+ * @param {readonly { optional: boolean, windows?: unknown }[]} slots Times of the day of the occurrence, their windows those of the whole occurrence (not of one day).
+ * @returns {boolean} A required time of the day.
+ */
+export const momentsRequired = (slots: readonly { optional: boolean; windows?: unknown }[]): boolean => slots.some((slot) => !slot.optional && momentPossible(slot));
+
+/**
+ * Instant an occurrence is late from, as its state reads it (`routineLateAt`, `routineStateAt`): none when it has no
+ * time of the day it must do (`momentsRequired`: never late).
+ * @param {Date | string | null | undefined} lateFrom Instant its last window ends (`occurrenceEnd`).
+ * @param {readonly { optional: boolean, windows?: unknown }[]} slots Times of the day of the occurrence.
+ * @returns {Date | string | null} Instant; null: never late.
+ */
+export const stateLateFrom = (lateFrom: Date | string | null | undefined, slots: readonly { optional: boolean; windows?: unknown }[]): Date | string | null =>
+  lateFrom != null && momentsRequired(slots) ? lateFrom : null;
+
+/**
  * Required times of the day of an occurrence (none: nothing to do): neither optional nor impossible in the occurrence
  * (`possible` false: possible on no day of it, it does not count).
  * @param {readonly RoutineTickSlot[]} slots Times of the day of the occurrence.
@@ -491,7 +510,7 @@ export function routineDayEntries<R extends RoutineDayRoutine, O extends Routine
   };
   // Today, the moments not done of the current occurrence of a routine late now are listed as late below (the end of
   // a night once past), not here.
-  const lateNow = (routine: R) => day === today && Boolean(allowedToday) && routineLateAt(routine.currentLateFrom, routine.done, now);
+  const lateNow = (routine: R) => day === today && Boolean(allowedToday) && routineLateAt(stateLateFrom(routine.currentLateFrom, routine.slots), routine.done, now);
   for (const occurrence of occurrences) {
     const routine = byId.get(occurrence.routineId);
     if (!listed(routine) || occurrence.archived) continue;

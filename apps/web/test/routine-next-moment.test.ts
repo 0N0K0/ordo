@@ -76,6 +76,12 @@ describe('the next moment of the day to do', () => {
     expect(currentRoutineState(meals(), new Date('2026-12-09T20:30:00Z'))).toBe('late');
   });
 
+  it('its moments all optional, nothing ticked: never late, still to do', () => {
+    const optional = { ...meals(), slots: meals().slots.map((moment) => ({ ...moment, optional: true })) } as unknown as Routine;
+    expect(currentRoutineState(optional, new Date('2026-12-09T20:30:00Z'))).toBe('due');
+    expect(currentRoutineState(optional, new Date('2026-12-11T09:00:00Z'))).toBe('due');
+  });
+
   it('without moments to read: the window the API gives', () => {
     const plain = { ...meals(), slots: [] } as unknown as Routine;
     expect(windowOf(plain, at('08:57'))).toEqual({ fromTime: '12:00', dueTime: '14:00' });
