@@ -86,8 +86,8 @@ export function createLocation(input: StockLocationInput): Promise<StockLocation
 }
 
 /**
- * Changes some fields of a place (`undefined`: unchanged), checked as the whole place: its name, color or parent
- * (under another parent, it goes last).
+ * Changes some fields of a place (`undefined`: unchanged), checked as the place will be: its name, color or parent
+ * (under another parent, it goes last); only the fields that change are written.
  * @param {string} id Place.
  * @param {Partial<StockLocationInput>} changes Fields given.
  * @returns {Promise<StockLocation>} Place.

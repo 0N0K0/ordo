@@ -104,10 +104,10 @@ describe('save of one field of a schedule, a list of the calendar, an alarm: the
     await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateWorkSchedule('schedule', { endDate: '2026-10-01' }))).rejects.toThrow();
   });
 
-  it('a category label: checked as the whole category, its color, parent and usages kept', async () => {
+  it('a category label: the label alone written, its color, parent and usages left as stored', async () => {
     counter.reset();
     await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateCategory('category', { label: 'Jardin' }));
-    expect(updateData('category')).toMatchObject({ label: 'Jardin', color: '#123456', parentId: null, forEvents: true, forRoutines: true, forTasks: false });
+    expect(updateData('category')).toEqual({ label: 'Jardin' });
   });
 
   it('a schedule given another kind: the kind read again, its nature and « Indisponible » written with it', async () => {

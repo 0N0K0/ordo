@@ -93,12 +93,14 @@ const categories = treeListService<Category, ParsedCategory, CategoryInput>('cat
     // The label checked when it is new or changed, or put under another parent: a category the migration kept next to one
     // of the same key (a wider key than its merge) still changes its other fields.
     if (!current || data.label !== current.label || parentId !== current.parentId) await assertLabelFree(data.label, parentId, current?.id);
-    if (parentId) {
+    // A usage checked against the parent when newly given (a new category, a usage checked) or under another parent.
+    const checked = CATEGORY_USAGES.filter((usage) => {
+      const field = CATEGORY_USAGE_FIELDS[usage];
+      return data[field] && (!current || !current[field] || parentId !== current.parentId);
+    });
+    if (parentId && checked.length) {
       const parent = await findOrNotFound(prisma.category, parentId, 'Catégorie parente');
-      for (const usage of CATEGORY_USAGES) {
-        const field = CATEGORY_USAGE_FIELDS[usage];
-        if (data[field] && !parent[field]) throw fieldError(field, parentNotUsableMessage(usage));
-      }
+      for (const usage of checked) if (!parent[CATEGORY_USAGE_FIELDS[usage]]) throw fieldError(CATEGORY_USAGE_FIELDS[usage], parentNotUsableMessage(usage));
     }
     return data;
   },
@@ -146,7 +148,8 @@ export async function createCategory(input: CategoryInput, usage?: CategoryUsage
 const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prisma.task.findMany({ where: { categories: { some: { id } } }, select: { id: true } }));
 
 /**
- * Updates a category, the fields given over those it has, checked as the whole category: under another parent it goes
+ * Updates a category, the fields given over those it has, checked as the category will be; only the fields that
+ * change are written (`treeListService`): under another parent it goes
  * last and keeps only the usages its new parent has (those not given); a usage unchecked is unchecked on its
  * sub-categories (by the database); the items that have it keep it; renamed to another label for GitHub (`nameKey`),
  * its tasks are marked changed in the same transaction (`markCategoriesChanged`: their labels go to GitHub). Read and

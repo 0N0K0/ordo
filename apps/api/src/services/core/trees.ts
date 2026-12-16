@@ -144,6 +144,17 @@ export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, i
   }
 }
 
+/**
+ * Fields of a parsed item whose value differs from the item as stored (the values of a settings tree are plain: text,
+ * numbers, booleans, ids).
+ * @param {object} parsed Item as parsed.
+ * @param {Record<string, unknown>} stored Item as stored, in the shape of an input.
+ * @returns {Record<string, unknown>} Fields changed, with their parsed values.
+ */
+function changedFields(parsed: object, stored: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(parsed).filter(([field, value]) => (value ?? null) !== (stored[field] ?? null)));
+}
+
 /** Item of a tree as its service reads it. */
 type TreeNode = { id: string; parentId: string | null };
 
@@ -242,8 +253,10 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
   };
 
   /**
-   * Updates an item, the fields given over those it has (a field left undefined stays as stored: a patch), checked as
-   * the whole item; under another parent, it goes last.
+   * Updates an item: the fields given over those it has (a field left undefined stays as stored: a patch), checked as
+   * the item will be (its schema; the rules of its domain run for what changes); only the fields whose value changes
+   * are written (with what the domain derives from them, as the address a zone loses), so that two changes of two
+   * other fields at once never write over each other; under another parent, it goes last.
    * @param {string} id Item id.
    * @param {Partial<I>} input Fields given (all of them: the whole item).
    * @returns {Promise<R>} Row written.
@@ -252,9 +265,10 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
     const current = await find(id);
     await assertNotArchived(model, id);
     const given = Object.fromEntries(Object.entries(input as object).filter(([, value]) => value !== undefined));
-    const parsed = await parse({ ...(hooks.moveInput(current, current.parentId) as object), ...given }, current);
+    const stored = hooks.moveInput(current, current.parentId) as Record<string, unknown>;
+    const parsed = await parse({ ...stored, ...given }, current);
     const parentId = parsed.parentId ?? null;
-    const data = { ...parsed, ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
+    const data = { ...changedFields(parsed, stored), ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
     return hooks.save ? hooks.save(id, data, current, parsed) : rows.writeOne(id, data);
   };
 
