@@ -11,9 +11,10 @@ const API_SYNTAX_RULES = [
     selector: "CallExpression[callee.property.name='mutationFields'] Property[key.name='resolve'] MemberExpression[object.type='AwaitExpression'][property.name='id']",
     message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant.',
   },
+  // A link between two items (a block, a relation of tasks) and the lists put in a checklist create no item of their own.
   {
     selector:
-      "CallExpression[callee.property.name='mutationFields'] > ArrowFunctionExpression > ObjectExpression > Property[key.name=/^(create|duplicate|import|update|rename|convert)/] > CallExpression[callee.property.name=/^(id|boolean)$/]",
+      "CallExpression[callee.property.name='mutationFields'] > ArrowFunctionExpression > ObjectExpression > Property[key.name=/^(create|duplicate|import|update|rename|convert|save|add(?!(TaskBlock|TaskRelation|ListToChecklist)$))/] > CallExpression[callee.property.name=/^(id|boolean)$/]",
     message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant ni true.',
   },
   // The stock of a product, all places together: one reading.

@@ -103,7 +103,9 @@ const RemoveSignedQuote = graphql(`
 `);
 const AddReminder = graphql(`
   mutation AddDocumentReminder($id: ID!, $note: String) {
-    addDocumentReminder(id: $id, note: $note)
+    addDocumentReminder(id: $id, note: $note) {
+      id
+    }
   }
 `);
 const DeleteReminder = graphql(`

@@ -10,7 +10,7 @@ import { projectStatuses } from '../../services/projects/project-statuses';
 import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
 import { builder, type InputFields } from '../builder';
 import { labelMutations, labelObject } from '../label-inputs';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 
 /** Fields of `ProjectLosses`, with what each counts. */
 const PROJECT_LOSSES: [keyof projects.ProjectLosses, string][] = [
@@ -261,13 +261,17 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  addProjectLink: t.boolean({
+  addProjectLink: t.prismaField({
+    type: 'ProjectResource',
+    description: 'Adds a link to a project; gives it back as saved.',
     args: { projectId: t.arg.id({ required: true }), label: t.arg.string({ required: true }), url: t.arg.string({ required: true }), note: t.arg.string() },
-    resolve: (_root, { projectId, label, url, note }) => done(resources.addProjectLink(projectId, { label, url, note: note ?? null })),
+    resolve: (query, _root, { projectId, label, url, note }) => reloaded(prisma.projectResource, query, resources.addProjectLink(projectId, { label, url, note: note ?? null })),
   }),
-  addProjectFiles: t.boolean({
+  addProjectFiles: t.prismaField({
+    type: ['ProjectResource'],
+    description: 'Adds files to a project; gives the resources created back as saved, in their order.',
     args: { projectId: t.arg.id({ required: true }), files: t.arg({ type: ['File'], required: true }) },
-    resolve: (_root, { projectId, files }) => done(resources.addProjectFiles(projectId, files)),
+    resolve: (query, _root, { projectId, files }) => reloadedAll(prisma.projectResource, query, resources.addProjectFiles(projectId, files)),
   }),
   updateProjectResource: t.prismaField({
     type: 'ProjectResource',

@@ -123,7 +123,9 @@ const DeleteLocation = graphql(`
 `);
 const AddToStock = graphql(`
   mutation AddToStock($input: StockAddInput!) {
-    addToStock(input: $input)
+    addToStock(input: $input) {
+      id
+    }
   }
 `);
 const UpdateLot = graphql(`
@@ -155,7 +157,9 @@ const SetProductStock = graphql(`
 `);
 const AddPurchase = graphql(`
   mutation AddStockPurchase($input: StockPurchaseInput!) {
-    addStockPurchase(input: $input)
+    addStockPurchase(input: $input) {
+      id
+    }
   }
 `);
 /**

@@ -3,10 +3,12 @@ import type { Request, Response } from 'express';
 import { defaultChartConfig, EMPTY_MAIL_SEARCH } from '@ordo/shared';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createCategory } from '../src/services/categories/categories';
-import { createProduct, createShoppingList } from '../src/services/shopping/shopping';
+import { createDocument, defaultFields } from '../src/services/accounting/accounting-documents';
+import { createClient } from '../src/services/projects/clients';
+import { createProduct, createShoppingList, setItemPurchased } from '../src/services/shopping/shopping';
 import { addToStock } from '../src/services/shopping/stock';
 import { prisma } from '../src/db';
-import { createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, rule, taskFactory } from '../prisma/fixtures/factories';
+import { createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, projectFactory, rule, taskFactory } from '../prisma/fixtures/factories';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -164,5 +166,54 @@ describe('mutations de création', () => {
       locationId: fridge.locationId,
     });
     expect(merged).toEqual({ id: fridge.id, quantity: 8 });
+  });
+
+  it('give the link and the files added to a project, in their order; the lot a quantity goes into (none without quantity)', async () => {
+    const projectId = await runInWorkspace(workspace, async () => (await projectFactory.create({ label: 'Site' })).id);
+    const { addProjectLink: link } = await request('mutation ($projectId: ID!) { addProjectLink(projectId: $projectId, label: "Maquette", url: "https://example.org") { id label kind } }', { projectId });
+    expect(link).toMatchObject({ label: 'Maquette', kind: 'LINK' });
+    const file = (name: string) => new File([Uint8Array.from([0x25, 0x50, 0x44, 0x46])], name, { type: 'application/pdf' });
+    const { addProjectFiles: files } = (await request('mutation ($projectId: ID!, $files: [File!]!) { addProjectFiles(projectId: $projectId, files: $files) { id label } }', {
+      projectId,
+      files: [file('b.pdf'), file('a.pdf')],
+    })) as unknown as { addProjectFiles: Item[] };
+    expect(files.map((item) => item.label)).toEqual(['b.pdf', 'a.pdf']);
+
+    const { productId, locationId } = await runInWorkspace(workspace, async () => ({
+      productId: (await createProduct({ label: 'Riz', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false })).id,
+      locationId: (await prisma.stockLocation.create({ data: { label: 'Placard' } })).id,
+    }));
+    const { addToStock: followed } = await request('mutation ($input: StockAddInput!) { addToStock(input: $input) { id } }', { input: { productId, locationId } });
+    expect(followed).toBeNull();
+    const { addToStock: lot } = await request('mutation ($input: StockAddInput!) { addToStock(input: $input) { id quantity locationId } }', { input: { productId, locationId, quantity: 3 } });
+    expect(lot).toMatchObject({ quantity: 3, locationId });
+    const { addToStock: same } = await request('mutation ($input: StockAddInput!) { addToStock(input: $input) { id quantity } }', { input: { productId, locationId, quantity: 2 } });
+    expect(same).toEqual({ id: lot.id, quantity: 5 });
+
+    // An item bought put in the stock goes into the lot of its product of that date there: that lot is given back.
+    const itemId = await runInWorkspace(workspace, async () => {
+      const list = await createShoppingList({ label: 'Semaine', taskIds: [], missing: false });
+      const item = await prisma.shoppingItem.create({ data: { shoppingListId: list.id, holderId: list.id, label: 'Riz', productId, typedQuantity: 1 } });
+      await setItemPurchased(item.id, true);
+      return item.id;
+    });
+    const { addStockPurchase: bought } = await request('mutation ($input: StockPurchaseInput!) { addStockPurchase(input: $input) { id quantity } }', {
+      input: { shoppingItemId: itemId, quantity: 4, locationId },
+    });
+    expect(bought).toEqual({ id: lot.id, quantity: 9 });
+  });
+
+  it('give the files attached to a document, in their order', async () => {
+    const documentId = await runInWorkspace(workspace, async () => {
+      const client = await createClient({ name: 'Boulangerie Martin', color: '#fab005', icon: null });
+      const fields = await defaultFields('INVOICE', client.id, '2026-11-02');
+      return (await createDocument('INVOICE', { ...fields, label: 'Maquettes', lines: [] })).id;
+    });
+    const file = (name: string) => new File([Uint8Array.from([0x25, 0x50, 0x44, 0x46])], name, { type: 'application/pdf' });
+    const { addAccountingAttachments: attachments } = (await request('mutation ($id: ID!, $files: [File!]!) { addAccountingAttachments(id: $id, files: $files) { id filename } }', {
+      id: documentId,
+      files: [file('devis.pdf'), file('bon.pdf')],
+    })) as unknown as { addAccountingAttachments: Item[] };
+    expect(attachments.map((item) => item.filename)).toEqual(['devis.pdf', 'bon.pdf']);
   });
 });

@@ -4,7 +4,7 @@ import { inTransaction, prisma } from '../../db';
 import { invoiceCategories } from './company';
 import { assertMethodFor } from '../treasury/treasury-settings';
 import { createPaymentEntry } from '../treasury/payment-entries';
-import { type AccountingDocument, type DocumentStatus } from '../../generated/prisma/client';
+import { type AccountingDocument, type DocumentReminder, type DocumentStatus } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { assertNotArchived, assertActive, refuseArchived, type ArchiveTargets } from '../core/archive';
@@ -306,14 +306,14 @@ export async function removeSignedQuote(id: string): Promise<AccountingDocument>
  * Notes a reminder of an invoice (mail sent from Ordo, call…).
  * @param {string} id Document id.
  * @param {string | null} note Note.
- * @returns {Promise<void>}
+ * @returns {Promise<DocumentReminder>} Reminder.
  */
-export async function addReminder(id: string, note: string | null): Promise<void> {
+export async function addReminder(id: string, note: string | null): Promise<DocumentReminder> {
   const document = await finalDocument(id);
   if (!isInvoice(document.type)) throw clientError('BAD_USER_INPUT', 'Seule une facture peut être relancée.');
   // Too long: refused (no silent cut).
   const text = parseInput(optionalPlainText(), note ?? '');
-  await prisma.documentReminder.create({ data: { documentId: id, note: text } });
+  return prisma.documentReminder.create({ data: { documentId: id, note: text } });
 }
 
 /**

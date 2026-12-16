@@ -274,11 +274,14 @@ builder.mutationFields((t) => ({
   removeGithubToken: t.boolean({
     resolve: () => done(admin.removeGithubToken()),
   }),
-  saveGithubLink: t.boolean({
-    description: 'Links a project to a board, or changes the settings of its link.',
+  saveGithubLink: t.prismaField({
+    type: 'GithubProjectLink',
+    description: 'Links a project to a board, or changes the settings of its link; gives the link back as saved.',
     args: { projectId: t.arg.id({ required: true }), input: t.arg({ type: LinkInput, required: true }) },
-    resolve: (_root, { projectId, input }) =>
-      done(
+    resolve: (query, _root, { projectId, input }) =>
+      reloaded(
+        prisma.githubProjectLink,
+        query,
         admin.saveGithubLink(projectId, {
           url: input.url,
           statusFieldId: input.statusFieldId ?? null,

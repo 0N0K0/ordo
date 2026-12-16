@@ -1351,9 +1351,11 @@ builder.mutationFields((t) => ({
     args: { accountId: t.arg.id({ required: true }), documentIds: t.arg.idList({ required: true }) },
     resolve: (_root, args) => reminders.sendReminders(args),
   }),
-  addDocumentReminder: t.boolean({
+  addDocumentReminder: t.prismaField({
+    type: 'DocumentReminder',
+    description: 'Notes a reminder of an invoice; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), note: t.arg.string() },
-    resolve: (_root, { id, note }) => done(tracking.addReminder(id, note ?? null)),
+    resolve: (query, _root, { id, note }) => reloaded(prisma.documentReminder, query, tracking.addReminder(id, note ?? null)),
   }),
   deleteDocumentReminder: t.boolean({
     args: { id: t.arg.id({ required: true }) },

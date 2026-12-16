@@ -912,13 +912,14 @@ export async function editableFields(document: DocumentWithLines): Promise<Accou
  * Attaches files to a document (drafts and final documents alike: they are not part of it).
  * @param {string} id Document id.
  * @param {File[]} files Files.
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string }[]>} Attachments created, in their order.
  */
-export async function addDocumentAttachments(id: string, files: File[]): Promise<void> {
+export async function addDocumentAttachments(id: string, files: File[]): Promise<{ id: string }[]> {
   refuseArchived(await findDocument(id));
-  for (const file of files) {
-    await storeAttachment(file, { accountingDocumentId: id });
-  }
+  const created: { id: string }[] = [];
+  // Its id kept, not its bytes.
+  for (const file of files) created.push({ id: (await storeAttachment(file, { accountingDocumentId: id })).id });
+  return created;
 }
 
 /**

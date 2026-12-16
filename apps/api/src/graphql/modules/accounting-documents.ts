@@ -9,7 +9,7 @@ import { clientError, done } from '../errors';
 import { AccountingDocumentTypeEnum } from './accounting';
 import { parisToday } from '../../today';
 import { batchedBy } from '../batch';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 import { patchOf } from '../patch-input';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
@@ -564,9 +564,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), issueDate: t.arg({ type: 'Date', required: true }) },
     resolve: (query, _root, { id, issueDate }) => reloaded(prisma.accountingDocument, query, docs.duplicateDocument(id, issueDate)),
   }),
-  addAccountingAttachments: t.boolean({
+  addAccountingAttachments: t.prismaField({
+    type: ['Attachment'],
+    description: 'Attaches files to a document; gives the attachments created back as saved, in their order.',
     args: { id: t.arg.id({ required: true }), files: t.arg({ type: ['File'], required: true }) },
-    resolve: (_root, { id, files }) => done(docs.addDocumentAttachments(id, files)),
+    resolve: (query, _root, { id, files }) => reloadedAll(prisma.attachment, query, docs.addDocumentAttachments(id, files)),
   }),
   setAccountingDocumentProject: t.boolean({
     description: 'Moves a document (draft or final) to a project, or out of any.',

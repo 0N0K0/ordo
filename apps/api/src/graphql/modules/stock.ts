@@ -173,11 +173,16 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, parentId, index }) => done(stock.moveLocation(id, parentId || null, index)),
   }),
   deleteStockLocation: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteLocation(id)) }),
-  addToStock: t.boolean({
-    description: 'Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date.',
+  addToStock: t.prismaField({
+    type: 'StockLot',
+    nullable: true,
+    description:
+      'Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date; gives the lot the quantity went into as saved (none without quantity or at 0: the product only followed).',
     args: { input: t.arg({ type: AddInput, required: true }) },
-    resolve: (_root, { input }) =>
-      done(stock.addToStock({ productId: input.productId, locationId: input.locationId || null, quantity: input.quantity ?? null, expiresAt: input.expiresAt ?? null })),
+    resolve: async (query, _root, { input }) => {
+      const lot = await stock.addToStock({ productId: input.productId, locationId: input.locationId || null, quantity: input.quantity ?? null, expiresAt: input.expiresAt ?? null });
+      return lot && reloaded(prisma.stockLot, query, lot);
+    },
   }),
   updateStockLot: t.prismaField({
     type: 'StockLot',
@@ -217,10 +222,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductStockPatch, required: true }) },
     resolve: (_root, { id, input }) => done(stock.setProductStock(id, productStockPatch(input))),
   }),
-  addStockPurchase: t.boolean({
-    description: 'Adds an item bought on a shopping list to the stock.',
+  addStockPurchase: t.prismaField({
+    type: 'StockLot',
+    description: 'Adds an item bought on a shopping list to the stock; gives the lot it went into as saved.',
     args: { input: t.arg({ type: PurchaseInput, required: true }) },
-    resolve: (_root, { input }) =>
-      done(stock.addPurchase({ shoppingItemId: input.shoppingItemId, quantity: input.quantity, locationId: input.locationId || null, expiresAt: input.expiresAt ?? null })),
+    resolve: (query, _root, { input }) =>
+      reloaded(prisma.stockLot, query, stock.addPurchase({ shoppingItemId: input.shoppingItemId, quantity: input.quantity, locationId: input.locationId || null, expiresAt: input.expiresAt ?? null })),
   }),
 }));

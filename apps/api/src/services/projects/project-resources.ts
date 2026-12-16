@@ -34,14 +34,16 @@ export async function addProjectLink(projectId: string, input: z.input<typeof li
  * Adds files to a project.
  * @param {string} projectId Project.
  * @param {File[]} files Files (10 MB each at most).
- * @returns {Promise<void>}
+ * @returns {Promise<ProjectResource[]>} Resources created, in their order.
  */
-export async function addProjectFiles(projectId: string, files: File[]): Promise<void> {
+export async function addProjectFiles(projectId: string, files: File[]): Promise<ProjectResource[]> {
   let position = await nextPosition(projectId);
+  const created: ProjectResource[] = [];
   for (const file of files) {
     const attachment = await storeAttachment(file);
-    await prisma.projectResource.create({ data: { kind: 'FILE', label: attachment.filename, attachmentId: attachment.id, projectId, position: position++ } });
+    created.push(await prisma.projectResource.create({ data: { kind: 'FILE', label: attachment.filename, attachmentId: attachment.id, projectId, position: position++ } }));
   }
+  return created;
 }
 
 /**

@@ -2538,7 +2538,7 @@ export type AddAccountingAttachmentsMutationVariables = Exact<{
 }>;
 
 
-export type AddAccountingAttachmentsMutation = { addAccountingAttachments: boolean };
+export type AddAccountingAttachmentsMutation = { addAccountingAttachments: Array<{ id: string }> };
 
 export type SetAccountingDocumentProjectMutationVariables = Exact<{
   id: string | number;
@@ -2618,7 +2618,7 @@ export type AddProjectLinkMutationVariables = Exact<{
 }>;
 
 
-export type AddProjectLinkMutation = { addProjectLink: boolean };
+export type AddProjectLinkMutation = { addProjectLink: { id: string } };
 
 export type AddProjectFilesMutationVariables = Exact<{
   projectId: string | number;
@@ -2626,7 +2626,7 @@ export type AddProjectFilesMutationVariables = Exact<{
 }>;
 
 
-export type AddProjectFilesMutation = { addProjectFiles: boolean };
+export type AddProjectFilesMutation = { addProjectFiles: Array<{ id: string }> };
 
 export type UpdateProjectResourceMutationVariables = Exact<{
   id: string | number;
@@ -2906,7 +2906,7 @@ export type AddDocumentReminderMutationVariables = Exact<{
 }>;
 
 
-export type AddDocumentReminderMutation = { addDocumentReminder: boolean };
+export type AddDocumentReminderMutation = { addDocumentReminder: { id: string } };
 
 export type DeleteDocumentReminderMutationVariables = Exact<{
   id: string | number;
@@ -3796,7 +3796,7 @@ export type SaveGithubLinkMutationVariables = Exact<{
 }>;
 
 
-export type SaveGithubLinkMutation = { saveGithubLink: boolean };
+export type SaveGithubLinkMutation = { saveGithubLink: { id: string } };
 
 export type UpdateGithubLinkMutationVariables = Exact<{
   projectId: string | number;
@@ -5325,7 +5325,7 @@ export type AddToStockMutationVariables = Exact<{
 }>;
 
 
-export type AddToStockMutation = { addToStock: boolean };
+export type AddToStockMutation = { addToStock: { id: string } | null };
 
 export type UpdateStockLotMutationVariables = Exact<{
   id: string | number;
@@ -5370,7 +5370,7 @@ export type AddStockPurchaseMutationVariables = Exact<{
 }>;
 
 
-export type AddStockPurchaseMutation = { addStockPurchase: boolean };
+export type AddStockPurchaseMutation = { addStockPurchase: { id: string } };
 
 export type TaskAutomationFieldsFragment = { id: string, label: string, color: string, iconUrl: string | null, position: number, archived: boolean, enabled: boolean, trigger: unknown, condition: unknown, actions: unknown };
 
@@ -8257,7 +8257,9 @@ export const DuplicateAccountingDocumentDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DuplicateAccountingDocumentMutation, DuplicateAccountingDocumentMutationVariables>;
 export const AddAccountingAttachmentsDocument = new TypedDocumentString(`
     mutation AddAccountingAttachments($id: ID!, $files: [File!]!) {
-  addAccountingAttachments(id: $id, files: $files)
+  addAccountingAttachments(id: $id, files: $files) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddAccountingAttachmentsMutation, AddAccountingAttachmentsMutationVariables>;
 export const SetAccountingDocumentProjectDocument = new TypedDocumentString(`
@@ -8331,12 +8333,16 @@ export const DeleteRecurringInvoiceDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteRecurringInvoiceMutation, DeleteRecurringInvoiceMutationVariables>;
 export const AddProjectLinkDocument = new TypedDocumentString(`
     mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {
-  addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)
+  addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddProjectLinkMutation, AddProjectLinkMutationVariables>;
 export const AddProjectFilesDocument = new TypedDocumentString(`
     mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {
-  addProjectFiles(projectId: $projectId, files: $files)
+  addProjectFiles(projectId: $projectId, files: $files) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddProjectFilesMutation, AddProjectFilesMutationVariables>;
 export const UpdateProjectResourceDocument = new TypedDocumentString(`
@@ -8824,7 +8830,9 @@ export const RemoveSignedQuoteDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<RemoveSignedQuoteMutation, RemoveSignedQuoteMutationVariables>;
 export const AddDocumentReminderDocument = new TypedDocumentString(`
     mutation AddDocumentReminder($id: ID!, $note: String) {
-  addDocumentReminder(id: $id, note: $note)
+  addDocumentReminder(id: $id, note: $note) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddDocumentReminderMutation, AddDocumentReminderMutationVariables>;
 export const DeleteDocumentReminderDocument = new TypedDocumentString(`
@@ -10418,7 +10426,9 @@ export const RemoveGithubTokenDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<RemoveGithubTokenMutation, RemoveGithubTokenMutationVariables>;
 export const SaveGithubLinkDocument = new TypedDocumentString(`
     mutation SaveGithubLink($projectId: ID!, $input: GithubLinkInput!) {
-  saveGithubLink(projectId: $projectId, input: $input)
+  saveGithubLink(projectId: $projectId, input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<SaveGithubLinkMutation, SaveGithubLinkMutationVariables>;
 export const UpdateGithubLinkDocument = new TypedDocumentString(`
@@ -13395,7 +13405,9 @@ export const DeleteStockLocationDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteStockLocationMutation, DeleteStockLocationMutationVariables>;
 export const AddToStockDocument = new TypedDocumentString(`
     mutation AddToStock($input: StockAddInput!) {
-  addToStock(input: $input)
+  addToStock(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddToStockMutation, AddToStockMutationVariables>;
 export const UpdateStockLotDocument = new TypedDocumentString(`
@@ -13427,7 +13439,9 @@ export const SetProductStockDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<SetProductStockMutation, SetProductStockMutationVariables>;
 export const AddStockPurchaseDocument = new TypedDocumentString(`
     mutation AddStockPurchase($input: StockPurchaseInput!) {
-  addStockPurchase(input: $input)
+  addStockPurchase(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddStockPurchaseMutation, AddStockPurchaseMutationVariables>;
 export const TaskAutomationsDocument = new TypedDocumentString(`

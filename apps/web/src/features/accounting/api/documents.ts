@@ -316,7 +316,9 @@ const DuplicateDocument = graphql(`
 `);
 const AddAttachments = graphql(`
   mutation AddAccountingAttachments($id: ID!, $files: [File!]!) {
-    addAccountingAttachments(id: $id, files: $files)
+    addAccountingAttachments(id: $id, files: $files) {
+      id
+    }
   }
 `);
 const SetDocumentProject = graphql(`
@@ -373,12 +375,16 @@ const DeleteRecurring = graphql(`
 `);
 const AddProjectLink = graphql(`
   mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {
-    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)
+    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note) {
+      id
+    }
   }
 `);
 const AddProjectFiles = graphql(`
   mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {
-    addProjectFiles(projectId: $projectId, files: $files)
+    addProjectFiles(projectId: $projectId, files: $files) {
+      id
+    }
   }
 `);
 const UpdateProjectResource = graphql(`

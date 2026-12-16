@@ -121,7 +121,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - Duplication (`duplicateDocument`) : copie en brouillon du même type, datée du jour donné, sans échéance ; une facture d’acompte garde son devis d’origine ; refusée sur un archivé.
 - Projet (`setDocumentProject`) : changeable sur un brouillon comme sur un définitif (le projet n’est pas imprimé) ; refusé si archivé ; projet archivé refusé sauf s’il est déjà le sien.
 - Compte d’encaissement (`collectionAccountId`, `setDocumentCollectionAccount`, mutation `setAccountingDocumentCollectionAccount`) : le compte de trésorerie sur lequel une facture, une facture d’acompte ou un avoir doit être encaissé (ou remboursé). Exception au verrou d’un document définitif, comme le projet et les pièces jointes : il n’est pas imprimé et ne change rien au document légal, il se change donc sur un brouillon, sur le modèle d’une récurrente et sur un définitif. Un seul champ écrit ; refusé sur un devis (« Un devis n’est pas encaissé : seules les factures et les avoirs ont un compte d’encaissement. », sous `accountId`) et sur un archivé ; compte cherché dans l’espace (« Compte introuvable. »), un compte archivé refusé sauf s’il est déjà le sien ; `null` : aucun. Voir [Prévisionnel](treasury.md#prévisionnel).
-- Pièces jointes (`addDocumentAttachments`, `removeDocumentAttachment`) : sur brouillons et définitifs (elles ne font pas partie du document), pas sur un archivé. Voir [Fichiers et pièces jointes](../cross-cutting/files-and-attachments.md).
+- Pièces jointes (`addDocumentAttachments`, `removeDocumentAttachment`) : sur brouillons et définitifs (elles ne font pas partie du document), pas sur un archivé ; l’ajout rend les pièces jointes créées, dans leur ordre. Voir [Fichiers et pièces jointes](../cross-cutting/files-and-attachments.md).
 
 ## Temps facturé
 
@@ -216,7 +216,7 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 - Statut donné à la main : de la portée du document (sinon « Statut » introuvable) ; un statut archivé est refusé sauf s’il est déjà le sien.
 - Envoi (`sendingData`) : moyen parmi `MAIL`, `CHORUS`, `POST`, `HAND`, `OTHER` (« Moyen d’envoi inconnu. ») ; date pas dans le futur (« La date d’envoi ne peut pas être dans le futur. ») ; sans date ou aujourd’hui : maintenant ; un jour passé est enregistré à midi UTC. Le statut donné doit être de catégorie « Envoyé » (« Ce statut n’est pas un statut d’envoi. »). L’envoi d’un mail depuis l’éditeur note `MAIL`.
 - Acceptation (`acceptQuote`) : devis seulement (« Seul un devis peut être accepté. ») ; le devis signé remplace le précédent (l’ancien fichier est supprimé). `removeSignedQuote` retire le fichier.
-- Relance notée (`addReminder`) : factures et acomptes seulement (« Seule une facture peut être relancée. ») ; note multiligne de 4 000 caractères au plus (« 4 000 caractères maximum. »), refusée plutôt que coupée ; vide → null. Supprimer une relance est refusé sur un document archivé.
+- Relance notée (`addReminder`) : factures et acomptes seulement (« Seule une facture peut être relancée. ») ; note multiligne de 4 000 caractères au plus (« 4 000 caractères maximum. »), refusée plutôt que coupée ; vide → null. Rend la relance notée. Supprimer une relance est refusé sur un document archivé.
 
 Destinataire (`billingRecipient` ; `billingRecipients` pour une liste, champ `billingEmail`) : email du contact, sinon du service, sinon du client.
 

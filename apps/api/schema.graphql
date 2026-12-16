@@ -2915,7 +2915,11 @@ input MilestoneUpdateInput {
 
 type Mutation {
   acceptQuote(date: Date!, file: File, id: ID!): Boolean!
-  addAccountingAttachments(files: [File!]!, id: ID!): Boolean!
+
+  """
+  Attaches files to a document; gives the attachments created back as saved, in their order.
+  """
+  addAccountingAttachments(files: [File!]!, id: ID!): [Attachment!]!
 
   """Adds an item to a checklist; gives it back as saved."""
   addChecklistItem(checklistId: ID!, input: ListItemInput!): ChecklistItem!
@@ -2937,7 +2941,9 @@ type Mutation {
     occurrenceDate: Date
     target: CommentTarget!
   ): Comment!
-  addDocumentReminder(id: ID!, note: String): Boolean!
+
+  """Notes a reminder of an invoice; gives it back as saved."""
+  addDocumentReminder(id: ID!, note: String): DocumentReminder!
   addLibraryFiles(files: [File!]!, folderId: ID): [ID!]!
   addLibraryLink(folderId: ID, note: String, title: String!, url: String!): ID!
 
@@ -2957,8 +2963,14 @@ type Mutation {
   Adds a list (times a multiplier) to a shopping list or an order (one of them; an order of a list: on its list and into the order), summed with their items; a product followed in stock brings only what the stock lacks.
   """
   addListToShoppingList(listId: ID!, multiplier: Float!, orderId: ID, shoppingListId: ID): ListsAdded!
-  addProjectFiles(files: [File!]!, projectId: ID!): Boolean!
-  addProjectLink(label: String!, note: String, projectId: ID!, url: String!): Boolean!
+
+  """
+  Adds files to a project; gives the resources created back as saved, in their order.
+  """
+  addProjectFiles(files: [File!]!, projectId: ID!): [ProjectResource!]!
+
+  """Adds a link to a project; gives it back as saved."""
+  addProjectLink(label: String!, note: String, projectId: ID!, url: String!): ProjectResource!
 
   """
   Adds an item of its own (not a product) to a list or to an order (one of them; an order of a list: on its list too); gives it back as saved.
@@ -2970,17 +2982,19 @@ type Mutation {
   """
   addShoppingProducts(orderId: ID, productIds: [ID!]!, shoppingListId: ID): Int!
 
-  """Adds an item bought on a shopping list to the stock."""
-  addStockPurchase(input: StockPurchaseInput!): Boolean!
+  """
+  Adds an item bought on a shopping list to the stock; gives the lot it went into as saved.
+  """
+  addStockPurchase(input: StockPurchaseInput!): StockLot!
 
   """blockerId blocks blockedId."""
   addTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
   addTaskRelation(otherId: ID!, taskId: ID!): Boolean!
 
   """
-  Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date.
+  Puts a lot in the stock: a product at a place (followed in stock from now on), with its quantity and its date; gives the lot the quantity went into as saved (none without quantity or at 0: the product only followed).
   """
-  addToStock(input: StockAddInput!): Boolean!
+  addToStock(input: StockAddInput!): StockLot
 
   """
   Adds a line to the split of an entry, after its other lines, checked as a change of its split; gives the entry back as saved.
@@ -3875,8 +3889,10 @@ type Mutation {
   """
   saveDefaultScheduleKind(input: DefaultScheduleKindPatch!): DefaultScheduleKind!
 
-  """Links a project to a board, or changes the settings of its link."""
-  saveGithubLink(input: GithubLinkInput!, projectId: ID!): Boolean!
+  """
+  Links a project to a board, or changes the settings of its link; gives the link back as saved.
+  """
+  saveGithubLink(input: GithubLinkInput!, projectId: ID!): GithubProjectLink!
 
   """
   Saves a draft in the drafts folder of its account, replacing its previous version.

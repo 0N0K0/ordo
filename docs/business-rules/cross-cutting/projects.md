@@ -139,7 +139,7 @@ Source : `services/projects/project-resources.ts`. Une ressource est un fichier 
 | `note`       | facultative, texte multiligne, 4 000 caractères au plus, vide devient `null` | « 4 000 caractères maximum. »                                           |
 | fichier      | non vide, 10 Mo au plus (`MAX_ATTACHMENT_BYTES`)                             | « Ce fichier est vide. », « « x.pdf » est trop lourd (10 Mo maximum). » |
 
-- Ajout (`addProjectLink`, `addProjectFiles`) : le projet doit exister et ne pas être archivé ; chaque ressource va en fin de liste. Le libellé d’un fichier est son nom.
+- Ajout (`addProjectLink`, `addProjectFiles`) : le projet doit exister et ne pas être archivé ; chaque ressource va en fin de liste. Le libellé d’un fichier est son nom. Chacune rend ce qu’elle a créé (le lien ; les fichiers, dans leur ordre).
 - Modification (`updateProjectResource`) : renomme et change la note ; pour un lien, change aussi l’adresse. Seuls les champs changés sont envoyés : un libellé, une note ou une adresse omis sont conservés, `null` efface la note ; vérifiée comme la ressource entière, seuls les champs donnés écrits.
 - Suppression : un fichier est supprimé avec sa ressource (cascade depuis la pièce jointe).
 - Déplacement : ordre manuel dans la liste du projet.
