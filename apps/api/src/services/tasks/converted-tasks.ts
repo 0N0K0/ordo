@@ -4,8 +4,11 @@ import type { Prisma, Task } from '../../generated/prisma/client';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { releaseTaskAlarms } from './alarms';
 
-/** Columns and links of the task a routine becomes, as the conversion gives them (its status and position set here). */
-export type TaskFromRoutineData = Omit<Prisma.TaskUncheckedCreateInput, 'statusId' | 'position'>;
+/**
+ * Columns and links of the task a routine becomes, as the conversion gives them (its status and position set here); its
+ * times and events are given after, by the services of their domain (`giveSubjectTime`, `linkEventsToTask`).
+ */
+export type TaskFromRoutineData = Omit<Prisma.TaskUncheckedCreateInput, 'statusId' | 'position' | 'timeEntries' | 'calendarEvents'>;
 
 /**
  * Creates the task a routine becomes, with what it keeps of the routine: the first status « À faire » (not archived;

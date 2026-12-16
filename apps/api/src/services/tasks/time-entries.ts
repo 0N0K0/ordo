@@ -625,3 +625,21 @@ export async function releaseSubjectTime(gone: GoneSubjects, client: Prisma.Tran
   const occurrences = (gone.events ?? []).filter((item) => item.on || item.from);
   if (occurrences.length) await client.timeEntryEvent.deleteMany({ where: { OR: occurrences.map(goneLinkWhere) } });
 }
+
+/** A task or a routine, as the times spent on it are linked. */
+export type TimeSubject = { taskId: string } | { routineId: string };
+
+/**
+ * Gives the times spent on a task or a routine to another (the item it becomes: a task made a routine, or the other way
+ * round): each time linked to the one it was linked to is linked to the other too (the first goes with its links once
+ * deleted). Run inside the transaction of the conversion (`inTransaction`).
+ * @param {TimeSubject} from Task or routine whose times are given.
+ * @param {TimeSubject} to Task or routine they are given to.
+ * @returns {Promise<void>}
+ */
+export async function giveSubjectTime(from: TimeSubject, to: TimeSubject): Promise<void> {
+  const given = 'taskId' in from ? await prisma.taskTimeEntry.findMany({ where: { taskId: from.taskId }, select: { timeEntryId: true } }) : await prisma.routineTimeEntry.findMany({ where: { routineId: from.routineId }, select: { timeEntryId: true } });
+  if (!given.length) return;
+  if ('taskId' in to) await prisma.taskTimeEntry.createMany({ data: given.map(({ timeEntryId }) => ({ taskId: to.taskId, timeEntryId })), skipDuplicates: true });
+  else await prisma.routineTimeEntry.createMany({ data: given.map(({ timeEntryId }) => ({ routineId: to.routineId, timeEntryId })), skipDuplicates: true });
+}

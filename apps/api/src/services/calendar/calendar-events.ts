@@ -2426,3 +2426,14 @@ export async function replaceRelationInEvents(relationId: string, contributorId:
   await replaceLinkedRow({ field: 'relations', key: 'relationId', id: relationId }, { field: 'contributors', key: 'contributorId', id: contributorId }, EVENT_LINKED_ROWS);
   await replaceLinkedRow({ field: 'beneficiaryRelations', key: 'relationId', id: relationId }, { field: 'beneficiaries', key: 'contributorId', id: contributorId }, EVENT_LINKED_ROWS);
 }
+
+/**
+ * Links events to a task (a routine made a task: the events of its occurrence kept go to it), each once. Run inside the
+ * transaction of the conversion (`inTransaction`).
+ * @param {string} taskId Task.
+ * @param {readonly string[]} eventIds Events.
+ * @returns {Promise<void>}
+ */
+export async function linkEventsToTask(taskId: string, eventIds: readonly string[]): Promise<void> {
+  if (eventIds.length) await prisma.calendarEventTask.createMany({ data: [...new Set(eventIds)].map((eventId) => ({ eventId, taskId })), skipDuplicates: true });
+}

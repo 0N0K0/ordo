@@ -362,7 +362,7 @@ Source : `duplicateTask` (« Dupliquer » : la copie est enregistrée tout de su
 
 ## Transformer en routine
 
-Source : `convertTaskToRoutine(id, confirm)` (`services/routines/conversion.ts`, mutation GraphQL du même nom ; la tâche est supprimée par `deleteTaskMadeRoutine` de `services/tasks/converted-tasks.ts`, ses alarmes détachées par `releaseTaskAlarms`, ses listes déplacées par `moveConvertedLists` de `services/shopping/lists.ts`, ses évènements uniques liés par `linkEventsOnTheirDay` de `services/calendar/occurrence-rows.ts`). Le sens inverse est dans [Routines](routines.md#transformer-en-tâche).
+Source : `convertTaskToRoutine(id, confirm)` (`services/routines/conversion.ts`, mutation GraphQL du même nom ; la tâche est supprimée par `deleteTaskMadeRoutine` de `services/tasks/converted-tasks.ts`, ses alarmes détachées par `releaseTaskAlarms`, ses temps donnés à la routine par `giveSubjectTime` de `services/tasks/time-entries.ts`, ses listes déplacées par `moveConvertedLists` de `services/shopping/lists.ts`, ses évènements uniques liés par `linkEventsOnTheirDay` de `services/calendar/occurrence-rows.ts`). Le sens inverse est dans [Routines](routines.md#transformer-en-tâche).
 
 - Refusée pour une tâche archivée (« Élément archivé : restaurez-le pour le modifier. ») et pour une tâche qui a des sous-tâches, archivées comprises : « Une tâche qui a des sous-tâches ne devient pas une routine : déplacez ou supprimez d’abord ses sous-tâches. ».
 - Sans `confirm`, rien ne change : `CONFIRMATION_REQUIRED` (« Transformer la tâche en routine lui fait perdre ce qu’une routine n’a pas : confirmez pour continuer. »), extension `lost` : ce qui est perdu, par sorte (`ConversionLoss`, `packages/shared/src/routines/conversion.ts`), toujours demandé, même vide.

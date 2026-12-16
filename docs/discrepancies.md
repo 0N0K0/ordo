@@ -41,8 +41,6 @@ Aucun pour l’instant.
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
-- **Liens d’un temps** (`TaskTimeEntry`, `RoutineTimeEntry` ; `services/tasks/time-entries.ts`) : `services/routines/conversion.ts` (la tâche transformée en routine, ou l’inverse, donne ses temps au nouvel élément).
-- **Tâches d’un évènement** (`CalendarEventTask` ; `services/calendar/calendar-events.ts`) : `services/tasks/converted-tasks.ts` (`createTaskFromRoutine`), avec les évènements préparés par `services/routines/conversion.ts` (la routine transformée en tâche donne ses évènements à la tâche).
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 

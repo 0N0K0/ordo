@@ -328,7 +328,7 @@ Source : `moveRoutine`, `createRoutine`, `copySubRoutines`, `bulkDeleteRoutines`
 
 ## Transformer en tâche
 
-Source : `convertRoutineToTask(id, confirm)` (`services/routines/conversion.ts`, mutation GraphQL du même nom ; la tâche est créée par `createTaskFromRoutine` de `services/tasks/converted-tasks.ts`, ses listes déplacées par `moveConvertedLists` de `services/shopping/lists.ts`). Le sens inverse est dans [Tâches](tasks.md#transformer-en-routine).
+Source : `convertRoutineToTask(id, confirm)` (`services/routines/conversion.ts`, mutation GraphQL du même nom ; la tâche est créée par `createTaskFromRoutine` de `services/tasks/converted-tasks.ts`, ses temps donnés par `giveSubjectTime` de `services/tasks/time-entries.ts`, les évènements de son occurrence liés par `linkEventsToTask` de `services/calendar/calendar-events.ts`, ses listes déplacées par `moveConvertedLists` de `services/shopping/lists.ts`). Le sens inverse est dans [Tâches](tasks.md#transformer-en-routine).
 
 - Refusée pour une routine archivée (« Élément archivé : restaurez-le pour le modifier. ») et pour une routine qui a des sous-routines, archivées comprises : « Une routine qui a des sous-routines ne devient pas une tâche : déplacez ou supprimez d’abord ses sous-routines. ».
 - Sans `confirm`, rien ne change : `CONFIRMATION_REQUIRED` (« Transformer la routine en tâche lui fait perdre ce qu’une tâche n’a pas : confirmez pour continuer. »), extension `lost` (`ConversionLoss`), toujours demandé, même vide.

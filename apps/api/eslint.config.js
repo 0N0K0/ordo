@@ -501,6 +501,10 @@ const DOMAIN_WRITERS = {
   listItem: 'shopping',
   timeEntry: 'tasks',
   timeEntryEvent: 'tasks',
+  // The links of a time to a task or a routine, and of an event to a task.
+  taskTimeEntry: 'tasks',
+  routineTimeEntry: 'tasks',
+  calendarEventTask: 'calendar',
   treasuryEntry: 'treasury',
   companyProfile: 'accounting',
   // The links of the categories, written by the domain of their item.
@@ -572,6 +576,8 @@ const NESTED_WRITERS = {
   shoppingProducts: 'shopping',
   shoppingItems: 'shopping',
   listItems: 'shopping',
+  timeEntries: 'tasks',
+  calendarEvents: 'calendar',
 };
 
 /**
@@ -581,7 +587,8 @@ const NESTED_WRITERS = {
  */
 const nestedWritesRefused = (writers) =>
   Object.entries(writers).map(([relation, owner]) => ({
-    selector: `Property[key.name='${relation}'] > ObjectExpression > Property[key.name=/^(create|createMany|connect|connectOrCreate|set|upsert|update|updateMany|delete|deleteMany|disconnect)$/]`,
+    // As an object (`{ create }`) or by the helpers that build one (`linkRows`, `relinkRows`).
+    selector: `Property[key.name='${relation}'] > ObjectExpression > Property[key.name=/^(create|createMany|connect|connectOrCreate|set|upsert|update|updateMany|delete|deleteMany|disconnect)$/], Property[key.name='${relation}'] > CallExpression[callee.name=/^(linkRows|relinkRows)$/]`,
     message: `Appeler le service de son domaine, services/${owner}, après l’écriture : une notion est écrite par les services de son domaine, jamais en écriture imbriquée d’un autre.`,
   }));
 

@@ -16,6 +16,8 @@ import { moveConvertedLists } from '../shopping/lists';
 import { forgetGithubItems } from '../github/links';
 import { TASK_PEOPLE_LINKS } from '../tasks/tasks';
 import { createTaskFromRoutine, deleteTaskMadeRoutine } from '../tasks/converted-tasks';
+import { giveSubjectTime } from '../tasks/time-entries';
+import { linkEventsToTask } from '../calendar/calendar-events';
 import { effectiveTasks } from '../tasks/task-inheritance';
 import { effectiveRoutineOf, loadRoutineInheritance } from './routine-inheritance';
 import { parisToday } from '../../today';
@@ -84,7 +86,6 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
       relationsA: { select: { taskBId: true } },
       relationsB: { select: { taskAId: true } },
       checklists: { select: { id: true, items: { where: { checkedAt: { not: null } }, select: { id: true }, take: 1 } }, orderBy: { createdAt: 'asc' } },
-      timeEntries: { select: { timeEntryId: true } },
       calendarEvents: { select: { event: { select: { id: true, startDate: true, recurrence: true } } } },
       alarms: { select: { id: true } },
       shoppingLists: { select: { shoppingListId: true } },
@@ -186,13 +187,14 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
         beneficiaryRelations: linkRows('relationId', relationIdsOf(task.beneficiaryRelations)),
         // Its categories usable for the routines (even archived: values already there).
         categories: linkRows('categoryId', keptCategories),
-        timeEntries: linkRows('timeEntryId', linkedIds(task.timeEntries, 'timeEntryId')),
         // Its documents stay linked (its project, hence its tree, is the same).
         libraryDocuments: { connect: task.libraryDocuments },
         projectResources: linkRows('resourceId', linkedIds(task.projectResources, 'resourceId')),
       },
     });
     if (ticked) await prisma.routineCheck.createMany({ data: Array.from({ length: ticked }, (_, slot) => ({ routineId: routine.id, date: firstDate, slot, doneAt: task.closedAt ?? undefined })) });
+    // Its times go to the routine (`giveSubjectTime`, of the times).
+    await giveSubjectTime({ taskId: id }, { routineId: routine.id });
     await moveComments({ taskId: id }, 'ROUTINE', routine.id, firstDate);
     const [checklist] = task.checklists;
     await moveConvertedLists({ taskId: id }, { routineId: routine.id }, checklist && { id: checklist.id, occurrenceDate: firstDate });
@@ -240,7 +242,6 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
         eventLinks: { select: { eventId: true, date: true } },
         // Its links with shopping lists go with it (the lists stay).
         _count: { select: { checks: true, shoppingListLinks: true } },
-        timeEntries: { select: { timeEntryId: true } },
         // Its latest ticks, as its panel reads them: of two occurrences due the same day, the same one is current.
         checks: LATEST_CHECKS,
       },
@@ -315,12 +316,13 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       beneficiaryRelations: linkRows('relationId', relationIdsOf(routine.beneficiaryRelations)),
       // Its categories usable for the tasks (even archived: values already there).
       categories: linkRows('categoryId', keptCategories),
-      timeEntries: linkRows('timeEntryId', linkedIds(routine.timeEntries, 'timeEntryId')),
-      calendarEvents: linkRows('eventId', eventIds),
       // Its documents stay linked (its project, hence its tree, is the same).
       libraryDocuments: { connect: routine.libraryDocuments },
       projectResources: linkRows('resourceId', linkedIds(routine.projectResources, 'resourceId')),
     });
+    // Its times and the events of its occurrence go to the task, by the services of their domain.
+    await giveSubjectTime({ routineId: id }, { taskId: task.id });
+    await linkEventsToTask(task.id, eventIds);
     if (comments.length) await moveComments({ id: { in: comments.map((comment) => comment.id) } }, 'TASK', task.id, null);
     await moveConvertedLists({ routineId: id }, { taskId: task.id }, checklist && { id: checklist.id, occurrenceDate: null });
     // Its timers follow it, their ring linking to the task as an alarm of the task does (« Site #12 Maquette »).
