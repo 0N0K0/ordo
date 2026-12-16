@@ -14,7 +14,7 @@ import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
-import { CATEGORY_ID, categoryIdsOf, changedLinkRows, connectIds, linkedIds, linkRows, relinkRows, orderedPair, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, changedLinkRows, connectIds, CONTRIBUTOR_ID, contributorIdsOf, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_RESOURCES_WITH_PROJECT, outOfTree, resourcesWithProject } from '../projects/linked-documents';
@@ -354,9 +354,9 @@ export const createTask = automated(async function createTask(given: TaskInput &
       milestoneId: input.milestoneId ?? null,
       position: await nextPositionIn('task'),
       sprints: linkRows('sprintId', input.sprintIds ?? []),
-      assignees: { connect: connectIds(input.assigneeIds ?? []) },
-      beneficiaries: { connect: connectIds(input.beneficiaryIds ?? []) },
-      beneficiaryRelations: { connect: connectIds(input.beneficiaryRelationIds ?? []) },
+      assignees: linkRows('contributorId', input.assigneeIds ?? []),
+      beneficiaries: linkRows('contributorId', input.beneficiaryIds ?? []),
+      beneficiaryRelations: linkRows('relationId', input.beneficiaryRelationIds ?? []),
       categories: linkRows('categoryId', input.categoryIds ?? []),
       libraryDocuments: { connect: connectIds(input.libraryDocumentIds ?? []) },
       projectResources: linkRows('resourceId', projectResourceIds ?? []),
@@ -413,9 +413,9 @@ export const updateTask = automated(async function updateTask(id: string, input:
 
 /** Ids of the people, categories and sprints of a task, as its writes check and copy them. */
 export const TASK_PEOPLE_LINKS = {
-  assignees: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
+  assignees: CONTRIBUTOR_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
   categories: CATEGORY_ID,
   sprints: { select: { sprintId: true } },
 } as const;
@@ -447,19 +447,18 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
         select: { ...TASK_PEOPLE_LINKS, projectResources: { select: { resourceId: true } } },
       })
     : null;
-  const idsOf = (items: { id: string }[] | undefined) => (items ?? []).map((item) => item.id);
   await assertActiveRefs(input, {
     ...task,
     sprintIds: linkedIds(links?.sprints, 'sprintId'),
-    assigneeIds: idsOf(links?.assignees),
-    beneficiaryIds: idsOf(links?.beneficiaries),
-    beneficiaryRelationIds: idsOf(links?.beneficiaryRelations),
+    assigneeIds: contributorIdsOf(links?.assignees ?? []),
+    beneficiaryIds: contributorIdsOf(links?.beneficiaries ?? []),
+    beneficiaryRelationIds: relationIdsOf(links?.beneficiaryRelations ?? []),
     categoryIds: categoryIdsOf(links?.categories ?? []),
   }, restoring);
   if (input.parentId) await assertParent(input.parentId, task.projectId, id, restoring);
   if (input.milestoneId) await assertMilestone(input.milestoneId, task.projectId);
   if (input.sprintIds) await assertSprints(input.sprintIds, task.projectId);
-  const previous = input.assigneeIds ? (await prisma.contributor.findMany({ where: { tasks: { some: { id } } }, select: { id: true } })).map((item) => item.id) : [];
+  const previous = input.assigneeIds ? contributorIdsOf(await prisma.taskAssignee.findMany({ where: { taskId: id }, select: { contributorId: true } })) : [];
   if (input.assigneeIds) await assertProjectContributors(task.projectId, input.assigneeIds, previous, 'assigneeIds', restoring);
   // Its project changes only by a transfer (`moveTaskTrees`): those it has out of its tree stay until then.
   const projectResourceIds = await checkLinkedDocuments(input, { projectId: task.projectId, previous: linkedIds(links?.projectResources, 'resourceId') });
@@ -474,9 +473,9 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
       parentId: input.parentId,
       milestoneId: input.milestoneId,
       ...(input.sprintIds && { sprints: relinkRows('sprintId', input.sprintIds) }),
-      ...(input.assigneeIds && { assignees: { set: connectIds(input.assigneeIds) } }),
-      ...(input.beneficiaryIds && { beneficiaries: { set: connectIds(input.beneficiaryIds) } }),
-      ...(input.beneficiaryRelationIds && { beneficiaryRelations: { set: connectIds(input.beneficiaryRelationIds) } }),
+      ...(input.assigneeIds && { assignees: relinkRows('contributorId', input.assigneeIds) }),
+      ...(input.beneficiaryIds && { beneficiaries: relinkRows('contributorId', input.beneficiaryIds) }),
+      ...(input.beneficiaryRelationIds && { beneficiaryRelations: relinkRows('relationId', input.beneficiaryRelationIds) }),
       ...(input.categoryIds && { categories: relinkRows('categoryId', input.categoryIds) }),
       ...(input.libraryDocumentIds && { libraryDocuments: { set: connectIds(input.libraryDocumentIds) } }),
       ...(projectResourceIds && { projectResources: relinkRows('resourceId', projectResourceIds) }),
@@ -617,8 +616,8 @@ async function moveTaskTrees(rootIds: string[], projectId: string | null, withSu
   ]);
   leavingBoard.remove();
   // The assignees follow their tasks into the target project.
-  const assignees = await prisma.contributor.findMany({ where: { tasks: { some: { id: { in: moved } } } }, select: { id: true } });
-  if (projectId) await attachAssignees([{ projectId, contributorIds: assignees.map((assignee) => assignee.id) }]);
+  const assignees = await prisma.taskAssignee.findMany({ where: { taskId: { in: moved } }, select: { contributorId: true } });
+  if (projectId) await attachAssignees([{ projectId, contributorIds: [...new Set(contributorIdsOf(assignees))] }]);
   // A moved task whose parent stays, now in another project than it: that project is its own (the undo makes it
   // inherited again).
   const inheritedProjects: string[] = [];
@@ -710,9 +709,9 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
           milestoneId: task.milestoneId,
           sprints: linkRows('sprintId', linkedIds(task.sprints, 'sprintId')),
           position: position++,
-          assignees: { connect: task.assignees },
-          beneficiaries: { connect: task.beneficiaries },
-          beneficiaryRelations: { connect: task.beneficiaryRelations },
+          assignees: linkRows('contributorId', contributorIdsOf(task.assignees)),
+          beneficiaries: linkRows('contributorId', contributorIdsOf(task.beneficiaries)),
+          beneficiaryRelations: linkRows('relationId', relationIdsOf(task.beneficiaryRelations)),
           categories: linkRows('categoryId', categoryIdsOf(task.categories)),
           savedCountdowns: linkRows('savedCountdownId', linkedIds(task.savedCountdowns, 'savedCountdownId')),
           libraryDocuments: { connect: task.libraryDocuments },
@@ -933,8 +932,8 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
     assigneeIds: [...(changes.addAssigneeIds ?? []), ...(changes.removeAssigneeIds ?? [])],
     categoryIds: [...(changes.addCategoryIds ?? []), ...(changes.removeCategoryIds ?? [])],
   });
-  const add = connectIds(changes.addAssigneeIds ?? []);
-  const remove = connectIds(changes.removeAssigneeIds ?? []);
+  const add = changes.addAssigneeIds ?? [];
+  const remove = changes.removeAssigneeIds ?? [];
   const addCategories = changes.addCategoryIds ?? [];
   const removeCategories = changes.removeCategoryIds ?? [];
   const addSprints = changes.addSprintIds ?? [];
@@ -962,7 +961,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       milestoneId: true,
       parentId: true,
       inheritedFields: true,
-      assignees: { select: { id: true } },
+      assignees: CONTRIBUTOR_ID,
       categories: CATEGORY_ID,
       sprints: { select: { sprintId: true } },
     },
@@ -988,7 +987,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       typeId: all((task) => [task.typeId]),
       milestoneId: all((task) => [task.milestoneId]),
       sprintIds: all((task) => linkedIds(task.sprints, 'sprintId')),
-      assigneeIds: all((task) => task.assignees.map((assignee) => assignee.id)),
+      assigneeIds: all((task) => contributorIdsOf(task.assignees)),
       categoryIds: all((task) => categoryIdsOf(task.categories)),
     },
     restoring,
@@ -999,7 +998,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       await assertProjectContributors(
         task.projectId,
         changes.addAssigneeIds,
-        task.assignees.map((assignee) => assignee.id),
+        contributorIdsOf(task.assignees),
         'assigneeIds',
         restoring,
       );
@@ -1034,8 +1033,8 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
             data: {
               ...((add.length || remove.length) &&
                 (effective.has(taskId)
-                  ? { assignees: { set: connectIds(changedList(effective.get(taskId)!.assigneeIds, changes.addAssigneeIds ?? undefined, changes.removeAssigneeIds ?? undefined)) } }
-                  : { assignees: { ...(add.length && { connect: add }), ...(remove.length && { disconnect: remove }) } })),
+                  ? { assignees: relinkRows('contributorId', changedList(effective.get(taskId)!.assigneeIds, changes.addAssigneeIds ?? undefined, changes.removeAssigneeIds ?? undefined)) }
+                  : { assignees: changedLinkRows('contributorId', add, remove) })),
               ...((addCategories.length || removeCategories.length) && { categories: changedLinkRows('categoryId', addCategories, removeCategories) }),
               ...((addSprints.length || removeSprints.length) && { sprints: changedLinkRows('sprintId', addSprints, removeSprints) }),
             },
@@ -1265,8 +1264,8 @@ export const bulkDeleteTasks = automated(async function bulkDeleteTasks(ids: str
  */
 export async function replaceRelationInTasks(relationId: string, contributorId: string): Promise<void> {
   await replaceLinkedRow(
-    { field: 'beneficiaryRelations', id: relationId },
-    { field: 'beneficiaries', id: contributorId },
+    { field: 'beneficiaryRelations', key: 'relationId', id: relationId },
+    { field: 'beneficiaries', key: 'contributorId', id: contributorId },
     { rows: (where) => prisma.task.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.task.update({ where: { id }, data }) },
   );
 }

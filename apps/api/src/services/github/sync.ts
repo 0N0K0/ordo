@@ -74,7 +74,7 @@ import { linksByProject } from './links';
 import { deletePendingGithubComments, pendingGithubCommentDeletions } from './comment-deletions';
 import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
-import { changedLinkRows, connectIds, relinkRows } from '../core/relations';
+import { changedLinkRows, CONTRIBUTOR_ID, contributorIdsOf, relinkRows } from '../core/relations';
 import { BY_POSITION } from '../core/ordering';
 import { toJson } from '../core/json';
 import { parisToday } from '../../today';
@@ -114,7 +114,7 @@ interface SyncSummary {
 
 const linkedTask = { select: { id: true, githubContentId: true, githubContentType: true } } as const;
 const include = {
-  assignees: { select: { id: true, githubLogin: true } },
+  assignees: CONTRIBUTOR_ID,
   categories: { select: { category: { select: { id: true, label: true } } } },
   sprints: { select: { sprint: { select: { id: true, startDate: true, githubIterationId: true } } } },
   parent: { select: { githubContentId: true, githubContentType: true } },
@@ -129,7 +129,7 @@ interface LinkedTask {
   githubContentType: string | null;
 }
 type SyncedTask = Task & {
-  assignees: { id: string; githubLogin: string | null }[];
+  assignees: { contributorId: string }[];
   categories: { category: { id: string; label: string } }[];
   sprints: { sprint: { id: string; startDate: Date; githubIterationId: string | null } }[];
   parent: { githubContentId: string | null; githubContentType: string | null } | null;
@@ -235,7 +235,7 @@ type InheritedValues = Pick<EffectiveTask, 'priorityId' | 'milestoneId' | 'deadl
  */
 function inheritedValues(task: SyncedTask, maps: Maps): InheritedValues {
   const effective = effectiveTaskOf(maps.inheritance, task.id);
-  if (!effective) return { priorityId: task.priorityId, milestoneId: task.milestoneId, deadline: formatOptionalDay(task.deadline), assigneeIds: task.assignees.map((assignee) => assignee.id) };
+  if (!effective) return { priorityId: task.priorityId, milestoneId: task.milestoneId, deadline: formatOptionalDay(task.deadline), assigneeIds: contributorIdsOf(task.assignees) };
   return { ...effective, deadline: githubDeadline(maps.inheritance, effective) };
 }
 
@@ -413,7 +413,7 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
     // Assignees without GitHub login stay (those it went by, inherited ones included).
     const kept = inheritedValues(task, maps).assigneeIds.filter((id) => !maps.loginByContributor.has(id));
     const synced = (values.assignees as string[]).map((login) => maps.contributorByLogin.get(login)).filter((id): id is string => Boolean(id));
-    data.assignees = { set: connectIds([...kept, ...synced]) };
+    data.assignees = relinkRows('contributorId', [...kept, ...synced]);
   }
   if ('labels' in values) {
     // The categories of the task of those names stay; the others are usable for the tasks (made usable, or created).

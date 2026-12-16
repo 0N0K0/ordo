@@ -45,7 +45,7 @@ import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './ref
 import { usableCategoryIds } from '../categories/usable';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { CATEGORY_ID, categoryIdsOf, connectIds, linkRows, relinkRows } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, linkRows, relinkRows } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { itemsToBuy } from './list-stock';
 import { partsOf, readSources, sourceRows, SOURCES_ORDER, withSource, type ListPart, type StoredSource } from './list-parts';
@@ -279,8 +279,7 @@ export async function duplicateList(id: string): Promise<List> {
           storageId: item.storageId,
           optional: item.optional,
           position: item.position,
-          members: { connect: item.members },
-          relations: { connect: item.relations },
+          ...peopleData(peopleIds(item), 'connect'),
         },
       });
     return copy;
@@ -344,8 +343,7 @@ export async function addListProducts(listId: string, productIds: string[]): Pro
           perishable: product.perishable,
           storageId: product.storageId,
           position: start + index,
-          members: { connect: product.members },
-          relations: { connect: product.relations },
+          ...peopleData(peopleIds(product), 'connect'),
         },
       }),
     ),
@@ -576,7 +574,7 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
                 perishable: part.perishable || product.perishable,
                 storageId: part.storageId ?? product.storageId,
                 optional: part.optional,
-                ...(part.memberIds.length || part.relationIds.length ? { members: { connect: connectIds(part.memberIds) }, relations: { connect: connectIds(part.relationIds) } } : {}),
+                ...(part.memberIds.length || part.relationIds.length ? peopleData(part, 'connect') : {}),
               },
             })
           : await prisma.shoppingItem.create({
@@ -591,8 +589,7 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
                 perishable: part.perishable,
                 storageId: part.storageId,
                 optional: part.optional,
-                members: { connect: connectIds(part.memberIds) },
-                relations: { connect: connectIds(part.relationIds) },
+                ...peopleData(part, 'connect'),
                 position,
               },
             });

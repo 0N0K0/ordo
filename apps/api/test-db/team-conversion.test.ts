@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
+import { CONTRIBUTOR_ID, linkRows, RELATION_ID } from '../src/services/core/relations';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createBudget } from '../src/services/treasury/treasury-budgets';
 import { createCategory } from '../src/services/categories/categories';
@@ -122,20 +123,20 @@ describe('transformer une relation en membre', () => {
       const task = await taskFactory.create({ label: 'Cadeau de Paul' });
       const event = await calendarEventFactory.create({ label: 'Déjeuner avec Paul' });
       // Both, as rows written before the rule of a single person: the relation and its contributor.
-      await prisma.task.update({ where: { id: task.id }, data: { beneficiaries: { connect: [{ id: paul.id }] }, beneficiaryRelations: { connect: [{ id: relation.id }] } } });
-      await prisma.calendarEvent.update({ where: { id: event.id }, data: { contributors: { connect: [{ id: paul.id }] }, relations: { connect: [{ id: relation.id }] } } });
+      await prisma.task.update({ where: { id: task.id }, data: { beneficiaries: linkRows('contributorId', [paul.id]), beneficiaryRelations: linkRows('relationId', [relation.id]) } });
+      await prisma.calendarEvent.update({ where: { id: event.id }, data: { contributors: linkRows('contributorId', [paul.id]), relations: linkRows('relationId', [relation.id]) } });
       await relationToMember(relation.id);
-      const savedTask = await prisma.task.findUniqueOrThrow({ where: { id: task.id }, include: { beneficiaries: { select: { id: true } }, beneficiaryRelations: { select: { id: true } } } });
-      expect([savedTask.beneficiaries, savedTask.beneficiaryRelations]).toEqual([[{ id: paul.id }], []]);
-      const savedEvent = await prisma.calendarEvent.findUniqueOrThrow({ where: { id: event.id }, include: { contributors: { select: { id: true } }, relations: { select: { id: true } } } });
-      expect([savedEvent.contributors, savedEvent.relations]).toEqual([[{ id: paul.id }], []]);
+      const savedTask = await prisma.task.findUniqueOrThrow({ where: { id: task.id }, include: { beneficiaries: CONTRIBUTOR_ID, beneficiaryRelations: RELATION_ID } });
+      expect([savedTask.beneficiaries, savedTask.beneficiaryRelations]).toEqual([[{ contributorId: paul.id }], []]);
+      const savedEvent = await prisma.calendarEvent.findUniqueOrThrow({ where: { id: event.id }, include: { contributors: CONTRIBUTOR_ID, relations: RELATION_ID } });
+      expect([savedEvent.contributors, savedEvent.relations]).toEqual([[{ contributorId: paul.id }], []]);
     });
   });
 
   it('gives every row the relation is in or for its contributor instead, each domain in the same transaction', async () => {
     await run(async () => {
       const mamie = await saveRelation(null, { name: 'Mamie', note: null, contributorId: null });
-      const relation = { connect: [{ id: mamie.id }] };
+      const relation = linkRows('relationId', [mamie.id]);
       const task = await taskFactory.create({ label: 'Cadeau de Mamie' });
       await prisma.task.update({ where: { id: task.id }, data: { beneficiaryRelations: relation } });
       const routine = await routineFactory.create({ label: 'Appeler Mamie', recurrence: rule({ frequency: 'DAILY' }) });
@@ -164,16 +165,15 @@ describe('transformer une relation en membre', () => {
         prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id } }),
       ]);
       expect(after.map((row) => row.updatedAt)).toEqual(before.map((row) => row.updatedAt));
-      const people = { select: { id: true } } as const;
-      const only = [{ id: member.id }];
-      expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
-      expect(await prisma.routine.findUniqueOrThrow({ where: { id: routine.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      const only = [{ contributorId: member.id }];
+      expect(await prisma.task.findUniqueOrThrow({ where: { id: task.id }, select: { beneficiaries: CONTRIBUTOR_ID, beneficiaryRelations: RELATION_ID } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      expect(await prisma.routine.findUniqueOrThrow({ where: { id: routine.id }, select: { beneficiaries: CONTRIBUTOR_ID, beneficiaryRelations: RELATION_ID } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
       // Taking part stays taking part, being a beneficiary stays being one.
-      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: lunch.id }, select: { contributors: people, beneficiaries: people } })).toEqual({ contributors: only, beneficiaries: [] });
-      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: party.id }, select: { contributors: people, beneficiaries: people } })).toEqual({ contributors: [], beneficiaries: only });
-      expect(await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { members: people } })).toEqual({ members: only });
-      expect(await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item.id }, select: { members: people } })).toEqual({ members: only });
-      expect(await prisma.listItem.findUniqueOrThrow({ where: { id: listItem.id }, select: { members: people } })).toEqual({ members: only });
+      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: lunch.id }, select: { contributors: CONTRIBUTOR_ID, beneficiaries: CONTRIBUTOR_ID } })).toEqual({ contributors: only, beneficiaries: [] });
+      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: party.id }, select: { contributors: CONTRIBUTOR_ID, beneficiaries: CONTRIBUTOR_ID } })).toEqual({ contributors: [], beneficiaries: only });
+      expect(await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { members: CONTRIBUTOR_ID } })).toEqual({ members: only });
+      expect(await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item.id }, select: { members: CONTRIBUTOR_ID } })).toEqual({ members: only });
+      expect(await prisma.listItem.findUniqueOrThrow({ where: { id: listItem.id }, select: { members: CONTRIBUTOR_ID } })).toEqual({ members: only });
     });
   });
 
@@ -181,7 +181,7 @@ describe('transformer une relation en membre', () => {
     await run(async () => {
       const paul = await addMember({ name: 'Paul' });
       const relation = await memberToRelation(paul.id);
-      const both = { members: { connect: [{ id: paul.id }] }, relations: { connect: [{ id: relation.id }] } };
+      const both = { members: linkRows('contributorId', [paul.id]), relations: linkRows('relationId', [relation.id]) };
       const routine = await routineFactory.create({ label: 'Appeler Paul', recurrence: rule({ frequency: 'DAILY' }) });
       await prisma.routine.update({ where: { id: routine.id }, data: { beneficiaries: both.members, beneficiaryRelations: both.relations } });
       const party = await calendarEventFactory.create({ label: 'Anniversaire de Paul' });
@@ -192,14 +192,13 @@ describe('transformer une relation en membre', () => {
       const suitcase = await prisma.list.create({ data: { label: 'Valise' } });
       const listItem = await prisma.listItem.create({ data: { listId: suitcase.id, label: 'Gâteau', ...both } });
       await relationToMember(relation.id);
-      const people = { select: { id: true } } as const;
-      const only = [{ id: paul.id }];
-      expect(await prisma.routine.findUniqueOrThrow({ where: { id: routine.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
-      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: party.id }, select: { beneficiaries: people, beneficiaryRelations: people } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      const only = [{ contributorId: paul.id }];
+      expect(await prisma.routine.findUniqueOrThrow({ where: { id: routine.id }, select: { beneficiaries: CONTRIBUTOR_ID, beneficiaryRelations: RELATION_ID } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
+      expect(await prisma.calendarEvent.findUniqueOrThrow({ where: { id: party.id }, select: { beneficiaries: CONTRIBUTOR_ID, beneficiaryRelations: RELATION_ID } })).toEqual({ beneficiaries: only, beneficiaryRelations: [] });
       for (const saved of [
-        await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { members: people, relations: people } }),
-        await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item.id }, select: { members: people, relations: people } }),
-        await prisma.listItem.findUniqueOrThrow({ where: { id: listItem.id }, select: { members: people, relations: people } }),
+        await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { members: CONTRIBUTOR_ID, relations: RELATION_ID } }),
+        await prisma.shoppingItem.findUniqueOrThrow({ where: { id: item.id }, select: { members: CONTRIBUTOR_ID, relations: RELATION_ID } }),
+        await prisma.listItem.findUniqueOrThrow({ where: { id: listItem.id }, select: { members: CONTRIBUTOR_ID, relations: RELATION_ID } }),
       ]) {
         expect(saved).toEqual({ members: only, relations: [] });
       }

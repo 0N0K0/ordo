@@ -2,8 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { inTransaction, prisma } from '../src/db';
 import { startCountdown } from '../src/services/tasks/countdowns';
+import { linkRows } from '../src/services/core/relations';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { workspaceOf } from '../prisma/fixtures/factories';
+import { calendarEventFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace, withDisposableUser } from './database';
 
 // A row and the row its foreign key points at belong to the same workspace (`docs/data-model.md`): the database
@@ -14,7 +15,7 @@ import { freshWorkspace, withDisposableUser } from './database';
 let workspace: WorkspaceScope;
 let other: WorkspaceScope;
 /** Rows written in the other workspace, deleted after each test. */
-const written: { projects: string[]; accounts: string[]; routines: string[]; tasks: string[]; categories: string[] } = { projects: [], accounts: [], routines: [], tasks: [], categories: [] };
+const written: { projects: string[]; accounts: string[]; routines: string[]; tasks: string[]; categories: string[]; contributors: string[] } = { projects: [], accounts: [], routines: [], tasks: [], categories: [], contributors: [] };
 
 beforeEach(async () => {
   workspace = await freshWorkspace();
@@ -29,6 +30,7 @@ afterEach(async () => {
     await prisma.treasuryAccount.deleteMany({ where: { id: { in: written.accounts } } });
     await prisma.project.deleteMany({ where: { id: { in: written.projects } } });
     await prisma.category.deleteMany({ where: { id: { in: written.categories } } });
+    await prisma.contributor.deleteMany({ where: { id: { in: written.contributors } } });
   });
   for (const rows of Object.values(written)) rows.length = 0;
 });
@@ -104,6 +106,29 @@ describe('catégories', () => {
       expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(0);
       await prisma.category.delete({ where: { id: food.id } });
       expect(await prisma.taskCategory.count({ where: { taskId: market.id } })).toBe(0);
+    });
+  });
+});
+
+describe('personnes', () => {
+  it('refuses an assignee of another workspace on a task; an assignee and a beneficiary relation written with their rows go with the task or the person', async () => {
+    const elsewhere = await runInWorkspace(other, async () => {
+      const { id } = await prisma.contributor.create({ data: { name: 'Ailleurs', handle: `ailleurs-${Date.now()}` } });
+      written.contributors.push(id);
+      return id;
+    });
+    await inWorkspace(async () => {
+      await expect(prisma.task.create({ data: { label: 'Tâche', assignees: linkRows('contributorId', [elsewhere]) } })).rejects.toThrow(refusedBy('TaskAssignee_contributorId_workspaceId_fkey'));
+      const paul = await prisma.contributor.create({ data: { name: 'Paul', handle: `paul-${Date.now()}` } });
+      const mamie = await prisma.treasuryRelation.create({ data: { name: `Mamie ${Date.now()}` } });
+      const task = await prisma.task.create({ data: { label: 'Cadeau', assignees: linkRows('contributorId', [paul.id]), beneficiaryRelations: linkRows('relationId', [mamie.id]) } });
+      const event = await calendarEventFactory.create({ label: 'Déjeuner' });
+      await prisma.calendarEvent.update({ where: { id: event.id }, data: { contributors: linkRows('contributorId', [paul.id]) } });
+      expect((await prisma.taskAssignee.findMany({ where: { taskId: task.id } })).map((link) => link.workspaceId)).toEqual([workspace.id]);
+      await prisma.task.delete({ where: { id: task.id } });
+      expect(await prisma.taskBeneficiaryRelation.count({ where: { taskId: task.id } })).toBe(0);
+      await prisma.contributor.delete({ where: { id: paul.id } });
+      expect(await prisma.calendarEventContributor.count({ where: { eventId: event.id } })).toBe(0);
     });
   });
 });

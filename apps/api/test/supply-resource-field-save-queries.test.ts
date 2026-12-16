@@ -31,7 +31,7 @@ const BOUGHT = {
   perishable: true,
   storageId: 'fridge',
   expiresAt: new Date('2026-12-10T00:00:00Z'),
-  members: [{ id: 'ann' }],
+  members: [{ contributorId: 'ann' }],
   relations: [],
   archivedAt: null,
 };
@@ -53,7 +53,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     perishable: true,
     storageId: 'fridge',
     optional: false,
-    members: [{ id: 'ann' }],
+    members: [{ contributorId: 'ann' }],
     relations: [],
   },
   checklistItem: { id: 'checklist-item', checklistId: 'checklist', productId: 'product', label: 'Lait', categoryId: 'category', quantity: decimal(1), unitId: 'litre', note: null, consumable: true, checkedAt: new Date('2026-12-01T10:00:00Z') },

@@ -41,7 +41,7 @@ const ROUTINE = {
   archivedAt: null,
   categories: [],
   assignees: [],
-  beneficiaries: [{ id: 'ann' }],
+  beneficiaries: [{ contributorId: 'ann' }],
   beneficiaryRelations: [],
   requires: [],
   relationsA: [],
@@ -87,7 +87,7 @@ const OWN_INPUT = {
 };
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
-  routine: [ROUTINE, { ...ROUTINE, id: 'parent', label: 'Jardin', parentId: null, inheritedFields: [], beneficiaries: [{ id: 'bob' }] }],
+  routine: [ROUTINE, { ...ROUTINE, id: 'parent', label: 'Jardin', parentId: null, inheritedFields: [], beneficiaries: [{ contributorId: 'bob' }] }],
   calendarEvent: {
     id: 'event',
     label: 'Dentiste',

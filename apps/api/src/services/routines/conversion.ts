@@ -8,7 +8,7 @@ import { findActive } from '../core/archive';
 import { moveComments } from '../core/comments';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
-import { categoryIdsOf, linkedIds, linkRows } from '../core/relations';
+import { categoryIdsOf, contributorIdsOf, linkedIds, linkRows, relationIdsOf } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT } from '../projects/linked-documents';
 import { nextPositionIn } from '../core/ordering';
 import { linkEventsOnTheirDay } from '../calendar/occurrence-rows';
@@ -93,13 +93,12 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
   });
   // What it goes by, its inherited fields from its parent: the routine, without parent, keeps them.
   const goesBy = (await effectiveTasks([id])).get(id)!;
-  const byIds = (ids: readonly string[]) => ids.map((item) => ({ id: item }));
   const task = {
     ...stored,
     ...pickInherited(goesBy),
-    assignees: byIds(goesBy.assigneeIds),
-    beneficiaries: byIds(goesBy.beneficiaryIds),
-    beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
+    assignees: goesBy.assigneeIds.map((contributorId) => ({ contributorId })),
+    beneficiaries: goesBy.beneficiaryIds.map((contributorId) => ({ contributorId })),
+    beneficiaryRelations: goesBy.beneficiaryRelationIds.map((relationId) => ({ relationId })),
   };
   const oneOff = task.calendarEvents.map((link) => link.event).filter((event) => event.recurrence === null);
   const keptCategories = await usableAmong('ROUTINES', categoryIdsOf(task.categories));
@@ -182,9 +181,9 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
         typeId: task.typeId,
         position,
         // Already on the task: kept, as a value already there (even archived, or no longer of the project).
-        assignees: { connect: task.assignees },
-        beneficiaries: { connect: task.beneficiaries },
-        beneficiaryRelations: { connect: task.beneficiaryRelations },
+        assignees: linkRows('contributorId', contributorIdsOf(task.assignees)),
+        beneficiaries: linkRows('contributorId', contributorIdsOf(task.beneficiaries)),
+        beneficiaryRelations: linkRows('relationId', relationIdsOf(task.beneficiaryRelations)),
         // Its categories usable for the routines (even archived: values already there).
         categories: linkRows('categoryId', keptCategories),
         timeEntries: linkRows('timeEntryId', linkedIds(task.timeEntries, 'timeEntryId')),
@@ -248,14 +247,13 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     });
     // What it goes by, its inherited fields from its parent: the task, without parent, keeps them.
     const goesBy = effectiveRoutineOf(await loadRoutineInheritance(), id)!.routine;
-    const byIds = (ids: readonly string[]) => ids.map((item) => ({ id: item }));
     const { assigneeIds: _a, beneficiaryIds: _b, beneficiaryRelationIds: _r, categoryIds: _c, ...columns } = goesBy;
     const routine = {
       ...stored,
       ...columns,
-      assignees: byIds(goesBy.assigneeIds),
-      beneficiaries: byIds(goesBy.beneficiaryIds),
-      beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
+      assignees: goesBy.assigneeIds.map((contributorId) => ({ contributorId })),
+      beneficiaries: goesBy.beneficiaryIds.map((contributorId) => ({ contributorId })),
+      beneficiaryRelations: goesBy.beneficiaryRelationIds.map((relationId) => ({ relationId })),
       categories: goesBy.categoryIds.map((categoryId) => ({ categoryId })),
     };
     // What it goes by becomes the task: a part of its « quand » unreadable would be left out.
@@ -312,9 +310,9 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       locationLon: routine.locationLon,
       links: toJson(readLinks(routine.links)),
       // Already on the routine: kept, as a value already there (even archived, or no longer of the project).
-      assignees: { connect: routine.assignees },
-      beneficiaries: { connect: routine.beneficiaries },
-      beneficiaryRelations: { connect: routine.beneficiaryRelations },
+      assignees: linkRows('contributorId', contributorIdsOf(routine.assignees)),
+      beneficiaries: linkRows('contributorId', contributorIdsOf(routine.beneficiaries)),
+      beneficiaryRelations: linkRows('relationId', relationIdsOf(routine.beneficiaryRelations)),
       // Its categories usable for the tasks (even archived: values already there).
       categories: linkRows('categoryId', keptCategories),
       timeEntries: linkRows('timeEntryId', linkedIds(routine.timeEntries, 'timeEntryId')),

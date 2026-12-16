@@ -52,6 +52,7 @@ import { effectiveTaskOf, loadTaskInheritance } from './task-inheritance';
 import { effectiveRoutineOf } from '../routines/routine-inheritance';
 import { pushEnabled, pushToUser } from './push';
 import { capRunningTimers } from './time-entries';
+import { CONTRIBUTOR_ID, contributorIdsOf } from '../core/relations';
 
 /**
  * Rings outside the app (push notifications). Every 30 seconds, for the users who chose « Sonner
@@ -130,7 +131,7 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
     prisma.project.findMany({ select: { id: true, label: true } }),
     prisma.routine.findMany({
       where: { archivedAt: null, ...withReminders },
-      include: { checks: LATEST_CHECKS, assignees: { select: { id: true } } },
+      include: { checks: LATEST_CHECKS, assignees: CONTRIBUTOR_ID },
     }),
     prisma.workSchedule.findMany({ where: { ephemeris: true, archivedAt: null, ...withReminders }, include: { type: { select: { archivedAt: true } } } }),
     birthdays(),
@@ -165,7 +166,7 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
     const meId = await meContributorId(userId);
     const rings = routineRings(routines, (routine, at) =>
       // Its assignees, its own or inherited.
-      nextAllowedMoment({ assigneeIds: [...(effectiveRoutineOf(context.routines!, routine.id)?.routine.assigneeIds ?? routine.assignees.map((assignee) => assignee.id))], routineId: routine.id }, at, {
+      nextAllowedMoment({ assigneeIds: [...(effectiveRoutineOf(context.routines!, routine.id)?.routine.assigneeIds ?? contributorIdsOf(routine.assignees))], routineId: routine.id }, at, {
         events: occurrences,
         meId,
         timeZone: PARIS_ZONE,

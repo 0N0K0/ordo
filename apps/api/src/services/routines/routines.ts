@@ -137,7 +137,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
-import { CATEGORY_ID, categoryIdsOf, connectIds, idsChanged, linkedIds, linkRows, relinkRows, orderedPair, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, idsChanged, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -886,9 +886,9 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
             projectId: true,
             priorityId: true,
             typeId: true,
-            assignees: { select: { id: true } },
-            beneficiaries: { select: { id: true } },
-            beneficiaryRelations: { select: { id: true } },
+            assignees: CONTRIBUTOR_ID,
+            beneficiaries: CONTRIBUTOR_ID,
+            beneficiaryRelations: RELATION_ID,
             requires: { select: { requiredId: true } },
             reminders: true,
             inheritedFields: true,
@@ -947,7 +947,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
     ...(inherits('CASES') && { cases: [] }),
   });
   // Of a project: its contributors only (those already assigned stay).
-  const assigned = current?.assignees.map((assignee) => assignee.id) ?? [];
+  const assigned = contributorIdsOf(current?.assignees ?? []);
   const keptRequiredIds = restoring ? data.requiredIds : (current?.requires.map((dependency) => dependency.requiredId) ?? []);
   const keptRelatedIds = restoring ? data.relatedIds : current ? relatedOf(current) : [];
   // Each check reads what it points to on its own: all at once, the refusal of the first one in this order.
@@ -973,7 +973,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
         !(touched && inherits('BENEFICIARIES')) &&
         assertBeneficiaries(
           { contributorIds: data.beneficiaryIds, relationIds: data.beneficiaryRelationIds },
-          { keep: restoring ? 'all' : { contributorIds: current?.beneficiaries.map((beneficiary) => beneficiary.id), relationIds: current?.beneficiaryRelations.map((relation) => relation.id) } },
+          { keep: restoring ? 'all' : { contributorIds: current ? contributorIdsOf(current.beneficiaries) : undefined, relationIds: current ? relationIdsOf(current.beneficiaryRelations) : undefined } },
         ),
       given('parentId') && !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
       given('requiredIds') && assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
@@ -1040,8 +1040,8 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const storedLinks: StoredRoutineLinks | null = current && {
     categoryIds: categoryIdsOf(current.categories),
     assigneeIds: assigned,
-    beneficiaryIds: current.beneficiaries.map((beneficiary) => beneficiary.id),
-    beneficiaryRelationIds: current.beneficiaryRelations.map((relation) => relation.id),
+    beneficiaryIds: contributorIdsOf(current.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(current.beneficiaryRelations),
     requiredIds: current.requires.map((dependency) => dependency.requiredId),
     relatedIds: relatedOf(current),
     ...linkedDocumentIds(current),
@@ -1164,9 +1164,9 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
         ...scalars(data),
         exceptions: toJson(exceptions),
         position,
-        assignees: { connect: connectIds(data.assigneeIds) },
-        beneficiaries: { connect: connectIds(data.beneficiaryIds) },
-        beneficiaryRelations: { connect: connectIds(data.beneficiaryRelationIds) },
+        assignees: linkRows('contributorId', data.assigneeIds),
+        beneficiaries: linkRows('contributorId', data.beneficiaryIds),
+        beneficiaryRelations: linkRows('relationId', data.beneficiaryRelationIds),
         categories: linkRows('categoryId', data.categoryIds),
         libraryDocuments: { connect: connectIds(data.libraryDocumentIds) },
         projectResources: linkRows('resourceId', data.projectResourceIds),
@@ -1435,9 +1435,9 @@ async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, opt
         ...writtenScalars(data, options),
         // Its own exceptions (`savedExceptions`), when the save touches them.
         ...(touches(options, WHEN_KEYS) && { exceptions: toJson(exceptions) }),
-        assignees: linksSet('assigneeIds'),
-        beneficiaries: linksSet('beneficiaryIds'),
-        beneficiaryRelations: linksSet('beneficiaryRelationIds'),
+        assignees: changed('assigneeIds') ? relinkRows('contributorId', data.assigneeIds) : undefined,
+        beneficiaries: changed('beneficiaryIds') ? relinkRows('contributorId', data.beneficiaryIds) : undefined,
+        beneficiaryRelations: changed('beneficiaryRelationIds') ? relinkRows('relationId', data.beneficiaryRelationIds) : undefined,
         categories: changed('categoryIds') ? relinkRows('categoryId', data.categoryIds) : undefined,
         libraryDocuments: linksSet('libraryDocumentIds'),
         projectResources: changed('projectResourceIds') ? relinkRows('resourceId', data.projectResourceIds) : undefined,
@@ -1724,9 +1724,9 @@ function outsideTree(rootOf: ProjectRootOf, others: readonly { id: string; proje
 
 /** People, categories, links of a routine to other routines and its documents, as its input (and its conversion into a task) reads them. */
 export const ROUTINE_LINKS = {
-  assignees: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
+  assignees: CONTRIBUTOR_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
   categories: CATEGORY_ID,
   requires: { select: { requiredId: true } },
   ...RELATIONS,
@@ -1779,9 +1779,9 @@ function storedInput(routine: RoutineWithLinks): RoutineInput {
     travelBefore: routine.travelBefore,
     travelAfter: routine.travelAfter,
     projectId: routine.projectId,
-    assigneeIds: routine.assignees.map((assignee) => assignee.id),
-    beneficiaryIds: routine.beneficiaries.map((beneficiary) => beneficiary.id),
-    beneficiaryRelationIds: routine.beneficiaryRelations.map((relation) => relation.id),
+    assigneeIds: contributorIdsOf(routine.assignees),
+    beneficiaryIds: contributorIdsOf(routine.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(routine.beneficiaryRelations),
     requiredIds: routine.requires.map((dependency) => dependency.requiredId),
     relatedIds: relatedOf(routine),
     ...linkedDocumentIds(routine),
@@ -3473,8 +3473,8 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
  */
 export async function replaceRelationInRoutines(relationId: string, contributorId: string): Promise<void> {
   await replaceLinkedRow(
-    { field: 'beneficiaryRelations', id: relationId },
-    { field: 'beneficiaries', id: contributorId },
+    { field: 'beneficiaryRelations', key: 'relationId', id: relationId },
+    { field: 'beneficiaries', key: 'contributorId', id: contributorId },
     { rows: (where) => prisma.routine.findMany({ where, select: { id: true, updatedAt: true } }), write: (id, data) => prisma.routine.update({ where: { id }, data }) },
   );
 }

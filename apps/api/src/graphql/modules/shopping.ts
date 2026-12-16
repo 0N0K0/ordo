@@ -89,8 +89,8 @@ builder.prismaObject('ShoppingProduct', {
     stockThreshold: t.float({ nullable: true, description: 'Quantity in stock under which it is missing, all places together (none: 0).', resolve: (product) => fromDecimal(product.stockThreshold) }),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
     lastPrice: t.float({ nullable: true, resolve: (product) => fromDecimal(product.lastPrice) }),
-    memberIds: t.idList(relationIds('members')),
-    relationIds: t.idList(relationIds('relations')),
+    memberIds: t.idList(relationIds('members', { key: 'contributorId' })),
+    relationIds: t.idList(relationIds('relations', { key: 'relationId' })),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
   }),
 });
@@ -145,8 +145,8 @@ builder.prismaObject('ShoppingItem', {
     purchasedAt: t.expose('purchasedAt', { type: 'DateTime', nullable: true }),
     optional: t.exposeBoolean('optional', { description: 'Not needed: bought if possible (the list is done without it).' }),
     position: t.exposeInt('position'),
-    memberIds: t.idList(relationIds('members')),
-    relationIds: t.idList(relationIds('relations')),
+    memberIds: t.idList(relationIds('members', { key: 'contributorId' })),
+    relationIds: t.idList(relationIds('relations', { key: 'relationId' })),
     deliveryId: t.exposeID('deliveryId', { nullable: true, description: 'Delivery of its order it comes with.' }),
     missingFromDelivery: t.exposeBoolean('missingFromDelivery', { description: '« Manquant »: its delivery did not bring it; not bought, to buy again.' }),
     replacementId: t.exposeID('replacementId', { nullable: true, description: '« Remplacé par… »: the product received instead of its own (its stock received the purchase).' }),
@@ -187,7 +187,7 @@ builder.prismaObject('ShoppingList', {
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
-    taskIds: t.idList(relationIds('tasks', undefined, 'taskId')),
+    taskIds: t.idList(relationIds('tasks', { key: 'taskId' })),
     projectId: t.exposeID('projectId', { nullable: true, description: 'Project it is put in by hand (its own field).' }),
     projectIds: t.idList({
       description: 'Projects it is in: its own, those of its tasks and those of the routines of the occurrences it is for, each once (`shoppingListProjectIds`).',

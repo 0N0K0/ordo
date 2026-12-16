@@ -8,6 +8,7 @@ import { contributorLink } from '../src/services/people/contributor-links';
 import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
 import { countingClient, rowsAnswer, type CountedQuery } from './query-counter';
 import { runInWorkspace } from '../src/workspace-context';
+import { changedLinkRows } from '../src/services/core/relations';
 
 // The people written by the services of their domain: a client archived, restored or deleted with its contacts and
 // their contributors (`docs/business-rules/cross-cutting/archiving.md`), a GitHub login
@@ -189,10 +190,10 @@ describe('member of the team or household', () => {
      * @returns {object} Query and write expected.
      */
     const replaced = (relations: string, contributors: string, id: string, dated = true) => ({
-      found: { where: { [relations]: { some: { id: 'mamie' } } }, select: { id: true, ...(dated && { updatedAt: true }) } },
+      found: { where: { [relations]: { some: { relationId: 'mamie' } } }, select: { id: true, ...(dated && { updatedAt: true }) } },
       written: {
         operation: 'update',
-        args: { where: { id }, data: { [contributors]: { connect: { id: 'paul' } }, [relations]: { disconnect: { id: 'mamie' } }, ...(dated && { updatedAt: changed }) } },
+        args: { where: { id }, data: { [contributors]: changedLinkRows('contributorId', ['paul'], []), [relations]: changedLinkRows('relationId', [], ['mamie']), ...(dated && { updatedAt: changed }) } },
       },
     });
     const expected = {

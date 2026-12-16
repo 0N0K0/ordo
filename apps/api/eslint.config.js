@@ -31,10 +31,11 @@ const API_SYNTAX_RULES = [
     selector: "Literal[value=/^(Contributeur|Membre|Assigné)$/]",
     message: 'Utiliser PERSON_WORDS.contributor / .member / .assignee (services/people/members) : le mot d’une personne introuvable, d’après ce qu’elle est cherchée.',
   },
-  // The links of the categories: written by the bricks of the rows of a table of links.
+  // The links of the categories and of the people: written by the bricks of the rows of a table of links.
   {
-    selector: "Property[key.name=/^(categories|invoiceCategories|creditNoteCategories)$/] > ObjectExpression > Property[key.name=/^(create|createMany|deleteMany|connect|set|disconnect)$/]",
-    message: 'Utiliser linkRows / relinkRows / changedLinkRows(\'categoryId\', …) (services/core/relations) : les liens d’une ligne écrits à un seul endroit.',
+    selector:
+      "Property[key.name=/^(categories|invoiceCategories|creditNoteCategories|assignees|contributors|beneficiaries|beneficiaryRelations|members|relations)$/] > ObjectExpression > Property[key.name=/^(create|createMany|deleteMany|connect|set|disconnect)$/]",
+    message: 'Utiliser linkRows / relinkRows / changedLinkRows(clé, …) (\'categoryId\', \'contributorId\', \'relationId\'…) (services/core/relations) : les liens d’une ligne écrits à un seul endroit.',
   },
   // Database locks: one list of keys.
   {
@@ -513,6 +514,24 @@ const DOMAIN_WRITERS = {
   treasuryBudgetCategory: 'treasury',
   invoiceCategory: 'accounting',
   creditNoteCategory: 'accounting',
+  // The links of the people, written by the domain of their item (the projects of a contributor by its domain too).
+  calendarEventContributor: 'calendar',
+  calendarEventRelation: 'calendar',
+  calendarEventBeneficiary: 'calendar',
+  calendarEventBeneficiaryRelation: 'calendar',
+  taskAssignee: 'tasks',
+  taskBeneficiary: 'tasks',
+  taskBeneficiaryRelation: 'tasks',
+  routineAssignee: 'routines',
+  routineBeneficiary: 'routines',
+  routineBeneficiaryRelation: 'routines',
+  projectContributor: 'people',
+  shoppingProductMember: 'shopping',
+  shoppingProductRelation: 'shopping',
+  shoppingItemMember: 'shopping',
+  shoppingItemRelation: 'shopping',
+  listItemMember: 'shopping',
+  listItemRelation: 'shopping',
   comment: 'core/comments.ts',
 };
 

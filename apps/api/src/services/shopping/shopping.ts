@@ -381,8 +381,7 @@ export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, pr
   perishable: source.perishable,
   storageId: source.storageId,
   position,
-  members: { connect: source.members },
-  relations: { connect: source.relations },
+  ...peopleData(peopleIds(source), 'connect'),
 });
 
 /**

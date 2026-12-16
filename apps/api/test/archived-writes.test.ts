@@ -57,8 +57,8 @@ const baseRows = (): Rows => ({
     { id: 'occasional', renewal: 'OCCASIONAL', stockLocationId: null, archivedAt: null },
   ],
   shoppingItem: [
-    { id: 'archived-item', shoppingList: LOCKED },
-    { id: 'item', shoppingList: OPEN },
+    { id: 'archived-item', shoppingList: LOCKED, members: [], relations: [] },
+    { id: 'item', shoppingList: OPEN, members: [], relations: [] },
   ],
   list: [
     { id: 'list', archivedAt: null },

@@ -54,7 +54,7 @@ builder.prismaObject('TimeEntry', {
     pausedAt: t.expose('pausedAt', { type: 'DateTime', nullable: true }),
     pausedSeconds: t.exposeInt('pausedSeconds'),
     duration: t.exposeInt('duration', { nullable: true, description: 'Seconds, pauses excluded; null while running.' }),
-    taskIds: t.idList(relationIds('tasks', undefined, 'taskId')),
+    taskIds: t.idList(relationIds('tasks', { key: 'taskId' })),
     documentId: t.exposeID('documentId', { nullable: true, description: 'Invoice the time is billed on.' }),
     events: t.relation('events', { description: 'Calendar events (occurrences) the time was spent on.' }),
     documentNumber: t.string({

@@ -248,7 +248,7 @@ describe('a split may go past the amount of its entry: never refused', () => {
     ROWS.shoppingList = { id: 'list', label: 'Courses', entryId: null, archivedAt: null, projectId: null, tasks: [], routineOccurrences: [] };
     ROWS.shoppingOrder = { id: 'order', shoppingListId: 'list', holderId: 'list', archivedAt: null, date: new Date('2026-12-01T00:00:00Z'), number: null, entryId: null, projectId: null, store: null, shoppingList: { label: 'Courses' } };
     // Its items as read under the lock of their holder: 30 € bought for one person.
-    ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ id: 'member' }], relations: [] };
+    ROWS.shoppingItem = { id: 'item', quantity: decimal(1), unitPrice: decimal(30), purchasedAt: new Date('2026-12-01T10:00:00Z'), members: [{ contributorId: 'member' }], relations: [] };
     await inPerso(() => attachEntry({ shoppingListId: 'list' }, 'entry'));
     expect(createdLines()).toEqual([['Courses', 'AMOUNT', -30]]);
     // Costing more than the entry itself: still in amounts, not in percentages.

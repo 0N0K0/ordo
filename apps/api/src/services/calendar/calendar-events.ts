@@ -85,7 +85,7 @@ import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../people/contributors';
 import { assertAllExist } from '../core/lookup';
 import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
-import { CATEGORY_ID, categoryIdsOf, connectIds, linkedIds, linkRows, relinkRows, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, linkedIds, linkRows, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { loadProjectRootOf } from '../projects/project-tree';
 import { releaseSubjectTime, type GoneOccurrences } from '../tasks/time-entries';
@@ -217,10 +217,10 @@ export type EventSeriesFields = Pick<EventOccurrence, (typeof OWN_FIELDS)[number
 /** Event with what its occurrences are built from (`occurrenceInclude`). */
 export type EventWithRelations = CalendarEvent & {
   exceptions: CalendarEventException[];
-  contributors: { id: string }[];
-  relations: { id: string }[];
-  beneficiaries: { id: string }[];
-  beneficiaryRelations: { id: string }[];
+  contributors: { contributorId: string }[];
+  relations: { relationId: string }[];
+  beneficiaries: { contributorId: string }[];
+  beneficiaryRelations: { relationId: string }[];
   categories: { categoryId: string }[];
   tasks: { taskId: string }[];
   libraryDocuments: { id: string }[];
@@ -238,10 +238,10 @@ export type EventWithRelations = CalendarEvent & {
 /** Prisma `include` of an event for its occurrences (toOccurrence). */
 export const occurrenceInclude = {
   exceptions: true,
-  contributors: { select: { id: true } },
-  relations: { select: { id: true } },
-  beneficiaries: { select: { id: true } },
-  beneficiaryRelations: { select: { id: true } },
+  contributors: CONTRIBUTOR_ID,
+  relations: RELATION_ID,
+  beneficiaries: CONTRIBUTOR_ID,
+  beneficiaryRelations: RELATION_ID,
   categories: CATEGORY_ID,
   savedCountdowns: { select: { savedCountdownId: true } },
   tasks: { select: { taskId: true } },
@@ -551,7 +551,7 @@ async function moveRoutineLinks(
   }
 }
 
-/** Ids of the lists of an event, as its input gives them (`relationIdsOf`). */
+/** Ids of the lists of an event, as its input gives them (`eventRelationIds`). */
 type EventRelationIds = Record<'contributorIds' | 'relationIds' | 'beneficiaryIds' | 'beneficiaryRelationIds' | 'categoryIds' | 'taskIds' | 'libraryDocumentIds' | 'projectResourceIds', string[]>;
 
 /** Lists of an event, its project and its repetition as saved, read once before a change (`heldEvent`). */
@@ -573,18 +573,18 @@ async function heldEvent(id: string): Promise<HeldEvent> {
     where: { id },
     select: {
       projectId: true,
-      contributors: { select: { id: true } },
+      contributors: CONTRIBUTOR_ID,
       categories: CATEGORY_ID,
-      beneficiaries: { select: { id: true } },
-      beneficiaryRelations: { select: { id: true } },
-      relations: { select: { id: true } },
+      beneficiaries: CONTRIBUTOR_ID,
+      beneficiaryRelations: RELATION_ID,
+      relations: RELATION_ID,
       tasks: { select: { taskId: true } },
       ...LINKED_DOCUMENTS_SELECT,
       recurrence: true,
     },
   });
   const none = { contributors: [], categories: [], beneficiaries: [], beneficiaryRelations: [], relations: [], tasks: [], libraryDocuments: [], projectResources: [] };
-  return { ids: relationIdsOf(event ?? none), projectId: event?.projectId ?? null, recurrence: event?.recurrence ?? null };
+  return { ids: eventRelationIds(event ?? none), projectId: event?.projectId ?? null, recurrence: event?.recurrence ?? null };
 }
 
 /**
@@ -712,20 +712,20 @@ function eventRelations(event: Awaited<ReturnType<typeof parseEvent>>, held?: Ev
     return sameInheritedValue(held[field], event[field]) ? undefined : { set: connectIds(event[field]) };
   };
   /**
-   * Write of one list kept in a link table (`CalendarEventTask`…): created, replaced when it changes, none when it stays.
-   * @param {'categoryIds' | 'taskIds' | 'projectResourceIds'} field List.
+   * Write of one list kept in a link table (`CalendarEventTask`, `CalendarEventContributor`…): created, replaced when it changes, none when it stays.
+   * @param {keyof EventRelationIds} field List.
    * @param {K} key Column of the link rows holding the id of the row linked.
    * @returns {object | undefined} Write.
    */
-  const linksWrite = <K extends string>(field: 'categoryIds' | 'taskIds' | 'projectResourceIds', key: K) => {
+  const linksWrite = <K extends string>(field: keyof EventRelationIds, key: K) => {
     if (!held) return linkRows(key, event[field]);
     return sameInheritedValue(held[field], event[field]) ? undefined : relinkRows(key, event[field]);
   };
   return {
-    contributors: write('contributorIds'),
-    relations: write('relationIds'),
-    beneficiaries: write('beneficiaryIds'),
-    beneficiaryRelations: write('beneficiaryRelationIds'),
+    contributors: linksWrite('contributorIds', 'contributorId'),
+    relations: linksWrite('relationIds', 'relationId'),
+    beneficiaries: linksWrite('beneficiaryIds', 'contributorId'),
+    beneficiaryRelations: linksWrite('beneficiaryRelationIds', 'relationId'),
     categories: linksWrite('categoryIds', 'categoryId'),
     tasks: linksWrite('taskIds', 'taskId'),
     libraryDocuments: write('libraryDocumentIds'),
@@ -738,14 +738,14 @@ function eventRelations(event: Awaited<ReturnType<typeof parseEvent>>, held?: Ev
  * @param {Pick<EventWithRelations, 'contributors' | 'relations' | 'beneficiaries' | 'beneficiaryRelations' | 'categories' | 'tasks' | 'libraryDocuments' | 'projectResources'>} event Event (its lists, each item with its id).
  * @returns {EventRelationIds} Ids of its contributors, relations, beneficiaries, categories, tasks and documents.
  */
-function relationIdsOf(
+function eventRelationIds(
   event: Pick<EventWithRelations, 'contributors' | 'relations' | 'beneficiaries' | 'beneficiaryRelations' | 'categories' | 'tasks' | 'libraryDocuments' | 'projectResources'>,
 ): EventRelationIds {
   return {
-    contributorIds: event.contributors.map((contributor) => contributor.id),
-    relationIds: event.relations.map((relation) => relation.id),
-    beneficiaryIds: event.beneficiaries.map((beneficiary) => beneficiary.id),
-    beneficiaryRelationIds: event.beneficiaryRelations.map((relation) => relation.id),
+    contributorIds: contributorIdsOf(event.contributors),
+    relationIds: relationIdsOf(event.relations),
+    beneficiaryIds: contributorIdsOf(event.beneficiaries),
+    beneficiaryRelationIds: relationIdsOf(event.beneficiaryRelations),
     categoryIds: categoryIdsOf(event.categories),
     taskIds: linkedIds(event.tasks, 'taskId'),
     ...linkedDocumentIds(event),
@@ -1871,7 +1871,7 @@ export function toOccurrence(event: EventWithRelations, date: string | null, giv
     calendarId: event.calendarId,
     archived: event.archivedAt !== null,
     busy: event.busy,
-    ...relationIdsOf(event),
+    ...eventRelationIds(event),
     savedCountdownIds: linkedIds(event.savedCountdowns, 'savedCountdownId'),
     routineLinks: linksWithin(event.routineLinks, startDate, endDate),
     calledOff: event.calledOff || (change?.calledOff ?? false),
@@ -2265,7 +2265,7 @@ function seriesInput(event: EventWithRelations, date: string): CalendarEventInpu
     projectId: event.projectId,
     calendarId: event.calendarId,
     busy: event.busy,
-    ...relationIdsOf(event),
+    ...eventRelationIds(event),
     routineLinks: linksWithin(event.routineLinks, date, addDays(date, span)),
   };
 }
@@ -2423,6 +2423,6 @@ const EVENT_LINKED_ROWS = {
  * @returns {Promise<void>}
  */
 export async function replaceRelationInEvents(relationId: string, contributorId: string): Promise<void> {
-  await replaceLinkedRow({ field: 'relations', id: relationId }, { field: 'contributors', id: contributorId }, EVENT_LINKED_ROWS);
-  await replaceLinkedRow({ field: 'beneficiaryRelations', id: relationId }, { field: 'beneficiaries', id: contributorId }, EVENT_LINKED_ROWS);
+  await replaceLinkedRow({ field: 'relations', key: 'relationId', id: relationId }, { field: 'contributors', key: 'contributorId', id: contributorId }, EVENT_LINKED_ROWS);
+  await replaceLinkedRow({ field: 'beneficiaryRelations', key: 'relationId', id: relationId }, { field: 'beneficiaries', key: 'contributorId', id: contributorId }, EVENT_LINKED_ROWS);
 }
