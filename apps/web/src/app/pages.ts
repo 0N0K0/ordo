@@ -215,7 +215,7 @@ export const COUNTDOWN_PARAMS = { launch: 'countdown' } as const;
 
 /**
  * Page « Alarmes » with the form launching a timer opened in a card at the top of its column « Minuteurs »
- * (`?countdown=new`); what it launches (a dead time of an item) is given by the navigation (`useAlarmPage`).
+ * (`?countdown=new`); led to by `useAlarmPage().launchCountdown` only.
  * @returns {string} Path.
  */
 export const newCountdownPath = (): string => `${PAGES.alarms.path}?${new URLSearchParams({ [COUNTDOWN_PARAMS.launch]: 'new' })}`;

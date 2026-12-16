@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,18 +6,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { AlarmsPage } from '../../src/features/alarms/pages/AlarmsPage';
 import { openFormPanel } from '../../src/components/panels/panels';
 import { CountdownList } from '../../src/features/countdowns/components/CountdownList';
-import { useAlarmPage, type AlarmPageState } from '../../src/features/alarms/hooks/use-alarm-page';
+import { useAlarmPage } from '../../src/features/alarms/hooks/use-alarm-page';
+import { useItemLaunchers } from '../../src/features/countdowns/hooks/use-saved-countdowns';
+import { DeadTimesField } from '../../src/features/countdowns/components/DeadTimesField';
+import type { CountdownItem } from '../../src/features/countdowns/lib/countdowns';
 import { PAGES } from '../../src/app/pages';
 import { Themed } from './themed';
 
 // A timer is launched in place (`docs/ux.md`, « Où se trouvent les formulaires »): « Lancer un minuteur » opens its
-// form in a card at the top of the list of timers, never in the side panel; from a popover or another page, the page
-// « Alarmes » with that card opened, a dead time of an item given by the navigation.
+// form in a card at the top of the list of timers, never in the side panel; from a popover or « Ajouter › Minuteur »,
+// the page « Alarmes » with that card opened. A dead time of an item starts at once, with its own duration.
+
+const start = { mutate: vi.fn(), isPending: false };
 
 vi.mock('../../src/features/countdowns/api', () => ({
   useCountdowns: () => ({ data: [], isPending: false }),
   useSavedCountdowns: () => ({ data: [] }),
-  useCountdownMutations: () => ({ start: { mutate: vi.fn(), isPending: false } }),
+  useCountdownMutations: () => ({ start }),
 }));
 vi.mock('../../src/features/workspaces/api', () => ({ useWorkspaces: () => ({ data: { currentWorkspaceId: 'workspace' } }) }));
 vi.mock('../../src/components/panels/panels', async (original) => ({ ...(await original<object>()), openFormPanel: vi.fn() }));
@@ -27,32 +32,43 @@ vi.mock('../../src/features/alarms/api', () => ({ useAlarms: () => ({ data: [], 
 vi.mock('../../src/features/alarms/components/UpcomingReminderList', () => ({ UpcomingReminderList: () => null }));
 vi.mock('../../src/features/countdowns/components/SavedCountdownsSettings', () => ({ SavedCountdownsSettings: () => null }));
 
-/** A dead time of a task, launched from its menu. */
-const LAUNCH = {
-  item: { taskId: 'task', subject: 'Lessive', path: '/tasks', linkLabel: 'Voir la tâche' },
-  deadTimes: [{ label: 'Lave-linge', minutes: 90 }],
-  deadTime: { label: 'Lave-linge', minutes: 90 },
-};
+/** A task with a dead time. */
+const ITEM: CountdownItem = { taskId: 'task', subject: 'Lessive', path: '/tasks', linkLabel: 'Voir la tâche' };
+/** An occurrence of a routine with a dead time. */
+const ROUTINE: CountdownItem = { routineId: 'routine', occurrenceDate: '2026-12-16', subject: 'Ménage', path: '/tasks', linkLabel: 'Ménage' };
 
 /**
- * Where the page « Alarmes » is led: its address and what the navigation gives.
+ * Where the page « Alarmes » is led: its address.
  * @returns {JSX.Element} Address.
  */
 function Landed() {
-  const { pathname, search, state } = useLocation();
-  return <output>{`${pathname}${search} ${(state as AlarmPageState | null)?.countdownLaunch?.item?.subject ?? '-'}`}</output>;
+  const { pathname, search } = useLocation();
+  return <output>{`${pathname}${search}`}</output>;
 }
 
 /**
- * A button launching a dead time from another place (a menu of a task).
- * @param {{ launch?: typeof LAUNCH }} props Dead time launched. Optional. Default = the one of « Lessive ».
+ * « Ajouter › Minuteur »: the launch of a timer asked from another place.
  * @returns {JSX.Element} Button.
  */
-function DeadTimeMenu({ launch = LAUNCH }: { launch?: typeof LAUNCH }) {
+function AddCountdown() {
   const alarmPage = useAlarmPage();
   return (
-    <button type="button" onClick={() => alarmPage.launchCountdown(launch)}>
-      Lave-linge
+    <button type="button" onClick={() => alarmPage.launchCountdown()}>
+      Minuteur
+    </button>
+  );
+}
+
+/**
+ * The menu entry launching the dead time of an item.
+ * @param {{ item: CountdownItem }} props Item (a task, an occurrence of a routine).
+ * @returns {JSX.Element} Button.
+ */
+function DeadTimeEntry({ item }: { item: CountdownItem }) {
+  const launchers = useItemLaunchers()({ deadTimes: [{ label: 'Lave-linge', minutes: 90, ringtone: null }] }, item);
+  return (
+    <button type="button" onClick={launchers.deadTimes[0].launch}>
+      {launchers.deadTimes[0].label}
     </button>
   );
 }
@@ -97,17 +113,7 @@ describe('launching a timer', () => {
     expect(openFormPanel).not.toHaveBeenCalled();
   });
 
-  it('a dead time given by the page: its form prefilled, titled with its item', () => {
-    render(
-      <App>
-        <CountdownList launching={LAUNCH} onLaunchingChange={vi.fn()} />
-      </App>,
-    );
-    expect(screen.getByText('Temps mort · Lessive')).toBeTruthy();
-    expect((screen.getByRole('textbox', { name: /Durée/ }) as HTMLInputElement).value).toBe('1:30');
-  });
-
-  it('the page « Alarmes » asked: the card of the dead time opened, the address left on its column; a card open kept', async () => {
+  it('the page « Alarmes » asked: the card opened, the address left on its column; asked again, what is typed kept', async () => {
     /**
      * The address of the page, as it is now.
      * @returns {JSX.Element} Address.
@@ -118,38 +124,67 @@ describe('launching a timer', () => {
     }
     render(
       <Themed>
-        <MemoryRouter initialEntries={[{ pathname: PAGES.alarms.path, search: '?countdown=new', state: { countdownLaunch: LAUNCH } satisfies AlarmPageState }]}>
+        <MemoryRouter initialEntries={[`${PAGES.alarms.path}?countdown=new`]}>
           <AlarmsPage />
           <Address />
-          <DeadTimeMenu launch={{ ...LAUNCH, item: { ...LAUNCH.item, taskId: 'other', subject: 'Vaisselle' } }} />
+          <AddCountdown />
         </MemoryRouter>
       </Themed>,
     );
-    expect(screen.getByText('Temps mort · Lessive')).toBeTruthy();
-    expect((screen.getByRole('textbox', { name: /Durée/ }) as HTMLInputElement).value).toBe('1:30');
+    expect(screen.getByText('Nouveau minuteur')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('?tab=countdowns');
+    fireEvent.change(screen.getByRole('textbox', { name: /Durée/ }), { target: { value: '25' } });
+    await act(() => screen.getByRole('button', { name: 'Minuteur' }).click());
+    expect((screen.getByRole('textbox', { name: /Durée/ }) as HTMLInputElement).value).toBe('25');
     expect(openFormPanel).not.toHaveBeenCalled();
-    // Another dead time asked meanwhile: the card open kept, with what is typed in it.
-    await act(() => screen.getByRole('button', { name: 'Lave-linge' }).click());
-    expect(screen.getByText('Temps mort · Lessive')).toBeTruthy();
-    expect(screen.queryByText('Temps mort · Vaisselle')).toBeNull();
   });
 
-  it('in a popover, or from another place: the page « Alarmes », the launch asked with its dead time', async () => {
+  it('in a popover, or « Ajouter › Minuteur »: the page « Alarmes », the launch asked', async () => {
     const { unmount } = render(
       <App>
         <CountdownList compact />
       </App>,
     );
     await act(() => screen.getByRole('button', { name: 'Lancer un minuteur' }).click());
-    expect(screen.getByRole('status').textContent).toBe('/alarms?countdown=new -');
+    expect(screen.getByRole('status').textContent).toBe('/alarms?countdown=new');
     unmount();
     render(
       <App>
-        <DeadTimeMenu />
+        <AddCountdown />
       </App>,
     );
-    await act(() => screen.getByRole('button', { name: 'Lave-linge' }).click());
-    expect(screen.getByRole('status').textContent).toBe('/alarms?countdown=new Lessive');
+    await act(() => screen.getByRole('button', { name: 'Minuteur' }).click());
+    expect(screen.getByRole('status').textContent).toBe('/alarms?countdown=new');
+  });
+
+  it('a dead time from a menu: started at once with its duration and no ringtone of its own, for its item, the page kept', async () => {
+    start.mutate.mockClear();
+    render(
+      <App>
+        <DeadTimeEntry item={ITEM} />
+        <DeadTimeEntry item={ROUTINE} />
+      </App>,
+    );
+    const [task, routine] = screen.getAllByRole('button', { name: 'Lave-linge (1 h 30)' });
+    await act(() => task.click());
+    await act(() => routine.click());
+    expect(start.mutate).toHaveBeenCalledTimes(2);
+    expect(start.mutate.mock.calls[0][0]).toMatchObject({ label: 'Lave-linge', seconds: 5400, ringtone: null, taskId: 'task', subject: 'Lessive', workspaceId: 'workspace' });
+    expect(start.mutate.mock.calls[1][0]).toMatchObject({ routineId: 'routine', occurrenceDate: '2026-12-16' });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('« Lancer » of a dead time in its field: started at once with its ringtone, the field kept', async () => {
+    start.mutate.mockClear();
+    render(
+      <App>
+        <DeadTimesField value={[{ label: 'Lave-linge', minutes: 90, ringtone: 'cloche' }]} onChange={vi.fn()} item={ITEM} />
+      </App>,
+    );
+    await act(() => screen.getByRole('button', { name: 'Lancer « Lave-linge »' }).click());
+    expect(start.mutate).toHaveBeenCalledTimes(1);
+    expect(start.mutate.mock.calls[0][0]).toMatchObject({ label: 'Lave-linge', seconds: 5400, ringtone: 'cloche', taskId: 'task' });
+    expect(screen.getByRole('button', { name: 'Lancer « Lave-linge »' })).toBeTruthy();
+    expect(openFormPanel).not.toHaveBeenCalled();
   });
 });

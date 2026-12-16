@@ -4,20 +4,20 @@ import { PlayIcon } from '@phosphor-icons/react';
 import { IconAction } from '../../../components/actions/IconAction';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { useSavedCountdownMutations, useSavedCountdowns } from '../api';
-import { useSavedCountdownItems, useStartSavedCountdown } from '../hooks/use-saved-countdowns';
+import { useSavedCountdownItems, useStartCountdown } from '../hooks/use-saved-countdowns';
 
 /**
  * Settings list « Minuteurs enregistrés » of the workspace, in the column « Minuteurs » of the page « Alarmes »
  * (`plain`: no settings card): name, color, image, duration and ringtone of each, added and edited in place, reordered,
  * archived, deleted as every settings list; « Lancer » on each one not archived (started at once,
- * `useStartSavedCountdown`).
+ * `useStartCountdown`).
  * @param {{ plain?: boolean }} props In a column of a page (optional, default = false: a settings card).
  * @returns {JSX.Element} List.
  */
 export function SavedCountdownsSettings({ plain = false }: { plain?: boolean }) {
   const { data, isPending } = useSavedCountdowns();
   const { remove } = useSavedCountdownMutations();
-  const startSaved = useStartSavedCountdown();
+  const startSaved = useStartCountdown();
   return (
     <SettingsList
       title="Minuteurs enregistrés"

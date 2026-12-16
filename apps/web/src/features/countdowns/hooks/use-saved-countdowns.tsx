@@ -1,5 +1,5 @@
 import { TextInput } from '@mantine/core';
-import { durationText, isRingtone, parseDuration, readDeadTimes, savedCountdownFormSchema, type RingtoneId } from '@ordo/shared';
+import { durationText, isRingtone, parseDuration, readDeadTimes, savedCountdownFormSchema, type DeadTime, type RingtoneId } from '@ordo/shared';
 import { TimerIcon } from '@phosphor-icons/react';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
@@ -10,9 +10,8 @@ import { toastCallbacks } from '../../../components/feedback/notify';
 import { useWorkspaces } from '../../workspaces/api';
 import { savedCountdownsQueryKey, useCountdownMutations, useSavedCountdownMutations, useSavedCountdowns, type DeadTimeOutput, type SavedCountdown } from '../api';
 import { countdownItemInput, countdownStartedMessage, timerLabel, type CountdownItem } from '../lib/countdowns';
-import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 
-/** What an item launches: its dead times (each opens the form, its duration editable) and its saved timers (at once). */
+/** What an item launches, at once: its dead times and its saved timers. */
 export interface ItemLaunchers {
   deadTimes?: readonly DeadTimeOutput[];
   savedCountdownIds?: readonly string[];
@@ -29,34 +28,37 @@ export function linkedSavedCountdowns(all: readonly SavedCountdown[], ids: reado
   return unarchived(all).filter((saved) => linked.has(saved.id));
 }
 
+/** What a timer started at once is: a saved timer, or a dead time of an item (its name, duration and ringtone). */
+type StartedTimer = Pick<DeadTime, 'label' | 'minutes'> & { ringtone?: string | null };
+
 /**
- * Starts a saved timer at once (its name, duration and ringtone), alone or for an item it is linked to; told in a toast.
- * @returns {(saved: SavedCountdown, item?: CountdownItem) => void} Start.
+ * Starts a timer at once, a saved timer or a dead time (its name, duration and ringtone), alone or for an item; told in
+ * a toast. Its duration is changed afterwards (« + 1 min », « + 5 min »).
+ * @returns {(timer: StartedTimer, item?: CountdownItem) => void} Start.
  */
-export function useStartSavedCountdown() {
+export function useStartCountdown() {
   const { start } = useCountdownMutations();
   const { data: spaces } = useWorkspaces();
-  return (saved: SavedCountdown, item?: CountdownItem) =>
+  return (timer: StartedTimer, item?: CountdownItem) =>
     start.mutate(
-      { label: saved.label, seconds: saved.minutes * 60, ringtone: saved.ringtone, ...(item && countdownItemInput(item, spaces?.currentWorkspaceId)) },
-      toastCallbacks(countdownStartedMessage(saved.minutes * 60)),
+      { label: timer.label, seconds: timer.minutes * 60, ringtone: timer.ringtone ?? null, ...(item && countdownItemInput(item, spaces?.currentWorkspaceId)) },
+      toastCallbacks(countdownStartedMessage(timer.minutes * 60)),
     );
 }
 
 /**
- * What an item launches, each with its label (« Lave-linge (1 h 30) ») and what it does: the dead times open the form
- * launching their timer (on the page « Alarmes », `useAlarmPage`), the saved timers start at once.
+ * What an item launches, each with its label (« Lave-linge (1 h 30) ») and what it does: its dead times and its saved
+ * timers start at once (`useStartCountdown`).
  * @returns {(launchers: ItemLaunchers, item: CountdownItem) => { deadTimes: object[], saved: object[] }} Launchers of an item.
  */
 export function useItemLaunchers() {
   const { data: all = [] } = useSavedCountdowns();
-  const startSaved = useStartSavedCountdown();
-  const alarmPage = useAlarmPage();
+  const startCountdown = useStartCountdown();
   return ({ deadTimes: value = [], savedCountdownIds = [] }: ItemLaunchers, item: CountdownItem) => {
     const deadTimes = readDeadTimes(value);
     return {
-      deadTimes: deadTimes.map((deadTime) => ({ label: timerLabel(deadTime), launch: () => alarmPage.launchCountdown({ item, deadTimes, deadTime }) })),
-      saved: linkedSavedCountdowns(all, savedCountdownIds).map((saved) => ({ label: timerLabel(saved), launch: () => startSaved(saved, item) })),
+      deadTimes: deadTimes.map((deadTime) => ({ label: timerLabel(deadTime), launch: () => startCountdown(deadTime, item) })),
+      saved: linkedSavedCountdowns(all, savedCountdownIds).map((saved) => ({ label: timerLabel(saved), launch: () => startCountdown(saved, item) })),
     };
   };
 }

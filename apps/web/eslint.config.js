@@ -356,12 +356,12 @@ const RESTRICTED_SYNTAX = [
   // The page « Alarmes » opened on a card by one brick (its history entry replaced from the page itself).
   {
     selector: "CallExpression[callee.name='navigate'] > CallExpression.arguments[callee.name=/^(alarmEditPath|newAlarmPath|newCountdownPath)$/]",
-    message: 'Utiliser useAlarmPage (features/alarms/hooks/use-alarm-page) : edit(id), add(taskId), launchCountdown(launch).',
+    message: 'Utiliser useAlarmPage (features/alarms/hooks/use-alarm-page) : edit(id), add(taskId), launchCountdown().',
   },
   // A timer is launched in place, in a card of the list of timers (CountdownList): the other places lead to it.
   {
     selector: "CallExpression[callee.name=/^open\\w*Panel$/] JSXElement[openingElement.name.name='CountdownForm']",
-    message: 'Un minuteur se lance sur place, dans une carte de la liste des minuteurs (CountdownList) ; ailleurs : useAlarmPage().launchCountdown(launch).',
+    message: 'Un minuteur se lance sur place, dans une carte de la liste des minuteurs (CountdownList) ; ailleurs : useAlarmPage().launchCountdown().',
   },
   // An element scrolled into view when it shows: one brick.
   {

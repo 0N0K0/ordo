@@ -9,9 +9,9 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { ListCard } from '../../../components/items/ListCard';
 import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 import { useCountdowns, useSavedCountdowns } from '../api';
-import { useStartSavedCountdown } from '../hooks/use-saved-countdowns';
+import { useStartCountdown } from '../hooks/use-saved-countdowns';
 import { timerLabel } from '../lib/countdowns';
-import { CountdownForm, type CountdownLaunch } from './CountdownForm';
+import { CountdownForm } from './CountdownForm';
 import { CountdownRow } from './CountdownRow';
 
 interface CountdownListProps {
@@ -21,10 +21,10 @@ interface CountdownListProps {
   bare?: boolean;
   /** With the buttons of the saved timers (false: they have their cards beside, the page « Alarmes »). Optional. Default = true. */
   withSaved?: boolean;
-  /** Timer being launched, given by the page (a request of another page: a dead time of an item); none: kept here. Optional. */
-  launching?: CountdownLaunch | null;
-  /** Opens (a launch) or closes (null) the form, with `launching`. Optional. */
-  onLaunchingChange?: (launch: CountdownLaunch | null) => void;
+  /** The form launching a timer open, held by the page (a request of another place); none: held here. Optional. */
+  launching?: boolean;
+  /** Opens (true) or closes (false) the form, with `launching`. Optional. */
+  onLaunchingChange?: (launching: boolean) => void;
 }
 
 /**
@@ -32,18 +32,18 @@ interface CountdownListProps {
  * form in a card at the top of the list, launched in place; in a popover, `compact`: the page « Alarmes » with it
  * opened, `useAlarmPage`), the saved timers of the workspace started in one click and « Minuteurs enregistrés », a link
  * to where they are managed (the column « Minuteurs » of the page « Alarmes », `SAVED_COUNTDOWNS_PATH`): the page
- * « Alarmes » (without them), the header, the home card. The form shows « Nouveau minuteur », or « Temps mort ·
- * Lessive » for a dead time of an item; « Lancer un minuteur » waits while it is open.
+ * « Alarmes » (without them), the header, the home card. The form is titled « Nouveau minuteur »; « Lancer un
+ * minuteur » waits while it is open.
  * @param {CountdownListProps} props Component props.
  * @returns {JSX.Element} List.
  */
 export function CountdownList({ compact = false, bare = compact, withSaved = true, launching, onLaunchingChange }: CountdownListProps) {
   const { data: countdowns, isPending } = useCountdowns();
   const { data: savedCountdowns = [] } = useSavedCountdowns();
-  const startSaved = useStartSavedCountdown();
+  const startSaved = useStartCountdown();
   const alarmPage = useAlarmPage();
-  const [own, setOwn] = useState<CountdownLaunch | null>(null);
-  const launch = launching === undefined ? own : launching;
+  const [own, setOwn] = useState(false);
+  const launch = launching ?? own;
   const setLaunch = onLaunchingChange ?? setOwn;
   const size = compact ? 'xs' : undefined;
   return (
@@ -51,8 +51,8 @@ export function CountdownList({ compact = false, bare = compact, withSaved = tru
       {launch && (
         <ListCard opened>
           <Stack gap="sm">
-            <Text fw={600}>{launch.item ? `Temps mort · ${launch.item.subject}` : 'Nouveau minuteur'}</Text>
-            <CountdownForm {...launch} onDone={() => setLaunch(null)} />
+            <Text fw={600}>Nouveau minuteur</Text>
+            <CountdownForm onDone={() => setLaunch(false)} />
           </Stack>
         </ListCard>
       )}
@@ -64,7 +64,7 @@ export function CountdownList({ compact = false, bare = compact, withSaved = tru
         !bare && !launch && <EmptyState compact icon={<TimerIcon aria-hidden />} message="Aucun minuteur en cours." />
       )}
       <Group gap="xs">
-        <ActionButton priority="secondary" size={size} icon={<TimerIcon aria-hidden />} disabled={Boolean(launch)} hint={launch ? 'Son formulaire est ouvert ci-dessus.' : undefined} onClick={() => (compact ? alarmPage.launchCountdown() : setLaunch({}))}>
+        <ActionButton priority="secondary" size={size} icon={<TimerIcon aria-hidden />} disabled={launch} hint={launch ? 'Son formulaire est ouvert ci-dessus.' : undefined} onClick={() => (compact ? alarmPage.launchCountdown() : setLaunch(true))}>
           Lancer un minuteur
         </ActionButton>
         {(withSaved ? unarchived(savedCountdowns) : []).map((saved) => (

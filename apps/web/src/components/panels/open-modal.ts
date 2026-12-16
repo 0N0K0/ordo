@@ -20,11 +20,3 @@ export function openModal(title: ReactNode, render: (close: () => void) => React
   modals.open({ modalId, title, size: options.size, onClose: options.onClose, children: createElement(InDialogContext.Provider, { value: true }, render(close)) });
   return close;
 }
-
-/**
- * Closes every modal (a preview of the calendar): the page changes for something they would hide.
- * @returns {void}
- */
-export function closeModals(): void {
-  modals.closeAll();
-}

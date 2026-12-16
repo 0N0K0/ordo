@@ -117,7 +117,7 @@ Une routine se déplace par glisser-déposer, comme une tâche : avant une autre
 - « Transformer en tâche » (désactivé sur une routine qui a des sous-routines, infobulle « Une routine qui a des sous-routines ne devient pas une tâche. »).
 - « Archiver » / « Restaurer ».
 - « Supprimer la routine » (la routine elle-même, pas une occurrence).
-- Avec des temps morts (routine non archivée) : section « Temps morts », « Lancer « Lave-linge (1 h 30) » » pour son occurrence en cours ; avec des minuteurs enregistrés, section « Minuteurs », « Lancer « Œufs durs (9 min) » » (aussitôt, pour son occurrence en cours). Le menu du panneau les propose aussi, pour l’occurrence ouverte ; le menu d’une ligne de « Ma journée », pour son occurrence.
+- Avec des temps morts (routine non archivée) : section « Temps morts », « Lancer « Lave-linge (1 h 30) » » (aussitôt, pour son occurrence en cours) ; avec des minuteurs enregistrés, section « Minuteurs », « Lancer « Œufs durs (9 min) » » (aussitôt, pour son occurrence en cours). Le menu du panneau les propose aussi, pour l’occurrence ouverte ; le menu d’une ligne de « Ma journée », pour son occurrence.
 
 Le panneau d’une routine existante a aussi un menu « … » (dans l’en-tête, après le libellé), comme celui d’une tâche : « Ajouter une sous-routine », « Dupliquer », « Héritage… » (une sous-routine), « Transformer en tâche », « Archiver », « Supprimer » ; archivée : « Restaurer », « Supprimer ». Ce sont les mêmes actions que celles de sa ligne (même confirmation de suppression, avec le choix pour ses sous-routines) ; après « Supprimer », le panneau se ferme (supprimée depuis sa ligne ou la sélection aussi).
 

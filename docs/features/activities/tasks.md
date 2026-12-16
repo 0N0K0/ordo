@@ -117,7 +117,7 @@ Grouper par : état, projet (en arbre), statut, priorité, type, assignés, bén
 
 - « Modifier » (panneau latéral ; pas sur une tâche archivée, qui s'ouvre en lecture seule d'un clic sur sa ligne), comme dans les autres tableaux.
 - « Ajouter une sous-tâche » (pas sur une tâche archivée).
-- « Annuler » (sauf une tâche annulée), « Dupliquer », « Transférer », « Héritage… » (une sous-tâche), « Transformer en routine », « Envoyer sur GitHub » (une tâche pas sur GitHub d’une arborescence liée, voir [GitHub](../cross-cutting/github.md#envoyer-sur-github)), « Archiver », « Supprimer » ; puis, avec des temps morts, la section « Temps morts » : « Lancer « Lave-linge (1 h 30) » » ; avec des minuteurs enregistrés, la section « Minuteurs » : « Lancer « Œufs durs (9 min) » » (aussitôt) ; sur une tâche archivée : « Restaurer », « Supprimer ». Le même menu est celui du panneau d’une tâche (« … »).
+- « Annuler » (sauf une tâche annulée), « Dupliquer », « Transférer », « Héritage… » (une sous-tâche), « Transformer en routine », « Envoyer sur GitHub » (une tâche pas sur GitHub d’une arborescence liée, voir [GitHub](../cross-cutting/github.md#envoyer-sur-github)), « Archiver », « Supprimer » ; puis, avec des temps morts, la section « Temps morts » : « Lancer « Lave-linge (1 h 30) » » (aussitôt) ; avec des minuteurs enregistrés, la section « Minuteurs » : « Lancer « Œufs durs (9 min) » » (aussitôt) ; sur une tâche archivée : « Restaurer », « Supprimer ». Le même menu est celui du panneau d’une tâche (« … »).
 
 ### Transformer en routine
 
