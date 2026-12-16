@@ -11,13 +11,17 @@ import { useCountdownMutations, useSavedCountdowns } from '../api';
 import { COUNTDOWN_DEFAULT_NAME, countdownItemInput, countdownStartedMessage, timerLabel, type CountdownItem } from '../lib/countdowns';
 import { LabelField } from '../../../components/inputs/LabelField';
 
-export interface CountdownFormProps {
+/** What a timer is launched for: a dead time of an item (none: a timer of its own). */
+export interface CountdownLaunch {
   /** Item whose dead time it is launched for (none: a timer of its own). Optional. */
   item?: CountdownItem;
   /** Dead times of that item, one of them chosen (its name, duration and ringtone). Optional. */
   deadTimes?: readonly DeadTime[];
   /** Dead time chosen at first. Optional. Default = the first one. */
   deadTime?: DeadTime;
+}
+
+export interface CountdownFormProps extends CountdownLaunch {
   onDone: () => void;
 }
 
@@ -29,9 +33,9 @@ export interface CountdownFormProps {
 const valuesOf = (deadTime: { label: string; minutes: number; ringtone?: string | null } | undefined): CountdownFormValues => ({ label: deadTime?.label ?? '', duration: durationText(deadTime?.minutes ?? 10), ringtone: deadTime?.ringtone ?? null });
 
 /**
- * Starts a timer (« Lancer un minuteur »): a saved timer of the workspace chosen (« Minuteur enregistré ») gives its
+ * Starts a timer (« Lancer un minuteur »), in a card at the top of the list of timers (`CountdownList`): a saved timer of the workspace chosen (« Minuteur enregistré ») gives its
  * name, duration and ringtone, else they are typed: its name (optional), its duration (typed, or a duration offered
- * at once), its ringtone; launched for a dead time of a task or a routine (« Lancer un temps mort »), the dead time
+ * at once), its ringtone; launched for a dead time of a task or a routine (its card titled « Temps mort · Lessive »), the dead time
  * chosen gives them (its estimated time stays editable). The timers running keep running.
  * @param {CountdownFormProps} props Component props.
  * @returns {JSX.Element} Form.

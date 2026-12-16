@@ -26,8 +26,8 @@ Interne : `useCountdownMutation`.
 
 ### `components/CountdownForm.tsx`
 
-- `CountdownForm({ item?, deadTimes?, deadTime?, onDone })` : « Nouveau minuteur » / « Lancer un temps mort » (`countdownFormSchema`) : « Minuteur enregistré » (sans élément, quand l’espace en a de non archivés : reprend nom, durée et sonnerie), « Temps mort » (choix parmi ceux de l’élément, s’il en a plusieurs), « Libellé » (« Minuteur » par défaut), « Durée » (`parseDuration`), durées proposées (`COUNTDOWN_PRESETS`, `Chip`), « Sonnerie » (`RingtoneSelect`), « Lancer » ; toast « Minuteur lancé : 10 min. » (`countdownStartedMessage`). Lancé pour un élément, le minuteur garde l’élément, son nom, son lien et l’espace ouvert (`countdownItemInput`).
-- `CountdownFormProps` (type). Interne : `valuesOf(deadTime)`.
+- `CountdownForm({ item?, deadTimes?, deadTime?, onDone })` : le lancement d’un minuteur, sur place dans une carte en haut de la liste des minuteurs (`CountdownList` ; `countdownFormSchema`) : « Minuteur enregistré » (sans élément, quand l’espace en a de non archivés : reprend nom, durée et sonnerie), « Temps mort » (choix parmi ceux de l’élément, s’il en a plusieurs), « Libellé » (« Minuteur » par défaut), « Durée » (`parseDuration`), durées proposées (`COUNTDOWN_PRESETS`, `Chip`), « Sonnerie » (`RingtoneSelect`), « Lancer » ; toast « Minuteur lancé : 10 min. » (`countdownStartedMessage`). Lancé pour un élément, le minuteur garde l’élément, son nom, son lien et l’espace ouvert (`countdownItemInput`).
+- `CountdownLaunch` (type) : ce pour quoi un minuteur est lancé (`item`, `deadTimes`, `deadTime` : un temps mort d’un élément ; rien : un minuteur à lui). `CountdownFormProps` (type : `CountdownLaunch` et `onDone`). Interne : `valuesOf(deadTime)`. Garde eslint : `CountdownForm` dans un `open…Panel` refusé.
 
 ### `components/CountdownRow.tsx`
 
@@ -36,7 +36,7 @@ Interne : `useCountdownMutation`.
 
 ### `components/CountdownList.tsx`
 
-- `CountdownList({ compact?, bare?, withSaved? })` : les minuteurs (`CountdownRow`), « Aucun minuteur en cours. » (pas en `compact` ni `bare`), « Lancer un minuteur » (`openCountdownForm`, le formulaire de « Ajouter › Minuteur » ; petit en `compact`), un bouton par minuteur enregistré non archivé (`useStartSavedCountdown`, en un clic ; pas avec `withSaved` faux : la page « Alarmes » les montre dans sa liste, `SavedCountdownsSettings plain`), puis le lien « Minuteurs enregistrés » (`SAVED_COUNTDOWNS_PATH` de `app/pages.ts`, `/alarms?tab=countdowns` : la colonne « Minuteurs » de la page « Alarmes », son onglet sur un écran étroit ; pas avec `withSaved` faux). Utilisé par la page « Alarmes », la bulle de `CountdownWidget` (`compact`) et la carte « Chrono et alarmes » de l’accueil (`bare`).
+- `CountdownList({ compact?, bare?, withSaved?, launching?, onLaunchingChange? })` : en haut, la carte du lancement d’un minuteur ouverte (`ListCard opened`, titre « Nouveau minuteur » ou « Temps mort · Lessive », `CountdownForm`, fermée une fois lancé ou annulé ; tenue par la liste, ou par la page avec `launching` et `onLaunchingChange`), les minuteurs (`CountdownRow`), « Aucun minuteur en cours. » (pas en `compact` ni `bare`, ni le formulaire ouvert), « Lancer un minuteur » (ouvre la carte, désactivé tant qu’elle est ouverte, « Son formulaire est ouvert ci-dessus. » ; en `compact`, petit, mène à la page « Alarmes », la carte ouverte : `useAlarmPage().launchCountdown()`), un bouton par minuteur enregistré non archivé (`useStartSavedCountdown`, en un clic ; pas avec `withSaved` faux : la page « Alarmes » les montre dans sa liste, `SavedCountdownsSettings plain`), puis le lien « Minuteurs enregistrés » (`SAVED_COUNTDOWNS_PATH` de `app/pages.ts`, `/alarms?tab=countdowns` : la colonne « Minuteurs » de la page « Alarmes », son onglet sur un écran étroit ; pas avec `withSaved` faux). Utilisé par la page « Alarmes », la bulle de `CountdownWidget` (`compact`) et la carte « Chrono et alarmes » de l’accueil (`bare`).
 
 ### `components/CountdownWidget.tsx`
 
@@ -44,7 +44,7 @@ Interne : `useCountdownMutation`.
 
 ### `components/DeadTimesField.tsx`
 
-- `DeadTimesField({ value, onChange, item, disabled? })` : champ « Temps morts » d’une tâche (`TaskPanel`) ou d’une routine (`RoutineForm`) : une ligne par temps mort (libellé, durée tapée `durationText` / `parseDuration`, `RingtoneSelect`, « Lancer », « Retirer »), « Ajouter un temps mort » (`DEAD_TIMES_MAX`) ; les lignes valides sont enregistrées en quittant leurs champs (`onChange`) ; une ligne quittée invalide (son erreur dessous) retient l’enregistrement jusqu’à être corrigée ou retirée, une nouvelle ligne pas encore quittée reste à part ; un enregistrement d’ailleurs remplace les lignes enregistrées. Les minuteurs lancés pour l’élément (`countdownOf`) dessous.
+- `DeadTimesField({ value, onChange, item, disabled? })` : champ « Temps morts » d’une tâche (`TaskPanel`) ou d’une routine (`RoutineForm`) : une ligne par temps mort (libellé, durée tapée `durationText` / `parseDuration`, `RingtoneSelect`, « Lancer », « Retirer »), « Ajouter un temps mort » (`DEAD_TIMES_MAX`) ; les lignes valides sont enregistrées en quittant leurs champs (`onChange`) ; une ligne quittée invalide (son erreur dessous) retient l’enregistrement jusqu’à être corrigée ou retirée, une nouvelle ligne pas encore quittée reste à part ; un enregistrement d’ailleurs remplace les lignes enregistrées. « Lancer » d’une ligne mène à la page « Alarmes », la carte de son lancement ouverte (`useAlarmPage().launchCountdown`). Les minuteurs lancés pour l’élément (`countdownOf`) dessous.
 - Internes : `DeadTimeRow`, `rowOf`, `deadTimeOf`, `LABEL_REQUIRED`.
 
 ### `components/SavedCountdownsField.tsx`
@@ -62,7 +62,7 @@ Interne : `useCountdownMutation`.
 - `ItemLaunchers` (type) : ce qu’un élément lance (`deadTimes`, `savedCountdownIds`).
 - `linkedSavedCountdowns(all, ids)` : les minuteurs enregistrés d’un élément, dans l’ordre de la liste, sans les archivés.
 - `useStartSavedCountdown()` : lance un minuteur enregistré aussitôt (nom, durée, sonnerie), seul ou pour un élément ; toast « Minuteur lancé : 9 min. ». Utilisé aussi par `SavedCountdownsSettings`.
-- `useItemLaunchers()` : les lanceurs d’un élément (libellé `timerLabel`, action) : les temps morts ouvrent le formulaire, les minuteurs enregistrés démarrent aussitôt. Utilisé par `useCountdownMenuEntries`.
+- `useItemLaunchers()` : les lanceurs d’un élément (libellé `timerLabel`, action) : les temps morts ouvrent le formulaire, sur la page « Alarmes » (`useAlarmPage().launchCountdown`), les minuteurs enregistrés démarrent aussitôt. Utilisé par `useCountdownMenuEntries`.
 - `useCountdownMenuEntries()` : entrées du menu « … » d’un élément, sections « Temps morts » et « Minuteurs », « Lancer « … » » ; rien sans eux. Utilisé par `useTaskActions`, `useRoutineOccurrenceMenu`, `RoutineForm`, `useEventMenu`, `ListPage`.
 - `SavedCountdownExtra` (type), `useSavedCountdownItems()` : la liste et le formulaire des minuteurs enregistrés (`SettingsItemKind` : « Libellé », « Durée » tapée enregistrée en la quittant, « Sonnerie » `RingtoneSelect` ; `savedCountdownFormSchema`, minutes par `parseDuration`).
 
@@ -90,9 +90,4 @@ Interne : `useCountdownMutation`.
 - `features/calendar/lib/event-countdowns.ts` : `eventCountdownItem(event, occurrenceDate)` (lien « Voir l’agenda », `calendarRingPage` partagé).
 - `features/lists/lib/list-countdowns.ts` : `listCountdownItem(list)` (lien « Ouvrir la liste », `listPath`).
 - `lib/alarm-sound.ts` : `previewRingtone` (« Écouter » de `RingtoneSelect`).
-## `components/`
-
-### `components/open-countdown-form.tsx`
-
-- `openCountdownForm(props?)` : ouvre `CountdownForm` dans le panneau (`panelId: 'new-countdown'`), « Nouveau minuteur » ou « Lancer un temps mort · Lessive ». Utilisé par « Ajouter › Minuteur » (`QuickActions`), `CountdownList`, `DeadTimesField`, `useItemLaunchers`.
 

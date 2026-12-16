@@ -10,7 +10,7 @@ import { toastCallbacks } from '../../../components/feedback/notify';
 import { useWorkspaces } from '../../workspaces/api';
 import { savedCountdownsQueryKey, useCountdownMutations, useSavedCountdownMutations, useSavedCountdowns, type DeadTimeOutput, type SavedCountdown } from '../api';
 import { countdownItemInput, countdownStartedMessage, timerLabel, type CountdownItem } from '../lib/countdowns';
-import { openCountdownForm } from '../components/open-countdown-form';
+import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 
 /** What an item launches: its dead times (each opens the form, its duration editable) and its saved timers (at once). */
 export interface ItemLaunchers {
@@ -45,16 +45,17 @@ export function useStartSavedCountdown() {
 
 /**
  * What an item launches, each with its label (« Lave-linge (1 h 30) ») and what it does: the dead times open the form
- * launching their timer, the saved timers start at once.
+ * launching their timer (on the page « Alarmes », `useAlarmPage`), the saved timers start at once.
  * @returns {(launchers: ItemLaunchers, item: CountdownItem) => { deadTimes: object[], saved: object[] }} Launchers of an item.
  */
 export function useItemLaunchers() {
   const { data: all = [] } = useSavedCountdowns();
   const startSaved = useStartSavedCountdown();
+  const alarmPage = useAlarmPage();
   return ({ deadTimes: value = [], savedCountdownIds = [] }: ItemLaunchers, item: CountdownItem) => {
     const deadTimes = readDeadTimes(value);
     return {
-      deadTimes: deadTimes.map((deadTime) => ({ label: timerLabel(deadTime), launch: () => openCountdownForm({ item, deadTimes, deadTime }) })),
+      deadTimes: deadTimes.map((deadTime) => ({ label: timerLabel(deadTime), launch: () => alarmPage.launchCountdown({ item, deadTimes, deadTime }) })),
       saved: linkedSavedCountdowns(all, savedCountdownIds).map((saved) => ({ label: timerLabel(saved), launch: () => startSaved(saved, item) })),
     };
   };

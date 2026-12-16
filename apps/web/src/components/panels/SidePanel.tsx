@@ -1,9 +1,9 @@
 import { Drawer, Text, type DrawerProps } from '@mantine/core';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsPhone } from '../../hooks/use-is-phone';
 import { InDialogContext } from '../dialogs/in-dialog';
 import { SIDE_PANELS } from './panel-widths';
-import { closePanel, PanelFlushContext, useOpenPanels, type PanelFlush, type PanelSize } from './panels';
+import { closePanel, PanelFlushContext, registerPanelSave, useOpenPanels, type PanelFlush, type PanelSize } from './panels';
 import { ResizeHandle } from './ResizeHandle';
 import classes from './SidePanel.module.css';
 import { useResizablePanel } from './use-resizable-panel';
@@ -15,6 +15,8 @@ interface SidePanelProps extends Omit<DrawerProps, 'position' | 'size' | 'title'
   title: ReactNode;
   /** Width. Optional. Default = 'md'. */
   size?: PanelSize;
+  /** Id of the panel opened by `openPanel`: its save registered for `closeUnlockedPanels`. Optional. */
+  panelId?: string;
 }
 
 /**
@@ -41,7 +43,7 @@ export function PanelTitle({ children }: { children: ReactNode }) {
  * @param {SidePanelProps} props Component props.
  * @returns {JSX.Element} Panel.
  */
-export function SidePanel({ title, size = 'md', children, onClose, opened, withCloseButton = true, ...props }: SidePanelProps) {
+export function SidePanel({ title, size = 'md', children, onClose, opened, withCloseButton = true, panelId, ...props }: SidePanelProps) {
   const phone = useIsPhone();
   const [flushes] = useState(() => new Set<PanelFlush>());
   // A close refused once (an invalid field): the next one closes.
@@ -58,15 +60,24 @@ export function SidePanel({ title, size = 'md', children, onClose, opened, withC
   );
 
   /**
+   * Saves what its content holds; on an invalid field (not saved), that field focused once its error shows.
+   * @returns {boolean} Saved.
+   */
+  const save = useCallback(() => {
+    const saved = [...flushes].map((flush) => flush()).every(Boolean);
+    // Its error shows on the next render: the field is focused then.
+    if (!saved) requestAnimationFrame(() => content.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+    return saved;
+  }, [flushes]);
+  useEffect(() => (panelId ? registerPanelSave(panelId, save) : undefined), [panelId, save]);
+
+  /**
    * Closes the panel once what its content holds is saved (kept open once on an invalid field).
    * @returns {void}
    */
   const close = () => {
-    const saved = [...flushes].map((flush) => flush()).every(Boolean);
-    if (!saved && !refused.current) {
+    if (!save() && !refused.current) {
       refused.current = true;
-      // Its error shows on the next render: the field is focused then.
-      requestAnimationFrame(() => content.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     refused.current = false;
@@ -116,6 +127,7 @@ export function SidePanelHost() {
       {panels.map((panel) => (
         <SidePanel
           key={panel.panelId}
+          panelId={panel.panelId}
           opened
           title={panel.title}
           size={panel.size}

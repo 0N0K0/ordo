@@ -1,4 +1,7 @@
-import { ALARM_PARAMS, PAGES } from '../../../app/pages';
+import { ALARM_PARAMS, COUNTDOWN_PARAMS, PAGES } from '../../../app/pages';
+import { useLocation } from 'react-router';
+import type { CountdownLaunch } from '../../countdowns/components/CountdownForm';
+import type { AlarmPageState } from '../hooks/use-alarm-page';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -37,6 +40,10 @@ const COLUMN_TITLES: Record<AlarmColumn, { label: string; icon: ReactNode }> = {
 const REQUEST_PARAMS = [ALARM_PARAMS.edit, ALARM_PARAMS.add, ALARM_PARAMS.task] as const;
 /** The column « Alarmes » shown with the card asked (the tab by default, on a narrow screen). */
 const ALARMS_TAB = { tab: null };
+/** Parameter of the address opening the launch of a timer (`?countdown=new`). */
+const COUNTDOWN_REQUEST_PARAMS = [COUNTDOWN_PARAMS.launch] as const;
+/** The column « Minuteurs » shown with the launch asked (its tab, on a narrow screen). */
+const COUNTDOWNS_TAB = { tab: 'countdowns' };
 
 /** The column « Alarmes »: its alarms, a new one being created (its values), the one edited, and their opening. */
 interface AlarmsColumnProps {
@@ -93,7 +100,9 @@ function AlarmsColumn({ context, adding, setAdding, editing, setEditing, asked, 
  * card; `newAlarmPath`: `?new=1`, `&task=<id>`, a new alarm at the top, its task, project and label prefilled), the
  * request taken once and removed from the address (`useParamsRequest`), the column « Alarmes » shown; an alarm asked
  * that is not there (deleted meanwhile): « Alarme introuvable. », nothing opened; a new alarm asked while one is open:
- * the open one kept, with what is typed in it.
+ * the open one kept, with what is typed in it. A timer is launched here, in a card at the top of the column
+ * « Minuteurs », when another place asks it (`newCountdownPath`: `?countdown=new`, the dead time of an item given by the
+ * navigation, `AlarmPageState`), the column « Minuteurs » shown; one already open is kept.
  * @returns {JSX.Element} Page.
  */
 export function AlarmsPage() {
@@ -106,6 +115,9 @@ export function AlarmsPage() {
   const [adding, setAdding] = useState<AlarmDefaults | null>(null);
   // The alarm edited in its card.
   const [editing, setEditing] = useState<string | null>(null);
+  // The timer being launched in a card at the top of the column « Minuteurs » (a dead time of an item, or not).
+  const [launching, setLaunching] = useState<CountdownLaunch | null>(null);
+  const location = useLocation();
   // The alarm asked by the address, until the alarms loaded tell whether it is there.
   const [asked, setAsked] = useState<string | null>(null);
   /**
@@ -141,12 +153,19 @@ export function AlarmsPage() {
     },
     ALARMS_TAB,
   );
+  // Asked by another page: a timer to launch, a dead time of an item given by the navigation.
+  useParamsRequest(
+    COUNTDOWN_REQUEST_PARAMS,
+    // A launch already open keeps what is typed in it.
+    () => setLaunching((current) => current ?? (location.state as AlarmPageState | null)?.countdownLaunch ?? {}),
+    COUNTDOWNS_TAB,
+  );
 
   const columns: Record<AlarmColumn, ReactNode> = {
     alarms: <AlarmsColumn context={context} adding={adding} setAdding={(value) => (value ? startAdding(value) : setAdding(null))} editing={editing} setEditing={setEditing} asked={asked} onAskedChecked={onAskedChecked} />,
     countdowns: (
       <Stack gap="md">
-        <CountdownList withSaved={false} />
+        <CountdownList withSaved={false} launching={launching} onLaunchingChange={setLaunching} />
         <SavedCountdownsSettings plain />
       </Stack>
     ),

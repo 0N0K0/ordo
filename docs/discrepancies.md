@@ -46,7 +46,6 @@ Aucun pour l’instant.
 
 Écarts aux [règles d’expérience utilisateur](ux.md), relevés sans audit complet :
 
-- Formulaires très simples (minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.
 - **Actions qui défilent avec le contenu :** le pied d’un formulaire et la barre d’un tableau restent visibles ([UX](ux.md#toujours-visible-replié-au-besoin)), sauf : « Enregistrer » d’un document de la bibliothèque, au-dessus de ses commentaires, et ses trois ajouts dans l’en-tête de la page au lieu de la barre de son tableau (`features/library/components/LibraryForms.tsx`, `features/library/pages/LibraryPage.tsx` : la bibliothèque est à réécrire). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Modèle de données

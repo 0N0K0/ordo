@@ -64,6 +64,37 @@ export function closePanel(panelId: string): void {
   panel.onClose?.();
 }
 
+/** Saves of the panels shown (`SidePanel`), by panel id: what their content holds saved, false on an invalid field. */
+const panelSaves = new Map<string, () => boolean>();
+
+/**
+ * Registers the save of a panel shown (`SidePanel`), for `closeUnlockedPanels`.
+ * @param {string} panelId Id of the panel.
+ * @param {() => boolean} save Saves what its content holds (`usePanelFlush`); false on an invalid field (its error shown, focused).
+ * @returns {() => void} Unregistration.
+ */
+export function registerPanelSave(panelId: string, save: () => boolean): () => void {
+  panelSaves.set(panelId, save);
+  return () => {
+    if (panelSaves.get(panelId) === save) panelSaves.delete(panelId);
+  };
+}
+
+/**
+ * Closes every side panel but those only their content closes (`locked`), once what they hold is saved, as by their
+ * close button: the page changes for something they would hide (a card to open on another page). A field invalid in
+ * one of them: none closed, the field focused with its error (false).
+ * @returns {boolean} Closed (false: an invalid field keeps them open).
+ */
+export function closeUnlockedPanels(): boolean {
+  const unlocked = opened.filter((item) => !item.locked);
+  // Every panel saved (no short cut: each shows its own errors).
+  const saved = unlocked.map((panel) => panelSaves.get(panel.panelId)?.() ?? true);
+  if (!saved.every(Boolean)) return false;
+  for (const panel of unlocked) closePanel(panel.panelId);
+  return true;
+}
+
 /** Options of a form panel: its width, whether only its content closes it, what follows its closing, its id. */
 interface FormPanelOptions {
   size?: PanelSize;
