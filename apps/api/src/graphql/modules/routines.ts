@@ -654,7 +654,23 @@ interface OccurrenceState {
   /** Of an archived routine: an occurrence before its archiving, read only. */
   archived: boolean;
   slots: SlotState[];
+  /** Open several days, in a period: its times of the day as each of its days within the period allows them (read only when asked). */
+  days: () => OccurrenceDay[];
 }
+
+/** A day of an occurrence open several days: its times of the day as that day allows them (`slotsOnDay`). */
+interface OccurrenceDay {
+  date: string;
+  slots: SlotState[];
+}
+
+const OccurrenceDayRef = builder.objectRef<OccurrenceDay>('RoutineOccurrenceDay').implement({
+  description: 'A day of an occurrence open several days, with its times of the day as that day allows them.',
+  fields: (t) => ({
+    date: t.field({ type: 'Date', resolve: (day) => parseDay(day.date) }),
+    slots: t.field({ type: [RoutineSlotRef], description: 'Its times of the day, their windows those of that day (none: not that day; done: as the occurrence has them).', resolve: (day) => day.slots }),
+  }),
+});
 
 const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurrence').implement({
   description: 'Occurrence of a routine on a day (for the calendar).',
@@ -684,6 +700,11 @@ const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurren
     reason: t.exposeString('reason', { nullable: true, description: '« Motif » of the exception it follows (cancelled: shown with it, struck through); null: none.' }),
     archived: t.exposeBoolean('archived', { description: 'Of an archived routine (an occurrence due before the day it was archived): read only.' }),
     slots: t.field({ type: [RoutineSlotRef], resolve: (occurrence) => occurrence.slots }),
+    days: t.field({
+      type: [OccurrenceDayRef],
+      description: 'Open several days (its first day before its real due day), neither cancelled nor read for a single day: each of its days within the period, its times of the day as that day allows them (each moment on its own days); none otherwise.',
+      resolve: (occurrence) => occurrence.days(),
+    }),
   }),
 });
 
@@ -786,6 +807,18 @@ builder.queryFields((t) => ({
             timing.calls += 1;
           }
           const ticks = new Map(checks.filter((check) => formatDay(check.date) === date).map((check) => [check.slot, check.doneAt]));
+          const slots = dayTickedSlots(routine, date, ticks, context, listDay);
+          /**
+           * Open several days: each of its days within the period, with the times of the day it allows (read only when
+           * the field is asked).
+           * @returns {OccurrenceDay[]} Days.
+           */
+          const days = (): OccurrenceDay[] => {
+            const list: OccurrenceDay[] = [];
+            if (listDay || cancelled || start >= due) return list;
+            for (let day = start < from ? from : start; day <= due && day <= to; day = addDays(day, 1)) list.push({ date: day, slots: routines.slotsOnDay(routine, date, day, slots, context) });
+            return list;
+          };
           return {
             routineId: routine.id,
             date,
@@ -799,7 +832,8 @@ builder.queryFields((t) => ({
             cancelled,
             reason,
             archived: routine.archivedAt !== null,
-            slots: dayTickedSlots(routine, date, ticks, context, listDay),
+            slots,
+            days,
           };
         });
       });

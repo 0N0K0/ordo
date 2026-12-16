@@ -49,7 +49,7 @@ import { useSearchParams } from 'react-router';
 import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../components/feedback/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
-import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
+import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
 import { momentRow, routineColor } from '../../routines/lib/routine-format';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
@@ -80,7 +80,21 @@ import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan,
 import { slotOccurrenceKey } from '../lib/slot-occurrences';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { agendaRoutineMoments, calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
+import {
+  agendaMomentDays,
+  calendarMinute,
+  drawnEnd,
+  lateMoment,
+  lateRoutineBlockKey,
+  overflowWords,
+  routineBlockKey,
+  routineMomentDays,
+  taskBlockKey,
+  taskDayMoved,
+  taskSpans,
+  type MomentDay,
+  type TaskShownSpan,
+} from '../lib/day-block-items';
 import { useDayBlocks } from '../hooks/use-day-blocks';
 import { CalendarBlock } from '../components/CalendarBlock';
 import { CalendarBlockFields } from '../components/CalendarBlockFields';
@@ -494,74 +508,145 @@ export function CalendarPage() {
       const routineCategory = mapById(routinesData?.routineCategories ?? []);
       // A parent routine (a group of sub-routines not archived) is never done itself: only its sub-routines show.
       const parents = routineGroupIds(routinesData?.routines ?? []);
+      /**
+       * Part of a moment of a routine on a day: its event (its window that day, or the whole day) and its block.
+       * @param {{ routine: Routine, occurrence: RoutineOccurrenceRef, slot: RoutineOccurrence['slots'][number], key: string, blockKey: string | null, day: string, part: MomentDay | null, range: DayInterval | null, late: boolean, fixed: boolean, movedFrom: string | null }} moment Moment: its routine, occurrence, key, day; its part of its window (none: the whole day, late), its range; late now; not dragged (a moment of its occurrence done, late).
+       * @returns {RoutinePart} Part.
+       */
+      const routinePart = ({
+        routine,
+        occurrence,
+        slot,
+        key,
+        blockKey,
+        day,
+        part,
+        range: momentWindow,
+        late,
+        fixed,
+        movedFrom,
+      }: {
+        routine: Routine;
+        occurrence: RoutineOccurrenceRef;
+        slot: RoutineOccurrence['slots'][number];
+        key: string;
+        blockKey: string | null;
+        day: string;
+        part: MomentDay | null;
+        range: DayInterval | null;
+        late: boolean;
+        fixed: boolean;
+        movedFrom: string | null;
+      }): RoutinePart => {
+        // Cancelled or archived: struck through or dimmed, read only; late now: in the lateness colour.
+        const locked = occurrence.cancelled || occurrence.archived || fixed;
+        const color = routineColor(routine, routineCategory, context.projectById) ?? 'var(--mantine-color-gray-6)';
+        const interval = part ? partInterval(part.window, part.whole) : null;
+        const index = part?.part ?? 0;
+        return {
+          blockKey,
+          first: index === 0,
+          day,
+          range: momentWindow,
+          interval,
+          travelBefore: index === 0 ? routine.travelBefore : 0,
+          travelAfter: !part || part.last ? routine.travelAfter : 0,
+          // Its fields as this moment shows them (its own hours).
+          lines: () => blockLines.routines(momentRow(routine, slot)),
+          event: {
+            id: `${key}${index ? `:${index}` : ''}`,
+            title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, Boolean(occurrence.cancelled), occurrence.reason),
+            allDay: interval === null,
+            start: interval ? calendarMinute(day, interval.start) : day,
+            end: interval ? calendarMinute(day, interval.end) : addDays(day, 1),
+            backgroundColor: 'transparent',
+            borderColor: late ? LATE_BORDER : color,
+            textColor: 'var(--mantine-color-text)',
+            classNames: [
+              classes.task,
+              classes.routine,
+              ...(slot.done || occurrence.cancelled ? [classes.closed] : []),
+              ...(movedFrom ? [classes.moved] : []),
+              ...(occurrence.archived ? [classes.archived] : []),
+            ],
+            // Dragged to another day or hour: asks which occurrences change (its window moves by as much); its block
+            // dragged within its range: its start, for this occurrence only. Its length is the time it takes, not
+            // its window: not stretched.
+            startEditable: index === 0 && !locked,
+            durationEditable: false,
+            extendedProps: { kind: 'routine', occurrence, movedFrom },
+          },
+        };
+      };
+      // The moments of the routines late now, placed today: their occurrence leaves them out that day.
+      const late = blocksShown ? (dayBlocksData?.late ?? []) : [];
+      const lateDay = dayBlocksData?.today;
+      const isLate = lateMoment(late);
       for (const occurrence of routineOccurrences.data ?? []) {
         const routine = routineById.get(occurrence.routineId);
         // An archived routine: its occurrences before its archiving, with the archived items.
         if (!routine || (occurrence.archived && !showArchived) || parents.has(routine.id) || !kept.routine(routine.id)) continue;
-        // Cancelled or archived: struck through or dimmed, read only.
-        const locked = occurrence.cancelled || occurrence.archived;
-        const color = routineColor(routine, routineCategory, context.projectById) ?? 'var(--mantine-color-gray-6)';
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
-        // Its moments possible in it, never one its days or its condition leave no window.
-        for (const slot of agendaRoutineMoments(occurrence)) {
+        // Its moments possible in it, never one its days or its condition leave no window; open several days, each
+        // moment on its own days.
+        for (const { day: on, slot, apart } of agendaMomentDays(occurrence)) {
+          if (on === lateDay && !slot.done && isLate(routine.id, occurrence.date, slot.index)) continue;
           // Its days (a night: until midnight, then the end of its window on each day after, not dragged), its range
           // from its first day, and its block in it.
-          const { parts, range: momentWindow } = routineMomentDays(occurrence, slot);
-          const key = routineBlockKey(routine.id, occurrence.date, slot.index);
-          const blockKey = blocksShown ? key : null;
-          for (const { on, window, part, last, whole } of parts) {
-            const interval = partInterval(window, whole);
-            routineParts.push({
-              blockKey,
-              first: part === 0,
-              day: on,
-              range: momentWindow,
-              interval,
-              travelBefore: part === 0 ? routine.travelBefore : 0,
-              travelAfter: last ? routine.travelAfter : 0,
-              // Its fields as this moment shows them (its own hours).
-              lines: () => blockLines.routines(momentRow(routine, slot)),
-              event: {
-                id: `${key}${part ? `:${part}` : ''}`,
-                title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, occurrence.cancelled, occurrence.reason),
-                allDay: interval === null,
-                start: interval ? calendarMinute(on, interval.start) : on,
-                end: interval ? calendarMinute(on, interval.end) : addDays(on, 1),
-                backgroundColor: 'transparent',
-                borderColor: color,
-                textColor: 'var(--mantine-color-text)',
-                classNames: [
-                  classes.task,
-                  classes.routine,
-                  ...(slot.done || occurrence.cancelled ? [classes.closed] : []),
-                  ...(occurrence.movedFrom ? [classes.moved] : []),
-                  ...(occurrence.archived ? [classes.archived] : []),
-                ],
-                // Dragged to another day or hour: asks which occurrences change (its window moves by as much); its block
-                // dragged within its range: its start, for this occurrence only. Its length is the time it takes, not
-                // its window: not stretched.
-                startEditable: part === 0 && !locked && !occurrence.slots.some((other) => other.done),
-                durationEditable: false,
-                extendedProps: {
-                  kind: 'routine',
-                  occurrence: {
-                    routine,
-                    date: occurrence.date,
-                    dueDate: occurrence.dueDate,
-                    ruleDueDate: occurrence.ruleDueDate,
-                    shownDate: day,
-                    slot: { index: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime },
-                    cancelled: occurrence.cancelled,
-                    reason: occurrence.reason,
-                    archived: occurrence.archived,
-                  } satisfies RoutineOccurrenceRef,
-                  movedFrom: occurrence.movedFrom || null,
-                },
-              },
-            });
+          const { parts, range: momentWindow } = routineMomentDays({ ...occurrence, shownDate: on }, slot);
+          const key = routineBlockKey(routine.id, occurrence.date, slot.index, apart ? on : null);
+          const ref = {
+            routine,
+            date: occurrence.date,
+            dueDate: occurrence.dueDate,
+            ruleDueDate: occurrence.ruleDueDate,
+            shownDate: day,
+            slot: { index: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime },
+            cancelled: occurrence.cancelled,
+            reason: occurrence.reason,
+            archived: occurrence.archived,
+          } satisfies RoutineOccurrenceRef;
+          for (const part of parts) {
+            routineParts.push(
+              routinePart({
+                routine,
+                occurrence: ref,
+                slot,
+                // One of its moments done, or on another of its days: dragging it moves nothing.
+                fixed: apart || occurrence.slots.some((other) => other.done),
+                key,
+                blockKey: blocksShown ? key : null,
+                day: part.on,
+                part,
+                range: momentWindow,
+                late: false,
+                movedFrom: occurrence.movedFrom || null,
+              }),
+            );
           }
         }
+      }
+      // The moments of the routines late now, today in the free zones (their occurrence stays on its other days).
+      const lateShown = lateDay && range && range.from <= lateDay && lateDay <= range.to ? lateDay : null;
+      for (const moment of lateShown ? late : []) {
+        const { routine, slot } = moment;
+        if (!kept.routine(routine.id)) continue;
+        routineParts.push(
+          routinePart({
+            routine,
+            occurrence: { routine, date: moment.date, dueDate: moment.dueDate, shownDate: lateShown!, slot: { index: slot.index, fromTime: slot.fromTime ?? null, dueTime: slot.dueTime ?? null } },
+            slot,
+            key: lateRoutineBlockKey(routine.id, moment.date, slot.index),
+            blockKey: lateRoutineBlockKey(routine.id, moment.date, slot.index),
+            day: lateShown!,
+            part: null,
+            range: null,
+            late: true,
+            fixed: true,
+            movedFrom: null,
+          }),
+        );
       }
     }
     for (const { task, label, color, spans } of tasksShown) {
@@ -583,7 +668,7 @@ export function CalendarPage() {
           title: label,
           allDay: false,
           start: calendarMinute(blockDay, block.start),
-          end: calendarMinute(blockDay, block.end),
+          end: calendarMinute(blockDay, drawnEnd(block)),
           borderColor: spans.some((span) => span.late) ? LATE_BORDER : color,
           durationEditable: false,
           extendedProps: {
@@ -630,7 +715,7 @@ export function CalendarPage() {
         // At its hours, a moment without hours too (« N'importe quand » with a « Durée »: its block).
         allDay: false,
         start: calendarMinute(part.day, at.start),
-        end: calendarMinute(part.day, at.end),
+        end: calendarMinute(part.day, drawnEnd(at)),
         extendedProps: {
           ...event.extendedProps,
           ...(block && { blockDay: part.day, range: part.range, ...(block.overflow && block.range && { overflow: overflowWords(block.range) }) }),

@@ -4903,7 +4903,9 @@ export type RoutineOccurrencesQueryVariables = Exact<{
 }>;
 
 
-export type RoutineOccurrencesQuery = { routineOccurrences: Array<{ routineId: string, date: string, dueDate: string, ruleDueDate: string, startDate: string, lastDate: string, lateFrom: string, shownDate: string, movedFrom: string | null, cancelled: boolean, reason: string | null, archived: boolean, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }> }> };
+export type RoutineOccurrencesQuery = { routineOccurrences: Array<{ routineId: string, date: string, dueDate: string, ruleDueDate: string, startDate: string, lastDate: string, lateFrom: string, shownDate: string, movedFrom: string | null, cancelled: boolean, reason: string | null, archived: boolean, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, days: Array<{ date: string, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }> }> }> };
+
+export type OccurrenceSlotFieldsFragment = { index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null };
 
 export type ShoppingProductFieldsFragment = { id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null, updatedAt: string };
 
@@ -7163,6 +7165,22 @@ fragment FieldOriginFields on FieldOrigin {
   source
   sourceId
 }`, {"fragmentName":"RoutineFields"}) as unknown as TypedDocumentString<RoutineFieldsFragment, unknown>;
+export const OccurrenceSlotFieldsFragmentDoc = new TypedDocumentString(`
+    fragment OccurrenceSlotFields on RoutineSlot {
+  index
+  fromTime
+  dueTime
+  optional
+  done
+  doneAt
+  windows
+  possible
+  endDays
+  endTime
+  duration
+  at
+}
+    `, {"fragmentName":"OccurrenceSlotFields"}) as unknown as TypedDocumentString<OccurrenceSlotFieldsFragment, unknown>;
 export const ShoppingProductFieldsFragmentDoc = new TypedDocumentString(`
     fragment ShoppingProductFields on ShoppingProduct {
   id
@@ -12284,22 +12302,30 @@ export const RoutineOccurrencesDocument = new TypedDocumentString(`
     reason
     archived
     slots {
-      index
-      fromTime
-      dueTime
-      optional
-      done
-      doneAt
-      windows
-      possible
-      endDays
-      endTime
-      duration
-      at
+      ...OccurrenceSlotFields
+    }
+    days {
+      date
+      slots {
+        ...OccurrenceSlotFields
+      }
     }
   }
 }
-    `) as unknown as TypedDocumentString<RoutineOccurrencesQuery, RoutineOccurrencesQueryVariables>;
+    fragment OccurrenceSlotFields on RoutineSlot {
+  index
+  fromTime
+  dueTime
+  optional
+  done
+  doneAt
+  windows
+  possible
+  endDays
+  endTime
+  duration
+  at
+}`) as unknown as TypedDocumentString<RoutineOccurrencesQuery, RoutineOccurrencesQueryVariables>;
 export const ShoppingDataDocument = new TypedDocumentString(`
     query ShoppingData {
   shoppingCategories: categories {

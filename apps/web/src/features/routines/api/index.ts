@@ -342,20 +342,30 @@ const RoutineOccurrencesDocument = graphql(`
       reason
       archived
       slots {
-        index
-        fromTime
-        dueTime
-        optional
-        done
-        doneAt
-        windows
-        possible
-        endDays
-        endTime
-        duration
-        at
+        ...OccurrenceSlotFields
+      }
+      days {
+        date
+        slots {
+          ...OccurrenceSlotFields
+        }
       }
     }
+  }
+
+  fragment OccurrenceSlotFields on RoutineSlot {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
   }
 `);
 

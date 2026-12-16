@@ -5946,6 +5946,11 @@ type RoutineOccurrence {
   date: Date!
 
   """
+  Open several days (its first day before its real due day), neither cancelled nor read for a single day: each of its days within the period, its times of the day as that day allows them (each moment on its own days); none otherwise.
+  """
+  days: [RoutineOccurrenceDay!]!
+
+  """
   Real due day: the last day of it that its condition allows a moment on (its last day when that day does).
   """
   dueDate: Date!
@@ -5997,6 +6002,18 @@ type RoutineOccurrenceChanged {
   Its rank in that occurrence (another case due on its new day may come first); null: not one of it (merged into another occurrence): nothing to follow.
   """
   slot: Int
+}
+
+"""
+A day of an occurrence open several days, with its times of the day as that day allows them.
+"""
+type RoutineOccurrenceDay {
+  date: Date!
+
+  """
+  Its times of the day, their windows those of that day (none: not that day; done: as the occurrence has them).
+  """
+  slots: [RoutineSlot!]!
 }
 
 type RoutineOccurrenceDeletion {
