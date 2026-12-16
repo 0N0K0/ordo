@@ -14,7 +14,7 @@ import { freshWorkspace, withDisposableUser } from './database';
 let workspace: WorkspaceScope;
 let other: WorkspaceScope;
 /** Rows written in the other workspace, deleted after each test. */
-const written: { projects: string[]; accounts: string[]; routines: string[]; tasks: string[] } = { projects: [], accounts: [], routines: [], tasks: [] };
+const written: { projects: string[]; accounts: string[]; routines: string[]; tasks: string[]; categories: string[] } = { projects: [], accounts: [], routines: [], tasks: [], categories: [] };
 
 beforeEach(async () => {
   workspace = await freshWorkspace();
@@ -28,6 +28,7 @@ afterEach(async () => {
     await prisma.routine.deleteMany({ where: { id: { in: written.routines } } });
     await prisma.treasuryAccount.deleteMany({ where: { id: { in: written.accounts } } });
     await prisma.project.deleteMany({ where: { id: { in: written.projects } } });
+    await prisma.category.deleteMany({ where: { id: { in: written.categories } } });
   });
   for (const rows of Object.values(written)) rows.length = 0;
 });
@@ -81,6 +82,28 @@ describe('activités', () => {
       const comment = await prisma.comment.create({ data: { body: 'Note', taskId: task.id } });
       await prisma.task.delete({ where: { id: task.id } });
       expect(await prisma.comment.findUnique({ where: { id: comment.id } })).toBeNull();
+    });
+  });
+});
+
+describe('catégories', () => {
+  it('refuses a link of a task to a category of another workspace; a link written with the task gets its workspace, and goes with the task or the category', async () => {
+    const elsewhere = await runInWorkspace(other, async () => {
+      const { id } = await prisma.category.create({ data: { label: `Catégorie d’ailleurs ${Date.now()}` } });
+      written.categories.push(id);
+      return id;
+    });
+    await inWorkspace(async () => {
+      await expect(prisma.task.create({ data: { label: 'Tâche', categories: { create: [{ categoryId: elsewhere }] } } })).rejects.toThrow(refusedBy('TaskCategory_categoryId_workspaceId_fkey'));
+      const food = await prisma.category.create({ data: { label: 'Alimentation' } });
+      const home = await prisma.category.create({ data: { label: 'Maison' } });
+      const task = await prisma.task.create({ data: { label: 'Courses', categories: { create: [{ categoryId: food.id }, { categoryId: home.id }] } } });
+      const market = await prisma.task.create({ data: { label: 'Marché', categories: { create: [{ categoryId: food.id }] } } });
+      expect((await prisma.taskCategory.findMany({ where: { taskId: task.id } })).map((link) => link.workspaceId)).toEqual([workspace.id, workspace.id]);
+      await prisma.task.delete({ where: { id: task.id } });
+      expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(0);
+      await prisma.category.delete({ where: { id: food.id } });
+      expect(await prisma.taskCategory.count({ where: { taskId: market.id } })).toBe(0);
     });
   });
 });

@@ -62,7 +62,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     memberId: null,
     relationId: null,
     contextId: null,
-    categories: [{ id: 'category' }],
+    categories: [{ categoryId: 'category' }],
     amount: decimal(-300),
     repeatEvery: 1,
     repeatUntil: null,
@@ -253,7 +253,7 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     ROWS.category = { ...(category as Record<string, unknown>), archivedAt: new Date('2026-11-01T00:00:00Z') };
     try {
       await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateEntry('entry', { categoryIds: ['category'] }))).rejects.toThrow('Élément archivé');
-      ROWS.treasuryEntry = { ...(entry as Record<string, unknown>), categories: [{ id: 'category' }] };
+      ROWS.treasuryEntry = { ...(entry as Record<string, unknown>), categories: [{ categoryId: 'category' }] };
       expect((await saveOf('treasuryEntry', () => updateEntry('entry', { categoryIds: ['category'] }))).written).toEqual(['categories']);
     } finally {
       ROWS.category = category;
@@ -338,7 +338,7 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     counter.reset();
     await runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => deleteCategory('category'));
     const budgets = counter.queries.find((query) => query.model === 'treasuryBudget' && query.operation === 'deleteMany');
-    expect(budgets?.args).toEqual({ where: { categories: { some: { id: 'category' }, every: { id: 'category' } } } });
+    expect(budgets?.args).toEqual({ where: { categories: { some: { categoryId: 'category' }, every: { categoryId: 'category' } } } });
     const operations = counter.queries.map((query) => `${query.model}.${query.operation}`);
     expect(operations.indexOf('treasuryBudget.deleteMany')).toBeLessThan(operations.indexOf('category.delete'));
   });

@@ -284,7 +284,7 @@ Les catégories de la trésorerie sont les [catégories](../cross-cutting/catego
 
 ### Catégories des factures et avoirs
 
-`setInvoiceCategories` (`treasury-settings.ts`, mutation `setInvoiceTreasuryCategories(invoiceCategoryIds?, creditNoteCategoryIds?)`), stockées sur le profil de l’entreprise (`CompanyProfile.invoiceCategories`, `creditNoteCategories`), lues par `invoiceCategories()` et écrites par `setInvoiceCategorySets` (`services/accounting/company.ts`), une fois vérifiées par la trésorerie :
+`setInvoiceCategories` (`treasury-settings.ts`, mutation `setInvoiceTreasuryCategories(invoiceCategoryIds?, creditNoteCategoryIds?)`), stockées sur le profil de l’entreprise (`CompanyProfile.invoiceCategories`, `creditNoteCategories` : tables `InvoiceCategory`, `CreditNoteCategory`), lues par `invoiceCategories()` et écrites par `setInvoiceCategorySets` (`services/accounting/company.ts`), une fois vérifiées par la trésorerie :
 
 - catégories des règlements de factures, catégories des remboursements d’avoirs : chacune un ensemble (vide : aucune, hors budget) ;
 - seul l’ensemble donné est vérifié et écrit (l’autre, omis, ne change pas) ; chaque catégorie doit exister (« Catégorie » introuvable) ; une catégorie archivée ou non utilisable pour la trésorerie ne peut pas être nouvellement choisie, mais celles déjà choisies restent ;

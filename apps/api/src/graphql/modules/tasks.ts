@@ -375,7 +375,7 @@ builder.prismaObject('Task', {
     closeReason: t.expose('closeReason', { type: TaskCloseReasonEnum, nullable: true, description: 'How it was closed (done or cancelled); null while open.' }),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),
-    categoryIds: t.idList(relationIds('categories')),
+    categoryIds: t.idList(relationIds('categories', undefined, 'categoryId')),
     assigneeIds: t.idList(relationIds('assignees')),
     beneficiaryIds: t.idList(relationIds('beneficiaries', '« Bénéficiaires »: contributors the task is for.')),
     beneficiaryRelationIds: t.idList(relationIds('beneficiaryRelations', '« Bénéficiaires »: relations the task is for.')),

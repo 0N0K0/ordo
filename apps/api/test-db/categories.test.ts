@@ -53,6 +53,18 @@ describe('catégories : utilisable pour', () => {
     });
   });
 
+  it('the categories of a task replaced: one kept, one added, one removed (its links written again, never twice)', async () => {
+    await run(async () => {
+      const work = await createCategory({ label: 'Travail', parentId: null, forTasks: true });
+      const home = await createCategory({ label: 'Maison', parentId: null, forTasks: true });
+      const garden = await createCategory({ label: 'Jardin', parentId: null, forTasks: true });
+      const task = await taskFactory.create({ label: 'Tondre', categoryIds: [work.id, home.id] });
+      await updateTask(task.id, { categoryIds: [home.id, garden.id] });
+      const links = await prisma.task.findUniqueOrThrow({ where: { id: task.id }, select: { categories: { select: { categoryId: true } } } });
+      expect(links.categories.map((link) => link.categoryId).sort()).toEqual([home.id, garden.id].sort());
+    });
+  });
+
   it('a usage unchecked on a category: unchecked on its sub-categories, the items having it keep it, none newly takes it', async () => {
     await run(async () => {
       const health = await createCategory({ label: 'Santé', color: '#fa5252', parentId: null, forTasks: true, forRoutines: true });
@@ -64,7 +76,7 @@ describe('catégories : utilisable pour', () => {
       expect(await usagesOf(brush.id)).toEqual({ forEvents: false, forTasks: false, forRoutines: false });
       // Kept by the task that has it (a change of the task keeps it), refused to another one.
       await updateTask(task.id, { label: 'Dentiste (juin)' });
-      expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: teeth.id }]);
+      expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id }, select: { categories: { select: { categoryId: true } } } })).categories).toEqual([{ categoryId: teeth.id }]);
       await expect(taskFactory.create({ label: 'Orthodontiste', categoryIds: [teeth.id] })).rejects.toThrow('Cette catégorie n’est pas utilisable pour les tâches.');
     });
   });
@@ -75,7 +87,7 @@ describe('catégories : utilisable pour', () => {
       const event = await calendarEventFactory.create({ categoryIds: [kids.id] });
       await setArchived('CATEGORY', [kids.id], true);
       await expect(calendarEventFactory.create({ categoryIds: [kids.id] })).rejects.toThrow('Élément archivé');
-      expect((await prisma.calendarEvent.findUniqueOrThrow({ where: { id: event.id }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: kids.id }]);
+      expect((await prisma.calendarEvent.findUniqueOrThrow({ where: { id: event.id }, select: { categories: { select: { categoryId: true } } } })).categories).toEqual([{ categoryId: kids.id }]);
     });
   });
 
@@ -270,9 +282,9 @@ describe('catégories : utilisable pour', () => {
       const task = await taskFactory.create({ label: 'Vitamines', categoryIds: [both.id, tasksOnly.id] });
       await expect(convertTaskToRoutine(task.id, false)).rejects.toMatchObject({ extensions: { lost: expect.objectContaining({ categories: 1 }) } });
       const routineId = await convertTaskToRoutine(task.id, true);
-      expect((await prisma.routine.findUniqueOrThrow({ where: { id: routineId }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: both.id }]);
+      expect((await prisma.routine.findUniqueOrThrow({ where: { id: routineId }, select: { categories: { select: { categoryId: true } } } })).categories).toEqual([{ categoryId: both.id }]);
       const taskId = await convertRoutineToTask(routineId, true);
-      expect((await prisma.task.findUniqueOrThrow({ where: { id: taskId }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: both.id }]);
+      expect((await prisma.task.findUniqueOrThrow({ where: { id: taskId }, select: { categories: { select: { categoryId: true } } } })).categories).toEqual([{ categoryId: both.id }]);
     });
   });
 
@@ -284,7 +296,7 @@ describe('catégories : utilisable pour', () => {
       await updateCategory(old.id, { forTasks: false });
       await expect(bulkUpdateTasks([other.id], { addCategoryIds: [old.id] })).rejects.toThrow('Cette catégorie n’est pas utilisable pour les tâches.');
       await bulkUpdateTasks([holder.id, other.id], { addCategoryIds: [old.id] });
-      expect((await prisma.task.findUniqueOrThrow({ where: { id: other.id }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: old.id }]);
+      expect((await prisma.task.findUniqueOrThrow({ where: { id: other.id }, select: { categories: { select: { categoryId: true } } } })).categories).toEqual([{ categoryId: old.id }]);
     });
   });
 
@@ -352,7 +364,7 @@ describe('catégories : suppression', () => {
       expect((await prisma.calendarEvent.findUniqueOrThrow({ where: { id: event.id }, select: { categories: true } })).categories).toEqual([]);
       expect((await prisma.shoppingProduct.findUniqueOrThrow({ where: { id: product.id }, select: { categoryId: true } })).categoryId).toBeNull();
       expect(await prisma.treasuryBudget.findUnique({ where: { id: alone.id } })).toBeNull();
-      expect((await prisma.treasuryBudget.findUniqueOrThrow({ where: { id: both.id }, select: { categories: { select: { id: true } } } })).categories).toEqual([{ id: other.id }]);
+      expect((await prisma.treasuryBudget.findUniqueOrThrow({ where: { id: both.id }, select: { categories: { select: { categoryId: true } } } })).categories).toEqual([{ categoryId: other.id }]);
     });
   });
 });

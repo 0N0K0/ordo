@@ -42,7 +42,7 @@ import { prisma } from '../../db';
 import { userErrorMessage } from '../../graphql/errors';
 import { parisToday } from '../../today';
 import { BY_POSITION } from '../core/ordering';
-import { idsChanged } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, idsChanged } from '../core/relations';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { firstUserContributorId } from '../people/members';
 import { currentWorkspaceId } from '../../workspace-context';
@@ -278,7 +278,7 @@ async function loadSnapshot(): Promise<Snapshot> {
   const [context, rows, statuses, projects, sprints, rootOf] = await Promise.all([
     loadTaskInheritance(),
     prisma.task.findMany({
-      select: { id: true, parentId: true, label: true, description: true, number: true, statusId: true, typeId: true, startDate: true, endDate: true, effort: true, closedAt: true, closeReason: true, archivedAt: true, categories: { select: { id: true } } },
+      select: { id: true, parentId: true, label: true, description: true, number: true, statusId: true, typeId: true, startDate: true, endDate: true, effort: true, closedAt: true, closeReason: true, archivedAt: true, categories: CATEGORY_ID },
     }),
     prisma.taskStatus.findMany({ select: { id: true, category: true } }),
     prisma.project.findMany({ select: { id: true, parentId: true } }),
@@ -311,7 +311,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         STATUS: row.statusId,
         PRIORITY: effective.priorityId,
         TYPE: row.typeId,
-        CATEGORIES: row.categories.map((category) => category.id),
+        CATEGORIES: categoryIdsOf(row.categories),
         ASSIGNEES: [...effective.assigneeIds],
         MILESTONE: effective.milestoneId,
         SPRINTS: [...effective.sprintIds],

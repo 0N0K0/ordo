@@ -31,6 +31,11 @@ const API_SYNTAX_RULES = [
     selector: "Literal[value=/^(Contributeur|Membre|Assigné)$/]",
     message: 'Utiliser PERSON_WORDS.contributor / .member / .assignee (services/people/members) : le mot d’une personne introuvable, d’après ce qu’elle est cherchée.',
   },
+  // The links of the categories: written by the bricks of the rows of a table of links.
+  {
+    selector: "Property[key.name=/^(categories|invoiceCategories|creditNoteCategories)$/] > ObjectExpression > Property[key.name=/^(create|createMany|deleteMany|connect|set|disconnect)$/]",
+    message: 'Utiliser linkRows / relinkRows / changedLinkRows(\'categoryId\', …) (services/core/relations) : les liens d’une ligne écrits à un seul endroit.',
+  },
   // Database locks: one list of keys.
   {
     selector: ':matches(TemplateElement[value.raw=/pg_advisory/], Literal[value=/pg_advisory/])',
@@ -497,6 +502,17 @@ const DOMAIN_WRITERS = {
   timeEntryEvent: 'tasks',
   treasuryEntry: 'treasury',
   companyProfile: 'accounting',
+  // The links of the categories, written by the domain of their item.
+  calendarEventCategory: 'calendar',
+  taskCategory: 'tasks',
+  routineCategory: 'routines',
+  projectCategory: 'projects',
+  listCategory: 'shopping',
+  treasuryEntryCategory: 'treasury',
+  treasuryLineCategory: 'treasury',
+  treasuryBudgetCategory: 'treasury',
+  invoiceCategory: 'accounting',
+  creditNoteCategory: 'accounting',
   comment: 'core/comments.ts',
 };
 

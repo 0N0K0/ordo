@@ -43,7 +43,7 @@ const storedLine = (id: string, value: number, position: number, fields: Record<
   realizedLineId: null,
   realizedExpected: null,
   realizedWithRest: false,
-  categories: [{ id: 'food' }],
+  categories: [{ categoryId: 'food' }],
   libraryDocuments: [],
   projectResources: [],
   links: [],
@@ -224,7 +224,7 @@ describe('a line saved alone: the queries it sends, what it writes, the rules of
   });
 
   it('a category archived the entry holds already: kept valid', async () => {
-    ROWS.treasuryEntry = storedEntry(tenLines(9, { categories: [{ id: 'old' }] }));
+    ROWS.treasuryEntry = storedEntry(tenLines(9, { categories: [{ categoryId: 'old' }] }));
     await expect(saveOf(() => updateLine('line-3', { categoryIds: ['old'] }))).resolves.toBeTruthy();
   });
 

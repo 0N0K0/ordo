@@ -45,7 +45,7 @@ import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './ref
 import { usableCategoryIds } from '../categories/usable';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { connectIds } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, linkRows, relinkRows } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { itemsToBuy } from './list-stock';
 import { partsOf, readSources, sourceRows, SOURCES_ORDER, withSource, type ListPart, type StoredSource } from './list-parts';
@@ -209,7 +209,7 @@ async function newListData(input: ListInput, kept: { projectId: string | null; c
   const data = parseInput(listSchema, input);
   await assertActive(prisma.project, data.projectId, 'Projet', { keep: kept?.projectId, field: 'projectId' });
   const categories = await assertCategories(data.categoryIds, kept?.categoryIds);
-  return { label: data.label, color: data.color, note: data.note || null, portions: data.portions, projectId: data.projectId, categories: { connect: connectIds(categories) } };
+  return { label: data.label, color: data.color, note: data.note || null, portions: data.portions, projectId: data.projectId, categories: linkRows('categoryId', categories) };
 }
 
 /**
@@ -221,9 +221,9 @@ async function newListData(input: ListInput, kept: { projectId: string | null; c
  * @returns {Promise<List>} List.
  */
 export async function updateList(id: string, { icon, removeIcon, ...changes }: Partial<ListInput> & ListIconChange): Promise<List> {
-  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Liste');
+  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { categories: CATEGORY_ID } }), 'Liste');
   refuseArchived(list);
-  const current = list.categories.map((category) => category.id);
+  const current = categoryIdsOf(list.categories);
   const { values } = checkedPatch(listSchema, { label: list.label, color: list.color, note: list.note, portions: list.portions, projectId: list.projectId, categoryIds: current }, changes);
   if (patchGives(changes, ['projectId'])) await assertActive(prisma.project, values.projectId, 'Projet', { keep: list.projectId, field: 'projectId' });
   const categories = patchGives(changes, ['categoryIds']) ? await assertCategories(values.categoryIds, current) : null;
@@ -234,7 +234,7 @@ export async function updateList(id: string, { icon, removeIcon, ...changes }: P
     data: {
       ...givenColumns({ label: values.label, color: values.color, note: values.note || null, portions: values.portions, projectId: values.projectId }, changes),
       ...(iconId !== undefined && { iconId }),
-      ...(categories && { categories: { set: connectIds(categories) } }),
+      ...(categories && { categories: relinkRows('categoryId', categories) }),
     },
   }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
   if (iconId !== undefined) await deleteOrphanIcons([list.iconId]);
@@ -248,9 +248,9 @@ export async function updateList(id: string, { icon, removeIcon, ...changes }: P
  * @returns {Promise<List>} Copy.
  */
 export async function duplicateList(id: string): Promise<List> {
-  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: { select: { id: true } } } }), 'Liste');
+  const list = await orNotFound(prisma.list.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: CATEGORY_ID } }), 'Liste');
   refuseArchived(list);
-  const categoryIds = list.categories.map((category) => category.id);
+  const categoryIds = categoryIdsOf(list.categories);
   // Its project and categories go with it, even archived (they are already its own).
   const data = await newListData({ label: list.label, color: list.color, note: list.note, portions: list.portions, projectId: list.projectId, categoryIds }, { projectId: list.projectId, categoryIds });
   // The list, its saved timers and its items at once: a copy is whole or not made.

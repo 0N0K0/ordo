@@ -9,6 +9,7 @@ import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, projectFactory, taskFactory } from '../prisma/fixtures/factories';
 import { setProjectArchived } from '../src/services/projects/projects';
 import { freezeAt, freshWorkspace } from './database';
+import { linkRows } from '../src/services/core/relations';
 
 // Checklists and the stock (`docs/business-rules/supplies/lists.md`, `stock.md`): what a ticked item took out of the
 // stock is given back when the list is made again, the item removed or changed, not when its owner is deleted; a list
@@ -153,7 +154,7 @@ describe('copie d’une liste', () => {
       const project = await projectFactory.create({ label: 'Vacances' });
       await setProjectArchived(project.id, true);
       const category = await prisma.category.create({ data: { label: 'Valises', color: '#fab005', forLists: true, archivedAt: new Date() } });
-      return (await prisma.list.create({ data: { label: 'Valise', projectId: project.id, categories: { connect: { id: category.id } }, items: { create: { label: 'Lampe', position: 0 } } } })).id;
+      return (await prisma.list.create({ data: { label: 'Valise', projectId: project.id, categories: linkRows('categoryId', [category.id]), items: { create: { label: 'Lampe', position: 0 } } } })).id;
     });
     const copy = await inWorkspace(() => duplicateList(id));
     const stored = await inWorkspace(() => prisma.list.findUniqueOrThrow({ where: { id: copy.id }, include: { categories: true, items: true } }));

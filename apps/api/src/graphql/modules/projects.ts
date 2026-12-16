@@ -1,5 +1,6 @@
 import { PROJECT_RESOURCE_KINDS } from '@ordo/shared';
 import { done } from '../errors';
+import { CategoryRef } from './categories';
 import { prisma } from '../../db';
 import * as clients from '../../services/projects/clients';
 import { iconUrl } from '../../services/core/icons';
@@ -70,7 +71,12 @@ builder.prismaObject('Project', {
     color: t.exposeString('color', { nullable: true }),
     position: t.exposeInt('position'),
     favorite: t.exposeBoolean('favorite'),
-    categories: t.relation('categories', { query: { orderBy: { label: 'asc' } } }),
+    categories: t.field({
+      type: [CategoryRef],
+      description: 'Its categories, by label.',
+      select: { categories: { select: { category: true }, orderBy: { category: { label: 'asc' } } } },
+      resolve: (project) => project.categories.map((link) => link.category),
+    }),
   }),
 });
 

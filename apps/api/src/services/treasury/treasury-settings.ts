@@ -13,7 +13,7 @@ import type { TreasuryCounterparty, TreasuryPaymentMethod } from '../../generate
 import { fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { invoiceCategories, setInvoiceCategorySets, type InvoiceCategories } from '../accounting/company';
 import { findActive } from '../core/archive';
-import { ID_ONLY } from '../core/relations';
+import { CATEGORY_ID } from '../core/relations';
 import { deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 
@@ -24,7 +24,7 @@ import { checkedPatch } from '../core/patch';
  * @returns {Promise<void>}
  */
 export async function deleteBudgetsOnlyIn(id: string): Promise<void> {
-  const where = { categories: { some: { id }, every: { id } } };
+  const where = { categories: { some: { categoryId: id }, every: { categoryId: id } } };
   await deletingFilterValues(async () => (await prisma.treasuryBudget.findMany({ where, select: { id: true } })).map((budget) => budget.id), () => prisma.treasuryBudget.deleteMany({ where }));
 }
 
@@ -34,9 +34,9 @@ export async function deleteBudgetsOnlyIn(id: string): Promise<void> {
  * @returns {Promise<number[]>} Counts.
  */
 export async function soleBudgetCounts(ids: readonly string[]): Promise<number[]> {
-  const budgets = await prisma.treasuryBudget.findMany({ where: { categories: { some: { id: { in: [...ids] } } } }, select: { categories: ID_ONLY } });
+  const budgets = await prisma.treasuryBudget.findMany({ where: { categories: { some: { categoryId: { in: [...ids] } } } }, select: { categories: CATEGORY_ID } });
   const counts = new Map<string, number>();
-  for (const budget of budgets) if (budget.categories.length === 1) counts.set(budget.categories[0].id, (counts.get(budget.categories[0].id) ?? 0) + 1);
+  for (const budget of budgets) if (budget.categories.length === 1) counts.set(budget.categories[0].categoryId, (counts.get(budget.categories[0].categoryId) ?? 0) + 1);
   return ids.map((id) => counts.get(id) ?? 0);
 }
 

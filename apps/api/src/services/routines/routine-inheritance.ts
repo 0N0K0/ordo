@@ -3,7 +3,7 @@ import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
 import { toJson } from '../core/json';
-import { connectIds } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, relinkRows } from '../core/relations';
 import { storedRoutineExceptions } from './routine-occurrences';
 
 /** People and categories of a routine its inheritance reads (a Prisma include). */
@@ -11,7 +11,7 @@ const INHERITED_LINKS = {
   assignees: { select: { id: true } },
   beneficiaries: { select: { id: true } },
   beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
+  categories: CATEGORY_ID,
 } as const;
 
 /** Stored routine with the ids of its people and categories, as its inheritance reads it. */
@@ -33,7 +33,7 @@ export async function loadRoutineInheritance(): Promise<Map<string, StoredInheri
   return new Map(
     rows.map(({ assignees, beneficiaries, beneficiaryRelations, categories, ...row }) => [
       row.id,
-      { ...row, assigneeIds: ids(assignees), beneficiaryIds: ids(beneficiaries), beneficiaryRelationIds: ids(beneficiaryRelations), categoryIds: ids(categories) },
+      { ...row, assigneeIds: ids(assignees), beneficiaryIds: ids(beneficiaries), beneficiaryRelationIds: ids(beneficiaryRelations), categoryIds: categoryIdsOf(categories) },
     ]),
   );
 }
@@ -165,7 +165,7 @@ export async function freezeRoutineInheritance(ids: readonly string[]): Promise<
           ...(inherited.has('PROJECT') && { projectId: routine.projectId }),
           ...(inherited.has('ASSIGNEES') && { assignees: { set: connectIds(routine.assigneeIds) } }),
           ...(inherited.has('BENEFICIARIES') && { beneficiaries: { set: connectIds(routine.beneficiaryIds) }, beneficiaryRelations: { set: connectIds(routine.beneficiaryRelationIds) } }),
-          ...(inherited.has('CATEGORIES') && { categories: { set: connectIds(routine.categoryIds) } }),
+          ...(inherited.has('CATEGORIES') && { categories: relinkRows('categoryId', routine.categoryIds) }),
           ...(inherited.has('PRIORITY') && { priorityId: routine.priorityId }),
           ...(inherited.has('SLOT_CONDITION') && { slotCondition: json(routine.slotCondition), scheduleIds: routine.scheduleIds, excludedScheduleIds: routine.excludedScheduleIds }),
           ...(inherited.has('OPENS_ON') && { opensOn: json(routine.opensOn) }),

@@ -18,7 +18,8 @@ const CategoryUsageEnum = builder.enumType('CategoryUsage', {
   values: CATEGORY_USAGES,
 });
 
-builder.prismaObject('Category', {
+/** GraphQL type of a category (read by the lists of categories of other types). */
+export const CategoryRef = builder.prismaObject('Category', {
   description: 'Category of the items of the workspace (events, tasks, routines, projects, lists, treasury, shopping), in one tree.',
   fields: (t) => ({
     id: t.exposeID('id'),

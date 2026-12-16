@@ -50,7 +50,7 @@ const baseRows = (): Rows => ({
     { id: 'sales', archivedAt: null, forTreasury: true },
     { id: 'gone', archivedAt: ARCHIVED, forTreasury: true },
   ],
-  companyProfile: [{ id: 'company', invoiceCategories: [{ id: 'sales' }, { id: 'gone' }], creditNoteCategories: [] }],
+  companyProfile: [{ id: 'company', invoiceCategories: [{ categoryId: 'sales' }, { categoryId: 'gone' }], creditNoteCategories: [] }],
   shoppingProduct: [
     { id: 'locked', renewal: 'REGULAR', stockLocationId: null, archivedAt: ARCHIVED },
     { id: 'open', renewal: 'REGULAR', stockLocationId: null, archivedAt: null },
@@ -199,7 +199,7 @@ describe('writes on archived elements and on elements of archived parents', () =
   it('a payment from a document: the archived categories of the setting left out, its archived client and project kept', async () => {
     await run(() => recordPayment('invoice', { accountId: 'account', date: '2026-12-01', amount: 120, methodId: null }));
     const entry = written('treasuryEntry', 'create');
-    expect(entry?.categories).toEqual({ connect: [{ id: 'sales' }] });
+    expect(entry?.categories).toEqual({ create: [{ categoryId: 'sales' }] });
     expect(entry).toMatchObject({ clientId: 'old-client', projectId: 'old-project' });
   });
 

@@ -84,7 +84,7 @@ builder.prismaObject('List', {
     note: t.exposeString('note', { nullable: true }),
     portions: t.exposeInt('portions', { nullable: true, description: 'Portions it is made for (none: no portions).' }),
     projectId: t.exposeID('projectId', { nullable: true }),
-    categoryIds: t.idList(relationIds('categories')),
+    categoryIds: t.idList(relationIds('categories', undefined, 'categoryId')),
     position: t.exposeInt('position'),
     createdAt: t.expose('createdAt', { type: 'DateTime' }),
     updatedAt: t.expose('updatedAt', { type: 'DateTime' }),

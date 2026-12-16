@@ -251,7 +251,7 @@ builder.prismaObject('Routine', {
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     description: t.exposeString('description', { nullable: true }),
-    categoryIds: t.idList(relationIds('categories', 'Categories it is shown in.')),
+    categoryIds: t.idList(relationIds('categories', 'Categories it is shown in.', 'categoryId')),
     priorityId: t.exposeID('priorityId', { nullable: true, description: 'Priority, from the list of the tasks (its own: see effective).' }),
     typeId: t.exposeID('typeId', { nullable: true, description: 'Type, from the list of the tasks.' }),
     parentId: t.exposeID('parentId', { nullable: true }),

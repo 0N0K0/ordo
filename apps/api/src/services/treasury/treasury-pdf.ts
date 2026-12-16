@@ -33,7 +33,7 @@ import { accountBalances } from './treasury';
 import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, type ReportFile, startReport, writeHeading } from '../core/pdf-report';
 import { issuerName, reportIssuer } from '../accounting/company';
 import { decimalCents, fromDecimal } from '../core/decimal';
-import { ID_ONLY, idsOf } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, ID_ONLY } from '../core/relations';
 
 /** Period (and account) of a statement. */
 const statementSchema = z
@@ -121,7 +121,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
     where: { status: 'ACTUAL', accountId: { in: accounts.map((account) => account.id) }, date: { gte: parseDay(from), lte: parseDay(to) } },
     include: {
       account: { select: { label: true } },
-      categories: ID_ONLY,
+      categories: CATEGORY_ID,
       context: { select: { scheduleType: { select: { label: true } } } },
       method: { select: { label: true } },
       client: { select: { name: true } },
@@ -139,7 +139,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
           label: true,
           mode: true,
           value: true,
-          categories: ID_ONLY,
+          categories: CATEGORY_ID,
           loan: true,
           date: true,
           member: { select: { name: true } },
@@ -161,11 +161,11 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
   const categoryById = mapById(categories);
   /**
    * Full paths of some categories, one under the other.
-   * @param {readonly { id: string }[]} rows Categories.
+   * @param {readonly { categoryId: string }[]} rows Links to the categories.
    * @returns {string} Paths, empty without category.
    */
-  const categoryPaths = (rows: readonly { id: string }[]) =>
-    idsOf(rows)
+  const categoryPaths = (rows: readonly { categoryId: string }[]) =>
+    categoryIdsOf(rows)
       .map((id) => pathOf(categoryById, id, (category) => category.label))
       .sort(collator.compare)
       .join('\n');

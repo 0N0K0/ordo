@@ -20,6 +20,59 @@ export function idsOf(rows: readonly { id: string }[]): string[] {
 }
 
 /**
+ * Rows of a table of links created with the row that holds them, one per id given (each id once): `{ categories:
+ * linkRows('categoryId', ids) }` on the creation of a task. The row gives them its key and its workspace.
+ * @template {string} K
+ * @param {K} key Column of the id linked (`categoryId`).
+ * @param {Iterable<string>} ids Ids linked (duplicates allowed).
+ * @returns {{ create: Record<K, string>[] }} Nested write.
+ */
+export function linkRows<K extends string>(key: K, ids: Iterable<string>) {
+  return { create: [...new Set(ids)].map((id) => ({ [key]: id }) as Record<K, string>) };
+}
+
+/**
+ * Links of a row replaced by those of some ids (each id once): its rows of the table of links deleted, then one
+ * written per id (`{ categories: relinkRows('categoryId', ids) }` on a change of a task).
+ * @template {string} K
+ * @param {K} key Column of the id linked (`categoryId`).
+ * @param {Iterable<string>} ids Ids linked (duplicates allowed).
+ * @returns {{ deleteMany: object, create: Record<K, string>[] }} Nested write.
+ */
+export function relinkRows<K extends string>(key: K, ids: Iterable<string>) {
+  return { deleteMany: {}, ...linkRows(key, ids) };
+}
+
+/**
+ * Links of a row added and removed (bulk changes): the rows of the ids removed deleted, one written per id added (one
+ * already there kept); an id both added and removed is removed.
+ * @template {string} K
+ * @param {K} key Column of the id linked (`categoryId`).
+ * @param {readonly string[]} add Ids added.
+ * @param {readonly string[]} remove Ids removed.
+ * @returns {object} Nested write.
+ */
+export function changedLinkRows<K extends string>(key: K, add: readonly string[], remove: readonly string[]) {
+  const added = [...new Set(add)].filter((id) => !remove.includes(id));
+  return {
+    ...(remove.length && { deleteMany: { [key]: { in: [...remove] } } as Record<K, { in: string[] }> }),
+    ...(added.length && { createMany: { data: added.map((id) => ({ [key]: id }) as Record<K, string>), skipDuplicates: true } }),
+  };
+}
+
+/** Category of a link, the only thing read of it (`include: { categories: CATEGORY_ID }`). */
+export const CATEGORY_ID = { select: { categoryId: true } } as const;
+
+/**
+ * Ids of the categories of some links (read with `CATEGORY_ID`).
+ * @param {readonly { categoryId: string }[]} links Links.
+ * @returns {string[]} Ids.
+ */
+export function categoryIdsOf(links: readonly { categoryId: string }[]): string[] {
+  return links.map((link) => link.categoryId);
+}
+
+/**
  * Two ids of a symmetric link (« relative à ») in the order it is stored: the smaller first, so a pair is kept once.
  * @param {string} a One id.
  * @param {string} b The other one.

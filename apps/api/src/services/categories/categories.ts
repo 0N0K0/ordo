@@ -147,7 +147,7 @@ export async function createCategory(input: CategoryInput, usage?: CategoryUsage
  * @param {string} id Category.
  * @returns {Promise<string[]>} Tasks.
  */
-const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prisma.task.findMany({ where: { categories: { some: { id } } }, select: { id: true } }));
+const taskIdsHaving = async (id: string): Promise<string[]> => idsOf(await prisma.task.findMany({ where: { categories: { some: { categoryId: id } } }, select: { id: true } }));
 
 /**
  * Updates a category, the fields given over those it has, checked as the category will be; only the fields that
@@ -324,8 +324,25 @@ export async function categoriesForLabels(usage: CategoryUsage, labels: readonly
   return [...new Set(ids)];
 }
 
-/** Relations of a category to the items having it through a join table (events, tasks… invoicing settings). */
-export const CATEGORY_LINKS = ['events', 'tasks', 'routines', 'projects', 'lists', 'treasuryEntries', 'treasuryLines', 'treasuryBudgets', 'invoiceProfiles', 'creditNoteProfiles'] as const;
+/**
+ * Relations of a category to the items having it through a table of links (events, tasks… invoicing settings), each
+ * with the column of the item in its links.
+ */
+export const CATEGORY_LINK_KEYS = {
+  events: 'eventId',
+  tasks: 'taskId',
+  routines: 'routineId',
+  projects: 'projectId',
+  lists: 'listId',
+  treasuryEntries: 'entryId',
+  treasuryLines: 'lineId',
+  treasuryBudgets: 'budgetId',
+  invoiceProfiles: 'profileId',
+  creditNoteProfiles: 'profileId',
+} as const;
+
+/** Relations of a category to the items having it through a table of links (`CATEGORY_LINK_KEYS`). */
+export const CATEGORY_LINKS = Object.keys(CATEGORY_LINK_KEYS) as (keyof typeof CATEGORY_LINK_KEYS)[];
 
 /** What uses a category: what its deletion takes from each feature, and its sub-categories that go up a level. */
 export interface CategoryUses {

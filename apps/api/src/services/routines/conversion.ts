@@ -8,6 +8,7 @@ import { findActive } from '../core/archive';
 import { moveComments } from '../core/comments';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
+import { categoryIdsOf, linkRows } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT } from '../projects/linked-documents';
 import { nextPositionIn } from '../core/ordering';
 import { linkEventsOnTheirDay } from '../calendar/occurrence-rows';
@@ -101,7 +102,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
   };
   const oneOff = task.calendarEvents.filter((event) => event.recurrence === null);
-  const keptCategories = await usableAmong('ROUTINES', task.categories.map((category) => category.id));
+  const keptCategories = await usableAmong('ROUTINES', categoryIdsOf(task.categories));
   const flag = (value: unknown) => (value === null || value === undefined ? 0 : 1);
   const lost = conversionLoss({
     number: flag(task.number),
@@ -185,7 +186,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
         beneficiaries: { connect: task.beneficiaries },
         beneficiaryRelations: { connect: task.beneficiaryRelations },
         // Its categories usable for the routines (even archived: values already there).
-        categories: { connect: keptCategories.map((categoryId) => ({ id: categoryId })) },
+        categories: linkRows('categoryId', keptCategories),
         timeEntries: { connect: task.timeEntries },
         // Its documents stay linked (its project, hence its tree, is the same).
         libraryDocuments: { connect: task.libraryDocuments },
@@ -255,7 +256,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       assignees: byIds(goesBy.assigneeIds),
       beneficiaries: byIds(goesBy.beneficiaryIds),
       beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
-      categories: byIds(goesBy.categoryIds),
+      categories: goesBy.categoryIds.map((categoryId) => ({ categoryId })),
     };
     // What it goes by becomes the task: a part of its « quand » unreadable would be left out.
     assertTimingReadable(routine);
@@ -315,7 +316,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
       beneficiaries: { connect: routine.beneficiaries },
       beneficiaryRelations: { connect: routine.beneficiaryRelations },
       // Its categories usable for the tasks (even archived: values already there).
-      categories: { connect: keptCategories.map((categoryId) => ({ id: categoryId })) },
+      categories: linkRows('categoryId', keptCategories),
       timeEntries: { connect: routine.timeEntries },
       calendarEvents: { connect: eventIds.map((eventId) => ({ id: eventId })) },
       // Its documents stay linked (its project, hence its tree, is the same).

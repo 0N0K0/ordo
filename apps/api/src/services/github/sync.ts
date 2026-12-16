@@ -74,7 +74,7 @@ import { linksByProject } from './links';
 import { deletePendingGithubComments, pendingGithubCommentDeletions } from './comment-deletions';
 import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
-import { connectIds } from '../core/relations';
+import { connectIds, relinkRows } from '../core/relations';
 import { BY_POSITION } from '../core/ordering';
 import { toJson } from '../core/json';
 import { parisToday } from '../../today';
@@ -115,7 +115,7 @@ interface SyncSummary {
 const linkedTask = { select: { id: true, githubContentId: true, githubContentType: true } } as const;
 const include = {
   assignees: { select: { id: true, githubLogin: true } },
-  categories: { select: { id: true, label: true } },
+  categories: { select: { category: { select: { id: true, label: true } } } },
   sprints: { select: { id: true, startDate: true, githubIterationId: true } },
   parent: { select: { githubContentId: true, githubContentType: true } },
   blockedBy: { select: { blocker: linkedTask } },
@@ -130,7 +130,7 @@ interface LinkedTask {
 }
 type SyncedTask = Task & {
   assignees: { id: string; githubLogin: string | null }[];
-  categories: { id: string; label: string }[];
+  categories: { category: { id: string; label: string } }[];
   sprints: { id: string; startDate: Date; githubIterationId: string | null }[];
   parent: { githubContentId: string | null; githubContentType: string | null } | null;
   blockedBy: { blocker: LinkedTask }[];
@@ -264,7 +264,7 @@ function localFields(task: SyncedTask, link: GithubProjectLink, maps: Maps, type
   if (type === 'ISSUE') {
     // Closed as done or as cancelled (the state reason of the issue), or open.
     fields.closed = task.closedAt !== null ? (task.closeReason ?? 'COMPLETED') : false;
-    if (link.syncLabels) fields.labels = labelKeys(task.categories.map((category) => category.label));
+    if (link.syncLabels) fields.labels = labelKeys(task.categories.map((link) => link.category.label));
     // The parent is an issue of the board (archived or not: both sides always show the same parent), or has no counterpart.
     fields.parent = taskParentValue(task.parentId, task.parent?.githubContentType === 'ISSUE' ? task.parent.githubContentId : null);
     fields.milestone = inherited.milestoneId ? (maps.milestoneLabel.get(inherited.milestoneId) ?? null) : null;
@@ -417,8 +417,8 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
   if ('labels' in values) {
     // The categories of the task of those names stay; the others are usable for the tasks (made usable, or created).
     const names = (values.labels as string[]).map((key) => item.labels.find((entry) => nameKey(entry.name) === key)?.name ?? key);
-    const ids = await categoriesForLabels('TASKS', names, task.categories, DEFAULT_LABEL_COLOR, maps.categories);
-    data.categories = { set: connectIds(ids) };
+    const ids = await categoriesForLabels('TASKS', names, task.categories.map((link) => link.category), DEFAULT_LABEL_COLOR, maps.categories);
+    data.categories = relinkRows('categoryId', ids);
   }
   let inherited: readonly string[] = task.inheritedFields;
   if ('parent' in values) {
@@ -928,7 +928,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
      * @returns {{ label: string, color?: string }[]} Labels.
      */
     const shownCategories = (task: SyncedTask) =>
-      task.categories.map((category) => {
+      task.categories.map(({ category }) => {
         const known = maps.categoryById.get(category.id);
         return { label: category.label, color: known ? shownCategoryColor(maps.categoryById, known) : undefined };
       });

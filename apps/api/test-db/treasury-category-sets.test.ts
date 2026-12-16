@@ -35,7 +35,7 @@ beforeEach(async () => {
  * @param {string} id Entry.
  * @returns {Promise<string[]>} Category ids.
  */
-const categoriesOf = async (id: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id }, select: { categories: { select: { id: true } } } })).categories.map((category) => category.id).sort();
+const categoriesOf = async (id: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id }, select: { categories: { select: { categoryId: true } } } })).categories.map((link) => link.categoryId).sort();
 
 /**
  * An account and three categories of the workspace (one under another).
@@ -87,8 +87,8 @@ describe('catégories d’un mouvement', () => {
       await createBudget({ month: '2026-10', memberId: null, contextId: null, categoryIds: [computing], amount: -100, repeatEvery: null, repeatUntil: null });
       await deleteCategory(computing);
       expect(await categoriesOf(entry.id)).toEqual([equipment]);
-      const budgets = await prisma.treasuryBudget.findMany({ select: { id: true, categories: { select: { id: true } } } });
-      expect(budgets).toEqual([{ id: both.id, categories: [{ id: equipment }] }]);
+      const budgets = await prisma.treasuryBudget.findMany({ select: { id: true, categories: { select: { categoryId: true } } } });
+      expect(budgets).toEqual([{ id: both.id, categories: [{ categoryId: equipment }] }]);
     });
   });
 });

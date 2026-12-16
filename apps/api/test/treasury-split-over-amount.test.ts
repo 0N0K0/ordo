@@ -223,12 +223,12 @@ describe('a split may go past the amount of its entry: never refused', () => {
   });
 
   it('an entry not split yet, with categories, given lines leaving nothing: its own line written at 0, keeping them', async () => {
-    ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), categories: [{ id: 'food' }] }), storedEntry({ id: 'moved', amount: decimal(-100), label: 'Glace' })];
+    ROWS.treasuryEntry = [storedEntry({ id: 'target', amount: decimal(-100), categories: [{ categoryId: 'food' }] }), storedEntry({ id: 'moved', amount: decimal(-100), label: 'Glace' })];
     await inPerso(() => moveEntriesIntoSplit({ entryIds: ['moved'], targetId: 'target' }));
     const created = createdLines();
     expect(created[0]).toEqual(['Courses', 'AMOUNT', 0]);
     const own = counter.queries.find((query) => query.model === 'treasuryEntryLine' && query.operation === 'create');
-    expect((own?.args as { data: { categories: unknown } }).data.categories).toEqual({ connect: [{ id: 'food' }] });
+    expect((own?.args as { data: { categories: unknown } }).data.categories).toEqual({ create: [{ categoryId: 'food' }] });
   });
 
   it('a statement import realizing a split forecast for less than its lines is not refused', async () => {

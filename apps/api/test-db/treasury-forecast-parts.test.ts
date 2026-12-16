@@ -103,9 +103,9 @@ describe('réaliser une prévision décomposée part par part', () => {
     await runInWorkspace(workspace, async () => {
       const { card, forecast, rentLine, chargesLine } = await rent(true);
       await realizeForecast(forecast.id, '2026-11-05', { date: '2026-11-05', amount: -800 }, card.id, { lineIds: [rentLine], rest: false });
-      const charges = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: chargesLine }, select: { label: true, categories: { select: { id: true } } } });
+      const charges = await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: chargesLine }, select: { label: true, categories: { select: { categoryId: true } } } });
       await updateEntry(forecast.id, {
-        lines: [{ id: chargesLine, label: charges.label, mode: 'PERCENT', value: 10, memberId: null, categoryIds: charges.categories.map((item) => item.id), contextId: null }],
+        lines: [{ id: chargesLine, label: charges.label, mode: 'PERCENT', value: 10, memberId: null, categoryIds: charges.categories.map((item) => item.categoryId), contextId: null }],
       });
       expect(await expectedOn(forecast.id)).toBe(-10000);
     });
@@ -231,7 +231,7 @@ describe('réaliser une prévision décomposée part par part', () => {
         ['Charges', -100],
         ['Loyer + charges', -50],
       ]);
-      const realizedGap = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: card.id, label: 'Loyer + charges' }, select: { realizedForecastId: true, categories: { select: { id: true } } } });
+      const realizedGap = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: card.id, label: 'Loyer + charges' }, select: { realizedForecastId: true, categories: { select: { categoryId: true } } } });
       expect(realizedGap).toEqual({ realizedForecastId: null, categories: [] });
     });
   });

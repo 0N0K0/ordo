@@ -51,7 +51,7 @@ import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { connectIds, ID_ONLY, idsChanged, idsOf, orderedPair } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, ID_ONLY, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
@@ -154,7 +154,7 @@ const EVERY_FIELD: EntryTouches = () => true;
 /** What a line of an entry points to, as it was before a change: its documents and links when read. */
 interface StoredLineRefs {
   memberId: string | null;
-  categories: readonly { id: string }[];
+  categories: readonly { categoryId: string }[];
   contextId: string | null;
   relationId: string | null;
   projectId: string | null;
@@ -169,7 +169,7 @@ interface StoredLineRefs {
 /** Settings items, relations and documents an entry points to, as they were before a change. */
 interface EntryRefs {
   accountId: string;
-  categories: readonly { id: string }[];
+  categories: readonly { categoryId: string }[];
   contextId: string | null;
   methodId: string | null;
   counterpartyId: string | null;
@@ -190,7 +190,7 @@ interface EntryRefs {
  * @param {EntryRefs | null} previous What it pointed to, null for a new entry.
  * @returns {string[]} Category ids.
  */
-const keptCategories = (previous: EntryRefs | null): string[] => [...idsOf(previous?.categories ?? []), ...(previous?.lines ?? []).flatMap((line) => idsOf(line.categories))];
+const keptCategories = (previous: EntryRefs | null): string[] => [...categoryIdsOf(previous?.categories ?? []), ...(previous?.lines ?? []).flatMap((line) => categoryIdsOf(line.categories))];
 
 /**
  * Contexts an entry or its lines had before a change: they stay valid anywhere in the entry, archived or not.
@@ -407,7 +407,7 @@ function lineFields(line: LineColumns, position: number) {
  */
 function lineRelations(line: ParsedLine, mode: 'connect' | 'set') {
   return {
-    categories: { [mode]: connectIds(line.categoryIds) },
+    categories: mode === 'set' ? relinkRows('categoryId', line.categoryIds) : linkRows('categoryId', line.categoryIds),
     libraryDocuments: { [mode]: connectIds(line.libraryDocumentIds) },
     projectResources: { [mode]: connectIds(line.projectResourceIds) },
     links: { [mode]: connectIds(line.linkedLineIds) },
@@ -478,7 +478,7 @@ function lineChanges(line: ParsedLine, position: number, stored: StoredEntryLine
   const unlinkedInto = into.filter((id) => !wanted.has(id));
   return {
     ...columns,
-    ...(idsChanged(idsOf(stored.categories), line.categoryIds) && { categories: set(line.categoryIds) }),
+    ...(idsChanged(categoryIdsOf(stored.categories), line.categoryIds) && { categories: relinkRows('categoryId', line.categoryIds) }),
     ...(idsChanged(idsOf(stored.libraryDocuments), line.libraryDocumentIds) && { libraryDocuments: set(line.libraryDocumentIds) }),
     ...(idsChanged(idsOf(stored.projectResources), line.projectResourceIds) && { projectResources: set(line.projectResourceIds) }),
     ...(idsChanged(idsOf(stored.linkedEntries), line.linkedEntryIds) && { linkedEntries: set(line.linkedEntryIds) }),
@@ -667,7 +667,7 @@ function entryData(entry: Awaited<ReturnType<typeof parseEntry>>, storedExceptio
  * @returns {object} Relation data.
  */
 function categoriesData(entry: Awaited<ReturnType<typeof parseEntry>>, mode: 'connect' | 'set') {
-  return { categories: { [mode]: connectIds(entry.categoryIds) } } as { categories: { connect: { id: string }[] } };
+  return { categories: mode === 'set' ? relinkRows('categoryId', entry.categoryIds) : linkRows('categoryId', entry.categoryIds) };
 }
 
 /**
@@ -720,13 +720,13 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
 
 /** What is read of a stored entry to change some of its fields: the whole entry, its relations as ids. */
 const STORED_ENTRY = {
-  categories: ID_ONLY,
+  categories: CATEGORY_ID,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
-  lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
   ...REALIZATIONS,
 } as const;
 
@@ -747,7 +747,7 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
     valueDate: formatDay(entry.valueDate),
     label: entry.label,
     amount: fromDecimal(entry.amount),
-    categoryIds: idsOf(entry.categories),
+    categoryIds: categoryIdsOf(entry.categories),
     contextId: entry.contextId,
     methodId: entry.methodId,
     clientId: entry.clientId,
@@ -1125,11 +1125,11 @@ export const PART_NOT_EXPECTED = 'Choisissez des parts encore attendues.';
 
 /** What is read of a forecast to realize it. */
 const FORECAST_TO_REALIZE = {
-  categories: ID_ONLY,
+  categories: CATEGORY_ID,
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   linkedByLines: ID_ONLY,
-  lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
   ...REALIZATIONS,
 } as const;
 
@@ -1204,7 +1204,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   const entry = await parseEntry(
     {
       ...forecastFields(forecast, actual),
-      categoryIds: idsOf(forecast.categories),
+      categoryIds: categoryIdsOf(forecast.categories),
       contextId: forecast.contextId,
       projectId: forecast.projectId,
       linkedEntryIds: keepsLinks ? idsOf([...forecast.links, ...forecast.linkedBy]) : [],

@@ -11,7 +11,7 @@ import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInOrder, nextPositionIn } from '../core/ordering';
 import { findOrNotFound } from '../core/lookup';
 import { assertDateRange } from '../core/date-range';
-import { connectIds } from '../core/relations';
+import { categoryIdsOf, linkRows, relinkRows } from '../core/relations';
 import { releaseProjectTasks } from '../tasks/tasks';
 import { projectTimeGoneWhere, releaseProjectTime } from '../tasks/time-entries';
 import { automated } from '../tasks/task-automation-engine';
@@ -141,7 +141,7 @@ function assertParent(tree: ProjectTree, parentId: string, movedId: string | nul
  * @returns {Promise<void>}
  */
 async function assertCategories(categoryIds: string[], projectId: string | null = null): Promise<void> {
-  const keep = projectId ? (await prisma.category.findMany({ where: { projects: { some: { id: projectId } } }, select: { id: true } })).map((category) => category.id) : [];
+  const keep = projectId ? categoryIdsOf(await prisma.projectCategory.findMany({ where: { projectId }, select: { categoryId: true } })) : [];
   await usableCategoryIds('PROJECTS', categoryIds, { keep, field: 'categoryIds' });
 }
 
@@ -249,7 +249,7 @@ export async function createProject(
       parentId,
       iconId,
       position: await nextPositionIn('project', siblingsWhere(parentId, clientId)),
-      categories: { connect: connectIds(categoryIds) },
+      categories: linkRows('categoryId', categoryIds),
     },
   }).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
 }
@@ -339,7 +339,7 @@ export const updateProject = automated(async function updateProject(
       ...details,
       label,
       iconId,
-      ...(input.categoryIds && { categories: { set: connectIds(input.categoryIds) } }),
+      ...(input.categoryIds && { categories: relinkRows('categoryId', input.categoryIds) }),
     },
   }).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
   if (iconId !== undefined) await deleteOrphanIcons([project.iconId]);

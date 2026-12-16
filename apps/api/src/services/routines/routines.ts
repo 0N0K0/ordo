@@ -136,7 +136,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
-import { connectIds, idsChanged, orderedPair, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, idsChanged, linkRows, orderedPair, relinkRows, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -872,7 +872,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
       ? prisma.routine.findUnique({
           where: { id },
           select: {
-            categories: { select: { id: true } },
+            categories: CATEGORY_ID,
             slotCondition: true,
             cases: true,
             startDate: true,
@@ -936,7 +936,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const limit = restoring || copyOf || parentLimits ? null : repetitionLimitOf(next);
   if (limit && (!was || !repetitionLimitOf(was))) throw fieldError(limit.field, limit.message);
   // Undo: everything counts as kept.
-  const keptCategoryIds = restoring ? data.categoryIds : (current?.categories.map((category) => category.id) ?? []);
+  const keptCategoryIds = restoring ? data.categoryIds : categoryIdsOf(current?.categories ?? []);
   // Only the conditions it sets itself: one it inherits is its parent's, already checked there (restoring the inheritance
   // of a condition that cites an archived créneau chooses nothing).
   const ownConditions = conditionsOf({
@@ -1036,7 +1036,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, current?.projectResources.map((resource) => resource.id) ?? []);
   if (inTrees || given('libraryDocumentIds')) data.projectResourceIds = (await checkLinkedDocuments(data, { projectId: data.projectId ?? null, previous: keptResourceIds, moved, rootOf })) ?? [];
   const storedLinks: StoredRoutineLinks | null = current && {
-    categoryIds: current.categories.map((category) => category.id),
+    categoryIds: categoryIdsOf(current.categories),
     assigneeIds: assigned,
     beneficiaryIds: current.beneficiaries.map((beneficiary) => beneficiary.id),
     beneficiaryRelationIds: current.beneficiaryRelations.map((relation) => relation.id),
@@ -1165,7 +1165,7 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
         assignees: { connect: connectIds(data.assigneeIds) },
         beneficiaries: { connect: connectIds(data.beneficiaryIds) },
         beneficiaryRelations: { connect: connectIds(data.beneficiaryRelationIds) },
-        categories: { connect: connectIds(data.categoryIds) },
+        categories: linkRows('categoryId', data.categoryIds),
         libraryDocuments: { connect: connectIds(data.libraryDocumentIds) },
         projectResources: { connect: connectIds(data.projectResourceIds) },
         // A copy keeps the saved timers of the routine copied.
@@ -1436,7 +1436,7 @@ async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, opt
         assignees: linksSet('assigneeIds'),
         beneficiaries: linksSet('beneficiaryIds'),
         beneficiaryRelations: linksSet('beneficiaryRelationIds'),
-        categories: linksSet('categoryIds'),
+        categories: changed('categoryIds') ? relinkRows('categoryId', data.categoryIds) : undefined,
         libraryDocuments: linksSet('libraryDocumentIds'),
         projectResources: linksSet('projectResourceIds'),
       },
@@ -1725,7 +1725,7 @@ export const ROUTINE_LINKS = {
   assignees: { select: { id: true } },
   beneficiaries: { select: { id: true } },
   beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
+  categories: CATEGORY_ID,
   requires: { select: { requiredId: true } },
   ...RELATIONS,
   ...LINKED_DOCUMENTS_SELECT,
@@ -1752,7 +1752,7 @@ function storedInput(routine: RoutineWithLinks): RoutineInput {
   return {
     label: routine.label,
     description: routine.description,
-    categoryIds: routine.categories.map((category) => category.id),
+    categoryIds: categoryIdsOf(routine.categories),
     priorityId: routine.priorityId,
     typeId: routine.typeId,
     parentId: routine.parentId,

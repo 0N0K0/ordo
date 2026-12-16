@@ -31,7 +31,7 @@ import { clientError, fieldError, notFound, parseInput } from '../../graphql/err
 import { syncPaymentStatus } from '../accounting/document-tracking';
 import { assertActive, refuseArchived } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
-import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, ID_ONLY, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { moveEntryLinks } from '../shopping/entry-moves';
 import { moveComments } from '../core/comments';
@@ -272,14 +272,14 @@ export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[
 
 /** What is read of an entry moved into the split of another one. */
 const MOVED_ENTRY = {
-  categories: ID_ONLY,
+  categories: CATEGORY_ID,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   linkedByLines: ID_ONLY,
   allocations: { select: { documentId: true, amount: true, document: { select: { type: true } }, importedDocument: { select: { type: true } } } },
-  lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
 } as const;
 
 /** An entry as `MOVED_ENTRY` reads it. */
@@ -359,7 +359,7 @@ export const forecastLineSource = (line: ForecastLineRead, withLinks: boolean): 
 
 /** A line as stored, with its categories and documents (`ID_ONLY`). */
 type StoredLine = Pick<ReadLine, 'label' | 'mode' | 'value' | 'memberId' | 'relationId' | 'loan' | 'date' | 'contextId' | 'projectId' | 'counterpartyId' | 'url'> & {
-  categories: readonly { id: string }[];
+  categories: readonly { categoryId: string }[];
   libraryDocuments: readonly { id: string }[];
   projectResources: readonly { id: string }[];
 };
@@ -379,7 +379,7 @@ export function storedLineFields(line: StoredLine) {
     relationId: line.relationId,
     loan: line.loan,
     date: formatOptionalDay(line.date),
-    categoryIds: idsOf(line.categories),
+    categoryIds: categoryIdsOf(line.categories),
     contextId: line.contextId,
     projectId: line.projectId,
     counterpartyId: line.counterpartyId,
@@ -413,7 +413,7 @@ function sourceOf(entry: MovedEntry): SourceEntry {
     date: formatDay(entry.date),
     amount: fromDecimal(entry.amount),
     note: entry.note,
-    categoryIds: idsOf(entry.categories),
+    categoryIds: categoryIdsOf(entry.categories),
     contextId: entry.contextId,
     projectId: entry.projectId,
     counterpartyId: entry.counterpartyId,
@@ -430,7 +430,7 @@ function sourceOf(entry: MovedEntry): SourceEntry {
 
 /** What is read of the entry others are moved into (or lines appended to, `appendLines`). */
 export const TARGET = {
-  categories: ID_ONLY,
+  categories: CATEGORY_ID,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
   links: ID_ONLY,
@@ -487,7 +487,7 @@ function ownLine(target: Target, lines: readonly MovedLine[]): MovedLine {
     relationId: null,
     loan: false,
     date: null,
-    categoryIds: idsOf(target.categories),
+    categoryIds: categoryIdsOf(target.categories),
     contextId: target.contextId,
     projectId: target.projectId,
     counterpartyId: null,
@@ -586,7 +586,7 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
         url: line.url,
         pointed: line.pointed,
         ...realizedColumns(line.realized),
-        categories: { connect: connectIds(line.categoryIds) },
+        categories: linkRows('categoryId', line.categoryIds),
         libraryDocuments: { connect: connectIds(line.libraryDocumentIds) },
         projectResources: { connect: connectIds(line.projectResourceIds) },
       },
@@ -602,7 +602,7 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
     data: {
       note,
       // Split now: its documents and links are on its first line (its own one, with its categories, context and project).
-      ...(own && { categories: { set: [] }, contextId: null, projectId: null }),
+      ...(own && { categories: relinkRows('categoryId', []), contextId: null, projectId: null }),
       ...(!split && {
         libraryDocuments: { set: [] },
         projectResources: { set: [] },
@@ -739,7 +739,7 @@ export function realizedSource(forecast: ForecastSource, actual: { date: string;
     date: actual.date,
     amount: actual.amount,
     note: forecast.note,
-    categoryIds: idsOf(forecast.categories),
+    categoryIds: categoryIdsOf(forecast.categories),
     contextId: forecast.contextId,
     projectId: forecast.projectId,
     counterpartyId: forecast.counterpartyId,

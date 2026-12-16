@@ -14,7 +14,7 @@ import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
-import { connectIds, orderedPair, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, changedLinkRows, connectIds, linkRows, orderedPair, relinkRows, replaceLinkedRow } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
@@ -357,7 +357,7 @@ export const createTask = automated(async function createTask(given: TaskInput &
       assignees: { connect: connectIds(input.assigneeIds ?? []) },
       beneficiaries: { connect: connectIds(input.beneficiaryIds ?? []) },
       beneficiaryRelations: { connect: connectIds(input.beneficiaryRelationIds ?? []) },
-      categories: { connect: connectIds(input.categoryIds ?? []) },
+      categories: linkRows('categoryId', input.categoryIds ?? []),
       libraryDocuments: { connect: connectIds(input.libraryDocumentIds ?? []) },
       projectResources: { connect: connectIds(projectResourceIds ?? []) },
     },
@@ -416,7 +416,7 @@ export const TASK_PEOPLE_LINKS = {
   assignees: { select: { id: true } },
   beneficiaries: { select: { id: true } },
   beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
+  categories: CATEGORY_ID,
   sprints: { select: { id: true } },
 } as const;
 
@@ -454,7 +454,7 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
     assigneeIds: idsOf(links?.assignees),
     beneficiaryIds: idsOf(links?.beneficiaries),
     beneficiaryRelationIds: idsOf(links?.beneficiaryRelations),
-    categoryIds: idsOf(links?.categories),
+    categoryIds: categoryIdsOf(links?.categories ?? []),
   }, restoring);
   if (input.parentId) await assertParent(input.parentId, task.projectId, id, restoring);
   if (input.milestoneId) await assertMilestone(input.milestoneId, task.projectId);
@@ -477,7 +477,7 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
       ...(input.assigneeIds && { assignees: { set: connectIds(input.assigneeIds) } }),
       ...(input.beneficiaryIds && { beneficiaries: { set: connectIds(input.beneficiaryIds) } }),
       ...(input.beneficiaryRelationIds && { beneficiaryRelations: { set: connectIds(input.beneficiaryRelationIds) } }),
-      ...(input.categoryIds && { categories: { set: connectIds(input.categoryIds) } }),
+      ...(input.categoryIds && { categories: relinkRows('categoryId', input.categoryIds) }),
       ...(input.libraryDocumentIds && { libraryDocuments: { set: connectIds(input.libraryDocumentIds) } }),
       ...(projectResourceIds && { projectResources: { set: connectIds(projectResourceIds) } }),
       // Emptied on purpose (« Vider »), whatever else is given.
@@ -701,7 +701,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
           assignees: { select: { id: true } };
           beneficiaries: { select: { id: true } };
           beneficiaryRelations: { select: { id: true } };
-          categories: { select: { id: true } };
+          categories: typeof CATEGORY_ID;
           sprints: { select: { id: true } };
           savedCountdowns: { select: { id: true } };
           libraryDocuments: { select: { id: true } };
@@ -724,7 +724,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
           assignees: { connect: task.assignees },
           beneficiaries: { connect: task.beneficiaries },
           beneficiaryRelations: { connect: task.beneficiaryRelations },
-          categories: { connect: task.categories },
+          categories: linkRows('categoryId', categoryIdsOf(task.categories)),
           savedCountdowns: { connect: task.savedCountdowns },
           libraryDocuments: { connect: task.libraryDocuments },
           // Those out of its project tree (kept until it moves) are not copied.
@@ -946,8 +946,8 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
   });
   const add = connectIds(changes.addAssigneeIds ?? []);
   const remove = connectIds(changes.removeAssigneeIds ?? []);
-  const addCategories = connectIds(changes.addCategoryIds ?? []);
-  const removeCategories = connectIds(changes.removeCategoryIds ?? []);
+  const addCategories = changes.addCategoryIds ?? [];
+  const removeCategories = changes.removeCategoryIds ?? [];
   const addSprints = connectIds(changes.addSprintIds ?? []);
   const removeSprints = connectIds(changes.removeSprintIds ?? []);
   const details = parseInput(detailsSchema.pick({ effort: true, startDate: true, endDate: true, deadline: true, minDate: true }), {
@@ -974,7 +974,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       parentId: true,
       inheritedFields: true,
       assignees: { select: { id: true } },
-      categories: { select: { id: true } },
+      categories: CATEGORY_ID,
       sprints: { select: { id: true } },
     },
   });
@@ -1000,7 +1000,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
       milestoneId: all((task) => [task.milestoneId]),
       sprintIds: all((task) => task.sprints.map((sprint) => sprint.id)),
       assigneeIds: all((task) => task.assignees.map((assignee) => assignee.id)),
-      categoryIds: all((task) => task.categories.map((category) => category.id)),
+      categoryIds: all((task) => categoryIdsOf(task.categories)),
     },
     restoring,
   );
@@ -1047,7 +1047,7 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
                 (effective.has(taskId)
                   ? { assignees: { set: connectIds(changedList(effective.get(taskId)!.assigneeIds, changes.addAssigneeIds ?? undefined, changes.removeAssigneeIds ?? undefined)) } }
                   : { assignees: { ...(add.length && { connect: add }), ...(remove.length && { disconnect: remove }) } })),
-              ...((addCategories.length || removeCategories.length) && { categories: { ...(addCategories.length && { connect: addCategories }), ...(removeCategories.length && { disconnect: removeCategories }) } }),
+              ...((addCategories.length || removeCategories.length) && { categories: changedLinkRows('categoryId', addCategories, removeCategories) }),
               ...((addSprints.length || removeSprints.length) && {
                 sprints: { ...(addSprints.length && { connect: addSprints }), ...(removeSprints.length && { disconnect: removeSprints }) },
               }),

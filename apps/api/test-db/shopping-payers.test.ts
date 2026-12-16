@@ -189,8 +189,8 @@ describe('liste et commande payées', () => {
       const { id: accountId } = await createAccount({ label: 'Compte marché', openingBalance: 0, openingDate: '2026-10-01' });
       const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-12-11', label: 'Marché', amount: -10, categoryIds: [category.id], methodId: null });
       await attachEntry({ shoppingListId: list }, entry.id);
-      const read = await prisma.treasuryEntryLine.findMany({ where: { entryId: entry.id }, include: { categories: { select: { id: true } } }, orderBy: BY_POSITION_ONLY });
-      const kept = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entry.id }, include: { categories: { select: { id: true } } } });
+      const read = await prisma.treasuryEntryLine.findMany({ where: { entryId: entry.id }, include: { categories: { select: { categoryId: true } } }, orderBy: BY_POSITION_ONLY });
+      const kept = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entry.id }, include: { categories: { select: { categoryId: true } } } });
       return { lines: read.map((line) => [line.label, Number(line.value), line.categories.length]), entryCategories: kept.categories.length };
     });
     expect(lines).toEqual({

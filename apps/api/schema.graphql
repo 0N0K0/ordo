@@ -4769,6 +4769,8 @@ input ProductStockPatch {
 type Project {
   """Archived: hidden by default, read only."""
   archived: Boolean!
+
+  """Its categories, by label."""
   categories: [Category!]!
   clientId: ID
   color: String

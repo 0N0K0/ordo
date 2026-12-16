@@ -134,7 +134,7 @@ describe('rows of the settings lists and trees written by their domain', () => {
       // eslint-disable-next-line no-restricted-syntax -- the arguments expected, written out.
       { query: 'category.update', args: { where: { id: 'child' }, data: { position: 1 } } },
       // The budgets it was the only category of go with it.
-      { query: 'treasuryBudget.deleteMany', args: { where: { categories: { some: { id: 'child' }, every: { id: 'child' } } } } },
+      { query: 'treasuryBudget.deleteMany', args: { where: { categories: { some: { categoryId: 'child' }, every: { categoryId: 'child' } } } } },
       { query: 'category.updateMany', args: { where: { parentId: 'child' }, data: { parentId: 'row' } } },
       { query: 'category.delete', args: { where: { id: 'child' } } },
     ]);

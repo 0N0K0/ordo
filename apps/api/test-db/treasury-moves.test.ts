@@ -223,8 +223,8 @@ describe('mettre des prévisions dans une prévision', () => {
         ['Séjour prévu', 0],
         ['Forfait', -100],
       ]);
-      const zero = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: paid.id, label: 'Séjour prévu' }, select: { categories: { select: { id: true } } } });
-      expect(zero.categories).toEqual([{ id: category }]);
+      const zero = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: paid.id, label: 'Séjour prévu' }, select: { categories: { select: { categoryId: true } } } });
+      expect(zero.categories).toEqual([{ categoryId: category }]);
       const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Voyage prévu', amount: -100, categoryIds: [category], methodId: null });
       const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
       await moveEntriesIntoSplit({ entryIds: [train.id], targetId: planned.id });
@@ -232,8 +232,8 @@ describe('mettre des prévisions dans une prévision', () => {
         ['Voyage prévu', 'AMOUNT', -40, null],
         ['Train', 'AMOUNT', -60, '2026-11-12'],
       ]);
-      const own = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: planned.id, label: 'Voyage prévu' }, select: { categories: { select: { id: true } } } });
-      expect(own.categories).toEqual([{ id: category }]);
+      const own = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: planned.id, label: 'Voyage prévu' }, select: { categories: { select: { categoryId: true } } } });
+      expect(own.categories).toEqual([{ categoryId: category }]);
     });
   });
 
@@ -385,8 +385,8 @@ describe('copier dans une répartition', () => {
       const card = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement carte', amount: -80, categoryIds: [category], methodId: null });
       const book = await actual(accountId, 'Livre', -50);
       await moveEntriesIntoSplit({ entryIds: [book.id], targetId: card.id });
-      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { id: true } } } });
-      expect(lines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.id)])).toEqual([
+      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { categoryId: true } } } });
+      expect(lines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.categoryId)])).toEqual([
         ['Prélèvement carte', -30, [category]],
         ['Livre', -50, []],
       ]);
@@ -399,8 +399,8 @@ describe('copier dans une répartition', () => {
       const full = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Carte 2', amount: -50, categoryIds: [category], methodId: null });
       const other = await actual(accountId, 'Autre livre', -50);
       await moveEntriesIntoSplit({ entryIds: [other.id], targetId: full.id });
-      const fullLines = await prisma.treasuryEntryLine.findMany({ where: { entryId: full.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { id: true } } } });
-      expect(fullLines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.id)])).toEqual([
+      const fullLines = await prisma.treasuryEntryLine.findMany({ where: { entryId: full.id }, orderBy: BY_POSITION_ONLY, select: { label: true, value: true, categories: { select: { categoryId: true } } } });
+      expect(fullLines.map((line) => [line.label, fromDecimal(line.value), line.categories.map((item) => item.categoryId)])).toEqual([
         ['Carte 2', 0, [category]],
         ['Autre livre', -50, []],
       ]);

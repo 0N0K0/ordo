@@ -85,7 +85,7 @@ import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../people/contributors';
 import { assertAllExist } from '../core/lookup';
 import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
-import { connectIds, replaceLinkedRow } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, linkRows, relinkRows, replaceLinkedRow } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { loadProjectRootOf } from '../projects/project-tree';
 import { releaseSubjectTime, type GoneOccurrences } from '../tasks/time-entries';
@@ -221,7 +221,7 @@ export type EventWithRelations = CalendarEvent & {
   relations: { id: string }[];
   beneficiaries: { id: string }[];
   beneficiaryRelations: { id: string }[];
-  categories: { id: string }[];
+  categories: { categoryId: string }[];
   tasks: { id: string }[];
   libraryDocuments: { id: string }[];
   projectResources: { id: string }[];
@@ -242,7 +242,7 @@ export const occurrenceInclude = {
   relations: { select: { id: true } },
   beneficiaries: { select: { id: true } },
   beneficiaryRelations: { select: { id: true } },
-  categories: { select: { id: true } },
+  categories: CATEGORY_ID,
   savedCountdowns: { select: { id: true } },
   tasks: { select: { id: true } },
   ...LINKED_DOCUMENTS_SELECT,
@@ -574,7 +574,7 @@ async function heldEvent(id: string): Promise<HeldEvent> {
     select: {
       projectId: true,
       contributors: { select: { id: true } },
-      categories: { select: { id: true } },
+      categories: CATEGORY_ID,
       beneficiaries: { select: { id: true } },
       beneficiaryRelations: { select: { id: true } },
       relations: { select: { id: true } },
@@ -716,7 +716,7 @@ function eventRelations(event: Awaited<ReturnType<typeof parseEvent>>, held?: Ev
     relations: write('relationIds'),
     beneficiaries: write('beneficiaryIds'),
     beneficiaryRelations: write('beneficiaryRelationIds'),
-    categories: write('categoryIds'),
+    categories: !held ? linkRows('categoryId', event.categoryIds) : sameInheritedValue(held.categoryIds, event.categoryIds) ? undefined : relinkRows('categoryId', event.categoryIds),
     tasks: write('taskIds'),
     libraryDocuments: write('libraryDocumentIds'),
     projectResources: write('projectResourceIds'),
@@ -736,7 +736,7 @@ function relationIdsOf(
     relationIds: event.relations.map((relation) => relation.id),
     beneficiaryIds: event.beneficiaries.map((beneficiary) => beneficiary.id),
     beneficiaryRelationIds: event.beneficiaryRelations.map((relation) => relation.id),
-    categoryIds: event.categories.map((category) => category.id),
+    categoryIds: categoryIdsOf(event.categories),
     taskIds: event.tasks.map((task) => task.id),
     ...linkedDocumentIds(event),
   };
