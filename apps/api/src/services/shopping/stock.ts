@@ -266,24 +266,25 @@ async function findOpenLot(id: string): Promise<StockLot> {
  * the lock of its product. Refused when its product is archived.
  * @param {string} id Lot.
  * @param {Partial<StockLotInput>} changes Fields given.
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string }>} The lot it is now: itself, or the lot it was merged into.
  */
-export async function updateLot(id: string, changes: Partial<StockLotInput>): Promise<void> {
+export async function updateLot(id: string, changes: Partial<StockLotInput>): Promise<{ id: string }> {
   const found = await findOpenLot(id);
   const { values } = checkedPatch(stockLotSchema, { locationId: found.locationId, expiresAt: formatOptionalDay(found.expiresAt) }, changes);
   if (patchGives(changes, ['locationId'])) await assertActive(prisma.stockLocation, values.locationId, 'Emplacement', { keep: found.locationId, field: 'locationId' });
   const date = parseOptionalDay(values.expiresAt);
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const lot = await lockedLot(tx, found);
     const same = await tx.stockLot.findFirst({ where: { productId: lot.productId, locationId: values.locationId, expiresAt: date, id: { not: lot.id } }, orderBy: { createdAt: 'asc' } });
     if (same) {
       await tx.stockLot.update({ where: { id: same.id }, data: { quantity: toDecimal(roundNumber(fromDecimal(same.quantity) + fromDecimal(lot.quantity))) } });
       await tx.stockMovement.updateMany({ where: { lotId: lot.id }, data: { lotId: same.id, lotExpiresAt: date } });
       await tx.stockLot.delete({ where: { id: lot.id } });
-      return;
+      return { id: same.id };
     }
     await tx.stockLot.update({ where: { id }, data: givenColumns({ locationId: values.locationId, expiresAt: date }, changes) });
     if (patchGives(changes, ['expiresAt'])) await tx.stockMovement.updateMany({ where: { lotId: id }, data: { lotExpiresAt: date } });
+    return { id };
   });
 }
 

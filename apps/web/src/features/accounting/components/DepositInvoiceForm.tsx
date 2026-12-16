@@ -97,7 +97,7 @@ export function DepositInvoiceForm({ quoteId, importedQuoteId, clientId: initial
       fallback: 'Création impossible.',
       onDone: (created) => {
         onDone();
-        void navigate(documentPath(created));
+        void navigate(documentPath(created.id));
       },
     },
   );

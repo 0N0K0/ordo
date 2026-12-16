@@ -1318,9 +1318,11 @@ builder.mutationFields((t) => ({
     },
     resolve: (query, _root, args) => reloaded(prisma.documentStatus, query, statuses.createDocumentStatus(args)),
   }),
-  updateDocumentStatus: t.boolean({
+  updateDocumentStatus: t.prismaField({
+    type: 'DocumentStatus',
+    description: 'Changes some fields of a tracking status; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), label: t.arg.string(), color: t.arg.string(), category: t.arg({ type: CategoryEnum }) },
-    resolve: (_root, { id, ...input }) => done(statuses.updateDocumentStatus(id, input)),
+    resolve: (query, _root, { id, ...input }) => reloaded(prisma.documentStatus, query, statuses.updateDocumentStatus(id, input)),
   }),
   deleteDocumentStatus: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1367,11 +1369,12 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: AccountInput, required: true }) },
     resolve: (query, _root, { input }) => reloaded(prisma.treasuryAccount, query, treasury.createAccount(input as TreasuryAccountInput)),
   }),
-  updateTreasuryAccount: t.boolean({
-    description: 'Changes some fields of an account, checked as the whole account.',
+  updateTreasuryAccount: t.prismaField({
+    type: 'TreasuryAccount',
+    description: 'Changes some fields of an account, checked as the whole account; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: AccountPatch, required: true }) },
-    resolve: (_root, { id, input }) =>
-      done(treasury.updateAccount(id, patchOf(input, []))),
+    resolve: (query, _root, { id, input }) =>
+      reloaded(prisma.treasuryAccount, query, treasury.updateAccount(id, patchOf(input, []))),
   }),
   deleteTreasuryAccount: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1389,11 +1392,12 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: PaymentMethodInput, required: true }) },
     resolve: (query, _root, { input }) => reloaded(prisma.treasuryPaymentMethod, query, settings.createPaymentMethod(unchecked(input))),
   }),
-  updateTreasuryPaymentMethod: t.boolean({
-    description: 'Changes some fields of a payment method, checked as the whole method.',
+  updateTreasuryPaymentMethod: t.prismaField({
+    type: 'TreasuryPaymentMethod',
+    description: 'Changes some fields of a payment method, checked as the whole method; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: PaymentMethodPatch, required: true }) },
-    resolve: (_root, { id, input }) =>
-      done(settings.updatePaymentMethod(id, patchOf(input, []))),
+    resolve: (query, _root, { id, input }) =>
+      reloaded(prisma.treasuryPaymentMethod, query, settings.updatePaymentMethod(id, patchOf(input, []))),
   }),
   deleteTreasuryPaymentMethod: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1405,10 +1409,11 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: CounterpartyInput, required: true }) },
     resolve: (query, _root, { input }) => reloaded(prisma.treasuryCounterparty, query, settings.createCounterparty(unchecked(input))),
   }),
-  updateTreasuryCounterparty: t.boolean({
-    description: 'Changes some fields of a counterparty, checked as the whole counterparty.',
+  updateTreasuryCounterparty: t.prismaField({
+    type: 'TreasuryCounterparty',
+    description: 'Changes some fields of a counterparty, checked as the whole counterparty; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: CounterpartyPatch, required: true }) },
-    resolve: (_root, { id, input }) => done(settings.updateCounterparty(id, patchOf(input, ['note']))),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.treasuryCounterparty, query, settings.updateCounterparty(id, patchOf(input, ['note']))),
   }),
   deleteTreasuryCounterparty: t.boolean({
     args: { id: t.arg.id({ required: true }) },

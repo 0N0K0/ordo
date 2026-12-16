@@ -6,6 +6,16 @@ import { planReferencesConfig, SHARED_SYNTAX_RULES } from '../../packages/shared
 
 // Patterns of the bricks of the API (services/core, graphql, routes/http).
 const API_SYNTAX_RULES = [
+  // A mutation that creates or changes an item gives it back as saved, never its id alone.
+  {
+    selector: "CallExpression[callee.property.name='mutationFields'] Property[key.name='resolve'] MemberExpression[object.type='AwaitExpression'][property.name='id']",
+    message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant.',
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='mutationFields'] > ArrowFunctionExpression > ObjectExpression > Property[key.name=/^(create|duplicate|import|update|rename|convert)/] > CallExpression[callee.property.name=/^(id|boolean)$/]",
+    message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant ni true.',
+  },
   // The stock of a product, all places together: one reading.
   {
     selector: "CallExpression[callee.property.name=/^(groupBy|aggregate)$/][callee.object.property.name='stockLot']",

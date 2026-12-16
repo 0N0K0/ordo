@@ -71,7 +71,9 @@ const CreateStatus = graphql(`
 `);
 const UpdateStatus = graphql(`
   mutation UpdateDocumentStatus($id: ID!, $label: String, $color: String, $category: DocumentStatusCategory) {
-    updateDocumentStatus(id: $id, label: $label, color: $color, category: $category)
+    updateDocumentStatus(id: $id, label: $label, color: $color, category: $category) {
+      id
+    }
   }
 `);
 const DeleteStatus = graphql(`

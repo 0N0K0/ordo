@@ -700,7 +700,9 @@ function useMoveMilestone() {
 
 const CreateSprintDocument = graphql(`
   mutation CreateSprint($projectId: ID!, $input: SprintInput!) {
-    createSprint(projectId: $projectId, input: $input)
+    createSprint(projectId: $projectId, input: $input) {
+      id
+    }
   }
 `);
 

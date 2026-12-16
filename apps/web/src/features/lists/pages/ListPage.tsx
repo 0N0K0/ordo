@@ -325,7 +325,7 @@ export function ListPage() {
           items: [
             // Saved at once, then its page opens.
             !list.archived &&
-              rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicate.mutateAsync(source.id), done: 'Liste dupliquée.', open: (copy) => void navigate(listPath(copy)) })),
+              rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicate.mutateAsync(source.id), done: 'Liste dupliquée.', open: (copy) => void navigate(listPath(copy.id)) })),
             !list.archived && {
               label: 'Ajouter à une liste d’achats…',
               icon: <BasketIcon aria-hidden />,

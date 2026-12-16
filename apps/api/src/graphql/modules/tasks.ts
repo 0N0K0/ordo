@@ -722,9 +722,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), index: t.arg.int({ required: true }) },
     resolve: (_root, { id, index }) => done(taskViews.moveView(id, index)),
   }),
-  createSprint: t.id({
+  createSprint: t.prismaField({
+    type: 'Sprint',
+    description: 'Creates a sprint of a project; gives it back as saved.',
     args: { projectId: t.arg.id({ required: true }), input: t.arg({ type: SprintInput, required: true }) },
-    resolve: async (_root, { projectId, input }) => (await sprints.createSprint(projectId, input)).id,
+    resolve: (query, _root, { projectId, input }) => reloaded(prisma.sprint, query, sprints.createSprint(projectId, input)),
   }),
   updateSprint: t.prismaField({
     type: 'Sprint',

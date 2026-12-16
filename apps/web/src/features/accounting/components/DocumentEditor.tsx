@@ -318,7 +318,7 @@ function Editor({ document }: { document: AccountingDocument }) {
    * @returns {void}
    */
   const createFrom = (type: 'INVOICE' | 'CREDIT_NOTE') =>
-    mutations.createFrom.mutate({ sourceId: document.id, type, issueDate: parisToday() }, { onSuccess: (id) => void navigate(documentPath(id)), onError: onMutationError });
+    mutations.createFrom.mutate({ sourceId: document.id, type, issueDate: parisToday() }, { onSuccess: ({ id }) => void navigate(documentPath(id)), onError: onMutationError });
 
   const canBillTime = document.type === 'INVOICE' && document.status === 'DRAFT' && !archived;
   const billedIds = values.timeEntryIds ?? [];
@@ -477,7 +477,7 @@ function Editor({ document }: { document: AccountingDocument }) {
                 hint="Copie en brouillon, datée d’aujourd’hui"
                 duplicate={(source) => mutations.duplicate.mutateAsync({ id: source.id, issueDate: parisToday() })}
                 done="Document dupliqué en brouillon."
-                open={(id) => void navigate(documentPath(id))}
+                open={({ id }) => void navigate(documentPath(id))}
               />
             )}
           </>

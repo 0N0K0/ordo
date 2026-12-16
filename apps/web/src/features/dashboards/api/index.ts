@@ -83,7 +83,9 @@ const CreateDashboard = graphql(`
 `);
 const RenameDashboard = graphql(`
   mutation RenameDashboard($id: ID!, $label: String!) {
-    renameDashboard(id: $id, label: $label)
+    renameDashboard(id: $id, label: $label) {
+      id
+    }
   }
 `);
 const DeleteDashboard = graphql(`

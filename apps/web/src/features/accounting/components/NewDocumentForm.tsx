@@ -42,7 +42,7 @@ export function NewDocumentForm({
     },
     {
       fallback: 'Création impossible.',
-      onDone: (id) => {
+      onDone: ({ id }) => {
         onDone();
         void navigate(documentPath(id));
       },

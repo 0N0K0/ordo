@@ -363,7 +363,9 @@ const CreateMethod = graphql(`
 `);
 const UpdateMethod = graphql(`
   mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {
-    updateTreasuryPaymentMethod(id: $id, input: $input)
+    updateTreasuryPaymentMethod(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteMethod = graphql(`
@@ -380,7 +382,9 @@ const CreateCounterparty = graphql(`
 `);
 const UpdateCounterparty = graphql(`
   mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {
-    updateTreasuryCounterparty(id: $id, input: $input)
+    updateTreasuryCounterparty(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteCounterparty = graphql(`
@@ -398,7 +402,9 @@ const CreateAccount = graphql(`
 `);
 const UpdateAccount = graphql(`
   mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {
-    updateTreasuryAccount(id: $id, input: $input)
+    updateTreasuryAccount(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteAccount = graphql(`

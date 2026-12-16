@@ -186,6 +186,19 @@ export async function places(): Promise<PlaceView[]> {
   });
 }
 
+/**
+ * A saved place as `places` gives it (a zone with the point and the address of the place it is in).
+ * @param {PromiseLike<{ id: string }>} saved Its saving.
+ * @returns {Promise<PlaceView>} Place (« Lieu introuvable. » when missing).
+ */
+export async function placeView(saved: PromiseLike<{ id: string }>): Promise<PlaceView> {
+  const { id } = await saved;
+  return orNotFound(
+    places().then((views) => views.find((view) => view.id === id) ?? null),
+    'Lieu',
+  );
+}
+
 /** Conflicts of a place label: among the places at the top, among the zones of a place (the database checks these). */
 const PLACE_TAKEN = 'Un lieu porte déjà ce libellé.';
 const ZONE_TAKEN = 'Une zone de ce lieu porte déjà ce libellé.';

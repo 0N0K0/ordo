@@ -50,7 +50,7 @@ Un **lieu** (« Maison », « Bureau »…) a une adresse et un point (latitude,
 
 ### Lecture
 
-`places()` rend les lieux de l’espace en ordre manuel (puis par libellé), chaque zone avec :
+`placeView(saved)` rend un lieu tel que `places()` le donne (les mutations `savePlace` et `updatePlace` rendent ainsi le lieu enregistré). `places()` rend les lieux de l’espace en ordre manuel (puis par libellé), chaque zone avec :
 
 - `lat`, `lon` : le point du premier ancêtre localisé ;
 - `address` : la sienne, sinon celle de ce lieu ;

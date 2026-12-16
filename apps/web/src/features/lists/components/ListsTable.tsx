@@ -69,8 +69,8 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
    * @returns {void}
    */
   // « Dupliquer »: saved at once, then its page opens.
-  const duplicateList: DuplicateOptions<{ id: string }, string> = { duplicate: (list) => duplicate.mutateAsync(list.id), done: 'Liste dupliquée.', open: (id) => void navigate(listPath(id)) };
-  const createList = () => create.mutate({ label: 'Nouvelle liste', note: null, projectId, categoryIds: [] }, { onSuccess: (id) => navigate(listPath(id)), ...ON_ERROR });
+  const duplicateList: DuplicateOptions<{ id: string }, { id: string }> = { duplicate: (list) => duplicate.mutateAsync(list.id), done: 'Liste dupliquée.', open: ({ id }) => void navigate(listPath(id)) };
+  const createList = () => create.mutate({ label: 'Nouvelle liste', note: null, projectId, categoryIds: [] }, { onSuccess: ({ id }) => navigate(listPath(id)), ...ON_ERROR });
 
   return (
     <DataTable

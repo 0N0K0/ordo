@@ -63,13 +63,17 @@ const TravelTimeDocument = graphql(`
 
 const SavePlaceDocument = graphql(`
   mutation SavePlace($id: ID, $input: PlaceInput!) {
-    savePlace(id: $id, input: $input)
+    savePlace(id: $id, input: $input) {
+      id
+    }
   }
 `);
 
 const UpdatePlaceDocument = graphql(`
   mutation UpdatePlace($id: ID!, $input: PlacePatch!) {
-    updatePlace(id: $id, input: $input)
+    updatePlace(id: $id, input: $input) {
+      id
+    }
   }
 `);
 

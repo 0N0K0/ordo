@@ -68,9 +68,11 @@ builder.mutationFields((t) => ({
     args: { label: t.arg.string({ required: true }), projectId: t.arg.id(), section: t.arg({ type: SectionEnum, defaultValue: 'GENERAL' }) },
     resolve: (query, _root, { label, projectId, section }) => reloaded(prisma.dashboard, query, dashboards.createDashboard(label, projectId ?? null, section ?? 'GENERAL')),
   }),
-  renameDashboard: t.boolean({
+  renameDashboard: t.prismaField({
+    type: 'Dashboard',
+    description: 'Renames a dashboard; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), label: t.arg.string({ required: true }) },
-    resolve: (_root, { id, label }) => done(dashboards.renameDashboard(id, label)),
+    resolve: (query, _root, { id, label }) => reloaded(prisma.dashboard, query, dashboards.renameDashboard(id, label)),
   }),
   deleteDashboard: t.boolean({
     args: { id: t.arg.id({ required: true }) },

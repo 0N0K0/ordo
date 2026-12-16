@@ -161,19 +161,25 @@ const CopySubRoutinesDocument = graphql(`
 
 const ConvertTaskToRoutineDocument = graphql(`
   mutation ConvertTaskToRoutine($id: ID!, $confirm: Boolean) {
-    convertTaskToRoutine(id: $id, confirm: $confirm)
+    convertTaskToRoutine(id: $id, confirm: $confirm) {
+      ...RoutineFields
+    }
   }
 `);
 
 const ConvertRoutineToTaskDocument = graphql(`
   mutation ConvertRoutineToTask($id: ID!, $confirm: Boolean) {
-    convertRoutineToTask(id: $id, confirm: $confirm)
+    convertRoutineToTask(id: $id, confirm: $confirm) {
+      id
+    }
   }
 `);
 
 const CreateRoutineDocument = graphql(`
   mutation CreateRoutine($input: RoutineInput!, $copyOf: ID) {
-    createRoutine(input: $input, copyOf: $copyOf)
+    createRoutine(input: $input, copyOf: $copyOf) {
+      id
+    }
   }
 `);
 
@@ -409,18 +415,6 @@ function untilRoutinesChange(data: RoutinesDataQuery | undefined): number {
  */
 export function useRoutinesData() {
   return useQuery({ queryKey: routinesKey, queryFn: fetchRoutinesData, refetchOnWindowFocus: true, refetchInterval: (query) => untilRoutinesChange(query.state.data), refetchIntervalInBackground: true });
-}
-
-/**
- * A routine as the routines read now (fetched again, from wherever the routines are not loaded): one just created
- * elsewhere, to open its panel.
- * @param {QueryClient} queryClient Query client.
- * @param {string} id Routine.
- * @returns {Promise<Routine | undefined>} Routine, none when not found.
- */
-export async function fetchRoutine(queryClient: QueryClient, id: string): Promise<Routine | undefined> {
-  const data = await queryClient.fetchQuery({ queryKey: routinesKey, queryFn: fetchRoutinesData, staleTime: 0 });
-  return data.routines.find((routine) => routine.id === id);
 }
 
 /**
@@ -762,19 +756,20 @@ export function useRoutineMutations() {
     /** Copies the sub-routines of a routine under its copy (theirs too). */
     copySubRoutines: useRoutineMutation(async (variables: { fromId: string; toId: string }) => (await execute(CopySubRoutinesDocument, variables)).copySubRoutines),
     /**
-     * Turns a task into a routine, once what it loses is confirmed (`conversionDialog`); gives the routine id.
+     * Turns a task into a routine, once what it loses is confirmed (`conversionDialog`); gives the routine as saved, as
+     * the screens read it (`routineRow`).
      * The tasks and the times are refreshed too (the task is gone, its times are the routine's).
      */
     convertTask: useRoutineMutation(
       async (id: string) =>
         withLossConfirmation(
-          async (confirm) => (await execute(ConvertTaskToRoutineDocument, { id, confirm })).convertTaskToRoutine,
+          async (confirm) => routineRow((await execute(ConvertTaskToRoutineDocument, { id, confirm })).convertTaskToRoutine),
           (lost: ConversionLoss) => conversionDialog('TASK_TO_ROUTINE', lost),
         ),
       undefined,
       [tasksQueryKey, timeQueryKey],
     ),
-    /** Turns a routine into a task, once what it loses is confirmed; gives the task id. */
+    /** Turns a routine into a task, once what it loses is confirmed; gives the task saved (its id). */
     convertToTask: useRoutineMutation(
       async (id: string) =>
         withLossConfirmation(

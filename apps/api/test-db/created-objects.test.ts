@@ -3,15 +3,18 @@ import type { Request, Response } from 'express';
 import { defaultChartConfig, EMPTY_MAIL_SEARCH } from '@ordo/shared';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createCategory } from '../src/services/categories/categories';
-import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
+import { createProduct, createShoppingList } from '../src/services/shopping/shopping';
+import { addToStock } from '../src/services/shopping/stock';
+import { prisma } from '../src/db';
+import { createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, rule, taskFactory } from '../prisma/fixtures/factories';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { execute, parse } from '../test/schema-graphql';
 import { freezeAt, freshWorkspace } from './database';
 
-// A mutation that creates an item gives it back as saved, with the fields the request asks for, never its id alone
-// (`docs/business-rules/cross-cutting/errors.md`, `reloaded`).
+// A mutation that creates or changes an item gives it back as saved, with the fields the request asks for, never its id
+// alone nor `true` (`docs/business-rules/cross-cutting/errors.md`, `reloaded`).
 
 /** An item given back by a mutation: its id and the fields asked for. */
 type Item = { id: string } & Record<string, unknown>;
@@ -97,5 +100,69 @@ describe('mutations de création', () => {
       input: { month: '2026-11', categoryIds: [categoryId], amount: -300, contextId: context.id },
     });
     expect(budget).toMatchObject({ month: '2026-11', amount: -300, contextId: context.id });
+  });
+
+  it('give a list, its item changed and its copy; a place and a zone as `places` gives them; an account changed', async () => {
+    const { createList: list } = await request('mutation { createList(input: { label: "Valise", categoryIds: [] }) { id label } }');
+    expect(list).toMatchObject({ label: 'Valise' });
+    const { addListItem: item } = await request('mutation ($listId: ID!) { addListItem(listId: $listId, input: { label: "Pull" }) { id label } }', { listId: list.id });
+    expect(item).toMatchObject({ label: 'Pull' });
+    const { updateListItem: changed } = await request('mutation ($id: ID!) { updateListItem(id: $id, input: { label: "Pull chaud" }) { id label } }', { id: item.id });
+    expect(changed).toEqual({ id: item.id, label: 'Pull chaud' });
+    const { duplicateList: copy } = await request('mutation ($id: ID!) { duplicateList(id: $id) { id } }', { id: list.id });
+    expect(copy.id).not.toBe(list.id);
+
+    const { savePlace: home } = await request('mutation { savePlace(input: { label: "Maison", address: "1 rue de Paris", lat: 48.85, lon: 2.35 }) { id label path } }');
+    expect(home).toMatchObject({ label: 'Maison', path: 'Maison' });
+    const { savePlace: kitchen } = await request('mutation ($parentId: ID!) { savePlace(input: { label: "Cuisine", parentId: $parentId }) { id path lat } }', { parentId: home.id });
+    // A zone takes the point of the place it is in.
+    expect(kitchen).toMatchObject({ path: 'Maison › Cuisine', lat: 48.85 });
+    const { updatePlace: renamed } = await request('mutation ($id: ID!) { updatePlace(id: $id, input: { label: "Logis" }) { id label path } }', { id: home.id });
+    expect(renamed).toEqual({ id: home.id, label: 'Logis', path: 'Logis' });
+
+    const accountId = await runInWorkspace(workspace, async () => (await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' })).id);
+    const { updateTreasuryAccount: account } = await request('mutation ($id: ID!) { updateTreasuryAccount(id: $id, input: { label: "Banque" }) { id label } }', { id: accountId });
+    expect(account).toEqual({ id: accountId, label: 'Banque' });
+  });
+
+  it('give the new item of a conversion, and the event saved: a new one after a split of the series', async () => {
+    const task = await runInWorkspace(workspace, () => taskFactory.create({ label: 'Arroser' }));
+    const { convertTaskToRoutine: routine } = await request('mutation ($id: ID!) { convertTaskToRoutine(id: $id, confirm: true) { id label } }', { id: task.id });
+    expect(routine).toMatchObject({ label: 'Arroser' });
+    const { convertRoutineToTask: back } = await request('mutation ($id: ID!) { convertRoutineToTask(id: $id, confirm: true) { id label } }', { id: routine.id });
+    expect(back).toMatchObject({ label: 'Arroser' });
+
+    const event = { allDay: true, categoryIds: [], contributorIds: [], links: [], reminders: [], startDate: '2026-11-02', endDate: '2026-11-02' };
+    const { createCalendarEvent: created } = await request('mutation ($input: CalendarEventInput!) { createCalendarEvent(input: $input) { id label startDate } }', {
+      input: { ...event, label: 'Yoga', recurrence: rule({ frequency: 'WEEKLY' }) },
+    });
+    expect(created).toMatchObject({ label: 'Yoga', startDate: '2026-11-02' });
+    const { updateCalendarEvent: following } = await request(
+      'mutation ($id: ID!, $input: CalendarEventInput!) { updateCalendarEvent(id: $id, input: $input, scope: FOLLOWING, occurrenceDate: "2026-11-16") { id label startDate } }',
+      { id: created.id, input: { ...event, label: 'Pilates', startDate: '2026-11-16', endDate: '2026-11-16', recurrence: rule({ frequency: 'WEEKLY' }) } },
+    );
+    expect(following).toMatchObject({ label: 'Pilates', startDate: '2026-11-16' });
+    expect(following.id).not.toBe(created.id);
+  });
+
+  it('give the product an item is saved as, not the item; a lot merged into another: that other lot', async () => {
+    const listId = await runInWorkspace(workspace, async () => (await createShoppingList({ label: 'Courses', taskIds: [], missing: false })).id);
+    const { addShoppingItem: item } = await request('mutation ($listId: ID) { addShoppingItem(shoppingListId: $listId, input: { label: "Farine", memberIds: [], relationIds: [] }) { id label } }', { listId });
+    const { saveShoppingItemAsProduct: product } = await request('mutation ($id: ID!) { saveShoppingItemAsProduct(id: $id) { id label } }', { id: item.id });
+    expect(product).toMatchObject({ label: 'Farine' });
+    expect(product.id).not.toBe(item.id);
+
+    const { fridge, cellar } = await runInWorkspace(workspace, async () => {
+      const [fridgeId, cellarId] = [(await prisma.stockLocation.create({ data: { label: 'Frigo' } })).id, (await prisma.stockLocation.create({ data: { label: 'Cave' } })).id];
+      const milk = await createProduct({ label: 'Lait', categoryId: null, storeId: null, ...EMPTY_ARTICLE, missing: false }, { stockTracked: true });
+      await addToStock({ productId: milk.id, locationId: fridgeId, quantity: 2, expiresAt: null });
+      await addToStock({ productId: milk.id, locationId: cellarId, quantity: 6, expiresAt: null });
+      return { fridge: await prisma.stockLot.findFirstOrThrow({ where: { locationId: fridgeId } }), cellar: await prisma.stockLot.findFirstOrThrow({ where: { locationId: cellarId } }) };
+    });
+    const { updateStockLot: merged } = await request('mutation ($id: ID!, $locationId: ID) { updateStockLot(id: $id, input: { locationId: $locationId }) { id quantity } }', {
+      id: cellar.id,
+      locationId: fridge.locationId,
+    });
+    expect(merged).toEqual({ id: fridge.id, quantity: 8 });
   });
 });

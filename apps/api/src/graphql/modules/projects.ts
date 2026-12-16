@@ -269,10 +269,11 @@ builder.mutationFields((t) => ({
     args: { projectId: t.arg.id({ required: true }), files: t.arg({ type: ['File'], required: true }) },
     resolve: (_root, { projectId, files }) => done(resources.addProjectFiles(projectId, files)),
   }),
-  updateProjectResource: t.boolean({
-    description: 'Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only).',
+  updateProjectResource: t.prismaField({
+    type: 'ProjectResource',
+    description: 'Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only); gives it back as saved.',
     args: { id: t.arg.id({ required: true }), label: t.arg.string(), url: t.arg.string(), note: t.arg.string() },
-    resolve: (_root, { id, label, url, note }) => done(resources.updateProjectResource(id, { label: label ?? undefined, url, note })),
+    resolve: (query, _root, { id, label, url, note }) => reloaded(prisma.projectResource, query, resources.updateProjectResource(id, { label: label ?? undefined, url, note })),
   }),
   deleteProjectResource: t.boolean({
     args: { id: t.arg.id({ required: true }) },

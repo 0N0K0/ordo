@@ -122,7 +122,9 @@ export function useExpectedDeliveries(range: { from: string; to: string } | null
 
 const CreateOrder = graphql(`
   mutation CreateShoppingOrder($shoppingListId: ID, $input: ShoppingOrderInput!) {
-    createShoppingOrder(shoppingListId: $shoppingListId, input: $input)
+    createShoppingOrder(shoppingListId: $shoppingListId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateOrder = graphql(`
@@ -155,7 +157,9 @@ const AttachEntry = graphql(`
 `);
 const CreateDelivery = graphql(`
   mutation CreateShoppingDelivery($orderId: ID!, $input: ShoppingDeliveryInput!) {
-    createShoppingDelivery(orderId: $orderId, input: $input)
+    createShoppingDelivery(orderId: $orderId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateDelivery = graphql(`
@@ -183,7 +187,9 @@ const SetItemMissing = graphql(`
 `);
 const UpdatePurchase = graphql(`
   mutation UpdateShoppingPurchase($id: ID!, $input: ShoppingPurchasePatch!) {
-    updateShoppingPurchase(id: $id, input: $input)
+    updateShoppingPurchase(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const SetItemReturn = graphql(`

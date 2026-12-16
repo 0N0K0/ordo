@@ -118,7 +118,7 @@ export function useRoutineRowsActions() {
           {
             duplicate: async (routine) => {
               // The API leaves out its former links out of its project tree.
-              const copyId = await create.mutateAsync({ ...routineInputOf(routine), copyOf: routine.id });
+              const { id: copyId } = await create.mutateAsync({ ...routineInputOf(routine), copyOf: routine.id });
               if ((data?.routines ?? []).some((item) => item.parentId === routine.id)) await copySubRoutines.mutateAsync({ fromId: routine.id, toId: copyId });
               return copyId;
             },

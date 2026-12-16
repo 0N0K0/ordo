@@ -32,7 +32,9 @@ const CatalogItemsDocument = graphql(`
 
 const CreateCatalogItem = graphql(`
   mutation CreateCatalogItem($input: CatalogItemInput!) {
-    createCatalogItem(input: $input)
+    createCatalogItem(input: $input) {
+      id
+    }
   }
 `);
 const UpdateCatalogItem = graphql(`

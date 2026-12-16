@@ -7,6 +7,7 @@ import { builder } from '../builder';
 import { fromDecimal } from '../../services/core/decimal';
 import { TreeItemPatch, treeItemObject } from '../label-inputs';
 import { patchOf } from '../patch-input';
+import { reloaded } from '../reload';
 import { BY_POSITION } from '../../services/core/ordering';
 
 const StockMovementKindEnum = builder.enumType('StockMovementKind', { values: STOCK_MOVEMENT_KINDS, description: 'Why a quantity of the stock changed.' });
@@ -152,16 +153,19 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  createStockLocation: t.id({
+  createStockLocation: t.prismaField({
+    type: 'StockLocation',
+    description: 'Creates a place of the stock; gives it back as saved.',
     args: { input: t.arg({ type: LocationInput, required: true }) },
-    resolve: async (_root, { input }) => (await stock.createLocation({ label: input.label, color: input.color ?? null, parentId: input.parentId || null })).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.stockLocation, query, stock.createLocation({ label: input.label, color: input.color ?? null, parentId: input.parentId || null })),
   }),
-  updateStockLocation: t.boolean({
-    description: 'Changes some fields of a place, checked as the whole place.',
+  updateStockLocation: t.prismaField({
+    type: 'StockLocation',
+    description: 'Changes some fields of a place, checked as the whole place; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: TreeItemPatch, required: true }) },
-    resolve: (_root, { id, input }) => {
+    resolve: (query, _root, { id, input }) => {
       const changes = patchOf(input, ['color', 'parentId']);
-      return done(stock.updateLocation(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
+      return reloaded(prisma.stockLocation, query, stock.updateLocation(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
     },
   }),
   moveStockLocation: t.boolean({
@@ -175,12 +179,13 @@ builder.mutationFields((t) => ({
     resolve: (_root, { input }) =>
       done(stock.addToStock({ productId: input.productId, locationId: input.locationId || null, quantity: input.quantity ?? null, expiresAt: input.expiresAt ?? null })),
   }),
-  updateStockLot: t.boolean({
-    description: 'Changes some fields of a lot (its place, its date), checked as the whole lot.',
+  updateStockLot: t.prismaField({
+    type: 'StockLot',
+    description: 'Changes some fields of a lot (its place, its date), checked as the whole lot; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: LotPatch, required: true }) },
-    resolve: (_root, { id, input }) => {
+    resolve: (query, _root, { id, input }) => {
       const changes = patchOf(input, ['locationId', 'expiresAt']);
-      return done(stock.updateLot(id, { ...changes, ...(changes.locationId !== undefined && { locationId: changes.locationId || null }) }));
+      return reloaded(prisma.stockLot, query, stock.updateLot(id, { ...changes, ...(changes.locationId !== undefined && { locationId: changes.locationId || null }) }));
     },
   }),
   setStockLotQuantity: t.float({

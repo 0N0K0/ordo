@@ -169,7 +169,9 @@ const ChecklistDocument = graphql(`
 
 const CreateList = graphql(`
   mutation CreateList($input: ListInput!) {
-    createList(input: $input)
+    createList(input: $input) {
+      id
+    }
   }
 `);
 const UpdateList = graphql(`
@@ -190,7 +192,9 @@ const UpdateList = graphql(`
 `);
 const AddListItem = graphql(`
   mutation AddListItem($listId: ID!, $input: ListItemInput!) {
-    addListItem(listId: $listId, input: $input)
+    addListItem(listId: $listId, input: $input) {
+      id
+    }
   }
 `);
 const AddListProducts = graphql(`
@@ -200,7 +204,9 @@ const AddListProducts = graphql(`
 `);
 const AddListChild = graphql(`
   mutation AddListChild($listId: ID!, $childListId: ID!, $multiplier: Float!) {
-    addListChild(listId: $listId, childListId: $childListId, multiplier: $multiplier)
+    addListChild(listId: $listId, childListId: $childListId, multiplier: $multiplier) {
+      id
+    }
   }
 `);
 const SetListChildMultiplier = graphql(`
@@ -210,7 +216,9 @@ const SetListChildMultiplier = graphql(`
 `);
 const UpdateListItem = graphql(`
   mutation UpdateListItem($id: ID!, $input: ListItemPatch!) {
-    updateListItem(id: $id, input: $input)
+    updateListItem(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const DeleteListItems = graphql(`
@@ -228,7 +236,9 @@ const UseList = graphql(`
 `);
 const DuplicateList = graphql(`
   mutation DuplicateList($id: ID!) {
-    duplicateList(id: $id)
+    duplicateList(id: $id) {
+      id
+    }
   }
 `);
 const DeleteList = graphql(`
@@ -266,12 +276,16 @@ const AddListToChecklist = graphql(`
 `);
 const AddChecklistItem = graphql(`
   mutation AddChecklistItem($checklistId: ID!, $input: ListItemInput!) {
-    addChecklistItem(checklistId: $checklistId, input: $input)
+    addChecklistItem(checklistId: $checklistId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateChecklistItem = graphql(`
   mutation UpdateChecklistItem($id: ID!, $input: ListItemPatch!) {
-    updateChecklistItem(id: $id, input: $input)
+    updateChecklistItem(id: $id, input: $input) {
+      id
+    }
   }
 `);
 const SetChecklistItemsChecked = graphql(`

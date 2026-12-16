@@ -1,6 +1,7 @@
 import { momentPossible, momentsDone, parseOptionalDay, sumOf } from '@ordo/shared';
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
+import { reloaded } from '../reload';
 import { env } from '../../env';
 import { clientError, done, orNotFound } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
@@ -889,22 +890,25 @@ const RoutineOccurrenceChangedRef = builder.objectRef<routines.RoutineOccurrence
 });
 
 builder.mutationFields((t) => ({
-  createRoutine: t.id({
-    description: 'Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree.',
+  createRoutine: t.prismaField({
+    type: 'Routine',
+    description: 'Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree; gives it back as saved.',
     args: { input: t.arg({ type: RoutineInputType, required: true }), copyOf: t.arg.id({ description: 'Routine the new one is a copy of.' }) },
-    resolve: async (_root, { input, copyOf }) => (await routines.createRoutine(routineInput(input), idOrNull(copyOf))).id,
+    resolve: (query, _root, { input, copyOf }) => reloaded(prisma.routine, query, routines.createRoutine(routineInput(input), idOrNull(copyOf))),
   }),
-  convertTaskToRoutine: t.id({
+  convertTaskToRoutine: t.prismaField({
+    type: 'Routine',
     description:
-      'Turns a task (not archived, without sub-tasks) into a routine repeated every day: the task is deleted, what both have moves to the routine; returns the routine id. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
+      'Turns a task (not archived, without sub-tasks) into a routine repeated every day: the task is deleted, what both have moves to the routine; gives the routine back as saved. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
     args: { id: t.arg.id({ required: true }), confirm: t.arg.boolean({ description: 'What is lost is confirmed.' }) },
-    resolve: (_root, { id, confirm }) => convertTaskToRoutine(id, confirm ?? false),
+    resolve: async (query, _root, { id, confirm }) => reloaded(prisma.routine, query, { id: await convertTaskToRoutine(id, confirm ?? false) }),
   }),
-  convertRoutineToTask: t.id({
+  convertRoutineToTask: t.prismaField({
+    type: 'Task',
     description:
-      'Turns a routine (not archived, without sub-routines) into a task, dated by its current occurrence: the routine is deleted, what both have moves to the task; returns the task id. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
+      'Turns a routine (not archived, without sub-routines) into a task, dated by its current occurrence: the routine is deleted, what both have moves to the task; gives the task back as saved. Unconfirmed: CONFIRMATION_REQUIRED, extension `lost` (what is lost, by kind), nothing changed.',
     args: { id: t.arg.id({ required: true }), confirm: t.arg.boolean({ description: 'What is lost is confirmed.' }) },
-    resolve: (_root, { id, confirm }) => convertRoutineToTask(id, confirm ?? false),
+    resolve: async (query, _root, { id, confirm }) => reloaded(prisma.task, query, { id: await convertRoutineToTask(id, confirm ?? false) }),
   }),
   copySubRoutines: t.int({
     description: 'Copies the sub-routines of a routine under its copy (theirs too); returns how many were copied.',
