@@ -83,7 +83,7 @@ Classes de l’agenda et de FullCalendar, partagées par `CalendarPage`, `Typica
 
 ### `components/DayBlocksProvider.tsx`
 
-`DayBlocksProvider({ children })` : les jours à venir placés une seule fois pour toute l’app (`useDaysAheadSource`, dans un composant interne monté seulement tant qu’un écran les lit : `useDayBlocks`, `useTaskDayAlerts` le comptent comme lecteur) : l’agenda, « Ma journée », le tableau et le panneau des tâches lisent le même calcul. Pendant qu’un nouveau calcul attend ce qu’il lit (un autre dernier jour des tâches, un nouveau jour), le dernier calcul complet reste (les alertes ne clignotent pas) ; `alerts` : le même ensemble tant que les mêmes tâches y sont. Monté par `AppLayout`, autour de l’app.
+`DayBlocksProvider({ children })` : les jours à venir placés une seule fois pour toute l’app (`useDaysAheadSource`, dans un composant interne monté seulement tant qu’un écran les lit : `useDayBlocks`, `useTaskDayAlerts` le comptent comme lecteur) : l’agenda, « Ma journée », le tableau et le panneau des tâches lisent le même calcul. Pendant qu’un nouveau calcul attend ce qu’il lit (un autre dernier jour des tâches, un nouveau jour), le dernier calcul complet reste (les alertes ne clignotent pas) ; `alerts` : le même ensemble tant que les mêmes tâches y sont. Monté par `AppLayout`, autour de l’app. Testé par `apps/web/test/render/day-blocks.test.tsx`, avec `useDaysAheadSource` et `useDayBlocks`.
 
 ### `components/EventForm.tsx`
 
