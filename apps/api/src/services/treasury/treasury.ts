@@ -51,7 +51,8 @@ import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { CATEGORY_ID, categoryIdsOf, connectIds, ID_ONLY, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { CATEGORY_ID, changedLinkRows, categoryIdsOf, connectIds, ID_ONLY, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds } from './treasury-links';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
@@ -161,9 +162,6 @@ interface StoredLineRefs {
   counterpartyId: string | null;
   libraryDocuments?: readonly { id: string }[];
   projectResources?: readonly { id: string }[];
-  links?: readonly { id: string }[];
-  linkedBy?: readonly { id: string }[];
-  linkedEntries?: readonly { id: string }[];
 }
 
 /** Settings items, relations and documents an entry points to, as they were before a change. */
@@ -177,12 +175,9 @@ interface EntryRefs {
   clientId: string | null;
   lines: (StoredLineRefs & { id: string })[];
   allocations: { documentId: string | null; importedDocumentId: string | null }[];
-  /** Its supporting documents and links, when read (what its lines may hold already). Optional. */
+  /** Its supporting documents, when read (what its lines may hold already). Optional. */
   libraryDocuments?: readonly { id: string }[];
   projectResources?: readonly { id: string }[];
-  links?: readonly { id: string }[];
-  linkedBy?: readonly { id: string }[];
-  linkedByLines?: readonly { id: string }[];
 }
 
 /**
@@ -410,9 +405,9 @@ function lineRelations(line: ParsedLine, mode: 'connect' | 'set') {
     categories: mode === 'set' ? relinkRows('categoryId', line.categoryIds) : linkRows('categoryId', line.categoryIds),
     libraryDocuments: { [mode]: connectIds(line.libraryDocumentIds) },
     projectResources: { [mode]: connectIds(line.projectResourceIds) },
-    links: { [mode]: connectIds(line.linkedLineIds) },
-    linkedEntries: { [mode]: connectIds(line.linkedEntryIds) },
-    ...(mode === 'set' ? { linkedBy: { set: [] } } : {}),
+    links: mode === 'set' ? relinkRows('toId', line.linkedLineIds) : linkRows('toId', line.linkedLineIds),
+    linkedEntries: mode === 'set' ? relinkRows('entryId', line.linkedEntryIds) : linkRows('entryId', line.linkedEntryIds),
+    ...(mode === 'set' ? { linkedBy: { deleteMany: {} } } : {}),
   } as Pick<Prisma.TreasuryEntryLineCreateWithoutEntryInput, 'categories' | 'libraryDocuments' | 'projectResources' | 'links' | 'linkedEntries'>;
 }
 
@@ -471,8 +466,8 @@ function lineChanges(line: ParsedLine, position: number, stored: StoredEntryLine
   // Links to other lines, those written apart left out: what is added, and what is removed each way it is stored.
   const apart = (id: string) => removed.has(id) || own.has(id);
   const wanted = new Set(line.linkedLineIds.filter((id) => !apart(id)));
-  const out = idsOf(stored.links).filter((id) => !apart(id));
-  const into = idsOf(stored.linkedBy).filter((id) => !apart(id));
+  const out = stored.links.map((link) => link.toId).filter((id) => !apart(id));
+  const into = stored.linkedBy.map((link) => link.fromId).filter((id) => !apart(id));
   const added = [...wanted].filter((id) => !out.includes(id) && !into.includes(id));
   const unlinkedOut = out.filter((id) => !wanted.has(id));
   const unlinkedInto = into.filter((id) => !wanted.has(id));
@@ -481,9 +476,9 @@ function lineChanges(line: ParsedLine, position: number, stored: StoredEntryLine
     ...(idsChanged(categoryIdsOf(stored.categories), line.categoryIds) && { categories: relinkRows('categoryId', line.categoryIds) }),
     ...(idsChanged(idsOf(stored.libraryDocuments), line.libraryDocumentIds) && { libraryDocuments: set(line.libraryDocumentIds) }),
     ...(idsChanged(idsOf(stored.projectResources), line.projectResourceIds) && { projectResources: set(line.projectResourceIds) }),
-    ...(idsChanged(idsOf(stored.linkedEntries), line.linkedEntryIds) && { linkedEntries: set(line.linkedEntryIds) }),
-    ...((added.length || unlinkedOut.length) && { links: { ...(added.length && { connect: connectIds(added) }), ...(unlinkedOut.length && { disconnect: connectIds(unlinkedOut) }) } }),
-    ...(unlinkedInto.length && { linkedBy: { disconnect: connectIds(unlinkedInto) } }),
+    ...(idsChanged(lineEntryIds(stored), line.linkedEntryIds) && { linkedEntries: relinkRows('entryId', line.linkedEntryIds) }),
+    ...((added.length || unlinkedOut.length) && { links: changedLinkRows('toId', added, unlinkedOut) }),
+    ...(unlinkedInto.length && { linkedBy: changedLinkRows('fromId', [], unlinkedInto) }),
   };
 }
 
@@ -523,11 +518,11 @@ async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: r
     }
   }
   // Links between its kept lines as stored, each in the way it is stored (both ways for old data: A → B and B → A).
-  const standing = stored.flatMap((line) => (removed.has(line.id) ? [] : idsOf(line.links).filter((to) => own.has(to)).map((to) => ({ key: orderedPair(line.id, to).join(' '), from: line.id, to }))));
+  const standing = stored.flatMap((line) => (removed.has(line.id) ? [] : line.links.map((link) => link.toId).filter((to) => own.has(to)).map((to) => ({ key: orderedPair(line.id, to).join(' '), from: line.id, to }))));
   // A pair no longer given: every way it is stored disconnected.
-  for (const { key, from, to } of standing) if (!wanted.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { disconnect: { id: to } } } });
+  for (const { key, from, to } of standing) if (!wanted.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: changedLinkRows('toId', [], [to]) } });
   const stands = new Set(standing.map((link) => link.key));
-  for (const [key, [from, to]] of wanted) if (!stands.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
+  for (const [key, [from, to]] of wanted) if (!stands.has(key)) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: linkRows('toId', [to]) } });
 }
 
 /** An entry as stored, before a change: what the other amounts of its occurrences « modifiées » are compared with. */
@@ -710,8 +705,8 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
       ...documentsData(entry, 'connect'),
       allocations: { create: allocationsData(entry) },
       lines: { create: linesData(entry.lines) },
-      links: { connect: connectIds(entry.linkedEntryIds) },
-      linkedByLines: { connect: connectIds(entry.linkedLineIds ?? []) },
+      links: linkRows('toId', entry.linkedEntryIds),
+      linkedByLines: linkRows('lineId', entry.linkedLineIds ?? []),
     },
   });
   await syncPaymentStatus(entry.allocations.map((allocation) => allocation.documentId));
@@ -723,10 +718,10 @@ const STORED_ENTRY = {
   categories: CATEGORY_ID,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
-  links: ID_ONLY,
-  linkedBy: ID_ONLY,
+  links: ENTRY_LINKS.links,
+  linkedBy: ENTRY_LINKS.linkedBy,
   allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, ...LINE_LINKS } },
   ...REALIZATIONS,
 } as const;
 
@@ -758,14 +753,14 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
     recurrence: entry.recurrence as TreasuryEntryInput['recurrence'],
     exceptions: entry.exceptions as TreasuryEntryInput['exceptions'],
     allocations: entry.allocations.map((allocation) => ({ documentId: allocation.documentId, importedDocumentId: allocation.importedDocumentId, amount: fromDecimal(allocation.amount) })),
-    linkedEntryIds: idsOf([...entry.links, ...entry.linkedBy]),
+    linkedEntryIds: linkedBothWays(entry),
     libraryDocumentIds: idsOf(entry.libraryDocuments),
     projectResourceIds: idsOf(entry.projectResources),
     lines: entry.lines.map((line) => ({
       id: line.id,
       ...storedLineFields(line),
-      linkedLineIds: idsOf([...line.links, ...line.linkedBy]),
-      linkedEntryIds: idsOf(line.linkedEntries),
+      linkedLineIds: linkedBothWays(line),
+      linkedEntryIds: lineEntryIds(line),
     })),
   };
 }
@@ -852,9 +847,9 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
         ...(touches('libraryDocumentIds', 'projectResourceIds') && documentsData(entry, 'set')),
         ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
         // A link is kept once, from this side.
-        ...(touches('linkedEntryIds') && { links: { set: connectIds(entry.linkedEntryIds) }, linkedBy: { set: [] } }),
+        ...(touches('linkedEntryIds') && { links: relinkRows('toId', entry.linkedEntryIds), linkedBy: { deleteMany: {} } }),
         // Lines of other entries linked to it: to all of it, or, split, to what its lines leave.
-        ...(touches('linkedLineIds') && { linkedByLines: { set: connectIds(entry.linkedLineIds ?? []) } }),
+        ...(touches('linkedLineIds') && { linkedByLines: relinkRows('lineId', entry.linkedLineIds ?? []) }),
       },
     });
     if (touches('lines')) await saveLines(tx, id, entry.lines, stored.lines);
@@ -1126,10 +1121,8 @@ export const PART_NOT_EXPECTED = 'Choisissez des parts encore attendues.';
 /** What is read of a forecast to realize it. */
 const FORECAST_TO_REALIZE = {
   categories: CATEGORY_ID,
-  links: ID_ONLY,
-  linkedBy: ID_ONLY,
-  linkedByLines: ID_ONLY,
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  ...ENTRY_LINKS,
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, ...LINE_LINKS } },
   ...REALIZATIONS,
 } as const;
 
@@ -1207,8 +1200,8 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
       categoryIds: categoryIdsOf(forecast.categories),
       contextId: forecast.contextId,
       projectId: forecast.projectId,
-      linkedEntryIds: keepsLinks ? idsOf([...forecast.links, ...forecast.linkedBy]) : [],
-      linkedLineIds: keepsLinks ? idsOf(forecast.linkedByLines) : [],
+      linkedEntryIds: keepsLinks ? linkedBothWays(forecast) : [],
+      linkedLineIds: keepsLinks ? linkingLineIds(forecast) : [],
     },
     null,
     // Its own items stay valid, archived or not.
@@ -1223,8 +1216,8 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
         ...categoriesData(entry, 'connect'),
         ...done.link,
         lines: { create: linesData(entry.lines) },
-        links: { connect: connectIds(entry.linkedEntryIds) },
-        linkedByLines: { connect: connectIds(entry.linkedLineIds ?? []) },
+        links: linkRows('toId', entry.linkedEntryIds),
+        linkedByLines: linkRows('lineId', entry.linkedLineIds ?? []),
       },
     });
   });
@@ -1282,7 +1275,7 @@ async function realizeParts(
   const restSettled = parts.rest && !gap;
   // The lines linked to what the lines of a simple forecast leave go with it, realized: to the line standing for it
   // (none: to the line settling it).
-  const restLinks = parts.rest && !rule ? idsOf(forecast.linkedByLines) : [];
+  const restLinks = parts.rest && !rule ? linkingLineIds(forecast) : [];
   const realizedLines: SourceLine[] = parted.map((line, index) => ({
     ...line,
     ...(amounts[index] ? { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { value: relativePercent(line.value, base, actual.amount) }),
@@ -1333,15 +1326,15 @@ async function realizeParts(
         ...documentsData(entry, 'connect'),
         ...(one && realizedColumns(one.realized)),
         lines: { create: entry.lines.map((line, position) => ({ ...lineFields(line, position), ...lineRelations(line, 'connect'), ...realizedColumns(lines[position].realized) })) },
-        links: { connect: connectIds(entry.linkedEntryIds) },
-        linkedByLines: { connect: connectIds(entry.linkedLineIds ?? []) },
+        links: linkRows('toId', entry.linkedEntryIds),
+        linkedByLines: linkRows('lineId', entry.linkedLineIds ?? []),
       },
       include: { lines: { orderBy: BY_POSITION, select: { id: true } } },
     });
     const newIds = new Map(lines.map((line, index) => [line.id, created.lines[index]?.id]));
     for (const line of one ? [] : lines) {
       for (const other of line.linkedLineIds.filter((id) => together.has(id) && line.id < id)) {
-        await prisma.treasuryEntryLine.update({ where: { id: newIds.get(line.id) }, data: { links: { connect: { id: newIds.get(other) } } } });
+        await prisma.treasuryEntryLine.update({ where: { id: newIds.get(line.id) }, data: { links: linkRows('toId', [newIds.get(other) as string]) } });
       }
     }
     return created;
@@ -1372,7 +1365,7 @@ async function shrinkForecast(forecast: ForecastToRealize, parts: { expected: Pe
     if (!parts.lineChosen[index] && line.mode === 'PERCENT') await prisma.treasuryEntryLine.update({ where: { id: line.id }, data: { mode: 'AMOUNT', value: toDecimal(fromCents(parts.expected.lines[index] ?? 0)) } });
   }
   // What its lines leave realized: the lines linked to it went with it.
-  await prisma.treasuryEntry.update({ where: { id: forecast.id }, data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)), ...(parts.rest && { linkedByLines: { set: [] } }) } });
+  await prisma.treasuryEntry.update({ where: { id: forecast.id }, data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)), ...(parts.rest && { linkedByLines: { deleteMany: {} } }) } });
 }
 
 /** Part of an expected movement in a context: a line of a split entry, what its lines leave, or the whole entry. */

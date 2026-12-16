@@ -511,8 +511,9 @@ builder.prismaObject('TreasuryEntry', {
     }),
     linkedEntries: t.field({
       type: [LinkedEntryRef],
-      select: { links: linkedSelect, linkedBy: linkedSelect },
-      resolve: (entry) => [...entry.links, ...entry.linkedBy].map(linkedEntry).sort((a, b) => a.date.getTime() - b.date.getTime()),
+      select: { links: { select: { to: linkedSelect } }, linkedBy: { select: { from: linkedSelect } } },
+      resolve: (entry) =>
+        [...entry.links.map((link) => link.to), ...entry.linkedBy.map((link) => link.from)].map(linkedEntry).sort((a, b) => a.date.getTime() - b.date.getTime()),
     }),
     projectId: t.exposeID('projectId', { nullable: true }),
     note: t.exposeString('note', { nullable: true }),
@@ -585,8 +586,8 @@ builder.prismaObject('TreasuryEntry', {
     linkedByLines: t.field({
       type: [LinkedLineRef],
       description: 'Lines of other entries linked to this entry: to all of it, or, split, to what its lines leave.',
-      select: { linkedByLines: lineLinkSelect },
-      resolve: (entry) => entry.linkedByLines.map(linkedLine),
+      select: { linkedByLines: { select: { line: lineLinkSelect } } },
+      resolve: (entry) => entry.linkedByLines.map((link) => linkedLine(link.line)),
     }),
   }),
 });
@@ -622,14 +623,14 @@ builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
   linkedLines: t.field({
     type: [LinkedLineRef],
     description: 'Lines linked to this one (both ways): of other entries, or of its own entry.',
-    select: { links: lineLinkSelect, linkedBy: lineLinkSelect },
-    resolve: (line) => [...line.links, ...line.linkedBy].map(linkedLine).sort((a, b) => a.date.getTime() - b.date.getTime()),
+    select: { links: { select: { to: lineLinkSelect } }, linkedBy: { select: { from: lineLinkSelect } } },
+    resolve: (line) => [...line.links.map((link) => link.to), ...line.linkedBy.map((link) => link.from)].map(linkedLine).sort((a, b) => a.date.getTime() - b.date.getTime()),
   }),
   linkedEntries: t.field({
     type: [LinkedEntryRef],
     description: 'Whole entries linked to this line: an entry without lines as a whole, a split one by what its lines leave (`remainder`).',
-    select: { linkedEntries: lineLinkedSelect },
-    resolve: (line) => line.linkedEntries.map(linkedEntry),
+    select: { linkedEntries: { select: { entry: lineLinkedSelect } } },
+    resolve: (line) => line.linkedEntries.map((link) => linkedEntry(link.entry)),
   }),
 }));
 

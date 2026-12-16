@@ -32,6 +32,7 @@ import { syncPaymentStatus } from '../accounting/document-tracking';
 import { assertActive, refuseArchived } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
 import { CATEGORY_ID, categoryIdsOf, connectIds, ID_ONLY, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds } from './treasury-links';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { moveEntryLinks } from '../shopping/entry-moves';
 import { moveComments } from '../core/comments';
@@ -275,11 +276,9 @@ const MOVED_ENTRY = {
   categories: CATEGORY_ID,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
-  links: ID_ONLY,
-  linkedBy: ID_ONLY,
-  linkedByLines: ID_ONLY,
+  ...ENTRY_LINKS,
   allocations: { select: { documentId: true, amount: true, document: { select: { type: true } }, importedDocument: { select: { type: true } } } },
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, ...LINE_LINKS } },
 } as const;
 
 /** An entry as `MOVED_ENTRY` reads it. */
@@ -351,7 +350,7 @@ type ForecastLineRead = ReadLine & Pick<MovedEntry['lines'][number], 'links' | '
  * @returns {SourceLine} Source line.
  */
 export const forecastLineSource = (line: ForecastLineRead, withLinks: boolean): SourceLine => ({
-  ...lineSource(line, withLinks ? { linkedLineIds: idsOf([...line.links, ...line.linkedBy]), linkedEntryIds: idsOf(line.linkedEntries) } : { linkedLineIds: [], linkedEntryIds: [] }),
+  ...lineSource(line, withLinks ? { linkedLineIds: linkedBothWays(line), linkedEntryIds: lineEntryIds(line) } : { linkedLineIds: [], linkedEntryIds: [] }),
   date: null,
   realized: null,
   pointed: false,
@@ -420,11 +419,11 @@ function sourceOf(entry: MovedEntry): SourceEntry {
     url: entry.url,
     libraryDocumentIds: idsOf(entry.libraryDocuments),
     projectResourceIds: idsOf(entry.projectResources),
-    linkedEntryIds: idsOf([...entry.links, ...entry.linkedBy]),
-    linkedLineIds: idsOf(entry.linkedByLines),
+    linkedEntryIds: linkedBothWays(entry),
+    linkedLineIds: linkingLineIds(entry),
     realized: realizedOf(entry),
     pointed: entry.pointed,
-    lines: entry.lines.map((line) => lineSource(line, { linkedLineIds: idsOf([...line.links, ...line.linkedBy]), linkedEntryIds: idsOf(line.linkedEntries) })),
+    lines: entry.lines.map((line) => lineSource(line, { linkedLineIds: linkedBothWays(line), linkedEntryIds: lineEntryIds(line) })),
   };
 }
 
@@ -433,9 +432,7 @@ export const TARGET = {
   categories: CATEGORY_ID,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
-  links: ID_ONLY,
-  linkedBy: ID_ONLY,
-  linkedByLines: ID_ONLY,
+  ...ENTRY_LINKS,
   lines: { select: { id: true, position: true, mode: true, value: true } },
   allocations: { select: { amount: true } },
 } as const;
@@ -560,9 +557,9 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
     lines = withOwnParts(lines, {
       libraryDocumentIds: idsOf(target.libraryDocuments),
       projectResourceIds: idsOf(target.projectResources),
-      linkedEntryIds: idsOf([...target.links, ...target.linkedBy]),
+      linkedEntryIds: linkedBothWays(target),
       // Lines linked to it: to its own line when it gets one, else they stay on it (linked to what its lines leave).
-      linkedLineIds: own ? idsOf(target.linkedByLines) : [],
+      linkedLineIds: own ? linkingLineIds(target) : [],
     });
   }
   if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
@@ -595,8 +592,8 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
     ids.push(created.id);
   }
   const links = resolvedLinks(lines, ids, target, moved);
-  for (const [from, to] of links.lines) await prisma.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
-  for (const [id, entryIds] of links.entries) await prisma.treasuryEntryLine.update({ where: { id }, data: { linkedEntries: { connect: connectIds(entryIds) } } });
+  for (const [from, to] of links.lines) await prisma.treasuryEntryLine.update({ where: { id: from }, data: { links: linkRows('toId', [to]) } });
+  for (const [id, entryIds] of links.entries) await prisma.treasuryEntryLine.update({ where: { id }, data: { linkedEntries: linkRows('entryId', entryIds) } });
   await prisma.treasuryEntry.update({
     where: { id: target.id },
     data: {
@@ -606,9 +603,9 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
       ...(!split && {
         libraryDocuments: { set: [] },
         projectResources: { set: [] },
-        links: { set: [] },
-        linkedBy: { set: [] },
-        ...(own && { linkedByLines: { set: [] } }),
+        links: { deleteMany: {} },
+        linkedBy: { deleteMany: {} },
+        ...(own && { linkedByLines: { deleteMany: {} } }),
       }),
     },
   });
@@ -746,8 +743,8 @@ export function realizedSource(forecast: ForecastSource, actual: { date: string;
     url: forecast.url,
     libraryDocumentIds: [],
     projectResourceIds: [],
-    linkedEntryIds: idsOf([...forecast.links, ...forecast.linkedBy]),
-    linkedLineIds: idsOf(forecast.linkedByLines),
+    linkedEntryIds: linkedBothWays(forecast),
+    linkedLineIds: linkingLineIds(forecast),
     realized: null,
     // A forecast is never pointed: what realizes it is not either.
     pointed: false,
