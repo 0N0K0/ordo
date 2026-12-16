@@ -4,7 +4,7 @@ import { prisma } from '../src/db';
 import { addItem, addProducts, createShoppingList, deleteItem, duplicateItem, duplicateShoppingList, setItemPurchased, updateItem } from '../src/services/shopping/shopping';
 import { addListItem, addListToShoppingList, createShoppingListFrom, createList, deleteList, removeListFromShoppingList } from '../src/services/shopping/lists';
 import { addPurchase, addToStock, useList } from '../src/services/shopping/stock';
-import { BOUGHT_QUANTITY_MESSAGE } from '../src/services/shopping/purchases';
+import { BOUGHT_QUANTITY_MESSAGE, updatePurchase } from '../src/services/shopping/purchases';
 import { createDelivery, createOrder, setDeliveryReceived } from '../src/services/shopping/orders';
 import { COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER } from '../src/services/shopping/list-parts';
 import { itemsToBuy } from '../src/services/shopping/list-stock';
@@ -380,6 +380,49 @@ describe('liste d’achats : ce qui manque au stock', () => {
     expect(before).toEqual([2, 4]);
     expect(inStock).toBe(stockAfter);
     expect(after).toBe(4);
+  });
+
+  it.each([
+    ['what its lists ask for', null],
+    ['what it took of the stock then plus a quantity typed by hand', 4],
+  ])('a purchase replaced by another product keeps of the stock of the product received %s, and gives back the stock of its own', async (_label, typed) => {
+    const { list, bought, organic, milkProbe, organicProbe } = await inWorkspace(async () => {
+      const milk = (await prisma.shoppingProduct.create({ data: { label: 'Lait', stockTracked: true } })).id;
+      const organic = (await prisma.shoppingProduct.create({ data: { label: 'Lait bio', stockTracked: true } })).id;
+      await addToStock({ productId: milk, locationId: null, quantity: 2, expiresAt: null });
+      await addToStock({ productId: organic, locationId: null, quantity: 3, expiresAt: null });
+      const list = await newList();
+      // 5 asked, 2 in stock: 3 to buy, 2 taken of the stock; the others of each product after it.
+      const bought = await itemNeeding(list, milk, 5);
+      const milkProbe = await itemNeeding(list, milk, 2);
+      const organicProbe = await itemNeeding(list, organic, 3);
+      if (typed !== null) await updateItem(bought, { typedQuantity: typed });
+      return { list, bought, organic, milkProbe, organicProbe };
+    });
+    /**
+     * What the item bought takes of the stock and what the others are to buy.
+     * @returns {Promise<{ taken: number | null, milk: number | null, organic: number | null }>} Quantities.
+     */
+    const read = () =>
+      inWorkspace(async () => {
+        const toBuy = await itemsToBuy([list]);
+        return { taken: toBuy.get(bought)?.taken ?? null, milk: toBuy.get(milkProbe)?.quantity ?? null, organic: toBuy.get(organicProbe)?.quantity ?? null };
+      });
+    expect(await read()).toEqual({ taken: 2, milk: 2, organic: 0 });
+    await inWorkspace(() => setItemPurchased(bought, true));
+    // Bought (3, or 4 typed, not in the stock): it keeps the 2 it took of the milk.
+    expect(await inWorkspace(() => prisma.shoppingItem.findUniqueOrThrow({ where: { id: bought } }))).toMatchObject({ purchasedAt: expect.any(Date) });
+    expect(await read()).toMatchObject({ milk: 2, organic: 0 });
+    // Replaced by organic milk: the 2 go back to the milk, and are taken of the organic milk.
+    await inWorkspace(() => updatePurchase(bought, { replacementId: organic }));
+    expect(await read()).toMatchObject({ milk: 0, organic: 2 });
+    // Its replacement taken back: as bought.
+    await inWorkspace(() => updatePurchase(bought, { replacementId: null }));
+    expect(await read()).toMatchObject({ milk: 2, organic: 0 });
+    // Replaced again then unticked: as before the purchase.
+    await inWorkspace(() => updatePurchase(bought, { replacementId: organic }));
+    await inWorkspace(() => setItemPurchased(bought, false));
+    expect(await read()).toEqual({ taken: 2, milk: 2, organic: 0 });
   });
 
   it('frees for the others what entered the stock beyond what was bought', async () => {
