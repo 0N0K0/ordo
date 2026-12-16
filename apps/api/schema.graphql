@@ -3399,7 +3399,9 @@ type Mutation {
   deleteMails(accountId: ID!, folder: String!, uids: [Int!]!): TrashedMails!
   deleteMilestone(id: ID!): Boolean!
 
-  """Deletes a saved place (events keep their address)."""
+  """
+  Deletes a saved place and its zones (events keep their address); their ids leave the saved filters.
+  """
   deletePlace(id: ID!): Boolean!
 
   """

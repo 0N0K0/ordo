@@ -46,7 +46,7 @@ Un **lieu** (« Maison », « Bureau »…) a une adresse et un point (latitude,
 
 ### Suppression
 
-`deletePlace(id)` supprime le lieu et ses zones (« Lieu introuvable. » sinon). Les évènements, routines et tâches qui l’utilisaient gardent leur lieu **en texte** (avec son point).
+`deletePlace(id, forget?)` supprime le lieu et ses zones (« Lieu introuvable. » sinon), en une transaction, et donne leurs identifiants à `forget` : la mutation y passe `forgetFilterValues`, qui les retire des filtres enregistrés ([Filtres enregistrés](archiving.md#filtres-enregistrés)) ; `core` n’appelle pas lui-même un domaine. Les évènements, routines et tâches qui l’utilisaient gardent leur lieu **en texte** (avec son point).
 
 ### Lecture
 

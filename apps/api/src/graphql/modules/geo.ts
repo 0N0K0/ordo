@@ -1,6 +1,7 @@
 import { done } from '../errors';
 import { TRAVEL_MODES } from '@ordo/shared';
 import * as geo from '../../services/core/geo';
+import { forgetFilterValues } from '../../services/workspaces/saved-filters';
 import { iconUrl } from '../../services/core/icons';
 import { builder, type InputFields } from '../builder';
 import { patchOf } from '../patch-input';
@@ -111,8 +112,8 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, parentId, index }) => done(geo.movePlace(id, parentId || null, index)),
   }),
   deletePlace: t.boolean({
-    description: 'Deletes a saved place (events keep their address).',
+    description: 'Deletes a saved place and its zones (events keep their address); their ids leave the saved filters.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(geo.deletePlace(id)),
+    resolve: (_root, { id }) => done(geo.deletePlace(id, forgetFilterValues)),
   }),
 }));

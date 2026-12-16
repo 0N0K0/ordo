@@ -1,7 +1,7 @@
 import { lineageOf, mapById, pathOf, placeSchema, type GeoPoint, type PlaceInput, type TravelMode } from '@ordo/shared';
 import { env } from '../../env';
-import { treeListService, type TreeListRows } from './trees';
-import { prisma } from '../../db';
+import { subtreeIds, treeListService, type TreeListRows } from './trees';
+import { inTransaction, prisma } from '../../db';
 import { type Place, type Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrNotFound } from './lookup';
@@ -267,12 +267,18 @@ export async function savePlace(id: string | null, input: PlaceInput): Promise<P
 }
 
 /**
- * Deletes a place (events keep their address).
+ * Deletes a place and its zones (cascade; events keep their address), in one transaction (that of its caller when it
+ * has one): their ids then go to `forget` (dropped from the saved filters by its caller, `forgetFilterValues`).
  * @param {string} id Place.
+ * @param {(ids: readonly string[]) => Promise<void>} [forget] Run once deleted, with the ids of the place and its zones. Optional. Default = none.
  * @returns {Promise<void>}
  */
-export async function deletePlace(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.place.deleteMany({ where: { id } }), 'Lieu');
+export async function deletePlace(id: string, forget?: (ids: readonly string[]) => Promise<void>): Promise<void> {
+  await inTransaction(async () => {
+    const gone = await subtreeIds('place', id);
+    await deleteOrNotFound(prisma.place.deleteMany({ where: { id } }), 'Lieu');
+    await forget?.(gone);
+  });
 }
 
 /**

@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { chartConfigSchema, DEFAULT_LABEL_COLOR, defaultChartConfig } from '@ordo/shared';
-import { prisma } from '../src/db';
+import { inTransaction, prisma } from '../src/db';
 import { taskStatuses } from '../src/services/tasks/task-labels';
 import { createCalendar, deleteCalendar } from '../src/services/calendar/calendars';
+import { deleteScheduleType, updateScheduleType } from '../src/services/calendar/work-schedules';
+import { deletePlace, savePlace } from '../src/services/core/geo';
+import { forgetFilterValues } from '../src/services/workspaces/saved-filters';
 import { deleteMailAccount } from '../src/services/mail/accounts';
 import { deleteProject } from '../src/services/projects/projects';
-import { deleteRelation, relationToMember, saveRelation } from '../src/services/treasury/treasury-team';
+import { deleteRelation, relationToMember, saveContext, saveRelation } from '../src/services/treasury/treasury-team';
 import { createContributor, deleteContributor } from '../src/services/people/contributors';
 import { createSprint, deleteSprint as deletingSprint } from '../src/services/tasks/sprints';
 import { createChart, createDashboard } from '../src/services/dashboards/dashboards';
@@ -168,6 +171,78 @@ describe('suppression : ids retirés des filtres enregistrés', () => {
     } finally {
       await runInWorkspace(scope, () => prisma.taskView.delete({ where: { id: view.id } }));
     }
+  });
+});
+
+describe('lieux, contextes partagés, « Ma journée » enregistrée en même temps', () => {
+  it('drops a deleted place and its zones', async () => {
+    await run(async () => {
+      const home = await savePlace(null, { label: 'Maison', address: '1 rue A', lat: 1, lon: 2, parentId: null });
+      const kitchen = await savePlace(null, { label: 'Cuisine', address: '', lat: null, lon: null, parentId: home.id });
+      const office = await savePlace(null, { label: 'Bureau', address: '2 rue B', lat: 3, lon: 4, parentId: null });
+      const view = await viewWith([condition('place', 'in', [home.id, kitchen.id, office.id])]);
+      await deletePlace(home.id, forgetFilterValues);
+      expect(await configOf(view.id)).toMatchObject({ filter: { children: [{ value: [office.id] }] } });
+    });
+  });
+
+  it('drops the contexts a kind no longer shares from the saved filters of the other workspaces', async () => {
+    const other = await workspaceOf('PERSO', 'Maison');
+    const scope = { id: other.id, kind: other.kind };
+    const context = await run(() => saveContext(null, { label: 'Vacances partagées', color: '#fab005' }));
+    await run(() => updateScheduleType(context.scheduleTypeId, { sharedContext: true }));
+    const there = await runInWorkspace(scope, () => prisma.treasuryContext.findFirstOrThrow({ where: { scheduleTypeId: context.scheduleTypeId } }));
+    const view = await runInWorkspace(scope, () => viewWith([condition('context', 'in', [there.id])]));
+    try {
+      await run(() => updateScheduleType(context.scheduleTypeId, { sharedContext: false }));
+      expect(await runInWorkspace(scope, () => prisma.treasuryContext.count({ where: { id: there.id } }))).toBe(0);
+      expect(await runInWorkspace(scope, () => configOf(view.id))).toMatchObject({ filter: { children: [{ value: [] }] } });
+    } finally {
+      await runInWorkspace(scope, () => prisma.taskView.delete({ where: { id: view.id } }));
+    }
+  });
+
+  it('drops the contexts of a shared kind deleted from the saved filters of the other workspaces', async () => {
+    const other = await workspaceOf('PERSO', 'Maison');
+    const scope = { id: other.id, kind: other.kind };
+    const context = await run(() => saveContext(null, { label: 'Fêtes partagées', color: '#fab005' }));
+    await run(() => updateScheduleType(context.scheduleTypeId, { sharedContext: true }));
+    const there = await runInWorkspace(scope, () => prisma.treasuryContext.findFirstOrThrow({ where: { scheduleTypeId: context.scheduleTypeId } }));
+    const view = await runInWorkspace(scope, () => viewWith([condition('context', 'in', [there.id])]));
+    try {
+      await run(() => deleteScheduleType(context.scheduleTypeId));
+      expect(await runInWorkspace(scope, () => configOf(view.id))).toMatchObject({ filter: { children: [{ value: [] }] } });
+    } finally {
+      await runInWorkspace(scope, () => prisma.taskView.delete({ where: { id: view.id } }));
+    }
+  });
+
+  it('keeps a setting of « Ma journée » saved while a calendar it hides is deleted', async () => {
+    await withDisposableUser('filtres-verrou', async (user) => {
+      await run(async () => {
+        await createCalendar({ label: 'Perso', color: '#228be6' });
+        const gone = await createCalendar({ label: 'Travail', color: '#fa5252' });
+        await prisma.userWorkspaceSettings.create({ data: { userId: user.id, myDay: { hiddenCalendarIds: [gone.id] } } });
+        // A save of the settings, as `updateMyDaySettings` makes it (row read locked, then written), still open while
+        // the calendar is deleted: the deletion waits for it, then reads what it saved.
+        let locked!: () => void;
+        let release!: () => void;
+        const read = new Promise<void>((resolve) => (locked = resolve));
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const saved = inTransaction(async () => {
+          const [row] = await prisma.$queryRaw<{ id: string; myDay: { tasks?: boolean } }[]>`SELECT "id", "myDay" FROM "UserWorkspaceSettings" WHERE "userId" = ${user.id} FOR UPDATE`;
+          locked();
+          await held;
+          await prisma.userWorkspaceSettings.update({ where: { id: row.id }, data: { myDay: { ...row.myDay, tasks: false } } });
+        });
+        await read;
+        const deleted = deleteCalendar(gone.id);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        release();
+        await Promise.all([saved, deleted]);
+        expect((await prisma.userWorkspaceSettings.findFirstOrThrow({ where: { userId: user.id } })).myDay).toEqual({ hiddenCalendarIds: [], tasks: false });
+      });
+    });
   });
 });
 

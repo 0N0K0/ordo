@@ -4,7 +4,7 @@ import { isUniqueConflict, notFound, parseInput } from '../../graphql/errors';
 import { checkedPatch } from '../core/patch';
 import { currentWorkspaceId } from '../../workspace-context';
 import { toJson } from '../core/json';
-import type { SavedFilterRows } from '../core/saved-filters';
+import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
 import { meContributorId } from '../people/contributors';
 
 /**
@@ -102,9 +102,10 @@ function changeStoredSettings(userId: string, changes: MyDaySettingsPatch): Prom
 
 /**
  * Saved filters of « Ma journée » of every user of the workspace (`UserWorkspaceSettings.myDay`: calendars and schedules
- * left out, filters), rewritten when a row they cite goes.
+ * left out, filters), rewritten when a row they cite goes: read locked (`lockedFilterRows`, as a save of the settings
+ * reads them).
  */
 export const MY_DAY_FILTER_ROWS: SavedFilterRows = {
-  rows: async () => (await prisma.userWorkspaceSettings.findMany({ select: { id: true, myDay: true } })).map((row) => ({ id: row.id, value: row.myDay })),
+  rows: () => lockedFilterRows('UserWorkspaceSettings', 'myDay'),
   write: (id, myDay) => prisma.userWorkspaceSettings.update({ where: { id }, data: { myDay } }),
 };

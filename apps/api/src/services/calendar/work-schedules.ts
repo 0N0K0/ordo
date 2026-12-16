@@ -37,7 +37,7 @@ import { assertActive, findActive, refuseArchived, refuseForeignArchived } from 
 import { prisma, unscopedPrisma } from '../../db';
 import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
-import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-contexts';
+import { assertKindContextsKept, deleteKindWithContexts, syncKindContexts } from '../treasury/treasury-contexts';
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields, patchCurrentWorkspaceSetting } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
@@ -393,12 +393,9 @@ export async function updateScheduleType(id: string, input: object, settle: Sche
 export async function deleteScheduleType(id: string, settle: ScheduleChangeSettler = NO_SETTLER): Promise<void> {
   await assertExists(prisma.scheduleType, id, 'Type de créneau');
   const after = await settle((own) => own.map((rule) => (rule.typeId === id ? { ...rule, typeId: null, kindArchived: false } : rule)));
-  // Its contexts of the budget go with it (and the budgets of these contexts): their ids leave the saved filters too.
-  await deletingFilterValues(async () => {
-    const contexts = await prisma.treasuryContext.findMany({ where: { scheduleTypeId: id }, select: { id: true } });
-    const budgets = await prisma.treasuryBudget.findMany({ where: { contextId: { in: contexts.map((context) => context.id) } }, select: { id: true } });
-    return [...contexts, ...budgets].map((row) => row.id);
-  }, () => scheduleTypes.remove(id));
+  // Its contexts of the budget go with it in every workspace (and the budgets of these contexts): their ids leave the
+  // saved filters of their workspace too.
+  await deleteKindWithContexts(id, () => scheduleTypes.remove(id));
   await after();
 }
 

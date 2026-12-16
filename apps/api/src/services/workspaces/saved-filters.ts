@@ -1,7 +1,7 @@
 import { birthdaySlotId, memberFilterValue, personBirthdayId, personKey } from '@ordo/shared';
 import { inTransaction } from '../../db';
 import { referencesDropped } from '../core/json';
-import { rewriteSavedFilters, type SavedFilterRows } from '../core/saved-filters';
+import { lockSavedFilters, rewriteSavedFilters, type SavedFilterRows } from '../core/saved-filters';
 import { MY_DAY_FILTER_ROWS } from '../calendar/my-day-settings';
 import { CHART_FILTER_ROWS } from '../dashboards/dashboards';
 import { MAIL_SEARCH_FILTER_ROWS } from '../mail/searches';
@@ -17,12 +17,13 @@ const savedFilterTables = (): SavedFilterRows[] => [TASK_VIEW_FILTER_ROWS, CHART
 /**
  * Drops the ids of rows deleted from the saved filters of the workspace (`referencesDropped`: the id, or a key of it
  * mixing kinds), in the transaction of its caller: a filter emptied that way no longer filters (as one emptied by
- * hand). The saved filters of other workspaces are left as they are.
+ * hand). The saved filters of other workspaces are left as they are. In one transaction (that of its caller when it
+ * has one: the rows read locked until it ends).
  * @param {readonly string[]} ids Rows deleted.
  * @returns {Promise<void>}
  */
 export async function forgetFilterValues(ids: readonly string[]): Promise<void> {
-  await rewriteSavedFilters(savedFilterTables(), ids, referencesDropped(ids));
+  await inTransaction(() => rewriteSavedFilters(savedFilterTables(), ids, referencesDropped(ids)));
 }
 
 /**
@@ -34,6 +35,8 @@ export async function forgetFilterValues(ids: readonly string[]): Promise<void> 
  */
 export async function deletingFilterValues<T>(ids: readonly string[] | (() => Promise<readonly string[]>), remove: () => Promise<T>): Promise<T> {
   return inTransaction(async () => {
+    // Before the deletion: the rows of saved filters it deletes itself (a project's views) locked after this lock too.
+    await lockSavedFilters();
     const gone = typeof ids === 'function' ? await ids() : ids;
     const result = await remove();
     await forgetFilterValues(gone);
@@ -54,9 +57,11 @@ export async function replaceFilterRelation(relationId: string, contributorId: s
   const relationKey = personKey('relation', relationId);
   const relationBirthday = birthdaySlotId(personBirthdayId('relation', relationId));
   const dropped = referencesDropped([relationId]);
-  await rewriteSavedFilters(savedFilterTables(), [relationId], (text, field) => {
-    if (text === relationKey) return memberFilterValue(field, contributorId);
-    if (text === relationBirthday) return birthdaySlotId(personBirthdayId('contributor', contributorId));
-    return dropped(text, field);
-  });
+  await inTransaction(() =>
+    rewriteSavedFilters(savedFilterTables(), [relationId], (text, field) => {
+      if (text === relationKey) return memberFilterValue(field, contributorId);
+      if (text === relationBirthday) return birthdaySlotId(personBirthdayId('contributor', contributorId));
+      return dropped(text, field);
+    }),
+  );
 }

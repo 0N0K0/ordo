@@ -4,6 +4,10 @@ import { mergeSprintInto, writePulledSprintValues, writeSprintGithubLink } from 
 import { writeTasksGithubLinks } from '../src/services/tasks/task-github';
 import { forgetGithubComments } from '../src/services/core/comments';
 import { countingClient, rowsAnswer, type CountedQuery, type FakeAnswer } from './query-counter';
+import { runInWorkspace } from '../src/workspace-context';
+
+/** Workspace the services run in. */
+const WORKSPACE = { id: 'workspace', kind: 'PRO' as const };
 
 // The writes of the GitHub sync on the tasks, sprints and comments are done by the services of their domain: the same
 // rows and the same values as the sync wrote (`docs/business-rules/cross-cutting/github.md`).
@@ -78,19 +82,22 @@ describe('writes of the GitHub sync done by the domain of their rows', () => {
 
   it('a sprint merged into its twin: its tasks join the twin, then it is deleted', async () => {
     fake.state.tasks = [{ id: 'task' }];
-    await mergeSprintInto('paired', 'twin');
-    // Then the saved filters are read, to drop the sprint deleted (none holds it here).
-    const SAVED_FILTERS = ['taskView.findMany', 'dashboardChart.findMany', 'userWorkspaceSettings.findMany', 'mailSearch.findMany'];
-    expect(sent().slice(0, 3)).toEqual([
+    // The saved filters, locked and read in the workspace to drop the sprint deleted (none holds it here), apart.
+    const SAVED_FILTERS = ['$raw.$executeRaw', '$raw.$executeRaw', ...Array<string>(4).fill('$raw.$queryRawUnsafe')];
+    const own = () => sent().filter((query) => !query.query.startsWith('$raw.'));
+    const raw = () => sent().flatMap((query) => (query.query.startsWith('$raw.') ? [query.query] : []));
+    await runInWorkspace(WORKSPACE, () => mergeSprintInto('paired', 'twin'));
+    expect(own()).toEqual([
       { query: 'task.findMany', args: { where: { sprints: { some: { id: 'paired' } } }, select: { id: true } } },
       { query: 'sprint.update', args: { where: { id: 'twin' }, data: { tasks: { connect: [{ id: 'task' }] } } } },
       { query: 'sprint.delete', args: { where: { id: 'paired' } } },
     ]);
-    expect(sent().slice(3).map((query) => query.query)).toEqual(SAVED_FILTERS);
+    expect(raw()).toEqual(SAVED_FILTERS);
     counter.reset();
     fake.state.tasks = [];
-    await mergeSprintInto('paired', 'twin');
-    expect(sent().map((query) => query.query)).toEqual(['task.findMany', 'sprint.delete', ...SAVED_FILTERS]);
+    await runInWorkspace(WORKSPACE, () => mergeSprintInto('paired', 'twin'));
+    expect(own().map((query) => query.query)).toEqual(['task.findMany', 'sprint.delete']);
+    expect(raw()).toEqual(SAVED_FILTERS);
   });
 
   it('a board unlinked: the GitHub columns of the tasks and of their comments cleared as given', async () => {

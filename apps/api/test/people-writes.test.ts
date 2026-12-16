@@ -7,6 +7,7 @@ import { setTeamMember, updateMemberOwnDetails } from '../src/services/people/co
 import { contributorLink } from '../src/services/people/contributor-links';
 import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
 import { countingClient, rowsAnswer, type CountedQuery } from './query-counter';
+import { runInWorkspace } from '../src/workspace-context';
 
 // The people written by the services of their domain: a client archived, restored or deleted with its contacts and
 // their contributors (`docs/business-rules/cross-cutting/archiving.md`), a GitHub login
@@ -128,7 +129,7 @@ describe('client archived, restored or deleted', () => {
     ['with its projects', true, ['contributor.updateMany', 'project.deleteMany', 'client.delete']],
     ['its projects kept, without client', false, ['contributor.updateMany', 'project.updateMany', 'client.delete']],
   ])('deleted %s: the contributors of its contacts stay archived on their own, in the same transaction', async (_label, deleteProjects, batch) => {
-    await deleteClient('client', deleteProjects);
+    await runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => deleteClient('client', deleteProjects));
     expect(writesOf(counter.queries, 'contributor')).toEqual([{ operation: 'updateMany', args: { where: { contact: { is: { clientId: 'client' } } }, data: { archivedByCascade: false } } }]);
     expect(batches).toEqual([batch]);
   });

@@ -1,5 +1,5 @@
 import { addDays, collator, compareMailDates, EMPTY_MAIL_SEARCH, searchKeepsOldest, type MailSearchCriteria, mailSearchCriteriaSchema, type MailSearchSortBy, type MailSearchInput, mailSearchSchema, parseDay } from '@ordo/shared';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { nextPositionIn } from '../core/ordering';
 import type { MailSearch } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
@@ -10,7 +10,7 @@ import { labelOrder, storedMarks, type LabelOrder, type MailMarks } from './orga
 import { activeIds, assertActive } from '../core/archive';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
-import type { SavedFilterRows } from '../core/saved-filters';
+import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
 
 /** Folders a search does not look into, with "every folder". */
 const SKIPPED = new Set(['\\Trash', '\\Junk', '\\Drafts', '\\Sent']);
@@ -90,28 +90,32 @@ export async function createSearch(input: MailSearchInput): Promise<MailSearch> 
 /**
  * Changes some fields of a search folder (`undefined`: unchanged), checked as the whole folder; a project newly
  * chosen must exist in the workspace and not be archived. Its label, its project and its other criteria (one column,
- * written whole when one changes) are written only when given.
+ * written whole when one changes) are written only when given; the folder read locked, in one transaction.
  * @param {string} id Search id.
  * @param {Partial<MailSearchInput>} changes Fields given.
  * @returns {Promise<MailSearch>} Search.
  */
-export async function updateSearch(id: string, changes: Partial<MailSearchInput>): Promise<MailSearch> {
-  const current = await findOrNotFound(prisma.mailSearch, id, 'Dossier de recherche');
-  const stored = searchCriteria(current);
-  const { values, given } = checkedPatch(mailSearchSchema, { ...stored, label: current.label }, changes);
-  const { label, ...criteria } = values as MailSearchCriteria & { label: string };
-  // The project it already had stays valid, even archived.
-  if (criteria.projectId !== stored.projectId) await assertActive(prisma.project, criteria.projectId, 'Projet');
-  // Its boxes and flags: those it already had stay valid even archived.
-  await assertSearchRefs(criteria, stored);
-  const fields = Object.keys(given);
-  return prisma.mailSearch.update({
-    where: { id },
-    data: {
-      ...(fields.includes('label') && { label }),
-      ...(fields.includes('projectId') && { projectId: criteria.projectId }),
-      ...(fields.some((field) => field !== 'label' && field !== 'projectId') && { criteria: storedCriteria(criteria) }),
-    },
+export function updateSearch(id: string, changes: Partial<MailSearchInput>): Promise<MailSearch> {
+  return inTransaction(async () => {
+    // Read locked: a deletion that drops a mailbox or a flag from its criteria meanwhile waits, or is read here.
+    await prisma.$queryRaw`SELECT "id" FROM "MailSearch" WHERE "id" = ${id} FOR UPDATE`;
+    const current = await findOrNotFound(prisma.mailSearch, id, 'Dossier de recherche');
+    const stored = searchCriteria(current);
+    const { values, given } = checkedPatch(mailSearchSchema, { ...stored, label: current.label }, changes);
+    const { label, ...criteria } = values as MailSearchCriteria & { label: string };
+    // The project it already had stays valid, even archived.
+    if (criteria.projectId !== stored.projectId) await assertActive(prisma.project, criteria.projectId, 'Projet');
+    // Its boxes and flags: those it already had stay valid even archived.
+    await assertSearchRefs(criteria, stored);
+    const fields = Object.keys(given);
+    return prisma.mailSearch.update({
+      where: { id },
+      data: {
+        ...(fields.includes('label') && { label }),
+        ...(fields.includes('projectId') && { projectId: criteria.projectId }),
+        ...(fields.some((field) => field !== 'label' && field !== 'projectId') && { criteria: storedCriteria(criteria) }),
+      },
+    });
   });
 }
 
@@ -317,7 +321,7 @@ export async function keptMailCopies(projectId: string): Promise<string[]> {
 
 /** Criteria of the search folders (`MailSearch.criteria`: mailboxes, flags), rewritten when a row they cite goes. */
 export const MAIL_SEARCH_FILTER_ROWS: SavedFilterRows = {
-  rows: async () => (await prisma.mailSearch.findMany({ select: { id: true, criteria: true } })).map((search) => ({ id: search.id, value: search.criteria })),
+  rows: () => lockedFilterRows('MailSearch', 'criteria'),
   write: (id, criteria) => prisma.mailSearch.update({ where: { id }, data: { criteria } }),
   // A folder of a mailbox gone has no mailbox left: the search goes back to the inboxes, its other criteria kept.
   settled: (_before, after) => {
