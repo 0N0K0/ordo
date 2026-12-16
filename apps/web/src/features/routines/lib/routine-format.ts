@@ -25,6 +25,8 @@ import {
   routineLateAt,
   routineStateAt,
   stateLateFrom,
+  openingOver,
+  momentsRequired,
   windowText,
   momentWeekdaysOffered,
   rangeDayLabel,
@@ -154,6 +156,22 @@ export const currentRoutineState = (routine: Routine, now = new Date()): Routine
   if (routine.hasSubRoutines) return 'upcoming';
   return routineStateAt(routine.currentDate, stateLateFrom(routine.currentLateFrom, routine.slots), isDone(routine), now);
 };
+
+/**
+ * Whether a routine is among the routines of the day (« Routines du jour » of the home page): to do or late now
+ * (`currentRoutineState`), except one never late (without a time of the day it must do, `momentsRequired`) whose
+ * opening is over (`openingOver`, as « Ma journée »); the table of the routines keeps it, « à faire ».
+ * @param {Routine} routine Routine.
+ * @param {string} today Today (Paris).
+ * @param {Date} [now] Now. Optional. Default = now.
+ * @returns {boolean} Of the day.
+ */
+export function routineOfTheDay(routine: Routine, today: string, now = new Date()): boolean {
+  const state = currentRoutineState(routine, now);
+  if (state === 'late') return true;
+  if (state !== 'due') return false;
+  return momentsRequired(routine.slots) || !routine.currentDueDate || !openingOver({ dueDate: routine.currentDueDate, lateFrom: routine.currentLateFrom }, today, now);
+}
 
 /**
  * What the « Échéance » cell of a routine shows now: its state (`currentRoutineState`), and, due, whether it is greyed

@@ -63,15 +63,27 @@ export interface RoutineDayOccurrence {
 const lastDayOf = (occurrence: Pick<RoutineDayOccurrence, 'dueDate' | 'lastDate'>): string => occurrence.lastDate ?? occurrence.dueDate;
 
 /**
+ * Whether the opening of an occurrence is over on a day: a day after its due day, once its last window has ended
+ * (`lateFrom` at `now`: the end of a night runs on the next morning). « Ma journée » and the routines of the day of
+ * the home page no longer show it (one never late, without a time of the day it must do, too).
+ * @param {{ dueDate: string, lateFrom?: Date | string | null }} occurrence Its due day and the instant its last window ends.
+ * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} now Now.
+ * @returns {boolean} Over.
+ */
+export const openingOver = (occurrence: { dueDate: string; lateFrom?: Date | string | null }, day: string, now: Date): boolean =>
+  day > occurrence.dueDate && routineLateAt(occurrence.lateFrom, false, now);
+
+/**
  * Whether an occurrence not done is open on a day: from its first day to its last day (`lastDate`), the days after its
- * due day (the end of a night) only until its last window has ended (`lateFrom`, at `now`).
+ * due day (the end of a night) only until its last window has ended (`openingOver`).
  * @param {Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>} occurrence Occurrence.
  * @param {string} day Day (YYYY-MM-DD).
  * @param {Date} now Now.
  * @returns {boolean} Open that day.
  */
 const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>, day: string, now: Date): boolean =>
-  occurrence.startDate <= day && day <= lastDayOf(occurrence) && !(day > occurrence.dueDate && routineLateAt(occurrence.lateFrom, false, now));
+  occurrence.startDate <= day && day <= lastDayOf(occurrence) && !openingOver(occurrence, day, now);
 
 /**
  * Whether a time of the day of an occurrence shows on a day (« Ma journée », the badge of the menu): once done, on the

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   momentsDone,
   momentsRequired,
+  openingOver,
   stateLateFrom,
   possibleSlots,
   routineBulkDoneAt,
@@ -618,5 +619,14 @@ describe('an occurrence without a time of the day it must do: never late', () =>
     const optionalOnly = routine('o', null, { currentLateFrom: LATE_FROM, slots: [slot(0, false, { optional: true }), slot(1, false, { windows: [] })] });
     const entries = routineDayEntries([optionalOnly], [occurrence('o', [slot(0, false, { optional: true }), slot(1, false, { windows: [] })])], DAY, { today: DAY, now: NOW, allowedToday: () => null });
     expect(entries.every((entry) => !entry.late)).toBe(true);
+  });
+});
+
+describe('openingOver: the end of the opening of an occurrence', () => {
+  it('over a day after its due day once its last window has ended, never on its due day', () => {
+    const night = { dueDate: '2026-11-24', lateFrom: '2026-11-25T05:00:00Z' };
+    expect(openingOver(night, '2026-11-24', NOW)).toBe(false);
+    expect(openingOver(night, '2026-11-25', new Date('2026-11-25T04:00:00Z'))).toBe(false);
+    expect(openingOver(night, '2026-11-25', NOW)).toBe(true);
   });
 });

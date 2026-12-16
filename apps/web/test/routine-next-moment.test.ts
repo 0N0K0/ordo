@@ -1,7 +1,7 @@
 import { DEFAULT_RECURRENCE, twoDigits } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import type { Routine } from '../src/features/routines/api';
-import { currentRoutineState, exceptionMomentTimes, momentsAtHour, routineCellState, windowOf } from '../src/features/routines/lib/routine-format';
+import { currentRoutineState, exceptionMomentTimes, momentsAtHour, routineCellState, routineOfTheDay, windowOf } from '../src/features/routines/lib/routine-format';
 import { occurrenceOpensWords } from '../src/features/routines/lib/routine-view';
 
 /**
@@ -80,6 +80,17 @@ describe('the next moment of the day to do', () => {
     const optional = { ...meals(), slots: meals().slots.map((moment) => ({ ...moment, optional: true })) } as unknown as Routine;
     expect(currentRoutineState(optional, new Date('2026-12-09T20:30:00Z'))).toBe('due');
     expect(currentRoutineState(optional, new Date('2026-12-11T09:00:00Z'))).toBe('due');
+  });
+
+  it('of the routines of the day while open; one never late leaves them once its opening is over, a late one stays', () => {
+    const optional = { ...meals(), slots: meals().slots.map((moment) => ({ ...moment, optional: true })) } as unknown as Routine;
+    // Its due day, past its last window: still of the day.
+    expect(routineOfTheDay(optional, '2026-12-09', new Date('2026-12-09T20:30:00Z'))).toBe(true);
+    // The next days: no longer of the day, still « à faire » (the table keeps it).
+    expect(routineOfTheDay(optional, '2026-12-10', new Date('2026-12-10T09:00:00Z'))).toBe(false);
+    expect(currentRoutineState(optional, new Date('2026-12-10T09:00:00Z'))).toBe('due');
+    expect(routineOfTheDay(meals(), '2026-12-10', new Date('2026-12-10T09:00:00Z'))).toBe(true);
+    expect(routineOfTheDay(meals([true, true]), '2026-12-09', new Date('2026-12-09T09:00:00Z'))).toBe(false);
   });
 
   it('without moments to read: the window the API gives', () => {
