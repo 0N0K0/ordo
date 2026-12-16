@@ -70,6 +70,24 @@ export function linkedDocuments(owner: {
   ];
 }
 
+/** Selection of the documents linked to an item whose documents of projects are rows of a table of links (`resource`). */
+export const LINKED_DOCUMENTS_THROUGH_LINKS = {
+  libraryDocuments: LINKED_DOCUMENTS.library,
+  projectResources: { select: { resource: LINKED_DOCUMENTS.project } },
+};
+
+/**
+ * Documents linked to an item read with `LINKED_DOCUMENTS_THROUGH_LINKS`: of the library, then of projects.
+ * @param {object} owner Item with its documents and its links to documents of projects.
+ * @returns {LinkedDocument[]} Documents.
+ */
+export function linkedDocumentsThroughLinks(owner: {
+  libraryDocuments: Parameters<typeof linkedDocuments>[0]['libraryDocuments'];
+  projectResources: { resource: Parameters<typeof linkedDocuments>[0]['projectResources'][number] }[];
+}): LinkedDocument[] {
+  return linkedDocuments({ libraryDocuments: owner.libraryDocuments, projectResources: owner.projectResources.map((link) => link.resource) });
+}
+
 /**
  * Input fields of the documents linked to a task, a routine or an event.
  * @param {InputFields} t Field builder.

@@ -124,6 +124,8 @@ model Workspace {
   treasuryEntryLinks            TreasuryEntryLink[]
   treasuryLineLinks             TreasuryLineLink[]
   treasuryLineEntryLinks        TreasuryLineEntryLink[]
+  treasuryEntryProjectResources TreasuryEntryProjectResource[]
+  treasuryLineProjectResources  TreasuryLineProjectResource[]
   shoppingStores                ShoppingStore[]
   shoppingStorages              ShoppingStorage[]
   shoppingUnits                 ShoppingUnit[]
@@ -2727,8 +2729,8 @@ model ProjectResource {
   position        Int                            @default(0)
   createdAt       DateTime                       @default(now())
   /// Treasury entries it supports.
-  treasuryEntries TreasuryEntry[]                @relation("TreasuryEntryProjectResources")
-  treasuryLines   TreasuryEntryLine[]            @relation("TreasuryLineProjectResources")
+  treasuryEntries TreasuryEntryProjectResource[]
+  treasuryLines   TreasuryLineProjectResource[]
   /// Tasks, routines and events it is linked to.
   tasks           TaskProjectResource[]
   routines        RoutineProjectResource[]
@@ -2941,92 +2943,92 @@ enum TreasuryLineMode {
 /// Part of a treasury entry: for a member, in a category and a context. Its amount is signed whatever the
 /// direction of the entry (a refund inside a purchase…).
 model TreasuryEntryLine {
-  id                                       String                  @id @default(cuid())
+  id                                       String                        @id @default(cuid())
   entryId                                  String
-  entry                                    TreasuryEntry           @relation(fields: [entryId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
-  position                                 Int                     @default(0)
+  entry                                    TreasuryEntry                 @relation(fields: [entryId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  position                                 Int                           @default(0)
   label                                    String?
-  mode                                     TreasuryLineMode        @default(AMOUNT)
+  mode                                     TreasuryLineMode              @default(AMOUNT)
   /// Signed amount (AMOUNT) or percentage of the entry amount (PERCENT).
-  value                                    Decimal                 @db.Decimal(15, 5)
+  value                                    Decimal                       @db.Decimal(15, 5)
   memberId                                 String?
-  member                                   Contributor?            @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  member                                   Contributor?                  @relation(fields: [memberId], references: [id], onDelete: SetNull)
   /// The same member, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `member`.
-  memberInWorkspace                        Contributor?            @relation("TreasuryEntryLineMemberInWorkspace", fields: [memberId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  memberInWorkspace                        Contributor?                  @relation("TreasuryEntryLineMemberInWorkspace", fields: [memberId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Someone out of the team or household it is for (loan, gift…), instead of a member, never with one (the check
   /// "TreasuryEntryLine_member_or_relation_check" of the migrations).
   relationId                               String?
-  relation                                 TreasuryRelation?       @relation(fields: [relationId], references: [id], onDelete: SetNull)
+  relation                                 TreasuryRelation?             @relation(fields: [relationId], references: [id], onDelete: SetNull)
   /// The same relation, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `relation`.
-  relationInWorkspace                      TreasuryRelation?       @relation("TreasuryEntryLineRelationInWorkspace", fields: [relationId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  relationInWorkspace                      TreasuryRelation?             @relation("TreasuryEntryLineRelationInWorkspace", fields: [relationId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Loan with the relation: money out is lent (or a debt repaid), money in is borrowed (or a loan repaid back). Only
   /// with a relation (the check "TreasuryEntryLine_loan_relation_check" of the migrations).
-  loan                                     Boolean                 @default(false)
+  loan                                     Boolean                       @default(false)
   /// Own day of the line (a purchase paid by a deferred debit card): budgets and charts count it on that day.
-  date                                     DateTime?               @db.Date
+  date                                     DateTime?                     @db.Date
   /// Line of an actual entry only: ticked off against a statement (the purchase on the statement of a deferred debit
   /// card), on its own: the pointing of its entry is another one. Its amount or its day changed, it is no longer.
-  pointed                                  Boolean                 @default(false)
+  pointed                                  Boolean                       @default(false)
   /// Its categories, a set (none: no category).
-  categories                               TreasuryLineCategory[]  @relation("TreasuryLineCategories")
+  categories                               TreasuryLineCategory[]        @relation("TreasuryLineCategories")
   contextId                                String?
-  context                                  TreasuryContext?        @relation(fields: [contextId], references: [id], onDelete: SetNull)
+  context                                  TreasuryContext?              @relation(fields: [contextId], references: [id], onDelete: SetNull)
   /// The same context, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `context`.
-  contextInWorkspace                       TreasuryContext?        @relation("TreasuryEntryLineContextInWorkspace", fields: [contextId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  contextInWorkspace                       TreasuryContext?              @relation("TreasuryEntryLineContextInWorkspace", fields: [contextId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   projectId                                String?
-  project                                  Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project                                  Project?                      @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// The same project, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `project`.
-  projectInWorkspace                       Project?                @relation("TreasuryEntryLineProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  projectInWorkspace                       Project?                      @relation("TreasuryEntryLineProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Payer or payee of the line (a purchase of a deferred debit card): a counterparty.
   counterpartyId                           String?
-  counterparty                             TreasuryCounterparty?   @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
+  counterparty                             TreasuryCounterparty?         @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
   /// The same counterparty, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `counterparty`.
-  counterpartyInWorkspace                  TreasuryCounterparty?   @relation("TreasuryEntryLineCounterpartyInWorkspace", fields: [counterpartyId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  counterpartyInWorkspace                  TreasuryCounterparty?         @relation("TreasuryEntryLineCounterpartyInWorkspace", fields: [counterpartyId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Page about it on the internet (an online order…).
   url                                      String?
   /// Actual entry only: the repeated forecast whose occurrence this line realizes (null: none, or the forecast deleted).
   realizedForecastId                       String?
-  realizedForecast                         TreasuryEntry?          @relation("TreasuryLineRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
+  realizedForecast                         TreasuryEntry?                @relation("TreasuryLineRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
   /// The same realizedForecast, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `realizedForecast`.
-  realizedForecastInWorkspace              TreasuryEntry?          @relation("TreasuryEntryLineRealizedForecastInWorkspace", fields: [realizedForecastId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  realizedForecastInWorkspace              TreasuryEntry?                @relation("TreasuryEntryLineRealizedForecastInWorkspace", fields: [realizedForecastId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Actual entry only: day of the rule of the occurrence it realizes (with `realizedForecastId`).
-  realizedDate                             DateTime?               @db.Date
+  realizedDate                             DateTime?                     @db.Date
   /// Actual entry only: part of the occurrence it realizes: all of it, a line of the forecast, or what its lines leave.
-  realizedPart                             TreasuryRealizedPart    @default(WHOLE)
+  realizedPart                             TreasuryRealizedPart          @default(WHOLE)
   /// Actual entry only, part `LINE`: the line of the forecast realized (null: that line deleted since).
   realizedLineId                           String?
-  realizedLine                             TreasuryEntryLine?      @relation("TreasuryLineRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
+  realizedLine                             TreasuryEntryLine?            @relation("TreasuryLineRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
   /// The same realizedLine, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `realizedLine`.
-  realizedLineInWorkspace                  TreasuryEntryLine?      @relation("TreasuryEntryLineRealizedLineInWorkspace", fields: [realizedLineId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  realizedLineInWorkspace                  TreasuryEntryLine?            @relation("TreasuryEntryLineRealizedLineInWorkspace", fields: [realizedLineId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Part `LINE`: the amount (signed) that line expected, when realized: still known once the line is deleted.
-  realizedExpected                         Decimal?                @db.Decimal(14, 4)
+  realizedExpected                         Decimal?                      @db.Decimal(14, 4)
   /// Also realizes what the lines of the forecast leave (part `REST`), paid with nothing left for it: the occurrence settled.
-  realizedWithRest                         Boolean                 @default(false)
+  realizedWithRest                         Boolean                       @default(false)
   /// Line of a forecast: the actual entries and lines realizing it in its occurrences.
-  entryRealizations                        TreasuryEntry[]         @relation("TreasuryEntryRealizedLine")
-  lineRealizations                         TreasuryEntryLine[]     @relation("TreasuryLineRealizedLine")
+  entryRealizations                        TreasuryEntry[]               @relation("TreasuryEntryRealizedLine")
+  lineRealizations                         TreasuryEntryLine[]           @relation("TreasuryLineRealizedLine")
   /// Supporting documents: of the library, or of a project.
-  libraryDocuments                         LibraryDocument[]       @relation("TreasuryLineLibraryDocuments")
-  projectResources                         ProjectResource[]       @relation("TreasuryLineProjectResources")
+  libraryDocuments                         LibraryDocument[]             @relation("TreasuryLineLibraryDocuments")
+  projectResources                         TreasuryLineProjectResource[]
   /// Linked lines of other entries, both ways (a link is stored once, from either side), and whole entries
   /// without lines: linked money in and out of the same period offset each other in the charts.
-  links                                    TreasuryLineLink[]      @relation("TreasuryLineLinkFrom")
-  linkedBy                                 TreasuryLineLink[]      @relation("TreasuryLineLinkTo")
+  links                                    TreasuryLineLink[]            @relation("TreasuryLineLinkFrom")
+  linkedBy                                 TreasuryLineLink[]            @relation("TreasuryLineLinkTo")
   linkedEntries                            TreasuryLineEntryLink[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId                              String                  @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace                                Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId                              String                        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace                                Workspace                     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// Rows pointing at it through their TreasuryEntry key with their workspace (see `TreasuryEntry`).
-  treasuryEntryRealizedLineInWorkspace     TreasuryEntry[]         @relation("TreasuryEntryRealizedLineInWorkspace")
+  treasuryEntryRealizedLineInWorkspace     TreasuryEntry[]               @relation("TreasuryEntryRealizedLineInWorkspace")
   /// Rows pointing at it through their TreasuryEntryLine key with their workspace (see `TreasuryEntryLine`).
-  treasuryEntryLineRealizedLineInWorkspace TreasuryEntryLine[]     @relation("TreasuryEntryLineRealizedLineInWorkspace")
+  treasuryEntryLineRealizedLineInWorkspace TreasuryEntryLine[]           @relation("TreasuryEntryLineRealizedLineInWorkspace")
 
   @@unique([id, workspaceId])
   @@index([entryId])
@@ -3226,47 +3228,47 @@ model TreasuryCounterparty {
 
 /// Money in (positive) or out (negative) of an account, actual or expected.
 model TreasuryEntry {
-  id                                           String                  @id @default(cuid())
+  id                                           String                         @id @default(cuid())
   accountId                                    String
-  account                                      TreasuryAccount         @relation(fields: [accountId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
-  status                                       TreasuryEntryStatus     @default(ACTUAL)
+  account                                      TreasuryAccount                @relation(fields: [accountId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  status                                       TreasuryEntryStatus            @default(ACTUAL)
   /// Execution date: the one the balance, the charts and the periods follow.
-  date                                         DateTime                @db.Date
+  date                                         DateTime                       @db.Date
   /// Value date given by the bank, for information; the execution date when not given.
-  valueDate                                    DateTime                @db.Date
+  valueDate                                    DateTime                       @db.Date
   label                                        String
   /// Signed amount: positive for money in.
-  amount                                       Decimal                 @db.Decimal(14, 4)
+  amount                                       Decimal                        @db.Decimal(14, 4)
   /// Its categories, a set (none: no category; a split entry has them on its lines).
-  categories                                   TreasuryEntryCategory[] @relation("TreasuryEntryCategories")
+  categories                                   TreasuryEntryCategory[]        @relation("TreasuryEntryCategories")
   /// Its context (none: everyday spending, « Quotidien »); a split entry has its contexts on its lines.
   contextId                                    String?
-  context                                      TreasuryContext?        @relation(fields: [contextId], references: [id], onDelete: SetNull)
+  context                                      TreasuryContext?               @relation(fields: [contextId], references: [id], onDelete: SetNull)
   /// The same context, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `context`.
-  contextInWorkspace                           TreasuryContext?        @relation("TreasuryEntryContextInWorkspace", fields: [contextId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  contextInWorkspace                           TreasuryContext?               @relation("TreasuryEntryContextInWorkspace", fields: [contextId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   methodId                                     String?
-  method                                       TreasuryPaymentMethod?  @relation(fields: [methodId], references: [id], onDelete: SetNull)
+  method                                       TreasuryPaymentMethod?         @relation(fields: [methodId], references: [id], onDelete: SetNull)
   /// The same method, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `method`.
-  methodInWorkspace                            TreasuryPaymentMethod?  @relation("TreasuryEntryMethodInWorkspace", fields: [methodId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  methodInWorkspace                            TreasuryPaymentMethod?         @relation("TreasuryEntryMethodInWorkspace", fields: [methodId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Payer or payee: a client, or another counterparty, not both (the check
   /// "TreasuryEntry_client_or_counterparty_check" of the migrations).
   clientId                                     String?
-  client                                       Client?                 @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client                                       Client?                        @relation(fields: [clientId], references: [id], onDelete: SetNull)
   /// The same client, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `client`.
-  clientInWorkspace                            Client?                 @relation("TreasuryEntryClientInWorkspace", fields: [clientId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  clientInWorkspace                            Client?                        @relation("TreasuryEntryClientInWorkspace", fields: [clientId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   counterpartyId                               String?
-  counterparty                                 TreasuryCounterparty?   @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
+  counterparty                                 TreasuryCounterparty?          @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
   /// The same counterparty, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `counterparty`.
-  counterpartyInWorkspace                      TreasuryCounterparty?   @relation("TreasuryEntryCounterpartyInWorkspace", fields: [counterpartyId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  counterpartyInWorkspace                      TreasuryCounterparty?          @relation("TreasuryEntryCounterpartyInWorkspace", fields: [counterpartyId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   projectId                                    String?
-  project                                      Project?                @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project                                      Project?                       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// The same project, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `project`.
-  projectInWorkspace                           Project?                @relation("TreasuryEntryProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  projectInWorkspace                           Project?                       @relation("TreasuryEntryProjectInWorkspace", fields: [projectId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   note                                         String?
   /// Page about it on the internet (an online order…).
   url                                          String?
@@ -3274,38 +3276,38 @@ model TreasuryEntry {
   recurrence                                   Json?
   /// Forecast only: exceptions of its repetition (never in the rule), [{ date, to?, kind }]; its occurrences realized
   /// are not among them (see `realizations`).
-  exceptions                                   Json                    @default("[]")
+  exceptions                                   Json                           @default("[]")
   /// Actual entry only: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).
   realizedForecastId                           String?
-  realizedForecast                             TreasuryEntry?          @relation("TreasuryRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
+  realizedForecast                             TreasuryEntry?                 @relation("TreasuryRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
   /// The same realizedForecast, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `realizedForecast`.
-  realizedForecastInWorkspace                  TreasuryEntry?          @relation("TreasuryEntryRealizedForecastInWorkspace", fields: [realizedForecastId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  realizedForecastInWorkspace                  TreasuryEntry?                 @relation("TreasuryEntryRealizedForecastInWorkspace", fields: [realizedForecastId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Actual entry only: day of the rule of the occurrence it realizes (with `realizedForecastId`).
-  realizedDate                                 DateTime?               @db.Date
+  realizedDate                                 DateTime?                      @db.Date
   /// Actual entry only: part of the occurrence it realizes: all of it, a line of the forecast, or what its lines leave.
-  realizedPart                                 TreasuryRealizedPart    @default(WHOLE)
+  realizedPart                                 TreasuryRealizedPart           @default(WHOLE)
   /// Actual entry only, part `LINE`: the line of the forecast realized (null: that line deleted since).
   realizedLineId                               String?
-  realizedLine                                 TreasuryEntryLine?      @relation("TreasuryEntryRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
+  realizedLine                                 TreasuryEntryLine?             @relation("TreasuryEntryRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
   /// The same realizedLine, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `realizedLine`.
-  realizedLineInWorkspace                      TreasuryEntryLine?      @relation("TreasuryEntryRealizedLineInWorkspace", fields: [realizedLineId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  realizedLineInWorkspace                      TreasuryEntryLine?             @relation("TreasuryEntryRealizedLineInWorkspace", fields: [realizedLineId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Part `LINE`: the amount (signed) that line expected, when realized: still known once the line is deleted.
-  realizedExpected                             Decimal?                @db.Decimal(14, 4)
+  realizedExpected                             Decimal?                       @db.Decimal(14, 4)
   /// Also realizes what the lines of the forecast leave (part `REST`), paid with nothing left for it: the occurrence settled.
-  realizedWithRest                             Boolean                 @default(false)
+  realizedWithRest                             Boolean                        @default(false)
   /// Forecast only: the actual entries realizing its occurrences (those occurrences take place, no longer expected).
-  realizations                                 TreasuryEntry[]         @relation("TreasuryRealizations")
+  realizations                                 TreasuryEntry[]                @relation("TreasuryRealizations")
   /// Forecast only: the lines of actual entries realizing its occurrences (as `realizations`).
-  lineRealizations                             TreasuryEntryLine[]     @relation("TreasuryLineRealizations")
+  lineRealizations                             TreasuryEntryLine[]            @relation("TreasuryLineRealizations")
   /// Actual entry only (a database check): ticked off against the statement of its account, on its own (its lines are
   /// ticked off apart). Its amount, its day or its account changed, it is no longer.
-  pointed                                      Boolean                 @default(false)
+  pointed                                      Boolean                        @default(false)
   /// Archived: hidden by default and read only until restored.
   archivedAt                                   DateTime?
-  createdAt                                    DateTime                @default(now())
-  updatedAt                                    DateTime                @updatedAt
+  createdAt                                    DateTime                       @default(now())
+  updatedAt                                    DateTime                       @updatedAt
   allocations                                  TreasuryAllocation[]
   /// Split of the amount (by member, category, context); what the lines leave is "not split".
   lines                                        TreasuryEntryLine[]
@@ -3313,11 +3315,11 @@ model TreasuryEntry {
   linkedByLines                                TreasuryLineEntryLink[]
   /// Linked entries, both ways (a link is stored once, from either side): linked money in and out of the same
   /// period offset each other in the charts of money in and out.
-  links                                        TreasuryEntryLink[]     @relation("TreasuryEntryLinkFrom")
-  linkedBy                                     TreasuryEntryLink[]     @relation("TreasuryEntryLinkTo")
+  links                                        TreasuryEntryLink[]            @relation("TreasuryEntryLinkFrom")
+  linkedBy                                     TreasuryEntryLink[]            @relation("TreasuryEntryLinkTo")
   /// Supporting documents: of the library, or of a project.
-  libraryDocuments                             LibraryDocument[]       @relation("TreasuryEntryLibraryDocuments")
-  projectResources                             ProjectResource[]       @relation("TreasuryEntryProjectResources")
+  libraryDocuments                             LibraryDocument[]              @relation("TreasuryEntryLibraryDocuments")
+  projectResources                             TreasuryEntryProjectResource[]
   /// Shopping lists (their items in no order) and orders it pays (attaching one added its split).
   shoppingLists                                ShoppingList[]
   shoppingOrders                               ShoppingOrder[]
@@ -3326,18 +3328,18 @@ model TreasuryEntry {
   /// Comments (markdown).
   comments                                     Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId                                  String                  @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace                                    Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId                                  String                         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace                                    Workspace                      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// Rows pointing at it through their ShoppingItem key with their workspace (see `ShoppingItem`).
-  shoppingItemRefundEntryInWorkspace           ShoppingItem[]          @relation("ShoppingItemRefundEntryInWorkspace")
+  shoppingItemRefundEntryInWorkspace           ShoppingItem[]                 @relation("ShoppingItemRefundEntryInWorkspace")
   /// Rows pointing at it through their ShoppingList key with their workspace (see `ShoppingList`).
-  shoppingListEntryInWorkspace                 ShoppingList[]          @relation("ShoppingListEntryInWorkspace")
+  shoppingListEntryInWorkspace                 ShoppingList[]                 @relation("ShoppingListEntryInWorkspace")
   /// Rows pointing at it through their ShoppingOrder key with their workspace (see `ShoppingOrder`).
-  shoppingOrderEntryInWorkspace                ShoppingOrder[]         @relation("ShoppingOrderEntryInWorkspace")
+  shoppingOrderEntryInWorkspace                ShoppingOrder[]                @relation("ShoppingOrderEntryInWorkspace")
   /// Rows pointing at it through their TreasuryEntry key with their workspace (see `TreasuryEntry`).
-  treasuryEntryRealizedForecastInWorkspace     TreasuryEntry[]         @relation("TreasuryEntryRealizedForecastInWorkspace")
+  treasuryEntryRealizedForecastInWorkspace     TreasuryEntry[]                @relation("TreasuryEntryRealizedForecastInWorkspace")
   /// Rows pointing at it through their TreasuryEntryLine key with their workspace (see `TreasuryEntryLine`).
-  treasuryEntryLineRealizedForecastInWorkspace TreasuryEntryLine[]     @relation("TreasuryEntryLineRealizedForecastInWorkspace")
+  treasuryEntryLineRealizedForecastInWorkspace TreasuryEntryLine[]            @relation("TreasuryEntryLineRealizedForecastInWorkspace")
 
   @@unique([id, workspaceId])
   @@index([accountId, date])
@@ -3398,6 +3400,38 @@ model TreasuryLineEntryLink {
 
   @@id([lineId, entryId])
   @@index([entryId])
+  @@index([workspaceId])
+}
+
+/// Document of a project supporting an entry (a whole entry). A link of two rows of one workspace (keys holding the
+/// workspace).
+model TreasuryEntryProjectResource {
+  entryId     String
+  entry       TreasuryEntry   @relation(fields: [entryId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  resourceId  String
+  resource    ProjectResource @relation(fields: [resourceId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, resourceId])
+  @@index([resourceId])
+  @@index([workspaceId])
+}
+
+/// Document of a project supporting a line of an entry. A link of two rows of one workspace (keys holding the
+/// workspace).
+model TreasuryLineProjectResource {
+  lineId      String
+  line        TreasuryEntryLine @relation(fields: [lineId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  resourceId  String
+  resource    ProjectResource   @relation(fields: [resourceId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([lineId, resourceId])
+  @@index([resourceId])
   @@index([workspaceId])
 }
 

@@ -54,7 +54,7 @@ import { LabelColorInput } from '../label-inputs';
 import { parisToday } from '../../today';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
-import { LINKED_DOCUMENTS, LinkedDocumentRef, linkedDocuments } from '../document-fields';
+import { LINKED_DOCUMENTS_THROUGH_LINKS, LinkedDocumentRef, linkedDocumentsThroughLinks } from '../document-fields';
 import { unchecked } from '../unchecked';
 import { patchOf } from '../patch-input';
 import { relationIds } from '../relation-fields';
@@ -577,11 +577,8 @@ builder.prismaObject('TreasuryEntry', {
     documents: t.field({
       type: [LinkedDocumentRef],
       description: 'Supporting documents: of the library, then of projects.',
-      select: {
-        libraryDocuments: LINKED_DOCUMENTS.library,
-        projectResources: LINKED_DOCUMENTS.project,
-      },
-      resolve: (entry) => linkedDocuments(entry),
+      select: LINKED_DOCUMENTS_THROUGH_LINKS,
+      resolve: (entry) => linkedDocumentsThroughLinks(entry),
     }),
     linkedByLines: t.field({
       type: [LinkedLineRef],
@@ -614,11 +611,8 @@ builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
   documents: t.field({
     type: [LinkedDocumentRef],
     description: 'Supporting documents: of the library, then of projects.',
-    select: {
-      libraryDocuments: LINKED_DOCUMENTS.library,
-      projectResources: LINKED_DOCUMENTS.project,
-    },
-    resolve: (line) => linkedDocuments(line),
+    select: LINKED_DOCUMENTS_THROUGH_LINKS,
+    resolve: (line) => linkedDocumentsThroughLinks(line),
   }),
   linkedLines: t.field({
     type: [LinkedLineRef],

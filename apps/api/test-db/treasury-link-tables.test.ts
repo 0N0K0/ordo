@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createAccount, updateEntry } from '../src/services/treasury/treasury';
+import { moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { linkedBothWays, lineEntryIds, linkingLineIds, ENTRY_LINKS, LINE_LINKS } from '../src/services/treasury/treasury-links';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { createEntry, EMPTY_ENTRY, workspaceOf } from '../prisma/fixtures/factories';
+import { createEntry, EMPTY_ENTRY, projectFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
 
-// The links of the treasury (`TreasuryEntryLink`, `TreasuryLineLink`, `TreasuryLineEntryLink`, `docs/data-model.md`):
+// The links of the treasury (`TreasuryEntryLink`, `TreasuryLineLink`, `TreasuryLineEntryLink`, and the documents of
+// projects of an entry or a line, `TreasuryEntryProjectResource`, `TreasuryLineProjectResource`, `docs/data-model.md`):
 // each holds the workspace on both sides, so the database refuses a link to a row of another workspace; a link goes
 // with either row it joins; links written again by the services keep those still given.
 
@@ -14,6 +16,8 @@ let workspace: WorkspaceScope;
 let other: WorkspaceScope;
 /** Accounts written in the other workspace, deleted with their entries after each test. */
 const otherAccounts: string[] = [];
+/** Projects written in the other workspace (their documents go with them), deleted after each test. */
+const otherProjects: string[] = [];
 
 beforeEach(async () => {
   workspace = await freshWorkspace();
@@ -25,8 +29,10 @@ afterEach(async () => {
   await runInWorkspace(other, async () => {
     await prisma.treasuryEntry.deleteMany({ where: { accountId: { in: otherAccounts } } });
     await prisma.treasuryAccount.deleteMany({ where: { id: { in: otherAccounts } } });
+    await prisma.project.deleteMany({ where: { id: { in: otherProjects } } });
   });
   otherAccounts.length = 0;
+  otherProjects.length = 0;
 });
 
 /**
@@ -125,6 +131,65 @@ describe('liens de la trésorerie', () => {
       expect(await prisma.treasuryLineLink.count({ where: { OR: [{ fromId: line }, { toId: line }] } })).toBe(0);
       expect(await prisma.treasuryLineEntryLink.count({ where: { lineId: line } })).toBe(0);
       expect(await prisma.treasuryEntryLine.count({ where: { id: line } })).toBe(1);
+    });
+  });
+
+  it('documents of projects: one of another workspace refused, those still given kept, a link gone with its document', async () => {
+    const away = await runInWorkspace(other, async () => {
+      const project = await projectFactory.create({ label: `Projet d’ailleurs ${Date.now()}` });
+      otherProjects.push(project.id);
+      return (await prisma.projectResource.create({ data: { projectId: project.id, kind: 'LINK', label: 'Devis', url: 'https://example.com/devis' } })).id;
+    });
+    await inWorkspace(async () => {
+      const accountId = await account();
+      const project = await projectFactory.create({ label: 'Chantier' });
+      /**
+       * A link document of the project.
+       * @param {string} label Label.
+       * @returns {Promise<string>} Its id.
+       */
+      const resource = async (label: string) => (await prisma.projectResource.create({ data: { projectId: project.id, kind: 'LINK', label, url: `https://example.com/${label}` } })).id;
+      const [quote, invoice, receipt] = [await resource('devis'), await resource('facture'), await resource('ticket')];
+      const entry = await entryOf(accountId, 'Achat');
+      const split = await entryOf(accountId, 'Achat décomposé', true);
+      await expect(prisma.treasuryEntryProjectResource.create({ data: { entryId: entry.id, resourceId: away } })).rejects.toThrow(/TreasuryEntryProjectResource_resourceId_workspaceId_fkey/);
+      await expect(prisma.treasuryLineProjectResource.create({ data: { lineId: split.lineId as string, resourceId: away } })).rejects.toThrow(/TreasuryLineProjectResource_resourceId_workspaceId_fkey/);
+      await expect(updateEntry(entry.id, { projectResourceIds: [away] })).rejects.toThrow('Document du projet');
+      /**
+       * The documents of projects of the entry, sorted.
+       * @returns {Promise<string[]>} Ids.
+       */
+      const documents = async () => (await prisma.treasuryEntryProjectResource.findMany({ where: { entryId: entry.id }, select: { resourceId: true } })).map((link) => link.resourceId).sort();
+      await updateEntry(entry.id, { projectResourceIds: [quote, invoice] });
+      await updateEntry(entry.id, { projectResourceIds: [invoice, receipt] });
+      expect(await documents()).toEqual([invoice, receipt].sort());
+      await prisma.treasuryLineProjectResource.create({ data: { lineId: split.lineId as string, resourceId: receipt } });
+      await prisma.projectResource.delete({ where: { id: receipt } });
+      expect(await documents()).toEqual([invoice]);
+      expect(await prisma.treasuryLineProjectResource.count({ where: { lineId: split.lineId as string } })).toBe(0);
+      // The documents of a line saved again: those still given kept.
+      const lineId = split.lineId as string;
+      /**
+       * The line of the split entry with some documents of projects.
+       * @param {string[]} projectResourceIds Documents.
+       * @returns {object} Line input.
+       */
+      const lineWith = (projectResourceIds: string[]) => ({ id: lineId, label: 'Achat décomposé', mode: 'AMOUNT' as const, value: -10, memberId: null, categoryIds: [], contextId: null, projectResourceIds });
+      await updateEntry(split.id, { lines: [lineWith([quote, invoice])] });
+      await updateEntry(split.id, { lines: [lineWith([invoice])] });
+      expect((await prisma.treasuryLineProjectResource.findMany({ where: { lineId }, select: { resourceId: true } })).map((link) => link.resourceId)).toEqual([invoice]);
+      // An entry moved into the split of another one not split: their documents go to the lines, none left on the entry.
+      const target = await entryOf(accountId, 'Relevé');
+      await updateEntry(target.id, { projectResourceIds: [quote] });
+      await moveEntriesIntoSplit({ entryIds: [entry.id], targetId: target.id });
+      expect(await prisma.treasuryEntryProjectResource.count({ where: { entryId: target.id } })).toBe(0);
+      const moved = await prisma.treasuryLineProjectResource.findMany({ where: { line: { entryId: target.id } }, select: { resourceId: true } });
+      expect(moved.map((link) => link.resourceId).sort()).toEqual([quote, invoice].sort());
+      // Its entry deleted: the links of its lines go with them.
+      await prisma.treasuryEntry.delete({ where: { id: split.id } });
+      expect(await prisma.treasuryLineProjectResource.count({ where: { lineId } })).toBe(0);
+      await prisma.treasuryEntry.delete({ where: { id: target.id } });
+      expect(await prisma.treasuryLineProjectResource.count({ where: { resourceId: { in: [quote, invoice] } } })).toBe(0);
     });
   });
 });

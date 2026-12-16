@@ -51,7 +51,8 @@ import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { CATEGORY_ID, changedLinkRows, categoryIdsOf, connectIds, ID_ONLY, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { CATEGORY_ID, changedLinkRows, linkedIds, categoryIdsOf, connectIds, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds } from './treasury-links';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -161,7 +162,7 @@ interface StoredLineRefs {
   projectId: string | null;
   counterpartyId: string | null;
   libraryDocuments?: readonly { id: string }[];
-  projectResources?: readonly { id: string }[];
+  projectResources?: readonly { resourceId: string }[];
 }
 
 /** Settings items, relations and documents an entry points to, as they were before a change. */
@@ -177,7 +178,7 @@ interface EntryRefs {
   allocations: { documentId: string | null; importedDocumentId: string | null }[];
   /** Its supporting documents, when read (what its lines may hold already). Optional. */
   libraryDocuments?: readonly { id: string }[];
-  projectResources?: readonly { id: string }[];
+  projectResources?: readonly { resourceId: string }[];
 }
 
 /**
@@ -203,7 +204,7 @@ const keptContexts = (previous: EntryRefs | null): (string | null)[] => [previou
 function heldLineValues(previous: EntryRefs | null): Record<HeldLineField, ReadonlySet<string | null | undefined>> {
   const lines = previous?.lines ?? [];
   /**
-   * Ids of rows read with `ID_ONLY`, none when not read.
+   * Ids of the documents of the library read (`LINKED_DOCUMENTS_SELECT`), none when not read.
    * @param {readonly { id: string }[] | undefined} rows Rows.
    * @returns {string[]} Ids.
    */
@@ -216,7 +217,7 @@ function heldLineValues(previous: EntryRefs | null): Record<HeldLineField, Reado
     counterpartyId: new Set([previous?.counterpartyId, ...lines.map((line) => line.counterpartyId)]),
     categoryIds: new Set(keptCategories(previous)),
     libraryDocumentIds: new Set([...ids(previous?.libraryDocuments), ...lines.flatMap((line) => ids(line.libraryDocuments))]),
-    projectResourceIds: new Set([...ids(previous?.projectResources), ...lines.flatMap((line) => ids(line.projectResources))]),
+    projectResourceIds: new Set([...linkedIds(previous?.projectResources, 'resourceId'), ...lines.flatMap((line) => linkedIds(line.projectResources, 'resourceId'))]),
     // Its own lines only (locked with it): a line of another entry may be deleted meanwhile, read again.
     linkedLineIds: new Set(lines.map((line) => line.id)),
     // A line links other entries only: each may be deleted meanwhile, read again.
@@ -404,7 +405,7 @@ function lineRelations(line: ParsedLine, mode: 'connect' | 'set') {
   return {
     categories: mode === 'set' ? relinkRows('categoryId', line.categoryIds) : linkRows('categoryId', line.categoryIds),
     libraryDocuments: { [mode]: connectIds(line.libraryDocumentIds) },
-    projectResources: { [mode]: connectIds(line.projectResourceIds) },
+    projectResources: mode === 'set' ? relinkRows('resourceId', line.projectResourceIds) : linkRows('resourceId', line.projectResourceIds),
     links: mode === 'set' ? relinkRows('toId', line.linkedLineIds) : linkRows('toId', line.linkedLineIds),
     linkedEntries: mode === 'set' ? relinkRows('entryId', line.linkedEntryIds) : linkRows('entryId', line.linkedEntryIds),
     ...(mode === 'set' ? { linkedBy: { deleteMany: {} } } : {}),
@@ -475,7 +476,7 @@ function lineChanges(line: ParsedLine, position: number, stored: StoredEntryLine
     ...columns,
     ...(idsChanged(categoryIdsOf(stored.categories), line.categoryIds) && { categories: relinkRows('categoryId', line.categoryIds) }),
     ...(idsChanged(idsOf(stored.libraryDocuments), line.libraryDocumentIds) && { libraryDocuments: set(line.libraryDocumentIds) }),
-    ...(idsChanged(idsOf(stored.projectResources), line.projectResourceIds) && { projectResources: set(line.projectResourceIds) }),
+    ...(idsChanged(linkedIds(stored.projectResources, 'resourceId'), line.projectResourceIds) && { projectResources: relinkRows('resourceId', line.projectResourceIds) }),
     ...(idsChanged(lineEntryIds(stored), line.linkedEntryIds) && { linkedEntries: relinkRows('entryId', line.linkedEntryIds) }),
     ...((added.length || unlinkedOut.length) && { links: changedLinkRows('toId', added, unlinkedOut) }),
     ...(unlinkedInto.length && { linkedBy: changedLinkRows('fromId', [], unlinkedInto) }),
@@ -674,8 +675,8 @@ function categoriesData(entry: Awaited<ReturnType<typeof parseEntry>>, mode: 'co
 function documentsData(entry: Awaited<ReturnType<typeof parseEntry>>, mode: 'connect' | 'set') {
   return {
     libraryDocuments: { [mode]: connectIds(entry.libraryDocumentIds) },
-    projectResources: { [mode]: connectIds(entry.projectResourceIds) },
-  } as { libraryDocuments: { connect: { id: string }[] }; projectResources: { connect: { id: string }[] } };
+    projectResources: mode === 'set' ? relinkRows('resourceId', entry.projectResourceIds) : linkRows('resourceId', entry.projectResourceIds),
+  } as { libraryDocuments: { connect: { id: string }[] }; projectResources: ReturnType<typeof linkRows<'resourceId'>> | ReturnType<typeof relinkRows<'resourceId'>> };
 }
 
 /**
@@ -716,12 +717,11 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
 /** What is read of a stored entry to change some of its fields: the whole entry, its relations as ids. */
 const STORED_ENTRY = {
   categories: CATEGORY_ID,
-  libraryDocuments: ID_ONLY,
-  projectResources: ID_ONLY,
+  ...LINKED_DOCUMENTS_SELECT,
   links: ENTRY_LINKS.links,
   linkedBy: ENTRY_LINKS.linkedBy,
   allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, ...LINE_LINKS } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS } },
   ...REALIZATIONS,
 } as const;
 
@@ -754,8 +754,7 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
     exceptions: entry.exceptions as TreasuryEntryInput['exceptions'],
     allocations: entry.allocations.map((allocation) => ({ documentId: allocation.documentId, importedDocumentId: allocation.importedDocumentId, amount: fromDecimal(allocation.amount) })),
     linkedEntryIds: linkedBothWays(entry),
-    libraryDocumentIds: idsOf(entry.libraryDocuments),
-    projectResourceIds: idsOf(entry.projectResources),
+    ...linkedDocumentIds(entry),
     lines: entry.lines.map((line) => ({
       id: line.id,
       ...storedLineFields(line),
@@ -1122,7 +1121,7 @@ export const PART_NOT_EXPECTED = 'Choisissez des parts encore attendues.';
 const FORECAST_TO_REALIZE = {
   categories: CATEGORY_ID,
   ...ENTRY_LINKS,
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, ...LINE_LINKS } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS } },
   ...REALIZATIONS,
 } as const;
 

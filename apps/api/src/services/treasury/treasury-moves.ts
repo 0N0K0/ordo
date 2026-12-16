@@ -31,7 +31,8 @@ import { clientError, fieldError, notFound, parseInput } from '../../graphql/err
 import { syncPaymentStatus } from '../accounting/document-tracking';
 import { assertActive, refuseArchived } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
-import { CATEGORY_ID, categoryIdsOf, connectIds, ID_ONLY, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { CATEGORY_ID, categoryIdsOf, connectIds, idsOf, linkedIds, linkRows, orderedPair, relinkRows } from '../core/relations';
+import { LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds } from './treasury-links';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { moveEntryLinks } from '../shopping/entry-moves';
@@ -274,11 +275,10 @@ export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[
 /** What is read of an entry moved into the split of another one. */
 const MOVED_ENTRY = {
   categories: CATEGORY_ID,
-  libraryDocuments: ID_ONLY,
-  projectResources: ID_ONLY,
+  ...LINKED_DOCUMENTS_SELECT,
   ...ENTRY_LINKS,
   allocations: { select: { documentId: true, amount: true, document: { select: { type: true } }, importedDocument: { select: { type: true } } } },
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, ...LINE_LINKS } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS } },
 } as const;
 
 /** An entry as `MOVED_ENTRY` reads it. */
@@ -356,11 +356,11 @@ export const forecastLineSource = (line: ForecastLineRead, withLinks: boolean): 
   pointed: false,
 });
 
-/** A line as stored, with its categories and documents (`ID_ONLY`). */
+/** A line as stored, with its categories (`CATEGORY_ID`) and documents (`LINKED_DOCUMENTS_SELECT`). */
 type StoredLine = Pick<ReadLine, 'label' | 'mode' | 'value' | 'memberId' | 'relationId' | 'loan' | 'date' | 'contextId' | 'projectId' | 'counterpartyId' | 'url'> & {
   categories: readonly { categoryId: string }[];
-  libraryDocuments: readonly { id: string }[];
-  projectResources: readonly { id: string }[];
+  libraryDocuments: { id: string }[];
+  projectResources: { resourceId: string }[];
 };
 
 /**
@@ -383,8 +383,7 @@ export function storedLineFields(line: StoredLine) {
     projectId: line.projectId,
     counterpartyId: line.counterpartyId,
     url: line.url,
-    libraryDocumentIds: idsOf(line.libraryDocuments),
-    projectResourceIds: idsOf(line.projectResources),
+    ...linkedDocumentIds(line),
   };
 }
 
@@ -417,8 +416,7 @@ function sourceOf(entry: MovedEntry): SourceEntry {
     projectId: entry.projectId,
     counterpartyId: entry.counterpartyId,
     url: entry.url,
-    libraryDocumentIds: idsOf(entry.libraryDocuments),
-    projectResourceIds: idsOf(entry.projectResources),
+    ...linkedDocumentIds(entry),
     linkedEntryIds: linkedBothWays(entry),
     linkedLineIds: linkingLineIds(entry),
     realized: realizedOf(entry),
@@ -430,8 +428,7 @@ function sourceOf(entry: MovedEntry): SourceEntry {
 /** What is read of the entry others are moved into (or lines appended to, `appendLines`). */
 export const TARGET = {
   categories: CATEGORY_ID,
-  libraryDocuments: ID_ONLY,
-  projectResources: ID_ONLY,
+  ...LINKED_DOCUMENTS_SELECT,
   ...ENTRY_LINKS,
   lines: { select: { id: true, position: true, mode: true, value: true } },
   allocations: { select: { amount: true } },
@@ -556,7 +553,7 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
   if (!split) {
     lines = withOwnParts(lines, {
       libraryDocumentIds: idsOf(target.libraryDocuments),
-      projectResourceIds: idsOf(target.projectResources),
+      projectResourceIds: linkedIds(target.projectResources, 'resourceId'),
       linkedEntryIds: linkedBothWays(target),
       // Lines linked to it: to its own line when it gets one, else they stay on it (linked to what its lines leave).
       linkedLineIds: own ? linkingLineIds(target) : [],
@@ -585,7 +582,7 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
         ...realizedColumns(line.realized),
         categories: linkRows('categoryId', line.categoryIds),
         libraryDocuments: { connect: connectIds(line.libraryDocumentIds) },
-        projectResources: { connect: connectIds(line.projectResourceIds) },
+        projectResources: linkRows('resourceId', line.projectResourceIds),
       },
       select: { id: true },
     });
@@ -602,7 +599,7 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
       ...(own && { categories: relinkRows('categoryId', []), contextId: null, projectId: null }),
       ...(!split && {
         libraryDocuments: { set: [] },
-        projectResources: { set: [] },
+        projectResources: { deleteMany: {} },
         links: { deleteMany: {} },
         linkedBy: { deleteMany: {} },
         ...(own && { linkedByLines: { deleteMany: {} } }),

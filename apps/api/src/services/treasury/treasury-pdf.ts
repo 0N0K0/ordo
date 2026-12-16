@@ -139,7 +139,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
       linkedBy: { select: { fromId: true, from: { select: { label: true } } } },
       linkedByLines: ENTRY_LINKS.linkedByLines,
       libraryDocuments: { select: { title: true } },
-      projectResources: { select: { label: true } },
+      projectResources: { select: { resource: { select: { label: true } } } },
       lines: {
         orderBy: BY_POSITION,
         select: {
@@ -340,7 +340,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
     if (counted(entry)) running += amounts[index];
 
     const linked = [...entry.links.map((link) => link.to.label), ...entry.linkedBy.map((link) => link.from.label)];
-    const supports = [...entry.libraryDocuments.map((item) => item.title), ...entry.projectResources.map((item) => item.label)];
+    const supports = [...entry.libraryDocuments.map((item) => item.title), ...entry.projectResources.map((link) => link.resource.label)];
     const documents = entry.allocations.map((allocation) => allocation.document?.number ?? (allocation.importedDocument ? `${allocation.importedDocument.number} (importé)` : '')).filter(Boolean);
     const details = [
       // The context of a whole entry (those of a split one are on its lines).
