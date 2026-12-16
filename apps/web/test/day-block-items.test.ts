@@ -373,8 +373,8 @@ describe('agendaRoutineMoments', () => {
   /** « Toutes les semaines le mardi, le samedi · mar. : 10:00–19:00 ; sam. : 10:00–11:30 »: its occurrence of Tuesday. */
   const tuesday = {
     slots: [
-      { index: 0, fromTime: '10:00', dueTime: '19:00', optional: false, done: false, doneAt: null, windows: [{ fromTime: '10:00', dueTime: '19:00' }], possible: true, endDays: null, endTime: null, duration: null, at: null },
-      { index: 1, fromTime: '10:00', dueTime: '11:30', optional: false, done: false, doneAt: null, windows: [], possible: false, endDays: null, endTime: null, duration: null, at: null },
+      { index: 0, fromTime: '10:00', dueTime: '19:00', optional: false, done: false, doneAt: null, windows: [{ fromTime: '10:00', dueTime: '19:00' }], possible: true, endDays: null, endTime: null, duration: null, at: null, windowsOn: null },
+      { index: 1, fromTime: '10:00', dueTime: '11:30', optional: false, done: false, doneAt: null, windows: [], possible: false, endDays: null, endTime: null, duration: null, at: null, windowsOn: null },
     ],
   };
 

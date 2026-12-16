@@ -148,6 +148,7 @@ const ANY_TIME_MOMENT: OccurrenceMoment = {
   endTime: null,
   duration: null,
   at: null,
+  windowsOn: null,
 };
 
 /**

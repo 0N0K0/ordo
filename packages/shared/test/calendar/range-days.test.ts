@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedScheduleSlot, hoursLength, hoursSlotsOn, plannedSlots, rangeChosenDays, rangeDaysInRule, rangeShownDays, scheduleCaseLimitError, scheduleRuns, workScheduleSchema, type TimeRange } from '../../src/calendar/work-schedules';
+import { changedScheduleSlot, hoursLength, scheduleFollowingOffered, hoursSlotsOn, plannedSlots, rangeChosenDays, rangeDaysInRule, rangeShownDays, scheduleCaseLimitError, scheduleRuns, workScheduleSchema, type TimeRange } from '../../src/calendar/work-schedules';
 import { DEFAULT_RECURRENCE, ONE_DAY, type Recurrence } from '../../src/dates/recurrence';
 import { schedule } from './schedules';
 
@@ -284,5 +284,33 @@ describe('the days of a range as they are shown (chips, summary)', () => {
   });
   it('a weekly rule without weekdays (its day unknown): every day, as once saved', () => {
     expect(rangeShownDays({ start: '09:00', end: '12:00', onWeekdays: [1] }, { ...DEFAULT_RECURRENCE, weekdays: [] })).toBeNull();
+  });
+});
+
+describe('« Celle-ci et les suivantes » from a following day of an occurrence over several days', () => {
+  it('cuts before the first day of that occurrence: the earlier part never keeps it, no range shows twice', () => {
+    // The 15th for 3 days, 09:00–12:00 on its 1st day, 14:00–15:00 on its 2nd; the 2nd day of November moved to the 17th.
+    const monthly = hoursCase({ frequency: 'MONTHLY', monthlyMode: 'DAY', monthDay: 15, duration: { ...ONE_DAY, count: 3 } }, [
+      { start: '09:00', end: '12:00', onDays: [1] },
+      { start: '14:00', end: '15:00', onDays: [2] },
+    ]);
+    const before = schedule([monthly], { startDate: '2026-09-01' });
+    const changed = changedScheduleSlot(before, { date: '2026-11-16', start: '14:00', end: '15:00', allDay: false }, { date: '2026-11-17', start: '14:00', end: '15:00', allDay: false }, 'FOLLOWING');
+    const after = plannedSlots([{ ...before, ...changed }], '2026-10-14', '2026-12-18').map((slot) => `${slot.date} ${slot.start}-${slot.end}`);
+    expect(after).toEqual([
+      '2026-10-15 09:00-12:00',
+      '2026-10-16 14:00-15:00',
+      '2026-11-15 09:00-12:00',
+      '2026-11-17 14:00-15:00',
+      '2026-12-15 09:00-12:00',
+      '2026-12-17 14:00-15:00',
+    ]);
+  });
+
+  it('offered only with an occurrence before the one of that day: never from a following day of the first one', () => {
+    const monthly = hoursCase({ frequency: 'MONTHLY', monthlyMode: 'DAY', monthDay: 15, duration: { ...ONE_DAY, count: 3 } }, [{ start: '14:00', end: '15:00', onDays: [2] }]);
+    const series = schedule([monthly], { startDate: '2026-10-01' });
+    expect(scheduleFollowingOffered(series, { date: '2026-10-16', start: '14:00', end: '15:00', allDay: false })).toBe(false);
+    expect(scheduleFollowingOffered(series, { date: '2026-11-16', start: '14:00', end: '15:00', allDay: false })).toBe(true);
   });
 });

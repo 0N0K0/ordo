@@ -358,7 +358,7 @@ describe('save of one field of an activity: the queries it sends, the fields it 
     const oneOff = ROWS.calendarEvent;
     ROWS.calendarEvent = { ...(oneOff as Record<string, unknown>), recurrence: { ...DEFAULT_RECURRENCE, weekdays: [4] } };
     try {
-      await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => patchCalendarEvent('event', { label: 'Yoga' }))).rejects.toThrow('Un évènement récurrent se modifie pour les occurrences choisies');
+      await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => patchCalendarEvent('event', { label: 'Yoga' }))).rejects.toThrow('Un évènement répété se modifie pour les occurrences choisies');
     } finally {
       ROWS.calendarEvent = oneOff;
     }

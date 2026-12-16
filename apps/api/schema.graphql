@@ -6252,6 +6252,11 @@ type RoutineSlot {
   Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
   """
   windows: JSON!
+
+  """
+  Day its windows are those of: the day the occurrence shows on, else the first day of its opening that allows it (a moment allowed another day only); null: not told.
+  """
+  windowsOn: Date
 }
 
 """

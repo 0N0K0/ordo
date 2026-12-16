@@ -1,9 +1,9 @@
 /** Titles of the scope question, by action. */
 const TITLES = {
-  update: 'Modifier un évènement récurrent',
-  delete: 'Supprimer un évènement récurrent',
-  cancel: 'Annuler un évènement récurrent',
-  restore: 'Rétablir un évènement récurrent',
+  update: 'Modifier un évènement répété',
+  delete: 'Supprimer un évènement répété',
+  cancel: 'Annuler un évènement répété',
+  restore: 'Rétablir un évènement répété',
 } as const;
 
 /**

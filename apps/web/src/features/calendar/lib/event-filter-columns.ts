@@ -97,6 +97,6 @@ export function eventFilterColumns(
     }),
     booleanColumn<TaskTableRow>({ id: 'allDay', label: 'Journée entière', size: 110, groupLabels: { yes: 'Journée entière', no: 'À heures' }, value: (row) => eventOf(row)?.allDay ?? null }),
     booleanColumn<TaskTableRow>({ id: 'busy', label: 'Occupé(e)', size: 110, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, icons: BUSY_ICONS, value: (row) => eventOf(row)?.busy ?? null }),
-    booleanColumn<TaskTableRow>({ id: 'recurring', label: 'Récurrent', size: 110, groupLabels: { yes: 'Récurrent', no: 'Ponctuel' }, value: (row) => Boolean(eventOf(row)?.recurrence) }),
+    booleanColumn<TaskTableRow>({ id: 'recurring', label: 'Répété', size: 110, groupLabels: { yes: 'Répété', no: 'Ponctuel' }, value: (row) => Boolean(eventOf(row)?.recurrence) }),
   ];
 }

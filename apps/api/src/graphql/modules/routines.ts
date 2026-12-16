@@ -71,6 +71,8 @@ interface SlotState {
   duration?: number | null;
   /** Start of its block placed by hand in the calendar (HH:MM); none: chained. Optional. */
   at?: string;
+  /** Day its windows are those of (`occurrenceSlots`); none: not told. Optional. */
+  windowsOn?: string | null;
 }
 
 /**
@@ -137,6 +139,12 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
     duration: t.int({ nullable: true, description: '« Durée » of its moment: the minutes doing it takes (its block in the calendar); null: not said.', resolve: (slot) => slot.duration ?? null }),
     at: t.string({ nullable: true, description: 'Start of its block placed by hand in its range in the calendar (HH:MM, its exception: this occurrence only); null: chained with the others.', resolve: (slot) => slot.at ?? null }),
+    windowsOn: t.field({
+      type: 'Date',
+      nullable: true,
+      description: 'Day its windows are those of: the day the occurrence shows on, else the first day of its opening that allows it (a moment allowed another day only); null: not told.',
+      resolve: (slot) => parseOptionalDay(slot.windowsOn ?? null),
+    }),
   }),
 });
 

@@ -1172,7 +1172,7 @@ async function pruneEventExceptions(id: string, client: Prisma.TransactionClient
  */
 export async function patchCalendarEvent(id: string, changes: Partial<CalendarEventInput>, confirmLoss?: boolean): Promise<EventOccurrence[]> {
   const event = await findEventWithRelations(id);
-  if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement récurrent se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
+  if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement répété se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
   const given: Partial<CalendarEventInput> = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
   const stored = seriesInput(event, formatDay(event.startDate));
   // Moved to other days without its links given: its links move with it, those out of its new days dropped.

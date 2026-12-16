@@ -277,7 +277,8 @@ const NO_MOMENTS_AT_HOUR: MomentsAtHour = { missedAfter: null, next: null };
 /**
  * Moments of the current occurrence of a routine at an instant, read only when the windows of its moments (`slots`)
  * are those of that day: an occurrence due that day, shown that day (nothing otherwise: one due a later day, one late
- * since a day before, none current). Among its required moments not ticked, possible, with windows that day, the first
+ * since a day before, none current). Among its required moments not ticked, possible, with windows that day (a moment
+ * allowed another day of its opening only, `windowsOn`, does not count), the first
  * whose windows are all over (« Après 14:00 ») and the next one to do: the one whose window runs, else the first to open
  * (lunch 12:00–14:00 and dinner 19:00–21:00: at 08:57 lunch; at 15:00, lunch unticked missed and dinner next). A
  * window running past midnight (a night) is never over that day.
@@ -292,7 +293,8 @@ export function momentsAtHour(routine: Pick<Routine, 'slots' | 'currentDate' | '
   let next: DayWindow | null = null;
   for (const slot of possibleSlots(routine.slots)) {
     const windows = Array.isArray(slot.windows) ? (slot.windows as DayWindow[]) : [];
-    if (slot.done || slot.optional || !windows.length) continue;
+    // A moment allowed another day of its opening only (its windows those of that day) does not count today.
+    if (slot.done || slot.optional || !windows.length || (slot.windowsOn && slot.windowsOn !== today)) continue;
     // A window is over once its end has passed (no end: until midnight, never over that day).
     const coming = windows.find((window) => window.dueTime === null || window.dueTime > hour);
     if (!coming) {

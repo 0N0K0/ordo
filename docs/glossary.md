@@ -52,14 +52,14 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Automatisation, règle | `TaskAutomation` | « Quand … alors … » appliqué aux tâches de l’espace ; la liste des automatisations s’appelle « Règles ». | — |
 | Routine, sous-routine | `Routine` (`parentId`) | Tâche qui se répète, cochée à chaque occurrence. | « tâche récurrente » |
 | Moment | `moments` | Heure du jour d’une routine, cochée à part. | « créneau » (c’est un horaire prévu de l’agenda) |
-| Cocher, Faite | `RoutineCheck`, `setDone` | Occurrence d’une routine faite. | — |
+| Cocher, Faite | `RoutineCheck`, `setDone` | Occurrence d’une routine faite ; l’action se dit « Marquer comme faite ». | « Cocher comme faite » |
 | Dépend de | `RoutineDependency` | Routine à faire avant une autre. | « bloque » pour les routines |
 | Occurrence | `occurrence…`, `occurrenceDate` | Un des jours (ou moments) d’un élément répété. | — |
 | Répétition, règle | `recurrence`, `Recurrence` | Comment un élément se répète (fréquence, jours, fin). | « récurrence » dans l’interface |
 | Cas | `cases`, `ScheduleCase` | Jours et horaires d’un créneau, d’une routine ou des horaires d’une tâche. | — |
 | Exception | `exceptions` | Occurrence supprimée, annulée ou modifiée à part de la règle. | — |
 | Horaires | `hours` (tâche), `weekdayHours` (évènement), heures d’un créneau un jour | Jours et heures où un élément se fait. | — |
-| Évènement | `CalendarEvent` | Moment de l’agenda, unique ou répété. | « événement » |
+| Évènement, évènement répété | `CalendarEvent` | Moment de l’agenda, unique ou répété (« Évènement répété », « Répété » dans son résumé). | « événement », « récurrent » |
 | Agenda | page `calendar` | La page et la vue des évènements, créneaux, tâches et routines. | — |
 | Calendrier | `Calendar` | Ensemble d’évènements de l’espace, affiché ou masqué dans l’agenda. | « agenda » pour lui |
 | Créneau (PERSO) / Créneau de travail (PRO) | `WorkSchedule` | Horaire prévu de l’agenda. | « plage » (une heure de début et de fin d’un cas) |

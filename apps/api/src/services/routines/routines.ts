@@ -583,9 +583,9 @@ export function slotsOnDay<S extends RoutineDaySlot & { done: boolean }>(given: 
     if (slot.done) return slot;
     const { moment, windows: allowed = [], starts = null } = windows[slot.moment] ?? {};
     // Moved, the days after its new day: only the end of a window started that day (none for hours its exception changed).
-    if (!moment || !allowed.length || (moved && !slot.endDays)) return { ...slot, windows: [], endDays: null, endTime: null };
+    if (!moment || !allowed.length || (moved && !slot.endDays)) return { ...slot, windows: [], endDays: null, endTime: null, windowsOn: null };
     const within = withinWindows(slot, allowed);
-    return { ...within, ...momentEndOn(moment, within, starts, day) };
+    return { ...within, ...momentEndOn(moment, within, starts, day), windowsOn: day };
   });
 }
 
@@ -624,7 +624,7 @@ function slotsOn(routine: RoutineTiming, occurrence: string, schedules: Schedule
   const { date, due, move } = occurrenceOrigin(liveExceptions(routine, schedules), occurrence);
   const base = date === due ? ruleSlotsOn(routine, date, schedules) : occurrenceSlots(routine, date, [due], schedules, due);
   return withMovedTimes(base, move?.times ?? null).map((slot, index) =>
-    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null },
+    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null, windowsOn: null },
   );
 }
 

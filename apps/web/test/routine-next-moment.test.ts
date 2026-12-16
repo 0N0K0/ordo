@@ -151,3 +151,13 @@ describe('exceptionMomentTimes: one time per moment of the day of an exception �
     expect(exceptionMomentTimes(null, [])).toEqual([{ fromTime: null, dueTime: null }]);
   });
 });
+
+describe('« Échéance »: a moment allowed another day of its opening only', () => {
+  it('does not count today: never read with the hours of that other day', () => {
+    const otherDay = { ...slot(0, '08:00', '09:00'), windowsOn: '2026-12-07' } as Routine['slots'][number];
+    const today = { ...slot(1, '19:00', '21:00'), windowsOn: '2026-12-09' } as Routine['slots'][number];
+    const routine = { slots: [otherDay, today], currentDate: '2026-12-09', currentDueDate: '2026-12-09' } as unknown as Routine;
+    // At 10:00, the moment of Monday is neither missed nor next: dinner is next.
+    expect(momentsAtHour(routine, at('10:00'))).toEqual({ missedAfter: null, next: { fromTime: '19:00', dueTime: '21:00' } });
+  });
+});

@@ -13,10 +13,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Bibliothèque de documents** (`features/library`). _Gardé jusqu’à la réécriture de la bibliothèque._
 
-## Plages par jours
-
-- **Coupure au milieu d'une occurrence de plusieurs jours :** « Celle-ci et les suivantes » sur un créneau d'un autre jour que le premier d'une occurrence mensuelle ou annuelle de plusieurs jours (le 15 pendant 3 jours, une plage le 2e jour, déplacée du 16 au 17) : la partie d'avant garde cette occurrence et la suite la recommence, une plage s'y montre deux fois. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
-
 ## Comportements à confirmer
 
 - **Non réparti d’une occurrence « modifiée » d’une prévision :** la répartition dépliée sous une occurrence qui a son propre montant (`TreasuryPage.tsx`, `EntryLinesTable.tsx`) compte ses lignes en pourcentage et son « Non réparti » sur le montant de la série, alors que la ligne montre celui de l’occurrence ; ses parts attendues (`pendingParts`, à la réalisation) le comptent bien sur l’occurrence. Voir [Trésorerie](features/finances/treasury.md).
@@ -24,7 +20,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 - **Totaux figés d’un document émis avant l’arrondi des lignes une fois multipliées :** la migration qui fige les totaux des documents définitifs (`20261216100000_frozen_document_totals`) calcule les montants des lignes et la TVA par taux avec le calcul actuel (`lineGross`, exact sur les 5 décimales) mais garde les totaux HT, TVA et TTC déjà stockés (le montant dû, le solde) ; un document dont le brouillon a été enregistré la dernière fois avant ce calcul exact (une ligne 1 × 1,005 € : 1,00 € alors, 1,01 € aujourd’hui) peut avoir son « Total HT » à un centime de ses lignes figées. Vérification en lecture : `SELECT "number" FROM "AccountingDocument" WHERE "status" = 'FINAL' AND ("totalNet" <> "itemsNet" - "globalDiscount" - "deductions" OR "totalVat" * 100 <> (SELECT coalesce(sum((item ->> 'vat')::numeric), 0) FROM jsonb_array_elements("vatTotals") AS item) OR "totalGross" <> "totalNet" + "totalVat" + "disbursements")`. Voir [Facturation](business-rules/finances/accounting.md#lignes-et-totaux).
 - **« Faite » d'une routine et d'une occurrence :** le champ `done` d'une routine (`apps/api/src/graphql/modules/routines.ts`, `momentsDone`) est vrai dès que chaque moment obligatoire possible est coché, même sans aucune coche (une occurrence dont le seul moment possible est facultatif, ou dont aucun moment n'est possible) ; `occurrenceDone` (`apps/api/src/services/routines/routines.ts`) demande en plus au moins une coche.
 - **Achat remplacé par un autre produit :** ce qu’il a pris du stock à l’achat (`stockTaken`) a été pris sur le produit d’origine, mais il est gardé sur le stock du produit reçu (`apps/api/src/services/shopping/list-stock.ts`), comme ce que demandent les listes d’un achat sans quantité tapée.
-- **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
 
 - **Sans tests :** `useDaysAheadSource`, `DayBlocksProvider` et `useDayBlocks` (`features/calendar/hooks/use-day-blocks.ts`, `features/calendar/components/DayBlocksProvider.tsx` : calcul partagé, lectures fusionnées, dernier placement chargé gardé) ne sont vérifiés que par relecture : les tests du web ne rendent ni composant ni hook (environnement `node`, sans bibliothèque de rendu).
 
@@ -99,8 +94,6 @@ _Les entrées des routines sont gardées : traitées sur la branche des données
 
 Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 
-- **« récurrent » / « répété » pour un évènement :** « Évènement récurrent » (`features/tasks/components/event-cells.tsx`, `components/recurrence/scope-title.ts`, `features/calendar/hooks/use-event-form.tsx`) mais « Répété » (`features/calendar/components/EventForm.tsx`) ; la documentation dit « répétition ». (« Récurrente » de la trésorerie, `features/treasury/lib/treasury-columns.ts`, est l’origine « facture récurrente » : pas un écart.)
-- **Routine faite :** « Cocher comme faite » (`features/routines/components/RoutineTick.tsx`) et « Marquer comme faite » (`features/alarms/components/ring-routines.tsx`, `components/data-table/table/data-table.ts`).
 - **« courses » / « achats » :** l’interface dit « Liste d’achats » ; le message qui transforme une relation en membre dit encore « les courses » (`features/treasury/hooks/use-team-conversion.tsx`, cité par `docs/features/finances/treasury.md`).
 - **`schedule` / `slot` dans le code :** un créneau s’appelle `WorkSchedule`, `schedule` ou `slot` selon les fichiers, et `slot` nomme aussi une occurrence d’un créneau et le moment d’une routine (`RoutineCheck.slot`) (`packages/shared/src/calendar/slot-conditions.ts`, `work-schedules.ts`). _Gardé : traité sur la branche des données des routines._
 - **Moyen de paiement :** « Mode de règlement » d’un document comptable (`paymentMethods`, `features/accounting/components/DocumentEditor.tsx`) et « Moyen de paiement » de la trésorerie (`TreasuryPaymentMethod`) : deux notions proches, deux mots.

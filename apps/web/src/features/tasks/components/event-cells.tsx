@@ -66,8 +66,8 @@ export function EventLabelCell({ event, context }: { event: EventOccurrence; con
         </Box>
       </Tooltip>
       {Boolean(event.recurrence) && (
-        <Tooltip label="Évènement récurrent">
-          <ArrowsClockwiseIcon aria-label="Récurrent" className={classes.recurring} />
+        <Tooltip label="Évènement répété">
+          <ArrowsClockwiseIcon aria-label="Répété" className={classes.recurring} />
         </Tooltip>
       )}
       <Tooltip label={reason} disabled={!struck}>

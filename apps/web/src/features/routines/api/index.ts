@@ -82,18 +82,7 @@ graphql(`
     done
     hasSubRoutines
     slots {
-      index
-      fromTime
-      dueTime
-      optional
-      done
-      doneAt
-      windows
-      possible
-      endDays
-      endTime
-      duration
-      at
+      ...OccurrenceSlotFields
     }
     windowFrom
     windowTo
@@ -366,6 +355,7 @@ const RoutineOccurrencesDocument = graphql(`
     endTime
     duration
     at
+    windowsOn
   }
 `);
 

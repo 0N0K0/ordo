@@ -73,7 +73,7 @@ export function useRoutineRowsActions() {
     const doneSwitch = (doneOn: string | null) =>
       switchRowsAction({
         on: allDone,
-        labels: ['Cocher', 'Décocher'],
+        labels: [`Marquer comme ${plural(shownIds.length, 'faite')}`, 'Marquer comme à faire'],
         icons: [<CheckCircleIcon key="on" aria-hidden />, <ArrowCounterClockwiseIcon key="off" aria-hidden />],
         loading: bulkDone.isPending,
         apply: (done) => bulkDone.mutateAsync({ ids: shownIds, done, doneOn: done ? doneOn : null, dates: shownDates }),
@@ -88,7 +88,7 @@ export function useRoutineRowsActions() {
             // Ticked « Faites le » a day, asked first; the panel closes when the selection changes.
             closeOnChange: true,
             onClick: () =>
-              openFormPanel(`Cocher ${routinesLabel(shownIds.length)}`, (close) => (
+              openFormPanel(`Marquer ${routinesLabel(shownIds.length)} comme ${plural(shownIds.length, 'faite')}`, (close) => (
                 <BulkTickForm
                   onCancel={close}
                   onSubmit={(doneOn) => {

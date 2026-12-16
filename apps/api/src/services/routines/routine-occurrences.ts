@@ -321,6 +321,8 @@ export interface RoutineDaySlot extends RoutineSlot {
   endTime?: string | null;
   /** Start of its block placed by hand in the calendar (HH:MM, its exception); none: chained. Optional. */
   at?: string;
+  /** Day its windows are those of (`occurrenceSlots`: the first day looked at that allows it); none: not read for a day. Optional. */
+  windowsOn?: string | null;
 }
 
 /** Occurrence of a routine: from its first day to its due (last) day. */
@@ -609,7 +611,8 @@ export function dayMoments(routine: RoutineTiming, due: string, day: string, sch
 
 /**
  * Every moment of an occurrence of a routine, at its rank (the number its ticks keep): with its times of the day on the
- * first of some days it is allowed on (`dayMoments`); allowed on none of them, with its own hours and no window.
+ * first of some days it is allowed on (`dayMoments`), that day told (`windowsOn`); allowed on none of them, with its
+ * own hours and no window.
  * @param {RoutineTiming} routine Routine.
  * @param {string} due Due day of the occurrence by its rule (its case).
  * @param {readonly string[]} days Days looked at, in order.
@@ -622,7 +625,7 @@ export function occurrenceSlots(routine: RoutineTiming, due: string, days: reado
   const found = new Map<number, RoutineDaySlot>();
   for (const day of days) {
     if (found.size === moments.length) break;
-    for (const slot of dayMoments(routine, due, day, schedules, on)) if (!found.has(slot.moment)) found.set(slot.moment, slot);
+    for (const slot of dayMoments(routine, due, day, schedules, on)) if (!found.has(slot.moment)) found.set(slot.moment, { ...slot, windowsOn: day });
   }
   return moments.map((moment, index) => found.get(index) ?? { ...moment, windows: [], moment: index, endDays: null, endTime: null });
 }

@@ -18,7 +18,7 @@ import { doneAtParts, doneAtText } from '../lib/routine-format';
 interface DoneAtFormProps {
   /** Day and time it starts from. */
   initial: RoutineDoneAt;
-  /** Its button (« Cocher comme faite », « Changer l’heure »). */
+  /** Its button (« Marquer comme faite », « Changer l’heure »). */
   submitLabel: string;
   /** Changes the time a done one was done at (a clock on its button). Optional. Default = ticks it (a check). */
   change?: boolean;
@@ -186,7 +186,7 @@ export function RoutineTickButton({ tick, label, hint, done, doneAt, target, day
         {opened && (
           <DoneAtForm
             initial={previous ? doneAtParts(previous) : routineTickPrefill(target, new Date(), day ?? null)}
-            submitLabel={previous ? 'Changer l’heure' : 'Cocher comme faite'}
+            submitLabel={previous ? 'Changer l’heure' : 'Marquer comme faite'}
             change={previous !== null}
             description={previous ? undefined : 'L’heure prévue si elle est passée, sinon maintenant.'}
             loading={writes.pending}
@@ -222,7 +222,7 @@ export function RoutineTickPanel({ tick, target, doneAt, onDone }: RoutineTickPa
   return (
     <DoneAtForm
       initial={initial}
-      submitLabel={doneAt ? 'Changer l’heure' : 'Cocher comme faite'}
+      submitLabel={doneAt ? 'Changer l’heure' : 'Marquer comme faite'}
       change={doneAt !== null}
       description={doneAt ? undefined : 'L’heure prévue si elle est passée, sinon maintenant.'}
       loading={writes.pending}
@@ -269,7 +269,7 @@ export function BulkTickForm({ onSubmit, onCancel }: BulkTickFormProps) {
             if (event.key === 'Enter') submit(event);
           }}
         />
-        <FormActions onCancel={onCancel} submitLabel="Cocher" submitIcon={<CheckCircleIcon aria-hidden />} autoFocus />
+        <FormActions onCancel={onCancel} submitLabel="Marquer comme faites" submitIcon={<CheckCircleIcon aria-hidden />} autoFocus />
       </Stack>
     </form>
   );
