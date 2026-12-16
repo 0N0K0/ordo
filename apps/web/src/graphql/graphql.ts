@@ -2847,7 +2847,7 @@ export type CreateDocumentStatusMutationVariables = Exact<{
 }>;
 
 
-export type CreateDocumentStatusMutation = { createDocumentStatus: string };
+export type CreateDocumentStatusMutation = { createDocumentStatus: { id: string } };
 
 export type UpdateDocumentStatusMutationVariables = Exact<{
   id: string | number;
@@ -3607,7 +3607,7 @@ export type CreateDashboardMutationVariables = Exact<{
 }>;
 
 
-export type CreateDashboardMutation = { createDashboard: string };
+export type CreateDashboardMutation = { createDashboard: { id: string } };
 
 export type RenameDashboardMutationVariables = Exact<{
   id: string | number;
@@ -3638,7 +3638,7 @@ export type CreateDashboardChartMutationVariables = Exact<{
 }>;
 
 
-export type CreateDashboardChartMutation = { createDashboardChart: string };
+export type CreateDashboardChartMutation = { createDashboardChart: { id: string } };
 
 export type UpdateDashboardChartMutationVariables = Exact<{
   id: string | number;
@@ -3653,7 +3653,7 @@ export type DuplicateDashboardChartMutationVariables = Exact<{
 }>;
 
 
-export type DuplicateDashboardChartMutation = { duplicateDashboardChart: string };
+export type DuplicateDashboardChartMutation = { duplicateDashboardChart: { id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number } };
 
 export type TransferDashboardChartMutationVariables = Exact<{
   id: string | number;
@@ -3662,7 +3662,7 @@ export type TransferDashboardChartMutationVariables = Exact<{
 }>;
 
 
-export type TransferDashboardChartMutation = { transferDashboardChart: string };
+export type TransferDashboardChartMutation = { transferDashboardChart: { id: string } };
 
 export type DeleteDashboardChartMutationVariables = Exact<{
   id: string | number;
@@ -4437,7 +4437,7 @@ export type ScheduleMailMutationVariables = Exact<{
 }>;
 
 
-export type ScheduleMailMutation = { scheduleMail: string };
+export type ScheduleMailMutation = { scheduleMail: { id: string } };
 
 export type SendScheduledMailMutationVariables = Exact<{
   id: string | number;
@@ -4492,7 +4492,7 @@ export type CreateMailSearchMutationVariables = Exact<{
 }>;
 
 
-export type CreateMailSearchMutation = { createMailSearch: string };
+export type CreateMailSearchMutation = { createMailSearch: { id: string } };
 
 export type UpdateMailSearchMutationVariables = Exact<{
   id: string | number;
@@ -5792,7 +5792,7 @@ export type CreateTreasuryPaymentMethodMutationVariables = Exact<{
 }>;
 
 
-export type CreateTreasuryPaymentMethodMutation = { createTreasuryPaymentMethod: string };
+export type CreateTreasuryPaymentMethodMutation = { createTreasuryPaymentMethod: { id: string } };
 
 export type UpdateTreasuryPaymentMethodMutationVariables = Exact<{
   id: string | number;
@@ -5814,7 +5814,7 @@ export type CreateTreasuryCounterpartyMutationVariables = Exact<{
 }>;
 
 
-export type CreateTreasuryCounterpartyMutation = { createTreasuryCounterparty: string };
+export type CreateTreasuryCounterpartyMutation = { createTreasuryCounterparty: { id: string } };
 
 export type UpdateTreasuryCounterpartyMutationVariables = Exact<{
   id: string | number;
@@ -5836,7 +5836,7 @@ export type CreateTreasuryAccountMutationVariables = Exact<{
 }>;
 
 
-export type CreateTreasuryAccountMutation = { createTreasuryAccount: string };
+export type CreateTreasuryAccountMutation = { createTreasuryAccount: { id: string } };
 
 export type UpdateTreasuryAccountMutationVariables = Exact<{
   id: string | number;
@@ -5858,7 +5858,7 @@ export type CreateTreasuryEntryMutationVariables = Exact<{
 }>;
 
 
-export type CreateTreasuryEntryMutation = { createTreasuryEntry: string };
+export type CreateTreasuryEntryMutation = { createTreasuryEntry: { id: string } };
 
 export type UpdateTreasuryEntryMutationVariables = Exact<{
   id: string | number;
@@ -5919,7 +5919,7 @@ export type RealizeTreasuryForecastMutationVariables = Exact<{
 }>;
 
 
-export type RealizeTreasuryForecastMutation = { realizeTreasuryForecast: string };
+export type RealizeTreasuryForecastMutation = { realizeTreasuryForecast: { id: string } };
 
 export type MoveTreasuryEntriesIntoSplitMutationVariables = Exact<{
   entryIds: Array<string | number> | string | number;
@@ -5976,7 +5976,7 @@ export type AddTreasuryMemberMutationVariables = Exact<{
 }>;
 
 
-export type AddTreasuryMemberMutation = { addTreasuryMember: string };
+export type AddTreasuryMemberMutation = { addTreasuryMember: { id: string } };
 
 export type RemoveTreasuryMemberMutationVariables = Exact<{
   contributorId: string | number;
@@ -6001,7 +6001,7 @@ export type CreateTreasuryRelationMutationVariables = Exact<{
 }>;
 
 
-export type CreateTreasuryRelationMutation = { createTreasuryRelation: string };
+export type CreateTreasuryRelationMutation = { createTreasuryRelation: { id: string } };
 
 export type UpdateTreasuryRelationMutationVariables = Exact<{
   id: string | number;
@@ -6026,7 +6026,7 @@ export type TurnTreasuryMemberIntoRelationMutationVariables = Exact<{
 }>;
 
 
-export type TurnTreasuryMemberIntoRelationMutation = { turnTreasuryMemberIntoRelation: string };
+export type TurnTreasuryMemberIntoRelationMutation = { turnTreasuryMemberIntoRelation: { id: string } };
 
 export type TurnTreasuryRelationIntoMemberMutationVariables = Exact<{
   id: string | number;
@@ -6034,7 +6034,7 @@ export type TurnTreasuryRelationIntoMemberMutationVariables = Exact<{
 }>;
 
 
-export type TurnTreasuryRelationIntoMemberMutation = { turnTreasuryRelationIntoMember: string };
+export type TurnTreasuryRelationIntoMemberMutation = { turnTreasuryRelationIntoMember: { id: string } };
 
 export type SaveTreasuryContextMutationVariables = Exact<{
   id?: string | number | null | undefined;
@@ -6042,7 +6042,7 @@ export type SaveTreasuryContextMutationVariables = Exact<{
 }>;
 
 
-export type SaveTreasuryContextMutation = { saveTreasuryContext: string };
+export type SaveTreasuryContextMutation = { saveTreasuryContext: { id: string } };
 
 export type TreasuryBudgetFieldsFragment = { id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryIds: Array<string>, amount: number, repeatEvery: number | null, repeatUntil: string | null };
 
@@ -6059,7 +6059,7 @@ export type CreateTreasuryBudgetMutationVariables = Exact<{
 }>;
 
 
-export type CreateTreasuryBudgetMutation = { createTreasuryBudget: string };
+export type CreateTreasuryBudgetMutation = { createTreasuryBudget: { id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryIds: Array<string>, amount: number, repeatEvery: number | null, repeatUntil: string | null } };
 
 export type UpdateTreasuryBudgetMutationVariables = Exact<{
   id: string | number;
@@ -8769,7 +8769,9 @@ export const CreateDocumentStatusDocument = new TypedDocumentString(`
     label: $label
     color: $color
     category: $category
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateDocumentStatusMutation, CreateDocumentStatusMutationVariables>;
 export const UpdateDocumentStatusDocument = new TypedDocumentString(`
@@ -10110,7 +10112,9 @@ export const DashboardsDocument = new TypedDocumentString(`
 }`) as unknown as TypedDocumentString<DashboardsQuery, DashboardsQueryVariables>;
 export const CreateDashboardDocument = new TypedDocumentString(`
     mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {
-  createDashboard(label: $label, projectId: $projectId, section: $section)
+  createDashboard(label: $label, projectId: $projectId, section: $section) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateDashboardMutation, CreateDashboardMutationVariables>;
 export const RenameDashboardDocument = new TypedDocumentString(`
@@ -10130,7 +10134,9 @@ export const MoveDashboardDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<MoveDashboardMutation, MoveDashboardMutationVariables>;
 export const CreateDashboardChartDocument = new TypedDocumentString(`
     mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {
-  createDashboardChart(dashboardId: $dashboardId, input: $input)
+  createDashboardChart(dashboardId: $dashboardId, input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateDashboardChartMutation, CreateDashboardChartMutationVariables>;
 export const UpdateDashboardChartDocument = new TypedDocumentString(`
@@ -10149,16 +10155,27 @@ export const UpdateDashboardChartDocument = new TypedDocumentString(`
 }`) as unknown as TypedDocumentString<UpdateDashboardChartMutation, UpdateDashboardChartMutationVariables>;
 export const DuplicateDashboardChartDocument = new TypedDocumentString(`
     mutation DuplicateDashboardChart($id: ID!) {
-  duplicateDashboardChart(id: $id)
+  duplicateDashboardChart(id: $id) {
+    ...DashboardChartFields
+  }
 }
-    `) as unknown as TypedDocumentString<DuplicateDashboardChartMutation, DuplicateDashboardChartMutationVariables>;
+    fragment DashboardChartFields on DashboardChart {
+  id
+  dashboardId
+  label
+  config
+  wide
+  position
+}`) as unknown as TypedDocumentString<DuplicateDashboardChartMutation, DuplicateDashboardChartMutationVariables>;
 export const TransferDashboardChartDocument = new TypedDocumentString(`
     mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {
   transferDashboardChart(
     id: $id
     dashboardId: $dashboardId
     projectId: $projectId
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<TransferDashboardChartMutation, TransferDashboardChartMutationVariables>;
 export const DeleteDashboardChartDocument = new TypedDocumentString(`
@@ -11211,7 +11228,9 @@ export const DeleteMailLabelDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteMailLabelMutation, DeleteMailLabelMutationVariables>;
 export const ScheduleMailDocument = new TypedDocumentString(`
     mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {
-  scheduleMail(input: $input, sendAt: $sendAt)
+  scheduleMail(input: $input, sendAt: $sendAt) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<ScheduleMailMutation, ScheduleMailMutationVariables>;
 export const SendScheduledMailDocument = new TypedDocumentString(`
@@ -11306,7 +11325,9 @@ export const MoveMailFolderDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<MoveMailFolderMutation, MoveMailFolderMutationVariables>;
 export const CreateMailSearchDocument = new TypedDocumentString(`
     mutation CreateMailSearch($input: MailSearchInput!) {
-  createMailSearch(input: $input)
+  createMailSearch(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateMailSearchMutation, CreateMailSearchMutationVariables>;
 export const UpdateMailSearchDocument = new TypedDocumentString(`
@@ -14529,7 +14550,9 @@ export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<TreasuryEntrySearchQuery, TreasuryEntrySearchQueryVariables>;
 export const CreateTreasuryPaymentMethodDocument = new TypedDocumentString(`
     mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {
-  createTreasuryPaymentMethod(input: $input)
+  createTreasuryPaymentMethod(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateTreasuryPaymentMethodMutation, CreateTreasuryPaymentMethodMutationVariables>;
 export const UpdateTreasuryPaymentMethodDocument = new TypedDocumentString(`
@@ -14544,7 +14567,9 @@ export const DeleteTreasuryPaymentMethodDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteTreasuryPaymentMethodMutation, DeleteTreasuryPaymentMethodMutationVariables>;
 export const CreateTreasuryCounterpartyDocument = new TypedDocumentString(`
     mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {
-  createTreasuryCounterparty(input: $input)
+  createTreasuryCounterparty(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateTreasuryCounterpartyMutation, CreateTreasuryCounterpartyMutationVariables>;
 export const UpdateTreasuryCounterpartyDocument = new TypedDocumentString(`
@@ -14559,7 +14584,9 @@ export const DeleteTreasuryCounterpartyDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteTreasuryCounterpartyMutation, DeleteTreasuryCounterpartyMutationVariables>;
 export const CreateTreasuryAccountDocument = new TypedDocumentString(`
     mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {
-  createTreasuryAccount(input: $input)
+  createTreasuryAccount(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateTreasuryAccountMutation, CreateTreasuryAccountMutationVariables>;
 export const UpdateTreasuryAccountDocument = new TypedDocumentString(`
@@ -14574,7 +14601,9 @@ export const DeleteTreasuryAccountDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteTreasuryAccountMutation, DeleteTreasuryAccountMutationVariables>;
 export const CreateTreasuryEntryDocument = new TypedDocumentString(`
     mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {
-  createTreasuryEntry(input: $input)
+  createTreasuryEntry(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateTreasuryEntryMutation, CreateTreasuryEntryMutationVariables>;
 export const UpdateTreasuryEntryDocument = new TypedDocumentString(`
@@ -15217,7 +15246,9 @@ export const RealizeTreasuryForecastDocument = new TypedDocumentString(`
     intoEntryId: $intoEntryId
     partLineIds: $partLineIds
     partRest: $partRest
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<RealizeTreasuryForecastMutation, RealizeTreasuryForecastMutationVariables>;
 export const MoveTreasuryEntriesIntoSplitDocument = new TypedDocumentString(`
@@ -15279,7 +15310,9 @@ export const AddTreasuryMemberDocument = new TypedDocumentString(`
     contributorId: $contributorId
     name: $name
     confirmLoss: $confirmLoss
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddTreasuryMemberMutation, AddTreasuryMemberMutationVariables>;
 export const RemoveTreasuryMemberDocument = new TypedDocumentString(`
@@ -15326,7 +15359,9 @@ fragment ContributorFields on Contributor {
 }`) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
 export const CreateTreasuryRelationDocument = new TypedDocumentString(`
     mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {
-  createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)
+  createTreasuryRelation(input: $input, confirmLoss: $confirmLoss) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CreateTreasuryRelationMutation, CreateTreasuryRelationMutationVariables>;
 export const UpdateTreasuryRelationDocument = new TypedDocumentString(`
@@ -15369,17 +15404,23 @@ export const TurnTreasuryMemberIntoRelationDocument = new TypedDocumentString(`
   turnTreasuryMemberIntoRelation(
     contributorId: $contributorId
     confirmLoss: $confirmLoss
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<TurnTreasuryMemberIntoRelationMutation, TurnTreasuryMemberIntoRelationMutationVariables>;
 export const TurnTreasuryRelationIntoMemberDocument = new TypedDocumentString(`
     mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {
-  turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)
+  turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<TurnTreasuryRelationIntoMemberMutation, TurnTreasuryRelationIntoMemberMutationVariables>;
 export const SaveTreasuryContextDocument = new TypedDocumentString(`
     mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {
-  saveTreasuryContext(id: $id, input: $input)
+  saveTreasuryContext(id: $id, input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<SaveTreasuryContextMutation, SaveTreasuryContextMutationVariables>;
 export const TreasuryBudgetsDocument = new TypedDocumentString(`
@@ -15413,9 +15454,22 @@ export const TreasuryBudgetsDocument = new TypedDocumentString(`
 }`) as unknown as TypedDocumentString<TreasuryBudgetsQuery, TreasuryBudgetsQueryVariables>;
 export const CreateTreasuryBudgetDocument = new TypedDocumentString(`
     mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
-  createTreasuryBudget(input: $input)
+  createTreasuryBudget(input: $input) {
+    ...TreasuryBudgetFields
+  }
 }
-    `) as unknown as TypedDocumentString<CreateTreasuryBudgetMutation, CreateTreasuryBudgetMutationVariables>;
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryIds
+  amount
+  repeatEvery
+  repeatUntil
+}`) as unknown as TypedDocumentString<CreateTreasuryBudgetMutation, CreateTreasuryBudgetMutationVariables>;
 export const UpdateTreasuryBudgetDocument = new TypedDocumentString(`
     mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {
   updateTreasuryBudget(id: $id, input: $input) {

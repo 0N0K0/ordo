@@ -2968,7 +2968,7 @@ type Mutation {
   addTreasuryEntryLine(entryId: ID!, input: TreasuryEntryLineInput!): TreasuryEntry!
 
   """
-  Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.
+  Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name; gives it as saved.
   """
   addTreasuryMember(
     """
@@ -2977,7 +2977,7 @@ type Mutation {
     confirmLoss: Boolean
     contributorId: ID
     name: String
-  ): ID!
+  ): Contributor!
 
   """
   Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).
@@ -3175,10 +3175,12 @@ type Mutation {
   ): Contributor!
 
   """
-  Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project.
+  Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project; gives it as saved.
   """
-  createDashboard(label: String!, projectId: ID, section: DashboardSection = GENERAL): ID!
-  createDashboardChart(dashboardId: ID!, input: DashboardChartInput!): ID!
+  createDashboard(label: String!, projectId: ID, section: DashboardSection = GENERAL): Dashboard!
+
+  """Creates a chart at the end of a dashboard; gives it as saved."""
+  createDashboardChart(dashboardId: ID!, input: DashboardChartInput!): DashboardChart!
 
   """
   Deposit invoice from a quote of Ordo or an imported quote: a percentage of its total excluding VAT.
@@ -3188,14 +3190,18 @@ type Mutation {
 
   """Invoice or deposit invoice from a quote, credit note from an invoice."""
   createDocumentFrom(depositPercent: Float, issueDate: Date!, sourceId: ID!, type: AccountingDocumentType!): ID!
-  createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): ID!
+
+  """Creates a tracking status of documents; gives it as saved."""
+  createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): DocumentStatus!
   createList(input: ListInput!): ID!
   createMailAccount(input: MailAccountInput!): MailAccount!
 
   """Creates a folder (under another one, or at the top); returns its path."""
   createMailFolder(accountId: ID!, name: String!, parent: String): String!
   createMailLabel(input: LabelColorInput!): MailLabel!
-  createMailSearch(input: MailSearchInput!): ID!
+
+  """Creates a search folder; gives it as saved."""
+  createMailSearch(input: MailSearchInput!): MailSearch!
   createMilestone(input: MilestoneInput!): Milestone!
   createProject(input: ProjectInput!): Project!
   createProjectStatus(input: LabelColorInput!): ProjectStatus!
@@ -3247,22 +3253,30 @@ type Mutation {
   createTaskType(input: TaskLabelInput!): TaskType!
   createTaskView(input: TaskViewInput!): TaskView!
   createTimeEntry(input: TimeEntryInput!): TimeEntry!
-  createTreasuryAccount(input: TreasuryAccountInput!): ID!
 
-  """Creates a budget."""
-  createTreasuryBudget(input: TreasuryBudgetInput!): ID!
-  createTreasuryCounterparty(input: TreasuryCounterpartyInput!): ID!
-  createTreasuryEntry(input: TreasuryEntryInput!): ID!
-  createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): ID!
+  """Creates an account; gives it as saved."""
+  createTreasuryAccount(input: TreasuryAccountInput!): TreasuryAccount!
 
-  """Creates a relation."""
+  """Creates a budget; gives it as saved."""
+  createTreasuryBudget(input: TreasuryBudgetInput!): TreasuryBudget!
+
+  """Creates a counterparty; gives it as saved."""
+  createTreasuryCounterparty(input: TreasuryCounterpartyInput!): TreasuryCounterparty!
+
+  """Creates an entry (actual or forecast); gives it as saved."""
+  createTreasuryEntry(input: TreasuryEntryInput!): TreasuryEntry!
+
+  """Creates a payment method; gives it as saved."""
+  createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): TreasuryPaymentMethod!
+
+  """Creates a relation; gives it as saved."""
   createTreasuryRelation(
     """
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).
     """
     confirmLoss: Boolean
     input: TreasuryRelationInput!
-  ): ID!
+  ): TreasuryRelation!
 
   """
   Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.
@@ -3430,7 +3444,9 @@ type Mutation {
   """Deletes a workspace and everything in it (not the last one)."""
   deleteWorkspace(id: ID!): Boolean!
   duplicateAccountingDocument(id: ID!, issueDate: Date!): ID!
-  duplicateDashboardChart(id: ID!): ID!
+
+  """Copies a chart in its dashboard; gives the copy as saved."""
+  duplicateDashboardChart(id: ID!): DashboardChart!
   duplicateList(id: ID!): ID!
 
   """
@@ -3650,7 +3666,7 @@ type Mutation {
   postponeCalendarEvent(id: ID!, input: CalendarEventInput!, occurrenceDate: Date): ID!
 
   """
-  Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry.
+  Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry as saved.
   """
   realizeTreasuryForecast(
     amount: Float!
@@ -3670,7 +3686,7 @@ type Mutation {
 
     """Parts realized: what the lines of the forecast leave."""
     partRest: Boolean
-  ): ID!
+  ): TreasuryEntry!
   recordDocumentPayment(id: ID!, input: DocumentPaymentInput!): Boolean!
 
   """
@@ -3814,12 +3830,14 @@ type Mutation {
   saveShoppingItemAsProduct(id: ID!): ID!
 
   """
-  Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace).
+  Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace); gives it as saved.
   """
-  saveTreasuryContext(id: ID, input: LabelColorInput!): ID!
+  saveTreasuryContext(id: ID, input: LabelColorInput!): TreasuryContext!
 
-  """Schedules a mail (built now, sent at its time); its draft is removed."""
-  scheduleMail(input: SendMailInput!, sendAt: DateTime!): ID!
+  """
+  Schedules a mail (built now, sent at its time); its draft is removed; gives the scheduled mail as saved.
+  """
+  scheduleMail(input: SendMailInput!, sendAt: DateTime!): ScheduledMail!
 
   """
   Mails the reminder of several unpaid invoices (one mail each, with the PDF), noted as reminders.
@@ -4136,9 +4154,9 @@ type Mutation {
   testPushSubscription(id: ID!): Boolean!
 
   """
-  Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); returns that dashboard.
+  Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); gives that dashboard as saved.
   """
-  transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): ID!
+  transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): Dashboard!
 
   """
   Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.
@@ -4149,7 +4167,7 @@ type Mutation {
     """
     confirmLoss: Boolean
     contributorId: ID!
-  ): ID!
+  ): TreasuryRelation!
 
   """
   Makes a relation a member of the team or household, in one transaction: its contributor (a new one when it has none) becomes a member with its details, lines (no longer loans), budgets, events, beneficiaries and people of the shopping; the relation is deleted with its description and comments. Gives the member.
@@ -4160,7 +4178,7 @@ type Mutation {
     """
     confirmLoss: Boolean
     id: ID!
-  ): ID!
+  ): Contributor!
 
   """
   Undo of « Celle-ci et les suivantes » (splitAlarm), in one transaction: the alarm gets back the repetition and exceptions it had, the new alarm is deleted; refused once either one changed (the new one must still be what the split made; a rung occurrence changes nothing) or no longer exists. Its schedule goes on from the last occurrence either one rang. Gives the alarm.

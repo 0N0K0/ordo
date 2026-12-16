@@ -46,7 +46,7 @@ export function useTeamConversion() {
                 risks: `« ${member.name} » ne sera plus membre ${team} mais ${words.a} : ses lignes, ses budgets, ses coordonnées et son anniversaire passent ${words.to}. Cette personne reste le même contributeur (tâches, projets, agenda).`,
                 onConfirm: () =>
                   memberToRelation.mutate(member.id, {
-                    onSuccess: (relationId) =>
+                    onSuccess: ({ id: relationId }) =>
                       notifyWithUndo(`${member.name} est maintenant ${words.a}.`, () => relationToMember.mutate(relationId, toastCallbacks(`${member.name} est de nouveau membre.`))),
                     onError: onMutationError,
                   }),

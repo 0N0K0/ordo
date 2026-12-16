@@ -1192,14 +1192,15 @@ builder.mutationFields((t) => ({
     args: { accountId: t.arg.id() },
     resolve: (_root, args) => roles.setAccountRole('defaultCollection', args.accountId ?? null),
   }),
-  addTreasuryMember: t.id({
-    description: 'Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.',
+  addTreasuryMember: t.prismaField({
+    type: 'Contributor',
+    description: 'Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name; gives it as saved.',
     args: {
       contributorId: t.arg.id(),
       name: t.arg.string(),
       confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its own birthday applies (slot conditions).` }),
     },
-    resolve: async (_root, { confirmLoss, ...args }) => (await team.addMember(args, peopleSettler(confirmLoss))).id,
+    resolve: (query, _root, { confirmLoss, ...args }) => reloaded(prisma.contributor, query, team.addMember(args, peopleSettler(confirmLoss))),
   }),
   removeTreasuryMember: t.boolean({
     description: 'Removes a member from the team or household (they stay a contributor, without details of their own).',
@@ -1216,32 +1217,37 @@ builder.mutationFields((t) => ({
     },
     resolve: async (query, _root, { contributorId, input, confirmLoss }) => reloaded(prisma.contributor, query, team.updateMemberDetails(contributorId, input, peopleSettler(confirmLoss))),
   }),
-  turnTreasuryMemberIntoRelation: t.id({
+  turnTreasuryMemberIntoRelation: t.prismaField({
+    type: 'TreasuryRelation',
     description:
       'Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.',
     args: { contributorId: t.arg.id({ required: true }), confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday, the same, now the relation's (slot conditions).` }) },
-    resolve: async (_root, { contributorId, confirmLoss }) => (await team.memberToRelation(contributorId, peopleSettler(confirmLoss))).id,
+    resolve: (query, _root, { contributorId, confirmLoss }) => reloaded(prisma.treasuryRelation, query, team.memberToRelation(contributorId, peopleSettler(confirmLoss))),
   }),
-  turnTreasuryRelationIntoMember: t.id({
+  turnTreasuryRelationIntoMember: t.prismaField({
+    type: 'Contributor',
     description:
       'Makes a relation a member of the team or household, in one transaction: its contributor (a new one when it has none) becomes a member with its details, lines (no longer loans), budgets, events, beneficiaries and people of the shopping; the relation is deleted with its description and comments. Gives the member.',
     args: { id: t.arg.id({ required: true }), confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday, the same, now the member's (slot conditions).` }) },
-    resolve: async (_root, { id, confirmLoss }) => (await team.relationToMember(id, peopleSettler(confirmLoss))).id,
+    resolve: (query, _root, { id, confirmLoss }) => reloaded(prisma.contributor, query, team.relationToMember(id, peopleSettler(confirmLoss))),
   }),
-  createTreasuryBudget: t.id({
-    description: 'Creates a budget.',
+  createTreasuryBudget: t.prismaField({
+    type: 'TreasuryBudget',
+    description: 'Creates a budget; gives it as saved.',
     args: { input: t.arg({ type: BudgetInput, required: true }) },
-    resolve: async (_root, { input }) =>
-      (
-        await budgets.createBudget({
+    resolve: (query, _root, { input }) =>
+      reloaded(
+        prisma.treasuryBudget,
+        query,
+        budgets.createBudget({
           ...input,
           memberId: input.memberId ?? null,
           relationId: input.relationId ?? null,
           contextId: input.contextId ?? null,
           repeatEvery: input.repeatEvery ?? null,
           repeatUntil: input.repeatUntil ?? null,
-        })
-      ).id,
+        }),
+      ),
   }),
   updateTreasuryBudget: t.prismaField({
     type: 'TreasuryBudget',
@@ -1259,13 +1265,15 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(budgets.deleteBudget(id)),
   }),
-  createTreasuryRelation: t.id({
-    description: 'Creates a relation.',
+  createTreasuryRelation: t.prismaField({
+    type: 'TreasuryRelation',
+    description: 'Creates a relation; gives it as saved.',
     args: {
       input: t.arg({ type: RelationInput, required: true }),
       confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).` }),
     },
-    resolve: async (_root, { input, confirmLoss }) => (await team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss), confirmLoss)).id,
+    resolve: (query, _root, { input, confirmLoss }) =>
+      reloaded(prisma.treasuryRelation, query, team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss), confirmLoss)),
   }),
   updateTreasuryRelation: t.prismaField({
     type: 'TreasuryRelation',
@@ -1293,19 +1301,22 @@ builder.mutationFields((t) => ({
         rows: rows.map((row) => ({ ...row, forecastId: row.forecastId ?? null, occurrence: row.occurrence ?? null })),
       }),
   }),
-  saveTreasuryContext: t.id({
-    description: 'Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace).',
+  saveTreasuryContext: t.prismaField({
+    type: 'TreasuryContext',
+    description: 'Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace); gives it as saved.',
     args: { id: t.arg.id(), input: t.arg({ type: LabelColorInput, required: true }) },
-    resolve: async (_root, { id, input }) => (await team.saveContext(id ?? null, input)).id,
+    resolve: (query, _root, { id, input }) => reloaded(prisma.treasuryContext, query, team.saveContext(id ?? null, input)),
   }),
-  createDocumentStatus: t.id({
+  createDocumentStatus: t.prismaField({
+    type: 'DocumentStatus',
+    description: 'Creates a tracking status of documents; gives it as saved.',
     args: {
       scope: t.arg({ type: ScopeEnum, required: true }),
       label: t.arg.string({ required: true }),
       color: t.arg.string({ required: true }),
       category: t.arg({ type: CategoryEnum, required: true }),
     },
-    resolve: async (_root, args) => (await statuses.createDocumentStatus(args)).id,
+    resolve: (query, _root, args) => reloaded(prisma.documentStatus, query, statuses.createDocumentStatus(args)),
   }),
   updateDocumentStatus: t.boolean({
     args: { id: t.arg.id({ required: true }), label: t.arg.string(), color: t.arg.string(), category: t.arg({ type: CategoryEnum }) },
@@ -1350,9 +1361,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: PaymentInput, required: true }) },
     resolve: (_root, { id, input }) => done(tracking.recordPayment(id, { ...input, methodId: input.methodId ?? null })),
   }),
-  createTreasuryAccount: t.id({
+  createTreasuryAccount: t.prismaField({
+    type: 'TreasuryAccount',
+    description: 'Creates an account; gives it as saved.',
     args: { input: t.arg({ type: AccountInput, required: true }) },
-    resolve: async (_root, { input }) => (await treasury.createAccount(input as TreasuryAccountInput)).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.treasuryAccount, query, treasury.createAccount(input as TreasuryAccountInput)),
   }),
   updateTreasuryAccount: t.boolean({
     description: 'Changes some fields of an account, checked as the whole account.',
@@ -1370,9 +1383,11 @@ builder.mutationFields((t) => ({
     resolve: (_root, { invoiceCategoryIds, creditNoteCategoryIds }) =>
       done(settings.setInvoiceCategories({ invoiceCategoryIds: invoiceCategoryIds ?? undefined, creditNoteCategoryIds: creditNoteCategoryIds ?? undefined })),
   }),
-  createTreasuryPaymentMethod: t.id({
+  createTreasuryPaymentMethod: t.prismaField({
+    type: 'TreasuryPaymentMethod',
+    description: 'Creates a payment method; gives it as saved.',
     args: { input: t.arg({ type: PaymentMethodInput, required: true }) },
-    resolve: async (_root, { input }) => (await settings.createPaymentMethod(unchecked(input))).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.treasuryPaymentMethod, query, settings.createPaymentMethod(unchecked(input))),
   }),
   updateTreasuryPaymentMethod: t.boolean({
     description: 'Changes some fields of a payment method, checked as the whole method.',
@@ -1384,9 +1399,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(settings.deletePaymentMethod(id)),
   }),
-  createTreasuryCounterparty: t.id({
+  createTreasuryCounterparty: t.prismaField({
+    type: 'TreasuryCounterparty',
+    description: 'Creates a counterparty; gives it as saved.',
     args: { input: t.arg({ type: CounterpartyInput, required: true }) },
-    resolve: async (_root, { input }) => (await settings.createCounterparty(unchecked(input))).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.treasuryCounterparty, query, settings.createCounterparty(unchecked(input))),
   }),
   updateTreasuryCounterparty: t.boolean({
     description: 'Changes some fields of a counterparty, checked as the whole counterparty.',
@@ -1397,9 +1414,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(settings.deleteCounterparty(id)),
   }),
-  createTreasuryEntry: t.id({
+  createTreasuryEntry: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Creates an entry (actual or forecast); gives it as saved.',
     args: { input: t.arg({ type: EntryInput, required: true }) },
-    resolve: async (_root, { input }) => (await treasury.createEntry(entryInput(input))).id,
+    resolve: (query, _root, { input }) => reloaded(prisma.treasuryEntry, query, treasury.createEntry(entryInput(input))),
   }),
   updateTreasuryEntry: t.prismaField({
     type: 'TreasuryEntry',
@@ -1446,8 +1465,9 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(treasury.deleteEntry(id)),
   }),
-  realizeTreasuryForecast: t.id({
-    description: 'Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry.',
+  realizeTreasuryForecast: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry as saved.',
     args: {
       id: t.arg.id({ required: true }),
       occurrence: t.arg({ type: 'Date', required: true }),
@@ -1457,16 +1477,12 @@ builder.mutationFields((t) => ({
       partLineIds: t.arg.idList({ description: 'Parts realized: lines of the forecast (with partRest); both omitted: every part still expected.' }),
       partRest: t.arg.boolean({ description: 'Parts realized: what the lines of the forecast leave.' }),
     },
-    resolve: async (_root, { id, occurrence, date, amount, intoEntryId, partLineIds, partRest }) =>
-      (
-        await treasury.realizeForecast(
-          id,
-          occurrence,
-          { date, amount },
-          intoEntryId ?? null,
-          partLineIds || partRest ? { lineIds: partLineIds ?? [], rest: partRest ?? false } : null,
-        )
-      ).id,
+    resolve: (query, _root, { id, occurrence, date, amount, intoEntryId, partLineIds, partRest }) =>
+      reloaded(
+        prisma.treasuryEntry,
+        query,
+        treasury.realizeForecast(id, occurrence, { date, amount }, intoEntryId ?? null, partLineIds || partRest ? { lineIds: partLineIds ?? [], rest: partRest ?? false } : null),
+      ),
   }),
   moveTreasuryEntriesIntoSplit: t.prismaField({
     type: 'TreasuryEntry',

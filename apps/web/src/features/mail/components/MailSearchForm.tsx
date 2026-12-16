@@ -62,7 +62,7 @@ export function MailSearchForm({ search, initial, onDone }: { search?: MailSearc
       onSubmit={form.onSubmit((input) =>
         create.mutate(
           input as MailSearchInput,
-          formCallbacks(form, 'Dossier de recherche créé.', (id: string) => onDone(id)),
+          formCallbacks(form, 'Dossier de recherche créé.', (search: { id: string }) => onDone(search.id)),
         ),
       )}
     >

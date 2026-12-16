@@ -76,7 +76,9 @@ const DashboardsDocument = graphql(`
 
 const CreateDashboard = graphql(`
   mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {
-    createDashboard(label: $label, projectId: $projectId, section: $section)
+    createDashboard(label: $label, projectId: $projectId, section: $section) {
+      id
+    }
   }
 `);
 const RenameDashboard = graphql(`
@@ -96,7 +98,9 @@ const MoveDashboard = graphql(`
 `);
 const CreateChart = graphql(`
   mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {
-    createDashboardChart(dashboardId: $dashboardId, input: $input)
+    createDashboardChart(dashboardId: $dashboardId, input: $input) {
+      id
+    }
   }
 `);
 const UpdateChart = graphql(`
@@ -108,12 +112,16 @@ const UpdateChart = graphql(`
 `);
 const DuplicateChart = graphql(`
   mutation DuplicateDashboardChart($id: ID!) {
-    duplicateDashboardChart(id: $id)
+    duplicateDashboardChart(id: $id) {
+      ...DashboardChartFields
+    }
   }
 `);
 const TransferChart = graphql(`
   mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {
-    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId)
+    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId) {
+      id
+    }
   }
 `);
 const DeleteChart = graphql(`

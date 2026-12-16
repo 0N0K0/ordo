@@ -30,7 +30,7 @@ import { prisma } from '../../db';
 import { BY_POSITION } from '../core/ordering';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { accountBalances } from './treasury';
-import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, startReport, writeHeading } from '../core/pdf-report';
+import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, type ReportFile, startReport, writeHeading } from '../core/pdf-report';
 import { issuerName, reportIssuer } from '../accounting/company';
 import { decimalCents, fromDecimal } from '../core/decimal';
 import { ID_ONLY, idsOf } from '../core/relations';
@@ -108,9 +108,9 @@ export function linkableEntry(entry: StatementEntry): LinkableEntry {
  * Forecasts are left out. The running balance only counts an entry from the opening date of its account, and
  * an account opened during the period adds its opening balance that day.
  * @param {StatementInput} input Period and account.
- * @returns {Promise<{ filename: string, content: Buffer }>} File name and PDF.
+ * @returns {Promise<ReportFile>} PDF and its file name.
  */
-export async function treasuryStatementPdf(input: StatementInput): Promise<{ filename: string; content: Buffer }> {
+export async function treasuryStatementPdf(input: StatementInput): Promise<ReportFile> {
   const { from, to, accountId } = parseInput(statementSchema, input);
   const accounts = await prisma.treasuryAccount.findMany({ where: accountId ? { id: accountId } : {}, orderBy: BY_POSITION });
   if (accountId && !accounts.length) throw notFound('Compte');

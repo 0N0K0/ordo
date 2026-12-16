@@ -451,7 +451,9 @@ const DeleteMailLabelDocument = graphql(`
 
 const ScheduleMailDocument = graphql(`
   mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {
-    scheduleMail(input: $input, sendAt: $sendAt)
+    scheduleMail(input: $input, sendAt: $sendAt) {
+      id
+    }
   }
 `);
 
@@ -552,7 +554,9 @@ const MoveMailFolderDocument = graphql(`
 
 const CreateMailSearchDocument = graphql(`
   mutation CreateMailSearch($input: MailSearchInput!) {
-    createMailSearch(input: $input)
+    createMailSearch(input: $input) {
+      id
+    }
   }
 `);
 

@@ -64,7 +64,9 @@ const SendReminders = graphql(`
 
 const CreateStatus = graphql(`
   mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {
-    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category)
+    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category) {
+      id
+    }
   }
 `);
 const UpdateStatus = graphql(`

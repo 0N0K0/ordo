@@ -94,7 +94,7 @@ type Documents = {
     "\n  query DocumentStatuses {\n    documentStatuses {\n      id\n      archived\n      scope\n      label\n      color\n      iconUrl\n      category\n      position\n      documentCount\n    }\n  }\n": typeof types.DocumentStatusesDocument,
     "\n  query OverdueInvoices {\n    overdueInvoices {\n      id\n      archived\n      type\n      number\n      clientId\n      clientName\n      projectId\n      contactId\n      serviceId\n      issueDate\n      dueDate\n      sentAt\n      sentVia\n      totalGross\n      currency\n      balance\n      billingEmail\n      reminderCount\n      lastReminderAt\n    }\n  }\n": typeof types.OverdueInvoicesDocument,
     "\n  mutation SendDocumentReminders($accountId: ID!, $documentIds: [ID!]!) {\n    sendDocumentReminders(accountId: $accountId, documentIds: $documentIds) {\n      documentId\n      number\n      error\n    }\n  }\n": typeof types.SendDocumentRemindersDocument,
-    "\n  mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {\n    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category)\n  }\n": typeof types.CreateDocumentStatusDocument,
+    "\n  mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {\n    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category) {\n      id\n    }\n  }\n": typeof types.CreateDocumentStatusDocument,
     "\n  mutation UpdateDocumentStatus($id: ID!, $label: String, $color: String, $category: DocumentStatusCategory) {\n    updateDocumentStatus(id: $id, label: $label, color: $color, category: $category)\n  }\n": typeof types.UpdateDocumentStatusDocument,
     "\n  mutation DeleteDocumentStatus($id: ID!) {\n    deleteDocumentStatus(id: $id)\n  }\n": typeof types.DeleteDocumentStatusDocument,
     "\n  mutation SetDocumentTrackingStatus($id: ID!, $statusId: ID!) {\n    setDocumentTrackingStatus(id: $id, statusId: $statusId)\n  }\n": typeof types.SetDocumentTrackingStatusDocument,
@@ -203,14 +203,14 @@ type Documents = {
     "\n  query SprintTaskStatuses($today: Date!) {\n    sprintTaskStatuses(today: $today) {\n      sprintId\n      taskId\n      statusId\n      closed\n    }\n  }\n": typeof types.SprintTaskStatusesDocument,
     "\n  fragment DashboardChartFields on DashboardChart {\n    id\n    dashboardId\n    label\n    config\n    wide\n    position\n  }\n": typeof types.DashboardChartFieldsFragmentDoc,
     "\n  query Dashboards($section: DashboardSection!, $projectId: ID) {\n    dashboards(section: $section, projectId: $projectId) {\n      id\n      projectId\n      section\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n": typeof types.DashboardsDocument,
-    "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section)\n  }\n": typeof types.CreateDashboardDocument,
+    "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section) {\n      id\n    }\n  }\n": typeof types.CreateDashboardDocument,
     "\n  mutation RenameDashboard($id: ID!, $label: String!) {\n    renameDashboard(id: $id, label: $label)\n  }\n": typeof types.RenameDashboardDocument,
     "\n  mutation DeleteDashboard($id: ID!) {\n    deleteDashboard(id: $id)\n  }\n": typeof types.DeleteDashboardDocument,
     "\n  mutation MoveDashboard($id: ID!, $index: Int!) {\n    moveDashboard(id: $id, index: $index)\n  }\n": typeof types.MoveDashboardDocument,
-    "\n  mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {\n    createDashboardChart(dashboardId: $dashboardId, input: $input)\n  }\n": typeof types.CreateDashboardChartDocument,
+    "\n  mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {\n    createDashboardChart(dashboardId: $dashboardId, input: $input) {\n      id\n    }\n  }\n": typeof types.CreateDashboardChartDocument,
     "\n  mutation UpdateDashboardChart($id: ID!, $input: DashboardChartPatch!) {\n    updateDashboardChart(id: $id, input: $input) {\n      ...DashboardChartFields\n    }\n  }\n": typeof types.UpdateDashboardChartDocument,
-    "\n  mutation DuplicateDashboardChart($id: ID!) {\n    duplicateDashboardChart(id: $id)\n  }\n": typeof types.DuplicateDashboardChartDocument,
-    "\n  mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {\n    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId)\n  }\n": typeof types.TransferDashboardChartDocument,
+    "\n  mutation DuplicateDashboardChart($id: ID!) {\n    duplicateDashboardChart(id: $id) {\n      ...DashboardChartFields\n    }\n  }\n": typeof types.DuplicateDashboardChartDocument,
+    "\n  mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {\n    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId) {\n      id\n    }\n  }\n": typeof types.TransferDashboardChartDocument,
     "\n  mutation DeleteDashboardChart($id: ID!) {\n    deleteDashboardChart(id: $id)\n  }\n": typeof types.DeleteDashboardChartDocument,
     "\n  mutation MoveDashboardChart($id: ID!, $index: Int!) {\n    moveDashboardChart(id: $id, index: $index)\n  }\n": typeof types.MoveDashboardChartDocument,
     "\n  fragment LinkedDocumentFields on LinkedDocument {\n    id\n    source\n    kind\n    label\n    url\n    projectId\n    place\n  }\n": typeof types.LinkedDocumentFieldsFragmentDoc,
@@ -314,7 +314,7 @@ type Documents = {
     "\n  mutation CreateMailLabel($input: LabelColorInput!) {\n    createMailLabel(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateMailLabelDocument,
     "\n  mutation UpdateMailLabel($id: ID!, $input: LabelColorPatch!) {\n    updateMailLabel(id: $id, input: $input) {\n      ...MailLabelFields\n    }\n  }\n": typeof types.UpdateMailLabelDocument,
     "\n  mutation DeleteMailLabel($id: ID!) {\n    deleteMailLabel(id: $id)\n  }\n": typeof types.DeleteMailLabelDocument,
-    "\n  mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {\n    scheduleMail(input: $input, sendAt: $sendAt)\n  }\n": typeof types.ScheduleMailDocument,
+    "\n  mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {\n    scheduleMail(input: $input, sendAt: $sendAt) {\n      id\n    }\n  }\n": typeof types.ScheduleMailDocument,
     "\n  mutation SendScheduledMail($id: ID!) {\n    sendScheduledMail(id: $id)\n  }\n": typeof types.SendScheduledMailDocument,
     "\n  mutation CancelScheduledMail($id: ID!) {\n    cancelScheduledMail(id: $id)\n  }\n": typeof types.CancelScheduledMailDocument,
     "\n  fragment MailSearchFields on MailSearch {\n    id\n    label\n    criteria\n    position\n  }\n": typeof types.MailSearchFieldsFragmentDoc,
@@ -322,7 +322,7 @@ type Documents = {
     "\n  query MailSearchResults($id: ID!, $page: Int!) {\n    mailSearchResults(id: $id, page: $page) {\n      total\n      pageSize\n      messages {\n        accountId\n        folder\n        folderName\n        uid\n        subject\n        from {\n          name\n          address\n        }\n        to {\n          name\n          address\n        }\n        date\n        seen\n        flagged\n        hasAttachments\n        labelIds\n        done\n      }\n    }\n  }\n": typeof types.MailSearchResultsDocument,
     "\n  query MailAdvancedSearch($criteria: JSON!, $page: Int!, $sort: String, $ascending: Boolean) {\n    mailAdvancedSearch(criteria: $criteria, page: $page, sort: $sort, ascending: $ascending) {\n      total\n      pageSize\n      messages {\n        accountId\n        folder\n        folderName\n        uid\n        subject\n        from {\n          name\n          address\n        }\n        to {\n          name\n          address\n        }\n        date\n        seen\n        flagged\n        hasAttachments\n        labelIds\n        done\n      }\n    }\n  }\n": typeof types.MailAdvancedSearchDocument,
     "\n  mutation MoveMailFolder($accountId: ID!, $path: String!, $parent: String) {\n    moveMailFolder(accountId: $accountId, path: $path, parent: $parent)\n  }\n": typeof types.MoveMailFolderDocument,
-    "\n  mutation CreateMailSearch($input: MailSearchInput!) {\n    createMailSearch(input: $input)\n  }\n": typeof types.CreateMailSearchDocument,
+    "\n  mutation CreateMailSearch($input: MailSearchInput!) {\n    createMailSearch(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateMailSearchDocument,
     "\n  mutation UpdateMailSearch($id: ID!, $input: MailSearchPatch!) {\n    updateMailSearch(id: $id, input: $input) {\n      ...MailSearchFields\n    }\n  }\n": typeof types.UpdateMailSearchDocument,
     "\n  mutation DeleteMailSearch($id: ID!) {\n    deleteMailSearch(id: $id)\n  }\n": typeof types.DeleteMailSearchDocument,
     "\n  query WatchedMailAccounts {\n    mailAccounts {\n      id\n      archived\n    }\n  }\n": typeof types.WatchedMailAccountsDocument,
@@ -506,41 +506,41 @@ type Documents = {
     "\n  fragment TreasuryRelationFields on TreasuryRelation {\n    id\n    archived\n    name\n    note\n    contributorId\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    lineCount\n    loanLineCount\n    budgetCount\n    commentCount\n  }\n": typeof types.TreasuryRelationFieldsFragmentDoc,
     "\n  query TreasurySettings {\n    treasuryCategories: categories {\n      ...CategoryFields\n      treasuryEntryCount\n      treasuryLineCount\n      treasuryBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n": typeof types.TreasurySettingsDocument,
     "\n  query TreasuryEntrySearch($text: String!) {\n    treasuryEntrySearch(text: $text, limit: 20) {\n      id\n      date\n      label\n      amount\n      status\n      recurrence\n      archived\n      accountLabel\n      lines {\n        id\n        label\n        mode\n        value\n      }\n    }\n  }\n": typeof types.TreasuryEntrySearchDocument,
-    "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input)\n  }\n": typeof types.CreateTreasuryPaymentMethodDocument,
+    "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryPaymentMethodDocument,
     "\n  mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {\n    updateTreasuryPaymentMethod(id: $id, input: $input)\n  }\n": typeof types.UpdateTreasuryPaymentMethodDocument,
     "\n  mutation DeleteTreasuryPaymentMethod($id: ID!) {\n    deleteTreasuryPaymentMethod(id: $id)\n  }\n": typeof types.DeleteTreasuryPaymentMethodDocument,
-    "\n  mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {\n    createTreasuryCounterparty(input: $input)\n  }\n": typeof types.CreateTreasuryCounterpartyDocument,
+    "\n  mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {\n    createTreasuryCounterparty(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryCounterpartyDocument,
     "\n  mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {\n    updateTreasuryCounterparty(id: $id, input: $input)\n  }\n": typeof types.UpdateTreasuryCounterpartyDocument,
     "\n  mutation DeleteTreasuryCounterparty($id: ID!) {\n    deleteTreasuryCounterparty(id: $id)\n  }\n": typeof types.DeleteTreasuryCounterpartyDocument,
-    "\n  mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {\n    createTreasuryAccount(input: $input)\n  }\n": typeof types.CreateTreasuryAccountDocument,
+    "\n  mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {\n    createTreasuryAccount(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryAccountDocument,
     "\n  mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {\n    updateTreasuryAccount(id: $id, input: $input)\n  }\n": typeof types.UpdateTreasuryAccountDocument,
     "\n  mutation DeleteTreasuryAccount($id: ID!) {\n    deleteTreasuryAccount(id: $id)\n  }\n": typeof types.DeleteTreasuryAccountDocument,
-    "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input)\n  }\n": typeof types.CreateTreasuryEntryDocument,
+    "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryEntryDocument,
     "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.UpdateTreasuryEntryDocument,
     "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.AddTreasuryEntryLineDocument,
     "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.UpdateTreasuryEntryLineDocument,
     "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.RemoveTreasuryEntryLineDocument,
     "\n  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {\n    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.PointTreasuryItemsDocument,
     "\n  mutation DeleteTreasuryEntry($id: ID!) {\n    deleteTreasuryEntry(id: $id)\n  }\n": typeof types.DeleteTreasuryEntryDocument,
-    "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)\n  }\n": typeof types.RealizeTreasuryForecastDocument,
+    "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest) {\n      id\n    }\n  }\n": typeof types.RealizeTreasuryForecastDocument,
     "\n  mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {\n    moveTreasuryEntriesIntoSplit(entryIds: $entryIds, targetId: $targetId, copy: $copy) {\n      id\n      label\n    }\n  }\n": typeof types.MoveTreasuryEntriesIntoSplitDocument,
     "\n  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {\n    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {\n      id\n      label\n    }\n  }\n": typeof types.GroupTreasuryEntriesDocument,
     "\n  mutation SetTreasuryBadgeAccount($accountId: ID) {\n    setTreasuryBadgeAccount(accountId: $accountId)\n  }\n": typeof types.SetTreasuryBadgeAccountDocument,
     "\n  mutation SetDefaultCollectionAccount($accountId: ID) {\n    setDefaultCollectionAccount(accountId: $accountId)\n  }\n": typeof types.SetDefaultCollectionAccountDocument,
     "\n  query InvoiceTreasuryCategories {\n    invoiceTreasuryCategories {\n      invoiceCategoryIds\n      creditNoteCategoryIds\n    }\n  }\n": typeof types.InvoiceTreasuryCategoriesDocument,
     "\n  mutation SetInvoiceTreasuryCategories($invoiceCategoryIds: [ID!], $creditNoteCategoryIds: [ID!]) {\n    setInvoiceTreasuryCategories(invoiceCategoryIds: $invoiceCategoryIds, creditNoteCategoryIds: $creditNoteCategoryIds)\n  }\n": typeof types.SetInvoiceTreasuryCategoriesDocument,
-    "\n  mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {\n    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss)\n  }\n": typeof types.AddTreasuryMemberDocument,
+    "\n  mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {\n    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": typeof types.AddTreasuryMemberDocument,
     "\n  mutation RemoveTreasuryMember($contributorId: ID!, $confirmLoss: Boolean) {\n    removeTreasuryMember(contributorId: $contributorId, confirmLoss: $confirmLoss)\n  }\n": typeof types.RemoveTreasuryMemberDocument,
     "\n  mutation UpdateTreasuryMember($contributorId: ID!, $input: TreasuryMemberDetailsInput!, $confirmLoss: Boolean) {\n    updateTreasuryMember(contributorId: $contributorId, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": typeof types.UpdateTreasuryMemberDocument,
-    "\n  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {\n    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)\n  }\n": typeof types.CreateTreasuryRelationDocument,
+    "\n  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {\n    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryRelationDocument,
     "\n  mutation UpdateTreasuryRelation($id: ID!, $input: TreasuryRelationPatch!, $confirmLoss: Boolean) {\n    updateTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...TreasuryRelationFields\n    }\n  }\n": typeof types.UpdateTreasuryRelationDocument,
     "\n  mutation DeleteTreasuryRelation($id: ID!, $confirmLoss: Boolean) {\n    deleteTreasuryRelation(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteTreasuryRelationDocument,
-    "\n  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {\n    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss)\n  }\n": typeof types.TurnTreasuryMemberIntoRelationDocument,
-    "\n  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {\n    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.TurnTreasuryRelationIntoMemberDocument,
-    "\n  mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {\n    saveTreasuryContext(id: $id, input: $input)\n  }\n": typeof types.SaveTreasuryContextDocument,
+    "\n  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {\n    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": typeof types.TurnTreasuryMemberIntoRelationDocument,
+    "\n  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {\n    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": typeof types.TurnTreasuryRelationIntoMemberDocument,
+    "\n  mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {\n    saveTreasuryContext(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.SaveTreasuryContextDocument,
     "\n  fragment TreasuryBudgetFields on TreasuryBudget {\n    id\n    archived\n    month\n    memberId\n    relationId\n    contextId\n    categoryIds\n    amount\n    repeatEvery\n    repeatUntil\n  }\n": typeof types.TreasuryBudgetFieldsFragmentDoc,
     "\n  query TreasuryBudgets($from: String!, $to: String!) {\n    treasuryBudgets {\n      ...TreasuryBudgetFields\n    }\n    treasuryBudgetReport(from: $from, to: $to) {\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      budget\n      actual\n      forecast\n      budgeted\n    }\n  }\n": typeof types.TreasuryBudgetsDocument,
-    "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input)\n  }\n": typeof types.CreateTreasuryBudgetDocument,
+    "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n": typeof types.CreateTreasuryBudgetDocument,
     "\n  mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {\n    updateTreasuryBudget(id: $id, input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n": typeof types.UpdateTreasuryBudgetDocument,
     "\n  mutation DeleteTreasuryBudget($id: ID!) {\n    deleteTreasuryBudget(id: $id)\n  }\n": typeof types.DeleteTreasuryBudgetDocument,
     "\n  query TreasuryBudgetChart($from: String, $to: String!) {\n    treasuryBudgetChart(from: $from, to: $to) {\n      kind\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      direction\n      budget\n      actual\n      forecast\n    }\n  }\n": typeof types.TreasuryBudgetChartDocument,
@@ -638,7 +638,7 @@ const documents: Documents = {
     "\n  query DocumentStatuses {\n    documentStatuses {\n      id\n      archived\n      scope\n      label\n      color\n      iconUrl\n      category\n      position\n      documentCount\n    }\n  }\n": types.DocumentStatusesDocument,
     "\n  query OverdueInvoices {\n    overdueInvoices {\n      id\n      archived\n      type\n      number\n      clientId\n      clientName\n      projectId\n      contactId\n      serviceId\n      issueDate\n      dueDate\n      sentAt\n      sentVia\n      totalGross\n      currency\n      balance\n      billingEmail\n      reminderCount\n      lastReminderAt\n    }\n  }\n": types.OverdueInvoicesDocument,
     "\n  mutation SendDocumentReminders($accountId: ID!, $documentIds: [ID!]!) {\n    sendDocumentReminders(accountId: $accountId, documentIds: $documentIds) {\n      documentId\n      number\n      error\n    }\n  }\n": types.SendDocumentRemindersDocument,
-    "\n  mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {\n    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category)\n  }\n": types.CreateDocumentStatusDocument,
+    "\n  mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {\n    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category) {\n      id\n    }\n  }\n": types.CreateDocumentStatusDocument,
     "\n  mutation UpdateDocumentStatus($id: ID!, $label: String, $color: String, $category: DocumentStatusCategory) {\n    updateDocumentStatus(id: $id, label: $label, color: $color, category: $category)\n  }\n": types.UpdateDocumentStatusDocument,
     "\n  mutation DeleteDocumentStatus($id: ID!) {\n    deleteDocumentStatus(id: $id)\n  }\n": types.DeleteDocumentStatusDocument,
     "\n  mutation SetDocumentTrackingStatus($id: ID!, $statusId: ID!) {\n    setDocumentTrackingStatus(id: $id, statusId: $statusId)\n  }\n": types.SetDocumentTrackingStatusDocument,
@@ -747,14 +747,14 @@ const documents: Documents = {
     "\n  query SprintTaskStatuses($today: Date!) {\n    sprintTaskStatuses(today: $today) {\n      sprintId\n      taskId\n      statusId\n      closed\n    }\n  }\n": types.SprintTaskStatusesDocument,
     "\n  fragment DashboardChartFields on DashboardChart {\n    id\n    dashboardId\n    label\n    config\n    wide\n    position\n  }\n": types.DashboardChartFieldsFragmentDoc,
     "\n  query Dashboards($section: DashboardSection!, $projectId: ID) {\n    dashboards(section: $section, projectId: $projectId) {\n      id\n      projectId\n      section\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n": types.DashboardsDocument,
-    "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section)\n  }\n": types.CreateDashboardDocument,
+    "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section) {\n      id\n    }\n  }\n": types.CreateDashboardDocument,
     "\n  mutation RenameDashboard($id: ID!, $label: String!) {\n    renameDashboard(id: $id, label: $label)\n  }\n": types.RenameDashboardDocument,
     "\n  mutation DeleteDashboard($id: ID!) {\n    deleteDashboard(id: $id)\n  }\n": types.DeleteDashboardDocument,
     "\n  mutation MoveDashboard($id: ID!, $index: Int!) {\n    moveDashboard(id: $id, index: $index)\n  }\n": types.MoveDashboardDocument,
-    "\n  mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {\n    createDashboardChart(dashboardId: $dashboardId, input: $input)\n  }\n": types.CreateDashboardChartDocument,
+    "\n  mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {\n    createDashboardChart(dashboardId: $dashboardId, input: $input) {\n      id\n    }\n  }\n": types.CreateDashboardChartDocument,
     "\n  mutation UpdateDashboardChart($id: ID!, $input: DashboardChartPatch!) {\n    updateDashboardChart(id: $id, input: $input) {\n      ...DashboardChartFields\n    }\n  }\n": types.UpdateDashboardChartDocument,
-    "\n  mutation DuplicateDashboardChart($id: ID!) {\n    duplicateDashboardChart(id: $id)\n  }\n": types.DuplicateDashboardChartDocument,
-    "\n  mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {\n    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId)\n  }\n": types.TransferDashboardChartDocument,
+    "\n  mutation DuplicateDashboardChart($id: ID!) {\n    duplicateDashboardChart(id: $id) {\n      ...DashboardChartFields\n    }\n  }\n": types.DuplicateDashboardChartDocument,
+    "\n  mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {\n    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId) {\n      id\n    }\n  }\n": types.TransferDashboardChartDocument,
     "\n  mutation DeleteDashboardChart($id: ID!) {\n    deleteDashboardChart(id: $id)\n  }\n": types.DeleteDashboardChartDocument,
     "\n  mutation MoveDashboardChart($id: ID!, $index: Int!) {\n    moveDashboardChart(id: $id, index: $index)\n  }\n": types.MoveDashboardChartDocument,
     "\n  fragment LinkedDocumentFields on LinkedDocument {\n    id\n    source\n    kind\n    label\n    url\n    projectId\n    place\n  }\n": types.LinkedDocumentFieldsFragmentDoc,
@@ -858,7 +858,7 @@ const documents: Documents = {
     "\n  mutation CreateMailLabel($input: LabelColorInput!) {\n    createMailLabel(input: $input) {\n      id\n    }\n  }\n": types.CreateMailLabelDocument,
     "\n  mutation UpdateMailLabel($id: ID!, $input: LabelColorPatch!) {\n    updateMailLabel(id: $id, input: $input) {\n      ...MailLabelFields\n    }\n  }\n": types.UpdateMailLabelDocument,
     "\n  mutation DeleteMailLabel($id: ID!) {\n    deleteMailLabel(id: $id)\n  }\n": types.DeleteMailLabelDocument,
-    "\n  mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {\n    scheduleMail(input: $input, sendAt: $sendAt)\n  }\n": types.ScheduleMailDocument,
+    "\n  mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {\n    scheduleMail(input: $input, sendAt: $sendAt) {\n      id\n    }\n  }\n": types.ScheduleMailDocument,
     "\n  mutation SendScheduledMail($id: ID!) {\n    sendScheduledMail(id: $id)\n  }\n": types.SendScheduledMailDocument,
     "\n  mutation CancelScheduledMail($id: ID!) {\n    cancelScheduledMail(id: $id)\n  }\n": types.CancelScheduledMailDocument,
     "\n  fragment MailSearchFields on MailSearch {\n    id\n    label\n    criteria\n    position\n  }\n": types.MailSearchFieldsFragmentDoc,
@@ -866,7 +866,7 @@ const documents: Documents = {
     "\n  query MailSearchResults($id: ID!, $page: Int!) {\n    mailSearchResults(id: $id, page: $page) {\n      total\n      pageSize\n      messages {\n        accountId\n        folder\n        folderName\n        uid\n        subject\n        from {\n          name\n          address\n        }\n        to {\n          name\n          address\n        }\n        date\n        seen\n        flagged\n        hasAttachments\n        labelIds\n        done\n      }\n    }\n  }\n": types.MailSearchResultsDocument,
     "\n  query MailAdvancedSearch($criteria: JSON!, $page: Int!, $sort: String, $ascending: Boolean) {\n    mailAdvancedSearch(criteria: $criteria, page: $page, sort: $sort, ascending: $ascending) {\n      total\n      pageSize\n      messages {\n        accountId\n        folder\n        folderName\n        uid\n        subject\n        from {\n          name\n          address\n        }\n        to {\n          name\n          address\n        }\n        date\n        seen\n        flagged\n        hasAttachments\n        labelIds\n        done\n      }\n    }\n  }\n": types.MailAdvancedSearchDocument,
     "\n  mutation MoveMailFolder($accountId: ID!, $path: String!, $parent: String) {\n    moveMailFolder(accountId: $accountId, path: $path, parent: $parent)\n  }\n": types.MoveMailFolderDocument,
-    "\n  mutation CreateMailSearch($input: MailSearchInput!) {\n    createMailSearch(input: $input)\n  }\n": types.CreateMailSearchDocument,
+    "\n  mutation CreateMailSearch($input: MailSearchInput!) {\n    createMailSearch(input: $input) {\n      id\n    }\n  }\n": types.CreateMailSearchDocument,
     "\n  mutation UpdateMailSearch($id: ID!, $input: MailSearchPatch!) {\n    updateMailSearch(id: $id, input: $input) {\n      ...MailSearchFields\n    }\n  }\n": types.UpdateMailSearchDocument,
     "\n  mutation DeleteMailSearch($id: ID!) {\n    deleteMailSearch(id: $id)\n  }\n": types.DeleteMailSearchDocument,
     "\n  query WatchedMailAccounts {\n    mailAccounts {\n      id\n      archived\n    }\n  }\n": types.WatchedMailAccountsDocument,
@@ -1050,41 +1050,41 @@ const documents: Documents = {
     "\n  fragment TreasuryRelationFields on TreasuryRelation {\n    id\n    archived\n    name\n    note\n    contributorId\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    lineCount\n    loanLineCount\n    budgetCount\n    commentCount\n  }\n": types.TreasuryRelationFieldsFragmentDoc,
     "\n  query TreasurySettings {\n    treasuryCategories: categories {\n      ...CategoryFields\n      treasuryEntryCount\n      treasuryLineCount\n      treasuryBudgetCount\n    }\n    treasuryPaymentMethods {\n      id\n      archived\n      label\n      color\n      iconUrl\n      position\n      incoming\n      outgoing\n      entryCount\n    }\n    treasuryCounterparties {\n      id\n      name\n      color\n      iconUrl\n      position\n      note\n      archived\n      entryCount\n    }\n    treasuryMembers {\n      id\n      name\n      handle\n      avatarUrl\n      isMe\n    }\n    treasuryContexts {\n      id\n      scheduleTypeId\n      archived\n      label\n      color\n      iconUrl\n      position\n      workspaceLabel\n      entryCount\n      lineCount\n      budgetCount\n    }\n    treasuryRelations {\n      ...TreasuryRelationFields\n    }\n  }\n": types.TreasurySettingsDocument,
     "\n  query TreasuryEntrySearch($text: String!) {\n    treasuryEntrySearch(text: $text, limit: 20) {\n      id\n      date\n      label\n      amount\n      status\n      recurrence\n      archived\n      accountLabel\n      lines {\n        id\n        label\n        mode\n        value\n      }\n    }\n  }\n": types.TreasuryEntrySearchDocument,
-    "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input)\n  }\n": types.CreateTreasuryPaymentMethodDocument,
+    "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input) {\n      id\n    }\n  }\n": types.CreateTreasuryPaymentMethodDocument,
     "\n  mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {\n    updateTreasuryPaymentMethod(id: $id, input: $input)\n  }\n": types.UpdateTreasuryPaymentMethodDocument,
     "\n  mutation DeleteTreasuryPaymentMethod($id: ID!) {\n    deleteTreasuryPaymentMethod(id: $id)\n  }\n": types.DeleteTreasuryPaymentMethodDocument,
-    "\n  mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {\n    createTreasuryCounterparty(input: $input)\n  }\n": types.CreateTreasuryCounterpartyDocument,
+    "\n  mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {\n    createTreasuryCounterparty(input: $input) {\n      id\n    }\n  }\n": types.CreateTreasuryCounterpartyDocument,
     "\n  mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {\n    updateTreasuryCounterparty(id: $id, input: $input)\n  }\n": types.UpdateTreasuryCounterpartyDocument,
     "\n  mutation DeleteTreasuryCounterparty($id: ID!) {\n    deleteTreasuryCounterparty(id: $id)\n  }\n": types.DeleteTreasuryCounterpartyDocument,
-    "\n  mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {\n    createTreasuryAccount(input: $input)\n  }\n": types.CreateTreasuryAccountDocument,
+    "\n  mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {\n    createTreasuryAccount(input: $input) {\n      id\n    }\n  }\n": types.CreateTreasuryAccountDocument,
     "\n  mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {\n    updateTreasuryAccount(id: $id, input: $input)\n  }\n": types.UpdateTreasuryAccountDocument,
     "\n  mutation DeleteTreasuryAccount($id: ID!) {\n    deleteTreasuryAccount(id: $id)\n  }\n": types.DeleteTreasuryAccountDocument,
-    "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input)\n  }\n": types.CreateTreasuryEntryDocument,
+    "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input) {\n      id\n    }\n  }\n": types.CreateTreasuryEntryDocument,
     "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.UpdateTreasuryEntryDocument,
     "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.AddTreasuryEntryLineDocument,
     "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.UpdateTreasuryEntryLineDocument,
     "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.RemoveTreasuryEntryLineDocument,
     "\n  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {\n    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.PointTreasuryItemsDocument,
     "\n  mutation DeleteTreasuryEntry($id: ID!) {\n    deleteTreasuryEntry(id: $id)\n  }\n": types.DeleteTreasuryEntryDocument,
-    "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)\n  }\n": types.RealizeTreasuryForecastDocument,
+    "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest) {\n      id\n    }\n  }\n": types.RealizeTreasuryForecastDocument,
     "\n  mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {\n    moveTreasuryEntriesIntoSplit(entryIds: $entryIds, targetId: $targetId, copy: $copy) {\n      id\n      label\n    }\n  }\n": types.MoveTreasuryEntriesIntoSplitDocument,
     "\n  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {\n    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {\n      id\n      label\n    }\n  }\n": types.GroupTreasuryEntriesDocument,
     "\n  mutation SetTreasuryBadgeAccount($accountId: ID) {\n    setTreasuryBadgeAccount(accountId: $accountId)\n  }\n": types.SetTreasuryBadgeAccountDocument,
     "\n  mutation SetDefaultCollectionAccount($accountId: ID) {\n    setDefaultCollectionAccount(accountId: $accountId)\n  }\n": types.SetDefaultCollectionAccountDocument,
     "\n  query InvoiceTreasuryCategories {\n    invoiceTreasuryCategories {\n      invoiceCategoryIds\n      creditNoteCategoryIds\n    }\n  }\n": types.InvoiceTreasuryCategoriesDocument,
     "\n  mutation SetInvoiceTreasuryCategories($invoiceCategoryIds: [ID!], $creditNoteCategoryIds: [ID!]) {\n    setInvoiceTreasuryCategories(invoiceCategoryIds: $invoiceCategoryIds, creditNoteCategoryIds: $creditNoteCategoryIds)\n  }\n": types.SetInvoiceTreasuryCategoriesDocument,
-    "\n  mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {\n    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss)\n  }\n": types.AddTreasuryMemberDocument,
+    "\n  mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {\n    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": types.AddTreasuryMemberDocument,
     "\n  mutation RemoveTreasuryMember($contributorId: ID!, $confirmLoss: Boolean) {\n    removeTreasuryMember(contributorId: $contributorId, confirmLoss: $confirmLoss)\n  }\n": types.RemoveTreasuryMemberDocument,
     "\n  mutation UpdateTreasuryMember($contributorId: ID!, $input: TreasuryMemberDetailsInput!, $confirmLoss: Boolean) {\n    updateTreasuryMember(contributorId: $contributorId, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": types.UpdateTreasuryMemberDocument,
-    "\n  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {\n    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)\n  }\n": types.CreateTreasuryRelationDocument,
+    "\n  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {\n    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": types.CreateTreasuryRelationDocument,
     "\n  mutation UpdateTreasuryRelation($id: ID!, $input: TreasuryRelationPatch!, $confirmLoss: Boolean) {\n    updateTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...TreasuryRelationFields\n    }\n  }\n": types.UpdateTreasuryRelationDocument,
     "\n  mutation DeleteTreasuryRelation($id: ID!, $confirmLoss: Boolean) {\n    deleteTreasuryRelation(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteTreasuryRelationDocument,
-    "\n  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {\n    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss)\n  }\n": types.TurnTreasuryMemberIntoRelationDocument,
-    "\n  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {\n    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.TurnTreasuryRelationIntoMemberDocument,
-    "\n  mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {\n    saveTreasuryContext(id: $id, input: $input)\n  }\n": types.SaveTreasuryContextDocument,
+    "\n  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {\n    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": types.TurnTreasuryMemberIntoRelationDocument,
+    "\n  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {\n    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": types.TurnTreasuryRelationIntoMemberDocument,
+    "\n  mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {\n    saveTreasuryContext(id: $id, input: $input) {\n      id\n    }\n  }\n": types.SaveTreasuryContextDocument,
     "\n  fragment TreasuryBudgetFields on TreasuryBudget {\n    id\n    archived\n    month\n    memberId\n    relationId\n    contextId\n    categoryIds\n    amount\n    repeatEvery\n    repeatUntil\n  }\n": types.TreasuryBudgetFieldsFragmentDoc,
     "\n  query TreasuryBudgets($from: String!, $to: String!) {\n    treasuryBudgets {\n      ...TreasuryBudgetFields\n    }\n    treasuryBudgetReport(from: $from, to: $to) {\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      budget\n      actual\n      forecast\n      budgeted\n    }\n  }\n": types.TreasuryBudgetsDocument,
-    "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input)\n  }\n": types.CreateTreasuryBudgetDocument,
+    "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n": types.CreateTreasuryBudgetDocument,
     "\n  mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {\n    updateTreasuryBudget(id: $id, input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n": types.UpdateTreasuryBudgetDocument,
     "\n  mutation DeleteTreasuryBudget($id: ID!) {\n    deleteTreasuryBudget(id: $id)\n  }\n": types.DeleteTreasuryBudgetDocument,
     "\n  query TreasuryBudgetChart($from: String, $to: String!) {\n    treasuryBudgetChart(from: $from, to: $to) {\n      kind\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      direction\n      budget\n      actual\n      forecast\n    }\n  }\n": types.TreasuryBudgetChartDocument,
@@ -1422,7 +1422,7 @@ export function graphql(source: "\n  mutation SendDocumentReminders($accountId: 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {\n    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category)\n  }\n"): typeof import('./graphql').CreateDocumentStatusDocument;
+export function graphql(source: "\n  mutation CreateDocumentStatus($scope: DocumentStatusScope!, $label: String!, $color: String!, $category: DocumentStatusCategory!) {\n    createDocumentStatus(scope: $scope, label: $label, color: $color, category: $category) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateDocumentStatusDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1858,7 +1858,7 @@ export function graphql(source: "\n  query Dashboards($section: DashboardSection
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section)\n  }\n"): typeof import('./graphql').CreateDashboardDocument;
+export function graphql(source: "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateDashboardDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1874,7 +1874,7 @@ export function graphql(source: "\n  mutation MoveDashboard($id: ID!, $index: In
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {\n    createDashboardChart(dashboardId: $dashboardId, input: $input)\n  }\n"): typeof import('./graphql').CreateDashboardChartDocument;
+export function graphql(source: "\n  mutation CreateDashboardChart($dashboardId: ID!, $input: DashboardChartInput!) {\n    createDashboardChart(dashboardId: $dashboardId, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateDashboardChartDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1882,11 +1882,11 @@ export function graphql(source: "\n  mutation UpdateDashboardChart($id: ID!, $in
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation DuplicateDashboardChart($id: ID!) {\n    duplicateDashboardChart(id: $id)\n  }\n"): typeof import('./graphql').DuplicateDashboardChartDocument;
+export function graphql(source: "\n  mutation DuplicateDashboardChart($id: ID!) {\n    duplicateDashboardChart(id: $id) {\n      ...DashboardChartFields\n    }\n  }\n"): typeof import('./graphql').DuplicateDashboardChartDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {\n    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId)\n  }\n"): typeof import('./graphql').TransferDashboardChartDocument;
+export function graphql(source: "\n  mutation TransferDashboardChart($id: ID!, $dashboardId: ID, $projectId: ID) {\n    transferDashboardChart(id: $id, dashboardId: $dashboardId, projectId: $projectId) {\n      id\n    }\n  }\n"): typeof import('./graphql').TransferDashboardChartDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2302,7 +2302,7 @@ export function graphql(source: "\n  mutation DeleteMailLabel($id: ID!) {\n    d
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {\n    scheduleMail(input: $input, sendAt: $sendAt)\n  }\n"): typeof import('./graphql').ScheduleMailDocument;
+export function graphql(source: "\n  mutation ScheduleMail($input: SendMailInput!, $sendAt: DateTime!) {\n    scheduleMail(input: $input, sendAt: $sendAt) {\n      id\n    }\n  }\n"): typeof import('./graphql').ScheduleMailDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2334,7 +2334,7 @@ export function graphql(source: "\n  mutation MoveMailFolder($accountId: ID!, $p
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateMailSearch($input: MailSearchInput!) {\n    createMailSearch(input: $input)\n  }\n"): typeof import('./graphql').CreateMailSearchDocument;
+export function graphql(source: "\n  mutation CreateMailSearch($input: MailSearchInput!) {\n    createMailSearch(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateMailSearchDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3070,7 +3070,7 @@ export function graphql(source: "\n  query TreasuryEntrySearch($text: String!) {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input)\n  }\n"): typeof import('./graphql').CreateTreasuryPaymentMethodDocument;
+export function graphql(source: "\n  mutation CreateTreasuryPaymentMethod($input: TreasuryPaymentMethodInput!) {\n    createTreasuryPaymentMethod(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateTreasuryPaymentMethodDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3082,7 +3082,7 @@ export function graphql(source: "\n  mutation DeleteTreasuryPaymentMethod($id: I
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {\n    createTreasuryCounterparty(input: $input)\n  }\n"): typeof import('./graphql').CreateTreasuryCounterpartyDocument;
+export function graphql(source: "\n  mutation CreateTreasuryCounterparty($input: TreasuryCounterpartyInput!) {\n    createTreasuryCounterparty(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateTreasuryCounterpartyDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3094,7 +3094,7 @@ export function graphql(source: "\n  mutation DeleteTreasuryCounterparty($id: ID
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {\n    createTreasuryAccount(input: $input)\n  }\n"): typeof import('./graphql').CreateTreasuryAccountDocument;
+export function graphql(source: "\n  mutation CreateTreasuryAccount($input: TreasuryAccountInput!) {\n    createTreasuryAccount(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateTreasuryAccountDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3106,7 +3106,7 @@ export function graphql(source: "\n  mutation DeleteTreasuryAccount($id: ID!) {\
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input)\n  }\n"): typeof import('./graphql').CreateTreasuryEntryDocument;
+export function graphql(source: "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {\n    createTreasuryEntry(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateTreasuryEntryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3134,7 +3134,7 @@ export function graphql(source: "\n  mutation DeleteTreasuryEntry($id: ID!) {\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)\n  }\n"): typeof import('./graphql').RealizeTreasuryForecastDocument;
+export function graphql(source: "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest) {\n      id\n    }\n  }\n"): typeof import('./graphql').RealizeTreasuryForecastDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3162,7 +3162,7 @@ export function graphql(source: "\n  mutation SetInvoiceTreasuryCategories($invo
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {\n    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').AddTreasuryMemberDocument;
+export function graphql(source: "\n  mutation AddTreasuryMember($contributorId: ID, $name: String, $confirmLoss: Boolean) {\n    addTreasuryMember(contributorId: $contributorId, name: $name, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n"): typeof import('./graphql').AddTreasuryMemberDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3174,7 +3174,7 @@ export function graphql(source: "\n  mutation UpdateTreasuryMember($contributorI
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {\n    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').CreateTreasuryRelationDocument;
+export function graphql(source: "\n  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {\n    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateTreasuryRelationDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3186,15 +3186,15 @@ export function graphql(source: "\n  mutation DeleteTreasuryRelation($id: ID!, $
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {\n    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').TurnTreasuryMemberIntoRelationDocument;
+export function graphql(source: "\n  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {\n    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n"): typeof import('./graphql').TurnTreasuryMemberIntoRelationDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {\n    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').TurnTreasuryRelationIntoMemberDocument;
+export function graphql(source: "\n  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {\n    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n"): typeof import('./graphql').TurnTreasuryRelationIntoMemberDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {\n    saveTreasuryContext(id: $id, input: $input)\n  }\n"): typeof import('./graphql').SaveTreasuryContextDocument;
+export function graphql(source: "\n  mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {\n    saveTreasuryContext(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').SaveTreasuryContextDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3206,7 +3206,7 @@ export function graphql(source: "\n  query TreasuryBudgets($from: String!, $to: 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input)\n  }\n"): typeof import('./graphql').CreateTreasuryBudgetDocument;
+export function graphql(source: "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n"): typeof import('./graphql').CreateTreasuryBudgetDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
