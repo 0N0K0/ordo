@@ -76,7 +76,7 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Numéro de document importé               | l'espace et son type                                                                                                | « Un document importé de ce type porte déjà ce numéro. »                            |
 | Numéro de tâche                          | son projet                                                                                                          | (numérotation automatique)                                                          |
 
-Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), listes d’achats, comptes de trésorerie, emplacements (pas de contrainte dans le schéma).
+Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), listes d’achats (une liste d’achats se distingue par sa période, son projet, sa routine : « Courses » revient chaque semaine), comptes de trésorerie, emplacements (pas de contrainte dans le schéma).
 
 ## Comparaison des noms
 
