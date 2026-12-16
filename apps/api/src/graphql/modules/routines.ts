@@ -412,13 +412,13 @@ builder.prismaObject('Routine', {
       resolve: async (routine, _args, ctx) => slotStates(routine, await slotsOf(ctx)).slots,
     }),
     done: t.boolean({
-      description: 'Its current occurrence is done: every required time of the day ticked.',
+      description: 'Its current occurrence is done (`momentsDone`): at least one time of the day ticked, and every required one.',
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => {
         const context = await slotsOf(ctx);
         const { current } = routines.occurrencesOf(routine, undefined, context);
         const { slots } = slotStates(routine, context);
-        return current !== null && slots.length > 0 && momentsDone(slots, (index) => slots[index].done);
+        return current !== null && momentsDone(slots, (index) => slots[index].done);
       },
     }),
     hasSubRoutines: t.boolean({

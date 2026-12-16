@@ -197,16 +197,17 @@ export function possibleSlots<S extends { possible?: boolean }>(slots: readonly 
 }
 
 /**
- * Whether the times of the day of an occurrence are done, the one test of « faite »: each required one ticked; a moment
- * possible on no day of the occurrence (`windows` empty: its condition or its days leave it none) does not count, never
- * required, never late, never reminded.
+ * Whether the times of the day of an occurrence are done, the one test of « faite »: at least one of them ticked, and
+ * each required one ticked (an occurrence whose only moments are optional or impossible is done once one is ticked); a
+ * moment possible on no day of the occurrence (`windows` empty: its condition or its days leave it none) does not count,
+ * never required, never late, never reminded.
  * @param {readonly { optional: boolean, windows?: unknown }[]} slots Times of the day of the occurrence, at their ranks.
  * @param {(index: number) => boolean} ticked Whether the time at a rank is ticked.
  * @returns {boolean} Done.
  */
 export function momentsDone(slots: readonly { optional: boolean; windows?: unknown }[], ticked: (index: number) => boolean): boolean {
   // eslint-disable-next-line no-restricted-syntax -- the one test of « faite ».
-  return slots.every((slot, index) => ticked(index) || slot.optional || !momentPossible(slot));
+  return slots.some((_slot, index) => ticked(index)) && slots.every((slot, index) => ticked(index) || slot.optional || !momentPossible(slot));
 }
 
 /**
@@ -496,8 +497,9 @@ export function routineDayEntries<R extends RoutineDayRoutine, O extends Routine
     if (!listed(routine) || occurrence.archived) continue;
     const late = occurrence.date === routine.currentDate && !occurrence.cancelled && lateNow(routine);
     for (const slot of occurrence.slots) {
-      // Its moments not done: late, below; those done stay on the day they were done.
-      if (late && !slot.doneAt) continue;
+      // Its required moments not done: late, below; those done stay on the day they were done, its optional ones stay
+      // here (never late).
+      if (late && !slot.doneAt && !slot.optional) continue;
       if (routineSlotListedOn(occurrence, slot, day, now)) add({ routine, occurrence, slot, late: false, windows: null });
     }
   }

@@ -5612,7 +5612,9 @@ type Routine {
   deadTimes: [DeadTime!]!
   description: String
 
-  """Its current occurrence is done: every required time of the day ticked."""
+  """
+  Its current occurrence is done (`momentsDone`): at least one time of the day ticked, and every required one.
+  """
   done: Boolean!
 
   """

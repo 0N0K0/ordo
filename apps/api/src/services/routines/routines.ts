@@ -290,7 +290,7 @@ export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: S
 }
 
 /**
- * Whether an occurrence is done: each of its required times of the day ticked.
+ * Whether an occurrence is done (`momentsDone`): at least one of its times of the day ticked, and each required one.
  * @param {RoutineTiming} routine Routine.
  * @param {string} date Occurrence (the day that identifies it).
  * @param {readonly { date: Date, slot: number }[]} checks Ticks of the routine.
@@ -300,7 +300,7 @@ export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: S
 function occurrenceDone(routine: RoutineTiming, date: string, checks: readonly { date: Date; slot: number }[], schedules: ScheduleContext): boolean {
   const ticked = new Set(checks.filter((check) => formatDay(check.date) === date).map((check) => check.slot));
   const slots = slotsOf(routine, date, schedules);
-  return ticked.size > 0 && momentsDone(slots.length ? slots : [{ optional: false }], (index) => ticked.has(index));
+  return momentsDone(slots, (index) => ticked.has(index));
 }
 
 /**
@@ -502,7 +502,7 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
     // Its own ticks, whichever it is (at 03:00 the next one may be ticked already).
     const ticked = new Set((ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot));
     const slots = slotsOf(routine, due, schedules);
-    // A done occurrence (every required time ticked) rings no more.
+    // A done occurrence (`momentsDone`: one time at least ticked, and every required one) rings no more.
     if (momentsDone(slots, (index) => ticked.has(index))) return [];
     const span: RoutineSpan = occurrenceOn(routine, due, schedules) ?? { start: due, end: due };
     const open = slots.flatMap((slot, index) => (ticked.has(index) ? [] : [{ ...slot, index, done: false }]));

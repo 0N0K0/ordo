@@ -559,7 +559,7 @@ function withSlotsDone(routine: Routine, indexes: number[], done: boolean, doneA
   return {
     ...routine,
     slots,
-    done: slots.length > 0 && momentsDone(slots, (index) => slots[index].done),
+    done: momentsDone(slots, (index) => slots[index].done),
     doneDates: any ? [day, ...others].sort().reverse() : others,
   };
 }
