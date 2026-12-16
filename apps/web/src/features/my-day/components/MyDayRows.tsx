@@ -1,5 +1,5 @@
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
-import { Anchor, Badge, Group, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, ColorSwatch, Group, Stack, Text, UnstyledButton } from '@mantine/core';
 import { Link } from 'react-router';
 import { shoppingOrderPath } from '../../../app/pages';
 import { ItemBadge } from '../../../components/items/ItemBadge';
@@ -8,7 +8,8 @@ import { openDeliveryForm } from '../../shopping/components/open-delivery-form';
 import { deliveryStateBadge, deliveryTitle, deliveryWindow } from '../../shopping/lib/delivery-format';
 import { possibleSlots, windowText, type MyDayRow as Row } from '@ordo/shared';
 import { CakeIcon, SparkleIcon } from '@phosphor-icons/react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { FoldButton } from '../../../components/actions/FoldButton';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { ItemKindIcon, type ItemKind } from '../../../components/items/ItemKindIcon';
 import type { BlockLine } from '../../calendar/lib/block-fields';
@@ -34,7 +35,7 @@ import { useTaskActions } from '../../tasks/hooks/use-task-actions';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useTaskLink } from '../../tasks/hooks/use-task-link';
 import { routineTimer, useRunningTimers } from '../../time/api';
-import type { MyDayBirthday, MyDayDelivery, MyDayEntry, MyDayEphemeris, MyDayEvent, MyDayRoutine, MyDayRoutineGroup, MyDayTask } from '../hooks/use-my-day';
+import type { MyDayBirthday, MyDayDelivery, MyDayEntry, MyDayEphemeris, MyDayEvent, MyDayHourSlot, MyDayRoutine, MyDayRoutineGroup, MyDayTask } from '../hooks/use-my-day';
 import classes from './MyDay.module.css';
 
 /** What every row of the day reads: the task context, today and the day shown. */
@@ -45,6 +46,9 @@ interface RowContext {
   /** Day shown (YYYY-MM-DD). */
   day: string;
 }
+
+/** What a row of a kind reads: its row, its item, and the button folding the items under it (none without any). */
+type KindRowProps<I> = RowContext & { row: Row<MyDayEntry>; item: I; fold: ReactNode };
 
 interface RowLineProps {
   /** State button (none for an event, an éphéméride, a birthday). Optional. */
@@ -64,6 +68,10 @@ interface RowLineProps {
    * (neutral without colour). Optional (the other rows have neither).
    */
   kind?: { kind: ItemKind; color: string | null; lines: readonly BlockLine[] };
+  /** Button folding the items under it, before its name. Optional. */
+  fold?: ReactNode;
+  /** A parent shown above its items there only (`MyDayRow.context`): toned down, in italics. Optional. Default = false. */
+  context?: boolean;
 }
 
 /**
@@ -74,7 +82,7 @@ interface RowLineProps {
  * @param {RowLineProps} props Component props.
  * @returns {JSX.Element} Line.
  */
-function RowLine({ state, time, label, details, actions, finished = null, kind }: RowLineProps) {
+function RowLine({ state, time, label, details, actions, finished = null, kind, fold, context = false }: RowLineProps) {
   const style = kind ? ({ '--item-color': kind.color ?? 'var(--mantine-color-default-border)' } as CSSProperties) : undefined;
   const lines = kind?.lines ?? [];
   return (
@@ -87,6 +95,7 @@ function RowLine({ state, time, label, details, actions, finished = null, kind }
       data-finished={finished ?? undefined}
       data-kind={kind?.kind}
       data-lines={lines.length > 0 || undefined}
+      data-context={context || undefined}
       style={style}
     >
       <span className={classes.state}>{state}</span>
@@ -95,6 +104,7 @@ function RowLine({ state, time, label, details, actions, finished = null, kind }
       </Text>
       <div className={classes.label}>
         <Group gap="xs" wrap="wrap">
+          {fold}
           {kind && <ItemKindIcon kind={kind.kind} />}
           {label}
           {details}
@@ -147,31 +157,34 @@ function OtherWindows({ row }: { row: Row<MyDayEntry> }) {
 }
 
 /**
- * Row of a task: its state button, its name (its panel), late, with no day having time for it, its chrono and its menu.
- * @param {RowContext & { row: Row<MyDayEntry>, item: MyDayTask }} props Component props.
+ * Row of a task: its state button, its name (its panel), late, with no day having time for it, its chrono and its menu;
+ * a parent task shown above its items there only (`context`): its name and its menu alone.
+ * @param {KindRowProps<MyDayTask>} props Component props.
  * @returns {JSX.Element} Row.
  */
-function TaskRow({ row, item, context, today }: RowContext & { row: Row<MyDayEntry>; item: MyDayTask }) {
+function TaskRow({ row, item, context, today, fold }: KindRowProps<MyDayTask>) {
   const { task } = item;
   const link = useTaskLink();
   const actions = useTaskActions(context);
   return (
     <RowLine
       kind={{ kind: 'task', color: item.color, lines: item.lines }}
-      state={<TaskDoneButton task={task} context={context} />}
+      fold={fold}
+      context={row.context}
+      state={row.context ? undefined : <TaskDoneButton task={task} context={context} />}
       time={row.time}
       finished={item.cancelled ? 'cancelled' : item.done ? 'done' : null}
       label={<OpenLabel onClick={() => link.open(task.id)}>{context.taskLabel(task)}</OpenLabel>}
       details={
         <>
-          {item.late && task.dueDay && <LateBadge due={task.dueDay} today={today} />}
-          {item.dayAlert && <TaskDayAlert />}
+          {!row.context && item.late && task.dueDay && <LateBadge due={task.dueDay} today={today} />}
+          {!row.context && item.dayAlert && <TaskDayAlert />}
           <OtherWindows row={row} />
         </>
       }
       actions={
         <>
-          {!task.closed && <TimerCell task={task} size="sm" />}
+          {!task.closed && !row.context && <TimerCell task={task} size="sm" />}
           <ActionsMenu name={task.label} items={actions.menu(task)} />
         </>
       }
@@ -182,10 +195,10 @@ function TaskRow({ row, item, context, today }: RowContext & { row: Row<MyDayEnt
 /**
  * Row of a time of the day of a routine: its state button (« Faite le »), its name (its panel, on that occurrence),
  * late (« Depuis … ») or « non faite » on a past day, its chrono and its menu.
- * @param {RowContext & { row: Row<MyDayEntry>, item: MyDayRoutine }} props Component props.
+ * @param {KindRowProps<MyDayRoutine>} props Component props.
  * @returns {JSX.Element} Row.
  */
-function RoutineRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntry>; item: MyDayRoutine }) {
+function RoutineRow({ row, item, today, day, fold }: KindRowProps<MyDayRoutine>) {
   const { routine, occurrence, slot } = item;
   const menuOf = useRoutineOccurrenceMenu();
   const running = useRunningTimers();
@@ -196,6 +209,7 @@ function RoutineRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntr
   return (
     <RowLine
       kind={{ kind: 'routine', color: item.color, lines: item.lines }}
+      fold={fold}
       state={
         <RoutineTickButton
           tick={{ id: routine.id, date: occurrence.date, slot: slot.index }}
@@ -250,23 +264,24 @@ function RoutineRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntr
 }
 
 /**
- * Head of a group of routines (a parent routine): no state button (it is never ticked), its name (its panel), its
- * progress « 2/3 » read from its sub-routines that count that day, and its menu; its sub-routines of the day under it. Dimmed
- * once they are all done.
- * @param {RowContext & { row: Row<MyDayEntry>, item: MyDayRoutineGroup }} props Component props.
+ * A parent routine above its sub-routines of an hour: no state button (it is never ticked), its name (its panel), its
+ * progress « 2/3 » read from its sub-routines that count that day (none when none counts), and its menu. Dimmed once
+ * they are all done.
+ * @param {KindRowProps<MyDayRoutineGroup>} props Component props.
  * @returns {JSX.Element} Row.
  */
-function RoutineGroupRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntry>; item: MyDayRoutineGroup }) {
+function RoutineGroupRow({ row, item, today, day, fold }: KindRowProps<MyDayRoutineGroup>) {
   const { routine, state, occurrence } = item;
   // Its own occurrence of that day, if any (moving it moves the sub-routines following its exceptions).
   const menu = useRoutineOccurrenceMenu()(routine, occurrence);
   return (
     <RowLine
       kind={{ kind: 'routine', color: item.color, lines: item.lines }}
+      fold={fold}
       time={row.time}
-      finished={state.complete ? 'done' : null}
+      finished={state?.complete ? 'done' : null}
       label={<OpenLabel onClick={() => openRoutineForm(occurrence ? { routine, occurrenceDate: occurrence.date } : { routine })}>{routine.label}</OpenLabel>}
-      details={<RoutineGroupProgress state={state} when={day === today ? 'aujourd’hui' : 'ce jour-là'} />}
+      details={state && <RoutineGroupProgress state={state} when={day === today ? 'aujourd’hui' : 'ce jour-là'} />}
       actions={<RowActions name={routine.label} primary={menu.primary || null} items={menu.items} />}
     />
   );
@@ -275,10 +290,10 @@ function RoutineGroupRow({ row, item, today, day }: RowContext & { row: Row<MyDa
 /**
  * Row of an occurrence of an event: no state button (« Annuler » / « Reporter » in its menu), its name (its
  * panel), its chrono and its menu; cancelled, struck through; over several days, its first or last day told.
- * @param {RowContext & { row: Row<MyDayEntry>, item: MyDayEvent }} props Component props.
+ * @param {KindRowProps<MyDayEvent>} props Component props.
  * @returns {JSX.Element} Row.
  */
-function EventRow({ row, item, context }: RowContext & { row: Row<MyDayEntry>; item: MyDayEvent }) {
+function EventRow({ row, item, context, fold }: KindRowProps<MyDayEvent>) {
   const { occurrence } = item;
   const openEvent = useEventForm(context);
   const menu = useEventMenu(occurrence);
@@ -286,6 +301,7 @@ function EventRow({ row, item, context }: RowContext & { row: Row<MyDayEntry>; i
   return (
     <RowLine
       kind={{ kind: 'event', color: item.color, lines: item.lines }}
+      fold={fold}
       time={row.time}
       finished={occurrence.calledOff ? 'cancelled' : null}
       label={<OpenLabel onClick={() => void openEvent({ occurrence })}>{occurrence.label}</OpenLabel>}
@@ -377,22 +393,71 @@ function BirthdayRow({ item }: { item: MyDayBirthday }) {
 }
 
 /**
- * A row of « Ma journée », by the kind of its item, with the tasks and routines under it (linked to an event, of a
- * group).
+ * Row of a slot of the whole day (at the head of the day): a square of its colour (the working hours in green), its name,
+ * « Indisponible » told.
+ * @param {{ slot: MyDayHourSlot }} props Component props.
+ * @param {MyDayHourSlot} props.slot Slot.
+ * @returns {JSX.Element} Row.
+ */
+export function DaySlotRow({ slot }: { slot: MyDayHourSlot }) {
+  return (
+    <RowLine
+      state={<ColorSwatch aria-hidden size={12} radius="xs" color={slot.color ?? 'var(--mantine-color-green-filled)'} />}
+      time={null}
+      label={<Text size="sm">{slot.label}</Text>}
+      details={
+        slot.unavailable && (
+          <Text size="xs" c="dimmed" fs="italic">
+            Indisponible
+          </Text>
+        )
+      }
+    />
+  );
+}
+
+/**
+ * Name of the item of a row, for the button folding the items under it.
+ * @param {MyDayEntry} item Item.
+ * @param {TaskContext} context Task context.
+ * @returns {string} Name.
+ */
+function itemName(item: MyDayEntry, context: TaskContext): string {
+  switch (item.kind) {
+    case 'task':
+      return context.taskLabel(item.task);
+    case 'routine':
+    case 'routineGroup':
+      return item.routine.label;
+    case 'event':
+      return item.occurrence.label;
+    case 'delivery':
+      return deliveryTitle(item.delivery);
+    case 'birthday':
+    case 'ephemeris':
+      return item.label;
+  }
+}
+
+/**
+ * A row of « Ma journée », by the kind of its item, with the items under it (linked to an event, its children):
+ * foldable, unfolded at first (the fold is kept nowhere).
  * @param {RowContext & { row: Row<MyDayEntry> }} props Component props.
  * @returns {JSX.Element} Row.
  */
 export function MyDayRowView({ row, ...rest }: RowContext & { row: Row<MyDayEntry> }) {
   const { item } = row;
+  const [open, setOpen] = useState(true);
+  const fold = row.children.length ? <FoldButton expanded={open} onToggle={() => setOpen(!open)} item={itemName(item, rest.context)} /> : null;
   const line =
     item.kind === 'task' ? (
-      <TaskRow row={row} item={item} {...rest} />
+      <TaskRow row={row} item={item} fold={fold} {...rest} />
     ) : item.kind === 'routine' ? (
-      <RoutineRow row={row} item={item} {...rest} />
+      <RoutineRow row={row} item={item} fold={fold} {...rest} />
     ) : item.kind === 'routineGroup' ? (
-      <RoutineGroupRow row={row} item={item} {...rest} />
+      <RoutineGroupRow row={row} item={item} fold={fold} {...rest} />
     ) : item.kind === 'event' ? (
-      <EventRow row={row} item={item} {...rest} />
+      <EventRow row={row} item={item} fold={fold} {...rest} />
     ) : item.kind === 'delivery' ? (
       <DeliveryRow row={row} item={item} />
     ) : item.kind === 'ephemeris' ? (
@@ -404,11 +469,13 @@ export function MyDayRowView({ row, ...rest }: RowContext & { row: Row<MyDayEntr
   return (
     <Stack gap={0}>
       {line}
-      <Stack gap={0} className={classes.children}>
-        {row.children.map((child) => (
-          <MyDayRowView key={child.item.key} row={child} {...rest} />
-        ))}
-      </Stack>
+      {open && (
+        <Stack gap={0} className={classes.children}>
+          {row.children.map((child) => (
+            <MyDayRowView key={child.item.key} row={child} {...rest} />
+          ))}
+        </Stack>
+      )}
     </Stack>
   );
 }

@@ -6,6 +6,8 @@ import * as fmt from '../../../lib/format';
 import { useShoppingData, useShoppingLists, type ShoppingOrder, type ShoppingStore } from '../api';
 import { deliveryStateBadge } from '../lib/delivery-format';
 import { orderEstimate, paidAmountColumn } from '../lib/order-format';
+import { projectColumn } from '../../projects/lib/project-column';
+import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 
 /**
  * States of the deliveries of an order, read at an instant (each once, in the order of the states).
@@ -19,8 +21,8 @@ export const orderDeliveryStates = (order: ShoppingOrder, now: number): string[]
 };
 
 /**
- * Columns of the table of the orders: its name, its list (left out on the page of a list), its store, its day, its
- * number, the states of its deliveries, its amount (the entry paying it alone; « partagé » when it pays another order too, out of the
+ * Columns of the table of the orders: its name, its list (left out on the page of a list), its project, its store, its
+ * day, its number, the states of its deliveries, its amount (the entry paying it alone; « partagé » when it pays another order too, out of the
  * totals) and the estimate of its items, its items.
  * @param {{ withList: boolean, now: number }} options Whether the list is shown, and now (the states of the deliveries).
  * @returns {DataColumn<ShoppingOrder>[]} Columns.
@@ -28,20 +30,34 @@ export const orderDeliveryStates = (order: ShoppingOrder, now: number): string[]
 export function useOrderColumns({ withList, now }: { withList: boolean; now: number }): DataColumn<ShoppingOrder>[] {
   const { data } = useShoppingData();
   const { data: lists } = useShoppingLists();
-  return useMemo(() => orderColumns({ stores: data?.shoppingStores ?? [], lists: lists ?? [], withList, now }), [data, lists, withList, now]);
+  const { context } = useTaskContext();
+  return useMemo(() => orderColumns({ stores: data?.shoppingStores ?? [], lists: lists ?? [], withList, now, context }), [data, lists, withList, now, context]);
 }
 
 /**
  * Columns of the table of the orders (see `useOrderColumns`), from what they read.
- * @param {{ stores: readonly ShoppingStore[], lists: readonly { id: string, label: string }[], withList: boolean, now: number }} env Stores, lists, whether the list is shown, now.
+ * @param {{ stores: readonly ShoppingStore[], lists: readonly { id: string, label: string }[], withList: boolean, now: number, context?: TaskContext | null }} env Stores, lists, whether the list is shown, now, names of the projects (none: while they load).
  * @returns {DataColumn<ShoppingOrder>[]} Columns.
  */
-export function orderColumns({ stores, lists, withList, now }: { stores: readonly ShoppingStore[]; lists: readonly { id: string; label: string }[]; withList: boolean; now: number }): DataColumn<ShoppingOrder>[] {
+export function orderColumns({
+  stores,
+  lists,
+  withList,
+  now,
+  context = null,
+}: {
+  stores: readonly ShoppingStore[];
+  lists: readonly { id: string; label: string }[];
+  withList: boolean;
+  now: number;
+  context?: TaskContext | null;
+}): DataColumn<ShoppingOrder>[] {
   const storeName = (order: ShoppingOrder) => stores.find((store) => store.id === order.storeId)?.label ?? '';
   const listName = (order: ShoppingOrder) => lists.find((list) => list.id === order.shoppingListId)?.label ?? '';
   const columns: (DataColumn<ShoppingOrder> | null)[] = [
     { id: 'label', required: true, label: 'Commande', size: 240, locked: true, sortValue: (order) => order.label, text: (order) => order.label },
     withList ? { id: 'shoppingList', label: 'Liste d’achats', size: 200, groupable: true, sortValue: (order) => listName(order) || null, text: listName } : null,
+    projectColumn<ShoppingOrder>(context, (order) => order.projectId ?? null, { bulk: false, hiddenByDefault: true }),
     {
       id: 'store',
       label: 'Magasin',

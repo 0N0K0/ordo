@@ -1,7 +1,7 @@
 import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
-import { SHOPPING_LIST_PAYMENTS, SHOPPING_RENEWALS } from '@ordo/shared';
+import { SHOPPING_LIST_PAYMENTS, SHOPPING_RENEWALS, shoppingListProjectIds } from '@ordo/shared';
 import { MISSING_SELECT, productsMissing } from '../../services/shopping/stock';
 import { ProductStockPatch, productStockPatch } from './stock';
 import { createShoppingListFrom, type ListsAdded } from '../../services/shopping/lists';
@@ -19,6 +19,7 @@ import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
 import { itemTarget } from '../item-target';
 import { attachEntry, ENTRY_SHARED, entryShared, shoppingListPayments } from '../../services/shopping/entry-links';
+import { LIST_PROJECTS, listProjectSources } from '../../services/shopping/list-projects';
 
 labelObject('ShoppingStorage', { description: 'Storage mode of perishable products (fresh, frozen…).' });
 
@@ -167,12 +168,38 @@ builder.prismaObject('ShoppingItem', {
   }),
 });
 
+/** Occurrence of a routine a shopping list is for: the routine and the day that identifies the occurrence. */
+const RoutineOccurrenceLinkRef = builder.objectRef<{ routineId: string; date: Date }>('ShoppingListRoutineOccurrence').implement({
+  description: 'Occurrence of a routine a shopping list is for.',
+  fields: (t) => ({
+    routineId: t.exposeID('routineId'),
+    date: t.expose('date', { type: 'Date', description: 'Day that identifies the occurrence (its ticks, comments, links).' }),
+  }),
+});
+
+const RoutineOccurrenceLinkInput = builder.inputType('ShoppingListRoutineOccurrenceInput', {
+  description: 'Occurrence of a routine a shopping list is for: the routine, and the day that identifies the occurrence.',
+  fields: (t) => ({ routineId: t.id({ required: true }), date: t.field({ type: 'Date', required: true }) }),
+});
+
 builder.prismaObject('ShoppingList', {
   description: 'Shopping list, possibly attached to some tasks and to the treasury entry paying its items in no order; some of its items ordered (`shoppingOrders`).',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     taskIds: t.idList(relationIds('tasks')),
+    projectId: t.exposeID('projectId', { nullable: true, description: 'Project it is put in by hand (its own field).' }),
+    projectIds: t.idList({
+      description: 'Projects it is in: its own, those of its tasks and those of the routines of the occurrences it is for, each once (`shoppingListProjectIds`).',
+      select: LIST_PROJECTS,
+      resolve: (list) => shoppingListProjectIds(listProjectSources(list)),
+    }),
+    routineOccurrences: t.field({
+      type: [RoutineOccurrenceLinkRef],
+      description: 'Occurrences of routines it is for, by day.',
+      select: { routineOccurrences: { select: { routineId: true, date: true }, orderBy: [{ date: 'asc' }, { routineId: 'asc' }] } },
+      resolve: (list) => list.routineOccurrences,
+    }),
     entryId: t.exposeID('entryId', { nullable: true }),
     entry: t.relation('entry', { nullable: true, description: 'Treasury entry paying its items in no order (bought in a store): its amount is the amount of the list when it pays it alone (`entryShared`).' }),
     entryShared: t.boolean({
@@ -333,17 +360,39 @@ builder.mutationFields((t) => ({
   createShoppingList: t.field({
     type: NewShoppingListRef,
     description: 'Creates a shopping list: empty, with the missing products (missing; without quantity, to fill in) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
-    args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), listIds: t.arg.idList() },
-    resolve: async (_root, { label, taskIds, missing, listIds }) => {
-      const { shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [] });
+    args: {
+      label: t.arg.string({ required: true }),
+      taskIds: t.arg.idList({ required: true }),
+      missing: t.arg.boolean({ required: true }),
+      listIds: t.arg.idList(),
+      projectId: t.arg.id({ description: 'Project it is put in (none: none).' }),
+    },
+    resolve: async (_root, { label, taskIds, missing, listIds, projectId }) => {
+      const { shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [], projectId: projectId || null });
       return { id: shoppingList.id, lists: added };
     },
   }),
   updateShoppingList: t.prismaField({
     type: 'ShoppingList',
-    description: 'Renames a list and / or changes its tasks (omitted: unchanged); gives it back as saved.',
-    args: { id: t.arg.id({ required: true }), label: t.arg.string(), taskIds: t.arg.idList() },
-    resolve: (query, _root, { id, label, taskIds }) => reloaded(prisma.shoppingList, query, shopping.updateShoppingList(id, { label: label ?? undefined, taskIds: taskIds ?? undefined })),
+    description: 'Renames a list, changes its tasks, its project (null: none) and / or the occurrences of routines it is for (omitted: unchanged); gives it back as saved.',
+    args: {
+      id: t.arg.id({ required: true }),
+      label: t.arg.string(),
+      taskIds: t.arg.idList(),
+      projectId: t.arg.id(),
+      routineOccurrences: t.arg({ type: [RoutineOccurrenceLinkInput] }),
+    },
+    resolve: (query, _root, { id, label, taskIds, projectId, routineOccurrences }) =>
+      reloaded(
+        prisma.shoppingList,
+        query,
+        shopping.updateShoppingList(id, {
+          label: label ?? undefined,
+          taskIds: taskIds ?? undefined,
+          projectId: projectId === undefined ? undefined : projectId || null,
+          routineOccurrences: routineOccurrences ?? undefined,
+        }),
+      ),
   }),
   setShoppingListClosed: t.boolean({
     args: { id: t.arg.id({ required: true }), closed: t.arg.boolean({ required: true }) },

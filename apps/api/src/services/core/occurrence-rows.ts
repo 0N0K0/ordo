@@ -224,6 +224,8 @@ export interface OccurrenceLoss {
   checklists: number;
   /** Links between routines and events deleted with them. */
   links: number;
+  /** Links of shopping lists with them deleted (the lists stay). */
+  shoppingLists: number;
 }
 
 /** What a change of rule takes from the occurrences it makes disappear, and how to delete it. */
@@ -235,8 +237,9 @@ export interface LostOccurrences extends OccurrenceLoss {
 }
 
 /**
- * Refuses a change that loses comments, times, started checklists or links between routines and events without
- * confirmation: CONFIRMATION_REQUIRED, extension `lost` (`{ times, comments, checklists, links }`, summed); times only
+ * Refuses a change that loses comments, times, started checklists, links between routines and events or links of
+ * shopping lists without confirmation: CONFIRMATION_REQUIRED, extension `lost` (`{ times, comments, checklists, links,
+ * shoppingLists }`, summed); times only
  * kept elsewhere just leave, and checklists not started go, unasked.
  * @param {readonly OccurrenceLoss[]} losses What the change takes, item by item.
  * @param {boolean} [confirmLoss] Loss confirmed (true), to confirm (false). Optional. Default = no question (internal change).
@@ -248,9 +251,14 @@ export function assertLossConfirmed(losses: readonly OccurrenceLoss[], confirmLo
     comments: sumOf(losses, (item) => item.comments),
     checklists: sumOf(losses, (item) => item.checklists),
     links: sumOf(losses, (item) => item.links),
+    shoppingLists: sumOf(losses, (item) => item.shoppingLists),
   };
-  if (confirmLoss === false && (lost.times || lost.comments || lost.checklists || lost.links)) {
-    throw clientError('CONFIRMATION_REQUIRED', 'Ce changement fait disparaître des occurrences qui ont des commentaires, des temps, des listes à cocher commencées ou des liens entre routines et évènements : confirmez pour continuer.', { lost });
+  if (confirmLoss === false && (lost.times || lost.comments || lost.checklists || lost.links || lost.shoppingLists)) {
+    throw clientError(
+      'CONFIRMATION_REQUIRED',
+      'Ce changement fait disparaître des occurrences qui ont des commentaires, des temps, des listes à cocher commencées, des liens entre routines et évènements ou des listes d’achats rattachées : confirmez pour continuer.',
+      { lost },
+    );
   }
 }
 
@@ -263,5 +271,5 @@ export function assertLossConfirmed(losses: readonly OccurrenceLoss[], confirmLo
 export function refusedLoss(error: unknown): OccurrenceLoss | null {
   if (!(error instanceof GraphQLError) || error.extensions.code !== 'CONFIRMATION_REQUIRED') return null;
   const lost = error.extensions.lost as Partial<OccurrenceLoss> | undefined;
-  return lost ? { times: lost.times ?? 0, comments: lost.comments ?? 0, checklists: lost.checklists ?? 0, links: lost.links ?? 0 } : null;
+  return lost ? { times: lost.times ?? 0, comments: lost.comments ?? 0, checklists: lost.checklists ?? 0, links: lost.links ?? 0, shoppingLists: lost.shoppingLists ?? 0 } : null;
 }

@@ -15,6 +15,7 @@ import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
+import { projectColumn } from '../../projects/lib/project-column';
 import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingOrder, type ShoppingProduct, type ShoppingStore } from '../api';
 import type { ShoppingDelivery } from '../api/orders';
 import { paidAmountColumn } from '../lib/order-format';
@@ -22,7 +23,7 @@ import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
 import { consumableColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
-import { leftToBuy, shoppingListClosed, shoppingListTasks, shoppingProgress } from '../lib/shopping-format';
+import { leftToBuy, shoppingListClosed, shoppingProgress } from '../lib/shopping-format';
 import { usePeople } from './use-people';
 
 type ShoppingItem = ShoppingList['items'][number];
@@ -96,14 +97,6 @@ interface ListEnv {
 }
 
 /**
- * Projects of the tasks of a list.
- * @param {ShoppingList} list List.
- * @param {TaskContext | null} context Task context.
- * @returns {string[]} Project ids.
- */
-const projectsOf = (list: ShoppingList, context: TaskContext | null) => [...new Set(shoppingListTasks(list, context).flatMap((task) => (task.projectId ? [task.projectId] : [])))];
-
-/**
  * Columns of the lists: shown, sorted, filtered, grouped, exported as on every table.
  * @param {ListEnv} env Tasks, categories and stores.
  * @returns {DataColumn<ShoppingList>[]} Columns.
@@ -115,7 +108,7 @@ export function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
     const task = context?.taskById.get(id);
     return task ? (context?.taskLabel(task) ?? taskNumbered(task)) : '';
   };
-  const projectNames = (list: ShoppingList) => projectsOf(list, context).map((id) => context?.projectLabel(id) ?? '');
+  const projectNames = (list: ShoppingList) => list.projectIds.map((id) => context?.projectLabel(id) ?? '');
   const categoryNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.categoryId ? [categoryPath.get(item.categoryId) ?? ''] : [])))];
   const storeNames = (list: ShoppingList) => [...new Set(list.items.flatMap((item) => (item.storeId ? [env.stores.find((store) => store.id === item.storeId)?.label ?? ''] : [])))];
   const listState = (list: ShoppingList) => (shoppingListClosed(list, context) ? 'CLOSED' : 'OPEN');
@@ -130,19 +123,17 @@ export function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
       text: (list) => list.taskIds.map(taskLabel).filter(Boolean).join(', '),
       filter: { kind: 'choices', value: (list) => list.taskIds, options: context ? context.taskOptions(context.tasks) : [] },
     },
+    projectColumn<ShoppingList>(context, (list) => list.projectId ?? null, { hiddenByDefault: true }),
     {
-      id: 'project',
-      label: 'Projet',
-      size: 180,
+      id: 'projects',
+      label: 'Tous ses projets',
+      size: 200,
       hiddenByDefault: true,
-      sortValue: (list) =>
-        projectsOf(list, context)
-          .map((id) => context?.projectLabel(id) ?? '')
-          .sort()[0] ?? null,
+      sortValue: (list) => projectNames(list).sort()[0] ?? null,
       ...multiValues(projectNames),
       filter: {
         kind: 'choices',
-        value: (list) => projectsOf(list, context),
+        value: (list) => list.projectIds,
         options: context ? context.projectOptions(context.projects) : [],
       },
     },

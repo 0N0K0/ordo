@@ -403,7 +403,8 @@ export const deleteProject = automated(async function deleteProject(id: string):
  * What the deletion of projects takes with them and what leaves them, counted for its confirmation (`releaseProjects`
  * and the database cascades). Deleted with them: their milestones, sprints, GitHub links, views, dashboards, resources,
  * mail copies, the times left with nothing attached (not billed) and the comments of those times. Left without
- * project: their tasks, their other times, routines, events, alarms, lists, accounting documents (imported ones
+ * project: their tasks, their other times, routines, events, alarms, lists, shopping lists and orders (by their own
+ * field), accounting documents (imported ones
  * included), treasury entries (the entry or one of its lines in a project) and scheduled mails.
  */
 export interface ProjectLosses {
@@ -422,6 +423,8 @@ export interface ProjectLosses {
   events: number;
   alarms: number;
   lists: number;
+  shoppingLists: number;
+  shoppingOrders: number;
   documents: number;
   treasuryEntries: number;
   scheduledMails: number;
@@ -435,7 +438,7 @@ export interface ProjectLosses {
 export async function projectLosses(projectIds: string[]): Promise<ProjectLosses> {
   const inProjects = { projectId: { in: projectIds } };
   const timesGone = projectTimeGoneWhere(projectIds);
-  const [milestones, sprints, githubLinks, views, dashboards, resources, mails, times, comments, tasks, allTimes, routines, events, alarms, lists, documents, imported, treasuryEntries, scheduledMails] =
+  const [milestones, sprints, githubLinks, views, dashboards, resources, mails, times, comments, tasks, allTimes, routines, events, alarms, lists, shoppingLists, shoppingOrders, documents, imported, treasuryEntries, scheduledMails] =
     await Promise.all([
       prisma.milestone.count({ where: inProjects }),
       prisma.sprint.count({ where: inProjects }),
@@ -452,6 +455,8 @@ export async function projectLosses(projectIds: string[]): Promise<ProjectLosses
       prisma.calendarEvent.count({ where: inProjects }),
       prisma.alarm.count({ where: inProjects }),
       prisma.list.count({ where: inProjects }),
+      prisma.shoppingList.count({ where: inProjects }),
+      prisma.shoppingOrder.count({ where: inProjects }),
       prisma.accountingDocument.count({ where: inProjects }),
       prisma.importedDocument.count({ where: inProjects }),
       // A split entry leaves the project by one of its lines too.
@@ -474,6 +479,8 @@ export async function projectLosses(projectIds: string[]): Promise<ProjectLosses
     events,
     alarms,
     lists,
+    shoppingLists,
+    shoppingOrders,
     documents: documents + imported,
     treasuryEntries,
     scheduledMails,

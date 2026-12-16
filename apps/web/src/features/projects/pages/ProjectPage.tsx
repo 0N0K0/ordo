@@ -54,6 +54,7 @@ import { ProjectMailsPanel } from '../../mail/components/ProjectMailsPanel';
 import { ProjectTimePanel } from '../../time/components/ProjectTimePanel';
 import { RoutinesPanel } from '../../routines/components/RoutinesPanel';
 import { ShoppingListsPanel } from '../../shopping/components/ShoppingListsPanel';
+import { OrdersTable } from '../../shopping/components/OrdersTable';
 import { TaskBoard } from '../../tasks/components/TaskBoard';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useProjectTree, type Project } from '../api';
@@ -375,7 +376,13 @@ export function ProjectPage() {
           <RoutinesPanel key={project.id} projectId={project.archived ? undefined : project.id} projectIds={tree} />
         </PageTabs.Panel>
         <PageTabs.Panel value="shopping">
-          <ShoppingListsPanel key={project.id} projectId={project.id} projectIds={tree} />
+          <Stack key={project.id} gap="lg">
+            <ShoppingListsPanel projectId={project.id} projectIds={tree} createProjectId={project.archived ? undefined : project.id} />
+            <Stack gap="sm">
+              <SectionHeader title="Commandes" />
+              <OrdersTable projectId={project.id} projectIds={tree} createProjectId={project.archived ? undefined : project.id} />
+            </Stack>
+          </Stack>
         </PageTabs.Panel>
         <PageTabs.Panel value="lists">
           <ListsTable key={project.id} projectId={project.id} />

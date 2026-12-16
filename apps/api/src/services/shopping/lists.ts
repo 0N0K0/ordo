@@ -33,7 +33,7 @@ import { Prisma, type List, type ListItem, type Checklist, type ChecklistItem, t
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, createShoppingList, editablePlace, type ItemPlace, shoppingListPlace, tasksClosed } from './shopping';
-import { holderItems, lockHolderItems, OUT_OF_DELIVERY } from './holders';
+import { holderItems, lockPlace, OUT_OF_DELIVERY } from './holders';
 import { assertPeople, peopleData, peopleIds, withPeople, type WithPeople } from './people';
 import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
@@ -522,7 +522,7 @@ async function addPartsToList(place: ItemPlace, parts: ListPart[], listIds: read
   const productById = mapById(products);
   return inTransaction(async () => {
     // One at a time on a holder: two lists added at once read the items the other wrote.
-    await lockHolderItems(prisma, place.holderId);
+    await lockPlace(place);
     const items = await prisma.shoppingItem.findMany({
       where: { ...holderItems(place.holderId), purchasedAt: null },
       select: { id: true, productId: true, label: true, unitId: true, optional: true, orderId: true, sources: { select: { id: true, listId: true, label: true, needed: true, position: true }, ...SOURCES_ORDER } },
@@ -653,10 +653,19 @@ export const CLOSED_TASKS_LISTS_MESSAGE = 'Les tâches choisies sont toutes ferm
  * followed in stock brings only what the stock lacks, the lists sharing its stock), in the order given; all of it in
  * one transaction (all written or none). The lists are checked before anything is written: 50 at most, each existing
  * and not archived; refused when the tasks chosen are all closed (the list would be closed with them).
- * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[] }} input List, whether it takes the missing products, lists.
+ * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[], projectId?: string | null }} input List, whether it takes the missing products, lists, its own project.
  * @returns {Promise<{ shoppingList: ShoppingList } & ListsAdded>} Shopping list, and the parts of its lists added and covered by the stock.
  */
-export async function createShoppingListFrom({ listIds, ...input }: { label: string; taskIds: string[]; missing: boolean; listIds: string[] }): Promise<{ shoppingList: ShoppingList } & ListsAdded> {
+export async function createShoppingListFrom({
+  listIds,
+  ...input
+}: {
+  label: string;
+  taskIds: string[];
+  missing: boolean;
+  listIds: string[];
+  projectId?: string | null;
+}): Promise<{ shoppingList: ShoppingList } & ListsAdded> {
   if (new Set(listIds).size > NEW_SHOPPING_LIST_LISTS_MAX) throw fieldError('listIds', `${NEW_SHOPPING_LIST_LISTS_MAX} listes au plus.`);
   const lists = await activeIds(prisma.list, listIds, 'Liste', { field: 'listIds' });
   if (lists.length && tasksClosed(await prisma.task.findMany({ where: { id: { in: input.taskIds } }, select: { closedAt: true } }))) throw fieldError('taskIds', CLOSED_TASKS_LISTS_MESSAGE);
@@ -682,7 +691,7 @@ export async function createShoppingListFrom({ listIds, ...input }: { label: str
 export async function removeListFromShoppingList(target: ItemTarget, listId: string): Promise<void> {
   const place = await editablePlace(target);
   await inTransaction(async () => {
-    await lockHolderItems(prisma, place.holderId);
+    await lockPlace(place);
     const items = await prisma.shoppingItem.findMany({
       where: { ...(place.orderId ? { orderId: place.orderId } : holderItems(place.holderId)), sources: { some: { listId } } },
       include: { ...withPeople, sources: { select: { id: true, listId: true, needed: true, position: true } }, _count: { select: { comments: true } } },

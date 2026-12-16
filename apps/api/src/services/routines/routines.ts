@@ -145,6 +145,7 @@ import { storedLocation } from '../core/geo';
 import { placeLegacyComments, restoreComments, type CommentSnapshot, type GoneCommentOccurrences } from '../core/comments';
 import { assertLossConfirmed, type AfterSave, type LostOccurrences } from '../core/occurrence-rows';
 import { deleteGoneOccurrenceRows, lostOccurrences, occurrenceRowIds, putOccurrenceRows, remapOccurrenceRows } from '../calendar/occurrence-rows';
+import { deleteMergedShoppingLinkNotes, mergedShoppingLinkNotes, noteMergedShoppingLinks, restoreMergedShoppingLinks, shoppingLinksMerged } from '../shopping/list-routines';
 import {
   constrains,
   occurrenceSlots,
@@ -1279,6 +1280,8 @@ export async function updateRoutine(id: string, given: RoutineInput, options: Om
   // The whole routine given (a patch checks what it gives, `patchRoutine`): a value now its parent's, or for its
   // sub-routines theirs, inherited.
   if (!options.touched) await inheritEqualRoutineValues([id]);
+  // Its « quand » changed (its exceptions with it, or the days they apply to): notes of merges no longer there deleted.
+  if (touches(options, [...WHEN_KEYS, 'parentId'])) await pruneMergedShoppingLinks();
   return removed;
 }
 
@@ -2148,7 +2151,7 @@ function hasOpened(routine: Routine, occurrence: string, today: string, schedule
 }
 
 /** Refusal of a day given that designates no occurrence of the routine. */
-const NO_OCCURRENCE = 'Cette routine n’a pas d’occurrence ce jour-là.';
+export const NO_OCCURRENCE = 'Cette routine n’a pas d’occurrence ce jour-là.';
 
 /**
  * Checks that a time of the day of an occurrence of a routine can be ticked or unticked, nothing written.
@@ -2521,8 +2524,12 @@ async function saveExceptions(routine: Routine, { before, exceptions, dead = [] 
   const strandedRefusal = merging ? mergeRefusal(stranded.length) : null;
   if (strandedRefusal) throw clientError('BAD_USER_INPUT', strandedRefusal);
   const mergedRows = merging ? await occurrenceRowIds('routineId', [routine.id, ...following], date) : [];
-  const rowsRefusal = merging ? mergeRefusal(0, mergedRows.length) : null;
+  // Its links with shopping lists the day it goes to has already: dropped by the merge, noted to be made again if it is
+  // undone (`ShoppingListRoutineMerge`), counted by the refusal.
+  const mergedShoppingLinks = merging ? await shoppingLinksMerged([routine.id, ...following], date, key) : [];
+  const rowsRefusal = merging ? mergeRefusal(0, mergedRows.length, mergedShoppingLinks.length) : null;
   if (rowsRefusal) throw clientError('BAD_USER_INPUT', rowsRefusal);
+  await noteMergedShoppingLinks(mergedShoppingLinks, from);
   // Cancelled or merged: the exception it had before is kept, given back when that is undone.
   const previous = move && previousMove(prior, move);
   const saved = exceptions.map((item) => (item === move && (merging || previous) ? { ...item, ...(merging && { mergedRows }), ...(previous && { previous }) } : item));
@@ -2531,6 +2538,7 @@ async function saveExceptions(routine: Routine, { before, exceptions, dead = [] 
   await follow();
   // An exception now its parent's (or, for its sub-routines, theirs): left out, inherited.
   await inheritEqualRoutineValues([routine.id]);
+  await pruneMergedShoppingLinks();
   return key;
 }
 
@@ -2556,6 +2564,25 @@ export async function placeLegacyRoutineComments(ids: readonly string[]): Promis
       return current ?? next ?? lastOccurrenceBefore(routine, day, schedules) ?? firstOccurrence(routine, schedules) ?? formatDay(routine.startDate);
     };
   });
+}
+
+/**
+ * Deletes the notes of links with shopping lists dropped by merges (`ShoppingListRoutineMerge`) whose merge is no
+ * longer there: the routine has no merged occurrence of that day among the exceptions it goes by (its own, or its
+ * parent's it follows), its exceptions changed or removed another way than by undoing the merge. Run after each write
+ * of the exceptions of routines; nothing read without any note.
+ * @returns {Promise<void>}
+ */
+export async function pruneMergedShoppingLinks(): Promise<void> {
+  const notes = await mergedShoppingLinkNotes();
+  if (!notes.length) return;
+  const schedules = await loadScheduleContext();
+  const routines = mapById(await prisma.routine.findMany({ where: { id: { in: [...new Set(notes.map((note) => note.routineId))] } } }));
+  const merged = new Map<string, Set<string>>();
+  for (const routine of routines.values()) {
+    merged.set(routine.id, new Set(liveExceptions(occurrenceTiming(routine, schedules), schedules).flatMap((item) => (item.merged ? [item.date] : []))));
+  }
+  await deleteMergedShoppingLinkNotes(notes.filter((note) => !merged.get(note.routineId)?.has(note.date)).map((note) => note.id));
 }
 
 /**
@@ -2632,6 +2659,7 @@ export async function removeRoutineException(id: string, from: string, comments:
   if (move.merged) {
     await prisma.routine.update({ where: { id }, data: await ownExceptionsData(found, withDead(dead, next)) });
     await putOccurrenceRows('routineId', move.mergedRows ?? [], target);
+    await restoreMergedShoppingLinks(await subtreeIds('routine', id), from, target);
     // Its sub-routines settled with its exceptions.
     await inheritEqualRoutineValues([id]);
   } else {
@@ -2640,6 +2668,7 @@ export async function removeRoutineException(id: string, from: string, comments:
     await saveExceptions(found, { before: exceptions, exceptions: next, dead }, key);
   }
   await restoreComments('ROUTINE', id, target, comments);
+  await pruneMergedShoppingLinks();
 }
 
 /**
@@ -3423,6 +3452,7 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
   await patchRoutine(id, saved.changes, { confirmLoss: true });
   await prisma.routine.update({ where: { id }, data: await ownExceptionsData(await findRoutine(id), saved.exceptions, true) });
   await dropComments();
+  await pruneMergedShoppingLinks();
   return { comments: [] };
 }
 

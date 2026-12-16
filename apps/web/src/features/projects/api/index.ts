@@ -184,6 +184,8 @@ graphql(`
     events
     alarms
     lists
+    shoppingLists
+    shoppingOrders
     documents
     treasuryEntries
     scheduledMails

@@ -48,6 +48,7 @@ graphql(`
     date
     number
     url
+    projectId
     entryId
     entry {
       ...ShoppingPaidEntryFields
@@ -138,6 +139,17 @@ const DeleteOrder = graphql(`
     deleteShoppingOrder(id: $id)
   }
 `);
+const SetOrderList = graphql(`
+  mutation SetShoppingOrderList($id: ID!, $shoppingListId: ID, $positions: [ShoppingItemPositionInput!]) {
+    setShoppingOrderList(id: $id, shoppingListId: $shoppingListId, positions: $positions) {
+      orderId
+      positions {
+        id
+        position
+      }
+    }
+  }
+`);
 const AttachEntry = graphql(`
   mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {
     attachShoppingOrderEntry(id: $id, entryId: $entryId)
@@ -220,6 +232,11 @@ export function useOrderMutations() {
       written: (client, saved) => writeInLists(client, shoppingOrdersKey, saved, true),
     }),
     deleteOrder: useOrderMutation(async ({ id }: { id: string }) => (await execute(DeleteOrder, { id })).deleteShoppingOrder),
+    // Its items change list with it: the lists and orders reloaded, and the deliveries (the name of their order).
+    setOrderList: useOrderMutation(
+      async (variables: { id: string; shoppingListId: string | null; positions?: { id: string; position: number }[] }) => (await execute(SetOrderList, variables)).setShoppingOrderList,
+      [expectedDeliveriesKey],
+    ),
     // The entry gets lines of split.
     attachEntry: useOrderMutation(async (variables: { id: string; entryId: string | null }) => (await execute(AttachEntry, variables)).attachShoppingOrderEntry, [treasuryKey]),
     createDelivery: useOrderMutation(async (variables: { orderId: string; input: ShoppingDeliveryInput }) => (await execute(CreateDelivery, variables)).createShoppingDelivery),

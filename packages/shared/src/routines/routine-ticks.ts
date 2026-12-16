@@ -274,20 +274,6 @@ export function routineSlotListedOn(occurrence: Pick<RoutineTickOccurrence, 'sta
   return shown && routineMomentShown(slot);
 }
 
-/**
- * Whether a time of the day of a sub-routine listed on a day goes under its parent (its group): an optional one
- * always; a required one when its occurrence counts for its group that day (`routineCountsOn`); never one of a
- * cancelled occurrence, nor of a late one (read apart).
- * @param {Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled' | 'slots'>} occurrence Occurrence, with its ticks.
- * @param {RoutineTickSlot} slot Time of the day.
- * @param {string} day Day (YYYY-MM-DD).
- * @param {Date} [now] Now: the end of a night shows until its last window has ended. Optional. Default = now.
- * @returns {boolean} Under its parent.
- */
-export function routineSlotInGroupOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled' | 'slots'>, slot: RoutineTickSlot, day: string, now: Date = new Date()): boolean {
-  return !occurrence.cancelled && (slot.optional || routineCountsOn(occurrence, day, now));
-}
-
 /** A moment of a group on a day: moment `index` of its sub-routines that count that day (`routineCountsOn`). */
 export interface RoutineGroupMoment {
   index: number;

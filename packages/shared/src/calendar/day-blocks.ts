@@ -243,6 +243,30 @@ const minutesWithin = (interval: DayInterval, others: readonly DayInterval[]): n
 export const freeWindows = (slotsOn: SlotsOn, day: string): DayInterval[] => (itemWindowsOn(null, slotsOn, day) ?? [{ fromTime: null, dueTime: null }]).map(windowMinutes);
 
 /**
+ * Free zones of a day: the parts of some windows (the time out of the slots « Indisponible », `freeWindows`) that
+ * nothing busy covers, from a minute on (now, today), in order; none empty.
+ * @param {readonly DayInterval[]} windows Windows, in order, not overlapping.
+ * @param {readonly DayInterval[]} busy Intervals taken, in any order, overlapping or not.
+ * @param {number} [from] First minute free (now, today). Optional. Default = 0.
+ * @returns {DayInterval[]} Free zones, in order.
+ */
+export function freeZones(windows: readonly DayInterval[], busy: readonly DayInterval[], from = 0): DayInterval[] {
+  const taken = [...busy].sort((a, b) => a.start - b.start);
+  const zones: DayInterval[] = [];
+  for (const window of windows) {
+    let at = Math.max(window.start, from);
+    for (const interval of taken) {
+      if (interval.start >= window.end) break;
+      if (interval.end <= at) continue;
+      if (interval.start > at) zones.push({ start: at, end: interval.start });
+      at = Math.max(at, interval.end);
+    }
+    if (window.end > at) zones.push({ start: at, end: window.end });
+  }
+  return zones;
+}
+
+/**
  * Place of a block in the day as a date and a time (minutes past midnight on the days after).
  * @param {string} day Day (YYYY-MM-DD).
  * @param {number} minutes Minutes from its midnight.

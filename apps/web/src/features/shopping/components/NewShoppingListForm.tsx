@@ -9,6 +9,7 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
+import { ProjectSelect } from '../../tasks/components/task-ui';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useShoppingData, useShoppingMutations } from '../api';
 import { listsAddedMessage, STOCK_LACK_NOTE, taskOptions } from '../lib/shopping-format';
@@ -18,7 +19,7 @@ import { unarchived } from '../../../lib/archive';
 import { shoppingListPath } from '../../../app/pages';
 import { LabelField } from '../../../components/inputs/LabelField';
 
-const schema = shoppingListFormSchema.extend({ missing: z.boolean(), listIds: z.array(z.string()) });
+const schema = shoppingListFormSchema.omit({ routineOccurrences: true }).extend({ missing: z.boolean(), listIds: z.array(z.string()) });
 type Values = z.input<typeof schema>;
 
 interface NewShoppingListFormProps {
@@ -28,21 +29,18 @@ interface NewShoppingListFormProps {
   listIds: string[];
   /** Tasks it is attached to at first. */
   taskIds: string[];
-  /**
-   * Projects it is made for (a project and its sub-projects): a list belongs to a project through its tasks, so one of
-   * their tasks is asked. Optional.
-   */
-  projectIds?: ReadonlySet<string>;
+  /** Project it is put in at first (made from a project). Optional. Default = none. */
+  projectId?: string | null;
   onDone: () => void;
 }
 
 /**
- * New list: its name, the tasks it is attached to (one of a project at least, made from a project), whether it takes
- * the missing products (not archived), and the lists it is made of (not archived), each once.
+ * New list: its name, its project (the project it is made from, at first), the tasks it is attached to, whether it
+ * takes the missing products (not archived), and the lists it is made of (not archived), each once.
  * @param {NewShoppingListFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function NewShoppingListForm({ missing, listIds, taskIds, projectIds, onDone }: NewShoppingListFormProps) {
+export function NewShoppingListForm({ missing, listIds, taskIds, projectId = null, onDone }: NewShoppingListFormProps) {
   const { data } = useShoppingData();
   const { data: lists } = useLists();
   // The archived products and lists are left out.
@@ -52,19 +50,13 @@ export function NewShoppingListForm({ missing, listIds, taskIds, projectIds, onD
   const { createShoppingList } = useShoppingMutations();
   const navigate = useNavigate();
   const form = useAppForm<Values>({
-    initialValues: { label: `${perso ? 'Achats' : 'Consommables'} du ${fmt.dayShort(new Date())}`, taskIds, missing, listIds },
-    schema: projectIds ? schema.extend({ taskIds: z.array(z.string()).min(1, 'Choisissez une tâche du projet : la liste y apparaît par ses tâches.') }) : schema,
-  });
-  // From a project: its tasks only (and those already chosen).
-  const options = taskOptions(context, taskIds).filter((option) => {
-    if (!projectIds || taskIds.includes(option.value)) return true;
-    const projectId = context?.taskById.get(option.value)?.projectId;
-    return Boolean(projectId && projectIds.has(projectId));
+    initialValues: { label: `${perso ? 'Achats' : 'Consommables'} du ${fmt.dayShort(new Date())}`, taskIds, projectId, missing, listIds },
+    schema,
   });
 
   const handleSubmit = form.onSubmit((values) =>
     createShoppingList.mutate(
-      { label: values.label, taskIds: values.taskIds, missing: values.missing && missingCount > 0, listIds: values.listIds },
+      { label: values.label, taskIds: values.taskIds, projectId: values.projectId, missing: values.missing && missingCount > 0, listIds: values.listIds },
       formCallbacks(form, (created: { id: string; lists: { added: number; covered: number } }) => listsAddedMessage('Liste d’achats créée', created.lists), onDone, { then: (created) => navigate(shoppingListPath(created.id)) }),
     ),
   );
@@ -73,11 +65,11 @@ export function NewShoppingListForm({ missing, listIds, taskIds, projectIds, onD
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
         <LabelField data-autofocus {...form.getInputProps('label')} />
+        {context && <ProjectSelect context={context} label="Projet" placeholder="Aucun" clearable {...form.getInputProps('projectId')} />}
         <BatchMultiSelect
           label="Tâches"
-          required={Boolean(projectIds)}
           placeholder={form.values.taskIds.length ? undefined : 'Aucune'}
-          data={options}
+          data={taskOptions(context, taskIds)}
           searchable
           clearable
           nothingFoundMessage="Aucune tâche"

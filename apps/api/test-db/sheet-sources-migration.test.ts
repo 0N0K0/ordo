@@ -6,7 +6,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that lets a sheet contain sheets and moves the sources of the items of the lists (JSON lists of sheet
 // ids) to rows with a foreign key: run over items written as they were before it (their JSON sources), on the database
-// as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
+// as it was right before it, all in one transaction rolled back afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261210170000_nested_sheets_and_sources';

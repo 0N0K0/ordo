@@ -18,6 +18,7 @@ builder.prismaObject('ShoppingOrder', {
     date: t.expose('date', { type: 'Date', description: 'Day it was placed.' }),
     number: t.exposeString('number', { nullable: true, description: 'Number given by the store.' }),
     url: t.exposeString('url', { nullable: true, description: 'Page of the order on the site of the store.' }),
+    projectId: t.exposeID('projectId', { nullable: true, description: 'Project it is put in (its own field, never taken from its list).' }),
     label: t.string({
       description: 'Its name: « Commande », its store and its number, else its list, else its day (`shoppingOrderLabel`).',
       select: orders.ORDER_NAME,
@@ -73,6 +74,7 @@ const orderFields = <R extends boolean>(t: InputFields, required: R) => ({
   date: t.field({ type: 'Date', required }),
   number: t.string(),
   url: t.string(),
+  projectId: t.id({ description: 'Project it is put in (none: none).' }),
   itemIds: t.idList({ required, description: 'Items of its list it orders (an order without list: none, its items added one by one).' }),
 });
 
@@ -136,6 +138,23 @@ const ReturnPatch = builder.inputType('ShoppingReturnPatch', {
   fields: (t) => ({ quantity: t.float({ description: 'Quantity sent back (none: all of it).' }), refundEntryId: t.id({ description: 'Treasury entry of its refund.' }) }),
 });
 
+/** Position of an item of an order, kept to give it back when a change of its list is undone. */
+const ItemPositionRef = builder.objectRef<orders.ItemPosition>('ShoppingItemPosition').implement({
+  fields: (t) => ({ id: t.exposeID('id'), position: t.exposeInt('position') }),
+});
+
+const ItemPositionInput = builder.inputType('ShoppingItemPositionInput', {
+  fields: (t) => ({ id: t.id({ required: true }), position: t.int({ required: true }) }),
+});
+
+/** What a change of the list of an order did: the order, and the positions its items had before. */
+const OrderListChangeRef = builder.objectRef<{ orderId: string; positions: orders.ItemPosition[] }>('ShoppingOrderListChange').implement({
+  fields: (t) => ({
+    orderId: t.exposeID('orderId'),
+    positions: t.field({ type: [ItemPositionRef], description: 'Positions its items had before (for an undo).', resolve: (change) => change.positions }),
+  }),
+});
+
 builder.queryFields((t) => ({
   expectedDeliveries: t.prismaField({
     type: ['ShoppingDelivery'],
@@ -168,15 +187,29 @@ builder.mutationFields((t) => ({
     description: 'Places an order: of some items of a shopping list (shoppingListId), or of items of its own (none: added afterwards).',
     args: { shoppingListId: t.arg.id(), input: t.arg({ type: OrderInput, required: true }) },
     resolve: async (_root, { shoppingListId, input }) =>
-      (await orders.createOrder(shoppingListId || null, { storeId: input.storeId || null, date: input.date, number: input.number ?? null, url: input.url ?? null, itemIds: input.itemIds })).id,
+      (await orders.createOrder(shoppingListId || null, { storeId: input.storeId || null, date: input.date, number: input.number ?? null, url: input.url ?? null, projectId: input.projectId || null, itemIds: input.itemIds })).id,
   }),
   updateShoppingOrder: t.prismaField({
     type: 'ShoppingOrder',
     description: 'Changes some fields of an order, checked as the whole order; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: OrderPatch, required: true }) },
     resolve: (query, _root, { id, input }) => {
-      const changes = patchOf(input, ['storeId', 'number', 'url']);
-      return reloaded(prisma.shoppingOrder, query, orders.updateOrder(id, { ...changes, ...(changes.storeId !== undefined && { storeId: changes.storeId || null }) }));
+      const changes = patchOf(input, ['storeId', 'number', 'url', 'projectId']);
+      return reloaded(
+        prisma.shoppingOrder,
+        query,
+        orders.updateOrder(id, { ...changes, ...(changes.storeId !== undefined && { storeId: changes.storeId || null }), ...(changes.projectId !== undefined && { projectId: changes.projectId || null }) }),
+      );
+    },
+  }),
+  setShoppingOrderList: t.field({
+    type: OrderListChangeRef,
+    description:
+      'Attaches an order to a shopping list, moves it to another one, or detaches it (shoppingListId null): its items follow it (items of the new list, or its own ones), after the items there or at the positions given (an undo); gives the positions they had before.',
+    args: { id: t.arg.id({ required: true }), shoppingListId: t.arg.id(), positions: t.arg({ type: [ItemPositionInput], description: 'Positions its items go back to (the undo of a change: the positions it gave).' }) },
+    resolve: async (_root, { id, shoppingListId, positions }) => {
+      const change = await orders.setOrderList(id, shoppingListId || null, positions ?? []);
+      return { orderId: change.order.id, positions: change.positions };
     },
   }),
   deleteShoppingOrder: t.boolean({

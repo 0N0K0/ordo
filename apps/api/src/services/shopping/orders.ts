@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   formatOptionalDay,
   ORDER_WITHOUT_LIST_ITEMS,
+  orderItemPositionsSchema,
   parseOptionalDay,
   type ShoppingDeliveryInput,
   shoppingDeliverySchema,
@@ -11,16 +12,17 @@ import {
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { ShoppingDelivery, ShoppingOrder } from '../../generated/prisma/client';
-import { clientError, fieldError, notFound, parseInput } from '../../graphql/errors';
-import { assertNotArchived, findActive } from '../core/archive';
+import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { nextPositionIn } from '../core/ordering';
+import { BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
+import { lockRowsForShare } from '../core/locks';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { itemsToBuy } from './list-stock';
 import { typedZero } from './list-parts';
-import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockHolderItems, OUT_OF_DELIVERY } from './holders';
+import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockedUnderHolder, lockHolderItems, ORDER_MOVED_MESSAGE, OUT_OF_DELIVERY } from './holders';
 import { assertActiveRefs } from './refs';
-import { findOpenShoppingList } from './shopping';
+import { assertShoppingProject, findOpenShoppingList, tasksClosed } from './shopping';
 import { writePurchased } from './purchases';
 
 // Orders: placed with a store, of some items of a shopping list or of items of their own (no list), paid by a treasury
@@ -78,9 +80,12 @@ async function deletableOrder(id: string): Promise<ShoppingOrder> {
   return order;
 }
 
+export { ORDER_MOVED_MESSAGE } from './holders';
+
 /**
  * Runs a write of the items of an order (or of its deliveries) under the lock of their holder, the order read again
- * after it (deleted in between: « Commande introuvable. »).
+ * after it (deleted in between: « Commande introuvable. » ; moved to another list in between, its holder changed:
+ * `ORDER_MOVED_MESSAGE`, nothing written under a lock that no longer holds its items).
  * @param {string} id Order.
  * @param {(order: ShoppingOrder) => Promise<T>} work Write.
  * @param {(id: string) => Promise<ShoppingOrder>} [check] Check of the order before the lock. Optional. Default = one that can be changed (`writableOrder`).
@@ -89,8 +94,8 @@ async function deletableOrder(id: string): Promise<ShoppingOrder> {
 async function underOrderLock<T>(id: string, work: (order: ShoppingOrder) => Promise<T>, check: (id: string) => Promise<ShoppingOrder> = writableOrder): Promise<T> {
   const { holderId } = await check(id);
   return inTransaction(async () => {
-    await lockHolderItems(prisma, holderId);
-    return work(await findOrNotFound(prisma.shoppingOrder, id, 'Commande'));
+    // Deleted, an archived order may be (`deletableOrder`); the other writes, not.
+    return work(await lockedUnderHolder(holderId, () => findOrNotFound(prisma.shoppingOrder, id, 'Commande'), ORDER_MOVED_MESSAGE, check !== writableOrder));
   });
 }
 
@@ -110,7 +115,7 @@ async function assertStore(storeId: string | null, current: string | null = null
  * @param {ReturnType<typeof shoppingOrderSchema.parse>} data Order.
  * @returns {object} Columns.
  */
-const orderColumns = (data: ReturnType<typeof shoppingOrderSchema.parse>) => ({ storeId: data.storeId, date: parseOptionalDay(data.date), number: data.number, url: data.url });
+const orderColumns = (data: ReturnType<typeof shoppingOrderSchema.parse>) => ({ storeId: data.storeId, date: parseOptionalDay(data.date), number: data.number, url: data.url, projectId: data.projectId });
 
 /**
  * Items of its list an order orders (those it no longer orders leave it and their delivery; those taken from another
@@ -141,7 +146,7 @@ async function assignOrderItems(order: { id: string; shoppingListId: string | nu
 
 /**
  * Places an order: of some items of a list (not archived; closed, its items stay read only but can be ordered), or of
- * items of its own (no list: added afterwards).
+ * items of its own (no list: added afterwards); in a project of its own when given, never taken from its list.
  * @param {string | null} shoppingListId Shopping list (none: an order of its own items).
  * @param {ShoppingOrderInput} input Order.
  * @returns {Promise<ShoppingOrder>} Order.
@@ -156,6 +161,7 @@ export async function createOrder(shoppingListId: string | null, input: Shopping
   const holderId = shoppingListId ?? id;
   return inTransaction(async () => {
     await lockHolderItems(prisma, holderId);
+    await assertShoppingProject(data.projectId);
     const order = await prisma.shoppingOrder.create({ data: { ...orderColumns(data), id, shoppingListId, holderId } });
     await assignOrderItems(order, data.itemIds);
     return order;
@@ -172,10 +178,11 @@ export async function createOrder(shoppingListId: string | null, input: Shopping
 export async function updateOrder(id: string, changes: Partial<ShoppingOrderInput>): Promise<ShoppingOrder> {
   const order = await writableOrder(id);
   // Its items are read and written only when given (no rule ties them to its other fields).
-  const stored = { storeId: order.storeId, date: formatOptionalDay(order.date) ?? '', number: order.number, url: order.url, itemIds: [] };
+  const stored = { storeId: order.storeId, date: formatOptionalDay(order.date) ?? '', number: order.number, url: order.url, projectId: order.projectId, itemIds: [] };
   const { values } = checkedPatch(shoppingOrderSchema, stored, changes);
   if (patchGives(changes, ['storeId'])) await assertStore(values.storeId, order.storeId);
   return underOrderLock(id, async (locked) => {
+    if (patchGives(changes, ['projectId'])) await assertShoppingProject(values.projectId, order.projectId);
     if (patchGives(changes, ['itemIds'])) await assignOrderItems(locked, values.itemIds);
     return prisma.shoppingOrder.update({ where: { id }, data: givenColumns(orderColumns(values), changes) });
   });
@@ -196,6 +203,104 @@ export async function deleteOrder(id: string): Promise<void> {
     await prisma.shoppingItem.updateMany({ where: { orderId: id, shoppingListId: { not: null } }, data: { orderId: null, ...OUT_OF_DELIVERY } });
     await prisma.shoppingOrder.deleteMany({ where: { id } });
   }, deletableOrder);
+}
+
+// List of an order -----------------------------------------------------------------------------------------------
+
+/** Message refusing to attach an order to a closed list. */
+export const TARGET_LIST_CLOSED_MESSAGE = 'Liste d’achats clôturée : rouvrez-la pour y rattacher une commande.';
+
+/** Message refusing to take an order out of a closed list (moved to another one, or detached). */
+export const SOURCE_LIST_CLOSED_MESSAGE = 'Liste d’achats clôturée : rouvrez-la pour en retirer une commande.';
+
+/**
+ * Whether a shopping list is closed: by hand, or with its tasks (all of them closed).
+ * @param {string} shoppingListId List.
+ * @returns {Promise<boolean>} Closed.
+ */
+async function listClosed(shoppingListId: string): Promise<boolean> {
+  const list = await prisma.shoppingList.findUnique({ where: { id: shoppingListId }, select: { closedAt: true, tasks: { select: { closedAt: true } } } });
+  return Boolean(list && (list.closedAt || tasksClosed(list.tasks)));
+}
+
+/**
+ * Checks the list an order is attached to, in the transaction of the change, its row locked first (`lockRowsForShare`:
+ * archived or closed by hand meanwhile, that waits for the change, or the change sees it): one of the workspace
+ * (« Liste d’achats introuvable. », under `shoppingListId`), not archived (« Liste d’achats : Élément archivé… », under
+ * it), not closed by hand or with its tasks (`TARGET_LIST_CLOSED_MESSAGE`).
+ * @param {string} shoppingListId List.
+ * @returns {Promise<void>}
+ */
+async function assertTargetList(shoppingListId: string): Promise<void> {
+  await lockRowsForShare(prisma, 'ShoppingList', [shoppingListId]);
+  const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id: shoppingListId }, select: { archivedAt: true } }), 'Liste d’achats', 'shoppingListId');
+  refuseArchived(list, 'shoppingListId', 'Liste d’achats');
+  if (await listClosed(shoppingListId)) throw fieldError('shoppingListId', TARGET_LIST_CLOSED_MESSAGE);
+}
+
+/** Position of an item of an order, to give back when a change of its list is undone. */
+export interface ItemPosition {
+  id: string;
+  position: number;
+}
+
+/** What a change of the list of an order did: the order, and the positions its items had before (for an undo). */
+export interface OrderListChange {
+  order: ShoppingOrder;
+  positions: ItemPosition[];
+}
+
+/**
+ * Attaches an order to a shopping list, moves it to another one, or detaches it from its list (`shoppingListId`
+ * null): it and its items change holder together (`holderId`: the list, else the order itself), its items becoming
+ * items of the new list (or its own ones), each kept as it is (bought, received, its delivery, its sources, its
+ * comments), after the items there; an item of the same product already on the list keeps its own line. Its project,
+ * its entry and its deliveries stay; what its items not bought yet are to buy is computed again with their new holder
+ * (the stock they share, `itemsToBuy`). Refused for an archived order, an order of an archived list (« Élément
+ * archivé… »), an order of a closed list (`SOURCE_LIST_CLOSED_MESSAGE`: its items are read only there), an archived or
+ * closed list (`assertTargetList`). In one transaction, under the locks of both holders taken in the order of their ids
+ * (no deadlock with another change of list), every check made after them, on the order read again: moved by another
+ * change in the meantime, refused (`ORDER_MOVED_MESSAGE`). The database keys tie an item to its order by their holder:
+ * the items leave the order first (on the new list, or still on their old one when the order leaves its list), the
+ * order changes holder, then they come back into it with their delivery, after the items there, or at the positions
+ * given (an undo: those they had, `positions` of the change undone; checked: whole numbers from 0, each once, items of
+ * the order only; one taken there since by another item: all after the items there).
+ * @param {string} id Order.
+ * @param {string | null} shoppingListId List it goes to (none: an order of its own items).
+ * @param {readonly ItemPosition[]} [positions] Positions its items go back to (an undo). Optional. Default = after the items there.
+ * @returns {Promise<OrderListChange>} Order, and the positions its items had before.
+ */
+export async function setOrderList(id: string, shoppingListId: string | null, positions: readonly ItemPosition[] = []): Promise<OrderListChange> {
+  const places = parseInput(orderItemPositionsSchema, positions);
+  const before = await findOrNotFound(prisma.shoppingOrder, id, 'Commande');
+  const holderId = shoppingListId ?? id;
+  return inTransaction(async () => {
+    for (const holder of [...new Set([before.holderId, holderId])].sort()) await lockHolderItems(prisma, holder);
+    // Its list and itself locked before they are checked: archived or closed by hand meanwhile, one waits for the other.
+    await lockRowsForShare(prisma, 'ShoppingList', [before.shoppingListId]);
+    await lockRowsForShare(prisma, 'ShoppingOrder', [id]);
+    const order = await writableOrder(id);
+    if (order.holderId !== before.holderId) throw clientError('CONFLICT', ORDER_MOVED_MESSAGE);
+    if (order.shoppingListId === shoppingListId) return { order, positions: [] };
+    if (order.shoppingListId && (await listClosed(order.shoppingListId))) throw clientError('BAD_USER_INPUT', SOURCE_LIST_CLOSED_MESSAGE);
+    if (shoppingListId) await assertTargetList(shoppingListId);
+    const items = await prisma.shoppingItem.findMany({ where: { orderId: id }, select: { id: true, deliveryId: true, position: true }, orderBy: BY_POSITION_ONLY });
+    const own = new Set(items.map((item) => item.id));
+    if (places.some((item) => !own.has(item.id))) throw notFound('Élément', 'positions');
+    // Out of the order, on the list they go to (or still on theirs when the order leaves its list).
+    const through = shoppingListId ?? order.shoppingListId;
+    if (items.length) await prisma.shoppingItem.updateMany({ where: { orderId: id }, data: { orderId: null, deliveryId: null, shoppingListId: through, holderId: through! } });
+    const moved = await prisma.shoppingOrder.update({ where: { id }, data: { shoppingListId, holderId } });
+    // Places given back (an undo) when none is taken there since; else after the items there.
+    const taken = await prisma.shoppingItem.count({ where: { holderId, id: { notIn: [...own] }, position: { in: places.map((item) => item.position) } } });
+    const given = new Map(taken ? [] : places.map((item) => [item.id, item.position]));
+    const start = await nextPositionIn('shoppingItem', { holderId, id: { notIn: [...own] } });
+    for (const [index, item] of items.entries()) {
+      const position = given.get(item.id) ?? start + index;
+      await prisma.shoppingItem.update({ where: { id: item.id }, data: { shoppingListId, holderId, orderId: id, deliveryId: item.deliveryId, position } });
+    }
+    return { order: moved, positions: items.map((item) => ({ id: item.id, position: item.position })) };
+  });
 }
 
 // Deliveries -----------------------------------------------------------------------------------------------------
@@ -306,7 +411,8 @@ export async function setDeliveryReceived(id: string, received: boolean): Promis
   const { holderId: holder } = await writableOrder(found.orderId);
   const now = new Date();
   return inTransaction(async () => {
-    await lockHolderItems(prisma, holder);
+    // Its order read again under the lock: moved to another list in between, refused.
+    await lockedUnderHolder(holder, () => findOrNotFound(prisma.shoppingOrder, found.orderId, 'Commande'), ORDER_MOVED_MESSAGE);
     // Read under the lock: received once only.
     const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
     await prisma.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });

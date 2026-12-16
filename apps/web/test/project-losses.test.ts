@@ -21,6 +21,8 @@ const NONE: ProjectLosses = {
   events: 0,
   alarms: 0,
   lists: 0,
+  shoppingLists: 0,
+  shoppingOrders: 0,
   documents: 0,
   treasuryEntries: 0,
   scheduledMails: 0,
@@ -49,6 +51,10 @@ describe('projectLossItems', () => {
 
   it('says « son » before a feminine word that elides', () => {
     expect(projectLossItems({ ...NONE, alarms: 1, lists: 1 }, false).kept).toEqual(['son alarme', 'sa liste']);
+  });
+
+  it('counts the shopping lists and orders left without their project', () => {
+    expect(projectLossItems({ ...NONE, shoppingLists: 2, shoppingOrders: 1 }, false).kept).toEqual(['ses 2 listes d’achats', 'sa commande']);
   });
 
   it('says « leur » for several projects', () => {

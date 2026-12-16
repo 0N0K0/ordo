@@ -1,5 +1,5 @@
 @layer app {
-  /* Blocks of the day: head, without hours, done and cancelled. */
+  /* Blocks of the day: head, « Sans place », done and cancelled. */
   .block {
     /* Espacement */
     padding: calc(var(--onoko-vertical-step) / 2) var(--mantine-spacing-md);
@@ -70,6 +70,12 @@
     /* Typographie */
     &[data-finished='cancelled'] .open {
       text-decoration: line-through;
+    }
+
+    /* A parent shown above its items there only: its text toned down, still readable (at least 4.5:1), in italics. */
+    &[data-context] {
+      color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+      font-style: italic;
     }
 
     /* Effets */
@@ -143,7 +149,7 @@
     }
   }
 
-  /* Tasks and routines linked to an event, under it. */
+  /* Items under a row: linked to an event, or the children of a parent. */
   .children {
     /* Espacement */
     margin-left: calc(var(--mantine-spacing-md) * 2);

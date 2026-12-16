@@ -6,7 +6,7 @@ import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 // The migration that gives each share of a list in a shopping item what the list asks for (its quantity dropped),
 // each item its quantity wanted by hand, and empties the quantity of the items not bought yet (read from what they
 // want, the stock left given to the first of each product): run over rows written as they were before it, on the
-// database as it was right before it, a schema of its own dropped afterwards (`migratedRows`; nothing stays).
+// database as it was right before it, a schema of its own dropped afterwards (`migratedRows`: a later migration adds a value to an enum; nothing stays).
 
 /**
  * A number read from the database, none kept as none.

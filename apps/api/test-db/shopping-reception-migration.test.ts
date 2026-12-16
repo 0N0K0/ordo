@@ -3,7 +3,7 @@ import { freshWorkspace } from './database';
 import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
 
 // The migration that adds the reception item by item and the returns to the items of the shopping: run over rows
-// written as they were before it, on the database as it was right before it, a schema of its own dropped afterwards
+// written as they were before it, on the database as it was right before it, all in one transaction rolled back afterwards
 // (`migratedRows`; nothing stays).
 
 /** Rows read after the migration. */

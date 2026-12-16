@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/generated/prisma/client';
 import { freshWorkspace } from './database';
-import { MIGRATION_TEST_TIMEOUT, migratedRows } from './migration-run';
+import { MIGRATION_TEST_TIMEOUT, migratedRows, undoneOnError } from './migration-run';
 
 // The migration that makes one list of categories of the seven lists of before (`docs/business-rules/cross-cutting/categories.md`):
 // its own SQL (read from the migration file, never copied here) run over categories, their links and values that keep
-// their ids, written as they were before it, on the database as it was right before it, a schema of its own dropped
-// afterwards (`migratedRows`; nothing stays).
+// their ids, written as they were before it, on the database as it was right before it, all in one transaction rolled
+// back afterwards (`migratedRows`; nothing stays).
 
 /** Folder of the migration tested. */
 const MIGRATION = '20261214150000_shared_categories';
@@ -70,8 +70,9 @@ function migrated(workspaceId: string, write: (tx: Prisma.TransactionClient) => 
   return migratedRows(MIGRATION, write, async (tx) => {
     const categories = await rowsOf<CategoryRow>(tx, `SELECT "id", "label", "color", "iconId", "parentId", "archivedAt" IS NOT NULL AS "archived", ${USAGES} AS "usages" FROM "Category" WHERE "workspaceId" = $1 ORDER BY "id" COLLATE "C"`, workspaceId);
     // A sub-category usable for what its parent is not: refused by the database.
-    const childRefused = await tx
-      .$executeRawUnsafe(`INSERT INTO "Category" ("id", "label", "parentId", "forTasks", "workspaceId") VALUES ('x-child', 'Fruits', 'tr-food', true, $1)`, workspaceId)
+    const childRefused = await undoneOnError(tx, () =>
+      tx.$executeRawUnsafe(`INSERT INTO "Category" ("id", "label", "parentId", "forTasks", "workspaceId") VALUES ('x-child', 'Fruits', 'tr-food', true, $1)`, workspaceId),
+    )
       .then(() => null)
       .catch((error: Error) => error.message);
     // A usage unchecked on a category: unchecked on its sub-categories (and theirs).
