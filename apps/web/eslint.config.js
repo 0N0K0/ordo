@@ -1619,9 +1619,21 @@ const RESTRICTED_SYNTAX = [
     selector: "VariableDeclarator[id.name=/^ME(_KEY)?$/][init.type='Literal']",
     message: 'Utiliser ME_KEY (components/people/people-keys) : la valeur de « Moi ».',
   },
+  // A TextInput titled « Libellé » (written, in braces, or one branch of a condition), titled « Nom » and bound to the
+  // name of the item, or bound to the label of the item whatever its title: the title field of a form.
   {
-    selector: "JSXOpeningElement[name.name='TextInput']:has(> JSXAttribute[name.name='label'][value.value='Libellé'])",
+    selector:
+      "JSXOpeningElement[name.name='TextInput']:has(> JSXAttribute[name.name='label']:matches([value.value='Libellé'], [value.expression.value='Libellé'], [value.expression.consequent.value='Libellé'], [value.expression.alternate.value='Libellé']))",
     message: 'Utiliser LabelField (components/inputs/LabelField) : le libellé requis, fixe en haut du panneau au défilement.',
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.name='TextInput']:has(> JSXAttribute[name.name='label']:matches([value.value='Nom'], [value.expression.value='Nom'], [value.expression.consequent.value='Nom'], [value.expression.alternate.value='Nom'])):has(> JSXSpreadAttribute[argument.callee.property.name='getInputProps'][argument.arguments.0.value='name'])",
+    message: 'Utiliser LabelField label="Nom" (components/inputs/LabelField) : le nom de l’élément, fixe en haut du panneau au défilement.',
+  },
+  {
+    selector: "JSXOpeningElement[name.name='TextInput']:has(> JSXSpreadAttribute[argument.callee.property.name='getInputProps'][argument.arguments.0.value='label'])",
+    message: 'Utiliser LabelField (components/inputs/LabelField), avec son titre (label="Objet"…) : le champ du libellé de l’élément.',
   },
   {
     selector:

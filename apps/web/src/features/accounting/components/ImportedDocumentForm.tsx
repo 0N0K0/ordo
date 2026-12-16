@@ -2,6 +2,7 @@ import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayou
 import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { Checkbox, FileInput, Select, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
+import { LabelField } from '../../../components/inputs/LabelField';
 import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType, importedDocumentSchema, round2, MONEY_DECIMALS } from '@ordo/shared';
 import { FilePdfIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { parisToday } from '../../../lib/dates';
@@ -166,7 +167,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               allowDeselect={false}
               {...form.getInputProps('type')}
             />
-            <TextInput label="Objet" {...form.getInputProps('label')} />
+            <LabelField label="Objet" required={false} sticky={false} {...form.getInputProps('label')} />
             <ClientSelect clearable placeholder="Client d’Ordo" {...form.getInputProps('clientId')} onChange={(clientId) => form.setValues({ clientId, projectId: null })} />
             {values.clientId ? (
               <Select
