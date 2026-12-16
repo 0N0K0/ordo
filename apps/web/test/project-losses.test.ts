@@ -13,6 +13,7 @@ const NONE: ProjectLosses = {
   dashboards: 0,
   resources: 0,
   mails: 0,
+  mailSearches: 0,
   times: 0,
   comments: 0,
   tasks: 0,
@@ -36,13 +37,14 @@ describe('projectLossItems', () => {
   });
 
   it('counts each kind with the determiner of one project, agreed with its gender and number', () => {
-    const { deleted, kept } = projectLossItems({ ...NONE, milestones: 3, sprints: 1, views: 1, dashboards: 2, mails: 2, times: 5, comments: 2, routines: 1, events: 2, scheduledMails: 1 }, false);
+    const { deleted, kept } = projectLossItems({ ...NONE, milestones: 3, sprints: 1, views: 1, dashboards: 2, mails: 2, mailSearches: 1, times: 5, comments: 2, routines: 1, events: 2, scheduledMails: 1 }, false);
     expect(deleted).toEqual([
       'ses 3 jalons',
       'son sprint',
       'sa vue',
       'ses 2 tableaux de bord',
       'ses 2 mails liés',
+      'son dossier de recherche de mails',
       'ses 5 temps passés rattachés à rien d’autre (non facturés)',
       'les 2 commentaires de ces temps',
     ]);

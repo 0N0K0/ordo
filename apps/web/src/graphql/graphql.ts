@@ -4665,21 +4665,21 @@ export type DeleteProjectMutationVariables = Exact<{
 
 export type DeleteProjectMutation = { deleteProject: boolean };
 
-export type ProjectLossesFieldsFragment = { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, lists: number, shoppingLists: number, shoppingOrders: number, documents: number, treasuryEntries: number, scheduledMails: number };
+export type ProjectLossesFieldsFragment = { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, mailSearches: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, lists: number, shoppingLists: number, shoppingOrders: number, documents: number, treasuryEntries: number, scheduledMails: number };
 
 export type ProjectDeletionLossesQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type ProjectDeletionLossesQuery = { projectDeletionLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, lists: number, shoppingLists: number, shoppingOrders: number, documents: number, treasuryEntries: number, scheduledMails: number } };
+export type ProjectDeletionLossesQuery = { projectDeletionLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, mailSearches: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, lists: number, shoppingLists: number, shoppingOrders: number, documents: number, treasuryEntries: number, scheduledMails: number } };
 
 export type ClientProjectsLossesQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type ClientProjectsLossesQuery = { clientProjectsLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, lists: number, shoppingLists: number, shoppingOrders: number, documents: number, treasuryEntries: number, scheduledMails: number } };
+export type ClientProjectsLossesQuery = { clientProjectsLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, mailSearches: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, lists: number, shoppingLists: number, shoppingOrders: number, documents: number, treasuryEntries: number, scheduledMails: number } };
 
 export type ClientDocumentCountQueryVariables = Exact<{
   id: string | number;
@@ -6980,6 +6980,7 @@ export const ProjectLossesFieldsFragmentDoc = new TypedDocumentString(`
   dashboards
   resources
   mails
+  mailSearches
   times
   comments
   tasks
@@ -11682,6 +11683,7 @@ export const ProjectDeletionLossesDocument = new TypedDocumentString(`
   dashboards
   resources
   mails
+  mailSearches
   times
   comments
   tasks
@@ -11710,6 +11712,7 @@ export const ClientProjectsLossesDocument = new TypedDocumentString(`
   dashboards
   resources
   mails
+  mailSearches
   times
   comments
   tasks

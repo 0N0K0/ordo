@@ -21,6 +21,7 @@ const PROJECT_LOSSES: [keyof projects.ProjectLosses, string][] = [
   ['dashboards', 'Dashboards deleted with the projects.'],
   ['resources', 'Resources deleted with the projects.'],
   ['mails', 'Mail copies deleted with the projects.'],
+  ['mailSearches', 'Mail search folders deleted with the projects.'],
   ['times', 'Times of the projects deleted with them: not billed, with no task, routine nor event.'],
   ['comments', 'Comments of those times, deleted with them.'],
   ['tasks', 'Tasks leaving the projects (out of any project).'],

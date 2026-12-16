@@ -21,6 +21,7 @@ const DELETED: LossWord[] = [
   { kind: 'dashboards', word: 'tableau de bord', many: 'tableaux de bord', gender: 'm' },
   { kind: 'resources', word: 'ressource', gender: 'f' },
   { kind: 'mails', word: 'mail lié', many: 'mails liés', gender: 'm' },
+  { kind: 'mailSearches', word: 'dossier de recherche de mails', many: 'dossiers de recherche de mails', gender: 'm' },
   { kind: 'times', word: 'temps passé rattaché à rien d’autre (non facturé)', many: 'temps passés rattachés à rien d’autre (non facturés)', gender: 'm' },
 ];
 

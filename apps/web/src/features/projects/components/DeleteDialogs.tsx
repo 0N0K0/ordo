@@ -19,7 +19,7 @@ import { countWith } from '../../../lib/text';
 function uncountedLosses(many: boolean): string {
   const [its, it] = many ? ['Leurs', 'eux'] : ['Ses', 'lui'];
   return (
-    `${its} jalons, sprints, lien GitHub, vues, tableaux de bord, ressources, mails liés et temps passés rattachés à rien d’autre (non facturés) sont supprimés avec ${it}. ` +
+    `${its} jalons, sprints, lien GitHub, vues, tableaux de bord, ressources, mails liés, dossiers de recherche de mails et temps passés rattachés à rien d’autre (non facturés) sont supprimés avec ${it}. ` +
     `${its} tâches ne sont pas supprimées : elles sortent ${many ? 'des projets' : 'du projet'} et perdent leur numéro, leur jalon, leurs sprints, leur lien GitHub et leurs liens avec les tâches restées dans un projet ; ` +
     `${many ? 'leurs' : 'ses'} routines, évènements, alarmes, listes, autres temps passés, documents de facturation, mouvements de trésorerie et envois programmés restent, sans projet.`
   );

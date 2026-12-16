@@ -1673,10 +1673,9 @@ model MailSearch {
   /// from, to, subject, body, since, until (YYYY-MM-DD), attachments } (`mailSearchCriteriaSchema` @ordo/shared, but
   /// its project, kept in `projectId`)
   criteria    Json
-  /// Project whose linked mails the folder shows; emptied when the project is deleted (the folder then searches as
-  /// one without project).
+  /// Project whose linked mails the folder shows; the folder is deleted with it.
   projectId   String?
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   position    Int       @default(0)
   createdAt   DateTime  @default(now())
   /// Workspace the row belongs to (always given by the app; the default fails outside one).

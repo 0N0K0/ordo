@@ -275,7 +275,7 @@ Formulaire (panneau latéral « Nouveau dossier de recherche » / « Modifier le
 - « Critères avancés » : « De », « À », « Objet », « Corps », « Reçu » (période en un seul champ, chaque bout facultatif), « Avec pièce jointe ».
 - Nouveau dossier : bouton « Créer », toast « Dossier de recherche créé. » (le nouveau dossier s’ouvre). Dossier existant : enregistré champ par champ (chaque choix dès qu’il change, les textes en les quittant ; « Enregistrement… » / « Enregistré », sans bouton).
 
-Suppression : confirmation « Le dossier de recherche « X » sera supprimé définitivement. Les mails qu’il montre ne sont pas touchés. », toast « Dossier de recherche supprimé. ».
+Suppression : confirmation « Le dossier de recherche « X » sera supprimé définitivement. Les mails qu’il montre ne sont pas touchés. », toast « Dossier de recherche supprimé. ». Un dossier limité à un projet est aussi supprimé avec ce projet (la confirmation de suppression du projet le compte).
 
 La liste d’un dossier de recherche fonctionne comme celle d’une recherche avancée (badge boîte / dossier, sélection, actions) ; vide : « Aucun mail ne répond aux critères de ce dossier. ». Ouvrir un mail affiche sa boîte et son dossier dans l’URL.
 

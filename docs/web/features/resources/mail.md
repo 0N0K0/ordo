@@ -34,7 +34,7 @@ Constantes et fonctions :
 
 | Export           | Rôle                                                                  | Utilisé par                     |
 | ---------------- | --------------------------------------------------------------------- | ------------------------------- |
-| `mailQueryKey`   | `['mail']`, racine du cache des mails (déclarée dans `api/query-keys`, avec `mailSearchResultsKey`). | `MailReader`, hooks ci-dessous. |
+| `mailQueryKey`   | `['mail']`, racine du cache des mails (déclarée dans `api/query-keys`, avec `mailSearchesKey` et `mailSearchResultsKey`). | `MailReader`, hooks ci-dessous. |
 | `fetchMailDraft` | Charge un brouillon (`{ accountId, folder, uid }`) pour le reprendre. | `MailReader`.                   |
 | `fetchMailDeletion(mails)` | Ce que ferait la suppression de mails d’un dossier (`{ forGood, lostComments }`, requête `mailDeletion`), demandé juste avant, sans cache. | `useDeleteMails`. |
 | `fetchFolderLostComments(folder)` | Nombre de commentaires perdus avec un dossier supprimé (`{ accountId, path }`, requête `mailFolderLostComments`), sans cache. | `AccountFolders` (`askDelete`). |

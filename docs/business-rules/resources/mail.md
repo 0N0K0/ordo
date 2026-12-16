@@ -21,7 +21,7 @@ Tout est rangé par espace (`workspaceId`) : chaque espace a ses boîtes, drapea
 Cascades à la suppression (Prisma) :
 
 - Boîte supprimée : ses `MailMark`, `ScheduledMail` et `MailFolderCursor` sont supprimés ; ses copies `MailMessage` sont **gardées** (`accountId` passe à null).
-- Projet supprimé : ses copies `MailMessage` sont supprimées (et leurs pièces jointes) ; ses envois programmés partent quand même, sans projet (`projectId` passe à null) ; ses dossiers de recherche perdent leur projet (`projectId` passe à null) et cherchent alors comme un dossier sans projet.
+- Projet supprimé : ses copies `MailMessage` sont supprimées (et leurs pièces jointes) ; ses envois programmés partent quand même, sans projet (`projectId` passe à null) ; ses dossiers de recherche sont supprimés avec lui (`onDelete: Cascade`), comme avec un projet parent ou un client supprimés avec leurs projets.
 - Espace supprimé : tout est supprimé.
 
 ## Boîtes mail
@@ -219,7 +219,7 @@ Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, r
 ### Dossiers de recherche (`MailSearch`)
 
 - Libellé requis, 250 caractères maximum ; critères validés comme ci-dessus. Ses boîtes et ses drapeaux doivent exister dans l’espace (« Boîte mail » introuvable, « Drapeau » introuvable) et ne pas être archivés (« Élément archivé… ») ; en modification, ceux qu’il avait déjà restent acceptés, même archivés.
-- Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », erreur sans champ ; écran : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)) ; en modification, le projet qu’il avait reste accepté, même archivé ; un projet nouvellement choisi est vérifié comme à la création. Le projet est une clé étrangère : supprimé, il est retiré du dossier, qui cherche alors comme un dossier sans projet.
+- Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », erreur sans champ ; écran : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)) ; en modification, le projet qu’il avait reste accepté, même archivé ; un projet nouvellement choisi est vérifié comme à la création. Le projet est une clé étrangère : le dossier est supprimé avec son projet (la confirmation de suppression du projet le compte).
 - Créé en fin de liste ; modification ou suppression d’un dossier inconnu : « Dossier de recherche » introuvable.
 - Modification (`updateMailSearch`) : les champs changés seulement (`MailSearchPatch`), vérifiés comme le dossier entier ; le libellé, le projet et les autres critères (une colonne, réécrite entière quand l’un change) ne sont écrits que donnés ; rend le dossier.
 - Rien n’est créé sur le serveur ; la suppression ne touche aucun mail.

@@ -1,6 +1,6 @@
 import { keepPreviousData, useIsFetching, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { keptMailsKey, mailQueryKey, mailSearchResultsKey } from '../../../api/query-keys';
+import { keptMailsKey, mailQueryKey, mailSearchesKey, mailSearchResultsKey } from '../../../api/query-keys';
 import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
@@ -603,8 +603,6 @@ export { mailQueryKey };
 
 /** Key of the mail accounts. */
 const mailAccountsKey = [...mailQueryKey, 'accounts'];
-/** Key of the search folders. */
-const mailSearchesKey = [...mailQueryKey, 'searches'];
 /** Key of the flags. */
 const mailLabelsKey = [...mailQueryKey, 'labels'];
 

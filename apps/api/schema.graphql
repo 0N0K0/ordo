@@ -4658,6 +4658,9 @@ type ProjectLosses {
   """Lists kept without project."""
   lists: Int!
 
+  """Mail search folders deleted with the projects."""
+  mailSearches: Int!
+
   """Mail copies deleted with the projects."""
   mails: Int!
 
