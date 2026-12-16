@@ -44,6 +44,7 @@ import { type EntrySave } from '../lib/entry-env';
 import { bulkCellLabels, bulkSaver, changeOf } from '../../../components/data-table/selection/bulk-edit';
 import type { EntryValues } from '../lib/entry-values';
 import { EntryLinesTable } from '../components/EntryLinesTable';
+import { occurrenceAmountOf } from '../lib/realizations';
 import { EntryUrl } from '../components/EntryUrl';
 import { EntryForm } from '../components/EntryForm';
 import { SettingsPanel } from '../components/SettingsPanel';
@@ -302,7 +303,7 @@ export function TreasuryPage() {
             isArchived={(row) => row.item.archived || (forecastOf(row)?.archived ?? false)}
             details={(row) => {
               const entry = forecastOf(row);
-              return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} ownAmount={row.item.amount !== entry.amount} /> : null;
+              return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} amount={occurrenceAmountOf(entry, row.item.occurrenceDate ?? null)} /> : null;
             }}
             cells={(row) => {
               const { item } = row;

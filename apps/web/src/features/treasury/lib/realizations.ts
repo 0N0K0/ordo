@@ -1,4 +1,4 @@
-import { exceptionOn, forecastOccurrences, storedRepetition, toCents, type OccurringForecast, type Recurrence } from '@ordo/shared';
+import { changedAmountOn, exceptionOn, forecastOccurrences, storedRepetition, toCents, type OccurringForecast, type Recurrence } from '@ordo/shared';
 import { periodInWords } from '@ordo/shared';
 import { isRuleDay } from '../../../components/recurrence/exceptions';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
@@ -22,6 +22,16 @@ export const occurringOf = (entry: Pick<AnyEntry, 'date' | 'amount' | 'recurrenc
   ]),
   lines: entry.lines.map((line) => ({ id: line.id, mode: line.mode, value: line.value })),
 });
+
+/**
+ * Signed amount of an occurrence of a forecast, before any of its parts is realized: that of its exception « modifiée »
+ * (`changedAmountOn`), else the forecast's.
+ * @param {Pick<AnyEntry, 'amount' | 'recurrence' | 'exceptions'>} entry Forecast.
+ * @param {string | null} occurrence Day of the rule (none: a simple forecast).
+ * @returns {number} Amount.
+ */
+export const occurrenceAmountOf = (entry: Pick<AnyEntry, 'amount' | 'recurrence' | 'exceptions'>, occurrence: string | null): number =>
+  (occurrence ? changedAmountOn(storedRepetition(entry.recurrence, entry.exceptions), occurrence) : null) ?? entry.amount;
 
 /**
  * An occurrence of a forecast realized, as a line of its exceptions: « Le 5 nov. 2026 : réalisée (mouvement du 6 nov.

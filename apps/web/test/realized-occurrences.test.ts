@@ -1,6 +1,6 @@
 import { DEFAULT_RECURRENCE, storedRepetition } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
-import { realizedLines, realizedText } from '../src/features/treasury/lib/realizations';
+import { occurrenceAmountOf, realizedLines, realizedText } from '../src/features/treasury/lib/realizations';
 
 /** « Tous les lundis » from Monday 2 November 2026. */
 const MONDAYS = { ...DEFAULT_RECURRENCE, weekdays: [1] };
@@ -60,5 +60,12 @@ describe('occurrences of a forecast realized, among its exceptions', () => {
       'Le 16 nov. 2026 : réalisée (Charges et non réparti : mouvement du 10 déc. 2026)',
     ]);
     expect(texts([rent, charges])).toEqual(['Le 16 nov. 2026 : réalisée (Loyer : ligne de « Carte » du 5 déc. 2026)', 'Le 16 nov. 2026 : réalisée (Charges : mouvement du 10 déc. 2026)']);
+  });
+});
+
+describe('amount of an occurrence of a forecast, before any part of it is realized', () => {
+  it('that of its exception « modifiée », else the forecast\'s (a simple one: its own)', () => {
+    const changed = { ...FORECAST, exceptions: [{ date: '2026-11-09', kind: 'MOVED', amount: -1000 }] } as unknown as Parameters<typeof occurrenceAmountOf>[0];
+    expect([occurrenceAmountOf(changed, '2026-11-09'), occurrenceAmountOf(changed, '2026-11-16'), occurrenceAmountOf({ ...changed, recurrence: null }, null)]).toEqual([-1000, -900, -900]);
   });
 });
