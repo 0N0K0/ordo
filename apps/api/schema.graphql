@@ -4568,6 +4568,22 @@ enum NotificationSource {
 }
 
 """
+What a professional workspace loses in becoming personal (the invoicing of its dashboards), for its confirmation.
+"""
+type PersonalSwitchLosses {
+  """Other charts of the invoicing (their own source), deleted."""
+  charts: Int!
+
+  """Dashboards of the accounting page, deleted with their charts."""
+  dashboards: Int!
+
+  """
+  Charts of another source that lose their data sets of the invoicing (kept).
+  """
+  trimmedCharts: Int!
+}
+
+"""
 Saved place ("Maison", "Bureau"…): an address and its point; or a zone of one (a room of the house), with its point.
 """
 type Place {
@@ -5127,6 +5143,11 @@ type Query {
   Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than 15 days, today in Paris), the first payable first.
   """
   overdueInvoices: [AccountingDocument!]!
+
+  """
+  What a workspace loses in becoming personal, counted for its confirmation (nothing for a personal one); refused as the change would be.
+  """
+  personalSwitchLosses(id: ID!): PersonalSwitchLosses!
   places: [Place!]!
 
   """

@@ -365,7 +365,7 @@ export function DashboardBoard({ projectId, title, section = 'GENERAL', archived
   // The sources of the charts of a treasury or accounting section (the first one by default); no invoicing in a personal workspace.
   const onlySource = SECTION_SOURCES[section]?.[0];
   const { perso } = useActiveWorkspace();
-  const newSources = offeredSources(section, perso, 'tasks');
+  const newSources = offeredSources(section, perso);
   const proposed = proposedCharts(section);
   const { context, isPending: contextPending } = useTaskContext();
   const { data: dashboards, isPending, error } = useDashboards(scope);

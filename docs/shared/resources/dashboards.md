@@ -49,6 +49,8 @@ Voir aussi : [Fonctionnalités : tableaux de bord](../../features/resources/dash
 | `DASHBOARD_SECTIONS` / `DashboardSection` | Section d’un tableau : `GENERAL` (page et projets), `TREASURY` (page Trésorerie), `ACCOUNTING` (page Facturation). |
 | `SECTION_SOURCES` | Seules sources des graphiques d’une section, la première par défaut (`TREASURY` : `treasury`, `budgets` ; `ACCOUNTING` : `documents`), `null` pour `GENERAL` (toutes). |
 | `chartSources(config)` | Sources d’un graphique : la sienne et celles de ses jeux de données, chacune une fois. |
+| `PRO_CHART_SOURCE` | Source que n’a pas un espace personnel : `documents` (la facturation). |
+| `chartWithoutSource(config, source)` | Configuration enregistrée (JSON, lue sans la valider) sans une source : null si c’est sa propre source (le graphique part) ; sinon ses jeux de données de cette source retirés, un jeu empilé sur l’un d’eux remis sur lui-même (`stack` null), les comparaisons de l’un d’eux retirées ; le même objet quand rien ne change. Utilisé par `dropBillingCharts` (API). |
 | `sectionChartIssue(section, config)` | Refus d’un graphique qu’une section ne montre pas (« Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie ou de budgets. », « … de la facturation ne montre que des graphiques de facturation. »), ou `null`. |
 
 Champs et mesures par source :

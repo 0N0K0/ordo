@@ -6111,6 +6111,13 @@ export type CreateWorkspaceMutationVariables = Exact<{
 
 export type CreateWorkspaceMutation = { createWorkspace: { id: string } };
 
+export type PersonalSwitchLossesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type PersonalSwitchLossesQuery = { personalSwitchLosses: { dashboards: number, charts: number, trimmedCharts: number } };
+
 export type UpdateWorkspaceMutationVariables = Exact<{
   id: string | number;
   input: WorkspacePatch;
@@ -15479,6 +15486,15 @@ export const CreateWorkspaceDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<CreateWorkspaceMutation, CreateWorkspaceMutationVariables>;
+export const PersonalSwitchLossesDocument = new TypedDocumentString(`
+    query PersonalSwitchLosses($id: ID!) {
+  personalSwitchLosses(id: $id) {
+    dashboards
+    charts
+    trimmedCharts
+  }
+}
+    `) as unknown as TypedDocumentString<PersonalSwitchLossesQuery, PersonalSwitchLossesQueryVariables>;
 export const UpdateWorkspaceDocument = new TypedDocumentString(`
     mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {
   updateWorkspace(id: $id, input: $input) {

@@ -118,7 +118,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, proposed, s
     if (!typing) commit(['config']);
   };
   const source = config.source;
-  const sources = offeredSources(scope.section, perso, source);
+  const sources = offeredSources(scope.section, perso);
   const burndown = config.type === 'burndown';
   const time = isTimeDimension(config.dimension);
   // A date axis, or the treasury on any axis: only the records of the period count.

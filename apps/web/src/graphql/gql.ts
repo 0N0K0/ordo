@@ -548,6 +548,7 @@ type Documents = {
     "\n  mutation ImportTreasuryStatement($accountId: ID!, $mapping: JSON, $rows: [TreasuryStatementRowInput!]!) {\n    importTreasuryStatement(accountId: $accountId, mapping: $mapping, rows: $rows)\n  }\n": typeof types.ImportTreasuryStatementDocument,
     "\n  query Workspaces {\n    workspaces {\n      id\n      label\n      kind\n      position\n      notifyElsewhere\n      weekStart\n      weekEnd\n    }\n    currentWorkspaceId\n  }\n": typeof types.WorkspacesDocument,
     "\n  mutation CreateWorkspace($input: WorkspaceInput!) {\n    createWorkspace(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateWorkspaceDocument,
+    "\n  query PersonalSwitchLosses($id: ID!) {\n    personalSwitchLosses(id: $id) {\n      dashboards\n      charts\n      trimmedCharts\n    }\n  }\n": typeof types.PersonalSwitchLossesDocument,
     "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateWorkspaceDocument,
     "\n  mutation SetWorkspaceNotifications($id: ID!, $sources: [NotificationSource!]!) {\n    setWorkspaceNotifications(id: $id, sources: $sources) {\n      id\n    }\n  }\n": typeof types.SetWorkspaceNotificationsDocument,
     "\n  mutation SetWorkspaceWeek($id: ID!, $start: Int!, $end: Int!) {\n    setWorkspaceWeek(id: $id, start: $start, end: $end) {\n      id\n    }\n  }\n": typeof types.SetWorkspaceWeekDocument,
@@ -1091,6 +1092,7 @@ const documents: Documents = {
     "\n  mutation ImportTreasuryStatement($accountId: ID!, $mapping: JSON, $rows: [TreasuryStatementRowInput!]!) {\n    importTreasuryStatement(accountId: $accountId, mapping: $mapping, rows: $rows)\n  }\n": types.ImportTreasuryStatementDocument,
     "\n  query Workspaces {\n    workspaces {\n      id\n      label\n      kind\n      position\n      notifyElsewhere\n      weekStart\n      weekEnd\n    }\n    currentWorkspaceId\n  }\n": types.WorkspacesDocument,
     "\n  mutation CreateWorkspace($input: WorkspaceInput!) {\n    createWorkspace(input: $input) {\n      id\n    }\n  }\n": types.CreateWorkspaceDocument,
+    "\n  query PersonalSwitchLosses($id: ID!) {\n    personalSwitchLosses(id: $id) {\n      dashboards\n      charts\n      trimmedCharts\n    }\n  }\n": types.PersonalSwitchLossesDocument,
     "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateWorkspaceDocument,
     "\n  mutation SetWorkspaceNotifications($id: ID!, $sources: [NotificationSource!]!) {\n    setWorkspaceNotifications(id: $id, sources: $sources) {\n      id\n    }\n  }\n": types.SetWorkspaceNotificationsDocument,
     "\n  mutation SetWorkspaceWeek($id: ID!, $start: Int!, $end: Int!) {\n    setWorkspaceWeek(id: $id, start: $start, end: $end) {\n      id\n    }\n  }\n": types.SetWorkspaceWeekDocument,
@@ -3233,6 +3235,10 @@ export function graphql(source: "\n  query Workspaces {\n    workspaces {\n     
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation CreateWorkspace($input: WorkspaceInput!) {\n    createWorkspace(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').CreateWorkspaceDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query PersonalSwitchLosses($id: ID!) {\n    personalSwitchLosses(id: $id) {\n      dashboards\n      charts\n      trimmedCharts\n    }\n  }\n"): typeof import('./graphql').PersonalSwitchLossesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

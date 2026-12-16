@@ -89,7 +89,7 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 
 ### Champs
 
-- **Source** (contrôle segmenté) : « Tâches », « Facturation », « Trésorerie », « Budgets ». Changer de source repart des réglages par défaut de la nouvelle source. Dans un espace PERSO, « Facturation » n’est pas proposée (sauf pour un graphique déjà sur cette source). Sur un tableau de la trésorerie : « Trésorerie » et « Budgets » ; absente sur un tableau de la facturation (une seule source permise ; de même pour chaque jeu de données).
+- **Source** (contrôle segmenté) : « Tâches », « Facturation », « Trésorerie », « Budgets ». Changer de source repart des réglages par défaut de la nouvelle source. Dans un espace PERSO, « Facturation » n’est pas proposée. Sur un tableau de la trésorerie : « Trésorerie » et « Budgets » ; absente sur un tableau de la facturation (une seule source permise ; de même pour chaque jeu de données).
 - **Type** : « Barres », « Barres empilées » (pas avec des séries « Budget » : « Les séries par budget ne s’empilent pas : « Global » compte déjà tous les budgets. »), « Courbes », « Aires » (séries « Budget » non empilées), « Anneau » (pas pour les budgets), « Burndown de sprint » (tâches seulement). Avec des jeux de données supplémentaires ou des comparaisons, ni anneau ni burndown.
 - **Burndown** : « Sprint » (requis ; placeholder « Aucun sprint : créez-en dans l’onglet Sprints d’un projet » s’il n’y en a pas ; dans un projet, ses sprints seulement ; les sprints archivés ne sont plus proposés sauf celui du graphique) et « Reste à faire » : « Tâches » ou « Effort ».
 - **Axe** (« Parts » pour un anneau), groupé en « Dates » et « Champs » selon la source (voir tableau ci-dessous).
@@ -154,4 +154,4 @@ Chaque export reprend les données de la période affichée par la carte (voir [
 
 ## Différences PRO / PERSO
 
-Dans un espace PERSO, la source « Facturation » n’est pas proposée dans l’éditeur ni pour les jeux de données (un graphique existant sur cette source la garde), ni la destination « Tableau de bord de la facturation » d’un déplacement ; la page Facturation et ses tableaux n’existent pas. Tout le reste est identique.
+Dans un espace PERSO, la source « Facturation » n’est pas proposée dans l’éditeur ni pour les jeux de données (l’espace devenu personnel a perdu ses graphiques de facturation et leurs jeux : voir [Espaces](../cross-cutting/workspaces.md)), ni la destination « Tableau de bord de la facturation » d’un déplacement ; la page Facturation et ses tableaux n’existent pas. Tout le reste est identique.
