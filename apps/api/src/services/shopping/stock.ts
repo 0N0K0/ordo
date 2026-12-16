@@ -1,3 +1,4 @@
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import {
   addDays,
   formatOptionalDay,
@@ -66,6 +67,7 @@ export const STOCK_LOCATION_ROWS: TreeListRows<StockLocation> = {
   writeOne: (id, data) => prisma.stockLocation.update({ where: { id }, data }),
   liftChildren: (id, parentId) => prisma.stockLocation.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.stockLocation.delete({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Places of the stock, in a tree; a deleted one's sub-places go up a level, its lots are left without place. */

@@ -13,6 +13,8 @@ const fake = vi.hoisted(() => ({ state: { client: {} as object, updated: 1, task
 vi.mock('../src/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/db')>()),
   prisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.state.client, key) }),
+  // The work runs on the counting client (no database).
+  inTransaction: <T>(work: () => Promise<T>) => work(),
 }));
 
 /** A sprint read by the sync, and its last change. */
@@ -77,15 +79,18 @@ describe('writes of the GitHub sync done by the domain of their rows', () => {
   it('a sprint merged into its twin: its tasks join the twin, then it is deleted', async () => {
     fake.state.tasks = [{ id: 'task' }];
     await mergeSprintInto('paired', 'twin');
-    expect(sent()).toEqual([
+    // Then the saved filters are read, to drop the sprint deleted (none holds it here).
+    const SAVED_FILTERS = ['taskView.findMany', 'dashboardChart.findMany', 'userWorkspaceSettings.findMany', 'mailSearch.findMany'];
+    expect(sent().slice(0, 3)).toEqual([
       { query: 'task.findMany', args: { where: { sprints: { some: { id: 'paired' } } }, select: { id: true } } },
       { query: 'sprint.update', args: { where: { id: 'twin' }, data: { tasks: { connect: [{ id: 'task' }] } } } },
       { query: 'sprint.delete', args: { where: { id: 'paired' } } },
     ]);
+    expect(sent().slice(3).map((query) => query.query)).toEqual(SAVED_FILTERS);
     counter.reset();
     fake.state.tasks = [];
     await mergeSprintInto('paired', 'twin');
-    expect(sent().map((query) => query.query)).toEqual(['task.findMany', 'sprint.delete']);
+    expect(sent().map((query) => query.query)).toEqual(['task.findMany', 'sprint.delete', ...SAVED_FILTERS]);
   });
 
   it('a board unlinked: the GitHub columns of the tasks and of their comments cleared as given', async () => {

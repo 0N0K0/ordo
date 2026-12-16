@@ -4,6 +4,7 @@ import { isUniqueConflict, notFound, parseInput } from '../../graphql/errors';
 import { checkedPatch } from '../core/patch';
 import { currentWorkspaceId } from '../../workspace-context';
 import { toJson } from '../core/json';
+import type { SavedFilterRows } from '../core/saved-filters';
 import { meContributorId } from '../people/contributors';
 
 /**
@@ -61,7 +62,8 @@ function checkedChanges(changes: MyDaySettingsPatch): MyDaySettingsPatch {
  * read and written locked (`FOR UPDATE`, in the workspace, in one transaction): two tabs changing a setting each at
  * once both keep their change. Without a row yet, it is created; one created meanwhile by a first save of another tab
  * (a unique conflict) is changed as any row. Ids of calendars or schedules are not checked against the workspace: one
- * deleted since stays listed, without effect.
+ * deleted in the workspace leaves the settings with it (`forgetFilterValues`); one of another workspace stays listed,
+ * without effect.
  * @param {string} userId User of the session.
  * @param {MyDaySettingsPatch} sent Fields changed.
  * @returns {Promise<MyDaySettings>} Settings saved.
@@ -97,3 +99,12 @@ function changeStoredSettings(userId: string, changes: MyDaySettingsPatch): Prom
     return settings;
   });
 }
+
+/**
+ * Saved filters of « Ma journée » of every user of the workspace (`UserWorkspaceSettings.myDay`: calendars and schedules
+ * left out, filters), rewritten when a row they cite goes.
+ */
+export const MY_DAY_FILTER_ROWS: SavedFilterRows = {
+  rows: async () => (await prisma.userWorkspaceSettings.findMany({ select: { id: true, myDay: true } })).map((row) => ({ id: row.id, value: row.myDay })),
+  write: (id, myDay) => prisma.userWorkspaceSettings.update({ where: { id }, data: { myDay } }),
+};

@@ -1,3 +1,4 @@
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import {
   atInWindow,
   conditionWithReference,
@@ -126,7 +127,7 @@ import { assertBeneficiaries } from '../core/beneficiaries';
 import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { usableCategoryIds } from '../categories/usable';
-import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { scheduleRule } from '../calendar/work-schedules';
 import { assertConditionSchedules, citesReference, conditionReplaced, hasUnavailableSlots, type ConditionReference, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
 import type { PeopleChangeSettler } from '../calendar/birthdays';
@@ -2086,18 +2087,22 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
   return changed;
 }
 
+/** Deletion of routines whose transaction ran out of time (rolled back). */
+const ROUTINES_DELETE_TIMEOUT_ERROR = 'La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de routines.';
+
 /** Writes of the routines deleted (`deleteTreeItems`). */
 const ROUTINE_TREE_ROWS: TreeItemRows = {
   liftChildren: (id, parentId) => prisma.routine.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.routine.delete({ where: { id } }),
   removeAll: (ids) => prisma.routine.deleteMany({ where: { id: { in: ids } } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**
  * Deletes routines: each with its sub-routines, or alone (its sub-routines then go one level up). Their ticks,
  * dependencies, relations, lists and checklists go with them; their tracked time stays (without them), but the times
- * they leave with nothing attached (no project, task, other routine or event; not billed) are deleted with them.
- * Ids missing are skipped.
+ * they leave with nothing attached (no project, task, other routine or event; not billed) are deleted with them, and
+ * their ids leave the saved filters, in one transaction. Ids missing are skipped.
  * @param {string[]} ids Routine ids.
  * @param {boolean} deleteSubRoutines Their sub-routines are deleted too (else moved up a level).
  * @returns {Promise<number>} Number of routines given that were deleted.
@@ -2108,7 +2113,7 @@ export async function bulkDeleteRoutines(ids: string[], deleteSubRoutines: boole
     // Sub-routines left by their deleted parent keep, as their own, what they inherited.
     await freezeRoutineInheritance((await prisma.routine.findMany({ where: { parentId: { in: gone }, id: { notIn: gone } }, select: { id: true } })).map((routine) => routine.id));
     await releaseSubjectTime({ routineIds: gone });
-  });
+  }).catch((error: unknown) => rethrowTimeout(error, ROUTINES_DELETE_TIMEOUT_ERROR));
   return count;
 }
 

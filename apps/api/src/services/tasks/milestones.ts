@@ -1,4 +1,5 @@
 import { dateSchema, formatOptionalDay, markdownSchema, milestoneLabelSchema, parseOptionalDay } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Milestone } from '../../generated/prisma/client';
@@ -85,7 +86,7 @@ export const updateMilestone = automated(async function updateMilestone(id: stri
  */
 export const deleteMilestone = automated(async function deleteMilestone(id: string): Promise<void> {
   await assertParentsActive(prisma.milestone, [id], 'project');
-  await deleteOrNotFound(prisma.milestone.deleteMany({ where: { id } }), 'Jalon');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.milestone.deleteMany({ where: { id } }), 'Jalon'));
 });
 
 /**

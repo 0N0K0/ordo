@@ -55,13 +55,10 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 
 - **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`, qui appelle `replaceTaskSlotConditionReference` et `replaceRoutineSlotConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`, `services/tasks/tasks.ts`, `services/routines/routines.ts`). _Gardé : traité sur la branche des données des routines._
-- **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`) ; une relation transformée en membre (`relationToMember`, `services/treasury/treasury-team.ts`) y reste citée par son identifiant, qui n’existe plus.
-- **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`). _Gardé : traité sur la branche des données des routines._
-- **« Ma journée » :** `UserWorkspaceSettings.myDay` garde `hiddenCalendarIds` et `hiddenScheduleIds` (`myDaySettingsSchema`, `packages/shared/src/calendar/my-day-settings.ts`, sur `packages/shared/src/calendar/calendar-views.ts`).
-- **Boîtes d’un dossier de recherche :** `MailSearch.criteria.accountIds` garde des identifiants de boîtes mail (`MailAccount`) dans le JSON des critères, sans clé étrangère (`packages/shared/src/mail/mail.ts`, `services/mail/searches.ts`).
-- **Drapeaux d’un dossier de recherche :** `MailSearch.criteria.labelIds` garde des identifiants de drapeaux (`MailLabel`) dans le JSON des critères, sans clé étrangère (`packages/shared/src/mail/mail.ts`, `services/mail/searches.ts`).
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`). _Gardé : traité sur la branche des données des routines._
+
+- **Contextes du budget d’un autre espace dans les filtres enregistrés :** quand un type de créneau partagé cesse de servir de contexte, ses contextes des autres espaces sont supprimés sans retirer leurs identifiants des filtres enregistrés de ces espaces (`syncKindContexts`, `services/treasury/treasury-contexts.ts`, par `unscopedPrisma`). Règles : [Filtres enregistrés](business-rules/cross-cutting/archiving.md#filtres-enregistrés).
 
 ### Position au lieu d’un identifiant
 

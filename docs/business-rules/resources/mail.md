@@ -192,11 +192,11 @@ Sources : `apps/api/src/services/mail/searches.ts`, `mailSearchCriteriaSchema` e
 
 | Critère                         | Règle                                                                                                                                             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accountIds`                    | 50 au maximum ; vide = toutes les boîtes non archivées.                                                                                           |
+| `accountIds`                    | 50 au maximum ; vide = toutes les boîtes non archivées. Une boîte retirée d’Ordo en est retirée ([Filtres enregistrés](../cross-cutting/archiving.md#filtres-enregistrés)).                 |
 | `scope`                         | `inbox` (réceptions), `all` (tous les dossiers sauf Corbeille, Indésirables, Brouillons, Envoyés), `folder`.                                      |
 | `folder`                        | 500 caractères maximum ; avec `folder`, requis et une seule boîte : « Choisissez le dossier (d’une seule boîte). ».                               |
 | `state`                         | `all`, `todo`, `done`.                                                                                                                            |
-| `labelIds`                      | 50 au maximum ; un mail ayant **l’un** de ces drapeaux.                                                                                           |
+| `labelIds`                      | 50 au maximum ; un mail ayant **l’un** de ces drapeaux. Un drapeau supprimé en est retiré.                                                         |
 | `unread`                        | Non-lus seulement.                                                                                                                                |
 | `text`                          | 250 caractères maximum ; dans l’objet, l’expéditeur, les destinataires ou le corps.                                                               |
 | `from`, `to`, `subject`, `body` | 250 caractères maximum chacun.                                                                                                                    |

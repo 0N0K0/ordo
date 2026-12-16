@@ -53,3 +53,71 @@ export function withIdsReplaced(value: unknown, ids: ReadonlyMap<string, string>
   }
   return value;
 }
+
+/**
+ * What a reference written in a stored JSON value becomes: the text given instead, null to drop it, undefined to keep
+ * it as it is.
+ * @param {string} text Text of the JSON (a value of a list or of a field, or a key).
+ * @param {string | undefined} field Field of the filter condition it is in (`field` of the nearest object having one).
+ * @returns {string | null | undefined} Text given instead, null to drop it, undefined to keep it.
+ */
+export type ReferenceRewrite = (text: string, field: string | undefined) => string | null | undefined;
+
+/**
+ * A stored JSON value with its references rewritten wherever they are written as a whole text (a value of a list, of
+ * a field, or a key): a text dropped leaves its list, or its field is left out (its default then applies); a text
+ * given instead is kept once in its list; a key given instead that is already there keeps its own value. Numbers,
+ * booleans and the texts the rewrite keeps stay as they are.
+ * @param {unknown} value Value, as read from a JSON column.
+ * @param {ReferenceRewrite} rewrite What each text becomes.
+ * @param {string} [field] Field of the filter condition the value is in. Optional. Default = none.
+ * @returns {unknown} Value to store.
+ */
+export function withReferencesRewritten(value: unknown, rewrite: ReferenceRewrite, field?: string): unknown {
+  if (Array.isArray(value)) {
+    const items: unknown[] = [];
+    for (const item of value) {
+      if (typeof item !== 'string') {
+        items.push(withReferencesRewritten(item, rewrite, field));
+        continue;
+      }
+      const written = rewrite(item, field);
+      if (written === null) continue;
+      if (written === undefined) items.push(item);
+      else if (!items.includes(written) && !value.includes(written)) items.push(written);
+    }
+    return items;
+  }
+  if (value !== null && typeof value === 'object') {
+    const own = value as Record<string, unknown>;
+    const inside = typeof own.field === 'string' ? own.field : field;
+    const entries = new Map<string, unknown>();
+    for (const [key, item] of Object.entries(own)) {
+      const writtenKey = rewrite(key, undefined);
+      if (writtenKey === null) continue;
+      const name = writtenKey ?? key;
+      if (name !== key && Object.hasOwn(own, name)) continue;
+      if (typeof item === 'string') {
+        const written = rewrite(item, inside);
+        if (written !== null) entries.set(name, written ?? item);
+      } else entries.set(name, withReferencesRewritten(item, rewrite, inside));
+    }
+    return Object.fromEntries(entries);
+  }
+  return value;
+}
+
+/**
+ * Rewrite dropping the references to rows deleted: a text that is one of their ids, or a key of one of them mixing
+ * kinds (« <tag>:<id> », `taggedKey`: « r:<id> », « birthday:relation:<id> »). Ids are unique random strings (cuid):
+ * a text typed by someone (a searched word, a filter on a text) is never exactly one of them.
+ * @param {Iterable<string>} ids Rows deleted.
+ * @returns {ReferenceRewrite} Rewrite.
+ */
+export function referencesDropped(ids: Iterable<string>): ReferenceRewrite {
+  const gone = new Set(ids);
+  return (text) => {
+    const at = text.lastIndexOf(':');
+    return gone.has(text) || (at > 0 && gone.has(text.slice(at + 1))) ? null : undefined;
+  };
+}

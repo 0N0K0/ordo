@@ -4540,12 +4540,12 @@ type MyDaySettings {
   filters: JSON!
 
   """
-  Calendars left out (a calendar created later is shown). A calendar deleted since may stay listed.
+  Calendars left out (a calendar created later is shown). A calendar deleted is dropped from it (one of another workspace may stay listed).
   """
   hiddenCalendarIds: [String!]!
 
   """
-  Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted since may stay listed.
+  Créneaux and éphémérides left out, of this workspace or of a kind of another one it subscribes to (one created later is shown). One deleted is dropped from it (one of another workspace may stay listed).
   """
   hiddenScheduleIds: [String!]!
 

@@ -1,4 +1,5 @@
 import { prisma } from '../../db';
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import type { Prisma, Task } from '../../generated/prisma/client';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { releaseTaskAlarms } from './alarms';
@@ -19,11 +20,12 @@ export async function createTaskFromRoutine(data: TaskFromRoutineData): Promise<
 
 /**
  * Deletes a task made a routine, once the routine has what it keeps: its alarms stay, without it (`releaseTaskAlarms`);
- * what else is left goes with it (cascade). Run inside the transaction of the conversion (`inTransaction`).
+ * what else is left goes with it (cascade), its id leaves the saved filters (`forgetFilterValues`). Run inside the transaction of the conversion (`inTransaction`).
  * @param {string} id Task.
  * @returns {Promise<void>}
  */
 export async function deleteTaskMadeRoutine(id: string): Promise<void> {
   await releaseTaskAlarms(id);
   await prisma.task.delete({ where: { id } });
+  await forgetFilterValues([id]);
 }

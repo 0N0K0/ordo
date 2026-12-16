@@ -1,4 +1,5 @@
 import { calendarFormSchema, type CalendarFormValues } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { prisma, unscopedPrisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
 import type { Calendar, Prisma, WorkspaceKind } from '../../generated/prisma/client';
@@ -98,7 +99,7 @@ export async function deleteCalendar(id: string): Promise<void> {
   if ((await prisma.calendar.count()) <= 1) throw clientError('BAD_USER_INPUT', 'Le dernier calendrier ne peut pas être supprimé.');
   // The times its events leave with nothing attached go with them (billed ones kept).
   await releaseSubjectTime({ events: await calendarEventsGone(id) });
-  await prisma.calendar.delete({ where: { id } });
+  await deletingFilterValues([id], () => prisma.calendar.delete({ where: { id } }));
 }
 
 /**

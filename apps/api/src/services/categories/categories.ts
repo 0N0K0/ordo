@@ -1,4 +1,5 @@
 import { ancestorsOf, CATEGORY_LABEL_TAKEN, CATEGORY_USAGE_FIELD_LIST, CATEGORY_USAGE_FIELDS, CATEGORY_USAGES, categoryKey, categorySchema, clipText, nameKey, parentNotUsableMessage, type CategoryInput, type CategoryUsage, type CategoryUsageField } from '@ordo/shared';
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import { inTransaction, prisma } from '../../db';
 import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
@@ -63,6 +64,7 @@ export const CATEGORY_ROWS: TreeListRows<Category> = {
   writeOne: (id, data) => prisma.category.update({ where: { id }, data }),
   liftChildren: (id, parentId) => prisma.category.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.category.delete({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**

@@ -1,3 +1,4 @@
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import {
   addQuantities,
   checklistItemSchema,
@@ -294,7 +295,7 @@ export async function duplicateList(id: string): Promise<List> {
  */
 export async function deleteList(id: string): Promise<void> {
   const list = await prisma.list.findUnique({ where: { id }, select: { iconId: true } });
-  await deleteOrNotFound(prisma.list.deleteMany({ where: { id } }), 'Liste');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.list.deleteMany({ where: { id } }), 'Liste'));
   // Its image, when nothing else uses it.
   await deleteOrphanIcons([list?.iconId]);
 }

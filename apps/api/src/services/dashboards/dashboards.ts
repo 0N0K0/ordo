@@ -8,6 +8,7 @@ import { deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { requirePro } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
+import type { SavedFilterRows } from '../core/saved-filters';
 
 /** What locks a dashboard: itself, and its project (a dashboard of an archived project is read only with it). */
 const LOCKS = { archivedAt: true, project: { select: { archivedAt: true } } } as const;
@@ -359,3 +360,38 @@ export async function dropBillingCharts(): Promise<void> {
   if (gone.length) await prisma.dashboardChart.deleteMany({ where: { id: { in: gone } } });
   for (const chart of changed) await prisma.dashboardChart.update({ where: { id: chart.id }, data: { config: toJson(chart.config) } });
 }
+
+/**
+ * Configuration of a chart once the rows it cites that went are dropped: as rewritten while it still validates; else
+ * its sprint (burndown) and its categories detailed kept as they were (gone: the chart draws nothing for them), so that
+ * it is not read as the default configuration of its section.
+ * @param {unknown} before Configuration as stored.
+ * @param {unknown} after Configuration rewritten.
+ * @returns {unknown} Configuration to write.
+ */
+function keptChartConfig(before: unknown, after: unknown): unknown {
+  if (chartConfigSchema.safeParse(after).success || !chartConfigSchema.safeParse(before).success) return after;
+  const stored = before as { sprintId?: unknown; treasury?: { detailCategoryId?: unknown }; datasets?: { treasury?: { detailCategoryId?: unknown } }[] };
+  const kept = after as typeof stored;
+  /**
+   * Treasury filters with their category detailed as stored.
+   * @param {{ detailCategoryId?: unknown } | undefined} filters Filters rewritten.
+   * @param {{ detailCategoryId?: unknown } | undefined} was Filters as stored.
+   * @returns {object | undefined} Filters.
+   */
+  const detailed = (filters: { detailCategoryId?: unknown } | undefined, was: { detailCategoryId?: unknown } | undefined) =>
+    was?.detailCategoryId === undefined ? filters : { ...filters, detailCategoryId: was.detailCategoryId };
+  return {
+    ...kept,
+    ...(stored.sprintId !== undefined && { sprintId: stored.sprintId }),
+    ...(kept.treasury && { treasury: detailed(kept.treasury, stored.treasury) }),
+    ...(kept.datasets && { datasets: kept.datasets.map((dataset, index) => ({ ...dataset, treasury: detailed(dataset.treasury, stored.datasets?.[index]?.treasury) })) }),
+  };
+}
+
+/** Saved filters of the charts (`DashboardChart.config`), rewritten when a row they cite goes. */
+export const CHART_FILTER_ROWS: SavedFilterRows = {
+  rows: async () => (await prisma.dashboardChart.findMany({ select: { id: true, config: true } })).map((chart) => ({ id: chart.id, value: chart.config })),
+  write: (id, config) => prisma.dashboardChart.update({ where: { id }, data: { config } }),
+  settled: keptChartConfig,
+};

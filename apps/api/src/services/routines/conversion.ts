@@ -1,4 +1,5 @@
 import { usableAmong } from '../categories/usable';
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import { type EffectiveTask, conversionLoss, momentsOfTaskDuration, taskDurationOfMoments, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens, alarmTarget, routinesRingPage } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
@@ -329,6 +330,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     const ring = alarmTarget({ taskId: task.id, projectId: null }, () => task, () => project ?? undefined)!;
     await moveCountdowns({ routineId: id }, { taskId: task.id, occurrenceDate: null, path: ring.to, linkLabel: ring.label });
     await prisma.routine.delete({ where: { id } });
+    await forgetFilterValues([id]);
     return task.id;
   });
 });

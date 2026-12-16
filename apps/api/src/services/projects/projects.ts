@@ -1,4 +1,5 @@
 import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { usableCategoryIds } from '../categories/usable';
@@ -406,6 +407,18 @@ export async function releaseProjects(projectIds: string[]): Promise<void> {
 }
 
 /**
+ * Ids of projects deleted and of the rows the database deletes with them (their milestones and sprints), to drop from
+ * the saved filters (`deletingFilterValues`), read before the deletion.
+ * @param {string[]} projectIds Projects deleted.
+ * @returns {Promise<string[]>} Ids.
+ */
+export async function projectRowIds(projectIds: string[]): Promise<string[]> {
+  const where = { projectId: { in: projectIds } };
+  const [milestones, sprints] = await Promise.all([prisma.milestone.findMany({ where, select: { id: true } }), prisma.sprint.findMany({ where, select: { id: true } })]);
+  return [...projectIds, ...milestones.map((row) => row.id), ...sprints.map((row) => row.id)];
+}
+
+/**
  * Deletes a project and its whole sub-tree. Their tasks are not deleted: they leave the project, as in a transfer out
  * of any project (`releaseProjects`).
  * @param {string} id Project id.
@@ -417,8 +430,8 @@ export const deleteProject = automated(async function deleteProject(id: string):
   const descendants = tree.descendants(id);
   const iconIds = [project.iconId, ...descendants.map((descendant) => descendant.iconId)];
   await releaseProjects([id, ...descendants.map((descendant) => descendant.id)]);
-  // Sub-projects are removed by the ON DELETE CASCADE of the parent relation.
-  await prisma.project.delete({ where: { id } });
+  // Sub-projects are removed by the ON DELETE CASCADE of the parent relation, their milestones and sprints with them.
+  await deletingFilterValues(() => projectRowIds([id, ...descendants.map((descendant) => descendant.id)]), () => prisma.project.delete({ where: { id } }));
   await deleteOrphanIcons(iconIds);
 });
 

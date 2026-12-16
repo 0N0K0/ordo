@@ -1,4 +1,5 @@
 import { HANDLE_MAX, handleSchema, lineageOf, personNameSchema, suggestHandle } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { type Contributor, type Prisma } from '../../generated/prisma/client';
@@ -145,7 +146,7 @@ export const deleteContributor = automated(async function deleteContributor(id: 
   const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id }, include: { user: { select: { id: true } } } }), 'Contributeur');
   if (contributor.user) throw clientError('BAD_USER_INPUT', 'Votre propre profil ne peut pas être supprimé.');
   const after = await settle(personChange('contributor', id, null));
-  await prisma.contributor.delete({ where: { id } });
+  await deletingFilterValues([id], () => prisma.contributor.delete({ where: { id } }));
   await after();
   await deleteOrphanIcons([contributor.iconId]);
 });

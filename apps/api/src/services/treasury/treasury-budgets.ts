@@ -1,3 +1,4 @@
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import {
   type BudgetChartKind,
   budgetMonths,
@@ -140,7 +141,7 @@ export async function updateBudget(id: string, changes: Partial<TreasuryBudgetIn
  * @returns {Promise<void>}
  */
 export async function deleteBudget(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryBudget.deleteMany({ where: { id } }), 'Budget');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.treasuryBudget.deleteMany({ where: { id } }), 'Budget'));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { forgetFilterValues, replaceFilterRelation } from '../workspaces/saved-filters';
 import {
   birthdaySlotId,
   DEFAULT_SCHEDULE_DISPLAY,
@@ -169,7 +170,7 @@ export async function saveRelation(id: string | null, input: RelationChanges, se
 }
 
 /**
- * Deletes a relation, in one transaction: its budgets go with it, its lines become the app user's and stop being loans
+ * Deletes a relation, in one transaction: its budgets go with it, its id leaves the saved filters (`forgetFilterValues`), its lines become the app user's and stop being loans
  * (a loan is always with a relation: the check "TreasuryEntryLine_loan_relation_check" of the migrations).
  * @param {string} id Relation.
  * @param {PeopleChangeSettler} [settle] Run once found, before it is deleted (its birthday goes). Optional. Default = none.
@@ -180,7 +181,9 @@ export async function deleteRelation(id: string, settle: PeopleChangeSettler = N
   const after = await settle(personChange('relation', id, null));
   await inTransaction(async () => {
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id, loan: true }, data: { loan: false } });
+    const budgets = await prisma.treasuryBudget.findMany({ where: { relationId: id }, select: { id: true } });
     await deleteOrNotFound(prisma.treasuryRelation.deleteMany({ where: { id } }), 'Relation');
+    await forgetFilterValues([id, ...budgets.map((budget) => budget.id)]);
   });
   await after();
 }
@@ -233,7 +236,8 @@ export async function memberToRelation(contributorId: string, settle: PeopleChan
  * count in the budgets), its budgets the member's; the events it takes part in, the tasks, routines and events it is
  * a beneficiary of, the shopping products and items, list and stock items it is for, have the contributor instead;
  * the slot conditions citing its birthday cite the contributor's (the same birthday: the routines lose nothing, the
- * change still settled as any change of the people). The relation is then deleted, its description and its comments
+ * change still settled as any change of the people); the saved filters citing it cite the contributor instead
+ * (`replaceFilterRelation`). The relation is then deleted, its description and its comments
  * with it (a member has none). An archived relation is refused (restored first).
  * @param {string} id Relation.
  * @param {PeopleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
@@ -258,6 +262,7 @@ export async function relationToMember(id: string, settle: PeopleChangeSettler =
     // The rows of the relation given to its contributor instead, before it is deleted.
     const member = await setTeamMember(contributorId, true, { details: details.moved, replacing: id });
     await prisma.treasuryRelation.delete({ where: { id } });
+    await replaceFilterRelation(id, contributorId);
     await after();
     return member;
   });

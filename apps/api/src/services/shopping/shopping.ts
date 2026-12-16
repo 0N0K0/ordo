@@ -1,3 +1,4 @@
+import { deletingFilterValues, forgetFilterValues } from '../workspaces/saved-filters';
 import {
   DEFAULT_SHOPPING_UNITS,
   formatOptionalDay,
@@ -178,6 +179,7 @@ export const SHOPPING_STORE_ROWS: LabelRows<ShoppingStore> = {
   insertOne: (data) => prisma.shoppingStore.create({ data: data as Prisma.ShoppingStoreUncheckedCreateInput }),
   writeOne: (id, data) => prisma.shoppingStore.update({ where: { id }, data }),
   removeById: (id) => prisma.shoppingStore.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Writes of the storage modes. */
@@ -185,6 +187,7 @@ export const SHOPPING_STORAGE_ROWS: LabelRows<ShoppingStorage> = {
   insertOne: (data) => prisma.shoppingStorage.create({ data: data as Prisma.ShoppingStorageUncheckedCreateInput }),
   writeOne: (id, data) => prisma.shoppingStorage.update({ where: { id }, data }),
   removeById: (id) => prisma.shoppingStorage.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Stores (or suppliers) the products are bought at; products and items of a deleted one are left without one. */
@@ -276,7 +279,7 @@ async function missingProducts(): Promise<(ShoppingProduct & WithPeople)[]> {
  * @returns {Promise<void>}
  */
 export async function deleteProduct(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit'));
 }
 
 // Units ----------------------------------------------------------------------------------------------------------
@@ -286,6 +289,7 @@ export const SHOPPING_UNIT_ROWS: LabelRows<ShoppingUnit> = {
   insertOne: (data) => prisma.shoppingUnit.create({ data: data as Prisma.ShoppingUnitUncheckedCreateInput }),
   writeOne: (id, data) => prisma.shoppingUnit.update({ where: { id }, data }),
   removeById: (id) => prisma.shoppingUnit.deleteMany({ where: { id } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /**
@@ -349,7 +353,7 @@ export function updateUnit(id: string, input: Partial<ShoppingUnitInput>): Promi
  * @returns {Promise<void>}
  */
 export async function deleteUnit(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingUnit.deleteMany({ where: { id } }), 'Unité');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.shoppingUnit.deleteMany({ where: { id } }), 'Unité'));
 }
 
 // Lists ----------------------------------------------------------------------------------------------------------
@@ -611,7 +615,7 @@ export async function duplicateShoppingList(id: string): Promise<ShoppingList> {
  * @returns {Promise<void>}
  */
 export async function deleteShoppingList(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste d’achats');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.shoppingList.deleteMany({ where: { id } }), 'Liste d’achats'));
 }
 
 // Items ----------------------------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { addDays, formatDay, groupBy, markdownSchema, parseDay, sprintSchema } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { prisma } from '../../db';
 import { Prisma, type Sprint } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
@@ -78,7 +79,7 @@ export const updateSprint = automated(async function updateSprint(id: string, ch
  */
 export const deleteSprint = automated(async function deleteSprint(id: string): Promise<void> {
   await assertParentsActive(prisma.sprint, [id], 'project');
-  await deleteOrNotFound(prisma.sprint.deleteMany({ where: { id } }), 'Sprint');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.sprint.deleteMany({ where: { id } }), 'Sprint'));
 });
 
 /** Status of a task at the end of a sprint it is in. */
@@ -185,5 +186,5 @@ export function createSprintOfIteration(data: { projectId: string; label: string
 export async function mergeSprintInto(fromId: string, intoId: string): Promise<void> {
   const tasks = await prisma.task.findMany({ where: { sprints: { some: { id: fromId } } }, select: { id: true } });
   if (tasks.length) await prisma.sprint.update({ where: { id: intoId }, data: { tasks: { connect: tasks } } });
-  await prisma.sprint.delete({ where: { id: fromId } });
+  await deletingFilterValues([fromId], () => prisma.sprint.delete({ where: { id: fromId } }));
 }

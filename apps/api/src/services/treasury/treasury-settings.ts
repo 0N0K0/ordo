@@ -1,3 +1,4 @@
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import {
   treasuryCounterpartySchema,
   treasuryPaymentMethodSchema,
@@ -23,7 +24,8 @@ import { checkedPatch } from '../core/patch';
  * @returns {Promise<void>}
  */
 export async function deleteBudgetsOnlyIn(id: string): Promise<void> {
-  await prisma.treasuryBudget.deleteMany({ where: { categories: { some: { id }, every: { id } } } });
+  const where = { categories: { some: { id }, every: { id } } };
+  await deletingFilterValues(async () => (await prisma.treasuryBudget.findMany({ where, select: { id: true } })).map((budget) => budget.id), () => prisma.treasuryBudget.deleteMany({ where }));
 }
 
 /**
@@ -89,7 +91,7 @@ export async function updatePaymentMethod(id: string, changes: Partial<TreasuryP
  * @returns {Promise<void>}
  */
 export async function deletePaymentMethod(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryPaymentMethod.deleteMany({ where: { id } }), 'Moyen de paiement');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.treasuryPaymentMethod.deleteMany({ where: { id } }), 'Moyen de paiement'));
 }
 
 /**
@@ -120,7 +122,7 @@ export async function updateCounterparty(id: string, changes: Partial<TreasuryCo
  * @returns {Promise<void>}
  */
 export async function deleteCounterparty(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.treasuryCounterparty.deleteMany({ where: { id } }), 'Tiers');
+  await deletingFilterValues([id], () => deleteOrNotFound(prisma.treasuryCounterparty.deleteMany({ where: { id } }), 'Tiers'));
 }
 
 /** Categories of the invoicing settings changed: those of the payments of invoices, of the refunds of credit notes. */

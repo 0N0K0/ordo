@@ -1,4 +1,5 @@
 import { CLIENT_WITH_DOCUMENTS, clientDetailsSchema, freeLabel, personNameSchema, optionalColorSchema, type ClientDetailsInput } from '@ordo/shared';
+import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { Prisma, type Client } from '../../generated/prisma/client';
@@ -11,7 +12,7 @@ import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { requirePro } from '../workspaces/current-workspace';
 import { findOrNotFound } from '../core/lookup';
-import { PROJECT_TAKEN, projectLosses, releaseProjects, type ProjectLosses } from './projects';
+import { PROJECT_TAKEN, projectLosses, projectRowIds, releaseProjects, type ProjectLosses } from './projects';
 import { automated } from '../tasks/task-automation-engine';
 
 /**
@@ -158,7 +159,10 @@ export const deleteClient = automated(async function deleteClient(id: string, de
   if (deleteProjects) {
     // Their tasks are not deleted: they leave the projects.
     await releaseProjects(projects.map((project) => project.id));
-    await prisma.$transaction([contributorsAlone, prisma.project.deleteMany({ where: { clientId: id } }), prisma.client.delete({ where: { id } })]);
+    await deletingFilterValues(
+      async () => [id, ...(await projectRowIds(projects.map((project) => project.id)))],
+      () => prisma.$transaction([contributorsAlone, prisma.project.deleteMany({ where: { clientId: id } }), prisma.client.delete({ where: { id } })]),
+    );
     await deleteOrphanIcons([client.iconId, ...projects.map((project) => project.iconId)]);
     return;
   }
@@ -176,16 +180,16 @@ export const deleteClient = automated(async function deleteClient(id: string, de
     taken.add(label);
     return label;
   });
-  await prisma
-    .$transaction([
+  await deletingFilterValues([id], () =>
+    prisma.$transaction([
       contributorsAlone,
       // The numbered ones first: then they leave their client without meeting a root of the same label.
       ...roots.flatMap((project, index) => (labels[index] === project.label ? [] : [prisma.project.update({ where: { id: project.id }, data: { label: labels[index] } })])),
       prisma.project.updateMany({ where: { clientId: id }, data: { clientId: null, archivedByCascade: false } }),
       ...roots.map((project, index) => prisma.project.update(atPosition(project.id, start + index))),
       prisma.client.delete({ where: { id } }),
-    ])
-    .catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
+    ]),
+  ).catch((error: unknown) => rethrowUnique(error, PROJECT_TAKEN));
   await deleteOrphanIcons([client.iconId]);
 });
 

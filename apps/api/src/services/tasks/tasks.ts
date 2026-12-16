@@ -1,4 +1,5 @@
 import { changedList, sameInheritedValue, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
+import { forgetFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { usableCategoryIds } from '../categories/usable';
@@ -1241,6 +1242,7 @@ const TASK_TREE_ROWS: TreeItemRows = {
   liftChildren: (id, parentId) => prisma.task.updateMany({ where: { parentId: id }, data: { parentId } }),
   removeOne: (id) => prisma.task.delete({ where: { id } }),
   removeAll: (ids) => prisma.task.deleteMany({ where: { id: { in: ids } } }),
+  forget: (ids) => forgetFilterValues(ids),
 };
 
 /** Deletion of tasks whose transaction ran out of time (rolled back). */
