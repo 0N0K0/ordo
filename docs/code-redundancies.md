@@ -15,7 +15,6 @@ Trois copies, toutes en CSS :
 ## Contournements des briques
 
 - **`DraftBadge` :** l'en-tête d'un document refait le badge à la main (`Badge` et `DRAFT_NAME`, à côté de « Définitif » / « Modèle ») (`features/accounting/components/DocumentEditor.tsx:349-351`).
-- **`ActionsMenu` :** le menu des lieux enregistrés (`features/geo/components/AddressInput.tsx:145`) est un arbre avec coches, trop particulier pour la brique ; laissé à part.
 
 ## Petits doublons
 

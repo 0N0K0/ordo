@@ -1996,8 +1996,8 @@ export default defineConfig([
     rules: { 'no-restricted-imports': baseImports(['SLOT_CONDITION_FIELDS']) },
   },
   {
-    // Menus of their own: the tree of the saved places in an address field; the library, to be rewritten.
-    files: ['src/features/geo/components/AddressInput.tsx', 'src/features/library/**'],
+    // Menus of their own: the library, to be rewritten.
+    files: ['src/features/library/**'],
     rules: { 'no-restricted-imports': baseImports(['Menu']) },
   },
   {
