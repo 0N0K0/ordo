@@ -20,7 +20,7 @@ import {
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
 import { productsMissing, productStockColumns } from './stock';
-import { REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
+import { BOUGHT_QUANTITY_MESSAGE, REPLACEMENT_UNIT_MESSAGE, writePurchased } from './purchases';
 import { productOfItem } from './item-products';
 import { copiedSourceRows, COVERED_MESSAGE, NOTHING_TO_BUY_MESSAGE, SOURCES_ORDER, typedZero } from './list-parts';
 import { assertItemBuyable, holderItems, lockedUnderHolder, lockHolderItems, lockPlace } from './holders';
@@ -684,10 +684,10 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
 
 /**
  * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
- * whole item; what the fields given refer to checked, and only their columns written. Its product stays as it is. Its
- * quantity typed by hand changed, a bought item keeps what was bought (a purchase is a fact). The unit of an
- * item replaced by another product does not change (`REPLACEMENT_UNIT_MESSAGE`). Read and written under the lock of
- * its list.
+ * whole item; what the fields given refer to checked, and only their columns written. Its product stays as it is. The
+ * quantity typed by hand of a bought item does not change (`BOUGHT_QUANTITY_MESSAGE`): what it keeps of the stock
+ * follows it, and a purchase is a fact. The unit of an item replaced by another product does not change
+ * (`REPLACEMENT_UNIT_MESSAGE`). Read and written under the lock of its list.
  * @param {string} id Item id.
  * @param {Partial<ShoppingItemInput>} changes Fields given.
  * @returns {Promise<ShoppingItem>} Item.
@@ -702,7 +702,8 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
     await assertGivenRefs(values, changes, current);
     // Replaced by another product: its unit stays that of the product received (the stock is counted in it).
     if (current.replacementId && patchGives(changes, ['unitId']) && values.unitId !== current.unitId) throw fieldError('unitId', REPLACEMENT_UNIT_MESSAGE);
-    // Its quantity typed by hand only: what was bought stays (a purchase is a fact).
+    // Bought: its quantity typed by hand stays, as what it keeps of the stock follows it (a purchase is a fact).
+    if (current.purchasedAt && patchGives(changes, ['typedQuantity']) && values.typedQuantity !== fromDecimal(current.typedQuantity)) throw fieldError('typedQuantity', BOUGHT_QUANTITY_MESSAGE);
     const item = await prisma.shoppingItem.update({
       where: { id },
       data: { ...givenShoppingColumns(itemFields(values), values, changes), ...givenColumns({ typedQuantity: toDecimal(values.typedQuantity) }, changes), ...givenColumns({ optional: values.optional }, changes) },

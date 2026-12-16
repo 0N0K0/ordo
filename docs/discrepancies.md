@@ -4,7 +4,6 @@
 
 ## Incohérences entre le web et l’API
 
-- **Quantité tapée d’un élément acheté :** le web la montre en lecture seule une fois l’élément acheté, mais l’API la laisse changer (`updateItem`, `apps/api/src/services/shopping/shopping.ts`) ; ce qu’un achat garde du stock suit cette quantité (`wantedInAll`, `apps/api/src/services/shopping/list-stock.ts`) : acheté avec 4 tapés et 2 pris du stock, un appel qui la met à 1 libère 3 du stock alors que l’achat est fait.
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version). _Gardé jusqu’à la réécriture de la bibliothèque._
 
 ## Formulaires de données hors de la disposition commune

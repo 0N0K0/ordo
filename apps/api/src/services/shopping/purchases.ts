@@ -23,6 +23,9 @@ export const NOT_BOUGHT_MESSAGE = 'Pas encore acheté : cochez-le acheté d’ab
 /** Message refusing « Manquant » for an item bought (received). */
 export const MISSING_BOUGHT_MESSAGE = 'Décochez l’élément d’abord : il est acheté.';
 
+/** Message refusing to change the quantity typed by hand of an item bought (what was bought stays). */
+export const BOUGHT_QUANTITY_MESSAGE = 'Déjà acheté : décochez l’élément pour changer sa quantité.';
+
 /** Message refusing a product received instead of another of another unit, or a change of the unit of an item replaced. */
 export const REPLACEMENT_UNIT_MESSAGE = 'Le produit reçu à la place et l’élément doivent avoir la même unité.';
 
