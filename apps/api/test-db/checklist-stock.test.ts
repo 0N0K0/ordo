@@ -11,9 +11,9 @@ import { setProjectArchived } from '../src/services/projects/projects';
 import { freezeAt, freshWorkspace } from './database';
 
 // Checklists and the stock (`docs/business-rules/supplies/lists.md`, `stock.md`): what a ticked item took out of the
-// stock is given back when the list is made again, the item removed or changed; a list added to a ticked line takes
-// the complement out; a take-back gives back to the lot of its date; a delivery received buys as a ticked item does;
-// a copy of a list keeps its archived project.
+// stock is given back when the list is made again, the item removed or changed, not when its owner is deleted; a list
+// added to a ticked line takes the complement out; a take-back gives back to the lot of its date; a delivery received
+// buys as a ticked item does; a copy of a list keeps its archived project.
 
 let workspace: WorkspaceScope;
 
@@ -68,6 +68,17 @@ describe('liste à cocher et stock', () => {
     await inWorkspace(() => setChecklistItemsChecked([itemId], true));
     await inWorkspace(() => deleteChecklistItem(itemId));
     expect(await stocked()).toBe(10);
+  });
+
+  it('keeps out of the stock what a ticked item took when its owner is deleted: consumed, its movement kept without its item', async () => {
+    const { checklistId, itemId } = await setUp();
+    await inWorkspace(() => setChecklistItemsChecked([itemId], true));
+    await inWorkspace(async () => {
+      const { taskId } = await prisma.checklist.findUniqueOrThrow({ where: { id: checklistId }, select: { taskId: true } });
+      await prisma.task.delete({ where: { id: taskId! } });
+    });
+    expect(await stocked()).toBe(8);
+    expect(await inWorkspace(() => prisma.stockMovement.findMany({ select: { checklistItemId: true } }))).toEqual([{ checklistItemId: null }]);
   });
 
   it('follows a ticked item changed: 2 then 3 takes one more out', async () => {

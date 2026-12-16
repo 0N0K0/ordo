@@ -170,7 +170,8 @@ export interface LineTotal {
   net: number;
 }
 
-interface VatBreakdown {
+/** VAT at one rate of a document, in cents. */
+export interface VatBreakdown {
   rate: number;
   /** Taxable base after discounts and deductions, in cents. */
   base: number;

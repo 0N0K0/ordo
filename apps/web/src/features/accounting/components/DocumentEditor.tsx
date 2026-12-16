@@ -223,12 +223,15 @@ function Editor({ document }: { document: AccountingDocument }) {
   // Fully paid final invoice: it can be printed receipted.
   const invoice = isInvoice(document.type);
   const receiptable = readOnly && invoice && (document.paid ?? 0) > 0 && (document.balance ?? 1) <= 0;
-  const totals = computeTotals({
-    lines: values.lines,
-    globalDiscountType: values.globalDiscountType ?? null,
-    globalDiscountValue: values.globalDiscountValue ?? null,
-    vatApplicable: values.vatApplicable,
-  });
+  // A final document shows its totals as frozen at its validation; a draft or a model, computed from what is typed.
+  const totals =
+    document.frozenTotals ??
+    computeTotals({
+      lines: values.lines,
+      globalDiscountType: values.globalDiscountType ?? null,
+      globalDiscountValue: values.globalDiscountValue ?? null,
+      vatApplicable: values.vatApplicable,
+    });
   const currency = document.currency;
   /**
    * Asks for confirmation, then makes the draft final (once its saves are done).

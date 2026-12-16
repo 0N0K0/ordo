@@ -1,8 +1,9 @@
-import { type AccountingDocumentInput, accountingDocumentInputSchema, documentName, type AccountingDocumentType, type AccountingLineInput, addDays, byPosition, computeTotals, documentNumber, dueDateForTerms, formatDay, formatMoney, formatOptionalDay, formatPercent, fromCents, parseDay, parseOptionalDay, percentOf, percentSplit, VAT_RATES, printedDay, sumOf, lineGross, INVOICE_TYPES, isInvoice, withoutBlankLines, CARD } from '@ordo/shared';
+import { type AccountingDocumentInput, accountingDocumentInputSchema, documentName, type AccountingDocumentType, type AccountingLineInput, type DocumentTotals, addDays, byPosition, computeTotals, documentNumber, dueDateForTerms, formatDay, formatMoney, formatOptionalDay, formatPercent, fromCents, parseDay, parseOptionalDay, percentOf, percentSplit, VAT_RATES, printedDay, sumOf, lineGross, INVOICE_TYPES, isInvoice, withoutBlankLines, CARD } from '@ordo/shared';
+import { z } from 'zod';
 import { prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type AccountingDocument, type AccountingLine, type CompanyProfile } from '../../generated/prisma/client';
-import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, notFound, orNotFound, parseInput, WRITE_CONFLICT_MESSAGE } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { getCompanyProfile, usedCounter } from './company';
 import { scopeOf, statusOf } from './document-statuses';
@@ -71,18 +72,77 @@ export function lineInput(line: AccountingLine): AccountingLineInput {
   };
 }
 
+/** What the totals of a stored document are read from: its fields, its frozen totals (final) and its lines. */
+export type TotalsSource = Pick<
+  AccountingDocument,
+  'status' | 'globalDiscountType' | 'globalDiscountValue' | 'vatApplicable' | 'totalNet' | 'totalVat' | 'totalGross' | 'itemsNet' | 'globalDiscount' | 'deductions' | 'disbursements' | 'vatTotals'
+> & { lines: AccountingLine[] };
+
+/** VAT per rate frozen on a final document (`vatTotals`), in cents. */
+const vatTotalsSchema = z.array(z.object({ rate: z.number(), base: z.number().int(), vat: z.number().int() }));
+
 /**
- * Totals of a stored document, in cents.
- * @param {DocumentWithLines} document Document.
- * @returns {ReturnType<typeof computeTotals>} Totals.
+ * Cents of an amount frozen at validation, which a final document always has (`AccountingDocument_frozen_totals_check`,
+ * its lines written in the same transaction).
+ * @param {Prisma.Decimal | null} value Stored amount.
+ * @returns {number} Cents.
  */
-export function documentTotals(document: DocumentWithLines) {
-  return computeTotals({
-    lines: [...document.lines].sort(byPosition).map(lineInput),
-    globalDiscountType: document.globalDiscountType,
-    globalDiscountValue: fromDecimal(document.globalDiscountValue),
-    vatApplicable: document.vatApplicable,
-  });
+function frozenCents(value: Prisma.Decimal | null): number {
+  if (value === null) throw new Error('Frozen amount missing on a final accounting document.');
+  return decimalCents(value);
+}
+
+/**
+ * Totals of a stored document, in cents: those frozen at its validation for a final document (a later change of the
+ * computation never changes an issued document), computed from its lines otherwise (a draft, a model).
+ * @param {TotalsSource} document Document.
+ * @returns {DocumentTotals} Totals.
+ */
+export function documentTotals(document: TotalsSource): DocumentTotals {
+  const lines = [...document.lines].sort(byPosition);
+  if (document.status !== 'FINAL') {
+    return computeTotals({
+      lines: lines.map(lineInput),
+      globalDiscountType: document.globalDiscountType,
+      globalDiscountValue: fromDecimal(document.globalDiscountValue),
+      vatApplicable: document.vatApplicable,
+    });
+  }
+  return {
+    lines: lines.map((line) => ({ gross: frozenCents(line.gross), discount: frozenCents(line.discount), net: frozenCents(line.net) })),
+    itemsNet: frozenCents(document.itemsNet),
+    globalDiscount: frozenCents(document.globalDiscount),
+    deductions: frozenCents(document.deductions),
+    totalNet: decimalCents(document.totalNet),
+    vat: vatTotalsSchema.parse(document.vatTotals),
+    totalVat: decimalCents(document.totalVat),
+    disbursements: frozenCents(document.disbursements),
+    totalGross: decimalCents(document.totalGross),
+  };
+}
+
+/**
+ * Columns freezing the totals of a document at its validation: those of the document, and the amounts of each line.
+ * @param {DocumentWithLines} document Draft validated.
+ * @returns {{ document: object, lines: { id: string, data: object }[] }} Prisma data.
+ */
+function frozenTotalsData(document: DocumentWithLines) {
+  const lines = [...document.lines].sort(byPosition);
+  const totals = documentTotals(document);
+  const amount = (cents: number) => toDecimal(fromCents(cents));
+  return {
+    document: {
+      totalNet: amount(totals.totalNet),
+      totalVat: amount(totals.totalVat),
+      totalGross: amount(totals.totalGross),
+      itemsNet: amount(totals.itemsNet),
+      globalDiscount: amount(totals.globalDiscount),
+      deductions: amount(totals.deductions),
+      disbursements: amount(totals.disbursements),
+      vatTotals: toJson(totals.vat),
+    },
+    lines: lines.map((line, index) => ({ id: line.id, data: { gross: amount(totals.lines[index].gross), discount: amount(totals.lines[index].discount), net: amount(totals.lines[index].net) } })),
+  };
 }
 
 /**
@@ -376,6 +436,8 @@ export async function updateDocument(id: string, changes: Partial<AccountingDocu
   if (timeEntryIds) await assertBillableTime(document.type, id, timeEntryIds);
   const { totalNet, totalVat, totalGross, ...columns } = documentData(fields);
   return prisma.$transaction(async (tx) => {
+    // Under the lock a validation takes: a document validated meanwhile is not changed.
+    assertEditable(await lockedDocument(id, tx));
     if (timeEntryIds) await setBilledTime(id, timeEntryIds, tx);
     if (touches('lines')) await tx.accountingLine.deleteMany({ where: { documentId: id } });
     return tx.accountingDocument.update({
@@ -486,6 +548,27 @@ async function assertDeductedLeft(document: DocumentWithLines, db: Prisma.Transa
 export const CLIENT_SIREN_REQUIRED = `Ajoutez le SIREN ou le SIRET du client (sa ${CARD}) avant de valider.`;
 
 /**
+ * Refuses a document whose total is negative (a credit note corrects an invoice instead).
+ * @param {DocumentWithLines} document Draft.
+ * @returns {void}
+ */
+function assertNotNegative(document: DocumentWithLines): void {
+  if (documentTotals(document).totalGross < 0) throw clientError('BAD_USER_INPUT', 'Le total ne peut pas être négatif : établissez plutôt un avoir.');
+}
+
+/**
+ * Reads a document with its lines in a transaction, its row locked until the end of it (`FOR UPDATE`): a validation and
+ * a save of the same document follow each other.
+ * @param {string} id Document id.
+ * @param {Prisma.TransactionClient} tx Transaction.
+ * @returns {Promise<DocumentWithLines>} Document.
+ */
+async function lockedDocument(id: string, tx: Prisma.TransactionClient): Promise<DocumentWithLines> {
+  await tx.$queryRaw`SELECT "id" FROM "AccountingDocument" WHERE "id" = ${id} FOR UPDATE`;
+  return orNotFound(tx.accountingDocument.findUnique({ where: { id }, include: { lines: { orderBy: BY_POSITION } } }), 'Document');
+}
+
+/**
  * Makes a draft final: the next number of its type and year is given (numbers follow each other without
  * gap), and the seller, its logo (`logoId`) and the buyer are frozen as printed. A final document cannot be changed any
  * more. Refused for a company client without SIREN nor SIRET (`CLIENT_SIREN_REQUIRED`), and for a draft that deducts
@@ -500,8 +583,7 @@ export async function finalizeDocument(id: string): Promise<AccountingDocument> 
   const company = await getCompanyProfile();
   if (!company.name.trim()) throw clientError('BAD_USER_INPUT', 'Renseignez le nom de votre société (Paramètres › Société) avant de valider.');
   if (!document.lines.some((line) => line.kind !== 'TEXT')) throw clientError('BAD_USER_INPUT', 'Le document n’a aucune ligne chiffrée.');
-  const totals = documentTotals(document);
-  if (totals.totalGross < 0) throw clientError('BAD_USER_INPUT', 'Le total ne peut pas être négatif : établissez plutôt un avoir.');
+  assertNotNegative(document);
   const year = document.issueDate.getUTCFullYear();
   const seller = await sellerSnapshot();
   const buyer = await buyerSnapshot(document);
@@ -510,16 +592,25 @@ export async function finalizeDocument(id: string): Promise<AccountingDocument> 
   const toSend = await statusOf(scopeOf(document.type), 'TO_SEND');
 
   const final = await prisma.$transaction(async (tx) => {
+    // The draft read again under its lock, its totals frozen from it: a save meanwhile comes either after, refused
+    // (`updateDocument` reads its status under the same lock), or before, and the validation is refused (its date,
+    // number and buyer were read before it).
+    const locked = await lockedDocument(id, tx);
+    if (locked.status !== 'DRAFT') throw clientError('BAD_USER_INPUT', 'Seul un brouillon peut être validé.');
+    if (locked.updatedAt.getTime() !== document.updatedAt.getTime()) throw clientError('CONFLICT', WRITE_CONFLICT_MESSAGE);
+    assertNotNegative(locked);
     // The sequence row is locked until the end of the transaction: two validations never get the same number.
     await tx.$executeRaw`INSERT INTO "DocumentSequence" ("workspaceId", "type", "year", "nextNumber") VALUES (${currentWorkspaceId()}, ${document.type}::"AccountingDocumentType", ${year}, 1) ON CONFLICT DO NOTHING`;
     const [sequence] = await tx.$queryRaw<{ nextNumber: number }[]>`
       SELECT "nextNumber" FROM "DocumentSequence" WHERE "workspaceId" = ${currentWorkspaceId()} AND "type" = ${document.type}::"AccountingDocumentType" AND "year" = ${year} FOR UPDATE`;
     // Checked again under the lock: another document of the type may have been validated meanwhile.
     await assertChronology(document.type, formatDay(document.issueDate), id, tx);
-    await assertDeductedLeft(document, tx);
+    await assertDeductedLeft(locked, tx);
     const counter = Math.max(sequence.nextNumber, (await usedCounter(document.type, year)) + 1);
     if (counter > 99_999) throw clientError('BAD_USER_INPUT', 'Numérotation épuisée pour cette année.');
     await tx.documentSequence.update({ where: { workspaceId_type_year: { workspaceId: currentWorkspaceId(), type: document.type, year } }, data: { nextNumber: counter + 1 } });
+    const frozen = frozenTotalsData(locked);
+    for (const line of frozen.lines) await tx.accountingLine.update({ where: { id: line.id }, data: line.data });
     return tx.accountingDocument.update({
       where: { id },
       data: {
@@ -532,6 +623,7 @@ export async function finalizeDocument(id: string): Promise<AccountingDocument> 
         buyer: toJson(buyer),
         finalizedAt: new Date(),
         trackingStatusId: toSend.id,
+        ...frozen.document,
       },
     });
   });
@@ -902,7 +994,7 @@ export async function deductibleDeposits(clientId: string, documentId: string | 
       derived: { where: { status: 'FINAL', type: 'CREDIT_NOTE' }, include: { lines: true } },
       deductedBy: {
         where: { ...(documentId ? { documentId: { not: documentId } } : {}), ...(finalOnly ? { document: { status: 'FINAL' } } : {}) },
-        select: { quantity: true, unitPrice: true, vatRate: true, document: { select: { type: true, status: true, vatApplicable: true } } },
+        select: { quantity: true, unitPrice: true, vatRate: true, gross: true, document: { select: { type: true, status: true, vatApplicable: true } } },
       },
     },
     orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
@@ -910,15 +1002,16 @@ export async function deductibleDeposits(clientId: string, documentId: string | 
   return deposits.flatMap((deposit) => {
     const left = new Map<number, number>();
     for (const item of documentTotals(deposit).vat) left.set(item.rate, (left.get(item.rate) ?? 0) + item.base);
-    // Its credit notes counted at its own rates (none without VAT), as its amounts are.
-    for (const credit of deposit.derived) for (const item of documentTotals({ ...credit, vatApplicable: deposit.vatApplicable }).vat) left.set(item.rate, (left.get(item.rate) ?? 0) - item.base);
+    // Its final credit notes counted as frozen at their validation (a credit note of a deposit has its VAT setting).
+    for (const credit of deposit.derived) for (const item of documentTotals(credit).vat) left.set(item.rate, (left.get(item.rate) ?? 0) - item.base);
     for (const line of deposit.deductedBy) {
       // A final credit note cancelling an invoice gives its deduction back; a draft one does not count yet.
       const credit = line.document.type === 'CREDIT_NOTE';
       if (credit && line.document.status !== 'FINAL') continue;
       // Its rate as its document counts it (none without VAT), as the deposit's own rates are.
       const rate = line.document.vatApplicable ? fromDecimal(line.vatRate) : 0;
-      const amount = lineGross(fromDecimal(line.quantity), fromDecimal(line.unitPrice));
+      // A final document's as frozen at its validation.
+      const amount = line.document.status === 'FINAL' ? frozenCents(line.gross) : lineGross(fromDecimal(line.quantity), fromDecimal(line.unitPrice));
       left.set(rate, (left.get(rate) ?? 0) + (credit ? amount : -amount));
     }
     const remaining = [...left.entries()].filter(([, base]) => base > 0).map(([rate, base]) => ({ rate, base }));

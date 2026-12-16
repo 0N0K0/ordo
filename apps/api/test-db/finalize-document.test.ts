@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
 import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
-import { CLIENT_SIREN_REQUIRED, createDocument, DEDUCTED_TOO_MUCH, defaultFields, duplicateDocument, finalizeDocument } from '../src/services/accounting/accounting-documents';
+import { CLIENT_SIREN_REQUIRED, createDocument, DEDUCTED_TOO_MUCH, defaultFields, documentTotals, duplicateDocument, finalizeDocument, findDocument } from '../src/services/accounting/accounting-documents';
 import { updateClientDetails } from '../src/services/projects/clients';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { setCompanyLogo, updateCompanyProfile } from '../src/services/accounting/company';
@@ -167,5 +167,36 @@ describe('logo d’un document définitif', () => {
       await setCompanyLogo(null);
       expect(await prisma.attachment.count({ where: { id: unused! } })).toBe(0);
     });
+  });
+});
+
+describe('totaux figés d’un document définitif', () => {
+  it('stores its totals and its line amounts at validation, then reads them, whatever its lines say', async () => {
+    const totals = await runInWorkspace(workspace, async () => {
+      const client = await createClient({ name: 'Boulangerie Martin', color: '#fab005', icon: null });
+      await updateClientDetails(client.id, { ...COMPANY, ...legalIds('84123456'), vatNumber: null });
+      const document = await createDocument('INVOICE', {
+        ...(await defaultFields('INVOICE', client.id, '2026-11-02')),
+        label: 'Maquettes',
+        globalDiscountType: 'PERCENT',
+        globalDiscountValue: 10,
+        lines: [
+          { kind: 'ITEM', label: 'Maquettes', description: null, quantity: 3, unit: 'UNIT', unitPrice: 0.725, vatRate: 20, discountType: 'PERCENT', discountValue: 10 },
+          { kind: 'ITEM', label: 'Livres', description: null, quantity: 2, unit: 'UNIT', unitPrice: 15, vatRate: 5.5, discountType: null, discountValue: null },
+          { kind: 'DISBURSEMENT', label: 'Timbres', description: null, quantity: 1, unit: 'UNIT', unitPrice: 4.5, vatRate: 0, discountType: null, discountValue: null },
+        ],
+      });
+      const computed = documentTotals(await findDocument(document.id));
+      const draftRow = await prisma.accountingDocument.findUniqueOrThrow({ where: { id: document.id }, include: { lines: true } });
+      await finalizeDocument(document.id);
+      const final = await findDocument(document.id);
+      // A later change of the lines (as a change of the computation would do) changes nothing of what was issued.
+      await prisma.accountingLine.updateMany({ where: { documentId: document.id }, data: { unitPrice: 1000 } });
+      return { computed, draftRow, final, read: documentTotals(await findDocument(document.id)) };
+    });
+    expect(totals.draftRow).toMatchObject({ itemsNet: null, vatTotals: null });
+    expect(totals.draftRow.lines.every((line) => line.gross === null)).toBe(true);
+    expect(totals.final.vatTotals).toEqual(totals.computed.vat);
+    expect(totals.read).toEqual(totals.computed);
   });
 });

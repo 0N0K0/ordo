@@ -2,7 +2,7 @@ import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { Stack, Text } from '@mantine/core';
 import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { CascadeChoice, DestructiveActions, DestructiveRisks, RiskList } from '../../../components/dialogs/DestructiveActions';
 import { TextSkeleton } from '../../../components/feedback/Skeletons';
@@ -46,22 +46,26 @@ function ProjectLossesRisk({ losses, many }: { losses: UseQueryResult<ProjectLos
 interface DeleteClientDialogProps {
   client: Client;
   projectCount: number;
+  /** « Archiver » action of the client (with its projects and contacts, told with its undo): offered instead. */
+  onArchive: { label: string; icon: ReactNode; onClick: () => void };
   onDone: (deleted: boolean) => void;
 }
 
 /**
  * Client deletion confirmation, asking what to do with its projects; deleted along, what they take with them and what
  * leaves them is counted (the confirmation waits for the count). Its accounting documents are counted first: a client
- * that has some cannot be deleted, the dialog tells why (`CLIENT_WITH_DOCUMENTS`) and offers only to close it; while
+ * that has some cannot be deleted, the dialog tells why (`CLIENT_WITH_DOCUMENTS`) and offers to archive it instead
+ * (« Archiver », not on a client already archived) or to close it; while
  * counting, a skeleton in place of its texts, « Annuler » shown and « Supprimer » disabled; a count that failed: the
  * deletion offered as usual, the server refusing it then.
  * @param {DeleteClientDialogProps} props Component props.
  * @param {Client} props.client Client to delete.
  * @param {number} props.projectCount Number of its projects (archived included).
+ * @param {{ label: string, icon: ReactNode, onClick: () => void }} props.onArchive « Archiver » action of the client, offered instead.
  * @param {(deleted: boolean) => void} props.onDone Called when the dialog closes.
  * @returns {JSX.Element} Dialog content.
  */
-export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClientDialogProps) {
+export function DeleteClientDialog({ client, projectCount, onArchive, onDone }: DeleteClientDialogProps) {
   const deleteClient = useDeleteClient();
   const [mode, setMode] = useState<'detach' | 'delete'>('detach');
   const withProjects = mode === 'delete' && projectCount > 0;
@@ -89,7 +93,16 @@ export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClien
           Le client « {client.name} » ne peut pas être supprimé : {countWith(documents.data, 'document comptable', ['son', 'ses'], 'documents comptables')} {documents.data > 1 ? 'le gardent' : 'le garde'} (acheteur,
           numéros). Archivé, il quitte les listes sans rien perdre.
         </Text>
-        <FormActions submitLabel={null} onCancel={() => onDone(false)} cancelLabel="Fermer" />
+        <FormActions
+          submitLabel={client.archived ? null : onArchive.label}
+          submitIcon={onArchive.icon}
+          onSubmit={() => {
+            onDone(false);
+            onArchive.onClick();
+          }}
+          onCancel={() => onDone(false)}
+          cancelLabel="Fermer"
+        />
       </Stack>
     );
   }

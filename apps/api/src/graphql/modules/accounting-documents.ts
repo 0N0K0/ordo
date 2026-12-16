@@ -1,4 +1,4 @@
-import { ACCOUNTING_DOCUMENT_STATUSES, ACCOUNTING_UNITS, DISCOUNT_TYPES, formatDay, fromCents, LINE_KINDS, type AccountingDocumentInput, type AccountingLineInput } from '@ordo/shared';
+import { type DocumentTotals, type LineTotal, type VatBreakdown, ACCOUNTING_DOCUMENT_STATUSES, ACCOUNTING_UNITS, DISCOUNT_TYPES, formatDay, fromCents, LINE_KINDS, type AccountingDocumentInput, type AccountingLineInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as docs from '../../services/accounting/accounting-documents';
 import * as imported from '../../services/accounting/imported-documents';
@@ -14,8 +14,8 @@ import { patchOf } from '../patch-input';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
 
-/** Totals of a document, as stored. */
-interface DocumentTotals {
+/** Totals of a document, as stored (decimals). */
+interface StoredTotals {
   totalNet: { toNumber(): number };
   totalVat: { toNumber(): number };
   totalGross: { toNumber(): number };
@@ -26,7 +26,7 @@ interface DocumentTotals {
  * @param {{ float: Function }} t Field builder of the document type.
  * @returns {object} Fields.
  */
-function documentTotalFields<Field>(t: { float: (options: { resolve: (document: DocumentTotals) => number }) => Field }) {
+function documentTotalFields<Field>(t: { float: (options: { resolve: (document: StoredTotals) => number }) => Field }) {
   return {
     totalNet: t.float({ resolve: (document) => fromDecimal(document.totalNet) }),
     totalVat: t.float({ resolve: (document) => fromDecimal(document.totalVat) }),
@@ -61,6 +61,39 @@ const DocumentAttachment = builder.objectRef<{ id: string; filename: string; siz
     filename: t.exposeString('filename'),
     size: t.exposeInt('size'),
     url: t.string({ resolve: (attachment) => attachmentUrl(attachment) }),
+  }),
+});
+
+const LineTotalRef = builder.objectRef<LineTotal>('AccountingLineTotal').implement({
+  description: 'Amounts of a line, in cents (whole numbers, as floats: beyond 32 bits).',
+  fields: (t) => ({
+    gross: t.exposeFloat('gross', { description: 'Quantity × unit price.' }),
+    discount: t.exposeFloat('discount'),
+    net: t.exposeFloat('net', { description: 'After the line discount (a deduction: negative).' }),
+  }),
+});
+
+const VatTotalRef = builder.objectRef<VatBreakdown>('AccountingVatTotal').implement({
+  description: 'VAT at one rate, base and VAT in cents.',
+  fields: (t) => ({
+    rate: t.exposeFloat('rate'),
+    base: t.exposeFloat('base'),
+    vat: t.exposeFloat('vat'),
+  }),
+});
+
+const DocumentTotalsRef = builder.objectRef<DocumentTotals>('AccountingDocumentTotals').implement({
+  description: 'Totals of a document, in cents (whole numbers, as floats: beyond 32 bits), as computeTotals gives them.',
+  fields: (t) => ({
+    lines: t.field({ type: [LineTotalRef], description: 'Amounts of each line, in the order of the lines.', resolve: (totals) => totals.lines }),
+    itemsNet: t.exposeFloat('itemsNet'),
+    globalDiscount: t.exposeFloat('globalDiscount'),
+    deductions: t.exposeFloat('deductions'),
+    totalNet: t.exposeFloat('totalNet'),
+    vat: t.field({ type: [VatTotalRef], resolve: (totals) => totals.vat }),
+    totalVat: t.exposeFloat('totalVat'),
+    disbursements: t.exposeFloat('disbursements'),
+    totalGross: t.exposeFloat('totalGross'),
   }),
 });
 
@@ -110,6 +143,13 @@ builder.prismaObject('AccountingDocument', {
     globalDiscountValue: t.float({ nullable: true, resolve: (document) => fromDecimal(document.globalDiscountValue) }),
     currency: t.exposeString('currency'),
     ...documentTotalFields(t),
+    frozenTotals: t.field({
+      type: DocumentTotalsRef,
+      nullable: true,
+      description: 'Final documents: their totals frozen at validation (null for a draft or a model, whose totals follow its lines).',
+      select: { lines: true },
+      resolve: (document) => (document.status === 'FINAL' ? docs.documentTotals(document) : null),
+    }),
     invoicedNet: t.float({
       nullable: true,
       description: 'Quotes: amount excluding VAT already invoiced on it (final invoices minus credit notes).',

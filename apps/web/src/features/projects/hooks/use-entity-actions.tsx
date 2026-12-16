@@ -94,6 +94,18 @@ export function useEntityActions() {
   });
 
   /**
+   * « Archiver » / « Restaurer » action of a client (with its projects and contacts) or a project, told with its undo.
+   * @param {EntityRef} entity Client or project.
+   * @returns {ReturnType<typeof archiveEntry>} Action (a menu entry, or the button of a dialog).
+   */
+  const archiveAction = (entity: EntityRef) =>
+    archiveEntry(
+      { archived: entity.item.archived, type: entity.type === 'client' ? 'Client' : 'Projet', label: entityLabel(entity), cascade: entity.type === 'client' ? 'avec ses projets et ses contacts' : undefined },
+      archiver(entity),
+      entity.item.id,
+    );
+
+  /**
    * Opens the form renaming a client or relabelling a project, in the side panel as elsewhere.
    * @param {EntityRef} entity Client or project.
    * @returns {void}
@@ -125,6 +137,7 @@ export function useEntityActions() {
         <DeleteClientDialog
           client={entity.item}
           projectCount={projectCount}
+          onArchive={archiveAction(entity)}
           onDone={(deleted) => {
             close();
             if (deleted) leaveIfOn(clientPath(entity.item.id));
@@ -180,11 +193,7 @@ export function useEntityActions() {
      * @returns {RowMenuEntry[]} Entries.
      */
     lifecycleEntries: (entity: EntityRef): RowMenuEntry[] => [
-      archiveEntry(
-        { archived: entity.item.archived, type: entity.type === 'client' ? 'Client' : 'Projet', label: entityLabel(entity), cascade: entity.type === 'client' ? 'avec ses projets et ses contacts' : undefined },
-        archiver(entity),
-        entity.item.id,
-      ),
+      archiveAction(entity),
       { label: 'Supprimer', icon: <TrashIcon aria-hidden />, onClick: () => confirmDelete(entity), danger: true },
     ],
   };

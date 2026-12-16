@@ -109,6 +109,25 @@ graphql(`
     globalDiscountType
     globalDiscountValue
     totalVat
+    frozenTotals {
+      lines {
+        gross
+        discount
+        net
+      }
+      itemsNet
+      globalDiscount
+      deductions
+      totalNet
+      vat {
+        rate
+        base
+        vat
+      }
+      totalVat
+      disbursements
+      totalGross
+    }
     finalizedAt
     updatedAt
     sentAt

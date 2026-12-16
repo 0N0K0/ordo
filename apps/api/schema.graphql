@@ -41,6 +41,11 @@ type AccountingDocument {
   derived: [AccountingDocument!]!
   dueDate: Date
   finalizedAt: DateTime
+
+  """
+  Final documents: their totals frozen at validation (null for a draft or a model, whose totals follow its lines).
+  """
+  frozenTotals: AccountingDocumentTotals
   globalDiscountType: DiscountType
   globalDiscountValue: Float
   id: ID!
@@ -184,6 +189,23 @@ enum AccountingDocumentStatus {
   TEMPLATE
 }
 
+"""
+Totals of a document, in cents (whole numbers, as floats: beyond 32 bits), as computeTotals gives them.
+"""
+type AccountingDocumentTotals {
+  deductions: Float!
+  disbursements: Float!
+  globalDiscount: Float!
+  itemsNet: Float!
+
+  """Amounts of each line, in the order of the lines."""
+  lines: [AccountingLineTotal!]!
+  totalGross: Float!
+  totalNet: Float!
+  totalVat: Float!
+  vat: [AccountingVatTotal!]!
+}
+
 enum AccountingDocumentType {
   CREDIT_NOTE
   DEPOSIT_INVOICE
@@ -228,6 +250,19 @@ enum AccountingLineKind {
   TEXT
 }
 
+"""
+Amounts of a line, in cents (whole numbers, as floats: beyond 32 bits).
+"""
+type AccountingLineTotal {
+  discount: Float!
+
+  """Quantity × unit price."""
+  gross: Float!
+
+  """After the line discount (a deduction: negative)."""
+  net: Float!
+}
+
 enum AccountingUnit {
   DAY
   DEPOSIT
@@ -235,6 +270,13 @@ enum AccountingUnit {
   HOUR
   MONTH
   UNIT
+}
+
+"""VAT at one rate, base and VAT in cents."""
+type AccountingVatTotal {
+  base: Float!
+  rate: Float!
+  vat: Float!
 }
 
 """Address found by a search (OpenStreetMap)."""

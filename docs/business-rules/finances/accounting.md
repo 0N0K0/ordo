@@ -79,7 +79,7 @@ Stockage : quantité, prix unitaire, remises (d’une ligne, générale), acompt
 8. TVA par taux = pourcentage arrondi de la base (après remise et déductions) ; les taux de base et de TVA nulles ne sont pas listés.
 9. `totalNet` = articles nets − remise générale − déductions ; `totalGross` = `totalNet` + TVA + débours.
 
-Les totaux HT, TVA et TTC sont recalculés et stockés à chaque enregistrement (`documentData`). Un acompte de devis n’est gardé que si sa valeur et son type sont donnés.
+Les totaux HT, TVA et TTC d’un brouillon ou d’un modèle sont recalculés et stockés à chaque enregistrement (`documentData`). À la validation, tous les totaux sont **figés** : ceux du document (HT, TVA, TTC, articles nets, remise générale, déductions, débours, TVA par taux) et les montants de chaque ligne (brut, remise, net) sont enregistrés, et tout ce qui lit les totaux d’un document définitif (PDF, Factur-X, éditeur, acomptes, « déjà facturé » d’un devis, soldes) lit ceux-là (`documentTotals` ; champ GraphQL `frozenTotals`, en centimes, nul pour un brouillon ou un modèle) : un changement du calcul ne change jamais un document émis. Les totaux d’un brouillon ou d’un modèle sont calculés depuis ses lignes à chaque lecture. Un acompte de devis n’est gardé que si sa valeur et son type sont donnés.
 
 Taux usuels proposés (`VAT_RATES`) : 20, 10, 5,5, 2,1, 0.
 
@@ -147,6 +147,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - compteur = max(prochain numéro enregistré, plus grand compteur déjà attribué + 1) ; au-delà de 99 999 : « Numérotation épuisée pour cette année. » ;
 - numéro (`documentNumber`) : préfixe + année sur deux chiffres + compteur sur cinq chiffres (« F2600042 ») ; unique par espace ;
 - le vendeur (profil de la société sans les catégories de trésorerie) et l’acheteur (client, adresse du service s’il en a une, service, contact) sont figés (`sellerSnapshot`, `buyerSnapshot`) ;
+- les totaux du document et les montants de ses lignes sont figés (voir [Lignes et totaux](#lignes-et-totaux)), depuis le brouillon relu sous son verrou (`FOR UPDATE`) : un enregistrement du brouillon pendant la validation la fait refuser (« Une autre modification passait en même temps : rien n’a été enregistré, réessayez. », `CONFLICT`), un enregistrement qui arrive après elle est refusé comme sur tout document définitif ;
 - le statut de suivi devient le premier statut « À envoyer » de sa portée ; `finalizedAt` est daté ;
 - un avoir validé recalcule le statut de paiement de sa facture et le sien (`syncPaymentStatus`).
 

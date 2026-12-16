@@ -21,12 +21,12 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Non réparti d’une occurrence « modifiée » d’une prévision :** la répartition dépliée sous une occurrence qui a son propre montant (`TreasuryPage.tsx`, `EntryLinesTable.tsx`) compte ses lignes en pourcentage et son « Non réparti » sur le montant de la série, alors que la ligne montre celui de l’occurrence ; ses parts attendues (`pendingParts`, à la réalisation) le comptent bien sur l’occurrence. Voir [Trésorerie](features/finances/treasury.md).
 
+- **Totaux figés d’un document émis avant l’arrondi des lignes une fois multipliées :** la migration qui fige les totaux des documents définitifs (`20261216100000_frozen_document_totals`) calcule les montants des lignes et la TVA par taux avec le calcul actuel (`lineGross`, exact sur les 5 décimales) mais garde les totaux HT, TVA et TTC déjà stockés (le montant dû, le solde) ; un document dont le brouillon a été enregistré la dernière fois avant ce calcul exact (une ligne 1 × 1,005 € : 1,00 € alors, 1,01 € aujourd’hui) peut avoir son « Total HT » à un centime de ses lignes figées. Vérification en lecture : `SELECT "number" FROM "AccountingDocument" WHERE "status" = 'FINAL' AND ("totalNet" <> "itemsNet" - "globalDiscount" - "deductions" OR "totalVat" * 100 <> (SELECT coalesce(sum((item ->> 'vat')::numeric), 0) FROM jsonb_array_elements("vatTotals") AS item) OR "totalGross" <> "totalNet" + "totalVat" + "disbursements")`. Voir [Facturation](business-rules/finances/accounting.md#lignes-et-totaux).
 - **« Faite » d'une routine et d'une occurrence :** le champ `done` d'une routine (`apps/api/src/graphql/modules/routines.ts`, `momentsDone`) est vrai dès que chaque moment obligatoire possible est coché, même sans aucune coche (une occurrence dont le seul moment possible est facultatif, ou dont aucun moment n'est possible) ; `occurrenceDone` (`apps/api/src/services/routines/routines.ts`) demande en plus au moins une coche.
 - **Achat remplacé par un autre produit :** ce qu’il a pris du stock à l’achat (`stockTaken`) a été pris sur le produit d’origine, mais il est gardé sur le stock du produit reçu (`apps/api/src/services/shopping/list-stock.ts`), comme ce que demandent les listes d’un achat sans quantité tapée.
 - **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
 
 - **Graphique de facturation d’un espace devenu personnel :** un graphique de tableau de bord qui lit la facturation (source `documents`) reste tel quel quand l’espace passe en personnel : sa source « Facturation » reste proposée et choisie (`ChartEditor.tsx`, `DatasetsEditor.tsx`), et il est dessiné vide (l’espace n’a plus aucun document) ; le passage en personnel ne le compte pas (`updateWorkspace`, `services/workspaces/workspaces.ts`). Règles : [Espaces](business-rules/cross-cutting/workspaces.md#modification).
-- **Liste à cocher supprimée avec son propriétaire :** une tâche, une routine ou un évènement supprimé (cascade), ou une occurrence disparue (`deleteGoneChecklists`, `services/shopping/lists.ts`), emporte sa liste à cocher sans rendre au stock ce que ses éléments cochés avaient sorti (la consommation reste, sans lien) ; « Retirer » un élément et « Refaire » la liste, eux, le rendent ([Listes](business-rules/supplies/lists.md)).
 - **Sans tests :** `useDaysAheadSource`, `DayBlocksProvider` et `useDayBlocks` (`features/calendar/hooks/use-day-blocks.ts`, `features/calendar/components/DayBlocksProvider.tsx` : calcul partagé, lectures fusionnées, dernier placement chargé gardé) ne sont vérifiés que par relecture : les tests du web ne rendent ni composant ni hook (environnement `node`, sans bibliothèque de rendu).
 
 - **Libellé fixe** : la garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé).
@@ -52,10 +52,6 @@ Aucun pour l’instant.
 ## Modèle de données
 
 Écarts aux règles du modèle de données ([Modèle de données](data-model.md#règles-du-modèle)).
-
-### Une notion à deux endroits
-
-- **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde.
 
 ### Notion écrite hors des services de son domaine
 

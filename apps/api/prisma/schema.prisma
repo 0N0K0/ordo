@@ -2195,10 +2195,18 @@ model AccountingDocument {
   globalDiscountType  DiscountType?
   globalDiscountValue Decimal?                 @db.Decimal(15, 5)
   currency            String                   @default("EUR")
-  /// Totals, computed on each save.
+  /// Totals, computed on each save of a draft or a model, and frozen at validation.
   totalNet            Decimal                  @default(0) @db.Decimal(14, 2)
   totalVat            Decimal                  @default(0) @db.Decimal(14, 2)
   totalGross          Decimal                  @default(0) @db.Decimal(14, 2)
+  /// Final documents: the rest of the totals, frozen at validation (null otherwise; `AccountingDocument_frozen_totals_check`):
+  /// items after their own discounts, overall discount, deductions, disbursements.
+  itemsNet            Decimal?                 @db.Decimal(14, 2)
+  globalDiscount      Decimal?                 @db.Decimal(14, 2)
+  deductions          Decimal?                 @db.Decimal(14, 2)
+  disbursements       Decimal?                 @db.Decimal(14, 2)
+  /// Final documents: VAT per rate frozen at validation, `[{ rate, base, vat }]` (base and VAT in cents), highest rate first.
+  vatTotals           Json?
   finalizedAt         DateTime?
   /// Archived: hidden by default and read only until restored.
   archivedAt          DateTime?
@@ -2282,6 +2290,11 @@ model AccountingLine {
   vatRate            Decimal             @default(0) @db.Decimal(8, 5)
   discountType       DiscountType?
   discountValue      Decimal?            @db.Decimal(15, 5)
+  /// Lines of a final document: amounts frozen at validation (null otherwise; all three or none,
+  /// `AccountingLine_frozen_amounts_check`): quantity × unit price, its discount, after it (a deduction: negative).
+  gross              Decimal?            @db.Decimal(14, 2)
+  discount           Decimal?            @db.Decimal(14, 2)
+  net                Decimal?            @db.Decimal(14, 2)
   /// Deductions: deposit invoice whose amount the line takes off.
   deductedDocumentId String?
   deductedDocument   AccountingDocument? @relation("DeductedDeposits", fields: [deductedDocumentId], references: [id], onDelete: SetNull)
