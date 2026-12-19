@@ -69,8 +69,19 @@ export function createImapClient(account: Pick<MailAccount, 'imapHost' | 'imapPo
     greetingTimeout: 15_000,
     // Any silence of the server past 90 s ends the connection (5 minutes by default): a request never waits for ever.
     socketTimeout: 90_000,
+    // A kept connection waits in IDLE, where Gmail or iCloud say nothing: IDLE is restarted every 60 s, before the
+    // 90 s of silence that would end it.
+    maxIdleTime: 60_000,
   });
 }
+
+/**
+ * Whether an IMAP failure is a connection already gone (`NoConnection`: « Connection not available »).
+ * @param {unknown} error Caught error.
+ * @returns {boolean} The connection was gone.
+ */
+export const isConnectionGone = (error: unknown): boolean =>
+  !!error && typeof error === 'object' && 'code' in error && error.code === 'NoConnection';
 
 /**
  * Turns a connection or protocol failure into a readable error.
@@ -99,12 +110,33 @@ export function closeImap(accountId: string): void {
 
 /**
  * Runs an operation on the account's IMAP connection, opened on demand and kept for a few minutes.
- * Operations on one account are serialized.
+ * Operations on one account are serialized. A kept connection the server closed meanwhile (`NoConnection`) is
+ * replaced by a new one and the operation run once more on it.
  * @param {string} accountId Account.
  * @param {(client: ImapFlow) => Promise<T>} operation Operation.
  * @returns {Promise<T>} Result.
  */
 export async function withImap<T>(accountId: string, operation: (client: ImapFlow) => Promise<T>): Promise<T> {
+  try {
+    return await onPooledImap(accountId, operation);
+  } catch (error) {
+    if (!isConnectionGone(error)) return rethrowImapError(error);
+    closeImap(accountId);
+    try {
+      return await onPooledImap(accountId, operation);
+    } catch (again) {
+      return rethrowImapError(again);
+    }
+  }
+}
+
+/**
+ * Runs an operation once on the account's pooled connection (opened when missing or no longer usable).
+ * @param {string} accountId Account.
+ * @param {(client: ImapFlow) => Promise<T>} operation Operation.
+ * @returns {Promise<T>} Result; the raw error of the server or of the connection otherwise.
+ */
+async function onPooledImap<T>(accountId: string, operation: (client: ImapFlow) => Promise<T>): Promise<T> {
   let pooled = pool.get(accountId);
   if (!pooled || !pooled.client.usable) {
     if (pooled) closeImap(accountId);
@@ -127,8 +159,6 @@ export async function withImap<T>(accountId: string, operation: (client: ImapFlo
   current.queue = run.catch(() => undefined);
   try {
     return await run;
-  } catch (error) {
-    return rethrowImapError(error);
   } finally {
     current.timer = setTimeout(() => closeImap(accountId), IDLE_MS);
   }
