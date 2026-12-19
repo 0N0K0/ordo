@@ -20,7 +20,7 @@ Voir aussi : [Tâches](tasks.md), [Facturation](../finances/accounting.md), [Rou
 | `duration`                                  | Durée effective en secondes, pauses exclues ; posée à l’arrêt (`null` tant que le chrono tourne).                                                                                                                                                                                                                                                                                                                             |
 | `documentId`                                | Facture (brouillon ou validée) sur laquelle le temps est facturé. Supprimer la facture libère le temps (`SetNull`).                                                                                                                                                                                                                                                                                                           |
 
-Champs GraphQL : `routines` (`id`, `label`…), `taskIds`, `events` (`TimeEntryEvent` : `eventId`, `occurrenceDate`, `label`), `documentNumber` (numéro de la facture, `null` tant qu’elle est un brouillon).
+Champs GraphQL : `routines` (type `RoutineRef` de `graphql/modules/routines.ts` : `id`, `label`…), `taskIds`, `events` (`TimeEntryEvent` : `eventId`, `occurrenceDate`, `label`), `documentNumber` (numéro de la facture, `null` tant qu’elle est un brouillon).
 
 ## Ce sur quoi le temps est passé
 
