@@ -9,6 +9,8 @@ const fake = vi.hoisted(() => ({
   opened: 0,
   options: [] as Record<string, unknown>[],
   failures: [] as unknown[],
+  connectError: null as Error | null,
+  connectDelay: 0,
 }));
 
 vi.mock('imapflow', () => ({
@@ -27,7 +29,10 @@ vi.mock('imapflow', () => ({
      * Connects at once.
      * @returns {Promise<void>}
      */
-    connect = async (): Promise<void> => undefined;
+    connect = async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, fake.connectDelay));
+      if (fake.connectError) throw fake.connectError;
+    };
     /**
      * Logs out at once.
      * @returns {Promise<void>}
@@ -80,6 +85,8 @@ beforeEach(() => {
   fake.opened = 0;
   fake.options = [];
   fake.failures = [];
+  fake.connectError = null;
+  fake.connectDelay = 0;
   operation.mockClear();
 });
 
@@ -107,6 +114,27 @@ describe('withImap', () => {
     fake.failures = [imapError('ETIMEOUT', 'Socket timeout')];
     await expect(withImap('a1', operation)).rejects.toThrow('Serveur IMAP injoignable ou en erreur (Socket timeout).');
     expect(operation).toHaveBeenCalledTimes(1);
+  });
+
+  it('a connection that cannot be opened: its own error, never « Connection not available », the operation never run', async () => {
+    fake.connectError = Object.assign(new Error('Authentication failed'), { authenticationFailed: true });
+    await expect(withImap('a1', operation)).rejects.toThrow('Connexion IMAP refusée : identifiant ou mot de passe incorrect.');
+    fake.connectError = imapError('ETIMEOUT', 'Too many simultaneous connections');
+    await expect(withImap('a1', operation)).rejects.toThrow('Serveur IMAP injoignable ou en erreur (Too many simultaneous connections).');
+    expect(operation).not.toHaveBeenCalled();
+  });
+
+  it('requests arriving together while it connects: one connection for all', async () => {
+    fake.connectDelay = 20;
+    await Promise.all([withImap('a1', operation), withImap('a1', operation), withImap('a1', operation)]);
+    expect(fake.opened).toBe(1);
+  });
+
+  it('two requests that find the kept connection gone: one new connection, neither closes the other one', async () => {
+    await withImap('a1', operation);
+    fake.failures = [imapError('NoConnection', 'Connection not available'), imapError('NoConnection', 'Connection not available')];
+    await expect(Promise.all([withImap('a1', operation), withImap('a1', operation)])).resolves.toEqual(['ok', 'ok']);
+    expect(fake.opened).toBe(2);
   });
 
   it('isConnectionGone: only the code NoConnection', () => {

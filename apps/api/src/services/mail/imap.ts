@@ -43,7 +43,10 @@ export const selectableFolders = (folders: ListResponse[]): ListResponse[] => fo
 const IDLE_MS = 5 * 60_000;
 
 interface PooledClient {
-  client: ImapFlow;
+  /** The client once connected; the failure of its connection otherwise. */
+  ready: Promise<ImapFlow>;
+  /** The client, as soon as it is created (before it is connected). */
+  client?: ImapFlow;
   /** Operations run one after the other on a connection. */
   queue: Promise<unknown>;
   timer?: NodeJS.Timeout;
@@ -96,22 +99,50 @@ export function rethrowImapError(error: unknown): never {
 }
 
 /**
- * Closes the pooled connection of an account (after a settings change or a deletion).
+ * Closes the pooled connection of an account (after a settings change or a deletion), or only the given one: a
+ * connection that failed never closes the one opened after it.
  * @param {string} accountId Account.
+ * @param {PooledClient} [only] The connection to close; the pooled one when left out.
  * @returns {void}
  */
-export function closeImap(accountId: string): void {
-  const pooled = pool.get(accountId);
+export function closeImap(accountId: string, only?: PooledClient): void {
+  const pooled = only ?? pool.get(accountId);
   if (!pooled) return;
-  pool.delete(accountId);
+  if (pool.get(accountId) === pooled) pool.delete(accountId);
   clearTimeout(pooled.timer);
-  void pooled.client.logout().catch(() => undefined);
+  void pooled.client?.logout().catch(() => undefined);
+}
+
+/**
+ * The account's pooled connection: the kept one while usable (or still connecting), a new one otherwise. Created at
+ * once, so that requests arriving together share one connection.
+ * @param {string} accountId Account.
+ * @returns {PooledClient} Connection.
+ */
+function pooledImap(accountId: string): PooledClient {
+  const kept = pool.get(accountId);
+  if (kept && (!kept.client || kept.client.usable)) return kept;
+  if (kept) closeImap(accountId, kept);
+  const entry: PooledClient = { ready: Promise.resolve() as unknown as Promise<ImapFlow>, queue: Promise.resolve() };
+  entry.ready = (async () => {
+    const account = await findOrNotFound(prisma.mailAccount, accountId, 'Boîte mail');
+    const client = createImapClient(account, decryptSecret(account.imapPassword));
+    entry.client = client;
+    client.on('error', () => closeImap(accountId, entry));
+    client.on('close', () => pool.get(accountId) === entry && pool.delete(accountId));
+    await client.connect();
+    return client;
+  })();
+  entry.ready.catch(() => closeImap(accountId, entry));
+  pool.set(accountId, entry);
+  return entry;
 }
 
 /**
  * Runs an operation on the account's IMAP connection, opened on demand and kept for a few minutes.
- * Operations on one account are serialized. A kept connection the server closed meanwhile (`NoConnection`) is
- * replaced by a new one and the operation run once more on it.
+ * Operations on one account are serialized. A connection that cannot be opened gives its own error (refused
+ * password, server out of reach…). A kept connection the server closed meanwhile (`NoConnection`) is replaced by a
+ * new one and the operation run once more on it.
  * @param {string} accountId Account.
  * @param {(client: ImapFlow) => Promise<T>} operation Operation.
  * @returns {Promise<T>} Result.
@@ -121,7 +152,6 @@ export async function withImap<T>(accountId: string, operation: (client: ImapFlo
     return await onPooledImap(accountId, operation);
   } catch (error) {
     if (!isConnectionGone(error)) return rethrowImapError(error);
-    closeImap(accountId);
     try {
       return await onPooledImap(accountId, operation);
     } catch (again) {
@@ -131,36 +161,27 @@ export async function withImap<T>(accountId: string, operation: (client: ImapFlo
 }
 
 /**
- * Runs an operation once on the account's pooled connection (opened when missing or no longer usable).
+ * Runs an operation once on the account's pooled connection, after the operations already queued on it. A
+ * connection found gone is closed (that one only).
  * @param {string} accountId Account.
  * @param {(client: ImapFlow) => Promise<T>} operation Operation.
  * @returns {Promise<T>} Result; the raw error of the server or of the connection otherwise.
  */
 async function onPooledImap<T>(accountId: string, operation: (client: ImapFlow) => Promise<T>): Promise<T> {
-  let pooled = pool.get(accountId);
-  if (!pooled || !pooled.client.usable) {
-    if (pooled) closeImap(accountId);
-    const account = await findOrNotFound(prisma.mailAccount, accountId, 'Boîte mail');
-    const client = createImapClient(account, decryptSecret(account.imapPassword));
-    client.on('error', () => closeImap(accountId));
-    client.on('close', () => pool.get(accountId)?.client === client && pool.delete(accountId));
-    pooled = {
-      client,
-      queue: client.connect().catch((error: unknown) => {
-        closeImap(accountId);
-        rethrowImapError(error);
-      }),
-    };
-    pool.set(accountId, pooled);
-  }
-  const current = pooled;
-  clearTimeout(current.timer);
-  const run = current.queue.catch(() => undefined).then(() => operation(current.client));
-  current.queue = run.catch(() => undefined);
+  const entry = pooledImap(accountId);
+  clearTimeout(entry.timer);
+  const run = entry.queue.then(() => entry.ready).then((client) => operation(client));
+  entry.queue = run.catch(() => undefined);
   try {
     return await run;
+  } catch (error) {
+    if (isConnectionGone(error)) closeImap(accountId, entry);
+    throw error;
   } finally {
-    current.timer = setTimeout(() => closeImap(accountId), IDLE_MS);
+    if (pool.get(accountId) === entry) {
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => closeImap(accountId, entry), IDLE_MS);
+    }
   }
 }
 

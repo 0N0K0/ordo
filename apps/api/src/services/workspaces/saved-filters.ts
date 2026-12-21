@@ -1,7 +1,7 @@
 import { birthdaySlotId, memberFilterValue, personBirthdayId, personKey } from '@ordo/shared';
 import { inTransaction } from '../../db';
-import { referencesDropped } from '../core/json';
-import { lockSavedFilters, rewriteSavedFilters, type SavedFilterRows } from '../core/saved-filters';
+import { idsReplaced, referencesDropped } from '../core/json';
+import { lockSavedFilters, rewriteSavedFilters, type SavedFilterColumn, type SavedFilterRows, type SavedFilterTable } from '../core/saved-filters';
 import { MY_DAY_FILTER_ROWS } from '../calendar/my-day-settings';
 import { CHART_FILTER_ROWS } from '../dashboards/dashboards';
 import { MAIL_SEARCH_FILTER_ROWS } from '../mail/searches';
@@ -13,6 +13,12 @@ import { TASK_VIEW_FILTER_ROWS } from '../tasks/task-views';
  * @returns {SavedFilterRows[]} Tables.
  */
 const savedFilterTables = (): SavedFilterRows[] => [TASK_VIEW_FILTER_ROWS, CHART_FILTER_ROWS, MY_DAY_FILTER_ROWS, MAIL_SEARCH_FILTER_ROWS];
+
+/**
+ * JSON columns of the saved filters of the workspace, each with its table.
+ * @returns {{ table: SavedFilterTable, column: SavedFilterColumn }[]} Columns.
+ */
+export const savedFilterColumns = (): { table: SavedFilterTable; column: SavedFilterColumn }[] => savedFilterTables().map(({ table, column }) => ({ table, column }));
 
 /**
  * Drops the ids of rows deleted from the saved filters of the workspace (`referencesDropped`: the id, or a key of it
@@ -64,4 +70,15 @@ export async function replaceFilterRelation(relationId: string, contributorId: s
       return dropped(text, field);
     }),
   );
+}
+
+/**
+ * Replaces ids by others in the saved filters of the workspace (`idsReplaced`: wherever a text holds one), each id
+ * given kept once in a list, in one transaction (that of its caller when it has one: the rows read locked until it
+ * ends, after the rewrites running).
+ * @param {ReadonlyMap<string, string>} ids Id given instead of each id replaced.
+ * @returns {Promise<void>}
+ */
+export async function replaceFilterIds(ids: ReadonlyMap<string, string>): Promise<void> {
+  await inTransaction(() => rewriteSavedFilters(savedFilterTables(), [...ids.keys()], idsReplaced(ids)));
 }
