@@ -311,6 +311,18 @@ const API_SYNTAX_RULES = [
     message: 'Utiliser reloaded(prisma.x, query, saving) (graphql/reload).',
   },
   {
+    // prisma.x.findUniqueOrThrow({ ...query, where: { id } }) after the saving: the record read again by hand.
+    selector:
+      "CallExpression[callee.property.name='findUniqueOrThrow'] > ObjectExpression.arguments:has(> SpreadElement) > Property[key.name='where'] > ObjectExpression.value > Property[key.name='id'][value.type='Identifier']",
+    message: 'Utiliser reloaded(prisma.x, query, saving) (graphql/reload).',
+  },
+  {
+    // prisma.x.findMany({ ...query, where: { id: { in: ids } } }): records read again by their ids, in no order.
+    selector:
+      "CallExpression[callee.property.name='findMany'] > ObjectExpression.arguments:has(> SpreadElement):not(:has(> Property[key.name='orderBy'])) > Property[key.name='where'] > ObjectExpression.value > Property[key.name='id'] > ObjectExpression.value > Property[key.name='in']",
+    message: 'Utiliser reloadedAll(prisma.x, query, saving) (graphql/reload) : les éléments dans l’ordre donné.',
+  },
+  {
     selector: "CallExpression[callee.name='fieldError'] > Literal.arguments:nth-child(2)[value=/introuvable\\.$/]",
     message: 'Utiliser notFound(« X », champ) (graphql/errors) : « X introuvable. » sous le champ.',
   },
