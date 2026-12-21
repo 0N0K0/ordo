@@ -6,7 +6,7 @@ import * as fmt from '../../../lib/format';
 import { useShoppingData, useShoppingLists, type ShoppingOrder, type ShoppingStore } from '../api';
 import { deliveryStateBadge } from '../lib/delivery-format';
 import { orderEstimate, paidAmountColumn } from '../lib/order-format';
-import { projectColumn } from '../../projects/lib/project-column';
+import { contextProjectNames, projectColumn } from '../../projects/lib/project-column';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 
 /**
@@ -57,7 +57,7 @@ export function orderColumns({
   const columns: (DataColumn<ShoppingOrder> | null)[] = [
     { id: 'label', required: true, label: 'Commande', size: 240, locked: true, sortValue: (order) => order.label, text: (order) => order.label },
     withList ? { id: 'shoppingList', label: 'Liste d’achats', size: 200, groupable: true, sortValue: (order) => listName(order) || null, text: listName } : null,
-    projectColumn<ShoppingOrder>(context, (order) => order.projectId ?? null, { bulk: false, hiddenByDefault: true }),
+    projectColumn<ShoppingOrder>(contextProjectNames(context), (order) => order.projectId ?? null, { bulk: false, hiddenByDefault: true }),
     {
       id: 'store',
       label: 'Magasin',

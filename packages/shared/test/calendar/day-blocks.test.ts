@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atInWindow, dayBlocks, dayMinute, momentRange, partInterval, placedMinute, taskRange, type DayBlockItem, type DayEvent } from '../../src/calendar/day-blocks';
+import { atInWindow, dayBlocks, dayMinute, momentRange, noWindowLimit, partInterval, placedMinute, taskRange, zoneWindows, type DayBlockItem, type DayEvent } from '../../src/calendar/day-blocks';
 import { scheduleSlotsOn } from '../../src/calendar/slot-conditions';
 import type { WorkScheduleRule } from '../../src/calendar/work-schedules';
 import { minutesToTime, timeToMinutes } from '../../src/dates/times';
@@ -206,5 +206,23 @@ describe('atInWindow', () => {
     // 20:00 to 22:00 the day after (26 hours): 23:00 and 19:59 the day after are in it.
     expect(atInWindow('23:00', { fromTime: '20:00', dueTime: '22:00', minutes: 26 * 60 })).toBe(true);
     expect(atInWindow('19:59', { fromTime: '20:00', dueTime: '22:00', minutes: 26 * 60 })).toBe(true);
+  });
+});
+
+describe('zoneWindows', () => {
+  it('reads no window, or a single one of the whole day, as the whole day (null)', () => {
+    expect(noWindowLimit(null)).toBe(true);
+    expect(noWindowLimit([{ fromTime: null, dueTime: null }])).toBe(true);
+    expect(zoneWindows(null)).toBeNull();
+    expect(zoneWindows([{ fromTime: null, dueTime: null }])).toBeNull();
+  });
+
+  it('gives the windows in minutes, an open end at midnight; none that day stays empty', () => {
+    expect(noWindowLimit([])).toBe(false);
+    expect(zoneWindows([])).toEqual([]);
+    expect(zoneWindows([{ fromTime: '08:00', dueTime: '09:30' }, { fromTime: '22:00', dueTime: null }])).toEqual([
+      { start: 480, end: 570 },
+      { start: 1320, end: 1440 },
+    ]);
   });
 });

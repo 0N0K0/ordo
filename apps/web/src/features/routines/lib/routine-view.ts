@@ -95,4 +95,6 @@ export interface RoutineEnv {
   beneficiaries?: { value: string; label: string }[];
   /** Today's state of the parent routines present today (`routineGroupStatesOn`). Optional. Default = none. */
   groupStates?: ReadonlyMap<string, RoutineGroupState>;
+  /** Instant the states are read at (the one the caller filters with). Optional. Default = now, at each read. */
+  now?: Date;
 }

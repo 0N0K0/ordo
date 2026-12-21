@@ -13,6 +13,8 @@ import {
   routineGroupStatesOn,
   routineMomentShown,
   routineSlotShownOn,
+  momentDoneDay,
+  openOn,
   routineTickPrefill,
   type RoutineDayRoutine,
   type RoutineTickOccurrence,
@@ -90,6 +92,32 @@ describe('routineTickPrefill', () => {
     // Summer time (UTC+2): 08:00 in Paris is 06:00 UTC.
     expect(routineTickPrefill({ dueDate: '2026-07-01', fromTime: null, dueTime: '08:00' }, new Date('2026-07-01T06:30:00Z'))).toEqual({ day: '2026-07-01', time: '08:00' });
     expect(routineTickPrefill({ dueDate: '2026-07-01', fromTime: null, dueTime: '09:00' }, new Date('2026-07-01T06:30:00Z'))).toEqual({ day: '2026-07-01', time: '08:30' });
+  });
+});
+
+describe('openOn', () => {
+  // A night « 22:00–06:00 » due Monday 2 November 2026: its last window ends on Tuesday at 06:00 (05:00 UTC).
+  const night = { startDate: '2026-11-02', dueDate: '2026-11-02', lastDate: '2026-11-03', lateFrom: '2026-11-03T05:00:00Z' };
+
+  it('is open from its first day to its last day, the day after its due day until its last window has ended', () => {
+    expect(openOn(night, '2026-11-01', new Date('2026-11-03T03:00:00Z'))).toBe(false);
+    expect(openOn(night, '2026-11-02', new Date('2026-11-03T03:00:00Z'))).toBe(true);
+    expect(openOn(night, '2026-11-03', new Date('2026-11-03T03:00:00Z'))).toBe(true);
+    expect(openOn(night, '2026-11-03', new Date('2026-11-03T06:00:00Z'))).toBe(false);
+    expect(openOn(night, '2026-11-04', new Date('2026-11-03T03:00:00Z'))).toBe(false);
+  });
+
+  it('stays open on its due day once its last window has ended; without a last day, until its due day', () => {
+    expect(openOn(night, '2026-11-02', new Date('2026-11-04T08:00:00Z'))).toBe(true);
+    expect(openOn({ ...night, lastDate: null, lateFrom: null }, '2026-11-02', new Date('2026-11-03T03:00:00Z'))).toBe(true);
+    expect(openOn({ ...night, lastDate: null, lateFrom: null }, '2026-11-03', new Date('2026-11-03T03:00:00Z'))).toBe(false);
+  });
+});
+
+describe('momentDoneDay', () => {
+  it('is the day it was done in Paris, after midnight there the next day', () => {
+    expect(momentDoneDay('2026-11-25T22:30:00Z')).toBe('2026-11-25');
+    expect(momentDoneDay(new Date('2026-11-25T23:30:00Z'))).toBe('2026-11-26');
   });
 });
 

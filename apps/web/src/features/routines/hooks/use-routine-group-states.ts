@@ -11,7 +11,7 @@ import { useNow } from '../../../hooks/use-now';
  */
 export function useRoutineGroupStates(day: string): Map<string, RoutineGroupState> {
   const { data } = useRoutinesData();
-  const { data: occurrences } = useRoutineOccurrences({ from: day, to: day, doneInPeriod: true });
+  const { data: occurrences } = useRoutineOccurrences({ from: day, to: day, dayList: true });
   // Read again every minute: the end of a night no longer counts once its window has ended.
   const now = useNow(true, 60_000);
   return useMemo(() => routineGroupStatesOn(data?.routines ?? [], occurrences ?? [], day, new Date(now)), [data, occurrences, day, now]);

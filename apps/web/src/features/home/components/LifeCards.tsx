@@ -45,10 +45,11 @@ export function RoutinesCard({ today }: { today: string }) {
   const routines = useMemo(() => data?.routines ?? [], [data]);
   const categories = useMemo(() => data?.routineCategories ?? [], [data]);
   const { view, isPending } = useDefaultTableView('routines');
-  const { columns, byId } = useRoutineColumns(routines, categories, today);
   // Refreshed every minute, as the « Échéance » cell: the window shown is that of the next moment to do.
   const minute = useNow(true, 60_000);
   const instant = useMemo(() => new Date(minute), [minute]);
+  // The states of its view read at the same instant as the list of the day.
+  const { columns, byId } = useRoutineColumns(routines, categories, today, instant);
   const shown = useViewRows({ view, columns, rows: routines, archived: isArchivedRoutine });
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
@@ -81,7 +82,7 @@ export function RoutinesCard({ today }: { today: string }) {
           render={({ key, row: routine }) => {
             const waiting = waitingFor(routine, byId);
             // A routine that has sub-routines (a group) is never late.
-            const late = currentRoutineState(routine) === 'late';
+            const late = currentRoutineState(routine, instant) === 'late';
             // The window of its next moment to do (`windowOf`).
             const window = windowOf(routine, instant);
             return (

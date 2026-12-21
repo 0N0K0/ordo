@@ -5303,11 +5303,16 @@ type Query {
   routineOccurrenceDays(from: Date!, routineId: ID!, to: Date!): [Date!]!
 
   """
-  Occurrences of the routines in a period (both days included, 100 days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with doneInPeriod on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).
+  Occurrences of the routines in a period (both days included, 100 days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with dayList on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).
   """
   routineOccurrences(
     """
-    Also the occurrences outside the period with a time of the day done (ticked at) on one of its days, in Paris (the times of the day of a day: « Ma journée », the badge of the menu); on a single day, the times of the day of each occurrence are those that day allows.
+    The list of a single day (« Ma journée », the badge of the menu, the states of the parents; ignored unless from = to): the occurrences with a time of the day done that day too (as doneInPeriod), the times of the day of each occurrence those that day allows, without its days.
+    """
+    dayList: Boolean
+
+    """
+    Also the occurrences outside the period with a time of the day done (ticked at) on one of its days, in Paris: a time of the day done shows on the day it was done (the agenda, « Ma journée », the badge of the menu).
     """
     doneInPeriod: Boolean
     from: Date!
@@ -6361,7 +6366,7 @@ type RoutineSlot {
   possible: Boolean!
 
   """
-  Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
+  Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with dayList).
   """
   windows: JSON!
 

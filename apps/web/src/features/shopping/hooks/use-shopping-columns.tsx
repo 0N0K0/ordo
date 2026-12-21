@@ -15,7 +15,7 @@ import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
-import { projectColumn } from '../../projects/lib/project-column';
+import { contextProjectNames, projectColumn } from '../../projects/lib/project-column';
 import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingOrder, type ShoppingProduct, type ShoppingStore } from '../api';
 import type { ShoppingDelivery } from '../api/orders';
 import { paidAmountColumn } from '../lib/order-format';
@@ -123,7 +123,7 @@ export function listColumns(env: ListEnv): DataColumn<ShoppingList>[] {
       text: (list) => list.taskIds.map(taskLabel).filter(Boolean).join(', '),
       filter: { kind: 'choices', value: (list) => list.taskIds, options: context ? context.taskOptions(context.tasks) : [] },
     },
-    projectColumn<ShoppingList>(context, (list) => list.projectId ?? null, { hiddenByDefault: true }),
+    projectColumn<ShoppingList>(contextProjectNames(context), (list) => list.projectId ?? null, { hiddenByDefault: true }),
     {
       id: 'projects',
       label: 'Tous ses projets',

@@ -5,13 +5,14 @@ import {
   dayMinute,
   isTaskOverdue,
   minutesToTime,
+  momentDoneDay,
   momentRange,
   itemWindowsOn,
   placedMinute,
   readSlotCondition,
   readTaskHours,
   routineDayEntries,
-  windowMinutes,
+  zoneWindows,
   routineGroupIds,
   routineMomentShown,
   taskDaySpan,
@@ -177,15 +178,15 @@ export interface ShownMoment {
  * Days the agenda shows the moments of an occurrence of a routine on (`agendaRoutineMoments`), as « Ma journée »: an
  * occurrence open several days (`days`), each moment not done on each of its days that allows it, its windows of that
  * day (« Faire les courses », open from Wednesday to Sunday, the moment A on Wednesday, the moment B on Saturday and
- * Sunday), one done on the day it was done (out of its days: the day its occurrence shows on); else each moment on the
- * day its occurrence shows on (`shownDate`).
- * @param {Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days'>} occurrence Occurrence.
+ * Sunday); else each moment not done on the day its occurrence shows on (`shownDate`). A moment done shows on the day it
+ * was done (`momentDoneDay`), whichever day that is, even out of the period read (then not shown in it). A cancelled
+ * occurrence shows whole on its day, its moments done too (as « Ma journée »).
+ * @param {Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days' | 'cancelled'>} occurrence Occurrence.
  * @returns {ShownMoment[]} Moments, each on its days.
  */
-export function agendaMomentDays(occurrence: Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days'>): ShownMoment[] {
+export function agendaMomentDays(occurrence: Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days' | 'cancelled'>): ShownMoment[] {
   const moments = agendaRoutineMoments(occurrence);
   const days = occurrence.days ?? [];
-  if (!days.length) return moments.map((slot) => ({ day: occurrence.shownDate, slot, apart: false }));
   /**
    * A moment on a day.
    * @param {string} day Day.
@@ -194,10 +195,8 @@ export function agendaMomentDays(occurrence: Pick<RoutineOccurrence, 'slots' | '
    */
   const on = (day: string, slot: OccurrenceMoment): ShownMoment => ({ day, slot, apart: day !== occurrence.shownDate });
   return moments.flatMap((slot) => {
-    if (slot.done) {
-      const doneDay = slot.doneAt ? parisParts(slot.doneAt).date : null;
-      return [on(doneDay && days.some((day) => day.date === doneDay) ? doneDay : occurrence.shownDate, slot)];
-    }
+    if (occurrence.cancelled || (!slot.done && !days.length)) return [on(occurrence.shownDate, slot)];
+    if (slot.done) return [on(slot.doneAt ? momentDoneDay(slot.doneAt) : occurrence.shownDate, slot)];
     return days.flatMap(({ date, slots }) => {
       const daySlot = slots.find((other) => other.index === slot.index);
       // A day with the end of a night started the day before only: drawn from that day.
@@ -342,17 +341,13 @@ export function taskDaysRange(tasks: readonly PeriodTask[], today: string): { fr
 }
 
 /**
- * Windows of a moment of a routine in minutes, those carried from a day before left out (none left: not that day);
- * null: the whole day (none given, or a single one without hours).
+ * Windows of a moment of a routine in minutes (`zoneWindows`), those carried from a day before left out (none left: not
+ * that day); null: the whole day (none given, or a single one without hours).
  * @param {unknown} windows Windows (`[{ fromTime, dueTime, carried? }]`).
  * @returns {DayInterval[] | null} Windows, in order.
  */
-function zoneWindows(windows: unknown): DayInterval[] | null {
-  if (!Array.isArray(windows)) return null;
-  const own = (windows as (TimeWindow & { carried?: boolean })[]).filter((window) => !window.carried);
-  if (own.length === 1 && own[0].fromTime === null && own[0].dueTime === null) return null;
-  return own.map(windowMinutes);
-}
+const momentZoneWindows = (windows: unknown): DayInterval[] | null =>
+  Array.isArray(windows) ? zoneWindows((windows as (TimeWindow & { carried?: boolean })[]).filter((window) => !window.carried)) : null;
 
 /** A moment of a routine late now, today in the free zones (`lateRoutineMoments`). */
 export interface LateRoutineMoment {
@@ -384,7 +379,7 @@ export const lateRoutineBlockKey = (routineId: string, date: string, index: numb
 export function lateRoutineMoments({ routines, today, now, slotsOn }: { routines: readonly Routine[]; today: string; now: Date; slotsOn: SlotsOn }): LateRoutineMoment[] {
   const entries = routineDayEntries(routines, [], today, { today, now, allowedToday: (routine) => itemWindowsOn(readSlotCondition(routine.slotCondition), slotsOn, today) });
   return entries.flatMap(({ routine, occurrence, slot, late, windows }) =>
-    late ? [{ routine, date: occurrence.date, dueDate: occurrence.dueDate, slot: slot as Routine['slots'][number], windows: zoneWindows(windows) }] : [],
+    late ? [{ routine, date: occurrence.date, dueDate: occurrence.dueDate, slot: slot as Routine['slots'][number], windows: momentZoneWindows(windows) }] : [],
   );
 }
 
@@ -472,7 +467,7 @@ export function dayBlockRoutines({
           ...routineFields(routine),
           key: routineBlockKey(routine.id, occurrence.date, slot.index, apart ? day : null),
           duration: slot.duration ?? null,
-          windows: anytime ? zoneWindows(slot.windows) : range ? [range] : null,
+          windows: anytime ? momentZoneWindows(slot.windows) : range ? [range] : null,
           travelWithin,
           // Placed by hand: on the day its occurrence shows on.
           at: slot.at && !apart ? placedMinute(slot.at, range) : null,

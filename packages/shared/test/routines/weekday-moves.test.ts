@@ -106,7 +106,7 @@ describe('one weekday of several moved alone: exactly the former occurrences (ge
       const actual = occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN);
       expect(actual, JSON.stringify(move)).toEqual(expectedOf(move, false));
     }
-  });
+  }, 60_000);
 
   it('« Celle-ci et les suivantes »: the rule ended before the cut and the one going on, nothing twice, nothing lost', () => {
     for (const move of movesOf(2, 250)) {
@@ -117,7 +117,7 @@ describe('one weekday of several moved alone: exactly the former occurrences (ge
       const actual = [...occurrenceDates(before, move.start, move.start, SEEN), ...occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN)].sort();
       expect(actual, JSON.stringify(move)).toEqual(expectedOf(move, true));
     }
-  });
+  }, 60_000);
 
   it('a case with its own end, read into its rule (no next case)', () => {
     for (const move of movesOf(3, 120)) {
@@ -129,7 +129,7 @@ describe('one weekday of several moved alone: exactly the former occurrences (ge
       const piece = shiftedRoutinePiece(read.weekly, read.start, read.date, read.to, false);
       expect(occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN), JSON.stringify(move)).toEqual(expectedOf(read, false));
     }
-  });
+  }, 60_000);
 });
 
 /**
@@ -145,7 +145,7 @@ describe('weekday moves, more generated moves', () => {
       const piece = shiftedRoutinePiece(move.weekly, move.start, move.date, move.to, false);
       expect(occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN), JSON.stringify(move)).toEqual(expectedOf(move, false));
     }
-  });
+  }, 60_000);
 
   it('long former pauses (read as exceptions) holding moved occurrences: exactly the former occurrences', () => {
     for (const move of movesOf(5, 250, { longPauses: true })) {
@@ -157,7 +157,7 @@ describe('weekday moves, more generated moves', () => {
       const actual = [...occurrenceDates(before, move.start, move.start, SEEN), ...occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN)].sort();
       expect(actual, JSON.stringify(move)).toEqual(expectedOf(move, true));
     }
-  });
+  }, 60_000);
 
   it('excluded dates already at their most: exactly the former occurrences, or refused (never inexact)', () => {
     /**

@@ -335,11 +335,33 @@ describe('agendaMomentDays', () => {
     ]);
   });
 
-  it('a moment done: on the day it was done (out of its days: the day its occurrence shows on)', () => {
+  it('a moment done: on the day it was done', () => {
     const done = { ...shopping, slots: [slot(0, true), slot(1, true, { done: true, doneAt: '2026-11-26T09:00:00.000Z' })] } as RoutineOccurrence;
     expect(agendaMomentDays(done).map(({ day, slot: moment }) => [moment.index, day])).toEqual([
       [0, '2026-11-25'],
       [1, '2026-11-26'],
+    ]);
+  });
+
+  it('a moment done out of the days read (the period shows Friday only): on the day it was done, as « Ma journée »', () => {
+    const friday = [{ date: '2026-11-27', slots: [slot(0, false), slot(1, false)] }];
+    const done = { ...shopping, shownDate: '2026-11-27', days: friday, slots: [slot(0, true, { done: true, doneAt: '2026-11-25T10:00:00.000Z' }), slot(1, true)] } as unknown as RoutineOccurrence;
+    expect(agendaMomentDays(done).map(({ day, slot: moment, apart }) => [moment.index, day, apart])).toEqual([[0, '2026-11-25', true]]);
+  });
+
+  it('a cancelled occurrence: whole on its day, its moments done too (as « Ma journée »)', () => {
+    const cancelled = { ...shopping, cancelled: true, days: [], slots: [slot(0, true, { done: true, doneAt: '2026-11-26T09:00:00.000Z' }), slot(1, true)] } as unknown as RoutineOccurrence;
+    expect(agendaMomentDays(cancelled).map(({ day, slot: moment }) => [moment.index, day])).toEqual([
+      [0, '2026-11-25'],
+      [1, '2026-11-25'],
+    ]);
+  });
+
+  it('one day only: a moment done another day (late, after midnight in Paris) on the day it was done', () => {
+    const single = { ...shopping, days: [], slots: [slot(0, true, { done: true, doneAt: '2026-11-25T23:30:00.000Z' }), slot(1, true)] } as unknown as RoutineOccurrence;
+    expect(agendaMomentDays(single).map(({ day, slot: moment }) => [moment.index, day])).toEqual([
+      [0, '2026-11-26'],
+      [1, '2026-11-25'],
     ]);
   });
 

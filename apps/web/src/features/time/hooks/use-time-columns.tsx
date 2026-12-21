@@ -13,6 +13,7 @@ import { routineTreeOptions } from '../../routines/lib/routine-format';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import type { TimeEntry } from '../api';
 import { TIMER_RUNNING } from '../components/TimerStop';
+import { contextProjectNames, projectColumn } from '../../projects/lib/project-column';
 
 /**
  * Events the times were spent on, as filter options.
@@ -48,7 +49,7 @@ export const billedText = (entry: TimeEntry): string => (entry.documentNumber ? 
  * @returns {DataColumn<TimeEntry>[]} Columns.
  */
 export function timeColumns(context: TaskContext | null, comments: Map<string, number>, routines: TreeOption[], entries: readonly TimeEntry[]): DataColumn<TimeEntry>[] {
-  const projectLabelOf = (entry: TimeEntry) => (entry.projectId ? (context?.projectLabel(entry.projectId) ?? '') : '');
+  const names = contextProjectNames(context);
   return [
     {
       id: 'day',
@@ -86,21 +87,14 @@ export function timeColumns(context: TaskContext | null, comments: Map<string, n
       text: (entry) => (entry.endedAt ? formatDuration(entrySeconds(entry)) : TIMER_RUNNING),
       filter: { kind: 'number', value: (entry) => round2(entrySeconds(entry) / 3600) },
     },
-    {
-      id: 'project',
-      bulk: true,
-      label: 'Projet',
-      size: 180,
-      sortValue: (entry) => projectLabelOf(entry) || null,
-      text: projectLabelOf,
+    projectColumn<TimeEntry>(names, (entry) => entry.projectId ?? null, {
       // A project keeps the times of its sub-projects.
       filter: {
         kind: 'choices',
         value: (entry) => (context ? lineageOf(context.projectById, entry.projectId).map((project) => project.id) : []),
-        options: context ? context.projectOptions(context.projects) : [],
+        options: names?.options ?? [],
       },
-      groupable: true,
-    },
+    }),
     {
       id: 'routine',
       bulk: true,

@@ -7,7 +7,6 @@ import {
   DOCUMENT_STATUS_SCOPES,
   formatDay,
   fromCents,
-  inOrderOf,
   isInvoiceLate,
   lineCents,
   monthOfDate,
@@ -27,7 +26,7 @@ import {
   type TreasuryEntryLineInput,
 } from '@ordo/shared';
 import { prisma } from '../../db';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 import { type InvoiceCategories, invoiceCategories } from '../../services/accounting/company';
 import * as reminders from '../../services/accounting/reminders';
 import * as statuses from '../../services/accounting/document-statuses';
@@ -1051,11 +1050,7 @@ builder.queryFields((t) => ({
   treasuryMembers: t.prismaField({
     type: ['Contributor'],
     description: 'Members of the team or household: the app user first.',
-    resolve: async (query) => {
-      const order = (await team.listMembers()).map((member) => member.id);
-      const members = await prisma.contributor.findMany({ ...query, where: { id: { in: order } } });
-      return members.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-    },
+    resolve: (query) => reloadedAll(prisma.contributor, query, team.listMembers()),
   }),
   treasuryBudgets: t.prismaField({
     type: ['TreasuryBudget'],
@@ -1092,8 +1087,7 @@ builder.queryFields((t) => ({
     type: ['AccountingDocument'],
     description: `Invoices to remind (reminderRefusal: final invoices and deposit invoices sent, still due, late by more than ${REMINDER_DELAY_DAYS} days, today in Paris), the first payable first.`,
     resolve: async (query, _root, _args, ctx) => {
-      const ids = await tracking.remindableInvoiceIds(parisToday(), await balancesOf(ctx));
-      return inOrderOf(ids, await prisma.accountingDocument.findMany({ ...query, where: { id: { in: ids } } }));
+      return reloadedAll(prisma.accountingDocument, query, tracking.remindableInvoiceIds(parisToday(), await balancesOf(ctx)));
     },
   }),
   invoiceTreasuryCategories: t.field({
@@ -1458,10 +1452,7 @@ builder.mutationFields((t) => ({
       lineIds: t.arg.idList({ description: 'Lines of actual entries.' }),
       pointed: t.arg.boolean({ required: true }),
     },
-    resolve: async (query, _root, { entryIds, lineIds, pointed }) => {
-      const ids = await pointing.setPointed({ entryIds: entryIds ?? [], lineIds: lineIds ?? [], pointed });
-      return prisma.treasuryEntry.findMany({ ...query, where: { id: { in: ids } } });
-    },
+    resolve: (query, _root, { entryIds, lineIds, pointed }) => reloadedAll(prisma.treasuryEntry, query, pointing.setPointed({ entryIds: entryIds ?? [], lineIds: lineIds ?? [], pointed })),
   }),
   deleteTreasuryEntry: t.boolean({
     args: { id: t.arg.id({ required: true }) },

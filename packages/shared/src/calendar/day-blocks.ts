@@ -111,6 +111,21 @@ const MAX_TRIES = 500;
  */
 export const windowMinutes = (window: TimeWindow): DayInterval => ({ start: window.fromTime ? timeToMinutes(window.fromTime) : 0, end: window.dueTime ? timeToMinutes(window.dueTime) : DAY_MINUTES });
 
+/**
+ * Whether windows leave an item free all day: none, or a single one of the whole day (no start, no end).
+ * @param {readonly TimeWindow[] | null} windows Windows.
+ * @returns {boolean} No limit.
+ */
+export const noWindowLimit = (windows: readonly TimeWindow[] | null): boolean => !windows || (windows.length === 1 && windows[0].fromTime === null && windows[0].dueTime === null);
+
+/**
+ * Windows of an item as the free zones of a day read them, in minutes (« Ma journée », the agenda); null: the whole day
+ * (`noWindowLimit`); empty: none that day.
+ * @param {readonly TimeWindow[] | null} windows Windows.
+ * @returns {DayInterval[] | null} Windows, in order.
+ */
+export const zoneWindows = (windows: readonly TimeWindow[] | null): DayInterval[] | null => (noWindowLimit(windows) ? null : windows!.map(windowMinutes));
+
 /** A day of the window of a moment of a routine: its first day, then each day after it its window runs to. */
 export interface MomentPart {
   /** Days after its first day (0: its first day). */

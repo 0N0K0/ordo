@@ -4,7 +4,7 @@ import { nextPositionIn } from '../core/ordering';
 import type { MailSearch } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { folderLabel, isInbox, selectableFolders, withImap, withMailbox } from './imap';
-import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords, uidsByMessageIds } from './keywords';
+import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords, uidsByKeywords, uidsByMessageIds } from './keywords';
 import { PAGE_SIZE, sortedUids, SUMMARY_FETCH, toSummary, type MailSummary } from './reader';
 import { labelOrder, storedMarks, type LabelOrder, type MailMarks } from './organize';
 import { activeIds, assertActive } from '../core/archive';
@@ -164,10 +164,15 @@ async function searchFolder(
         ...(criteria.since ? { since: parseDay(criteria.since) } : {}),
         // BEFORE excludes its day.
         ...(criteria.until ? { before: parseDay(addDays(criteria.until, 1)) } : {}),
-        ...(keywords && criteria.state === 'done' ? { keyword: DONE_KEYWORD } : {}),
-        ...(keywords && criteria.state === 'todo' ? { unKeyword: DONE_KEYWORD } : {}),
-        ...(keywords && criteria.labelIds.length ? { or: criteria.labelIds.map((id) => ({ keyword: labelKeyword(id) })) } : {}),
       });
+      // The state and flags from the keywords of the mails (not by IMAP SEARCH, see uidsByKeywords).
+      if (keywords && (criteria.state !== 'all' || criteria.labelIds.length) && uids.size) {
+        const kept = await uidsByKeywords(client, [...uids], (has) => {
+          if (criteria.state !== 'all' && has(DONE_KEYWORD) !== (criteria.state === 'done')) return false;
+          return !criteria.labelIds.length || criteria.labelIds.some((id) => has(labelKeyword(id)));
+        });
+        uids = new Set(kept);
+      }
       // The mails of a project, by their Message-ID header.
       if (messageIds && uids.size) {
         const linked = new Set(await uidsByMessageIds(client, messageIds));

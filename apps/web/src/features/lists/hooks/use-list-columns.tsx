@@ -10,7 +10,7 @@ import { commentColumn } from '../../comments/components/comment-column';
 import { optionalColumn, listShoppingColumns } from '../../shopping/lib/shopping-columns';
 import { usePeople } from '../../shopping/hooks/use-people';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
-import { projectColumn } from '../../projects/lib/project-column';
+import { contextProjectNames, projectColumn } from '../../projects/lib/project-column';
 import { sourcesFilter } from '../lib/list-sources';
 import { listLineAmount } from '../lib/list-format';
 import { useListCategories, type ChecklistItem, type List, type ListCategory, type ListDetail, type ListDetailItem } from '../api';
@@ -52,7 +52,7 @@ function listColumns(context: TaskContext | null, categories: ListCategory[], in
       },
       groupable: true,
     },
-    projectColumn<List>(context, (list) => list.projectId ?? null, { size: 200, hiddenByDefault: inProject }),
+    projectColumn<List>(contextProjectNames(context), (list) => list.projectId ?? null, { size: 200, hiddenByDefault: inProject }),
     { id: 'items', label: 'Éléments', size: 320, text: (list) => list.items.map(itemText).join(', ') },
     {
       id: 'usedBy',

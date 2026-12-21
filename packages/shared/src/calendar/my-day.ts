@@ -1,7 +1,7 @@
 import { parisParts } from '../dates/days';
 import { DAY_MINUTES } from '../dates/time-slot';
 import { minutesToTime, timeToMinutes } from '../dates/times';
-import { byUrgency, freeZones, placeInFreeZones, windowMinutes, type DayInterval } from './day-blocks';
+import { byUrgency, freeZones, noWindowLimit, placeInFreeZones, zoneWindows, type DayInterval } from './day-blocks';
 import { slotSpan, type TimeWindow } from './slot-conditions';
 import type { PlannedSlot } from './work-schedules';
 
@@ -183,13 +183,6 @@ function wholeDay(slot: MyDaySlot): boolean {
 }
 
 /**
- * Whether windows leave an item free all day (none, or a single one of the whole day).
- * @param {readonly TimeWindow[] | null} windows Windows.
- * @returns {boolean} No limit.
- */
-const noLimit = (windows: readonly TimeWindow[] | null): boolean => !windows || (windows.length === 1 && windows[0].fromTime === null && windows[0].dueTime === null);
-
-/**
  * Whether an item is placed in the free zones of the day rather than at fixed hours: a task or a routine without hours
  * of its own (« N’importe quand », its windows from its condition only), and today a late task or routine (a late
  * delivery stays at its hours).
@@ -231,7 +224,7 @@ function placementOf(item: MyDayItem, day: string, today: string, nowTime: strin
   // No window that day: it cannot be done, it is not in the day.
   if (windows && !windows.length) return null;
   if (anytime(item, day === today)) return { block: 'anytime', ...none, part };
-  if (!noLimit(windows)) {
+  if (!noWindowLimit(windows)) {
     // At fixed hours cut by slots: the next window still to come today (the last one once all are past), the first one
     // another day; one under way today is placed at the time of now.
     const list = windows!;
@@ -288,7 +281,7 @@ function placeInZones<T extends MyDayItem>(entries: Entry<T>[], zones: DayInterv
       priority: item.priority,
       late: item.late,
       dueDate: item.dueDate,
-      windows: noLimit(item.windows ?? null) ? null : item.windows!.map(windowMinutes),
+      windows: zoneWindows(item.windows ?? null),
     })),
     zones,
   );
