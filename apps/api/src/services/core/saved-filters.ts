@@ -9,8 +9,10 @@ import { LOCKS, lockUntilCommit } from './locks';
  * « Ma journée », the mail search folders): the rows of the workspace with their JSON, and its write.
  */
 export interface SavedFilterRows {
-  /** Rows of the current workspace and the JSON holding their filters (null: none), read in the transaction of the rewrite. */
-  rows(): Promise<{ id: string; value: unknown }[]>;
+  /** Table, its rows of the current workspace read locked in the transaction of the rewrite (`lockedFilterRows`). */
+  table: SavedFilterTable;
+  /** JSON column holding their filters (null: none). */
+  column: SavedFilterColumn;
   /** Writes the JSON of a row. */
   write(id: string, value: Prisma.InputJsonValue): Promise<unknown>;
   /**
@@ -26,6 +28,9 @@ export interface SavedFilterRows {
 /** Tables of saved filters, read by `lockedFilterRows`. */
 export type SavedFilterTable = 'TaskView' | 'DashboardChart' | 'UserWorkspaceSettings' | 'MailSearch';
 
+/** JSON columns of saved filters. */
+export type SavedFilterColumn = 'config' | 'myDay' | 'criteria';
+
 /**
  * Rows of a table of saved filters of the current workspace with their JSON, read locked until the end of the
  * transaction (`FOR UPDATE`, in the order of their ids): a save of one of them made meanwhile waits for it (as it waits
@@ -34,14 +39,15 @@ export type SavedFilterTable = 'TaskView' | 'DashboardChart' | 'UserWorkspaceSet
  * @param {string} column JSON column holding the filters.
  * @returns {Promise<{ id: string, value: unknown }[]>} Rows.
  */
-export function lockedFilterRows(table: SavedFilterTable, column: 'config' | 'myDay' | 'criteria'): Promise<{ id: string; value: unknown }[]> {
+function lockedFilterRows(table: SavedFilterTable, column: SavedFilterColumn): Promise<{ id: string; value: unknown }[]> {
   return prisma.$queryRawUnsafe<{ id: string; value: unknown }[]>(`SELECT "id", "${column}" AS "value" FROM "${table}" WHERE "workspaceId" = $1 ORDER BY "id" FOR UPDATE`, currentWorkspaceId());
 }
 
 /**
  * Takes the lock of the saved filters of the current workspace until the end of the transaction (`LOCKS.savedFilters`):
- * two deletions rewrite them one after the other. Taken before a deletion that deletes rows of saved filters itself (a
- * project, with its views), so that their rows are always locked in the same order.
+ * two rewrites (deletions, a relation made a member, a merge of categories) run one after the other. Taken before a
+ * deletion that deletes rows of saved filters itself (a project, with its views), and at the start of a merge of
+ * categories, so that the rows are always locked in the same order.
  * @returns {Promise<void>}
  */
 export async function lockSavedFilters(): Promise<void> {
@@ -49,10 +55,10 @@ export async function lockSavedFilters(): Promise<void> {
 }
 
 /**
- * Rewrites references in the saved filters of the workspace (`withReferencesRewritten`), each table written by its
- * domain (`rows`, kept readable by its `settled`), in the transaction of its caller, under the lock of the saved
- * filters of the workspace (`lockSavedFilters`): only the rows whose JSON holds one of the texts looked for, and
- * changes, are written.
+ * Rewrites references in the saved filters of the workspace (`withReferencesRewritten`), the rows read locked
+ * (`lockedFilterRows`), each table written by its domain (kept readable by its `settled`), in the transaction of its
+ * caller, under the lock of the saved filters of the workspace (`lockSavedFilters`): only the rows whose JSON holds one
+ * of the texts looked for, and changes, are written.
  * @param {readonly SavedFilterRows[]} tables Saved filters, by table.
  * @param {readonly string[]} texts Texts looked for (the ids concerned): a row holding none of them is left as it is.
  * @param {ReferenceRewrite} rewrite What each text of the JSON becomes.
@@ -62,7 +68,7 @@ export async function rewriteSavedFilters(tables: readonly SavedFilterRows[], te
   if (!texts.length) return;
   await lockSavedFilters();
   for (const table of tables) {
-    for (const row of await table.rows()) {
+    for (const row of await lockedFilterRows(table.table, table.column)) {
       if (row.value === null || row.value === undefined) continue;
       const before = JSON.stringify(row.value);
       if (!texts.some((text) => before.includes(text))) continue;

@@ -10,7 +10,7 @@ import { labelOrder, storedMarks, type LabelOrder, type MailMarks } from './orga
 import { activeIds, assertActive } from '../core/archive';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
-import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
+import type { SavedFilterRows } from '../core/saved-filters';
 
 /** Folders a search does not look into, with "every folder". */
 const SKIPPED = new Set(['\\Trash', '\\Junk', '\\Drafts', '\\Sent']);
@@ -321,7 +321,8 @@ export async function keptMailCopies(projectId: string): Promise<string[]> {
 
 /** Criteria of the search folders (`MailSearch.criteria`: mailboxes, flags), rewritten when a row they cite goes. */
 export const MAIL_SEARCH_FILTER_ROWS: SavedFilterRows = {
-  rows: () => lockedFilterRows('MailSearch', 'criteria'),
+  table: 'MailSearch',
+  column: 'criteria',
   write: (id, criteria) => prisma.mailSearch.update({ where: { id }, data: { criteria } }),
   // A folder of a mailbox gone has no mailbox left: the search goes back to the inboxes, its other criteria kept.
   settled: (_before, after) => {
