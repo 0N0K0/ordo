@@ -13,6 +13,7 @@ import {
   routineGroupStatesOn,
   routineMomentShown,
   routineSlotShownOn,
+  momentDoneDay,
   routineTickPrefill,
   type RoutineDayRoutine,
   type RoutineTickOccurrence,
@@ -90,6 +91,13 @@ describe('routineTickPrefill', () => {
     // Summer time (UTC+2): 08:00 in Paris is 06:00 UTC.
     expect(routineTickPrefill({ dueDate: '2026-07-01', fromTime: null, dueTime: '08:00' }, new Date('2026-07-01T06:30:00Z'))).toEqual({ day: '2026-07-01', time: '08:00' });
     expect(routineTickPrefill({ dueDate: '2026-07-01', fromTime: null, dueTime: '09:00' }, new Date('2026-07-01T06:30:00Z'))).toEqual({ day: '2026-07-01', time: '08:30' });
+  });
+});
+
+describe('momentDoneDay', () => {
+  it('is the day it was done in Paris, after midnight there the next day', () => {
+    expect(momentDoneDay('2026-11-25T22:30:00Z')).toBe('2026-11-25');
+    expect(momentDoneDay(new Date('2026-11-25T23:30:00Z'))).toBe('2026-11-26');
   });
 });
 

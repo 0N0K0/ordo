@@ -226,7 +226,8 @@ export function CalendarPage() {
   // Routines: at their times of the day, or in the all-day row with the tasks.
   const showRoutines = config.routines;
   const { data: routinesData } = useRoutinesData();
-  const routineOccurrences = useRoutineOccurrences(range, showRoutines);
+  // Those done within the period too: a moment done shows on the day it was done.
+  const routineOccurrences = useRoutineOccurrences(useMemo(() => range && { ...range, doneInPeriod: true }, [range]), showRoutines);
   // Blocks of the routines and tasks of « Moi » and the load of each day (the alert of an overloaded day).
   const dayBlocksData = useDayBlocks(range);
   // Slots of the schedules and routines changed in the calendar (an exception, the following ones, or all).

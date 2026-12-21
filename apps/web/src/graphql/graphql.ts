@@ -4900,6 +4900,7 @@ export type RoutineOccurrencesQueryVariables = Exact<{
   from: string;
   to: string;
   doneInPeriod?: boolean | null | undefined;
+  dayList?: boolean | null | undefined;
 }>;
 
 
@@ -12544,8 +12545,13 @@ export const RoutineOccurrenceDaysDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<RoutineOccurrenceDaysQuery, RoutineOccurrenceDaysQueryVariables>;
 export const RoutineOccurrencesDocument = new TypedDocumentString(`
-    query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {
-  routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {
+    query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean, $dayList: Boolean) {
+  routineOccurrences(
+    from: $from
+    to: $to
+    doneInPeriod: $doneInPeriod
+    dayList: $dayList
+  ) {
     routineId
     date
     dueDate

@@ -220,7 +220,7 @@ export function useMyDay(day: string): MyDay {
   const { query: storedSettings, ready: settingsReady, settings, change: changeSettings } = useMyDaySettingsState();
   const events = useCalendarEvents({ from: day, to: day });
   const routinesData = useRoutinesData();
-  const occurrences = useRoutineOccurrences({ from: day, to: day, doneInPeriod: true });
+  const occurrences = useRoutineOccurrences({ from: day, to: day, dayList: true });
   const { schedules, foreign, types, defaultKind } = useScheduleSources();
   const { data: birthdays } = useBirthdays();
   const { data: calendarsData } = useCalendars();

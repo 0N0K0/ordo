@@ -111,7 +111,7 @@ describe('the days ahead placed once for the whole app', () => {
     );
     await settle();
     await settle();
-    expect(useRoutineOccurrences).toHaveBeenCalledWith({ from: '2026-12-20', to: '2026-12-27' });
+    expect(useRoutineOccurrences).toHaveBeenCalledWith({ from: '2026-12-20', to: '2026-12-27', doneInPeriod: true });
     const merged = vi.mocked(dayBlockRoutines).mock.calls.at(-1)?.[0].occurrences.map((occurrence) => `${occurrence.routineId} ${occurrence.date}`);
     expect(merged).toEqual(['walk 2026-12-16', 'walk 2026-12-21']);
     const events = (vi.mocked(periodBlocks).mock.calls.at(-1)?.[1] as unknown as { events: { key: string }[] }).events.map((event) => event.key);

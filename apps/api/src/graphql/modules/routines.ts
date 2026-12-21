@@ -134,7 +134,7 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     optional: t.exposeBoolean('optional'),
     done: t.exposeBoolean('done'),
     doneAt: t.expose('doneAt', { type: 'DateTime', nullable: true, description: 'When it was done (its tick); null: not ticked.' }),
-    windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).', resolve: (slot) => slot.windows }),
+    windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with dayList).', resolve: (slot) => slot.windows }),
     possible: t.exposeBoolean('possible', { description: 'Possible on some day of its occurrence (its days, its condition); false: it does not count (never required, never late, never reminded), whatever day its windows are read for.' }),
     endDays: t.int({ nullable: true, description: 'Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.', resolve: (slot) => slot.endDays ?? null }),
     endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
@@ -761,13 +761,14 @@ builder.queryFields((t) => ({
   }),
   routineOccurrences: t.field({
     type: [RoutineOccurrenceRef],
-    description: `Occurrences of the routines in a period (both days included, ${OCCURRENCE_DAYS} days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with doneInPeriod on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).`,
+    description: `Occurrences of the routines in a period (both days included, ${OCCURRENCE_DAYS} days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with dayList on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).`,
     args: {
       from: t.arg({ type: 'Date', required: true }),
       to: t.arg({ type: 'Date', required: true }),
-      doneInPeriod: t.arg.boolean({ description: 'Also the occurrences outside the period with a time of the day done (ticked at) on one of its days, in Paris (the times of the day of a day: « Ma journée », the badge of the menu); on a single day, the times of the day of each occurrence are those that day allows.' }),
+      doneInPeriod: t.arg.boolean({ description: 'Also the occurrences outside the period with a time of the day done (ticked at) on one of its days, in Paris: a time of the day done shows on the day it was done (the agenda, « Ma journée », the badge of the menu).' }),
+      dayList: t.arg.boolean({ description: 'The list of a single day (« Ma journée », the badge of the menu, the states of the parents; ignored unless from = to): the occurrences with a time of the day done that day too (as doneInPeriod), the times of the day of each occurrence those that day allows, without its days.' }),
     },
-    resolve: async (_root, { from, to, doneInPeriod }, ctx) => {
+    resolve: async (_root, { from, to, doneInPeriod, dayList }, ctx) => {
       if (to < from || daysBetween(from, to) >= OCCURRENCE_DAYS) throw clientError('BAD_USER_INPUT', `Période de ${OCCURRENCE_DAYS} jours au plus.`);
       const list = await prisma.routine.findMany({
         // Archived ones: their occurrences started before their archiving, which may be due up to a year
@@ -778,9 +779,9 @@ builder.queryFields((t) => ({
       const context = await slotsOf(ctx);
       const today = parisToday();
       // The list of a day: the times of the day that day allows.
-      const listDay = doneInPeriod && from === to ? from : null;
-      // Done within the period (Paris days): the occurrences of those ticks, wherever they are.
-      const doneIn = doneInPeriod
+      const listDay = dayList && from === to ? from : null;
+      // Done within the period (Paris days): the occurrences of those ticks, wherever they are (the list of a day too).
+      const doneIn = doneInPeriod || listDay
         ? await prisma.routineCheck.findMany({ where: { doneAt: { gte: parisInstant(from), lt: parisInstant(addDays(to, 1)) } }, select: { routineId: true, date: true } })
         : [];
       const found = list.map((routine) => {

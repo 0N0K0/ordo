@@ -86,6 +86,14 @@ const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' |
   occurrence.startDate <= day && day <= lastDayOf(occurrence) && !openingOver(occurrence, day, now);
 
 /**
+ * Day (in Paris) a time of the day done shows on, wherever its occurrence is: the day it was done (« Ma journée », the
+ * agenda).
+ * @param {Date | string} doneAt When it was done (its tick).
+ * @returns {string} Day (YYYY-MM-DD).
+ */
+export const momentDoneDay = (doneAt: Date | string): string => dayIn(typeof doneAt === 'string' ? new Date(doneAt) : doneAt);
+
+/**
  * Whether a time of the day of an occurrence shows on a day (« Ma journée », the badge of the menu): once done, on the
  * day it was done (in Paris), whichever day that is; not done yet, on each day it is open, from its first day to its
  * last day (`lastDate`: the end of a night the day after its due day); never when the occurrence is cancelled.
@@ -97,7 +105,7 @@ const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' |
  */
 export function routineSlotShownOn(occurrence: RoutineDayOccurrence, doneAt: Date | string | null, day: string, now: Date = new Date()): boolean {
   if (occurrence.cancelled) return false;
-  if (doneAt) return dayIn(typeof doneAt === 'string' ? new Date(doneAt) : doneAt) === day;
+  if (doneAt) return momentDoneDay(doneAt) === day;
   return openOn(occurrence, day, now);
 }
 
@@ -256,7 +264,7 @@ function requiredSlots(slots: readonly RoutineTickSlot[]): RoutineTickSlot[] {
  * @param {RoutineTickSlot} slot Time of the day.
  * @returns {string | null} Day (YYYY-MM-DD).
  */
-const tickDay = (slot: RoutineTickSlot): string | null => (slot.doneAt ? dayIn(new Date(slot.doneAt)) : null);
+const tickDay = (slot: RoutineTickSlot): string | null => (slot.doneAt ? momentDoneDay(slot.doneAt) : null);
 
 /**
  * Day (in Paris) an occurrence was done: the day of the last of its required times of the day ticked, once all are

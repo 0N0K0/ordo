@@ -5,6 +5,7 @@ import {
   dayMinute,
   isTaskOverdue,
   minutesToTime,
+  momentDoneDay,
   momentRange,
   itemWindowsOn,
   placedMinute,
@@ -177,15 +178,15 @@ export interface ShownMoment {
  * Days the agenda shows the moments of an occurrence of a routine on (`agendaRoutineMoments`), as « Ma journée »: an
  * occurrence open several days (`days`), each moment not done on each of its days that allows it, its windows of that
  * day (« Faire les courses », open from Wednesday to Sunday, the moment A on Wednesday, the moment B on Saturday and
- * Sunday), one done on the day it was done (out of its days: the day its occurrence shows on); else each moment on the
- * day its occurrence shows on (`shownDate`).
- * @param {Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days'>} occurrence Occurrence.
+ * Sunday); else each moment not done on the day its occurrence shows on (`shownDate`). A moment done shows on the day it
+ * was done (`momentDoneDay`), whichever day that is, even out of the period read (then not shown in it). A cancelled
+ * occurrence shows whole on its day, its moments done too (as « Ma journée »).
+ * @param {Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days' | 'cancelled'>} occurrence Occurrence.
  * @returns {ShownMoment[]} Moments, each on its days.
  */
-export function agendaMomentDays(occurrence: Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days'>): ShownMoment[] {
+export function agendaMomentDays(occurrence: Pick<RoutineOccurrence, 'slots' | 'shownDate' | 'days' | 'cancelled'>): ShownMoment[] {
   const moments = agendaRoutineMoments(occurrence);
   const days = occurrence.days ?? [];
-  if (!days.length) return moments.map((slot) => ({ day: occurrence.shownDate, slot, apart: false }));
   /**
    * A moment on a day.
    * @param {string} day Day.
@@ -194,10 +195,8 @@ export function agendaMomentDays(occurrence: Pick<RoutineOccurrence, 'slots' | '
    */
   const on = (day: string, slot: OccurrenceMoment): ShownMoment => ({ day, slot, apart: day !== occurrence.shownDate });
   return moments.flatMap((slot) => {
-    if (slot.done) {
-      const doneDay = slot.doneAt ? parisParts(slot.doneAt).date : null;
-      return [on(doneDay && days.some((day) => day.date === doneDay) ? doneDay : occurrence.shownDate, slot)];
-    }
+    if (occurrence.cancelled || (!slot.done && !days.length)) return [on(occurrence.shownDate, slot)];
+    if (slot.done) return [on(slot.doneAt ? momentDoneDay(slot.doneAt) : occurrence.shownDate, slot)];
     return days.flatMap(({ date, slots }) => {
       const daySlot = slots.find((other) => other.index === slot.index);
       // A day with the end of a night started the day before only: drawn from that day.
