@@ -82,8 +82,16 @@ export const openingOver = (occurrence: { dueDate: string; lateFrom?: Date | str
  * @param {Date} now Now.
  * @returns {boolean} Open that day.
  */
-const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>, day: string, now: Date): boolean =>
+export const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>, day: string, now: Date): boolean =>
   occurrence.startDate <= day && day <= lastDayOf(occurrence) && !openingOver(occurrence, day, now);
+
+/**
+ * Day (in Paris) a time of the day done shows on, wherever its occurrence is: the day it was done (« Ma journée », the
+ * agenda).
+ * @param {Date | string} doneAt When it was done (its tick).
+ * @returns {string} Day (YYYY-MM-DD).
+ */
+export const momentDoneDay = (doneAt: Date | string): string => dayIn(typeof doneAt === 'string' ? new Date(doneAt) : doneAt);
 
 /**
  * Whether a time of the day of an occurrence shows on a day (« Ma journée », the badge of the menu): once done, on the
@@ -97,7 +105,7 @@ const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' |
  */
 export function routineSlotShownOn(occurrence: RoutineDayOccurrence, doneAt: Date | string | null, day: string, now: Date = new Date()): boolean {
   if (occurrence.cancelled) return false;
-  if (doneAt) return dayIn(typeof doneAt === 'string' ? new Date(doneAt) : doneAt) === day;
+  if (doneAt) return momentDoneDay(doneAt) === day;
   return openOn(occurrence, day, now);
 }
 
@@ -256,7 +264,7 @@ function requiredSlots(slots: readonly RoutineTickSlot[]): RoutineTickSlot[] {
  * @param {RoutineTickSlot} slot Time of the day.
  * @returns {string | null} Day (YYYY-MM-DD).
  */
-const tickDay = (slot: RoutineTickSlot): string | null => (slot.doneAt ? dayIn(new Date(slot.doneAt)) : null);
+const tickDay = (slot: RoutineTickSlot): string | null => (slot.doneAt ? momentDoneDay(slot.doneAt) : null);
 
 /**
  * Day (in Paris) an occurrence was done: the day of the last of its required times of the day ticked, once all are
@@ -355,7 +363,8 @@ function gather(moments: Map<number, RoutineGroupMoment>, moment: RoutineGroupMo
 /**
  * State on a day of every group (`routineGroupIds`) present that day, computed from its sub-routines, never stored:
  * - a sub-routine counts when it is not archived and one of its occurrences counts that day (`routineCountsOn`: not
- *   done, open that day, from its « Ouverture » to its due day; done, on the day it was done only; a sub-routine that
+ *   done, open that day (`openOn`: from its « Ouverture » to its last day, the end of a night until its last window
+ *   has ended); done, on the day it was done only; a sub-routine that
  *   is a group itself: present that day); the others do not count;
  * - a group is present on a day when at least one of its sub-routines counts, or has an optional moment listed that
  *   day (`routineSlotListedOn`; it then goes under it, without counting) (absent from the map otherwise);

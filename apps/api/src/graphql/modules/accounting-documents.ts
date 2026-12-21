@@ -605,11 +605,10 @@ builder.mutationFields((t) => ({
     type: 'RecurringInvoice',
     description: 'Changes the fields sent of a recurring invoice, the others kept; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringChangesInput, required: true }) },
-    resolve: async (query, _root, { id, input }) => {
+    resolve: (query, _root, { id, input }) => {
       // A field sent as null is one left as it is.
       const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
-      await recurring.updateRecurringInvoice(id, changes as recurring.RecurringChanges, parisToday());
-      return prisma.recurringInvoice.findUniqueOrThrow({ ...query, where: { id } });
+      return reloaded(prisma.recurringInvoice, query, recurring.updateRecurringInvoice(id, changes as recurring.RecurringChanges, parisToday()));
     },
   }),
   deleteRecurringInvoice: t.boolean({
@@ -621,10 +620,7 @@ builder.mutationFields((t) => ({
     description:
       'Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past, dated no earlier than the latest final or imported invoice; gives the drafts created.',
     args: { id: t.arg.id({ required: true }), issueDate: t.arg({ type: 'Date', required: true }) },
-    resolve: async (query, _root, { id, issueDate }) => {
-      const created = await recurring.issueRecurringInvoice(id, issueDate, parisToday());
-      return prisma.accountingDocument.findMany({ ...query, where: { id: { in: created } } });
-    },
+    resolve: (query, _root, { id, issueDate }) => reloadedAll(prisma.accountingDocument, query, recurring.issueRecurringInvoice(id, issueDate, parisToday())),
   }),
   importDocument: t.prismaField({
     type: 'ImportedDocument',

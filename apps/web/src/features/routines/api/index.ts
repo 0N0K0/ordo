@@ -322,8 +322,8 @@ export function useRoutineOccurrenceDays(routineId: string | null, range: { from
 }
 
 const RoutineOccurrencesDocument = graphql(`
-  query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {
-    routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {
+  query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean, $dayList: Boolean) {
+    routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod, dayList: $dayList) {
       routineId
       date
       dueDate
@@ -371,16 +371,19 @@ export type RoutineOccurrence = RoutineOccurrencesQuery['routineOccurrences'][nu
  * Occurrences of the routines in a period, with their times of the day ticked (and when): refreshed with the routines.
  * The cancelled ones are there too (`cancelled`, shown struck through) and, for an archived routine, those due before
  * its archiving (`archived`, read only); with `doneInPeriod`, those outside the period with a time of the day done
- * within it too (the times of the day of a day: « Ma journée », the badge of the menu).
- * @param {{ from: string, to: string, doneInPeriod?: boolean } | null} range Period (both days included), or null: none.
+ * within it too (a time of the day done shows on the day it was done: the agenda); with `dayList`, the list of a
+ * single day (« Ma journée », the badge of the menu): those done that day too (the API reads them), each time of the
+ * day kept to the hours that day allows.
+ * @param {{ from: string, to: string, doneInPeriod?: boolean, dayList?: boolean } | null} range Period (both days included), or null: none.
  * @param {boolean} [enabled] Loaded. Optional. Default = true.
  * @returns {UseQueryResult<RoutineOccurrence[]>} Query state.
  */
-export function useRoutineOccurrences(range: { from: string; to: string; doneInPeriod?: boolean } | null, enabled = true) {
+export function useRoutineOccurrences(range: { from: string; to: string; doneInPeriod?: boolean; dayList?: boolean } | null, enabled = true) {
+  const dayList = range?.dayList ?? false;
   const doneInPeriod = range?.doneInPeriod ?? false;
   return useQuery({
-    queryKey: [...routinesKey, 'occurrences', range?.from, range?.to, ...(doneInPeriod ? ['done'] : [])],
-    queryFn: async (): Promise<RoutineOccurrence[]> => (await execute(RoutineOccurrencesDocument, { from: range!.from, to: range!.to, doneInPeriod })).routineOccurrences,
+    queryKey: [...routinesKey, 'occurrences', range?.from, range?.to, ...(doneInPeriod ? ['done'] : []), ...(dayList ? ['day'] : [])],
+    queryFn: async (): Promise<RoutineOccurrence[]> => (await execute(RoutineOccurrencesDocument, { from: range!.from, to: range!.to, doneInPeriod, dayList })).routineOccurrences,
     enabled: enabled && range !== null,
   });
 }

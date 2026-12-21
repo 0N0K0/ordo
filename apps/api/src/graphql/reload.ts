@@ -1,3 +1,5 @@
+import { inOrderOf } from '@ordo/shared';
+
 /** Model delegate able to find one record by id, or throw (`prisma.task`…). */
 interface ReloadDelegate<T> {
   findUniqueOrThrow(args: { where: { id: string } }): PromiseLike<T>;
@@ -17,21 +19,23 @@ interface ReloadAllDelegate<T> {
  */
 export async function reloaded<T>(model: ReloadDelegate<T>, query: object, saved: { id: string } | PromiseLike<{ id: string }>): Promise<T> {
   const { id } = await saved;
+  // eslint-disable-next-line no-restricted-syntax -- reloaded itself.
   return model.findUniqueOrThrow({ ...query, where: { id } });
 }
 
 /**
- * Saved records reloaded with the fields the query asks for, in the order they were saved (the answer of a mutation
- * that creates several).
+ * Records reloaded with the fields the query asks for, in the order given (the answer of a mutation that creates or
+ * changes several, or of a query whose service gives the records or their ids in order); an id without record is
+ * skipped.
  * @param {ReloadAllDelegate} model Model delegate (`prisma.task`…).
  * @param {object} query Pothos Prisma selection.
- * @param {PromiseLike<readonly { id: string }[]>} saved Their saving.
+ * @param {PromiseLike<readonly ({ id: string } | string)[]>} saved Their saving, or their reading: the records or their ids, in order.
  * @returns {Promise<T[]>} Records.
  */
-export async function reloadedAll<T extends { id: string }>(model: ReloadAllDelegate<T>, query: object, saved: PromiseLike<readonly { id: string }[]>): Promise<T[]> {
-  const ids = (await saved).map((record) => record.id);
-  // Its id read whatever the query selects: the order of the saving follows it.
+export async function reloadedAll<T extends { id: string }>(model: ReloadAllDelegate<T>, query: object, saved: PromiseLike<readonly ({ id: string } | string)[]>): Promise<T[]> {
+  const ids = (await saved).map((record) => (typeof record === 'string' ? record : record.id));
+  // Its id read whatever the query selects: the order given follows it.
   const selected = 'select' in query ? { ...query, select: { ...(query.select as object), id: true } } : query;
-  const found = new Map((await model.findMany({ ...selected, where: { id: { in: ids } } })).map((record) => [record.id, record]));
-  return ids.flatMap((id) => found.get(id) ?? []);
+  // eslint-disable-next-line no-restricted-syntax -- reloadedAll itself.
+  return inOrderOf(ids, await model.findMany({ ...selected, where: { id: { in: ids } } }));
 }

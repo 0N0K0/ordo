@@ -23,7 +23,7 @@ export interface RoutineDayCount {
  */
 export function useRoutineDayCount(day: string): RoutineDayCount {
   const { data: routinesData } = useRoutinesData();
-  const { data: occurrences, isPending } = useRoutineOccurrences({ from: day, to: day, doneInPeriod: true });
+  const { data: occurrences, isPending } = useRoutineOccurrences({ from: day, to: day, dayList: true });
   const { slotsOn } = useSlotRules();
   const today = useToday();
   return useMemo(() => {

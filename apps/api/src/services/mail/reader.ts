@@ -6,7 +6,7 @@ import { assertNotArchived } from '../core/archive';
 import { clientError, notFound } from '../../graphql/errors';
 import { folderLabel, INBOX, isInbox, isSelectable, selectableFolders, withImap, withMailbox } from './imap';
 import { findSpecialFolder, forgetMailComments, inLabelOrder, labelOrder, lostMailComments, storedMarks, trashFor, type LabelOrder, type MailMarks } from './organize';
-import { DONE_KEYWORD, keywordLabel, messageIdsOf, takesKeywords, uidsByMessageIds } from './keywords';
+import { DONE_KEYWORD, keywordLabel, messageIdsOf, takesKeywords, uidsByKeywords, uidsByMessageIds } from './keywords';
 import { sanitizeMailHtml } from './sanitize';
 
 export const PAGE_SIZE = 50;
@@ -163,9 +163,9 @@ export async function listFolders(accountId: string): Promise<MailFolder[]> {
       const lock = await client.getMailboxLock(folder.path).catch(() => null);
       if (!lock) continue;
       try {
-        if (takesKeywords(client)) todo.set(folder.path, (((await client.search({ unKeyword: DONE_KEYWORD }, { uid: true })) || []) as number[]).length);
+        const uids = ((await client.search({ all: true }, { uid: true })) || []) as number[];
+        if (takesKeywords(client)) todo.set(folder.path, (await uidsByKeywords(client, uids, (has) => !has(DONE_KEYWORD))).length);
         else {
-          const uids = ((await client.search({ all: true }, { uid: true })) || []) as number[];
           const ids = marks.size ? await messageIdsOf(client, uids) : new Map<number, string>();
           todo.set(folder.path, uids.filter((uid) => !marks.has(ids.get(uid) ?? '')).length);
         }
@@ -328,10 +328,9 @@ export async function listMessages(
       const criteria = {
         ...(query ? { or: [{ subject: query }, { from: query }, { to: query }, { body: query }] } : {}),
         ...(unread ? { seen: false } : {}),
-        ...(keywords && state === 'done' ? { keyword: DONE_KEYWORD } : {}),
-        ...(keywords && state === 'todo' ? { unKeyword: DONE_KEYWORD } : {}),
       };
       let uids = ((await client.search(Object.keys(criteria).length ? criteria : { all: true }, { uid: true })) || []) as number[];
+      if (keywords && state !== 'all') uids = await uidsByKeywords(client, uids, (has) => has(DONE_KEYWORD) === (state === 'done'));
       // Without keywords, the marks kept in Ordo (by Message-ID).
       let marks = new Map<string, MailMarks>();
       const order = keywords ? await labelOrder() : new Map<string, number>();

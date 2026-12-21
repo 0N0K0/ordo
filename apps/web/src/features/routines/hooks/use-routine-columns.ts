@@ -31,9 +31,10 @@ export interface RoutineColumns {
  * @param {readonly Routine[]} routines Every routine.
  * @param {RoutineCategory[]} categories Categories of the routines.
  * @param {string} today Today, YYYY-MM-DD.
+ * @param {Date} [now] Instant the states are read at (the one the caller filters with). Optional. Default = now, at each read.
  * @returns {RoutineColumns} Columns, routines by id, their doable test and the states of the parents.
  */
-export function useRoutineColumns(routines: readonly Routine[], categories: RoutineCategory[], today: string): RoutineColumns {
+export function useRoutineColumns(routines: readonly Routine[], categories: RoutineCategory[], today: string, now?: Date): RoutineColumns {
   const { context } = useTaskContext();
   const slotRules = useSlotRules();
   const slotChoices = useSlotChoices();
@@ -47,8 +48,8 @@ export function useRoutineColumns(routines: readonly Routine[], categories: Rout
   const doable = useMemo(() => (routine: Routine) => slotRules.allowed(routineDoable(routine)), [slotRules]);
   const groupStates = useRoutineGroupStates(today);
   const columns = useMemo(
-    () => (context ? routineColumns({ today, byId, categories, context, doable, comments, slotKinds: slotChoices.all, beneficiaries, groupStates }) : []),
-    [today, byId, categories, context, doable, comments, slotChoices, beneficiaries, groupStates],
+    () => (context ? routineColumns({ today, byId, categories, context, doable, comments, slotKinds: slotChoices.all, beneficiaries, groupStates, now }) : []),
+    [today, byId, categories, context, doable, comments, slotChoices, beneficiaries, groupStates, now],
   );
   return { columns, byId, doable, groupStates };
 }

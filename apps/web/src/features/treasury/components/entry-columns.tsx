@@ -16,6 +16,7 @@ import { entryLinks, lineLinkLabels, linkedLabels, recurrenceText, remainderLink
 import { type EntryEnv } from '../hooks/use-entry-env';
 import { entryPayerKeys } from '../lib/payers';
 import { monthColumn } from '../../../components/data-table/table/month-column';
+import { labelledProjectNames, projectsColumn } from '../../projects/lib/project-column';
 
 /** Value of the rows without a value in a choice filter. */
 const NONE = 'none';
@@ -63,8 +64,6 @@ export function entryFieldColumns<R>(
   env: EntryEnv,
   options: { payerName: (row: R) => string; recurrence?: boolean; allEntries?: boolean },
 ): DataColumn<R>[] {
-  const projectNames = (row: R) => entryRefs(entryOf(row), 'projectId').map((id) => env.projectLabels.get(id) ?? '');
-  const projectText = (row: R) => projectNames(row).join(', ');
   const documentNames = (row: R) => {
     const entry = entryOf(row);
     return entry ? allDocuments(entry).map((document) => document.label) : [];
@@ -146,18 +145,7 @@ export function entryFieldColumns<R>(
       },
       groupable: true,
     },
-    {
-      id: 'project',
-      bulk: true,
-      label: 'Projet',
-      size: 180,
-      hiddenByDefault: true,
-      sortValue: (row) => projectText(row) || null,
-      values: projectNames,
-      text: projectText,
-      filter: { kind: 'choices', value: (row) => entryRefs(entryOf(row), 'projectId'), options: env.projects },
-      groupable: true,
-    },
+    projectsColumn<R>(labelledProjectNames(env.projectLabels, env.projects), (row) => entryRefs(entryOf(row), 'projectId'), { hiddenByDefault: true }),
     {
       id: 'documents',
       bulk: true,

@@ -150,7 +150,8 @@ export function useDaysAheadSource(): DaysAhead | null {
   const range = useMemo(() => (tasks ? taskDaysRange(tasks, today) : null), [tasks, today]);
   const from = range?.from;
   const to = range?.to;
-  const occurrences = useRoutineOccurrences(useMemo(() => (from && to ? { from, to } : null), [from, to]));
+  // Those done within the days too: a moment done shows on the day it was done.
+  const occurrences = useRoutineOccurrences(useMemo(() => (from && to ? { from, to, doneInPeriod: true } : null), [from, to]));
   const events = useCalendarEvents(useMemo(() => (from && to ? { from, to: addDays(to, 1) } : null), [from, to]));
   // The free zones of today start now.
   const minute = timeToMinutes(time);
@@ -230,7 +231,8 @@ export function useDayBlocks(period: { from: string; to: string } | null): DayBl
   // The period read apart only when out of the days ahead.
   const own = ahead && range && (!ahead.range || range.from < ahead.range.from || range.to > ahead.range.to) ? range : null;
   const { data: routinesData, isError: routinesFailed } = useRoutinesData();
-  const occurrences = useRoutineOccurrences(own);
+  // Those done within the period too: a moment done shows on the day it was done.
+  const occurrences = useRoutineOccurrences(useMemo(() => own && { ...own, doneInPeriod: true }, [own]));
   // Not archived (nor of an archived calendar), up to the day after: the way there of an event just after midnight.
   const events = useCalendarEvents(useMemo(() => own && { from: own.from, to: addDays(own.to, 1) }, [own]));
   const { slotsOn } = useSlotRules();

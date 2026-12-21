@@ -150,7 +150,11 @@ Utilisés par `labels.tsx` et `SettingsPage`.
 
 ### `lib/project-column.ts`
 
-`projectColumn(context, projectIdOf, options?)` : colonne « Projet » d’un tableau dont chaque ligne a son propre projet (`id` `project`) : nom du projet (`projectLabel`), tri, filtre par un projet (`projectOptions`), groupes, modification en masse ; `options` change ses champs (masquée par défaut, taille, `bulk: false`). Utilisé par `features/lists/hooks/use-list-columns.tsx`, `features/routines/lib/routine-columns.ts`, `features/shopping/hooks/use-shopping-columns.tsx` (listes d’achats), `features/shopping/hooks/use-order-columns.tsx` (commandes).
+`projectColumn(names, projectIdOf, options?)` : colonne « Projet » d’un tableau dont chaque ligne a son propre projet (`id` `project`) : nom du projet (son chemin dans l’arbre), tri, filtre par un projet, groupes, modification en masse ; `options` change ses champs (masquée par défaut, taille, `bulk: false`, filtre). Utilisé par `features/lists/hooks/use-list-columns.tsx`, `features/routines/lib/routine-columns.ts`, `features/shopping/hooks/use-shopping-columns.tsx` (listes d’achats), `features/shopping/hooks/use-order-columns.tsx` (commandes), `features/time/hooks/use-time-columns.tsx` (temps : filtre par lignée, un projet garde les temps de ses sous-projets), `features/treasury/lib/treasury-columns.ts` (lignes d’un mouvement), `features/accounting/hooks/use-document-columns.tsx` (documents comptables).
+
+`projectsColumn(names, projectIdsOf, options?)` : la même pour des lignes qui ont plusieurs projets (un mouvement de la trésorerie, par ses lignes) : leurs noms l’un sous l’autre (`multiValues`), filtre par l’un d’eux (`choices`). Utilisé par `features/treasury/components/entry-columns.tsx`.
+
+`ProjectNames` (`label(id)`, `options`) : les noms des projets et les projets offerts par le filtre, lus du contexte des tâches (`contextProjectNames(context)`) ou d’une table de noms (`labelledProjectNames(labels, options)`, trésorerie et comptabilité). Une garde eslint (fichiers de colonnes) refuse une colonne `id: 'project'`, `label: 'Projet'` écrite à la main.
 
 ### `lib/tree.ts`
 
