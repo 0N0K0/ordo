@@ -260,7 +260,7 @@ Classes `table` (taille de police), `row` (survol, lignes `data-done` / `data-ar
 | Export | Rôle |
 | ------ | ---- |
 | `RoutineColumns` (interface) | `columns`, `byId`, `doable(routine)`. |
-| `useRoutineColumns(routines, categories, today)` | Colonnes du tableau des routines (`routineColumns`) avec ce qui leur manque : règles des créneaux (`useSlotRules`, `routineDoable`), créneaux et types (`useSlotChoices`), commentaires (`useCommentCounts`, sans les routines en création), bénéficiaires, état d’aujourd’hui des routines parentes (`useRoutineGroupStates`, rendu en `groupStates` ; la colonne d’état lit une parente « fait » quand toutes ses sous-routines qui comptent aujourd’hui le sont, « à faire » sinon, « à venir » sans sous-routine qui compte : jamais en retard) ; aucune colonne sans contexte des tâches. Utilisé par `RoutinesPanel`, `RoutineSettings` (colonnes des nouvelles vues) et la carte « Routines » de l’accueil. |
+| `useRoutineColumns(routines, categories, today, now?)` | Colonnes du tableau des routines (`routineColumns`) avec ce qui leur manque : règles des créneaux (`useSlotRules`, `routineDoable`), créneaux et types (`useSlotChoices`), commentaires (`useCommentCounts`, sans les routines en création), bénéficiaires, état d’aujourd’hui des routines parentes (`useRoutineGroupStates`, rendu en `groupStates` ; la colonne d’état lit une parente « fait » quand toutes ses sous-routines qui comptent aujourd’hui le sont, « à faire » sinon, « à venir » sans sous-routine qui compte : jamais en retard) ; aucune colonne sans contexte des tâches ; `now` : l’instant où la colonne d’état lit l’état (`currentRoutineState`, défaut : maintenant à chaque lecture ; la carte « Routines » de l’accueil passe celui de son filtre). Utilisé par `RoutinesPanel`, `RoutineSettings` (colonnes des nouvelles vues) et la carte « Routines » de l’accueil. |
 
 ### `hooks/use-routine-exceptions.ts`
 
@@ -412,7 +412,7 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 | `ROUTINE_STATE_BADGES`      | États du jour d’une routine dans leur ordre, avec leur pastille (`ColumnState`) : « En retard » (`LATE_COLOR`), « À faire » (bleu, comme le badge d’une routine due aujourd’hui), « À venir » (gris), « Faite » (vert). Colonne « État » (`stateColumn`). Interne : `ROUTINE_STATE_LOOKS`. |
 | `REPETITION_LABELS`         | « Chaque jour » … « Selon un planning ».                                                                                           |
 | `routineFrequency(routine)` | Fréquence (quotidienne par défaut).                                                                                                |
-| `RoutineEnv`                | Ce dont les colonnes ont besoin : `today`, `byId`, `categories`, `context`, `doable`, `comments?`, `slotKinds?`, `beneficiaries?`. |
+| `RoutineEnv`                | Ce dont les colonnes ont besoin : `today`, `byId`, `categories`, `context`, `doable`, `comments?`, `slotKinds?`, `beneficiaries?`, `groupStates?`, `now?` (instant de lecture des états). |
 
 ### `lib/routine-columns.ts`
 
