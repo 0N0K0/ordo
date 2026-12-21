@@ -11,7 +11,7 @@ import { viewPath } from '../../../components/data-table/views/use-saved-views';
 import { useMemo } from 'react';
 import { useNow } from '../../../hooks/use-now';
 import { RoutineDoneToggles } from '../../routines/components/DoneToggle';
-import { scheduleOf, currentRoutineState, movableOccurrence, routineOfTheDay, routinesToDo, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
+import { scheduleOf, currentRoutineState, movableOccurrence, routineAtOccurrence, routinesToDo, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
 import { useRoutineDayEntries } from '../../routines/hooks/use-routine-day-entries';
 import { usePostponeRoutine } from '../../routines/hooks/use-routine-move';
 import { useShoppingData, useShoppingLists } from '../../shopping/api';
@@ -57,8 +57,10 @@ export function RoutinesCard({ today }: { today: string }) {
   const shown = useViewRows({ view, columns, rows: routines, archived: isArchivedRoutine });
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
+    // Each as the occurrence it has a moment to do in shows it (the next one already open, its current one done).
     const todo = unarchived(routines)
-      .filter((routine) => routineOfTheDay(routine, toDo, instant))
+      .filter((routine) => toDo.has(routine.id))
+      .map((routine) => routineAtOccurrence(routine, toDo.get(routine.id)))
       // Late ones first, then by time to leave (or to do it by), those of any time of the day last.
       .sort(
         (a, b) =>

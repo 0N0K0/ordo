@@ -44,7 +44,7 @@ import { describeSlotCondition } from '../../calendar/lib/slot-condition-text';
 import { exceptionInWords, inheritedExceptionLine, skippedLines, type ExceptionLine } from '../../../components/recurrence/exceptions';
 
 import { treeOptions, type TreeOption } from '../../../components/tree/tree-select';
-import type { Routine } from '../api';
+import type { Routine, RoutineOccurrence } from '../api';
 import { routineRow } from './routine-inheritance';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { inProjectTree } from '../../tasks/lib/task-links';
@@ -157,26 +157,33 @@ export const currentRoutineState = (routine: Routine, now = new Date()): Routine
 
 /**
  * Routines with a time of the day still to do among those a day lists (`routineDayEntries`, « Ma journée »): not done,
- * its occurrence not cancelled.
+ * its occurrence not cancelled; today, the routines of the day of the home page (« Routines du jour »), whatever the
+ * state of their current occurrence (one done whose next occurrence is already open is there).
  * @param {readonly RoutineDayEntry[]} entries Times of the day of the day.
- * @returns {Set<string>} Their routines' ids.
+ * @returns {Map<string, RoutineDayEntry<R, O>['occurrence']>} Their routines' ids, each with the occurrence it has one to do in (its current one when it
+ * has one there, else the first listed: the next one already open).
  */
-export const routinesToDo = <R extends RoutineDayRoutine, O extends RoutineTickOccurrence>(entries: readonly RoutineDayEntry<R, O>[]): Set<string> =>
-  new Set(entries.filter((entry) => !entry.slot.doneAt && !entry.occurrence.cancelled).map((entry) => entry.routine.id));
+export function routinesToDo<R extends RoutineDayRoutine, O extends RoutineTickOccurrence>(entries: readonly RoutineDayEntry<R, O>[]): Map<string, RoutineDayEntry<R, O>['occurrence']> {
+  const toDo = new Map<string, RoutineDayEntry<R, O>['occurrence']>();
+  for (const { routine, occurrence, slot } of entries) {
+    if (slot.doneAt || occurrence.cancelled) continue;
+    if (!toDo.has(routine.id) || occurrence.date === routine.currentDate) toDo.set(routine.id, occurrence);
+  }
+  return toDo;
+}
 
 /**
- * Whether a routine is among the routines of the day (« Routines du jour » of the home page): to do or late now
- * (`currentRoutineState`) with a time of the day still to do among those « Ma journée » lists today (`routinesToDo`:
- * none allowed today, or its opening over without a time of the day it must do, it is not); the table of the routines
- * keeps it, « à faire ».
+ * A routine as one of its occurrences shows it, when it is not its current one (the next one already open, its current
+ * one done: « Routines du jour »): its buttons tick that occurrence, its hours and its schedule are those of its times
+ * of the day, as « Ma journée » shows them.
  * @param {Routine} routine Routine.
- * @param {ReadonlySet<string>} toDo Routines with a time of the day still to do today (`routinesToDo`).
- * @param {Date} [now] Now. Optional. Default = now.
- * @returns {boolean} Of the day.
+ * @param {{ date: string, dueDate: string, lateFrom?: unknown, slots: readonly unknown[] } | undefined} occurrence Occurrence (`routinesToDo`); none or its current one: the routine as it is.
+ * @returns {Routine} Routine.
  */
-export function routineOfTheDay(routine: Routine, toDo: ReadonlySet<string>, now = new Date()): boolean {
-  const state = currentRoutineState(routine, now);
-  return (state === 'due' || state === 'late') && toDo.has(routine.id);
+export function routineAtOccurrence(routine: Routine, occurrence: { date: string; dueDate: string; lateFrom?: unknown; slots: readonly unknown[] } | undefined): Routine {
+  if (!occurrence || occurrence.date === routine.currentDate) return routine;
+  const { date, dueDate, lateFrom, slots } = occurrence as Pick<RoutineOccurrence, 'date' | 'dueDate' | 'lateFrom' | 'slots'>;
+  return { ...routine, currentDate: date, currentDueDate: dueDate, currentLateFrom: lateFrom, slots: slots as Routine['slots'], done: false };
 }
 
 /**
