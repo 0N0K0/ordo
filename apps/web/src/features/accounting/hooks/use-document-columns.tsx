@@ -10,6 +10,7 @@ import { projectFullPath, projectOptions } from '../../projects/lib/tree';
 import type { AccountingDocumentSummary, ImportedDocument } from '../api/documents';
 import { documentBalance, documentTotalValue } from '../lib/document-totals';
 import { DOCUMENT_TYPE_LABELS, documentName, DRAFT_NAME, IMPORTED_LOOK } from '../lib/labels';
+import { labelledProjectNames, projectColumn } from '../../projects/lib/project-column';
 
 /** Row of a table of accounting documents: one of Ordo, or one issued before Ordo (imported). */
 export type DocumentRow = { kind: 'ordo'; document: AccountingDocumentSummary } | { kind: 'imported'; document: ImportedDocument };
@@ -36,7 +37,6 @@ export const trackingText = (row: Row) => (row.kind === 'ordo' && row.document.s
 export function documentColumns({ rows, projectLabels, projects }: { rows: readonly Row[]; projectLabels: Map<string, string>; projects: TreeOption[] }): DataColumn<Row>[] {
   const clients = new Map(rows.flatMap((row) => (row.document.clientId ? [[row.document.clientId, row.document.clientName ?? ''] as const] : [])));
   const statuses = new Map(rows.map((row) => [trackingText(row), trackingText(row)] as const).filter(([name]) => name));
-  const projectOf = (row: Row) => (row.document.projectId ? (projectLabels.get(row.document.projectId) ?? '') : '');
   const totalValue = documentTotalValue(rows.map((row) => row.document.type));
   const balanceOf = (row: Row) => documentBalance(row.document);
   const currency = (row: Row) => row.document.currency;
@@ -81,16 +81,7 @@ export function documentColumns({ rows, projectLabels, projects }: { rows: reado
       filter: { kind: 'choice', value: (row) => row.document.clientId ?? null, options: [...clients].map(([value, label]) => ({ value, label })) },
       groupable: true,
     },
-    {
-      id: 'project',
-      bulk: true,
-      label: 'Projet',
-      size: 200,
-      sortValue: (row) => projectOf(row) || null,
-      text: projectOf,
-      filter: { kind: 'choice', value: (row) => row.document.projectId ?? null, options: projects },
-      groupable: true,
-    },
+    projectColumn<Row>(labelledProjectNames(projectLabels, projects), (row) => row.document.projectId ?? null, { size: 200 }),
     { id: 'label', label: 'Objet', size: 300, sortValue: (row) => row.document.label ?? null, text: (row) => row.document.label ?? '' },
     {
       id: 'tracking',

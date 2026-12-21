@@ -1944,6 +1944,11 @@ export default defineConfig([
             'Utiliser stateColumn({ id, label, size, states, value }) (components/data-table/table/state-column) : l’état d’une ligne dans sa pastille colorée, centrée ; son nom à l’export, ses choix au filtre.',
         },
         {
+          selector: "ObjectExpression:has(> Property[key.name='id'][value.value='project']):has(> Property[key.name='label'][value.value='Projet'])",
+          message:
+            'Utiliser projectColumn(names, row => projectId) ou projectsColumn(names, row => projectIds) (features/projects/lib/project-column) : la colonne « Projet » de chaque tableau, ses noms par contextProjectNames ou labelledProjectNames.',
+        },
+        {
           selector: "JSXOpeningElement[name.name=/^(Switch|StateSwitch|Checkbox)$/], JSXOpeningElement[name.object.name='Checkbox']",
           message:
             'Utiliser StateButton (components/data-table/cells/StateButton) : un oui / non modifié dans une cellule ou une ligne est un bouton d’état, ni un interrupteur ni une case à cocher (interrupteurs : formulaires, réglages, activation d’un élément).',

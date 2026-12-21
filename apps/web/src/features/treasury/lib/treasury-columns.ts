@@ -21,6 +21,7 @@ import type { EntryEnv } from '../hooks/use-entry-env';
 import type { LineValues } from './lines';
 import { POINTED_STATES } from './pointing';
 import { realizedForecastText } from './realizations';
+import { labelledProjectNames, projectColumn } from '../../projects/lib/project-column';
 
 
 /** States of « Prêt » of a line, in its column and on its state buttons: an advance (a warning) or final. */
@@ -201,7 +202,6 @@ export const whomKey = (line: LineValues) => memberOrRelationKey(line) ?? ME;
 export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
   const me = env.settings?.treasuryMembers.find((member) => member.isMe);
   const whomName = (row: LineRow) => (whomKey(row.line) === ME ? meName(me) : (env.names.get(whomKey(row.line)) ?? ''));
-  const projectLabelOf = (row: LineRow) => (row.line.projectId ? (env.projectLabels.get(row.line.projectId) ?? '') : '');
   const counterparties = env.settings?.treasuryCounterparties ?? [];
   const counterpartyNames = new Map(counterparties.map((counterparty) => [counterparty.id, counterparty.name]));
   const counterpartyOf = (row: LineRow) => (row.line.counterpartyId ? (counterpartyNames.get(row.line.counterpartyId) ?? '') : '');
@@ -266,16 +266,7 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       groupable: true,
     },
     { id: 'url', label: 'Lien', size: 200, hiddenByDefault: true, sortValue: (row) => row.line.url || null, text: (row) => row.line.url },
-    {
-      id: 'project',
-      bulk: true,
-      label: 'Projet',
-      size: 180,
-      sortValue: (row) => projectLabelOf(row) || null,
-      text: projectLabelOf,
-      filter: { kind: 'choice', value: (row) => row.line.projectId, options: env.projects },
-      groupable: true,
-    },
+    projectColumn<LineRow>(labelledProjectNames(env.projectLabels, env.projects), (row) => row.line.projectId),
     {
       id: 'documents',
       bulk: true,

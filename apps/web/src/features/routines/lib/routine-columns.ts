@@ -15,7 +15,7 @@ import { DOABLE_GROUP_LABELS } from '../../tasks/lib/task-columns';
 import { itemChoices } from '../../../components/items/item-look';
 import type { TaskLabel } from '../../tasks/api';
 import { documentsColumn } from '../../documents/lib/documents-column';
-import { projectColumn } from '../../projects/lib/project-column';
+import { contextProjectNames, projectColumn } from '../../projects/lib/project-column';
 
 
 /** States of « Faite » of a routine (or of one of its times of the day), on its state buttons: those of every activity. */
@@ -286,7 +286,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       groupable: false,
       ...multiValues((routine) => titles(routines.filter((other) => other.parentId === routine.id).map((other) => other.id))),
     },
-    projectColumn<Routine>(context, (routine) => routine.projectId ?? null),
+    projectColumn<Routine>(contextProjectNames(context), (routine) => routine.projectId ?? null),
     { id: 'description', label: 'Description', size: 240, hiddenByDefault: true, groupable: false, text: (routine) => routine.description ?? '' },
     documentsColumn<Routine>((routine) => routine),
     booleanColumn<Routine>({ id: 'done', label: 'Faite', size: 90, hiddenByDefault: true, states: ROUTINE_DONE_STATES, groupLabels: { yes: 'Faites', no: 'À faire' }, value: isDone }),
