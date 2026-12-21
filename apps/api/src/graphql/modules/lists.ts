@@ -9,7 +9,7 @@ import { builder, type BuilderTypes } from '../builder';
 import { relationIds } from '../relation-fields';
 import { fromDecimal } from '../../services/core/decimal';
 import { productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 import { itemTarget } from '../item-target';
 import { patchOf } from '../patch-input';
 import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
@@ -324,10 +324,11 @@ builder.mutationFields((t) => ({
     args: { listId: t.arg.id({ required: true }), input: t.arg({ type: ListItemInputRef, required: true }) },
     resolve: (query, _root, { listId, input }) => reloaded(prisma.listItem, query, lists.addListItem(listId, itemInput(input))),
   }),
-  addListProducts: t.int({
-    description: 'Adds products of the workspace to a list; returns the number added.',
+  addListProducts: t.prismaField({
+    type: ['ListItem'],
+    description: 'Adds products of the workspace to a list; gives the items added as saved, in their order.',
     args: { listId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
-    resolve: (_root, { listId, productIds }) => lists.addListProducts(listId, productIds),
+    resolve: (query, _root, { listId, productIds }) => reloadedAll(prisma.listItem, query, lists.addListProducts(listId, productIds)),
   }),
   addListChild: t.prismaField({
     type: 'ListItem',
@@ -389,10 +390,11 @@ builder.mutationFields((t) => ({
         ),
       ),
   }),
-  resetChecklist: t.boolean({
-    description: 'Makes a checklist again from the lists of its owner (ticks and changes lost).',
+  resetChecklist: t.prismaField({
+    type: 'Checklist',
+    description: 'Makes a checklist again from the lists of its owner (ticks and changes lost); gives it back as saved.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(lists.resetChecklist(id)),
+    resolve: (query, _root, { id }) => reloaded(prisma.checklist, query, lists.resetChecklist(id)),
   }),
   addListToChecklist: t.boolean({
     args: { id: t.arg.id({ required: true }), listId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },

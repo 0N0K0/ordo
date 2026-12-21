@@ -250,12 +250,14 @@ describe('liste d’une commande', () => {
       const created = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       await addProducts({ shoppingListId: created.id }, [made.id]);
       const placed = await createOrder(null, ORDER);
-      await addProducts({ orderId: placed.id }, [made.id]);
+      const added = await addProducts({ orderId: placed.id }, [made.id]);
+      // The item added given back.
+      expect(added).toEqual([(await prisma.shoppingItem.findFirstOrThrow({ where: { orderId: placed.id, productId: made.id } })).id]);
       return { list: created.id, order: placed.id, product: made.id };
     });
     await inWorkspace(() => setOrderList(order, list));
     expect(await inWorkspace(() => prisma.shoppingItem.count({ where: { shoppingListId: list, productId: product } }))).toBe(2);
-    expect(await inWorkspace(() => addProducts({ orderId: order }, [product]))).toBe(0);
+    expect(await inWorkspace(() => addProducts({ orderId: order }, [product]))).toEqual([]);
   });
 
   it('serializes two changes of the same order at once: one goes through, the other one follows or is refused, all consistent', async () => {

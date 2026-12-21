@@ -2502,7 +2502,7 @@ export type FinalizeAccountingDocumentMutationVariables = Exact<{
 }>;
 
 
-export type FinalizeAccountingDocumentMutation = { finalizeAccountingDocument: string };
+export type FinalizeAccountingDocumentMutation = { finalizeAccountingDocument: { id: string, number: string | null } };
 
 export type CreateDocumentFromMutationVariables = Exact<{
   sourceId: string | number;
@@ -2891,7 +2891,7 @@ export type AcceptQuoteMutationVariables = Exact<{
 }>;
 
 
-export type AcceptQuoteMutation = { acceptQuote: boolean };
+export type AcceptQuoteMutation = { acceptQuote: { id: string } };
 
 export type RemoveSignedQuoteMutationVariables = Exact<{
   id: string | number;
@@ -2921,7 +2921,7 @@ export type RecordDocumentPaymentMutationVariables = Exact<{
 }>;
 
 
-export type RecordDocumentPaymentMutation = { recordDocumentPayment: boolean };
+export type RecordDocumentPaymentMutation = { recordDocumentPayment: { id: string } };
 
 export type ReminderFieldsFragment = { before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null };
 
@@ -3174,7 +3174,7 @@ export type SubscribeScheduleKindMutationVariables = Exact<{
 }>;
 
 
-export type SubscribeScheduleKindMutation = { subscribeScheduleKind: boolean };
+export type SubscribeScheduleKindMutation = { subscribeScheduleKind: { typeId: string | null, workspaceId: string } | null };
 
 export type SaveDefaultScheduleKindMutationVariables = Exact<{
   input: DefaultScheduleKindPatch;
@@ -3334,7 +3334,7 @@ export type SubscribeCalendarMutationVariables = Exact<{
 }>;
 
 
-export type SubscribeCalendarMutation = { subscribeCalendar: boolean };
+export type SubscribeCalendarMutation = { subscribeCalendar: { id: string } };
 
 export type UnsubscribeCalendarMutationVariables = Exact<{
   calendarId: string | number;
@@ -4002,7 +4002,7 @@ export type AddListProductsMutationVariables = Exact<{
 }>;
 
 
-export type AddListProductsMutation = { addListProducts: number };
+export type AddListProductsMutation = { addListProducts: Array<{ id: string }> };
 
 export type AddListChildMutationVariables = Exact<{
   listId: string | number;
@@ -4092,7 +4092,7 @@ export type ResetChecklistMutationVariables = Exact<{
 }>;
 
 
-export type ResetChecklistMutation = { resetChecklist: boolean };
+export type ResetChecklistMutation = { resetChecklist: { id: string } };
 
 export type AddListToChecklistMutationVariables = Exact<{
   id: string | number;
@@ -4734,7 +4734,7 @@ export type CopySubRoutinesMutationVariables = Exact<{
 }>;
 
 
-export type CopySubRoutinesMutation = { copySubRoutines: number };
+export type CopySubRoutinesMutation = { copySubRoutines: Array<{ id: string }> };
 
 export type ConvertTaskToRoutineMutationVariables = Exact<{
   id: string | number;
@@ -4885,7 +4885,7 @@ export type RemoveRoutineExceptionMutationVariables = Exact<{
 }>;
 
 
-export type RemoveRoutineExceptionMutation = { removeRoutineException: boolean };
+export type RemoveRoutineExceptionMutation = { removeRoutineException: { id: string } };
 
 export type RoutineOccurrenceDaysQueryVariables = Exact<{
   routineId: string | number;
@@ -5037,7 +5037,7 @@ export type CreateShoppingListMutationVariables = Exact<{
 }>;
 
 
-export type CreateShoppingListMutation = { createShoppingList: { id: string, lists: { added: number, covered: number } } };
+export type CreateShoppingListMutation = { createShoppingList: { shoppingList: { id: string }, lists: { added: number, covered: number } } };
 
 export type UpdateShoppingListMutationVariables = Exact<{
   id: string | number;
@@ -5071,7 +5071,7 @@ export type AttachShoppingListEntryMutationVariables = Exact<{
 }>;
 
 
-export type AttachShoppingListEntryMutation = { attachShoppingListEntry: boolean };
+export type AttachShoppingListEntryMutation = { attachShoppingListEntry: { id: string } };
 
 export type DeleteShoppingListMutationVariables = Exact<{
   id: string | number;
@@ -5096,7 +5096,7 @@ export type AddShoppingProductsMutationVariables = Exact<{
 }>;
 
 
-export type AddShoppingProductsMutation = { addShoppingProducts: number };
+export type AddShoppingProductsMutation = { addShoppingProducts: Array<{ id: string }> };
 
 export type UpdateShoppingItemMutationVariables = Exact<{
   id: string | number;
@@ -5197,7 +5197,7 @@ export type AttachShoppingOrderEntryMutationVariables = Exact<{
 }>;
 
 
-export type AttachShoppingOrderEntryMutation = { attachShoppingOrderEntry: boolean };
+export type AttachShoppingOrderEntryMutation = { attachShoppingOrderEntry: { id: string } };
 
 export type CreateShoppingDeliveryMutationVariables = Exact<{
   orderId: string | number;
@@ -5356,7 +5356,7 @@ export type MoveStockMutationVariables = Exact<{
 }>;
 
 
-export type MoveStockMutation = { moveStock: number };
+export type MoveStockMutation = { moveStock: { id: string } };
 
 export type SetProductStockMutationVariables = Exact<{
   id: string | number;
@@ -8222,7 +8222,10 @@ export const DeleteAccountingDocumentDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteAccountingDocumentMutation, DeleteAccountingDocumentMutationVariables>;
 export const FinalizeAccountingDocumentDocument = new TypedDocumentString(`
     mutation FinalizeAccountingDocument($id: ID!) {
-  finalizeAccountingDocument(id: $id)
+  finalizeAccountingDocument(id: $id) {
+    id
+    number
+  }
 }
     `) as unknown as TypedDocumentString<FinalizeAccountingDocumentMutation, FinalizeAccountingDocumentMutationVariables>;
 export const CreateDocumentFromDocument = new TypedDocumentString(`
@@ -8821,7 +8824,9 @@ export const MarkDocumentSentDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<MarkDocumentSentMutation, MarkDocumentSentMutationVariables>;
 export const AcceptQuoteDocument = new TypedDocumentString(`
     mutation AcceptQuote($id: ID!, $date: Date!, $file: File) {
-  acceptQuote(id: $id, date: $date, file: $file)
+  acceptQuote(id: $id, date: $date, file: $file) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AcceptQuoteMutation, AcceptQuoteMutationVariables>;
 export const RemoveSignedQuoteDocument = new TypedDocumentString(`
@@ -8843,7 +8848,9 @@ export const DeleteDocumentReminderDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteDocumentReminderMutation, DeleteDocumentReminderMutationVariables>;
 export const RecordDocumentPaymentDocument = new TypedDocumentString(`
     mutation RecordDocumentPayment($id: ID!, $input: DocumentPaymentInput!) {
-  recordDocumentPayment(id: $id, input: $input)
+  recordDocumentPayment(id: $id, input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<RecordDocumentPaymentMutation, RecordDocumentPaymentMutationVariables>;
 export const AlarmRingsDocument = new TypedDocumentString(`
@@ -9325,7 +9332,10 @@ export const DeleteScheduleTypeDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteScheduleTypeMutation, DeleteScheduleTypeMutationVariables>;
 export const SubscribeScheduleKindDocument = new TypedDocumentString(`
     mutation SubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {
-  subscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)
+  subscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId) {
+    typeId
+    workspaceId
+  }
 }
     `) as unknown as TypedDocumentString<SubscribeScheduleKindMutation, SubscribeScheduleKindMutationVariables>;
 export const SaveDefaultScheduleKindDocument = new TypedDocumentString(`
@@ -9729,7 +9739,9 @@ export const DeleteCalendarDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteCalendarMutation, DeleteCalendarMutationVariables>;
 export const SubscribeCalendarDocument = new TypedDocumentString(`
     mutation SubscribeCalendar($calendarId: ID!) {
-  subscribeCalendar(calendarId: $calendarId)
+  subscribeCalendar(calendarId: $calendarId) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<SubscribeCalendarMutation, SubscribeCalendarMutationVariables>;
 export const UnsubscribeCalendarDocument = new TypedDocumentString(`
@@ -10750,7 +10762,9 @@ export const AddListItemDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<AddListItemMutation, AddListItemMutationVariables>;
 export const AddListProductsDocument = new TypedDocumentString(`
     mutation AddListProducts($listId: ID!, $productIds: [ID!]!) {
-  addListProducts(listId: $listId, productIds: $productIds)
+  addListProducts(listId: $listId, productIds: $productIds) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddListProductsMutation, AddListProductsMutationVariables>;
 export const AddListChildDocument = new TypedDocumentString(`
@@ -10835,7 +10849,9 @@ export const SetListLinksDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<SetListLinksMutation, SetListLinksMutationVariables>;
 export const ResetChecklistDocument = new TypedDocumentString(`
     mutation ResetChecklist($id: ID!) {
-  resetChecklist(id: $id)
+  resetChecklist(id: $id) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<ResetChecklistMutation, ResetChecklistMutationVariables>;
 export const AddListToChecklistDocument = new TypedDocumentString(`
@@ -12122,7 +12138,9 @@ fragment FieldOriginFields on FieldOrigin {
 }`) as unknown as TypedDocumentString<RoutinesDataQuery, RoutinesDataQueryVariables>;
 export const CopySubRoutinesDocument = new TypedDocumentString(`
     mutation CopySubRoutines($fromId: ID!, $toId: ID!) {
-  copySubRoutines(fromId: $fromId, toId: $toId)
+  copySubRoutines(fromId: $fromId, toId: $toId) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<CopySubRoutinesMutation, CopySubRoutinesMutationVariables>;
 export const ConvertTaskToRoutineDocument = new TypedDocumentString(`
@@ -12536,7 +12554,9 @@ export const RemoveRoutineExceptionDocument = new TypedDocumentString(`
     comments: $comments
     undo: $undo
     to: $to
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<RemoveRoutineExceptionMutation, RemoveRoutineExceptionMutationVariables>;
 export const RoutineOccurrenceDaysDocument = new TypedDocumentString(`
@@ -12864,7 +12884,9 @@ export const CreateShoppingListDocument = new TypedDocumentString(`
     listIds: $listIds
     projectId: $projectId
   ) {
-    id
+    shoppingList {
+      id
+    }
     lists {
       added
       covered
@@ -12908,7 +12930,9 @@ export const DuplicateShoppingListDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DuplicateShoppingListMutation, DuplicateShoppingListMutationVariables>;
 export const AttachShoppingListEntryDocument = new TypedDocumentString(`
     mutation AttachShoppingListEntry($id: ID!, $entryId: ID) {
-  attachShoppingListEntry(id: $id, entryId: $entryId)
+  attachShoppingListEntry(id: $id, entryId: $entryId) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AttachShoppingListEntryMutation, AttachShoppingListEntryMutationVariables>;
 export const DeleteShoppingListDocument = new TypedDocumentString(`
@@ -12933,7 +12957,9 @@ export const AddShoppingProductsDocument = new TypedDocumentString(`
     shoppingListId: $shoppingListId
     orderId: $orderId
     productIds: $productIds
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AddShoppingProductsMutation, AddShoppingProductsMutationVariables>;
 export const UpdateShoppingItemDocument = new TypedDocumentString(`
@@ -13251,7 +13277,9 @@ export const SetShoppingOrderListDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<SetShoppingOrderListMutation, SetShoppingOrderListMutationVariables>;
 export const AttachShoppingOrderEntryDocument = new TypedDocumentString(`
     mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {
-  attachShoppingOrderEntry(id: $id, entryId: $entryId)
+  attachShoppingOrderEntry(id: $id, entryId: $entryId) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<AttachShoppingOrderEntryMutation, AttachShoppingOrderEntryMutationVariables>;
 export const CreateShoppingDeliveryDocument = new TypedDocumentString(`
@@ -13435,7 +13463,9 @@ export const DeleteStockLotDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DeleteStockLotMutation, DeleteStockLotMutationVariables>;
 export const MoveStockDocument = new TypedDocumentString(`
     mutation MoveStock($input: StockMoveInput!) {
-  moveStock(input: $input)
+  moveStock(input: $input) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<MoveStockMutation, MoveStockMutationVariables>;
 export const SetProductStockDocument = new TypedDocumentString(`

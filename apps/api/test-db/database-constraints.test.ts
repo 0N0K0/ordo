@@ -151,9 +151,11 @@ describe('abonnement aux créneaux sans type', () => {
   it('keeps one, a second subscription refused by the database and taken as done by the service', async () => {
     const source = await workspaceOf('PERSO', 'Maison');
     await inWorkspace(async () => {
-      await subscribeScheduleKind(source.id, null);
+      const first = await subscribeScheduleKind(source.id, null);
       await expect(prisma.workScheduleSubscription.create({ data: { sourceWorkspaceId: source.id, typeId: null } })).rejects.toThrow();
-      await subscribeScheduleKind(source.id, null);
+      // Given back as shown (none when that workspace has no working hours), the second time as the first.
+      expect(await subscribeScheduleKind(source.id, null)).toEqual(first);
+      expect(first === null || (first.subscribed && first.typeId === null)).toBe(true);
       expect(await prisma.workScheduleSubscription.count({ where: { sourceWorkspaceId: source.id, typeId: null } })).toBe(1);
     });
   });

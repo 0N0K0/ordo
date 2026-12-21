@@ -152,7 +152,9 @@ const SetOrderList = graphql(`
 `);
 const AttachEntry = graphql(`
   mutation AttachShoppingOrderEntry($id: ID!, $entryId: ID) {
-    attachShoppingOrderEntry(id: $id, entryId: $entryId)
+    attachShoppingOrderEntry(id: $id, entryId: $entryId) {
+      id
+    }
   }
 `);
 const CreateDelivery = graphql(`

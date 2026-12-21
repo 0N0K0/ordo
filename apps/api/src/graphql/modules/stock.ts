@@ -203,11 +203,12 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(stock.deleteLot(id)),
   }),
-  moveStock: t.float({
-    description: 'Quantity in or out of the stock of a product at a place by hand; returns the quantity moved (signed).',
+  moveStock: t.prismaField({
+    type: 'ShoppingProduct',
+    description: 'Quantity in or out of the stock of a product at a place by hand; gives the product back as saved (its stock).',
     args: { input: t.arg({ type: MoveInput, required: true }) },
-    resolve: (_root, { input }) =>
-      stock.moveStock({
+    resolve: async (query, _root, { input }) => {
+      await stock.moveStock({
         productId: input.productId,
         locationId: input.locationId || null,
         kind: input.kind as 'PURCHASE' | 'CONSUMPTION' | 'LOSS' | 'CORRECTION',
@@ -215,7 +216,9 @@ builder.mutationFields((t) => ({
         lotId: input.lotId || null,
         expiresAt: input.expiresAt ?? null,
         note: input.note ?? null,
-      }),
+      });
+      return reloaded(prisma.shoppingProduct, query, { id: input.productId });
+    },
   }),
   setProductStock: t.boolean({
     description: 'Changes some stock settings of a product, checked as all of them.',

@@ -1188,9 +1188,9 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
  * inherit, and a value equal to the one they would inherit (`inheritEqualRoutineValues`).
  * @param {string} fromId Routine copied.
  * @param {string} toId Its copy.
- * @returns {Promise<number>} Sub-routines copied.
+ * @returns {Promise<string[]>} Copies, in their order (each after its parent).
  */
-export async function copySubRoutines(fromId: string, toId: string): Promise<number> {
+export async function copySubRoutines(fromId: string, toId: string): Promise<string[]> {
   await assertNotArchived('routine', toId);
   // Not under itself or one of its sub-routines: the copies would be copied again, without end.
   if (toId === fromId || (await subtreeIds('routine', fromId, false)).includes(toId)) throw fieldError('toId', 'Les sous-routines ne se copient pas sous la routine elle-même ni sous l’une d’elles.');
@@ -1215,8 +1215,9 @@ export async function copySubRoutines(fromId: string, toId: string): Promise<num
     }
   }
   // A value of a copy equal to its parent's: that field inherited.
-  await inheritEqualRoutineValues([...copies.values()].filter((id) => id !== toId));
-  return copies.size - 1;
+  const copied = [...copies.values()].filter((id) => id !== toId);
+  await inheritEqualRoutineValues(copied);
+  return copied;
 }
 
 /**

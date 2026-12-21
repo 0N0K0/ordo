@@ -320,14 +320,14 @@ export async function addListItem(listId: string, input: ListItemInput): Promise
  * @param {string[]} productIds Products.
  * @returns {Promise<number>} Items added.
  */
-export async function addListProducts(listId: string, productIds: string[]): Promise<number> {
+export async function addListProducts(listId: string, productIds: string[]): Promise<string[]> {
   await findOpenList(listId);
   await assertProductsActive(productIds);
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: [...new Set(productIds)] } }, orderBy: { label: 'asc' }, include: withPeople });
   const position = await nextPositionIn('listItem', { listId });
   const start = position;
   // Each with its people (many-to-many: created one by one).
-  await prisma.$transaction(
+  const created = await prisma.$transaction(
     products.map((product, index) =>
       prisma.listItem.create({
         data: {
@@ -345,10 +345,11 @@ export async function addListProducts(listId: string, productIds: string[]): Pro
           position: start + index,
           ...peopleData(peopleIds(product), 'connect'),
         },
+        select: { id: true },
       }),
     ),
   );
-  return products.length;
+  return created.map((item) => item.id);
 }
 
 /** Refusal of a change of the fields of an item on a line that is a list (only its multiplier changes). */

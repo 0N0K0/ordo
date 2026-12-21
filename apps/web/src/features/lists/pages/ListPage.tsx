@@ -96,7 +96,7 @@ function ListProductsForm({ listId, onDone }: { listId: string; onDone: () => vo
         onSubmit={() =>
           addProducts.mutate(
             { listId, productIds: ids },
-            formCallbacks(null, (count) => `${countOf(count, 'élément')} ${plural(count, 'ajouté')}.`, onDone),
+            formCallbacks(null, (added) => `${countOf(added.length, 'élément')} ${plural(added.length, 'ajouté')}.`, onDone),
           )
         }
       />

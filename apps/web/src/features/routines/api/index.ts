@@ -155,7 +155,9 @@ const RoutinesDataDocument = graphql(`
 
 const CopySubRoutinesDocument = graphql(`
   mutation CopySubRoutines($fromId: ID!, $toId: ID!) {
-    copySubRoutines(fromId: $fromId, toId: $toId)
+    copySubRoutines(fromId: $fromId, toId: $toId) {
+      id
+    }
   }
 `);
 
@@ -293,7 +295,9 @@ const DeleteRoutineOccurrenceDocument = graphql(`
 
 const RemoveRoutineExceptionDocument = graphql(`
   mutation RemoveRoutineException($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {
-    removeRoutineException(id: $id, from: $from, comments: $comments, undo: $undo, to: $to)
+    removeRoutineException(id: $id, from: $from, comments: $comments, undo: $undo, to: $to) {
+      id
+    }
   }
 `);
 

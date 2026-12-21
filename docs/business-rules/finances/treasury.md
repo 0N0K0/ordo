@@ -462,7 +462,7 @@ Source : `apps/api/src/services/treasury/treasury-pdf.ts` (`linkableEntry` : un 
 
 ## Règlements depuis un document
 
-Source : `recordPayment` (`apps/api/src/services/accounting/document-tracking.ts`, le mouvement écrit par `createPaymentEntry` de `services/treasury/payment-entries.ts`), mutation `recordDocumentPayment` déclarée dans `graphql/modules/treasury.ts`. Détail dans [Facturation](accounting.md).
+Source : `recordPayment` (`apps/api/src/services/accounting/document-tracking.ts`, le mouvement écrit par `createPaymentEntry` de `services/treasury/payment-entries.ts`), mutation `recordDocumentPayment` déclarée dans `graphql/modules/treasury.ts`, qui rend le document tel qu’enregistré. Détail dans [Facturation](accounting.md).
 
 - Seul un document validé (facture ou avoir), non archivé, peut être réglé : « Seul un document validé (facture ou avoir) peut être réglé. »
 - Compte actif, moyen non archivé et du bon sens.

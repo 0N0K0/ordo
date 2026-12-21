@@ -91,7 +91,7 @@ describe('commande sans liste', () => {
       const saltProduct = await prisma.shoppingProduct.create({ data: { label: 'Sel' } });
       await addToStock({ productId: riceProduct.id, locationId: null, quantity: 5, expiresAt: null });
       const order = await createOrder(null, ORDER);
-      expect(await addProducts({ orderId: order.id }, [riceProduct.id, saltProduct.id])).toBe(2);
+      expect(await addProducts({ orderId: order.id }, [riceProduct.id, saltProduct.id])).toHaveLength(2);
       const items = await prisma.shoppingItem.findMany({ where: { orderId: order.id }, orderBy: { label: 'asc' } });
       // 2 of rice asked (5 in stock) and 1 of salt typed by hand.
       await needOf(items[0]!.id, 2);
@@ -234,15 +234,16 @@ describe('ajout de produits à une commande d’une liste', () => {
       const order = await createOrder(list.id, ORDER);
       return { added: await addProducts({ orderId: order.id }, [milkProduct.id, breadProduct.id]), list: list.id, milk: milk.id, bread: bread.id, order: order.id, other: other.id };
     });
-    expect(added).toBe(2);
     const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { shoppingListId: list }, select: { id: true, label: true, orderId: true, productId: true }, orderBy: BY_POSITION_ONLY }));
     expect(items.map((item) => [item.id === milk || item.id === bread ? item.id : 'new', item.label, item.orderId])).toEqual([
       [milk, 'Lait', order],
       [bread, 'Pain', other],
       ['new', 'Pain', order],
     ]);
+    // The items given back: the one of the list put in the order first, then the one made.
+    expect(added).toEqual([milk, items.find((item) => item.id !== milk && item.id !== bread)!.id]);
     // Added again to the order: already in it, nothing more.
-    expect(await inWorkspace(() => addProducts({ orderId: order }, [items[0].productId ?? '']))).toBe(0);
+    expect(await inWorkspace(() => addProducts({ orderId: order }, [items[0].productId ?? '']))).toEqual([]);
   });
 });
 
@@ -256,7 +257,7 @@ describe('ajout d’un produit déjà acheté', () => {
       const milk = await prisma.shoppingItem.findFirstOrThrow({ where: { shoppingListId: list.id, productId: product.id } });
       await setItemPurchased(milk.id, true);
       const bought = await addProducts({ shoppingListId: list.id }, [product.id]);
-      return { again, bought, items: await prisma.shoppingItem.count({ where: { shoppingListId: list.id, productId: product.id } }) };
+      return { again: again.length, bought: bought.length, items: await prisma.shoppingItem.count({ where: { shoppingListId: list.id, productId: product.id } }) };
     });
     expect(counts).toEqual({ again: 0, bought: 1, items: 2 });
   });

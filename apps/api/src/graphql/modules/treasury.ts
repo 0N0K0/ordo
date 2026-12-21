@@ -1326,9 +1326,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), date: t.arg({ type: 'Date' }), via: t.arg.string(), statusId: t.arg.id() },
     resolve: (_root, { id, date, via, statusId }) => done(tracking.markSent(id, { date: date ?? null, via: via ?? null, statusId: statusId ?? null })),
   }),
-  acceptQuote: t.boolean({
+  acceptQuote: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Marks a quote accepted on a date, with its signed copy when given; gives the quote back as saved.',
     args: { id: t.arg.id({ required: true }), date: t.arg({ type: 'Date', required: true }), file: t.arg({ type: 'File' }) },
-    resolve: (_root, { id, date, file }) => done(tracking.acceptQuote(id, date, file ?? null)),
+    resolve: (query, _root, { id, date, file }) => reloaded(prisma.accountingDocument, query, tracking.acceptQuote(id, date, file ?? null)),
   }),
   removeSignedQuote: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1350,9 +1352,14 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(tracking.deleteReminder(id)),
   }),
-  recordDocumentPayment: t.boolean({
+  recordDocumentPayment: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Records a payment of a document; gives the document back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: PaymentInput, required: true }) },
-    resolve: (_root, { id, input }) => done(tracking.recordPayment(id, { ...input, methodId: input.methodId ?? null })),
+    resolve: async (query, _root, { id, input }) => {
+      await tracking.recordPayment(id, { ...input, methodId: input.methodId ?? null });
+      return reloaded(prisma.accountingDocument, query, { id });
+    },
   }),
   createTreasuryAccount: t.prismaField({
     type: 'TreasuryAccount',
