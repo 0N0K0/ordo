@@ -318,7 +318,7 @@ Source : `bulkDeleteTasks`, `deleteTreeItems` (`services/core/trees.ts`, partag�
 
 - Suppression définitive, avec les commentaires de la tâche (`onDelete: Cascade`).
 - Les sous-tâches sont, au choix (`deleteSubtasks`) : supprimées avec elle (tout le sous-arbre), ou remontées d’un niveau sous le parent de la tâche supprimée.
-- En masse : les sous-tâches sélectionnées remontées par la suppression de leur parent sont supprimées aussi.
+- En masse : les sous-tâches sélectionnées remontées par la suppression de leur parent sont supprimées aussi. L’arbre est lu une fois pour toute la sélection, et les sous-arbres choisis sont supprimés ensemble.
 - Une seule transaction : tout est supprimé, ou rien ; au-delà de 60 s rien n’est supprimé : « La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de tâches. » (voir [Erreurs](../cross-cutting/errors.md#utilitaires)). Les items GitHub liés sont retirés du tableau GitHub une fois la suppression enregistrée (en tâche de fond, sans bloquer ; jamais si elle échoue) : un brouillon est supprimé, une issue fermée comme « non prévue » (comme la tâche si elle est fermée, laissée telle quelle si elle l’est déjà ; voir [GitHub](../cross-cutting/github.md#suppressions-côté-ordo)). La confirmation le dit.
 - Les temps passés restent (le lien entre le temps et la tâche disparaît), sauf ceux sans projet qui ne portent plus sur rien : ils sont supprimés avec elle, et la confirmation en donne le nombre ; un temps facturé est toujours gardé ; voir [Temps passé](time.md#suppression-de-ce-sur-quoi-porte-le-temps).
 
