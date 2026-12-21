@@ -336,7 +336,10 @@ export interface RoutineGroupState {
   counted: number;
   /** Those done (« 2/3 »: done / counted). */
   done: number;
-  /** Every sub-routine counting that day is done (none counting: every optional moment listed that day is ticked). */
+  /**
+   * Every sub-routine counting that day is done (none counting: each occurrence present through its optional moments
+   * listed that day has one of them ticked, `momentsDone`).
+   */
   complete: boolean;
   /** Its moments that day, by rank (required moments of its sub-routines only). */
   moments: RoutineGroupMoment[];
@@ -371,7 +374,8 @@ function gather(moments: Map<number, RoutineGroupMoment>, moment: RoutineGroupMo
  * - a sub-routine is done when every required moment of each of its occurrences counting that day is ticked, that day
  *   or before (a moment ticked later: not done that day), optional moments aside, and those possible on no day of the
  *   occurrence (`possible` false: they do not count); a group when all those that count
- *   are (progress: done / counted);
+ *   are (progress: done / counted); a group present through optional moments only, once each occurrence there has one
+ *   of its optional moments listed that day ticked (`momentsDone`);
  * - moment M of a group is done when moment M of every sub-routine that counts and has M as a required moment is.
  * @param {readonly RoutineGroupMember[]} routines Routines of the workspace.
  * @param {readonly RoutineTickOccurrence[]} occurrences Their occurrences around that day, with their ticks.
@@ -384,11 +388,12 @@ export function routineGroupStatesOn(routines: readonly RoutineGroupMember[], oc
   const children = new Map<string, RoutineGroupMember[]>();
   for (const routine of routines) if (routine.parentId && !routine.archived) children.set(routine.parentId, [...(children.get(routine.parentId) ?? []), routine]);
   const countedOf = new Map<string, RoutineTickOccurrence[]>();
-  // Routines with an optional moment listed that day (under their parent, without counting): whether all are ticked.
+  // Routines with an optional moment listed that day (under their parent, without counting): whether each occurrence
+  // is done by those listed that day (`momentsDone`: one of them ticked; one ticked another day is not listed that day).
   const optional = new Map<string, boolean>();
   for (const occurrence of occurrences) {
     const listed = occurrence.cancelled ? [] : occurrence.slots.filter((slot) => slot.optional && routineSlotListedOn(occurrence, slot, day, now));
-    if (listed.length) optional.set(occurrence.routineId, (optional.get(occurrence.routineId) ?? true) && listed.every((slot) => Boolean(slot.doneAt)));
+    if (listed.length) optional.set(occurrence.routineId, (optional.get(occurrence.routineId) ?? true) && momentsDone(listed, (index) => Boolean(listed[index].doneAt)));
     if (!routineCountsOn(occurrence, day, now)) continue;
     countedOf.set(occurrence.routineId, [...(countedOf.get(occurrence.routineId) ?? []), occurrence]);
   }
@@ -414,7 +419,7 @@ export function routineGroupStatesOn(routines: readonly RoutineGroupMember[], oc
         const moments = new Map<number, RoutineGroupMoment>();
         for (const member of counting) for (const moment of member.moments.values()) gather(moments, moment);
         const done = counting.filter((member) => member.complete).length;
-        // Present through optional moments only: done once they all are ticked.
+        // Present through optional moments only: done once each of them is (one of its optional moments ticked).
         const complete = counting.length ? done === counting.length : members.every((member) => member.complete);
         states.set(id, { counted: counting.length, done, complete, moments: [...moments.values()].sort((a, b) => a.index - b.index) });
         state = { counted: counting.length > 0, complete, moments };
