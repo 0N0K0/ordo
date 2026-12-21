@@ -25,8 +25,6 @@ import {
   routineLateAt,
   routineStateAt,
   stateLateFrom,
-  openingOver,
-  momentsRequired,
   windowText,
   momentWeekdaysOffered,
   rangeDayLabel,
@@ -52,7 +50,7 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { inProjectTree } from '../../tasks/lib/task-links';
 import * as fmt from '../../../lib/format';
 import { parisParts } from '../../../lib/dates';
-import type { RoutineDoneAt } from '@ordo/shared';
+import type { RoutineDayEntry, RoutineDayRoutine, RoutineDoneAt, RoutineTickOccurrence } from '@ordo/shared';
 
 /** Rule of a new routine: every day (`DAILY_RECURRENCE`, also that of a task turned into a routine). */
 export const DAILY: Recurrence = DAILY_RECURRENCE;
@@ -158,19 +156,27 @@ export const currentRoutineState = (routine: Routine, now = new Date()): Routine
 };
 
 /**
+ * Routines with a time of the day still to do among those a day lists (`routineDayEntries`, « Ma journée »): not done,
+ * its occurrence not cancelled.
+ * @param {readonly RoutineDayEntry[]} entries Times of the day of the day.
+ * @returns {Set<string>} Their routines' ids.
+ */
+export const routinesToDo = <R extends RoutineDayRoutine, O extends RoutineTickOccurrence>(entries: readonly RoutineDayEntry<R, O>[]): Set<string> =>
+  new Set(entries.filter((entry) => !entry.slot.doneAt && !entry.occurrence.cancelled).map((entry) => entry.routine.id));
+
+/**
  * Whether a routine is among the routines of the day (« Routines du jour » of the home page): to do or late now
- * (`currentRoutineState`), except one never late (without a time of the day it must do, `momentsRequired`) whose
- * opening is over (`openingOver`, as « Ma journée »); the table of the routines keeps it, « à faire ».
+ * (`currentRoutineState`) with a time of the day still to do among those « Ma journée » lists today (`routinesToDo`:
+ * none allowed today, or its opening over without a time of the day it must do, it is not); the table of the routines
+ * keeps it, « à faire ».
  * @param {Routine} routine Routine.
- * @param {string} today Today (Paris).
+ * @param {ReadonlySet<string>} toDo Routines with a time of the day still to do today (`routinesToDo`).
  * @param {Date} [now] Now. Optional. Default = now.
  * @returns {boolean} Of the day.
  */
-export function routineOfTheDay(routine: Routine, today: string, now = new Date()): boolean {
+export function routineOfTheDay(routine: Routine, toDo: ReadonlySet<string>, now = new Date()): boolean {
   const state = currentRoutineState(routine, now);
-  if (state === 'late') return true;
-  if (state !== 'due') return false;
-  return momentsRequired(routine.slots) || !routine.currentDueDate || !openingOver({ dueDate: routine.currentDueDate, lateFrom: routine.currentLateFrom }, today, now);
+  return (state === 'due' || state === 'late') && toDo.has(routine.id);
 }
 
 /**

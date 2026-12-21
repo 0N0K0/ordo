@@ -241,6 +241,11 @@ Classes `table` (taille de police), `row` (survol, lignes `data-done` / `data-ar
 
 ## `hooks/`
 
+### `hooks/use-routine-day-entries.ts`
+
+- `RoutineDayEntries` (interface) : `entries` (les moments du jour), `loading`, `failed` (occurrences illisibles : les moments sont inconnus, pas absents).
+- `useRoutineDayEntries(day, now?, enabled?)` : les moments des routines d'un jour que « Ma journée » liste (`useRoutineOccurrences` du jour avec `dayList`, `routineDayEntries` partagé, `allowedToday` par la condition de créneaux et les créneaux « Indisponible »), annulées comprises ; `now` donné : aujourd'hui est son jour (jamais un autre jour à minuit) ; `enabled` faux : rien de lu. Utilisé par `useRoutineDayCount` et `RoutinesCard` (accueil, avec son instant, seulement sans vue).
+
 ### `hooks/use-routine-day-count.ts`
 
 - `RoutineDayCount` (interface) : moments affichés ce jour-là (`shown`), faits ce jour-là (`done`), chargement.
@@ -362,7 +367,8 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 | `timeOfDayText(routine, field)` | « À partir de » / « Avant » en mots : son heure ; sans heures propres, pourquoi (« Selon les créneaux », « Selon les cas », « Plusieurs moments ») ; la ligne d'un moment (`momentRow`), celle du moment. Utilisé par `TimeOfDayCell` et les colonnes (export, encarts). |
 | `isDone(routine)`                                      | Occurrence en cours faite ; jamais pour une routine qui a des sous-routines (ses coches d'avant ne sont pas lues).                                                                                                                                                                |
 | `currentRoutineState(routine, now?)`                  | État maintenant (`routineStateAt` sur `stateLateFrom(currentLateFrom, slots)` : en retard à l'heure, jamais sans moment obligatoire) ; due, `due` même quand ses créneaux ou ses assignés ne le permettent pas à cet instant (la colonne « Faisable maintenant » le dit) ; toujours `upcoming` pour une routine qui a des sous-routines (jamais à faire ni en retard). Utilisé aussi par `LifeCards` (dont son badge « En retard »). Garde eslint : `currentDueDate` comparé à `today` refusé. |
-| `routineOfTheDay(routine, today, now?)` | Si une routine est des « Routines du jour » de l’accueil : `due` ou `late` (`currentRoutineState`), sauf une occurrence sans moment obligatoire (`momentsRequired`, jamais en retard) dont l’ouverture est finie (`openingOver`, la règle de « Ma journée ») ; le tableau des routines la garde. `RoutinesCard` ; testé par `apps/web/test/routine-next-moment.test.ts`. |
+| `routinesToDo(entries)` | Routines qui ont un moment encore à faire parmi ceux qu’un jour liste (`routineDayEntries`) : ni fait ni d’une occurrence annulée. `RoutinesCard` ; testé par `apps/web/test/routine-next-moment.test.ts`. |
+| `routineOfTheDay(routine, toDo, now?)` | Si une routine est des « Routines du jour » de l’accueil : `due` ou `late` (`currentRoutineState`) avec un moment encore à faire parmi ceux que « Ma journée » liste aujourd’hui (`toDo` : `routinesToDo`) : pas sans moment permis aujourd’hui, même en retard, ni sans moment obligatoire une fois son ouverture finie (`openOn`) ; le tableau des routines la garde. `RoutinesCard` ; testé par `apps/web/test/routine-next-moment.test.ts`. |
 | `runningUntil(routine, today, now?)` | Jusqu'à quand l'occurrence en cours court encore une fois son échéance passée : « 06:00 » (la fin d'une nuit, aujourd'hui), « sam. 30 nov. 12:00 » (un autre jour) ; null le jour de son échéance, avant, ou en retard. Utilisé par `DueBadge`, après « D’ici … ». |
 | `routineTreeOptions(routines, offered?, label?)`       | Options d'un select en arbre (non proposées grisées). Utilisé aussi par `features/time`.                                                                                                  |
 | `routinePath(routine, byId)`                           | « Linge › Étendre ».                                                                                                                                                                      |
