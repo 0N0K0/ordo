@@ -100,3 +100,24 @@ export function idsReplaced(ids: ReadonlyMap<string, string>): ReferenceRewrite 
     return written === text ? undefined : written;
   };
 }
+
+/**
+ * Whether a stored JSON value holds one of some ids, read once: in a text (a value or a key), an id is a word of it
+ * (« c:<id> », « birthday:relation:<id> »…: ids are unique random strings of letters and digits, cuid, found only
+ * where they are that id).
+ * @param {unknown} value Value, as read from a JSON column.
+ * @param {ReadonlySet<string>} ids Ids looked for.
+ * @returns {boolean} Whether one of them is there.
+ */
+export function holdsAnyId(value: unknown, ids: ReadonlySet<string>): boolean {
+  /**
+   * Whether a text holds one of the ids.
+   * @param {string} text Text.
+   * @returns {boolean} Whether one of them is there.
+   */
+  const inText = (text: string): boolean => ids.has(text) || text.split(/[^A-Za-z0-9]+/).some((word) => ids.has(word));
+  if (typeof value === 'string') return inText(value);
+  if (Array.isArray(value)) return value.some((item) => holdsAnyId(item, ids));
+  if (value !== null && typeof value === 'object') return Object.entries(value).some(([key, item]) => inText(key) || holdsAnyId(item, ids));
+  return false;
+}
