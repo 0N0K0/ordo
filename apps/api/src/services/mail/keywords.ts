@@ -1,3 +1,4 @@
+import { sameName } from '@ordo/shared';
 import type { ImapFlow } from 'imapflow';
 
 /** IMAP keyword of the "done" state. */
@@ -60,4 +61,23 @@ export async function uidsByMessageIds(client: ImapFlow, messageIds: readonly st
     for (const uid of ((await client.search(headers.length > 1 ? { or: headers } : headers[0]!, { uid: true })) || []) as number[]) uids.add(uid);
   }
   return [...uids];
+}
+
+/**
+ * UIDs of the open folder kept by the keywords their messages carry, read from their flags (case aside, as the
+ * flags are shown): IMAP SEARCH on a keyword is not reliable on every server (iCloud finds a mail marked done among
+ * those without the keyword).
+ * @param {ImapFlow} client Client with the folder open.
+ * @param {number[]} uids UIDs.
+ * @param {(has: (keyword: string) => boolean) => boolean} keep Whether a message is kept, from the keywords it has.
+ * @returns {Promise<number[]>} The UIDs kept, in the given order.
+ */
+export async function uidsByKeywords(client: ImapFlow, uids: number[], keep: (has: (keyword: string) => boolean) => boolean): Promise<number[]> {
+  if (!uids.length) return [];
+  const kept = new Set<number>();
+  for await (const message of client.fetch(uids, { uid: true, flags: true }, { uid: true })) {
+    const flags = [...(message.flags ?? [])];
+    if (keep((keyword) => flags.some((flag) => sameName(flag, keyword)))) kept.add(message.uid);
+  }
+  return uids.filter((uid) => kept.has(uid));
 }

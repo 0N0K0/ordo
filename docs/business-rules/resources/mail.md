@@ -162,6 +162,7 @@ Sources : `apps/api/src/services/mail/keywords.ts`, `organize.ts`.
 - Quand le dossier accepte les mots-clés IMAP (PERMANENTFLAGS contient `\*`) :
   - état « traité » = mot-clé `$OrdoDone` ;
   - drapeau = mot-clé `$Ordo_<id du drapeau>` (lu sans tenir compte de la casse).
+  - Les mails « à traiter » ou « traités » et ceux d’un drapeau (liste d’un dossier, nombre « à traiter » d’un dossier, dossiers de recherche) sont choisis d’après les mots-clés lus sur chaque mail, sans tenir compte de la casse, comme ils sont affichés (`uidsByKeywords`), jamais par une recherche IMAP sur un mot-clé : iCloud y rend des mails traités parmi ceux à traiter.
 - Sinon : une ligne `MailMark` par `(boîte, Message-ID)` garde l’état, et une ligne `MailMarkLabel` par drapeau posé (`storedMarks`).
 - Les drapeaux d’un mail sont rendus dans l’ordre des drapeaux (position, puis libellé : `labelOrder`, `inLabelOrder`), qu’ils viennent des mots-clés ou des marques gardées dans Ordo ; un mot-clé d’un drapeau supprimé vient en dernier. Les marques suivent le mail d’un dossier à l’autre (clé par Message-ID). Un mail sans Message-ID ne peut pas être marqué sur un tel serveur.
 
