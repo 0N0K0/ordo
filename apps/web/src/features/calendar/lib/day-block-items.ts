@@ -12,7 +12,7 @@ import {
   readSlotCondition,
   readTaskHours,
   routineDayEntries,
-  windowMinutes,
+  zoneWindows,
   routineGroupIds,
   routineMomentShown,
   taskDaySpan,
@@ -341,17 +341,13 @@ export function taskDaysRange(tasks: readonly PeriodTask[], today: string): { fr
 }
 
 /**
- * Windows of a moment of a routine in minutes, those carried from a day before left out (none left: not that day);
- * null: the whole day (none given, or a single one without hours).
+ * Windows of a moment of a routine in minutes (`zoneWindows`), those carried from a day before left out (none left: not
+ * that day); null: the whole day (none given, or a single one without hours).
  * @param {unknown} windows Windows (`[{ fromTime, dueTime, carried? }]`).
  * @returns {DayInterval[] | null} Windows, in order.
  */
-function zoneWindows(windows: unknown): DayInterval[] | null {
-  if (!Array.isArray(windows)) return null;
-  const own = (windows as (TimeWindow & { carried?: boolean })[]).filter((window) => !window.carried);
-  if (own.length === 1 && own[0].fromTime === null && own[0].dueTime === null) return null;
-  return own.map(windowMinutes);
-}
+const momentZoneWindows = (windows: unknown): DayInterval[] | null =>
+  Array.isArray(windows) ? zoneWindows((windows as (TimeWindow & { carried?: boolean })[]).filter((window) => !window.carried)) : null;
 
 /** A moment of a routine late now, today in the free zones (`lateRoutineMoments`). */
 export interface LateRoutineMoment {
@@ -383,7 +379,7 @@ export const lateRoutineBlockKey = (routineId: string, date: string, index: numb
 export function lateRoutineMoments({ routines, today, now, slotsOn }: { routines: readonly Routine[]; today: string; now: Date; slotsOn: SlotsOn }): LateRoutineMoment[] {
   const entries = routineDayEntries(routines, [], today, { today, now, allowedToday: (routine) => itemWindowsOn(readSlotCondition(routine.slotCondition), slotsOn, today) });
   return entries.flatMap(({ routine, occurrence, slot, late, windows }) =>
-    late ? [{ routine, date: occurrence.date, dueDate: occurrence.dueDate, slot: slot as Routine['slots'][number], windows: zoneWindows(windows) }] : [],
+    late ? [{ routine, date: occurrence.date, dueDate: occurrence.dueDate, slot: slot as Routine['slots'][number], windows: momentZoneWindows(windows) }] : [],
   );
 }
 
@@ -471,7 +467,7 @@ export function dayBlockRoutines({
           ...routineFields(routine),
           key: routineBlockKey(routine.id, occurrence.date, slot.index, apart ? day : null),
           duration: slot.duration ?? null,
-          windows: anytime ? zoneWindows(slot.windows) : range ? [range] : null,
+          windows: anytime ? momentZoneWindows(slot.windows) : range ? [range] : null,
           travelWithin,
           // Placed by hand: on the day its occurrence shows on.
           at: slot.at && !apart ? placedMinute(slot.at, range) : null,

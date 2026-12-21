@@ -29,7 +29,7 @@ Interne : `NO_SETTINGS` (réglages jamais choisis).
 | `MyDayHourSlot` | Créneau des heures (`MyDaySlot` avec `label`, `color`). | `MyDayPage` |
 | `MyDay` | Ce que rend `useMyDay`. | `MyDayPage` |
 
-Internes : `NONE`, `colorOf` (couleur d’une routine, `routineColor`), `linkedKeys` (occurrences liées à un élément), `parisTime` (heure de Paris d’un instant), `routineShown` (routine affichée : réglage, gardée par le filtre ; sinon `hidden`), `routineParentKey` (clé de la parente d’une routine, ses parentes ajoutées une fois chacune), `taskItem` (une tâche telle que sa ligne la montre), `routineWindows` (les fenêtres d’un moment de routine coupé par des créneaux : plusieurs ; sinon aucune, il se range à son heure).
+Internes : `NONE`, `colorOf` (couleur d’une routine, `routineColor`), `linkedKeys` (occurrences liées à un élément), `parisTime` (heure de Paris d’un instant), `routineShown` (routine affichée : réglage, gardée par le filtre ; sinon `hidden`), `routineParentKey` (clé de la parente d’une routine, ses parentes ajoutées une fois chacune, chacune avec son occurrence non annulée ouverte ce jour-là, `openOn` partagé : celle de ce jour, de son premier jour à son échéance, avant la fin d’une nuit commencée la veille), `taskItem` (une tâche telle que sa ligne la montre), `routineWindows` (les fenêtres d’un moment de routine coupé par des créneaux : plusieurs ; sinon aucune, il se range à son heure).
 
 ### `hooks/use-day-add.ts`
 

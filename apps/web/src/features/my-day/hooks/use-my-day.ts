@@ -12,6 +12,7 @@ import {
   readBirthDate,
   readSlotCondition,
   readTaskHours,
+  openOn,
   routineDayEntries,
   routineLateAt,
   routineGroupStatesOn,
@@ -94,8 +95,8 @@ export interface MyDayRoutineGroup extends MyDayKindItem {
   /** Its state that day, read from its sub-routines that count that day (`routineGroupStatesOn`); null: none counts (no progress). */
   state: RoutineGroupState | null;
   /**
-   * Its own occurrence open that day, the first one due when several are (its menu moves it, with the sub-routines
-   * following its exceptions); null: none.
+   * Its own occurrence open that day (`openOn`): the one of that day (from its first day to its due day) before the end
+   * of a night started the day before (its menu moves it, with the sub-routines following its exceptions); null: none.
    */
   occurrence: RoutineOccurrence | null;
 }
@@ -350,7 +351,9 @@ export function useMyDay(day: string): MyDay {
       const key = joinedKey('routineGroup', parent.id);
       if (!parentRoutines.has(parent.id)) {
         parentRoutines.add(parent.id);
-        const occurrence = unarchived(dayRoutineOccurrences, null, (item) => item.date).find((item) => item.routineId === parent.id && !item.cancelled && item.startDate <= day && day <= item.dueDate) ?? null;
+        // Its occurrence open that day (`openOn`), the one of that day before the end of a night started the day before.
+        const open = unarchived(dayRoutineOccurrences, null, (item) => item.date).filter((item) => item.routineId === parent.id && !item.cancelled && openOn(item, day, new Date(now)));
+        const occurrence = open.find((item) => item.startDate <= day && day <= item.dueDate) ?? open[0] ?? null;
         const state = groups.get(parent.id) ?? null;
         items.push({
           kind: 'routineGroup',

@@ -82,7 +82,7 @@ export const openingOver = (occurrence: { dueDate: string; lateFrom?: Date | str
  * @param {Date} now Now.
  * @returns {boolean} Open that day.
  */
-const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>, day: string, now: Date): boolean =>
+export const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>, day: string, now: Date): boolean =>
   occurrence.startDate <= day && day <= lastDayOf(occurrence) && !openingOver(occurrence, day, now);
 
 /**
@@ -363,7 +363,8 @@ function gather(moments: Map<number, RoutineGroupMoment>, moment: RoutineGroupMo
 /**
  * State on a day of every group (`routineGroupIds`) present that day, computed from its sub-routines, never stored:
  * - a sub-routine counts when it is not archived and one of its occurrences counts that day (`routineCountsOn`: not
- *   done, open that day, from its « Ouverture » to its due day; done, on the day it was done only; a sub-routine that
+ *   done, open that day (`openOn`: from its « Ouverture » to its last day, the end of a night until its last window
+ *   has ended); done, on the day it was done only; a sub-routine that
  *   is a group itself: present that day); the others do not count;
  * - a group is present on a day when at least one of its sub-routines counts, or has an optional moment listed that
  *   day (`routineSlotListedOn`; it then goes under it, without counting) (absent from the map otherwise);

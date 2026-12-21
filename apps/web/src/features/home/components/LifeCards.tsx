@@ -81,7 +81,7 @@ export function RoutinesCard({ today }: { today: string }) {
           render={({ key, row: routine }) => {
             const waiting = waitingFor(routine, byId);
             // A routine that has sub-routines (a group) is never late.
-            const late = currentRoutineState(routine) === 'late';
+            const late = currentRoutineState(routine, instant) === 'late';
             // The window of its next moment to do (`windowOf`).
             const window = windowOf(routine, instant);
             return (
