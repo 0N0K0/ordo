@@ -4,13 +4,15 @@ import type { Category, Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
 import { findActive, refuseArchived } from '../core/archive';
-import { withIdsReplaced } from '../core/json';
+import { idsReplaced, withReferencesRewritten } from '../core/json';
 import { findOrNotFound } from '../core/lookup';
+import { lockSavedFilters } from '../core/saved-filters';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { changedLinkRows } from '../core/relations';
 import { replaceCategoryInShopping } from '../shopping/shopping';
 import { inTurnWithRules } from '../tasks/task-automation-engine';
 import { markCategoriesChanged } from '../tasks/task-github';
+import { replaceFilterIds, savedFilterColumns } from '../workspaces/saved-filters';
 import { CATEGORY_LINK_KEYS, CATEGORY_LINKS, CATEGORY_ROWS, lockCategories } from './categories';
 
 /** Refusal of a category merged with itself. */
@@ -75,20 +77,26 @@ const anyOf = (ids: Iterable<string>): string => [...ids].map((id) => id.replace
 /**
  * Replaces the ids of categories merged by those of the categories kept in every JSON value of the workspace that holds
  * them (rules of the tasks, views, charts, settings of « Ma journée »…), each id given once in a list
- * (`withIdsReplaced`), in one pass: the JSON columns read once, one reading per table; the rows keep their time of last
- * change. The tables are read from the database: a new JSON column is covered as it comes.
+ * (`withReferencesRewritten` with `idsReplaced`): the saved filters by their domain, after the rewrites of the
+ * workspace running (`replaceFilterIds`, written as any rewrite of them); the other JSON columns in one pass, read
+ * once, one reading per table, the rows keeping their time of last change. The tables are read from the database: a new JSON column is covered as it comes.
  * @param {ReadonlyMap<string, string>} merged Category kept, by category merged.
  * @returns {Promise<void>}
  */
 async function replaceIdsInJson(merged: ReadonlyMap<string, string>): Promise<void> {
   if (!merged.size) return;
-  const columns = await prisma.$queryRaw<{ table: string; column: string; type: string }[]>`
+  await replaceFilterIds(merged);
+  const filters = new Set(savedFilterColumns().map(({ table, column }) => `${table}.${column}`));
+  const rewrite = idsReplaced(merged);
+  const columns = (
+    await prisma.$queryRaw<{ table: string; column: string; type: string }[]>`
     SELECT c."table_name" AS "table", c."column_name" AS "column", c."data_type" AS "type"
     FROM information_schema.columns c
     WHERE c."table_schema" = current_schema() AND c."data_type" IN ('json', 'jsonb')
       AND EXISTS (SELECT 1 FROM information_schema.columns w WHERE w."table_schema" = c."table_schema" AND w."table_name" = c."table_name" AND w."column_name" = 'workspaceId')
       AND EXISTS (SELECT 1 FROM information_schema.columns i WHERE i."table_schema" = c."table_schema" AND i."table_name" = c."table_name" AND i."column_name" = 'id')
-    ORDER BY c."table_name", c."column_name"`;
+    ORDER BY c."table_name", c."column_name"`
+  ).filter(({ table, column }) => !filters.has(`${table}.${column}`));
   const tables = new Map<string, { column: string; type: string }[]>();
   for (const { table, column, type } of columns) tables.set(table, [...(tables.get(table) ?? []), { column, type: type === 'json' ? 'json' : 'jsonb' }]);
   const workspaceId = currentWorkspaceId();
@@ -100,7 +108,7 @@ async function replaceIdsInJson(merged: ReadonlyMap<string, string>): Promise<vo
     const rows = await prisma.$queryRawUnsafe<Record<string, string | null>[]>(`SELECT "id", ${read} FROM ${quoted(table)} WHERE "workspaceId" = $1 AND (${holding})`, workspaceId, pattern);
     for (const row of rows) {
       const changed = held.filter(({ column }) => row[column] !== null && found.test(row[column]!));
-      const values = changed.map(({ column }) => JSON.stringify(withIdsReplaced(JSON.parse(row[column]!), merged)));
+      const values = changed.map(({ column }) => JSON.stringify(withReferencesRewritten(JSON.parse(row[column]!), rewrite)));
       const set = changed.map(({ column, type }, index) => `${quoted(column)} = $${index + 1}::${type}`).join(', ');
       await prisma.$executeRawUnsafe(`UPDATE ${quoted(table)} SET ${set} WHERE "id" = $${changed.length + 1} AND "workspaceId" = $${changed.length + 2}`, ...values, row.id, workspaceId);
     }
@@ -163,6 +171,9 @@ async function merge(fromId: string, intoId: string): Promise<Category> {
   if (fromId === intoId) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_WITH_ITSELF);
   return inTransaction(async () => {
     await lockCategories({ deleting: true });
+    // Before any row is written: a deletion rewriting the saved filters (holding their lock, then deleting rows) runs
+    // wholly before or after the merge.
+    await lockSavedFilters();
     const from = await findOrNotFound(prisma.category, fromId, 'Catégorie');
     const into = await findActive(prisma.category, intoId, 'Catégorie');
     if (subtreeOf(await prisma.category.findMany({ select: { id: true, parentId: true } }), from.id).has(into.id)) throw clientError('BAD_USER_INPUT', CATEGORY_MERGED_INTO_SUB);

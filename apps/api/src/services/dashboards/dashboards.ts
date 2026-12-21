@@ -8,7 +8,7 @@ import { deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { requirePro } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
-import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
+import type { SavedFilterRows } from '../core/saved-filters';
 
 /** What locks a dashboard: itself, and its project (a dashboard of an archived project is read only with it). */
 const LOCKS = { archivedAt: true, project: { select: { archivedAt: true } } } as const;
@@ -391,7 +391,8 @@ function keptChartConfig(before: unknown, after: unknown): unknown {
 
 /** Saved filters of the charts (`DashboardChart.config`), rewritten when a row they cite goes. */
 export const CHART_FILTER_ROWS: SavedFilterRows = {
-  rows: () => lockedFilterRows('DashboardChart', 'config'),
+  table: 'DashboardChart',
+  column: 'config',
   write: (id, config) => prisma.dashboardChart.update({ where: { id }, data: { config } }),
   settled: keptChartConfig,
 };

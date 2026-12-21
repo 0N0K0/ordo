@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LABEL_COLOR, defaultChartConfig, mergeFields, taskChangedAfter } from '@ordo/shared';
-import { prisma } from '../src/db';
+import { inTransaction, prisma } from '../src/db';
 import { createCategory, deleteCategory, moveCategory, updateCategory } from '../src/services/categories/categories';
 import { labelKeys } from '../src/services/github/sync';
 import { writeTaskGithubLink } from '../src/services/tasks/task-github';
@@ -14,6 +14,7 @@ import { setInvoiceCategories } from '../src/services/treasury/treasury-settings
 import { createBudget } from '../src/services/treasury/treasury-budgets';
 import { createAccount } from '../src/services/treasury/treasury';
 import { setArchived } from '../src/services/workspaces/archive';
+import { forgetFilterValues } from '../src/services/workspaces/saved-filters';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { calendarEventFactory, createEntry, demoCategory, EMPTY_ARTICLE, EMPTY_ENTRY, projectFactory, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
@@ -123,6 +124,34 @@ describe('catégories : fusion', () => {
       // The rule still applies: a new task gets the kept category.
       const task = await taskFactory.create({ label: 'Pain' });
       expect(idsOf(await prisma.task.findUniqueOrThrow({ where: { id: task.id }, ...CATEGORY_IDS }))).toEqual([meals.id]);
+    });
+  });
+
+  it('a merge during a deletion rewriting the saved filters waits for it: both changes kept, nothing overwritten', async () => {
+    await run(async () => {
+      const food = await createCategory({ label: 'Alimentation', color: '#40c057', parentId: null, forTasks: true });
+      const meals = await createCategory({ label: 'Nourriture', color: '#fd7e14', parentId: null, forTasks: true });
+      const gone = 'cgone000000000000000000001';
+      const view = await prisma.taskView.create({ data: { label: 'Repas', config: { filter: { field: 'categories', value: [food.id, gone] } } } });
+      // A deletion dropping `gone` from the saved filters, its transaction still open while the categories merge.
+      let rewritten!: () => void;
+      let release!: () => void;
+      const written = new Promise<void>((resolve) => (rewritten = resolve));
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const deleted = inTransaction(async () => {
+        await forgetFilterValues([gone]);
+        rewritten();
+        await held;
+      });
+      await written;
+      const merged = mergeCategories(food.id, meals.id);
+      // The merge waits for the lock of the saved filters held by the deletion.
+      const waiting = () => prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS "n" FROM pg_locks WHERE "locktype" = 'advisory' AND NOT "granted"`;
+      for (let tries = 0; tries < 100 && !(await waiting())[0].n; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+      expect((await waiting())[0].n).toBeGreaterThan(0);
+      release();
+      await Promise.all([deleted, merged]);
+      expect((await prisma.taskView.findUniqueOrThrow({ where: { id: view.id } })).config).toEqual({ filter: { field: 'categories', value: [meals.id] } });
     });
   });
 

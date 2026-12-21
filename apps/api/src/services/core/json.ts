@@ -11,50 +11,6 @@ export function toJson(value: unknown): Prisma.InputJsonValue {
 }
 
 /**
- * A stored JSON value with ids replaced by others wherever they are written (a value, a part of one, a key: ids are
- * unique random strings, found only where they are that id), each id given kept once in a list (where it first is,
- * a duplicate already there before dropped too; the other values of the lists as they are), a key already there kept
- * with its own value.
- * @param {unknown} value Value, as read from a JSON column.
- * @param {ReadonlyMap<string, string>} ids Id given instead of each id replaced.
- * @returns {unknown} Value to store.
- */
-export function withIdsReplaced(value: unknown, ids: ReadonlyMap<string, string>): unknown {
-  const given = new Set(ids.values());
-  /**
-   * A text with every id replaced.
-   * @param {string} text Text.
-   * @returns {string} Text.
-   */
-  const replaced = (text: string): string => [...ids].reduce((current, [from, into]) => current.split(from).join(into), text);
-  if (typeof value === 'string') return replaced(value);
-  if (Array.isArray(value)) {
-    const seen = new Set<unknown>();
-    const items: unknown[] = [];
-    for (const item of value) {
-      const written = withIdsReplaced(item, ids);
-      if (typeof written === 'string' && given.has(written)) {
-        if (seen.has(written)) continue;
-        seen.add(written);
-      }
-      items.push(written);
-    }
-    return items;
-  }
-  if (value !== null && typeof value === 'object') {
-    const entries = new Map<string, unknown>();
-    for (const [key, item] of Object.entries(value)) {
-      const written = replaced(key);
-      // The key of an id given was already there: it keeps its own value.
-      if (written !== key && Object.hasOwn(value, written)) continue;
-      entries.set(written, withIdsReplaced(item, ids));
-    }
-    return Object.fromEntries(entries);
-  }
-  return value;
-}
-
-/**
  * What a reference written in a stored JSON value becomes: the text given instead, null to drop it, undefined to keep
  * it as it is.
  * @param {string} text Text of the JSON (a value of a list or of a field, or a key).
@@ -66,15 +22,19 @@ export type ReferenceRewrite = (text: string, field: string | undefined) => stri
 /**
  * A stored JSON value with its references rewritten wherever they are written as a whole text (a value of a list, of
  * a field, or a key): a text dropped leaves its list, or its field is left out (its default then applies); a text
- * given instead is kept once in its list; a key given instead that is already there keeps its own value. Numbers,
- * booleans and the texts the rewrite keeps stay as they are.
+ * given instead is kept once in its list, where it first is (a copy of it already there before leaves too, the other
+ * values of the list as they are); a key given instead that is already there keeps its own value. Numbers, booleans
+ * and the texts the rewrite keeps stay as they are.
  * @param {unknown} value Value, as read from a JSON column.
  * @param {ReferenceRewrite} rewrite What each text becomes.
  * @param {string} [field] Field of the filter condition the value is in. Optional. Default = none.
  * @returns {unknown} Value to store.
  */
 export function withReferencesRewritten(value: unknown, rewrite: ReferenceRewrite, field?: string): unknown {
+  // A text alone (a JSON column holding a text): rewritten, kept when dropped (it has no list nor field to leave).
+  if (typeof value === 'string') return rewrite(value, field) ?? value;
   if (Array.isArray(value)) {
+    const given = new Set<string>();
     const items: unknown[] = [];
     for (const item of value) {
       if (typeof item !== 'string') {
@@ -83,10 +43,16 @@ export function withReferencesRewritten(value: unknown, rewrite: ReferenceRewrit
       }
       const written = rewrite(item, field);
       if (written === null) continue;
-      if (written === undefined) items.push(item);
-      else if (!items.includes(written) && !value.includes(written)) items.push(written);
+      if (written !== undefined && written !== item) given.add(written);
+      items.push(written ?? item);
     }
-    return items;
+    const seen = new Set<string>();
+    return items.filter((item) => {
+      if (typeof item !== 'string' || !given.has(item)) return true;
+      if (seen.has(item)) return false;
+      seen.add(item);
+      return true;
+    });
   }
   if (value !== null && typeof value === 'object') {
     const own = value as Record<string, unknown>;
@@ -119,5 +85,18 @@ export function referencesDropped(ids: Iterable<string>): ReferenceRewrite {
   return (text) => {
     const at = text.lastIndexOf(':');
     return gone.has(text) || (at > 0 && gone.has(text.slice(at + 1))) ? null : undefined;
+  };
+}
+
+/**
+ * Rewrite replacing ids by others wherever they are written in a text (the whole text, or a part of it: a key mixing
+ * kinds, « c:<id> »…). Ids are unique random strings (cuid): a text holds one only where it is that id.
+ * @param {ReadonlyMap<string, string>} ids Id given instead of each id replaced.
+ * @returns {ReferenceRewrite} Rewrite.
+ */
+export function idsReplaced(ids: ReadonlyMap<string, string>): ReferenceRewrite {
+  return (text) => {
+    const written = [...ids].reduce((current, [from, into]) => current.split(from).join(into), text);
+    return written === text ? undefined : written;
   };
 }

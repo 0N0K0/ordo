@@ -4,7 +4,7 @@ import { isUniqueConflict, notFound, parseInput } from '../../graphql/errors';
 import { checkedPatch } from '../core/patch';
 import { currentWorkspaceId } from '../../workspace-context';
 import { toJson } from '../core/json';
-import { lockedFilterRows, type SavedFilterRows } from '../core/saved-filters';
+import type { SavedFilterRows } from '../core/saved-filters';
 import { meContributorId } from '../people/contributors';
 
 /**
@@ -106,6 +106,7 @@ function changeStoredSettings(userId: string, changes: MyDaySettingsPatch): Prom
  * reads them).
  */
 export const MY_DAY_FILTER_ROWS: SavedFilterRows = {
-  rows: () => lockedFilterRows('UserWorkspaceSettings', 'myDay'),
+  table: 'UserWorkspaceSettings',
+  column: 'myDay',
   write: (id, myDay) => prisma.userWorkspaceSettings.update({ where: { id }, data: { myDay } }),
 };
