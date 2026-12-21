@@ -74,10 +74,10 @@ Lecture seule, et plus utilisée :
 
 Source : `apps/api/src/services/mail/imap.ts`.
 
-- Une connexion par boîte, ouverte à la demande et gardée 5 minutes d’inactivité ; les opérations d’une boîte passent l’une après l’autre.
+- Une connexion par boîte, ouverte à la demande et gardée 5 minutes d’inactivité ; les opérations d’une boîte passent l’une après l’autre, et celles qui arrivent pendant qu’elle s’ouvre l’attendent (une seule connexion ouverte). Une connexion qui ne s’ouvre pas donne sa propre erreur (mot de passe refusé, serveur injoignable, trop de connexions…), jamais « Connection not available ».
 - Délais : 15 s pour la connexion et l’accueil du serveur (IMAP), puis 90 s de silence au plus (`socketTimeout`) ; SMTP (boîtes et mails de l’application, `SMTP_TIMEOUTS`) : 15 s pour la connexion et l’accueil, puis 60 s de silence au plus. Une requête qui parle au serveur mail finit donc toujours.
 - Gardée sans opération, la connexion attend en IDLE, où Gmail ou iCloud ne disent rien : l’attente est relancée toutes les 60 s (`maxIdleTime`), avant les 90 s de silence qui la fermeraient.
-- Une erreur ou une fermeture de la connexion la retire du cache ; la suivante est rouverte. Une connexion gardée que le serveur a fermée entre-temps (« Connection not available », `isConnectionGone`) est remplacée par une nouvelle, et l’opération refaite une fois sur elle ; perdue de nouveau, l’erreur « Serveur IMAP injoignable ou en erreur (…). ».
+- Une erreur ou une fermeture de la connexion la retire du cache ; la suivante est rouverte. Une connexion gardée que le serveur a fermée entre-temps (« Connection not available », `isConnectionGone`) est remplacée par une nouvelle, et l’opération refaite une fois sur elle (une connexion perdue ne ferme jamais celle ouverte après elle) ; perdue de nouveau, l’erreur « Serveur IMAP injoignable ou en erreur (…). ».
 - Chaque opération sur un dossier le verrouille, puis le libère quoi qu’il arrive.
 - La réception est le dossier `INBOX` (sans tenir compte de la casse) ; elle est nommée « Réception ».
 - Un dossier `\Noselect` ou `\NonExistent` n’est pas listé.
