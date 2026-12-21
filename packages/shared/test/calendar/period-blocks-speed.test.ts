@@ -22,9 +22,10 @@ function bestTime(taskCount: number, taskMinutes: number, runs = 7): { ms: numbe
 }
 
 describe('periodBlocks: speed over the days ahead', () => {
-  it('places 62 days of 40 routines and 300 tasks of 3 h, most of them with no day, in less than 100 ms', () => {
+  it('places 62 days of 40 routines and 300 tasks of 3 h, most of them with no day, in less than 250 ms', () => {
     const { ms, unplaced } = bestTime(300, 180);
     expect(unplaced).toBeGreaterThan(100);
-    expect(ms).toBeLessThan(100);
+    // About 13 ms alone; the whole suite running at once makes it several times slower.
+    expect(ms).toBeLessThan(250);
   });
 });
