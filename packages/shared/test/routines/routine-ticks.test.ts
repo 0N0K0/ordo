@@ -314,9 +314,28 @@ describe('routineGroupStatesOn', () => {
     // Two occurrences of the same sub-routine listed that day: each one needs one ticked.
     const twice = [occurrence('a', [slot(0, true, { optional: true })]), occurrence('a', [slot(0, false, { optional: true })], { date: '2026-11-24', startDate: '2026-11-24' })];
     expect(routineGroupStatesOn(tree, twice, DAY).get('p')).toMatchObject({ counted: 0, complete: false });
-    // Read on the moments listed that day only: one ticked the day before is not listed that day, the other is.
+    // Open several days, read on the whole occurrence as the table: one optional moment ticked the day before, the
+    // other still listed that day: done.
     const days = [occurrence('a', [slot(0, false, { optional: true, doneAt: '2026-11-24T08:00:00Z' }), slot(1, false, { optional: true })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
-    expect(routineGroupStatesOn(tree, days, DAY).get('p')).toMatchObject({ counted: 0, complete: false });
+    expect(routineGroupStatesOn(tree, days, DAY).get('p')).toMatchObject({ counted: 0, complete: true });
+    // Its required moment done the day before, an optional one still to tick: done.
+    const required = [occurrence('a', [slot(0, false, { doneAt: '2026-11-24T08:00:00Z' }), slot(1, false, { optional: true })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
+    expect(routineGroupStatesOn(tree, required, DAY).get('p')).toMatchObject({ counted: 0, complete: true });
+    // A required moment possible another day of the occurrence, not ticked: not done, an optional one ticked or not.
+    const later = [occurrence('a', [slot(0, true, { optional: true }), slot(1, false, { windows: [], possible: true })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
+    expect(routineGroupStatesOn(tree, later, DAY).get('p')).toMatchObject({ counted: 0, complete: false });
+    // A required moment possible on no day of the occurrence, not ticked, an optional one ticked: done.
+    const impossible = [occurrence('a', [slot(0, true, { optional: true }), slot(1, false, { windows: [], possible: false })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
+    expect(routineGroupStatesOn(tree, impossible, DAY).get('p')).toMatchObject({ counted: 0, complete: true });
+    // Its only tick on a moment made impossible since (as the table): done; another optional one listed that day.
+    const since = [occurrence('a', [slot(0, false, { doneAt: '2026-11-24T08:00:00Z', windows: [], possible: false }), slot(1, false, { optional: true })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
+    expect(routineGroupStatesOn(tree, since, DAY).get('p')).toMatchObject({ counted: 0, complete: true });
+    // Ticked before its « Ouverture »: done.
+    const early = [occurrence('a', [slot(0, false, { optional: true, doneAt: '2026-11-20T08:00:00Z' }), slot(1, false, { optional: true })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
+    expect(routineGroupStatesOn(tree, early, DAY).get('p')).toMatchObject({ counted: 0, complete: true });
+    // A moment ticked a day after: not done that day.
+    const after = [occurrence('a', [slot(0, false, { optional: true, doneAt: '2026-11-26T08:00:00Z' }), slot(1, false, { optional: true })], { startDate: '2026-11-24', dueDate: '2026-11-26' })];
+    expect(routineGroupStatesOn(tree, after, DAY).get('p')).toMatchObject({ counted: 0, complete: false });
     // With another sub-routine counting: only that one counts.
     const occurrences = [occurrence('a', [slot(0, false, { optional: true })]), occurrence('b', [slot(0, true)])];
     expect(routineGroupStatesOn(tree, occurrences, DAY).get('p')).toMatchObject({ counted: 1, done: 1, complete: true });
