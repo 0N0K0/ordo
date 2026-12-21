@@ -171,13 +171,13 @@ const RoutineReminderOccurrenceRef = builder.objectRef<routines.RoutineReminderO
     firstDay: t.field({
       type: 'Date',
       nullable: true,
-      description: 'First day of its opening its condition allows one of its times of the day not ticked on (the first day « Ma journée » shows it): the day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of the opening; the due day `date`: those from the end); null: none (those do not ring).',
+      description: 'First day of its opening its condition allows one of its required times of the day not ticked on: the day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of the opening; the due day `date`: those from the end); null: none (those do not ring).',
       resolve: (occurrence) => parseOptionalDay(occurrence.firstDay),
     }),
-    slots: t.field({ type: [RoutineReminderSlotRef], description: 'Its times of the day not ticked allowed on its real due day, with their hours that day (the moments its reminders « N min avant » the due day count from: `routineSlotAnchors`).', resolve: (occurrence) => occurrence.slots }),
+    slots: t.field({ type: [RoutineReminderSlotRef], description: 'Its required times of the day not ticked (an optional one never rings) allowed on its real due day, with their hours that day (the moments its reminders « N min avant » the due day count from: `routineSlotAnchors`).', resolve: (occurrence) => occurrence.slots }),
     openingSlots: t.field({
       type: [RoutineReminderSlotRef],
-      description: 'Its times of the day not ticked allowed on `firstDay`, with their hours that day (the moments its reminders « N min avant » the start or the end of the opening count from).',
+      description: 'Its required times of the day not ticked (an optional one never rings) allowed on `firstDay`, with their hours that day (the moments its reminders « N min avant » the start or the end of the opening count from).',
       resolve: (occurrence) => occurrence.openingSlots,
     }),
   }),

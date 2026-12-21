@@ -85,6 +85,32 @@ describe('rappels des routines', () => {
     expect(await routineRingTimes(id)).toEqual([]);
   });
 
+  it('never rings an optional time of the day, even with a required one not ticked', async () => {
+    // Every day, the morning required, the evening optional: only the morning rings.
+    const id = await routine({ ...MORNING, moments: [{ fromTime: '08:00', dueTime: '09:00' }, { fromTime: '18:00', dueTime: '19:00', optional: true }] });
+    const occurrences = await remindedOccurrences(id);
+    expect(occurrences.map((occurrence) => occurrence.date)).toEqual(['2026-11-03', '2026-11-04']);
+    expect(occurrences[0].slots).toEqual([{ slot: 0, fromTime: '08:00', dueTime: '09:00' }]);
+    expect(await routineRingTimes(id)).toEqual([parisAt('2026-11-03', 7, 45), parisAt('2026-11-04', 7, 45)].map((at) => at.toISOString()));
+  });
+
+  it('counts its reminders from the opening from the first day a required time is allowed, and ticks a required one', async () => {
+    // Due on Sundays, open 4 days before: the optional moment every day, the required one on Saturday only.
+    const id = await routine({
+      label: 'Courses',
+      startDate: '2026-11-01',
+      recurrence: rule({ weekdays: [7] }),
+      opensOn: { mode: 'BEFORE', days: 4 },
+      moments: [{ fromTime: '10:00', dueTime: '11:00', optional: true }, { fromTime: '10:00', dueTime: '11:00', onWeekdays: [6] }],
+      reminders: [{ before: null, at: '09:00', days: null }],
+    });
+    const sunday = (await remindedOccurrences(id)).find((occurrence) => occurrence.date === '2026-11-08');
+    expect(sunday).toMatchObject({ day: '2026-11-04', firstDay: '2026-11-07' });
+    const rings = await runInWorkspace(workspace, async () => routineRings([remindedRoutine(await routineWithChecks(id), await loadScheduleContext())]));
+    const atNine = rings.filter((ring) => ring.at.toISOString() === parisAt('2026-11-07', 9).toISOString());
+    expect(atNine.map((ring) => ring.slot)).toEqual([1]);
+  });
+
   it('rings nothing for a routine that has sub-routines: each sub-routine rings its own', async () => {
     const parent = await routine({ ...MORNING, label: 'Rituel du matin' });
     const child = await routine({ ...MORNING, label: 'Ouvrir les volets', parentId: parent, inheritedFields: ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'] });
