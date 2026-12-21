@@ -206,7 +206,9 @@ const PatchRoutineDocument = graphql(`
 
 const MoveRoutineDocument = graphql(`
   mutation MoveRoutine($id: ID!, $beforeId: ID, $parentId: ID, $categoryIds: [ID!], $confirmLoss: Boolean) {
-    moveRoutine(id: $id, beforeId: $beforeId, parentId: $parentId, categoryIds: $categoryIds, confirmLoss: $confirmLoss)
+    moveRoutine(id: $id, beforeId: $beforeId, parentId: $parentId, categoryIds: $categoryIds, confirmLoss: $confirmLoss) {
+      id
+    }
   }
 `);
 

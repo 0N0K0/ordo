@@ -4697,7 +4697,7 @@ export type MoveProjectMutationVariables = Exact<{
 }>;
 
 
-export type MoveProjectMutation = { moveProject: boolean };
+export type MoveProjectMutation = { moveProject: { id: string } };
 
 export type CreateProjectStatusMutationVariables = Exact<{
   input: LabelColorInput;
@@ -4790,7 +4790,7 @@ export type MoveRoutineMutationVariables = Exact<{
 }>;
 
 
-export type MoveRoutineMutation = { moveRoutine: boolean };
+export type MoveRoutineMutation = { moveRoutine: { id: string } };
 
 export type BulkUpdateRoutinesMutationVariables = Exact<{
   ids: Array<string | number> | string | number;
@@ -5448,7 +5448,7 @@ export type MoveTaskMutationVariables = Exact<{
 }>;
 
 
-export type MoveTaskMutation = { moveTask: boolean };
+export type MoveTaskMutation = { moveTask: { id: string } };
 
 export type AddTaskBlockMutationVariables = Exact<{
   blockerId: string | number;
@@ -11940,7 +11940,9 @@ export const ClientDocumentCountDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<ClientDocumentCountQuery, ClientDocumentCountQueryVariables>;
 export const MoveProjectDocument = new TypedDocumentString(`
     mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
-  moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
+  moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<MoveProjectMutation, MoveProjectMutationVariables>;
 export const CreateProjectStatusDocument = new TypedDocumentString(`
@@ -12468,7 +12470,9 @@ export const MoveRoutineDocument = new TypedDocumentString(`
     parentId: $parentId
     categoryIds: $categoryIds
     confirmLoss: $confirmLoss
-  )
+  ) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<MoveRoutineMutation, MoveRoutineMutationVariables>;
 export const BulkUpdateRoutinesDocument = new TypedDocumentString(`
@@ -13945,7 +13949,9 @@ export const DuplicateTaskDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DuplicateTaskMutation, DuplicateTaskMutationVariables>;
 export const MoveTaskDocument = new TypedDocumentString(`
     mutation MoveTask($id: ID!, $beforeId: ID, $parentId: ID) {
-  moveTask(id: $id, beforeId: $beforeId, parentId: $parentId)
+  moveTask(id: $id, beforeId: $beforeId, parentId: $parentId) {
+    id
+  }
 }
     `) as unknown as TypedDocumentString<MoveTaskMutation, MoveTaskMutationVariables>;
 export const AddTaskBlockDocument = new TypedDocumentString(`

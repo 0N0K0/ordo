@@ -14,7 +14,7 @@ const API_SYNTAX_RULES = [
   // A link between two items (a block, a relation of tasks) and the lists put in a checklist create no item of their own.
   {
     selector:
-      "CallExpression[callee.property.name='mutationFields'] > ArrowFunctionExpression :matches(ArrowFunctionExpression > ObjectExpression, ArrowFunctionExpression > BlockStatement > ReturnStatement > ObjectExpression) > Property[key.name=/^(create(?!MailFolder$)|duplicate|import|update|rename(?!MailFolder$)|convert|save|copy|finalize|accept|record|reset(?!Password$)|attach|subscribe|add(?!(TaskBlock|TaskRelation|ListToChecklist)$))/] > CallExpression[callee.property.name=/^(id|idList|boolean|int|float|string)$/]",
+      "CallExpression[callee.property.name='mutationFields'] > ArrowFunctionExpression :matches(ArrowFunctionExpression > ObjectExpression, ArrowFunctionExpression > BlockStatement > ReturnStatement > ObjectExpression) > Property[key.name=/^(create(?!MailFolder$)|duplicate|import|update|rename(?!MailFolder$)|convert|save|copy|finalize|accept|record|reset(?!Password$)|attach|subscribe|move(?=(Task|Project|Routine)$)|add(?!(TaskBlock|TaskRelation|ListToChecklist)$))/] > CallExpression[callee.property.name=/^(id|idList|boolean|int|float|string)$/]",
     message: 'Rendre l’élément enregistré (t.prismaField + reloaded, graphql/reload.ts), pas son identifiant, true, un nombre ni un texte.',
   },
   // The stock of a product, all places together: one reading.

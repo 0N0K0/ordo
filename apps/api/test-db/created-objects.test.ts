@@ -8,7 +8,7 @@ import { createClient } from '../src/services/projects/clients';
 import { createProduct, createShoppingList, setItemPurchased } from '../src/services/shopping/shopping';
 import { addToStock } from '../src/services/shopping/stock';
 import { prisma } from '../src/db';
-import { createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, projectFactory, rule, taskFactory } from '../prisma/fixtures/factories';
+import { createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, projectFactory, routineFactory, rule, taskFactory } from '../prisma/fixtures/factories';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -215,5 +215,33 @@ describe('mutations de création', () => {
       files: [file('devis.pdf'), file('bon.pdf')],
     })) as unknown as { addAccountingAttachments: Item[] };
     expect(attachments.map((item) => item.filename)).toEqual(['devis.pdf', 'bon.pdf']);
+  });
+});
+
+describe('déplacements dans un arbre', () => {
+  it('give the item moved as saved, under its new parent: a task, a project, a routine', async () => {
+    const { parent, task, home, garden, morning, coffee } = await runInWorkspace(workspace, async () => ({
+      parent: await taskFactory.create({ label: 'Maison' }),
+      task: await taskFactory.create({ label: 'Peindre' }),
+      home: await projectFactory.create({ label: 'Maison' }),
+      garden: await projectFactory.create({ label: 'Jardin' }),
+      morning: await routineFactory.create({ label: 'Matin' }),
+      coffee: await routineFactory.create({ label: 'Café' }),
+    }));
+    const { moveTask } = await request('mutation ($id: ID!, $parentId: ID) { moveTask(id: $id, parentId: $parentId) { id parentId } }', { id: task.id, parentId: parent.id });
+    expect(moveTask).toEqual({ id: task.id, parentId: parent.id });
+    const { moveProject } = await request('mutation ($id: ID!, $parentId: ID) { moveProject(id: $id, parentId: $parentId, index: 0) { id parentId } }', { id: garden.id, parentId: home.id });
+    expect(moveProject).toEqual({ id: garden.id, parentId: home.id });
+    const { moveRoutine } = await request('mutation ($id: ID!, $parentId: ID) { moveRoutine(id: $id, parentId: $parentId) { id parentId } }', { id: coffee.id, parentId: morning.id });
+    expect(moveRoutine).toEqual({ id: coffee.id, parentId: morning.id });
+  });
+
+  it('a move refused gives an error, nothing moved', async () => {
+    const task = await runInWorkspace(workspace, () => taskFactory.create({ label: 'Peindre' }));
+    const result = await runInWorkspace(workspace, async () =>
+      execute({ schema, document: parse('mutation ($id: ID!) { moveTask(id: $id, beforeId: "cmissing000000000000000000") { id } }'), variableValues: { id: task.id }, contextValue: context }),
+    );
+    expect(result.errors?.[0]?.message).toBe('Tâche introuvable.');
+    expect(result.data).toBeNull();
   });
 });

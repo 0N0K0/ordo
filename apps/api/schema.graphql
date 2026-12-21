@@ -3624,7 +3624,7 @@ type Mutation {
   """
   movePlace(id: ID!, index: Int!, parentId: ID): Boolean!
 
-  """Moves a project with its sub-projects."""
+  """Moves a project with its sub-projects; gives it back as saved."""
   moveProject(
     """
     Client of a root project, null for "no client" (ignored with a parent).
@@ -3635,11 +3635,11 @@ type Mutation {
 
     """Target parent project, null for a root project."""
     parentId: ID
-  ): Boolean!
+  ): Project!
   moveProjectResource(id: ID!, index: Int!): Boolean!
 
   """
-  Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved.
+  Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved. Gives it back as saved.
   """
   moveRoutine(
     beforeId: ID
@@ -3651,7 +3651,7 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
     parentId: ID
-  ): Boolean!
+  ): Routine!
 
   """
   Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime, at? } | null] by time of the day, at: the start of its block placed by hand in the calendar; null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).
@@ -3675,9 +3675,9 @@ type Mutation {
   moveStockLocation(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Places a task before another one in the manual order (at the end when beforeId is null), and under parentId when given (null: top-level task; omitted: parent unchanged).
+  Places a task before another one in the manual order (at the end when beforeId is null), and under parentId when given (null: top-level task; omitted: parent unchanged); gives it back as saved.
   """
-  moveTask(beforeId: ID, id: ID!, parentId: ID): Boolean!
+  moveTask(beforeId: ID, id: ID!, parentId: ID): Task!
   moveTaskView(id: ID!, index: Int!): Boolean!
 
   """

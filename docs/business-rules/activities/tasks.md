@@ -153,6 +153,7 @@ Source : `moveTask`, `moveBefore` (`services/core/ordering.ts`, partagé avec le
 - `parentId` donné : change aussi de parent (vérifié comme ci-dessus) ; `null` : tâche de premier niveau ; omis : parent inchangé.
 - Une tâche archivée ne se déplace pas.
 - Seules les lignes dont la position change sont écrites.
+- La mutation rend la tâche telle qu’enregistrée, sous son nouveau parent.
 
 ## Blocages et relations
 

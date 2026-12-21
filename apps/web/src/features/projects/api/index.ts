@@ -220,7 +220,9 @@ const ClientDocumentCountDocument = graphql(`
 
 const MoveProjectDocument = graphql(`
   mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
-    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
+    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index) {
+      id
+    }
   }
 `);
 

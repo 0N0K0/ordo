@@ -3,7 +3,7 @@ import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, rea
 import { prisma } from '../../db';
 import { reloaded, reloadedAll } from '../reload';
 import { env } from '../../env';
-import { clientError, done, orNotFound } from '../errors';
+import { clientError, orNotFound } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
 import * as routines from '../../services/routines/routines';
 import { convertRoutineToTask, convertTaskToRoutine } from '../../services/routines/conversion';
@@ -994,11 +994,15 @@ builder.mutationFields((t) => ({
       return routineSaved(id, removed);
     },
   }),
-  moveRoutine: t.boolean({
+  moveRoutine: t.prismaField({
+    type: 'Routine',
     description:
-      'Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved.',
+      'Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved. Gives it back as saved.',
     args: { id: t.arg.id({ required: true }), beforeId: t.arg.id(), parentId: t.arg.id(), categoryIds: t.arg.idList(), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
-    resolve: (_root, { id, beforeId, parentId, categoryIds, confirmLoss }) => done(routines.moveRoutine(id, beforeId ?? null, parentId, categoryIds || null, confirmLoss ?? false)),
+    resolve: async (query, _root, { id, beforeId, parentId, categoryIds, confirmLoss }) => {
+      await routines.moveRoutine(id, beforeId ?? null, parentId, categoryIds || null, confirmLoss ?? false);
+      return reloaded(prisma.routine, query, { id });
+    },
   }),
   bulkUpdateRoutines: t.field({
     type: RemovedLinksResult,
