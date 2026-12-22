@@ -16,7 +16,7 @@ import { batchedBy } from '../batch';
 import { fromDecimal } from '../../services/core/decimal';
 import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { patchOf } from '../patch-input';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 import { itemTarget } from '../item-target';
 import { attachEntry, ENTRY_SHARED, entryShared, shoppingListPayments } from '../../services/shopping/entry-links';
 import { LIST_PROJECTS, listProjectSources } from '../../services/shopping/list-projects';
@@ -329,8 +329,9 @@ builder.queryFields((t) => ({
 
 /** A list just created: its id, and what its lists added. */
 const NewShoppingListRef = builder.objectRef<{ id: string; lists: ListsAdded }>('NewShoppingList').implement({
+  description: 'A shopping list created, with what its lists added.',
   fields: (t) => ({
-    id: t.exposeID('id'),
+    shoppingList: t.prismaField({ type: 'ShoppingList', description: 'The list, as saved.', resolve: (query, created) => reloaded(prisma.shoppingList, query, created) }),
     lists: t.field({ type: ListsAddedRef, description: 'What its lists added, and what the stock covers.', resolve: (created) => created.lists }),
   }),
 });
@@ -405,10 +406,14 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (query, _root, { id }) => reloaded(prisma.shoppingList, query, shopping.duplicateShoppingList(id)),
   }),
-  attachShoppingListEntry: t.boolean({
-    description: 'Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).',
+  attachShoppingListEntry: t.prismaField({
+    type: 'ShoppingList',
+    description: 'Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null); gives the list back as saved.',
     args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
-    resolve: (_root, { id, entryId }) => done(attachEntry({ shoppingListId: id }, entryId || null)),
+    resolve: async (query, _root, { id, entryId }) => {
+      await attachEntry({ shoppingListId: id }, entryId || null);
+      return reloaded(prisma.shoppingList, query, { id });
+    },
   }),
   deleteShoppingList: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -420,11 +425,12 @@ builder.mutationFields((t) => ({
     args: { shoppingListId: t.arg.id(), orderId: t.arg.id(), input: t.arg({ type: ItemInput, required: true }) },
     resolve: (query, _root, { shoppingListId, orderId, input }) => reloaded(prisma.shoppingItem, query, shopping.addItem(itemTarget(shoppingListId, orderId), itemInput(input))),
   }),
-  addShoppingProducts: t.int({
+  addShoppingProducts: t.prismaField({
+    type: ['ShoppingItem'],
     description:
-      'Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.',
+      'Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; gives the items added or put in it, as saved.',
     args: { shoppingListId: t.arg.id(), orderId: t.arg.id(), productIds: t.arg.idList({ required: true }) },
-    resolve: (_root, { shoppingListId, orderId, productIds }) => shopping.addProducts(itemTarget(shoppingListId, orderId), productIds),
+    resolve: (query, _root, { shoppingListId, orderId, productIds }) => reloadedAll(prisma.shoppingItem, query, shopping.addProducts(itemTarget(shoppingListId, orderId), productIds)),
   }),
   updateShoppingItem: t.prismaField({
     type: 'ShoppingItem',

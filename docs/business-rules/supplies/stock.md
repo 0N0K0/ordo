@@ -64,7 +64,7 @@ Une quantité sort du stock d'un produit à un emplacement (ou à tous ses empla
 - Produit (`productId`, « Produit introuvable. ») et emplacement (`locationId`, aucun : sans emplacement) de la ligne ; produit archivé refusé.
 - Achat ou correction positive : entrée (lot donné, ou date `expiresAt`). Consommation, perte ou correction négative : sortie.
 - Rien n'a pu sortir : « Il n'y en a plus en stock. ».
-- Renvoie la quantité déplacée, signée.
+- Rend le produit tel qu’enregistré (son stock).
 
 ### Date d'un lot
 

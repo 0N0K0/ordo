@@ -89,7 +89,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 ### Déplacement
 
-`moveProject(id, { parentId, clientId, index })` place le projet (et ses sous-projets) à un index parmi ses **frères actifs** sous un parent ou à la racine d’un client (`clientId: null` = « Sans client »). Refusé si un de ses nouveaux frères porte son libellé (« Un projet porte déjà ce libellé. »). Mêmes contrôles d’arbre que ci-dessus. Un projet archivé ne se déplace pas (« Élément archivé : restaurez-le pour le modifier. »), ni sous un parent archivé (même message, champ `parentId`).
+`moveProject(id, { parentId, clientId, index })` (la mutation rend le projet tel qu’enregistré) place le projet (et ses sous-projets) à un index parmi ses **frères actifs** sous un parent ou à la racine d’un client (`clientId: null` = « Sans client »). Refusé si un de ses nouveaux frères porte son libellé (« Un projet porte déjà ce libellé. »). Mêmes contrôles d’arbre que ci-dessus. Un projet archivé ne se déplace pas (« Élément archivé : restaurez-le pour le modifier. »), ni sous un parent archivé (même message, champ `parentId`).
 
 ### Favoris
 

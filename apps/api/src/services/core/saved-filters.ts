@@ -1,7 +1,7 @@
 import type { Prisma } from '../../generated/prisma/client';
 import { prisma } from '../../db';
 import { currentWorkspaceId } from '../../workspace-context';
-import { toJson, withReferencesRewritten, type ReferenceRewrite } from './json';
+import { holdsAnyId, toJson, withReferencesRewritten, type ReferenceRewrite } from './json';
 import { LOCKS, lockUntilCommit } from './locks';
 
 /**
@@ -60,18 +60,19 @@ export async function lockSavedFilters(): Promise<void> {
  * caller, under the lock of the saved filters of the workspace (`lockSavedFilters`): only the rows whose JSON holds one
  * of the texts looked for, and changes, are written.
  * @param {readonly SavedFilterRows[]} tables Saved filters, by table.
- * @param {readonly string[]} texts Texts looked for (the ids concerned): a row holding none of them is left as it is.
+ * @param {readonly string[]} texts Ids concerned (`holdsAnyId`): a row holding none of them is left as it is.
  * @param {ReferenceRewrite} rewrite What each text of the JSON becomes.
  * @returns {Promise<void>}
  */
 export async function rewriteSavedFilters(tables: readonly SavedFilterRows[], texts: readonly string[], rewrite: ReferenceRewrite): Promise<void> {
   if (!texts.length) return;
   await lockSavedFilters();
+  const looked = new Set(texts);
   for (const table of tables) {
     for (const row of await lockedFilterRows(table.table, table.column)) {
       if (row.value === null || row.value === undefined) continue;
+      if (!holdsAnyId(row.value, looked)) continue;
       const before = JSON.stringify(row.value);
-      if (!texts.some((text) => before.includes(text))) continue;
       const rewritten = withReferencesRewritten(row.value, rewrite);
       const after = table.settled ? table.settled(row.value, rewritten) : rewritten;
       if (JSON.stringify(after) !== before) await table.write(row.id, toJson(after));

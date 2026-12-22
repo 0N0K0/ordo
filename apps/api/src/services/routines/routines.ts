@@ -447,15 +447,15 @@ export interface RoutineReminderOccurrence {
   /** Its first day (« Ouverture »). */
   day: string;
   /**
-   * First day of its opening its condition allows one of its times of the day not ticked on (`firstShownDay`): the day
+   * First day of its opening its condition allows one of its required times of the day not ticked on (`firstShownDay`): the day
    * its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or
    * the end of the opening); null: none (those do not ring).
    */
   firstDay: string | null;
-  /** Its times of the day not ticked allowed on `firstDay`, with their hours that day (those « avant » the opening ring for). */
+  /** Its required times of the day not ticked (an optional one never rings) allowed on `firstDay`, with their hours that day (those « avant » the opening ring for). */
   openingSlots: RemindedRoutineSlot[];
   /**
-   * Its times of the day not ticked allowed on its real due day, with their hours that day (« dès », « jusqu'à »): the
+   * Its required times of the day not ticked (an optional one never rings) allowed on its real due day, with their hours that day (« dès », « jusqu'à »): the
    * shared `routineSlotAnchors` gives the moments its reminders « N min avant » its due day count from.
    */
   slots: RemindedRoutineSlot[];
@@ -475,7 +475,7 @@ const remindedSlot = ({ index, fromTime, dueTime, endDays, endTime }: RoutineDay
 /**
  * Occurrences the reminders of a routine ring for: its current one while not done and its next one (a reminder up to 24
  * hours before may ring before it opens), each with its first day (« Ouverture »), the first day of its opening it
- * shows on (`firstShownDay`), and its times of the day not ticked, with their hours (a time without any hour too: from
+ * shows on (`firstShownDay`), and its required times of the day not ticked (an optional one never rings), with their hours (a time without any hour too: from
  * 00:00 to midnight).
  * With reminders « N jours avant » (`ahead` days at most), also the later occurrences that open within those days.
  * An archived routine has none (no occurrence), nor a routine that has sub-routines not archived (a group: its
@@ -507,7 +507,8 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
     // time of the day it must do (`momentsRequired`: optional ones only) never rings.
     if (!momentsRequired(slots) || momentsDone(slots, (index) => ticked.has(index))) return [];
     const span: RoutineSpan = occurrenceOn(routine, due, schedules) ?? { start: due, end: due };
-    const open = slots.flatMap((slot, index) => (ticked.has(index) ? [] : [{ ...slot, index, done: false }]));
+    // Its times of the day still to ring: neither ticked nor optional (an optional one never rings).
+    const open = slots.flatMap((slot, index) => (ticked.has(index) || slot.optional ? [] : [{ ...slot, index, done: false }]));
     const first = firstShownDay(routine, due, span, open, schedules);
     // Its real due day, with the times of the day allowed that day (at their hours that day).
     const dueDay = span.due ?? span.end;
@@ -594,8 +595,8 @@ export function slotsOnDay<S extends RoutineDaySlot & { done: boolean }>(given: 
 }
 
 /**
- * First day of the opening of an occurrence of a routine some of its times of the day can be done on (`slotsOnDay`):
- * the first day « Ma journée » shows it, with those times that day (their hours that day).
+ * First day of the opening of an occurrence of a routine some of the times of the day given can be done on
+ * (`slotsOnDay`; for its reminders: its required ones not ticked), with those times that day (their hours that day).
  * @param {RoutineTiming} routine Routine.
  * @param {string} occurrence Day that identifies the occurrence.
  * @param {RoutineSpan} span Occurrence: its first day to its due day.
@@ -1187,9 +1188,9 @@ async function insertRoutine(input: RoutineInput, copyOf: string | null): Promis
  * inherit, and a value equal to the one they would inherit (`inheritEqualRoutineValues`).
  * @param {string} fromId Routine copied.
  * @param {string} toId Its copy.
- * @returns {Promise<number>} Sub-routines copied.
+ * @returns {Promise<string[]>} Copies, in their order (each after its parent).
  */
-export async function copySubRoutines(fromId: string, toId: string): Promise<number> {
+export async function copySubRoutines(fromId: string, toId: string): Promise<string[]> {
   await assertNotArchived('routine', toId);
   // Not under itself or one of its sub-routines: the copies would be copied again, without end.
   if (toId === fromId || (await subtreeIds('routine', fromId, false)).includes(toId)) throw fieldError('toId', 'Les sous-routines ne se copient pas sous la routine elle-même ni sous l’une d’elles.');
@@ -1214,8 +1215,9 @@ export async function copySubRoutines(fromId: string, toId: string): Promise<num
     }
   }
   // A value of a copy equal to its parent's: that field inherited.
-  await inheritEqualRoutineValues([...copies.values()].filter((id) => id !== toId));
-  return copies.size - 1;
+  const copied = [...copies.values()].filter((id) => id !== toId);
+  await inheritEqualRoutineValues(copied);
+  return copied;
 }
 
 /**

@@ -2914,7 +2914,10 @@ input MilestoneUpdateInput {
 }
 
 type Mutation {
-  acceptQuote(date: Date!, file: File, id: ID!): Boolean!
+  """
+  Marks a quote accepted on a date, with its signed copy when given; gives the quote back as saved.
+  """
+  acceptQuote(date: Date!, file: File, id: ID!): AccountingDocument!
 
   """
   Attaches files to a document; gives the attachments created back as saved, in their order.
@@ -2955,8 +2958,10 @@ type Mutation {
   """Adds an item to a list; gives it back as saved."""
   addListItem(input: ListItemInput!, listId: ID!): ListItem!
 
-  """Adds products of the workspace to a list; returns the number added."""
-  addListProducts(listId: ID!, productIds: [ID!]!): Int!
+  """
+  Adds products of the workspace to a list; gives the items added as saved, in their order.
+  """
+  addListProducts(listId: ID!, productIds: [ID!]!): [ListItem!]!
   addListToChecklist(id: ID!, listId: ID!, multiplier: Float!): Boolean!
 
   """
@@ -2978,9 +2983,9 @@ type Mutation {
   addShoppingItem(input: ShoppingItemInput!, orderId: ID, shoppingListId: ID): ShoppingItem!
 
   """
-  Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; returns the number added or put in it.
+  Adds products to a list or to an order (one of them): a product with an item not bought yet there is left out (one bought is never reused: a new item is added); for an order of a list, its item of the list not bought yet in no order is put in the order, else a new item is made in it, another order never touched; gives the items added or put in it, as saved.
   """
-  addShoppingProducts(orderId: ID, productIds: [ID!]!, shoppingListId: ID): Int!
+  addShoppingProducts(orderId: ID, productIds: [ID!]!, shoppingListId: ID): [ShoppingItem!]!
 
   """
   Adds an item bought on a shopping list to the stock; gives the lot it went into as saved.
@@ -3014,14 +3019,14 @@ type Mutation {
   ): Contributor!
 
   """
-  Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null).
+  Attaches a list to the treasury entry paying its items in no order (adding their split by person), or detaches it (entryId null); gives the list back as saved.
   """
-  attachShoppingListEntry(entryId: ID, id: ID!): Boolean!
+  attachShoppingListEntry(entryId: ID, id: ID!): ShoppingList!
 
   """
-  Attaches an order to the treasury entry paying it (adding its split by person), or detaches it (entryId null).
+  Attaches an order to the treasury entry paying it (adding its split by person), or detaches it (entryId null); gives the order back as saved.
   """
-  attachShoppingOrderEntry(entryId: ID, id: ID!): Boolean!
+  attachShoppingOrderEntry(entryId: ID, id: ID!): ShoppingOrder!
 
   """
   Deletes routines with their sub-routines, or alone (their sub-routines move up a level); returns how many of those given were deleted.
@@ -3166,9 +3171,9 @@ type Mutation {
   ): Routine!
 
   """
-  Copies the sub-routines of a routine under its copy (theirs too); returns how many were copied.
+  Copies the sub-routines of a routine under its copy (theirs too); gives the copies as saved, each after its parent.
   """
-  copySubRoutines(fromId: ID!, toId: ID!): Int!
+  copySubRoutines(fromId: ID!, toId: ID!): [Routine!]!
 
   """
   Creates a draft document (a deposit invoice is made from a quote); gives it back as saved.
@@ -3532,8 +3537,8 @@ type Mutation {
   """Gives a timer more minutes (1 to 60), 24 hours left at most."""
   extendCountdown(id: ID!, minutes: Int!): Countdown!
 
-  """Makes a draft final; returns its number."""
-  finalizeAccountingDocument(id: ID!): String!
+  """Makes a draft final (it gets its number); gives it back as saved."""
+  finalizeAccountingDocument(id: ID!): AccountingDocument!
 
   """
   Groups entries (actual ones, or forecasts: simple ones unless copied) into a new entry whose lines they become (copied: they stay); gives the new entry.
@@ -3619,7 +3624,7 @@ type Mutation {
   """
   movePlace(id: ID!, index: Int!, parentId: ID): Boolean!
 
-  """Moves a project with its sub-projects."""
+  """Moves a project with its sub-projects; gives it back as saved."""
   moveProject(
     """
     Client of a root project, null for "no client" (ignored with a parent).
@@ -3630,11 +3635,11 @@ type Mutation {
 
     """Target parent project, null for a root project."""
     parentId: ID
-  ): Boolean!
+  ): Project!
   moveProjectResource(id: ID!, index: Int!): Boolean!
 
   """
-  Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved.
+  Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved. Gives it back as saved.
   """
   moveRoutine(
     beforeId: ID
@@ -3646,7 +3651,7 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
     parentId: ID
-  ): Boolean!
+  ): Routine!
 
   """
   Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime, at? } | null] by time of the day, at: the start of its block placed by hand in the calendar; null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).
@@ -3664,15 +3669,15 @@ type Mutation {
   ): Date!
 
   """
-  Quantity in or out of the stock of a product at a place by hand; returns the quantity moved (signed).
+  Quantity in or out of the stock of a product at a place by hand; gives the product back as saved (its stock).
   """
-  moveStock(input: StockMoveInput!): Float!
+  moveStock(input: StockMoveInput!): ShoppingProduct!
   moveStockLocation(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Places a task before another one in the manual order (at the end when beforeId is null), and under parentId when given (null: top-level task; omitted: parent unchanged).
+  Places a task before another one in the manual order (at the end when beforeId is null), and under parentId when given (null: top-level task; omitted: parent unchanged); gives it back as saved.
   """
-  moveTask(beforeId: ID, id: ID!, parentId: ID): Boolean!
+  moveTask(beforeId: ID, id: ID!, parentId: ID): Task!
   moveTaskView(id: ID!, index: Int!): Boolean!
 
   """
@@ -3759,7 +3764,9 @@ type Mutation {
     """Parts realized: what the lines of the forecast leave."""
     partRest: Boolean
   ): TreasuryEntry!
-  recordDocumentPayment(id: ID!, input: DocumentPaymentInput!): Boolean!
+
+  """Records a payment of a document; gives the document back as saved."""
+  recordDocumentPayment(id: ID!, input: DocumentPaymentInput!): AccountingDocument!
 
   """
   Subscribes a device of the user to the push notifications (a device used by another user before changes hands).
@@ -3777,7 +3784,7 @@ type Mutation {
   removePushSubscription(id: ID!): Boolean!
 
   """
-  Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before.
+  Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before. Gives the routine back as saved.
   """
   removeRoutineException(
     """Comments deleted with the occurrence, given back on it."""
@@ -3794,7 +3801,7 @@ type Mutation {
     Undo of a cancel or a merge: the occurrence comes back with the exception it had before (moved, kept apart, other times).
     """
     undo: Boolean
-  ): Boolean!
+  ): Routine!
   removeSignedQuote(id: ID!): Boolean!
   removeTaskBlock(blockedId: ID!, blockerId: ID!): Boolean!
   removeTaskRelation(otherId: ID!, taskId: ID!): Boolean!
@@ -3849,9 +3856,9 @@ type Mutation {
   requestPasswordReset(identifier: String!): Boolean!
 
   """
-  Makes a checklist again from the lists of its owner (ticks and changes lost).
+  Makes a checklist again from the lists of its owner (ticks and changes lost); gives it back as saved.
   """
-  resetChecklist(id: ID!): Boolean!
+  resetChecklist(id: ID!): Checklist!
   resetPassword(password: String!, token: String!): Boolean!
 
   """
@@ -4213,14 +4220,14 @@ type Mutation {
   stopTimer(id: ID!): TimeEntry
 
   """
-  Shows a calendar of another workspace in this one (read only); an archived one is refused.
+  Shows a calendar of another workspace in this one (read only); an archived one is refused. Gives its subscription as saved.
   """
-  subscribeCalendar(calendarId: ID!): Boolean!
+  subscribeCalendar(calendarId: ID!): CalendarSubscription!
 
   """
-  Shows a kind of schedules of another workspace (without typeId: its schedules without kind), read only; an archived kind is refused.
+  Shows a kind of schedules of another workspace (without typeId: its schedules without kind), read only; an archived kind is refused. Gives the kind as shown (none: the schedules without kind of a workspace that has none).
   """
-  subscribeScheduleKind(typeId: ID, workspaceId: ID!): Boolean!
+  subscribeScheduleKind(typeId: ID, workspaceId: ID!): ForeignScheduleKind
   syncGithubProject(projectId: ID!): GithubSyncSummary!
 
   """
@@ -4437,7 +4444,7 @@ type Mutation {
   updateRingSettings(input: RingSettingsPatch!): User!
 
   """
-  Saves a routine; moved to another project tree, it loses its links out of it (told back).
+  Saves a routine; moved to another project tree, it loses its links out of it (told back). Gives back the routine and its sub-routines as saved.
   """
   updateRoutine(
     """
@@ -4456,7 +4463,7 @@ type Mutation {
     Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.
     """
     restoring: Boolean
-  ): RemovedLinksResult!
+  ): RoutinePatchResult!
   updateSavedCountdown(id: ID!, input: SavedCountdownPatch!): SavedCountdown!
   updateScheduleType(
     """
@@ -4663,11 +4670,13 @@ input MyDaySettingsPatch {
   tasks: Boolean
 }
 
+"""A shopping list created, with what its lists added."""
 type NewShoppingList {
-  id: ID!
-
   """What its lists added, and what the stock covers."""
   lists: ListsAdded!
+
+  """The list, as saved."""
+  shoppingList: ShoppingList!
 }
 
 """Kind of notification a workspace can give while another one is open."""
@@ -6259,7 +6268,9 @@ input RoutinePatch {
   typeId: ID
 }
 
-"""Outcome of a patch of a routine."""
+"""
+Outcome of a save or a patch of a routine: the links removed, the routine and its sub-routines as saved.
+"""
 type RoutinePatchResult {
   """Links removed because they left the project tree."""
   removedLinks: Int!
@@ -6286,17 +6297,17 @@ type RoutineReminderOccurrence {
   dueDate: Date!
 
   """
-  First day of its opening its condition allows one of its times of the day not ticked on (the first day « Ma journée » shows it): the day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of the opening; the due day `date`: those from the end); null: none (those do not ring).
+  First day of its opening its condition allows one of its required times of the day not ticked on: the day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of the opening; the due day `date`: those from the end); null: none (those do not ring).
   """
   firstDay: Date
 
   """
-  Its times of the day not ticked allowed on `firstDay`, with their hours that day (the moments its reminders « N min avant » the start or the end of the opening count from).
+  Its required times of the day not ticked (an optional one never rings) allowed on `firstDay`, with their hours that day (the moments its reminders « N min avant » the start or the end of the opening count from).
   """
   openingSlots: [RoutineReminderSlot!]!
 
   """
-  Its times of the day not ticked allowed on its real due day, with their hours that day (the moments its reminders « N min avant » the due day count from: `routineSlotAnchors`).
+  Its required times of the day not ticked (an optional one never rings) allowed on its real due day, with their hours that day (the moments its reminders « N min avant » the due day count from: `routineSlotAnchors`).
   """
   slots: [RoutineReminderSlot!]!
 }

@@ -255,7 +255,9 @@ const DeleteProduct = graphql(`
 const CreateShoppingList = graphql(`
   mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!], $projectId: ID) {
     createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds, projectId: $projectId) {
-      id
+      shoppingList {
+        id
+      }
       lists {
         added
         covered
@@ -293,7 +295,9 @@ const DuplicateShoppingList = graphql(`
 `);
 const AttachEntry = graphql(`
   mutation AttachShoppingListEntry($id: ID!, $entryId: ID) {
-    attachShoppingListEntry(id: $id, entryId: $entryId)
+    attachShoppingListEntry(id: $id, entryId: $entryId) {
+      id
+    }
   }
 `);
 const DeleteShoppingList = graphql(`
@@ -310,7 +314,9 @@ const AddItem = graphql(`
 `);
 const AddProducts = graphql(`
   mutation AddShoppingProducts($shoppingListId: ID, $orderId: ID, $productIds: [ID!]!) {
-    addShoppingProducts(shoppingListId: $shoppingListId, orderId: $orderId, productIds: $productIds)
+    addShoppingProducts(shoppingListId: $shoppingListId, orderId: $orderId, productIds: $productIds) {
+      id
+    }
   }
 `);
 const UpdateItem = graphql(`

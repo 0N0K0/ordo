@@ -15,7 +15,7 @@ export const markDoneAction = (onClick: () => void): RingLink => ({ label: 'Marq
 
 /**
  * Rings the reminders of the routines (`routineRings`), for the occurrences the API gives: each « N min
- * avant » before each time of the day not ticked (from one of its four anchors), each « À HH:MM » once per
+ * avant » before each required time of the day not ticked (from one of its four anchors), each « À HH:MM » once per
  * occurrence. Missed ones, within a few hours, ring on opening. An archived routine has none. The toast offers to tick
  * the routine (its current occurrence). Out of the slots of the routine (its slot rule), a reminder waits for the next
  * moment they allow.

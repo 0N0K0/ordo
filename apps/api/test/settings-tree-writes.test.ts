@@ -168,6 +168,9 @@ describe('rows of the settings lists and trees written by their domain', () => {
   ] as const)('%s items deleted in their tree: with their sub-trees, or alone (their children up a level)', async (model, remove) => {
     await run(() => remove(true));
     expect(treeDeletions(model)).toEqual([{ query: `${model}.deleteMany`, args: { where: { id: { in: ['row', 'child'] } } } }]);
+    // The tree read once, no item read one by one.
+    const treeReads = counter.queries.filter((query) => query.model === model && (query.operation === 'findUnique' || (query.operation === 'findMany' && JSON.stringify(query.args) === '{"select":{"id":true,"parentId":true}}')));
+    expect(treeReads.map((query) => query.operation)).toEqual(['findMany']);
     counter.reset();
     await run(() => remove(false));
     expect(treeDeletions(model)).toEqual([

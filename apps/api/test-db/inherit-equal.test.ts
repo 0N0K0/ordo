@@ -164,8 +164,10 @@ describe('valeur égale à celle du parent : copies', () => {
     const child = await inWorkspace(() => routineFactory.create({ label: 'Arroser', parentId: parent.id, location: 'Serre', inheritedFields: [] }));
     await inWorkspace(() => prisma.routine.update({ where: { id: child.id }, data: { location: 'Potager' } }));
     const copy = await inWorkspace(() => routineFactory.create({ label: 'Jardin bis', location: 'Potager' }));
-    await inWorkspace(() => copySubRoutines(parent.id, copy.id));
+    const copies = await inWorkspace(() => copySubRoutines(parent.id, copy.id));
     const [copiedChild] = await inWorkspace(() => prisma.routine.findMany({ where: { parentId: copy.id } }));
+    // The copies given back: its sub-routine's.
+    expect(copies).toEqual([copiedChild.id]);
     expect(copiedChild.inheritedFields).toContain('LOCATION');
   });
 });

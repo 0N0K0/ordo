@@ -685,10 +685,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(calendars.deleteCalendar(id)),
   }),
-  subscribeCalendar: t.boolean({
-    description: 'Shows a calendar of another workspace in this one (read only); an archived one is refused.',
+  subscribeCalendar: t.field({
+    type: CalendarSubscription,
+    description: 'Shows a calendar of another workspace in this one (read only); an archived one is refused. Gives its subscription as saved.',
     args: { calendarId: t.arg.id({ required: true }) },
-    resolve: (_root, { calendarId }) => done(calendars.subscribe(calendarId)),
+    resolve: (_root, { calendarId }) => calendars.subscribe(calendarId),
   }),
   unsubscribeCalendar: t.boolean({
     description: 'Stops showing a calendar of another workspace.',
@@ -765,10 +766,12 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), occurrenceDate: t.arg({ type: 'Date' }), input: t.arg({ type: CalendarEventInput, required: true }) },
     resolve: (query, _root, { id, occurrenceDate, input }) => reloaded(prisma.calendarEvent, query, events.postponeCalendarEvent(id, occurrenceDate, eventInput(input))),
   }),
-  subscribeScheduleKind: t.boolean({
-    description: 'Shows a kind of schedules of another workspace (without typeId: its schedules without kind), read only; an archived kind is refused.',
+  subscribeScheduleKind: t.field({
+    type: ForeignScheduleKindRef,
+    nullable: true,
+    description: 'Shows a kind of schedules of another workspace (without typeId: its schedules without kind), read only; an archived kind is refused. Gives the kind as shown (none: the schedules without kind of a workspace that has none).',
     args: { workspaceId: t.arg.id({ required: true }), typeId: t.arg.id() },
-    resolve: (_root, { workspaceId, typeId }) => done(schedules.subscribeScheduleKind(workspaceId, typeId ?? null)),
+    resolve: (_root, { workspaceId, typeId }) => schedules.subscribeScheduleKind(workspaceId, typeId ?? null),
   }),
   saveDefaultScheduleKind: t.field({
     type: DefaultScheduleKindRef,

@@ -136,7 +136,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 
 ## Validation et numérotation
 
-`finalizeDocument` :
+`finalizeDocument` (mutation `finalizeAccountingDocument`, qui rend le document validé tel qu’enregistré, son numéro compris) :
 
 - seul un brouillon se valide (« Seul un brouillon peut être validé. »), pas un archivé ;
 - le nom de la société est requis (« Renseignez le nom de votre société (Paramètres › Société) avant de valider. ») ;
@@ -215,7 +215,7 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 - Le suivi ne concerne que les documents définitifs (« Le suivi ne concerne que les documents validés. », « Seul un document validé peut être envoyé. ») non archivés.
 - Statut donné à la main : de la portée du document (sinon « Statut » introuvable) ; un statut archivé est refusé sauf s’il est déjà le sien.
 - Envoi (`sendingData`) : moyen parmi `MAIL`, `CHORUS`, `POST`, `HAND`, `OTHER` (« Moyen d’envoi inconnu. ») ; date pas dans le futur (« La date d’envoi ne peut pas être dans le futur. ») ; sans date ou aujourd’hui : maintenant ; un jour passé est enregistré à midi UTC. Le statut donné doit être de catégorie « Envoyé » (« Ce statut n’est pas un statut d’envoi. »). L’envoi d’un mail depuis l’éditeur note `MAIL`.
-- Acceptation (`acceptQuote`) : devis seulement (« Seul un devis peut être accepté. ») ; le devis signé remplace le précédent (l’ancien fichier est supprimé). `removeSignedQuote` retire le fichier.
+- Acceptation (`acceptQuote`) : devis seulement (« Seul un devis peut être accepté. ») ; le devis signé remplace le précédent (l’ancien fichier est supprimé). Rend le devis tel qu’enregistré. `removeSignedQuote` retire le fichier.
 - Relance notée (`addReminder`) : factures et acomptes seulement (« Seule une facture peut être relancée. ») ; note multiligne de 4 000 caractères au plus (« 4 000 caractères maximum. »), refusée plutôt que coupée ; vide → null. Rend la relance notée. Supprimer une relance est refusé sur un document archivé.
 
 Destinataire (`billingRecipient` ; `billingRecipients` pour une liste, champ `billingEmail`) : email du contact, sinon du service, sinon du client.

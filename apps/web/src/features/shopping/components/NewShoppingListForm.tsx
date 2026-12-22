@@ -57,7 +57,7 @@ export function NewShoppingListForm({ missing, listIds, taskIds, projectId = nul
   const handleSubmit = form.onSubmit((values) =>
     createShoppingList.mutate(
       { label: values.label, taskIds: values.taskIds, projectId: values.projectId, missing: values.missing && missingCount > 0, listIds: values.listIds },
-      formCallbacks(form, (created: { id: string; lists: { added: number; covered: number } }) => listsAddedMessage('Liste d’achats créée', created.lists), onDone, { then: (created) => navigate(shoppingListPath(created.id)) }),
+      formCallbacks(form, (created: { shoppingList: { id: string }; lists: { added: number; covered: number } }) => listsAddedMessage('Liste d’achats créée', created.lists), onDone, { then: (created) => navigate(shoppingListPath(created.shoppingList.id)) }),
     ),
   );
 

@@ -293,7 +293,10 @@ const DeleteScheduleTypeDocument = graphql(`
 
 const SubscribeScheduleKindDocument = graphql(`
   mutation SubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {
-    subscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)
+    subscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId) {
+      typeId
+      workspaceId
+    }
   }
 `);
 
@@ -464,7 +467,9 @@ const DeleteCalendarDocument = graphql(`
 
 const SubscribeCalendarDocument = graphql(`
   mutation SubscribeCalendar($calendarId: ID!) {
-    subscribeCalendar(calendarId: $calendarId)
+    subscribeCalendar(calendarId: $calendarId) {
+      id
+    }
   }
 `);
 

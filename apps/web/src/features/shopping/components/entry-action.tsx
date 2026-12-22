@@ -18,7 +18,7 @@ interface EntryActionOptions {
   /** The list or the order: its id and the entry paying it. */
   payer: { id: string; entryId: string | null };
   /** Mutation attaching it to an entry (null: detaching it). */
-  attach: ReturnType<typeof useInvalidatingMutation<{ id: string; entryId: string | null }, boolean>>;
+  attach: ReturnType<typeof useInvalidatingMutation<{ id: string; entryId: string | null }, { id: string }>>;
 }
 
 /**

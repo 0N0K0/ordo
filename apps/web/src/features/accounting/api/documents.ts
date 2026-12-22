@@ -290,7 +290,10 @@ const DeleteDocument = graphql(`
 `);
 const FinalizeDocument = graphql(`
   mutation FinalizeAccountingDocument($id: ID!) {
-    finalizeAccountingDocument(id: $id)
+    finalizeAccountingDocument(id: $id) {
+      id
+      number
+    }
   }
 `);
 const CreateFromDocument = graphql(`

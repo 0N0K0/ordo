@@ -129,6 +129,18 @@ export const mailSearchResultsKey = [...mailQueryKey, 'search-results'];
  */
 export const keptMailsKey = ['mail-kept'] as const;
 
+/** Key of the mails linked to a project (`useProjectMails`), followed by its id. */
+export const projectMailsKey = [...mailQueryKey, 'project'];
+
+/** Key of a mail open in the reader (`useMailMessage`, with the projects it is linked to), followed by its params. */
+export const mailMessageKey = [...mailQueryKey, 'message'];
+
+/**
+ * Mail queries holding what a project deleted takes with it: its search folders, the mails linked to it, its copies
+ * kept in Ordo, the projects a mail open is linked to; the folders and unread counts of every box are left as they are.
+ */
+export const PROJECT_MAIL_KEYS = [mailSearchesKey, projectMailsKey, keptMailsKey, mailMessageKey];
+
 /** Key of the clients, projects, categories and statuses (`useProjectTree`). */
 export const projectTreeQueryKey = ['workspace'] as const;
 

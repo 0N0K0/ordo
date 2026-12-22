@@ -182,16 +182,16 @@ export interface RemindedRoutineOccurrence {
   /** Opening day (« Ouverture »). */
   day: string;
   /**
-   * First day of its opening its condition allows a time of the day on (the first day « Ma journée » shows it): the
-   * day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the
-   * start or the end of the opening); null: none (those do not ring). Optional. Default = `day`.
+   * First day of its opening its condition allows a required time of the day not ticked on: the day its reminders
+   * counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of
+   * the opening); null: none (those do not ring). Optional. Default = `day`.
    */
   firstDay?: string | null;
-  /** Its times of the day not ticked (those of its due day). */
+  /** Its required times of the day not ticked (those of its due day; an optional one never rings). */
   slots: readonly RemindedRoutineSlot[];
   /**
-   * Its times of the day not ticked allowed on `firstDay`, with their hours that day: those its reminders « avant » the
-   * start or the end of the opening ring for. Optional. Default = `slots`.
+   * Its required times of the day not ticked allowed on `firstDay`, with their hours that day: those its reminders
+   * « avant » the start or the end of the opening ring for. Optional. Default = `slots`.
    */
   openingSlots?: readonly RemindedRoutineSlot[];
 }
@@ -263,8 +263,8 @@ export function routineRingOf(key: string): { routineId: string; date: string; s
 }
 
 /**
- * Reminders of the routines, for the occurrences the API gives: each « N min avant » before each time of the day not
- * ticked that has an hour, from one of its four anchors (`routineSlotAnchors`): the start or the end of each time
+ * Reminders of the routines, for the occurrences the API gives: each « N min avant » before each required time of the
+ * day not ticked that has an hour (an optional one never rings), from one of its four anchors (`routineSlotAnchors`): the start or the end of each time
  * allowed on the first day of the opening it shows on, with its hours that day (`openingSlots`), or of each time on the
  * due day (`slots`); each « À HH:MM » and « N jours avant » once per occurrence, from the first day of the opening it
  * shows on (`openingRingDay`; none without such a day), from the end: from its due day. An archived routine has none. When its assignees are kept busy, a reminder waits for the
@@ -280,7 +280,8 @@ export function routineRings<R extends RemindedRoutine>(routines: readonly R[], 
     if (routine.archived || routine.reminders.length === 0) return [];
     return routine.reminderOccurrences.flatMap((occurrence) => {
       const key = routineRingPrefix(routine.id, occurrence.date);
-      const first = occurrence.slots[0]?.slot ?? 0;
+      // The first required time of the day not ticked (an optional one never rings): of its due day, else of its opening.
+      const first = occurrence.slots[0]?.slot ?? occurrence.openingSlots?.[0]?.slot ?? 0;
       const opening = openingRingDay(occurrence);
       const due = occurrence.dueDate ?? occurrence.date;
       /**

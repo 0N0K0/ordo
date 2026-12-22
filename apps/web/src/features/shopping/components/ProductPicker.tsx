@@ -136,7 +136,7 @@ export function ProductPicker({ target, items, elsewhere = [], onDone }: { targe
         onSubmit={() =>
           addProducts.mutate(
             { target, productIds: [...selected] },
-            formCallbacks(null, (count) => `${countOf(count, 'produit')} ${plural(count, 'ajouté')}.`, onDone),
+            formCallbacks(null, (added) => `${countOf(added.length, 'produit')} ${plural(added.length, 'ajouté')}.`, onDone),
           )
         }
       />

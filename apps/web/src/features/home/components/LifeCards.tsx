@@ -11,7 +11,8 @@ import { viewPath } from '../../../components/data-table/views/use-saved-views';
 import { useMemo } from 'react';
 import { useNow } from '../../../hooks/use-now';
 import { RoutineDoneToggles } from '../../routines/components/DoneToggle';
-import { scheduleOf, currentRoutineState, movableOccurrence, routineOfTheDay, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
+import { scheduleOf, currentRoutineState, movableOccurrence, routineAtOccurrence, routinesToDo, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
+import { useRoutineDayEntries } from '../../routines/hooks/use-routine-day-entries';
 import { usePostponeRoutine } from '../../routines/hooks/use-routine-move';
 import { useShoppingData, useShoppingLists } from '../../shopping/api';
 import classes from '../../../components/cards/CardList.module.css';
@@ -48,13 +49,18 @@ export function RoutinesCard({ today }: { today: string }) {
   // Refreshed every minute, as the « Échéance » cell: the window shown is that of the next moment to do.
   const minute = useNow(true, 60_000);
   const instant = useMemo(() => new Date(minute), [minute]);
+  // The times of the day « Ma journée » lists today: a routine is of the day with one still to do.
+  const { entries, loading: entriesLoading, failed } = useRoutineDayEntries(today, instant, !view);
+  const toDo = useMemo(() => routinesToDo(entries), [entries]);
   // The states of its view read at the same instant as the list of the day.
   const { columns, byId } = useRoutineColumns(routines, categories, today, instant);
   const shown = useViewRows({ view, columns, rows: routines, archived: isArchivedRoutine });
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
+    // Each as the occurrence it has a moment to do in shows it (the next one already open, its current one done).
     const todo = unarchived(routines)
-      .filter((routine) => routineOfTheDay(routine, today, instant))
+      .filter((routine) => toDo.has(routine.id))
+      .map((routine) => routineAtOccurrence(routine, toDo.get(routine.id)))
       // Late ones first, then by time to leave (or to do it by), those of any time of the day last.
       .sort(
         (a, b) =>
@@ -63,8 +69,8 @@ export function RoutinesCard({ today }: { today: string }) {
           collator.compare(a.label, b.label),
       );
     return { items: todo.map((routine): ViewItem<Routine> => ({ key: routine.id, group: '', row: routine })), group: undefined };
-  }, [view, shown, routines, instant, today]);
-  const loading = !data || isPending || (view !== null && columns.length === 0);
+  }, [view, shown, routines, instant, toDo]);
+  const loading = !data || isPending || (view !== null && columns.length === 0) || (view === null && entriesLoading);
 
   return (
     <SummaryCard
@@ -72,6 +78,7 @@ export function RoutinesCard({ today }: { today: string }) {
       icon={<ArrowsClockwiseIcon aria-hidden />}
       to={view ? viewPath(PAGES.routines.path, 'routines', view.id) : PAGES.routines.path}
       loading={loading}
+      failed={view === null && failed}
       note={!isPending && viewNote(view, 'Routines', 'routines du jour')}
     >
       {list.items.length === 0 && <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message={view ? 'Aucune routine dans cette vue.' : 'Toutes les routines du jour sont faites.'} />}
