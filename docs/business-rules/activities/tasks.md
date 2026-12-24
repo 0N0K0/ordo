@@ -418,3 +418,7 @@ Les contributeurs (`Contributor`) sont gérés dans le module tâches mais leurs
 ## Espace PRO / PERSO
 
 Les règles sont les mêmes dans les deux types d’espace, condition de créneaux comprise (sans condition : n’importe quand ; voir [Agenda](calendar.md)). Toutes les données sont limitées à l’espace courant (`workspaceId`).
+
+## Brouillons
+
+Une tâche peut être un brouillon (`draft` ; créée en brouillon : `createTask(input, draft)`, puis `setDraft(TASK, …)`) : ses sous-tâches actives le deviennent avec elle (`draftByCascade`), rendues actives avec elle ; une sous-tâche active n’est ni créée, ni déplacée, ni rendue active, ni restaurée sous un brouillon (« Le parent est un brouillon : rendez-le actif d’abord. », `assertParent`) ; un brouillon n’est pas archivé, et archiver sa parente le laisse hors de l’archivage, en lecture seule par elle ; une copie d’un brouillon en est un, une tâche en brouillon transformée en routine donne une routine en brouillon ; une tâche d’un arbre de projets lié à GitHub n’en est pas un (ni créée, ni mise en brouillon, ni transférée en brouillon dans un tel arbre). Voir [Brouillons](../cross-cutting/drafts.md).

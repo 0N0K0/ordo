@@ -50,6 +50,7 @@ import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
+import { draftedRows, type DraftWrites } from '../core/drafts';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { CATEGORY_ID, changedLinkRows, linkedIds, categoryIdsOf, connectIds, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -693,15 +694,18 @@ function allocationsData(entry: Awaited<ReturnType<typeof parseEntry>>): Prisma.
 }
 
 /**
- * Creates an entry with the documents it settles.
+ * Creates an entry with the documents it settles, active or a draft (a forecast only: `FORECAST_DRAFT_MESSAGE`).
  * @param {TreasuryEntryInput} input Entry.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<TreasuryEntry>} Entry.
  */
-export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEntry> {
+export async function createEntry(input: TreasuryEntryInput, draft = false): Promise<TreasuryEntry> {
   const entry = await parseEntry(input);
+  if (draft) refuseActualDraft(entry.status, 'status');
   const created = await prisma.treasuryEntry.create({
     data: {
       ...entryData(entry),
+      draft,
       ...categoriesData(entry, 'connect'),
       ...documentsData(entry, 'connect'),
       allocations: { create: allocationsData(entry) },
@@ -821,6 +825,7 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<TreasuryEntryInput>;
   const touches: EntryTouches = (...fields) => patchGives(given, fields);
   const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches, storedSplitOf(stored));
+  if (stored.draft) refuseActualDraft(entry.status, 'status');
   if (touches('linkedEntryIds') && entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
   const repeats = touches('status', 'recurrence', 'exceptions', 'date');
   // Still a repeated forecast: a day an actual entry realizes takes no new exception (the one it had stays).
@@ -1736,6 +1741,37 @@ export async function deleteAllTreasuryMoves(): Promise<void> {
   await prisma.treasuryAllocation.deleteMany();
   await prisma.treasuryEntry.deleteMany();
 }
+
+/** Message of the error refusing an actual entry as a draft: only a forecast is one. */
+export const FORECAST_DRAFT_MESSAGE = 'Seule une prévision peut être un brouillon.';
+
+/**
+ * Refuses an actual entry as a draft (BAD_USER_INPUT `FORECAST_DRAFT_MESSAGE`): created as one, made one, or a draft
+ * made actual.
+ * @param {string} status Status of the entry.
+ * @param {string} [field] Field of the error. Optional. Default = a toast.
+ * @returns {void}
+ */
+function refuseActualDraft(status: string, field?: string): void {
+  if (status !== 'FORECAST') throw field ? fieldError(field, FORECAST_DRAFT_MESSAGE) : clientError('BAD_USER_INPUT', FORECAST_DRAFT_MESSAGE);
+}
+
+/**
+ * Refuses entries made drafts when one is an actual entry (`setDraft`).
+ * @param {string[]} ids Entries changing state.
+ * @param {boolean} draft Made drafts (else active: nothing checked).
+ * @returns {Promise<void>}
+ */
+export async function assertEntriesDraftable(ids: string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  for (const entry of await prisma.treasuryEntry.findMany({ where: { id: { in: ids } }, select: { status: true } })) refuseActualDraft(entry.status);
+}
+
+/** Writes of the draft state of the forecasts and budgets of the treasury. */
+export const TREASURY_DRAFT_WRITES = {
+  TREASURY_ENTRY: (ids, draft) => prisma.treasuryEntry.updateMany(draftedRows(ids, draft)),
+  TREASURY_BUDGET: (ids, draft) => prisma.treasuryBudget.updateMany(draftedRows(ids, draft)),
+} satisfies Partial<DraftWrites>;
 
 /** Writes of the archive of the elements of the treasury archived through the generic mutation (`setArchived`). */
 export const TREASURY_ARCHIVE_WRITES = {

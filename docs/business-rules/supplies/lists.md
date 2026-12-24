@@ -143,3 +143,7 @@ Source : `checklist`, `resetChecklist`, `addListToChecklist`, `addChecklistItem`
 - Modifier un élément (`updateChecklistItem`, `ListItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier ; seul ce qu'ils désignent est vérifié de nouveau, seuls les champs donnés sont écrits.
 - Modifier un élément coché : si son produit, sa quantité ou « consommable » change, ce qu'il avait sorti du stock est rendu, puis ce qu'il sort maintenant sort (de 2 à 3 piles : une de plus).
 - Les listes à cocher ne sont pas archivables ; elles sont en lecture seule avec leur propriétaire archivé (routine, évènement, tâche) : refaire, ajouter une liste ou un élément, modifier, cocher, décocher et retirer sont refusés (« Élément archivé : restaurez-le pour le modifier. »). La première demande (`checklist`) fait encore la liste à cocher d'un propriétaire archivé, pour la lire.
+
+## Brouillons
+
+Une liste peut être un brouillon (`draft` ; `createList(input, draft)`, `setDraft(LIST, …)`), vérifiée comme une liste active ; elle n’est pas archivée. Voir [Brouillons](../cross-cutting/drafts.md).

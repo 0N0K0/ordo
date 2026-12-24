@@ -137,6 +137,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
+import { assertParentAllows, draftsOffTheirParent, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
 import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, idsChanged, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
@@ -851,7 +852,7 @@ type StoredRoutineLinks = Pick<
  * Routine, with the links it loses moving to another project tree, the routines its inheritance was read from (none
  * when it inherits nothing of its « quand »), the root projects, the routines of the workspace, and its links as stored.
  */
-async function parseRoutine(input: RoutineInput, id?: string, { restoring = false, movedWith = [], copyOf = null, loopsChecked = false, loads, touched }: RoutineSaveOptions & { loads?: RoutineLoads } = {}) {
+async function parseRoutine(input: RoutineInput, id?: string, { restoring = false, movedWith = [], copyOf = null, loopsChecked = false, loads, touched, draft = false }: RoutineSaveOptions & { loads?: RoutineLoads; draft?: boolean } = {}) {
   // A patch of fields that move it in no tree, nor change its « quand », reads neither the routines and projects of the
   // workspace nor their inheritance (its other fields are as stored, checked when they were saved).
   const inTrees = Boolean(copyOf) || touches({ touched }, TREE_KEYS);
@@ -884,6 +885,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
             scheduleIds: true,
             excludedScheduleIds: true,
             parentId: true,
+            draft: true,
             projectId: true,
             priorityId: true,
             typeId: true,
@@ -977,6 +979,8 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
           { keep: restoring ? 'all' : { contributorIds: current ? contributorIdsOf(current.beneficiaries) : undefined, relationIds: current ? relationIdsOf(current.beneficiaryRelations) : undefined } },
         ),
       given('parentId') && !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
+      // An active routine never under a draft.
+      given('parentId') && !restoring && assertParentAllows('routine', data.parentId, current?.draft ?? draft, { keep: current?.parentId, field: 'parentId' }),
       given('requiredIds') && assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
       given('relatedIds') && assertNoneArchived('routine', data.relatedIds, { keep: keptRelatedIds, field: 'relatedIds' }),
       // Inherited, they are its parent's (its own, unused, are not checked).
@@ -1131,38 +1135,41 @@ const writtenScalars = (data: ReturnType<typeof routineSchema.parse>, options: P
   Object.fromEntries(Object.entries(scalars(data)).filter(([key]) => key === 'inheritedFields' || touches(options, SCALAR_SOURCES[key] ?? [key])));
 
 /**
- * Creates a routine, last of the global manual order; a copy of a routine leaves out its former links out of the
- * project tree of the copy.
+ * Creates a routine, last of the global manual order, active or a draft (checked the same; an active one is refused
+ * under a draft); a copy of a routine leaves out its former links out of the project tree of the copy.
  * @param {RoutineInput} input Routine.
  * @param {string | null} [copyOf] Routine it is a copy of. Optional. Default = not a copy.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<Routine>} Routine.
  */
-export async function createRoutine(input: RoutineInput, copyOf: string | null = null): Promise<Routine> {
+export async function createRoutine(input: RoutineInput, copyOf: string | null = null, draft = false): Promise<Routine> {
   // An archived routine is read only: restored first, then copied.
   await assertNotArchived('routine', copyOf);
-  const routine = await insertRoutine(input, copyOf);
+  const routine = await insertRoutine(input, copyOf, { draft, draftByCascade: false });
   // A sub-routine given its parent's values: those fields inherited.
   if (routine.parentId && (await inheritEqualRoutineValues([routine.id])).has(routine.id)) return prisma.routine.findUniqueOrThrow({ where: { id: routine.id } });
   return routine;
 }
 
 /**
- * Saves a new routine, at the end of the list (a copy of a sub-routine archived alone included).
+ * Saves a new routine, at the end of the list (a copy of a sub-routine archived alone included), active or a draft.
  * @param {RoutineInput} input Routine.
  * @param {string | null} copyOf Routine it is a copy of, or null.
+ * @param {{ draft: boolean, draftByCascade: boolean }} [state] A draft, along with its parent or not. Optional. Default = active.
  * @returns {Promise<Routine>} Routine.
  */
-async function insertRoutine(input: RoutineInput, copyOf: string | null): Promise<Routine> {
+async function insertRoutine(input: RoutineInput, copyOf: string | null, state: { draft: boolean; draftByCascade: boolean } = { ...NOT_DRAFT, draftByCascade: false }): Promise<Routine> {
   // A copy takes the « quand » of its source (and of its parents): a part of it unreadable would be left out.
   const source = copyOf ? await prisma.routine.findUnique({ where: { id: copyOf }, select: { parentId: true, cases: true, moments: true, exceptions: true } }) : null;
   if (source) assertTimingReadable(source, ...(await ancestorTimings(source.parentId)));
-  const data = await parseRoutine(input, undefined, { copyOf });
+  const data = await parseRoutine(input, undefined, { copyOf, draft: state.draft });
   const position = await nextPositionIn('routine');
   const exceptions = await savedExceptions(null, data);
   return prisma.$transaction(async (tx) => {
     const routine = await tx.routine.create({
       data: {
         ...scalars(data),
+        ...state,
         exceptions: toJson(exceptions),
         position,
         assignees: linkRows('contributorId', data.assigneeIds),
@@ -1195,13 +1202,19 @@ export async function copySubRoutines(fromId: string, toId: string): Promise<str
   // Not under itself or one of its sub-routines: the copies would be copied again, without end.
   if (toId === fromId || (await subtreeIds('routine', fromId, false)).includes(toId)) throw fieldError('toId', 'Les sous-routines ne se copient pas sous la routine elle-même ni sous l’une d’elles.');
   const copies = new Map<string, string>([[fromId, toId]]);
+  // Copies that are drafts, the routine copied under first.
+  const drafts = new Set((await prisma.routine.findMany({ where: { id: toId, draft: true }, select: { id: true } })).map((routine) => routine.id));
   const queue: string[] = [fromId];
   while (queue.length) {
     const source = queue.shift()!;
-    const children = await prisma.routine.findMany({ where: { parentId: source }, orderBy: BY_POSITION, select: { id: true } });
+    const children = await prisma.routine.findMany({ where: { parentId: source }, orderBy: BY_POSITION, select: { id: true, draft: true, draftByCascade: true } });
     for (const child of children) {
+      // A copy of a draft on its own is one; under a draft, a copy is a draft along with it.
+      const own = child.draft && !child.draftByCascade;
+      const parentDraft = drafts.has(copies.get(source)!);
       // Former links out of the project tree of a routine (kept until it moves) are not copied: the copy obeys the rule.
-      const copy = await insertRoutine({ ...(await inputOf(child.id)), parentId: copies.get(source)! }, child.id);
+      const copy = await insertRoutine({ ...(await inputOf(child.id)), parentId: copies.get(source)! }, child.id, { draft: own || parentDraft, draftByCascade: !own && parentDraft });
+      if (copy.draft) drafts.add(copy.id);
       copies.set(child.id, copy.id);
       queue.push(child.id);
     }
@@ -1219,6 +1232,12 @@ export async function copySubRoutines(fromId: string, toId: string): Promise<str
   await inheritEqualRoutineValues(copied);
   return copied;
 }
+
+/** Writes of the routines archived or restored, made drafts or active in cascade (`archiveTree`, `draftTree`). */
+export const ROUTINE_CASCADE_ROWS: CascadeRows<Routine> = {
+  writeMany: (where, data) => prisma.routine.updateMany({ where, data }),
+  writeOne: (id, data) => prisma.routine.update({ where: { id }, data }),
+};
 
 /**
  * Loads a routine or throws NOT_FOUND.
@@ -1276,8 +1295,7 @@ async function ancestorTimings(parentId: string | null): Promise<Pick<Routine, '
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
 export async function updateRoutine(id: string, given: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'> = {}): Promise<number> {
-  const found = await findRoutine(id);
-  refuseArchived(found);
+  const found = await findActive(prisma.routine, id, 'Routine');
   const { input, unparented } = await reparentedInput(found, given);
   const removed = unparented
     ? // Put back if the change is refused.
@@ -1447,6 +1465,8 @@ async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, opt
     });
     return dropped;
   });
+  // A draft along with a parent it leaves: a draft on its own.
+  if (current.draftByCascade && data.parentId !== undefined && (data.parentId ?? null) !== current.parentId) await draftsOffTheirParent(ROUTINE_CASCADE_ROWS, [id]);
   // A new project: the assignees follow the routine into it (its sub-routines keep theirs); inherited, they are its
   // parent's, attached with it.
   if (!marksInherited({ parentId: data.parentId, inheritedFields: data.inheritedFields ?? [] }, 'ASSIGNEES')) await followProject(current.projectId, data.projectId ?? null, data.assigneeIds);
@@ -2068,16 +2088,13 @@ async function assertNoDependencyLoop(changed: ReadonlyMap<string, readonly stri
   }
 }
 
-/** Writes of the routines archived or restored in cascade (`archiveTree`). */
-const ROUTINE_CASCADE_ROWS: CascadeRows<Routine> = {
-  writeMany: (where, data) => prisma.routine.updateMany({ where, data }),
-  writeOne: (id, data) => prisma.routine.update({ where: { id }, data }),
-};
+/** Writes of the draft state of the routines, with their sub-routines. */
+export const ROUTINES_DRAFT_WRITES = { ROUTINE: ROUTINE_CASCADE_ROWS } satisfies Partial<DraftWrites>;
 
 /**
  * Archives or restores routines (an archived one is no longer due), each with its sub-routines, as the tasks: archiving
  * archives its active sub-routines along; restoring restores those archived along and its archived parents (alone).
- * Each must exist (an id given twice counts once); archiving keeps the date of those archived already.
+ * Each must exist (an id given twice counts once); archiving keeps the date of those archived already, and is refused, before anything changes, when one is a draft.
  * @param {string[]} ids Routine ids.
  * @param {boolean} archived Target state.
  * @returns {Promise<number>} Number of routines given that changed state (their sub-routines aside).
@@ -2087,8 +2104,10 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
   await assertAllExist(prisma.routine, unique, 'Routine');
   if (!unique.length) return 0;
   const changed = await prisma.routine.count({ where: { id: { in: unique }, archivedAt: archived ? null : { not: null } } });
-  // One under another one of the selection goes with it.
-  for (const id of await topmostIds('routine', unique)) await archiveTree<Routine>('routine', ROUTINE_CASCADE_ROWS, id, archived, 'Routine');
+  // One under another one of the selection goes with it; a draft refuses it all, before anything changes.
+  const topmost = await topmostIds('routine', unique);
+  if (archived) await refuseDraftsArchived('ROUTINE', topmost);
+  for (const id of topmost) await archiveTree<Routine>('routine', ROUTINE_CASCADE_ROWS, id, archived, 'Routine');
   return changed;
 }
 
@@ -2135,8 +2154,7 @@ export async function bulkDeleteRoutines(ids: string[], deleteSubRoutines: boole
  * @returns {Promise<void>}
  */
 export async function moveRoutine(id: string, beforeId: string | null, parentId?: string | null, categoryIds: string[] | null = null, confirmLoss = false): Promise<void> {
-  const routine = await findRoutine(id);
-  refuseArchived(routine);
+  const routine = await findActive(prisma.routine, id, 'Routine');
   // The neighbour first: nothing is changed when it is unknown. The parent is checked (exists, not archived, no loop)
   // by the regular update.
   if (beforeId && beforeId !== id) await assertExists(prisma.routine, beforeId, 'Routine');
@@ -2221,7 +2239,7 @@ const PARENT_TICK = 'Une routine qui a des sous-routines ne se coche pas : coche
  * @returns {Promise<string>} Occurrence date.
  */
 export async function setRoutineDone(id: string, done: boolean, date?: string | null, slot?: number | null, doneAt?: Date | null): Promise<string> {
-  const [routine, slots, checks] = await Promise.all([findRoutine(id), loadScheduleContext(), prisma.routineCheck.findMany({ where: { routineId: id }, ...LATEST_CHECKS })]);
+  const [routine, slots, checks] = await Promise.all([findActive(prisma.routine, id, 'Routine'), loadScheduleContext(), prisma.routineCheck.findMany({ where: { routineId: id }, ...LATEST_CHECKS })]);
   // A parent is a group of its sub-routines: never ticked (its ticks of before stay, not shown).
   if (hasSubRoutines(id, slots)) throw clientError('BAD_USER_INPUT', PARENT_TICK);
   const { occurrence, index } = checkableOccurrence({ ...routine, checks }, slots, date, slot, doneAt, done);
@@ -2643,8 +2661,7 @@ function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, except
  * @returns {Promise<void>}
  */
 export async function removeRoutineException(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false, to: string | null = null): Promise<void> {
-  const found = await findRoutine(id);
-  refuseArchived(found);
+  const found = await findActive(prisma.routine, id, 'Routine');
   // Its exceptions rewritten: a stored part unreadable would be lost.
   assertTimingReadable(found);
   await placeLegacyRoutineComments([id]);

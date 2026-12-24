@@ -8,6 +8,7 @@ import { assertAllExist, type FindRecordDelegate, findOrNotFound } from './looku
 import { SETTINGS_LISTS } from './settings-lists';
 import { BY_POSITION } from './ordering';
 import { PARIS } from '../../today';
+import { DRAFT_ARCHIVED_MESSAGE, DRAFT_PARENT_MESSAGE, NOT_DRAFT } from './draft-rules';
 
 /** Message of the error refusing a change of an archived element (or of its sub-elements). */
 export const ARCHIVED_MESSAGE = 'Élément archivé : restaurez-le pour le modifier.';
@@ -292,9 +293,33 @@ export function refuseForeignArchived(record: { archivedAt: Date | null }, what:
  */
 export async function findActive<T extends { archivedAt: Date | null }>(model: FindRecordDelegate<T>, id: string, what: string): Promise<T> {
   const record = await findOrNotFound(model, id, what);
-  // eslint-disable-next-line no-restricted-syntax -- findActive itself.
-  refuseArchived(record);
+  await refuseArchivedTreeItem(model, record);
   return record;
+}
+
+/** An element that may be a draft under a parent (a task, a routine). */
+interface MaybeDraftUnder {
+  archivedAt: Date | null;
+  draft?: boolean;
+  parentId?: string | null;
+}
+
+/**
+ * Refuses a change of an element already loaded when it is archived, or when it is a draft read only through an
+ * archived ancestor (BAD_USER_INPUT « Élément archivé… »): archiving a task or a routine leaves its drafts out, read
+ * only through it until it is restored. Only drafts are looked up: every other sub-item of an archived one is archived.
+ * @param {FindRecordDelegate<MaybeDraftUnder>} model Model delegate of the element and its ancestors (`prisma.task`…).
+ * @param {MaybeDraftUnder} record Element.
+ * @param {string} [field] Field of the input it was chosen in: the error shows under it. Optional. Default = a toast.
+ * @returns {Promise<void>}
+ */
+export async function refuseArchivedTreeItem(model: FindRecordDelegate<MaybeDraftUnder>, record: MaybeDraftUnder, field?: string): Promise<void> {
+  refuseArchived(record, field);
+  let current: MaybeDraftUnder | null = record;
+  while (current?.draft && current.parentId) {
+    current = await model.findUnique({ where: { id: current.parentId } });
+    if (current) refuseArchived(current, field);
+  }
 }
 
 /** Model delegate able to tell whether records are archived (`prisma.project`, `tx.stockLocation`…). */
@@ -395,16 +420,72 @@ export interface CascadeRows<T> {
   writeOne(id: string, data: Record<string, unknown>): Prisma.PrismaPromise<T>;
 }
 
-/** What an archiving in cascade touches, besides the element itself. */
+/** What a change of state in cascade touches, besides the element itself. */
 export interface Cascade {
-  /** Elements under it: archived along with it (those active), restored with it (those archived along). */
+  /** Elements under it: given the state with it (those without it), cleared with it (those given it along). */
   descendantIds: readonly string[];
+  /** Elements under it left out when it takes the state (archiving leaves out the drafts, a draft the archived ones). Optional. Default = none. */
+  skip?: Record<string, unknown>;
   /** Its archived ancestors, restored alone with it. Optional. Default = none. */
   ancestorIds?: readonly string[];
   /** Other elements archived along with a restored ancestor (the sub-items of the ancestors are), which then stay archived on their own. Optional. */
   alongWith?: readonly Record<string, unknown>[];
   /** Other writes of a restore, in the same transaction, after the element. Optional. */
   restoreAlso?: readonly Prisma.PrismaPromise<unknown>[];
+}
+
+/**
+ * A state an element takes with its sub-elements (archived, draft): the rows without it, what gives it, what clears
+ * it, and the flag of the rows given it along with their parent.
+ */
+export interface TreeState {
+  /** Rows without the state (Prisma `where`). */
+  without: Record<string, unknown>;
+  /** Data giving the state. */
+  given: Record<string, unknown>;
+  /** Data clearing it. */
+  cleared: Record<string, unknown>;
+  /** Column telling a row given the state along with its parent. */
+  byCascade: 'archivedByCascade' | 'draftByCascade';
+}
+
+/**
+ * The archived state, archiving at a date.
+ * @param {Date} now Date of the archive.
+ * @returns {TreeState} State.
+ */
+const archivedState = (now: Date): TreeState => ({ without: { archivedAt: null }, given: { archivedAt: now }, cleared: { archivedAt: null }, byCascade: 'archivedByCascade' });
+
+/**
+ * Gives an element a state with its sub-elements without it (`byCascade` set on them), or clears it with the
+ * sub-elements given it along and its ancestors given (alone: their other sub-elements given it along then keep it on
+ * their own), in one transaction.
+ * @param {CascadeRows<T>} items Writes of the rows of its model (with the `byCascade` column), given by its domain.
+ * @param {TreeState} state State.
+ * @param {string} id Element.
+ * @param {boolean} set Gives the state (else clears it).
+ * @param {Cascade} cascade Elements touched.
+ * @returns {Promise<T>} Updated element.
+ */
+export async function cascadeState<T>(items: CascadeRows<T>, state: TreeState, id: string, set: boolean, cascade: Cascade): Promise<T> {
+  const descendantIds = [...cascade.descendantIds];
+  const ancestorIds = [...(cascade.ancestorIds ?? [])];
+  const { byCascade } = state;
+  if (set) {
+    const [, updated] = await prisma.$transaction([
+      items.writeMany({ id: { in: descendantIds }, ...state.without, ...cascade.skip }, { ...state.given, [byCascade]: true }),
+      items.writeOne(id, { ...state.given, [byCascade]: false }),
+    ]);
+    return updated;
+  }
+  const [, , , updated] = await prisma.$transaction([
+    items.writeMany({ id: { in: descendantIds }, [byCascade]: true }, { ...state.cleared, [byCascade]: false }),
+    items.writeMany({ id: { in: ancestorIds } }, { ...state.cleared, [byCascade]: false }),
+    items.writeMany({ [byCascade]: true, id: { notIn: [id, ...descendantIds] }, OR: [{ parentId: { in: ancestorIds } }, ...(cascade.alongWith ?? [])] }, { [byCascade]: false }),
+    items.writeOne(id, { ...state.cleared, [byCascade]: false }),
+    ...(cascade.restoreAlso ?? []),
+  ]);
+  return updated as T;
 }
 
 /**
@@ -416,54 +497,63 @@ export interface Cascade {
  * @param {Cascade} cascade Elements touched.
  * @returns {Promise<T>} Updated element.
  */
-export async function cascadeArchive<T>(items: CascadeRows<T>, id: string, archived: boolean, cascade: Cascade): Promise<T> {
-  const descendantIds = [...cascade.descendantIds];
-  const ancestorIds = [...(cascade.ancestorIds ?? [])];
-  if (archived) {
-    const now = new Date();
-    const [, updated] = await prisma.$transaction([
-      items.writeMany({ id: { in: descendantIds }, archivedAt: null }, { archivedAt: now, archivedByCascade: true }),
-      items.writeOne(id, { archivedAt: now, archivedByCascade: false }),
-    ]);
-    return updated;
-  }
-  const [, , , updated] = await prisma.$transaction([
-    items.writeMany({ id: { in: descendantIds }, archivedByCascade: true }, { archivedAt: null, archivedByCascade: false }),
-    items.writeMany({ id: { in: ancestorIds } }, { archivedAt: null, archivedByCascade: false }),
-    items.writeMany({ archivedByCascade: true, id: { notIn: [id, ...descendantIds] }, OR: [{ parentId: { in: ancestorIds } }, ...(cascade.alongWith ?? [])] }, { archivedByCascade: false }),
-    items.writeOne(id, { archivedAt: null, archivedByCascade: false }),
-    ...(cascade.restoreAlso ?? []),
-  ]);
-  return updated as T;
+export function cascadeArchive<T>(items: CascadeRows<T>, id: string, archived: boolean, cascade: Cascade): Promise<T> {
+  return cascadeState(items, archivedState(new Date()), id, archived, cascade);
 }
 
-/** What the trees archived in cascade (tasks, routines) have in common. */
-interface ArchiveTreeDelegate<T> {
+/** An item of a tree that can be a draft (a task, a routine). */
+export interface TreeItem {
+  id: string;
+  parentId: string | null;
+  archivedAt: Date | null;
+  draft: boolean;
+}
+
+/** What the trees with drafts (tasks, routines) have in common, to read them. */
+export interface TreeDelegate<T> {
   findUnique(args: { where: { id: string } }): PromiseLike<T | null>;
-  findMany(args: { select: { id: true; parentId: true; archivedAt: true } }): PromiseLike<{ id: string; parentId: string | null; archivedAt: Date | null }[]>;
+  findMany(args: { select: { id: true; parentId: true; archivedAt: true; draft: true } }): PromiseLike<TreeItem[]>;
 }
 
 /**
- * Archives an item of a tree (task, routine) with its active sub-items, or restores it with the sub-items archived
- * along and its archived ancestors (alone: their other sub-items archived along then stay archived on their own).
- * Already in that state: nothing changes.
- * @param {'task' | 'routine'} model Prisma model (with `parentId` and `archivedByCascade`), read here.
+ * Refuses an item of a tree (task, routine) whose nearest ancestor not archived is a draft (BAD_USER_INPUT
+ * `DRAFT_PARENT_MESSAGE`): it would be active under a draft.
+ * @param {ReadonlyMap<string, TreeItem>} byId Items of the tree, by id.
+ * @param {string | null} parentId Parent of the item.
+ * @param {string} [field] Field of the error. Optional. Default = a toast.
+ * @returns {void}
+ */
+export function refuseUnderDraft(byId: ReadonlyMap<string, TreeItem>, parentId: string | null, field?: string): void {
+  let parent = parentId ? byId.get(parentId) : undefined;
+  while (parent?.archivedAt) parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+  if (parent?.draft) throw field ? fieldError(field, DRAFT_PARENT_MESSAGE) : clientError('BAD_USER_INPUT', DRAFT_PARENT_MESSAGE);
+}
+
+/**
+ * Archives an item of a tree (task, routine) with its active sub-items, its drafts left out (they stay drafts, read only
+ * through it), or restores it with the sub-items archived along and its archived ancestors (alone: their other
+ * sub-items archived along then stay archived on their own). Already in that state: nothing changes. A draft is not
+ * archived (`DRAFT_ARCHIVED_MESSAGE`); an item restored under a draft is refused (`DRAFT_PARENT_MESSAGE`).
+ * @param {'task' | 'routine'} model Prisma model (with `parentId`, `archivedByCascade` and `draft`), read here.
  * @param {CascadeRows<T>} rows Writes of its rows, given by its domain.
  * @param {string} id Item.
  * @param {boolean} archived Archives (else restores).
  * @param {string} what Human-readable name of the item (« Tâche », « Routine »), for « X introuvable. ».
  * @returns {Promise<T>} Item.
  */
-export async function archiveTree<T extends { archivedAt: Date | null }>(model: 'task' | 'routine', rows: CascadeRows<T>, id: string, archived: boolean, what: string): Promise<T> {
-  const items = modelDelegate<ArchiveTreeDelegate<T>>(model);
+export async function archiveTree<T extends { archivedAt: Date | null; draft: boolean }>(model: 'task' | 'routine', rows: CascadeRows<T>, id: string, archived: boolean, what: string): Promise<T> {
+  const items = modelDelegate<TreeDelegate<T>>(model);
   const item = await findOrNotFound(items, id, what);
   if (isArchivedAs(item, archived)) return item;
-  const all = await items.findMany({ select: { id: true, parentId: true, archivedAt: true } });
+  if (archived && item.draft) throw clientError('BAD_USER_INPUT', DRAFT_ARCHIVED_MESSAGE);
+  const all = await items.findMany({ select: { id: true, parentId: true, archivedAt: true, draft: true } });
+  const byId = mapById(all);
+  if (!archived) refuseUnderDraft(byId, byId.get(id)?.parentId ?? null);
   const descendantIds = [...subtreeOf(all, id, false)];
-  const ancestorIds = ancestorsOf(mapById(all), id)
+  const ancestorIds = ancestorsOf(byId, id)
     .filter((ancestor) => ancestor.archivedAt)
     .map((ancestor) => ancestor.id);
-  return cascadeArchive<T>(rows, id, archived, { descendantIds, ancestorIds });
+  return cascadeArchive<T>(rows, id, archived, { descendantIds, ancestorIds, skip: NOT_DRAFT });
 }
 
 /**

@@ -8,7 +8,7 @@ import { createShoppingListFrom, type ListsAdded } from '../../services/shopping
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
-import { LABEL_INPUTS, labelMutations, labelObject } from '../label-inputs';
+import { LABEL_INPUTS, labelMutations, labelObject, NEW_DRAFT_DESCRIPTION } from '../label-inputs';
 import { ListsAddedRef, ListSourceRef } from './lists';
 import { readSources, SOURCES_ORDER } from '../../services/shopping/list-parts';
 import { itemsToBuy, type ItemToBuy } from '../../services/shopping/list-stock';
@@ -182,7 +182,7 @@ const RoutineOccurrenceLinkInput = builder.inputType('ShoppingListRoutineOccurre
   fields: (t) => ({ routineId: t.id({ required: true }), date: t.field({ type: 'Date', required: true }) }),
 });
 
-builder.prismaObject('ShoppingList', {
+export const ShoppingListRef = builder.prismaObject('ShoppingList', {
   description: 'Shopping list, possibly attached to some tasks and to the treasury entry paying its items in no order; some of its items ordered (`shoppingOrders`).',
   fields: (t) => ({
     id: t.exposeID('id'),
@@ -368,9 +368,10 @@ builder.mutationFields((t) => ({
       missing: t.arg.boolean({ required: true }),
       listIds: t.arg.idList(),
       projectId: t.arg.id({ description: 'Project it is put in (none: none).' }),
+      draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }),
     },
-    resolve: async (_root, { label, taskIds, missing, listIds, projectId }) => {
-      const { shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [], projectId: projectId || null });
+    resolve: async (_root, { label, taskIds, missing, listIds, projectId, draft }) => {
+      const { shoppingList, ...added } = await createShoppingListFrom({ label, taskIds, missing, listIds: listIds ?? [], projectId: projectId || null, draft: draft ?? false });
       return { id: shoppingList.id, lists: added };
     },
   }),

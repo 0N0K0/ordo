@@ -1168,6 +1168,10 @@ model Task {
   archivedAt               DateTime?
   /// Archived along with its parent task: restoring the parent restores it.
   archivedByCascade        Boolean                   @default(false)
+  /// Draft: prepared, counting nowhere yet; never archived (check constraint "Task_draft_not_archived_check").
+  draft                    Boolean                   @default(false)
+  /// Draft along with its parent task: making the parent active makes it active (only with `draft`: check constraint "Task_draft_by_cascade_check").
+  draftByCascade           Boolean                   @default(false)
   createdAt                DateTime                  @default(now())
   /// When its categories last changed without a write of the task itself (a category of it merged into another,
   /// deleted or renamed): the GitHub sync compares its labels with the issue from the later of this and `updatedAt`.
@@ -2688,6 +2692,8 @@ model RecurringInvoice {
   active                                   Boolean              @default(true)
   /// Archived: hidden by default and read only until restored.
   archivedAt                               DateTime?
+  /// Draft: prepared, counting nowhere yet; never archived (check constraint "RecurringInvoice_draft_not_archived_check").
+  draft                                    Boolean              @default(false)
   createdAt                                DateTime             @default(now())
   generated                                AccountingDocument[] @relation("RecurringGenerated")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -3159,6 +3165,8 @@ model TreasuryBudget {
   repeatUntil       DateTime?                @db.Date
   /// Archived: hidden by default and read only until restored.
   archivedAt        DateTime?
+  /// Draft: prepared, counting nowhere yet; never archived (check constraint "TreasuryBudget_draft_not_archived_check").
+  draft             Boolean                  @default(false)
   createdAt         DateTime                 @default(now())
   /// Comments (markdown).
   comments          Comment[]
@@ -3323,6 +3331,8 @@ model TreasuryEntry {
   pointed                                      Boolean                        @default(false)
   /// Archived: hidden by default and read only until restored.
   archivedAt                                   DateTime?
+  /// Draft: prepared, counting nowhere yet (a forecast only: check constraint "TreasuryEntry_draft_forecast_check"); never archived (check constraint "TreasuryEntry_draft_not_archived_check").
+  draft                                        Boolean                        @default(false)
   createdAt                                    DateTime                       @default(now())
   updatedAt                                    DateTime                       @updatedAt
   allocations                                  TreasuryAllocation[]
@@ -3743,6 +3753,8 @@ model ShoppingList {
   entryInWorkspace   TreasuryEntry?             @relation("ShoppingListEntryInWorkspace", fields: [entryId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
   /// Archived: hidden by default and read only until restored.
   archivedAt         DateTime?
+  /// Draft: prepared, counting nowhere yet; never archived (check constraint "ShoppingList_draft_not_archived_check").
+  draft              Boolean                    @default(false)
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
   items              ShoppingItem[]
@@ -4166,6 +4178,8 @@ model List {
   position           Int                   @default(0)
   /// Archived: hidden by default and read only until restored.
   archivedAt         DateTime?
+  /// Draft: prepared, counting nowhere yet; never archived (check constraint "List_draft_not_archived_check").
+  draft              Boolean               @default(false)
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
   items              ListItem[]            @relation("ListItems")
@@ -4520,6 +4534,10 @@ model Routine {
   archivedAt                  DateTime?
   /// Archived along with its parent routine: restoring the parent restores it.
   archivedByCascade           Boolean                      @default(false)
+  /// Draft: prepared, counting nowhere yet; never archived (check constraint "Routine_draft_not_archived_check").
+  draft                       Boolean                      @default(false)
+  /// Draft along with its parent routine: making the parent active makes it active (only with `draft`: check constraint "Routine_draft_by_cascade_check").
+  draftByCascade              Boolean                      @default(false)
   createdAt                   DateTime                     @default(now())
   updatedAt                   DateTime                     @updatedAt
   assignees                   RoutineAssignee[]            @relation("RoutineAssignees")

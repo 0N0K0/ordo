@@ -28,5 +28,6 @@ import './modules/orders';
 import './modules/routines';
 import './modules/settings-lists';
 import './modules/archive';
+import './modules/drafts';
 
 export const schema = builder.toSchema();

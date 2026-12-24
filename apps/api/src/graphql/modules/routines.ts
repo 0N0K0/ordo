@@ -12,6 +12,7 @@ import { perRequest } from '../batch';
 import { BY_POSITION } from '../../services/core/ordering';
 import { subtreeIds } from '../../services/core/trees';
 import { RemovedLinksResult, removedLinks } from '../removed-links';
+import { NEW_DRAFT_DESCRIPTION } from '../label-inputs';
 import { builder, type InputFields } from '../builder';
 import { locatedChanges, locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
@@ -902,8 +903,8 @@ builder.mutationFields((t) => ({
   createRoutine: t.prismaField({
     type: 'Routine',
     description: 'Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree; gives it back as saved.',
-    args: { input: t.arg({ type: RoutineInputType, required: true }), copyOf: t.arg.id({ description: 'Routine the new one is a copy of.' }) },
-    resolve: (query, _root, { input, copyOf }) => reloaded(prisma.routine, query, routines.createRoutine(routineInput(input), idOrNull(copyOf))),
+    args: { input: t.arg({ type: RoutineInputType, required: true }), copyOf: t.arg.id({ description: 'Routine the new one is a copy of.' }), draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }) },
+    resolve: (query, _root, { input, copyOf, draft }) => reloaded(prisma.routine, query, routines.createRoutine(routineInput(input), idOrNull(copyOf), draft ?? false)),
   }),
   convertTaskToRoutine: t.prismaField({
     type: 'Routine',

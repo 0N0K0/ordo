@@ -121,17 +121,13 @@ Préparer un élément sans qu’il compte encore : une routine en cours de réf
 
 ### Ce qui existe
 
-Seuls les documents comptables (devis, factures : un document sans numéro est un « Brouillon ») et les mails ont un brouillon. L’archivage est la notion commune la plus proche : un état de l’élément, posé sur tous les domaines par la même mutation, que ses sous-éléments suivent. Voir [Archivage](business-rules/cross-cutting/archiving.md).
+L’état « Brouillon » existe en base et dans l’API sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et listes : colonnes, mutation commune `setDraft`, création en brouillon, cascades des sous-tâches et sous-routines, refus de l’archivage, condition de lecture commune `NOT_DRAFT`. Voir [Brouillons](business-rules/cross-cutting/drafts.md). Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas.
 
 ### Ce qu’il faut changer
 
-1. **Un état « Brouillon »** sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et listes. Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas.
-2. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni prévisionnel, ni comptes, ni automatisations. Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
-3. **Les mêmes règles qu’un élément actif** : un brouillon est vérifié comme lui à chaque enregistrement (champs obligatoires compris).
-4. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
-5. **Sous-éléments** : une tâche ou une routine en brouillon met ses sous-tâches et sous-routines en brouillon, comme l’archivage.
-6. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact.
-7. **Base** : une colonne par table concernée, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
+1. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni prévisionnel, ni comptes, ni automatisations. Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
+2. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
+3. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact. Aujourd’hui, une tâche d’un arbre de projets lié à GitHub ne peut pas être un brouillon.
 
 ## Import CSV de tâches dans l’interface
 

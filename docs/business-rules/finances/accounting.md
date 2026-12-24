@@ -272,6 +272,10 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - modifier une récurrente archivée est refusé ; le modèle se modifie comme un brouillon (refusé si la récurrente est archivée) ;
 - suppression : le modèle est supprimé avec la récurrente (cascade) ; les factures émises sont gardées (`recurringId` mis à null).
 
+### Facture récurrente en brouillon
+
+Une facture récurrente peut être un brouillon (`draft` ; `createRecurringInvoice(documentId, input, draft)`, `setDraft(RECURRING_INVOICE, …)`), à part de sa pause (`active`) ; elle n’est pas archivée. Voir [Brouillons](../cross-cutting/drafts.md).
+
 ## Documents importés
 
 `apps/api/src/services/accounting/imported-documents.ts`, schéma `importedDocumentSchema` :

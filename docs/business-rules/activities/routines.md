@@ -339,6 +339,10 @@ Source : `convertRoutineToTask(id, confirm)` (`services/routines/conversion.ts`,
 - Repris par la tâche : ses temps chronométrés (tous : ils ne sont pas sur une occurrence), ses listes ; de l’occurrence prise : ses commentaires (déplacés : identifiant, date d’écriture et texte gardés), sa liste à cocher et ses évènements (liés à la tâche).
 - Perdus (comptés dans `lost`) : la répétition (règle, cas, moments, exceptions, « Ouverture » ; avec plusieurs moments, leurs « Durées » aussi), les coches (`checks`), les rappels « avant » (`beforeReminders`), les dépendances et relations avec d’autres routines (`routineLinks`), les catégories non utilisables pour les tâches (celles utilisables pour les tâches restent, même archivées : `usableAmong`), les trajets (`travel`), les commentaires, listes à cocher (comptées si commencées : au moins un élément coché) et liens d’évènements des autres occurrences, ses liens avec des listes d’achats (`shoppingLists`, toutes ses occurrences : les listes restent), la routine parente (`parent` : la tâche est au premier niveau).
 
+## Brouillons
+
+Une routine peut être un brouillon (`draft`, `createRoutine(input, copyOf, draft)`, puis `setDraft(ROUTINE, …)`), avec ses sous-routines comme une tâche (`draftByCascade`, une sous-routine active refusée sous un brouillon par `parseRoutine`, une sous-routine copiée sous un brouillon en est un) ; un brouillon n’est pas archivé, et archiver sa parente le laisse hors de l’archivage, en lecture seule par elle (modification, déplacement, coche, exceptions). Voir [Brouillons](../cross-cutting/drafts.md).
+
 ## Archivage
 
 - `bulkSetRoutinesArchived(ids, archived)` : chaque routine doit exister ; archiver garde la date de celles déjà archivées. Comme les tâches (`archiveTree`) : archiver une routine archive aussi ses sous-routines actives (`archivedByCascade`) ; la restaurer restaure celles archivées avec elle, et ses parentes archivées (seules : leurs autres sous-routines archivées avec elles restent archivées, pour leur propre compte). Une routine sélectionnée sous une autre sélectionnée suit celle-ci. Le résultat compte les routines données qui ont changé d'état.

@@ -188,15 +188,17 @@ export interface ListIconChange {
 }
 
 /**
- * Creates a list, last of the list (its items are added on its page), with its image when one is given.
+ * Creates a list, last of the list (its items are added on its page), with its image when one is given, active or a
+ * draft (checked the same).
  * @param {ListInput & ListIconChange} input List, and its image. Optional image.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<List>} List.
  */
-export async function createList({ icon, removeIcon: _removeIcon, ...input }: ListInput & ListIconChange): Promise<List> {
+export async function createList({ icon, removeIcon: _removeIcon, ...input }: ListInput & ListIconChange, draft = false): Promise<List> {
   const data = await newListData(input);
   await assertLabelFree('list', data.label, { message: LIST_TAKEN });
   const iconId = icon ? await storeIcon(icon) : null;
-  return prisma.list.create({ data: { ...data, iconId, position: await nextPositionIn('list') } }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
+  return prisma.list.create({ data: { ...data, draft, iconId, position: await nextPositionIn('list') } }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
 }
 
 /**
@@ -661,7 +663,7 @@ export const CLOSED_TASKS_LISTS_MESSAGE = 'Les tâches choisies sont toutes ferm
  * followed in stock brings only what the stock lacks, the lists sharing its stock), in the order given; all of it in
  * one transaction (all written or none). The lists are checked before anything is written: 50 at most, each existing
  * and not archived; refused when the tasks chosen are all closed (the list would be closed with them).
- * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[], projectId?: string | null }} input List, whether it takes the missing products, lists, its own project.
+ * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[], projectId?: string | null, draft?: boolean }} input List, whether it takes the missing products, lists, its own project, whether it is a draft (default = active).
  * @returns {Promise<{ shoppingList: ShoppingList } & ListsAdded>} Shopping list, and the parts of its lists added and covered by the stock.
  */
 export async function createShoppingListFrom({
@@ -673,6 +675,7 @@ export async function createShoppingListFrom({
   missing: boolean;
   listIds: string[];
   projectId?: string | null;
+  draft?: boolean;
 }): Promise<{ shoppingList: ShoppingList } & ListsAdded> {
   if (new Set(listIds).size > NEW_SHOPPING_LIST_LISTS_MAX) throw fieldError('listIds', `${NEW_SHOPPING_LIST_LISTS_MAX} listes au plus.`);
   const lists = await activeIds(prisma.list, listIds, 'Liste', { field: 'listIds' });

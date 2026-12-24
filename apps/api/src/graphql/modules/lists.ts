@@ -5,6 +5,7 @@ import { prisma } from '../../db';
 import * as lists from '../../services/shopping/lists';
 import * as stock from '../../services/shopping/stock';
 import { readSources, SOURCES_ORDER } from '../../services/shopping/list-parts';
+import { NEW_DRAFT_DESCRIPTION } from '../label-inputs';
 import { builder, type BuilderTypes } from '../builder';
 import { relationIds } from '../relation-fields';
 import { fromDecimal } from '../../services/core/decimal';
@@ -74,7 +75,7 @@ builder.prismaObject('ListItem', {
   }),
 });
 
-builder.prismaObject('List', {
+export const ListRef = builder.prismaObject('List', {
   description: 'List: products and items used together (a recipe, a suitcase…), added to shopping lists or made a checklist of.',
   fields: (t) => ({
     id: t.exposeID('id'),
@@ -298,8 +299,8 @@ builder.mutationFields((t) => ({
   createList: t.prismaField({
     type: 'List',
     description: 'Creates a list; gives it back as saved.',
-    args: { input: t.arg({ type: ListInputRef, required: true }) },
-    resolve: (query, _root, { input }) => reloaded(prisma.list, query, lists.createList(listInput(input))),
+    args: { input: t.arg({ type: ListInputRef, required: true }), draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }) },
+    resolve: (query, _root, { input, draft }) => reloaded(prisma.list, query, lists.createList(listInput(input), draft ?? false)),
   }),
   updateList: t.prismaField({
     type: 'List',

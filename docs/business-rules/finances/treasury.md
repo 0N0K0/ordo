@@ -235,6 +235,10 @@ Source : `groupEntries` (`treasury-moves.ts`), schéma `groupEntriesSchema`, mut
 
 `forecastEntries` : toutes les prévisions (une répétée apparaît une fois) et les mouvements réels datés après aujourd’hui, par date croissante.
 
+### Prévision en brouillon
+
+Une prévision peut être un brouillon (`draft` ; `createTreasuryEntry(input, draft)`, `setDraft(TREASURY_ENTRY, …)`) ; un mouvement réel jamais : « Seule une prévision peut être un brouillon. » (à la création, par `setDraft`, et au passage d’une prévision en brouillon à l’état réel ; contrainte `TreasuryEntry_draft_forecast_check`). Un brouillon n’est pas archivé. Voir [Brouillons](../cross-cutting/drafts.md).
+
 ## Prévisionnel
 
 Source : `treasuryProjection(today, from, until, accountId?)` (`treasury.ts`) ; la requête GraphQL `treasuryProjection(from, until, accountId?, perAccount?)` prend aujourd’hui à Paris côté API (`parisToday()`), comme le champ `overdue` des documents et les factures à relancer : badges, liste et prévisionnel lisent toujours le même jour. Écran : voir [Onglet « Prévisionnel »](../../features/finances/treasury.md#onglet--prévisionnel-).
@@ -395,6 +399,10 @@ Lignes lues par la source « Budgets » des graphiques ([Tableaux de bord](../re
 - Les mois passés sont ceux du rapport : leur réel seulement.
 - Sans premier mois (`from` absent : « Toute la période » d’un graphique), le premier mois est celui du premier budget non archivé, mouvement ou ligne datée (`firstBudgetMonth`), le dernier mois demandé s’il n’y en a pas.
 - Ordre : budgets, puis hors budget, puis totaux.
+
+### Budget en brouillon
+
+Un budget peut être un brouillon (`draft` ; `createTreasuryBudget(input, draft)`, `setDraft(TREASURY_BUDGET, …)`), vérifié comme un budget actif ; il n’est pas archivé. Voir [Brouillons](../cross-cutting/drafts.md).
 
 ## Prêts
 

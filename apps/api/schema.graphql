@@ -1793,6 +1793,20 @@ enum DocumentStatusScope {
   QUOTE
 }
 
+"""An element that can be a draft, as saved."""
+union DraftItem = List | RecurringInvoice | Routine | ShoppingList | Task | TreasuryBudget | TreasuryEntry
+
+"""Kind of element made a draft or active by `setDraft`."""
+enum DraftableKind {
+  LIST
+  RECURRING_INVOICE
+  ROUTINE
+  SHOPPING_LIST
+  TASK
+  TREASURY_BUDGET
+  TREASURY_ENTRY
+}
+
 """Occurrence of a routine (its day) an event is about."""
 type EventRoutineLink {
   """
@@ -2403,6 +2417,11 @@ type List {
   """Lines of other lists that contain it."""
   containedBy: Int!
   createdAt: DateTime!
+
+  """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
 
   """Image shown as its avatar (none: its initials on its color)."""
   iconUrl: String
@@ -3244,7 +3263,11 @@ type Mutation {
   createDocumentStatus(category: DocumentStatusCategory!, color: String!, label: String!, scope: DocumentStatusScope!): DocumentStatus!
 
   """Creates a list; gives it back as saved."""
-  createList(input: ListInput!): List!
+  createList(
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
+    input: ListInput!
+  ): List!
   createMailAccount(input: MailAccountInput!): MailAccount!
 
   """Creates a folder (under another one, or at the top); returns its path."""
@@ -3260,7 +3283,13 @@ type Mutation {
   """
   Makes a document the model of an invoice issued on a repetition; gives the repetition back as saved.
   """
-  createRecurringInvoice(documentId: ID!, input: RecurringInvoiceInput!): RecurringInvoice!
+  createRecurringInvoice(
+    documentId: ID!
+
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
+    input: RecurringInvoiceInput!
+  ): RecurringInvoice!
 
   """
   Creates a routine; a copy (copyOf) leaves out the former links of the routine copied out of its project tree; gives it back as saved.
@@ -3268,6 +3297,9 @@ type Mutation {
   createRoutine(
     """Routine the new one is a copy of."""
     copyOf: ID
+
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
     input: RoutineInput!
   ): Routine!
   createSavedCountdown(input: SavedCountdownInput!): SavedCountdown!
@@ -3282,6 +3314,8 @@ type Mutation {
   Creates a shopping list: empty, with the missing products (missing; without quantity, to fill in) and / or with lists (each once, summed as when added; a product followed in stock brings only what the stock lacks).
   """
   createShoppingList(
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
     label: String!
     listIds: [ID!]
     missing: Boolean!
@@ -3309,7 +3343,11 @@ type Mutation {
 
   """Creates a place of the stock; gives it back as saved."""
   createStockLocation(input: StockLocationInput!): StockLocation!
-  createTask(input: TaskInput!): Task!
+  createTask(
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
+    input: TaskInput!
+  ): Task!
   createTaskAutomation(input: TaskAutomationInput!): TaskAutomation!
   createTaskPriority(input: TaskLabelInput!): TaskPriority!
   createTaskStatus(input: TaskLabelInput!): TaskStatus!
@@ -3321,13 +3359,21 @@ type Mutation {
   createTreasuryAccount(input: TreasuryAccountInput!): TreasuryAccount!
 
   """Creates a budget; gives it as saved."""
-  createTreasuryBudget(input: TreasuryBudgetInput!): TreasuryBudget!
+  createTreasuryBudget(
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
+    input: TreasuryBudgetInput!
+  ): TreasuryBudget!
 
   """Creates a counterparty; gives it as saved."""
   createTreasuryCounterparty(input: TreasuryCounterpartyInput!): TreasuryCounterparty!
 
   """Creates an entry (actual or forecast); gives it as saved."""
-  createTreasuryEntry(input: TreasuryEntryInput!): TreasuryEntry!
+  createTreasuryEntry(
+    """Created as a draft, checked as an active one. Default: active."""
+    draft: Boolean
+    input: TreasuryEntryInput!
+  ): TreasuryEntry!
 
   """Creates a payment method; gives it as saved."""
   createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): TreasuryPaymentMethod!
@@ -4000,6 +4046,11 @@ type Mutation {
   """Sets the number the next final document of a type gets in a year."""
   setDocumentSequence(nextNumber: Int!, type: AccountingDocumentType!, year: Int!): Boolean!
   setDocumentTrackingStatus(id: ID!, statusId: ID!): Boolean!
+
+  """
+  Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused); an archived one is read only; an entry of the treasury only as a forecast; a task of a project tree linked to GitHub never. Gives the elements back as saved, in the order given.
+  """
+  setDraft(draft: Boolean!, ids: [ID!]!, kind: DraftableKind!): [DraftItem!]!
 
   """Saves the personal access token once checked; returns the login."""
   setGithubToken(token: String!): String!
@@ -5527,6 +5578,11 @@ type RecurringInvoice {
   archived: Boolean!
 
   """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
+
+  """
   Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
   """
   exceptions: JSON!
@@ -5727,6 +5783,11 @@ type Routine {
   Latest ticked occurrences (30 at most), latest first; none for a routine that has sub-routines not archived (its ticks of before are not read).
   """
   doneDates: [Date!]!
+
+  """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
 
   """Latest time to do it by (HH:MM)."""
   dueTime: String
@@ -6868,6 +6929,11 @@ type ShoppingList {
   createdAt: DateTime!
 
   """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
+
+  """
   Treasury entry paying its items in no order (bought in a store): its amount is the amount of the list when it pays it alone (`entryShared`).
   """
   entry: TreasuryEntry
@@ -7399,6 +7465,11 @@ type Task {
   """
   deadlineSource: InheritSource
   description: String
+
+  """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
 
   """
   Real « Échéance »: the one it goes by (`effectiveDeadline`), moved back to the last day its « Horaires » allow (`taskDueDay`); null without « Échéance », or when no day within a year before it is allowed. What overdue, « Ma journée », the agenda, reminders, sorts and filters read; the stored one stays (GitHub, inheritance).
@@ -8125,6 +8196,11 @@ type TreasuryBudget {
   """
   categoryIds: [ID!]!
   contextId: ID
+
+  """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
   id: ID!
   memberId: ID
 
@@ -8339,6 +8415,11 @@ type TreasuryEntry {
 
   """Supporting documents: of the library, then of projects."""
   documents: [LinkedDocument!]!
+
+  """
+  Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
+  """
+  draft: Boolean!
 
   """
   Forecast: exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].

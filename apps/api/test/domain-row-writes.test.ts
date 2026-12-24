@@ -1,3 +1,4 @@
+import { NOT_DRAFT } from '../src/services/core/drafts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARCHIVABLE, type ArchivableKind } from '../src/services/core/archive';
 import { setArchived } from '../src/services/workspaces/archive';
@@ -131,10 +132,10 @@ describe('rows written by their domain for the engines of services/core', () => 
     ]);
   });
 
-  it('a task archived: its active sub-tasks along with it, then itself on its own', async () => {
+  it('a task archived: its active sub-tasks along with it (not its drafts), then itself on its own', async () => {
     await run(() => setTaskArchived('parent', true));
     expect(writes()).toEqual([
-      { query: 'task.updateMany', args: { where: { id: { in: ['child'] }, archivedAt: null }, data: { archivedAt: expect.any(Date), archivedByCascade: true } } },
+      { query: 'task.updateMany', args: { where: { id: { in: ['child'] }, archivedAt: null, ...NOT_DRAFT }, data: { archivedAt: expect.any(Date), archivedByCascade: true } } },
       { query: 'task.update', args: { where: { id: 'parent' }, data: { archivedAt: expect.any(Date), archivedByCascade: false } } },
     ]);
   });

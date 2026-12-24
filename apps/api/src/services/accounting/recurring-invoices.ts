@@ -201,9 +201,10 @@ export function restartedNextDate(rule: Recurrence, start: string, nextDate: str
  * Makes an invoice recurring: it is copied as the model of the schedule (the invoice itself is unchanged).
  * @param {string} documentId Invoice used as the model.
  * @param {RecurringSettings} input Schedule.
+ * @param {boolean} [draft] Created as a draft (checked the same). Optional. Default = active.
  * @returns {Promise<RecurringInvoice>} Recurring invoice.
  */
-export async function createRecurringInvoice(documentId: string, input: RecurringSettings): Promise<RecurringInvoice> {
+export async function createRecurringInvoice(documentId: string, input: RecurringSettings, draft = false): Promise<RecurringInvoice> {
   requirePro('facturation');
   const settings = parseInput(settingsSchema, input);
   const source = await findDocument(documentId);
@@ -223,6 +224,7 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
       startDate: parseDay(settings.startDate),
       nextDate: parseOptionalDay(nextIssueDate(rule, settings.startDate, settings.startDate)),
       active: settings.active,
+      draft,
     },
   });
 }

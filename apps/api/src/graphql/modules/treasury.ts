@@ -49,7 +49,7 @@ import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
 import type { TreasuryAccount } from '../../generated/prisma/client';
 import { batchedBy } from '../batch';
 import { builder, type InputFields } from '../builder';
-import { LabelColorInput } from '../label-inputs';
+import { LabelColorInput, NEW_DRAFT_DESCRIPTION } from '../label-inputs';
 import { parisToday } from '../../today';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
@@ -174,7 +174,7 @@ builder.prismaObject('TreasuryContext', {
   }),
 });
 
-builder.prismaObject('TreasuryBudget', {
+export const TreasuryBudgetRef = builder.prismaObject('TreasuryBudget', {
   description: 'Budget of a month (possibly repeated) for a member (none: the app user), a context (none: everyday) and a set of categories.',
   fields: (t) => ({
     id: t.exposeID('id'),
@@ -485,7 +485,7 @@ builder.prismaObject('TreasuryAllocation', {
   }),
 });
 
-builder.prismaObject('TreasuryEntry', {
+export const TreasuryEntryRef = builder.prismaObject('TreasuryEntry', {
   fields: (t) => ({
     id: t.exposeID('id'),
     accountId: t.exposeID('accountId'),
@@ -1223,19 +1223,22 @@ builder.mutationFields((t) => ({
   createTreasuryBudget: t.prismaField({
     type: 'TreasuryBudget',
     description: 'Creates a budget; gives it as saved.',
-    args: { input: t.arg({ type: BudgetInput, required: true }) },
-    resolve: (query, _root, { input }) =>
+    args: { input: t.arg({ type: BudgetInput, required: true }), draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }) },
+    resolve: (query, _root, { input, draft }) =>
       reloaded(
         prisma.treasuryBudget,
         query,
-        budgets.createBudget({
-          ...input,
-          memberId: input.memberId ?? null,
-          relationId: input.relationId ?? null,
-          contextId: input.contextId ?? null,
-          repeatEvery: input.repeatEvery ?? null,
-          repeatUntil: input.repeatUntil ?? null,
-        }),
+        budgets.createBudget(
+          {
+            ...input,
+            memberId: input.memberId ?? null,
+            relationId: input.relationId ?? null,
+            contextId: input.contextId ?? null,
+            repeatEvery: input.repeatEvery ?? null,
+            repeatUntil: input.repeatUntil ?? null,
+          },
+          draft ?? false,
+        ),
       ),
   }),
   updateTreasuryBudget: t.prismaField({
@@ -1420,8 +1423,8 @@ builder.mutationFields((t) => ({
   createTreasuryEntry: t.prismaField({
     type: 'TreasuryEntry',
     description: 'Creates an entry (actual or forecast); gives it as saved.',
-    args: { input: t.arg({ type: EntryInput, required: true }) },
-    resolve: (query, _root, { input }) => reloaded(prisma.treasuryEntry, query, treasury.createEntry(entryInput(input))),
+    args: { input: t.arg({ type: EntryInput, required: true }), draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }) },
+    resolve: (query, _root, { input, draft }) => reloaded(prisma.treasuryEntry, query, treasury.createEntry(entryInput(input), draft ?? false)),
   }),
   updateTreasuryEntry: t.prismaField({
     type: 'TreasuryEntry',

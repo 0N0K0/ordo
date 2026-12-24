@@ -297,6 +297,10 @@ Source : `apps/api/src/services/shopping/purchases.ts` (`setItemReturn`, `cancel
 
 Les listes, produits et éléments prennent des commentaires (`services/core/comments.ts`) ; un commentaire sur un élément est bloqué quand sa liste est archivée (ou, sans liste, sa commande), sur un produit quand il est archivé. Voir [Commentaires](../cross-cutting/comments.md).
 
+## Brouillons
+
+Une liste d’achats peut être un brouillon (`draft` ; argument `draft` de `createShoppingList`, `setDraft(SHOPPING_LIST, …)`), vérifiée comme une liste active ; elle n’est pas archivée. Voir [Brouillons](../cross-cutting/drafts.md).
+
 ## Archivage
 
 Listes d’achats, commandes sans liste d’achats et produits sont archivés par la mutation générique (`SHOPPING_LIST`, `SHOPPING_ORDER`, `SHOPPING_PRODUCT`), un produit seul ; une commande d'une liste d’achats suit sa liste d’achats. Archivé = lecture seule jusqu'à restauration. Un produit archivé n'est plus copié dans les nouvelles listes d’achats ni proposé à l'ajout (listes d’achats, listes, stock) ; il reste supprimable. Voir [Archivage](../cross-cutting/archiving.md).

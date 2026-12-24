@@ -90,13 +90,14 @@ async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>,
 }
 
 /**
- * Creates a budget.
+ * Creates a budget, active or a draft (checked the same).
  * @param {TreasuryBudgetInput} input Budget.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<TreasuryBudget>} Budget.
  */
-export async function createBudget(input: TreasuryBudgetInput): Promise<TreasuryBudget> {
+export async function createBudget(input: TreasuryBudgetInput, draft = false): Promise<TreasuryBudget> {
   const { categoryIds, ...data } = await budgetData(parseInput(treasuryBudgetSchema, input), null);
-  return prisma.treasuryBudget.create({ data: { ...data, categories: linkRows('categoryId', categoryIds) } });
+  return prisma.treasuryBudget.create({ data: { ...data, draft, categories: linkRows('categoryId', categoryIds) } });
 }
 
 /**

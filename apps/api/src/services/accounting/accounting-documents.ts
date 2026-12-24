@@ -10,6 +10,7 @@ import { scopeOf, statusOf } from './document-statuses';
 import { syncPaymentStatus } from './document-tracking';
 import { requirePro } from '../workspaces/current-workspace';
 import { assertActive, assertNotArchived, refuseArchived, archivedOnTheirOwn, archivedRows, type ArchiveWrites } from '../core/archive';
+import { draftedRows, type DraftWrites } from '../core/drafts';
 import { accountWithRole, copiedCollectionAccount } from '../treasury/treasury-account-roles';
 import { findOrNotFound } from '../core/lookup';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -1029,6 +1030,11 @@ export async function deleteAllAccountingDocuments(): Promise<void> {
   await prisma.accountingDocument.updateMany({ data: { sourceId: null } });
   await prisma.accountingDocument.deleteMany();
 }
+
+/** Writes of the draft state of the recurring invoices. */
+export const ACCOUNTING_DRAFT_WRITES = {
+  RECURRING_INVOICE: (ids, draft) => prisma.recurringInvoice.updateMany(draftedRows(ids, draft)),
+} satisfies Partial<DraftWrites>;
 
 /** Writes of the archive of the elements of the accounting archived through the generic mutation (`setArchived`). */
 export const ACCOUNTING_ARCHIVE_WRITES = {
