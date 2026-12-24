@@ -1,3 +1,4 @@
+import { subtaskProgress } from '../lib/subtask-progress';
 import { Select, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
@@ -61,7 +62,7 @@ function fieldLabel(name: string, task: Task, count: number): string {
 export function TaskLabelCell({ task, context, prefix }: { task: Task; context: TaskContext; prefix?: ReactNode }) {
   const link = useTaskLink();
   const { apply } = useCellEdit(task, 'label');
-  const children = context.childrenOf(task.id);
+  const progress = subtaskProgress(task, context);
   return (
     <EditableLabel
       value={task.label}
@@ -77,9 +78,9 @@ export function TaskLabelCell({ task, context, prefix }: { task: Task; context: 
         </>
       }
       after={
-        children.length > 0 && (
+        progress.total > 0 && (
           <Text size="xs" c="dimmed" style={{ flex: 'none' }}>
-            {children.filter((child) => context.isClosed(child)).length}/{children.length}
+            {progress.done}/{progress.total}
           </Text>
         )
       }

@@ -21,7 +21,7 @@ import { useCommentCounts } from '../../comments/api';
 import { commentTotal } from '../../comments/components/comment-column';
 import { useShoppingLists } from '../../shopping/api';
 import { useBulkTaskMutations, useMoveTask, useTasksData, type BulkChanges, type Task } from '../api';
-import { eventRowKey, viewUses, isArchivedTaskRow, taskTableRows, type TaskTableRow } from '../lib/task-columns';
+import { eventRowKey, viewUses, isArchivedTaskRow, isDraftTaskRow, taskTableRows, type TaskTableRow } from '../lib/task-columns';
 import { useTaskColumns } from '../hooks/use-task-columns';
 import { TaskStateIcon } from './task-ui';
 import { TaskDayAlert } from './TaskDayAlert';
@@ -169,6 +169,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
     getKey: (row) => row.key,
     archived: isArchivedTaskRow,
     archivedLabel: 'Afficher les archivées',
+    uncounted: isDraftTaskRow,
   });
   /**
    * Saves a task dragged to another place or level (before the task now following it, under its new parent), or into

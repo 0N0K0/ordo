@@ -112,6 +112,13 @@ export function taskTableRows(tasks: readonly Task[]): TaskTableRow[] {
 export const isArchivedTaskRow = (row: TaskTableRow): boolean => row.kind === 'task' && row.task.archived;
 
 /**
+ * Whether a row of the task table is a draft task: shown, counted in no total of the footers.
+ * @param {TaskTableRow} row Row.
+ * @returns {boolean} A draft.
+ */
+export const isDraftTaskRow = (row: TaskTableRow): boolean => row.kind === 'task' && row.task.draft;
+
+/**
  * Tasks kept by a filter in the words of the task table (its columns), a search in their texts, the archived ones
  * left out unless included; in their order.
  * @param {readonly Task[]} tasks Tasks.

@@ -1,3 +1,4 @@
+import { subtaskProgress } from '../lib/subtask-progress';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { TaskProgress } from './TaskProgress';
@@ -194,7 +195,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const inheritedHours = inheritedHoursExceptions(task, context.taskById);
   const taskLink = useTaskLink();
   const subtasks = context.childrenOf(task.id);
-  const doneSubtasks = subtasks.filter((subtask) => context.isClosed(subtask)).length;
+  const progress = subtaskProgress(task, context);
   const excluded = subtreeOf(context.tasks, task.id);
   const candidates = linkableTasks(context, task.projectId, task.id);
   const resolve = (ids: string[]) => ids.map((id) => context.taskById.get(id)).filter((item): item is Task => !!item);
@@ -316,9 +317,9 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                 title={
                   <>
                     Sous-tâches
-                    {subtasks.length > 0 && (
+                    {progress.total > 0 && (
                       <Text span inherit fw={400} ml="xs">
-                        {doneSubtasks}/{subtasks.length}
+                        {progress.done}/{progress.total}
                       </Text>
                     )}
                   </>
@@ -327,7 +328,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
               >
                 {subtasks.length > 0 ? (
                   <>
-                    <TaskProgress done={doneSubtasks} total={subtasks.length} size="sm" label="Avancement des sous-tâches" />
+                    {progress.total > 0 && <TaskProgress done={progress.done} total={progress.total} size="sm" label="Avancement des sous-tâches" />}
                     {subtasks.map((subtask) => (
                       <TaskRef key={subtask.id} task={subtask} blocked={context.isBlocked(subtask)} />
                     ))}

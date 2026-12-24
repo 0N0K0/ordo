@@ -367,6 +367,7 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 | `taskRow(task)` | Ligne d’une tâche dans le tableau des tâches. Utilisé par `taskTableRows`, `matchTasks` et l’agenda (`CalendarPage`, champs des encarts ; `CalendarItemPreview`, aperçu d’une tâche). |
 | `taskTableRows(tasks)` | Lignes du tableau faites de tâches, dans leur ordre manuel (puis par numéro). Utilisé par `TaskBoard` et l’accueil (`TasksCard`). |
 | `isArchivedTaskRow(row)` | Ligne d’une tâche archivée (écartée tant que « Afficher les archivées » est éteint). Utilisé par `TaskBoard` et l’accueil. |
+| `isDraftTaskRow(row)` | Ligne d’une tâche en brouillon : affichée, hors des totaux du pied et des pieds de groupe (option `uncounted` de `useDataView`). |
 | `matchTasks(tasks, columns, { filter, search?, includeArchived? }, today)` | Tâches gardées par un filtre exprimé dans les colonnes du tableau. Utilisé par l’accueil (`use-home-data.ts`), les tableaux de bord (`use-chart-data.ts`) et les filtres de l’agenda (`use-calendar-filters.ts`).                                                                                                                                                                                                                                                                                                                                                                                    |
 | `filterUses(group, field)`                                                 | Le filtre a-t-il une condition sur ce champ (pour ne charger que le nécessaire).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `viewUses(config, field)` | La vue a-t-elle besoin de cette colonne masquée par défaut : son filtre, son tri ou son regroupement s’en sert, ou la colonne est affichée (« Faisable maintenant » n’est calculé qu’alors : `TaskBoard`, `TasksCard`). |
@@ -385,6 +386,10 @@ Internes : `TaskColumnExtras`, `STATUS_CATEGORY_COLORS` (À faire gris, En cours
 
 - `taskHoursLines(hours, start)` : « Horaires » d’une tâche en mots, une ligne par cas (`describeScheduleCase` ; leurs exceptions, à part, sous le résumé du champ seulement). Utilisé par `TaskHoursField`, `TaskHoursCell`.
 - `taskHoursText(hours, start)` : les mêmes en un texte (cas séparés par « ; »), vide sans horaires : texte, tri, filtre et export de la colonne « Horaires » (`taskCell`, `sortValue`) ; la cellule montre un cas par ligne.
+
+### `lib/subtask-progress.ts`
+
+- `subtaskProgress(task, context)`, `SubtaskProgress` (interface) : avancement d’une tâche, ses sous-tâches fermées parmi celles qui comptent (les brouillons laissés de côté, `withoutDrafts`). Le seul calcul de la colonne « Avancement » (`ProgressCell`, son tri `sortValue`, son export), du compteur de `TaskLabelCell` et du panneau (`TaskPanel`). Testé (`apps/web/test/subtask-progress.test.ts`).
 
 ### `lib/task-rows.ts`
 

@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import {
   addDays,
   categorySetKey,
@@ -393,9 +394,9 @@ export function treasuryChartData({
   const filter = config.treasury;
   const expected: ChartMovement[] =
     filter.includeForecast && projection
-      ? projection.items
+      ? withoutDrafts(projection.items)
           // Future actual entries are in the entries already; a draft counts nowhere.
-          .filter((item: ProjectionItem) => item.kind !== 'ACTUAL' && !item.draft)
+          .filter((item: ProjectionItem) => item.kind !== 'ACTUAL')
           // By context, as the budgets count it: a forecast in its own, a split one by its lines (what they leave in none).
           .flatMap((item: ProjectionItem) =>
             item.parts.map((part) => ({

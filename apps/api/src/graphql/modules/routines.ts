@@ -9,6 +9,7 @@ import * as routines from '../../services/routines/routines';
 import { convertRoutineToTask, convertTaskToRoutine } from '../../services/routines/conversion';
 import type { Context } from '../context';
 import { perRequest } from '../batch';
+import { NOT_DRAFT } from '../../services/core/drafts';
 import { BY_POSITION } from '../../services/core/ordering';
 import { subtreeIds } from '../../services/core/trees';
 import { RemovedLinksResult, removedLinks } from '../removed-links';
@@ -243,8 +244,8 @@ const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineE
   }),
 });
 
-/** Selection of one sub-routine not archived: a routine that has one is a group (never ticked). */
-const ACTIVE_CHILD = { children: { where: { archivedAt: null }, select: { id: true }, take: 1 } } as const;
+/** Selection of one sub-routine neither archived nor a draft: a routine that has one is a group (never ticked). */
+const ACTIVE_CHILD = { children: { where: { archivedAt: null, ...NOT_DRAFT }, select: { id: true }, take: 1 } } as const;
 
 export const RoutineRef = builder.prismaObject('Routine', {
   description: 'Task repeating on a calendar rule, ticked once done for its current occurrence.',
@@ -424,7 +425,7 @@ export const RoutineRef = builder.prismaObject('Routine', {
       },
     }),
     hasSubRoutines: t.boolean({
-      description: 'It has sub-routines not archived: a group of them and their template, never ticked nor late, no reminder of its own; its state of a day is read from those open that day not done yet, or done that day.',
+      description: 'It has sub-routines neither archived nor drafts: a group of them and their template, never ticked nor late, no reminder of its own; its state of a day is read from those open that day not done yet, or done that day.',
       select: ACTIVE_CHILD,
       resolve: (routine) => routine.children.length > 0,
     }),
@@ -437,7 +438,7 @@ export const RoutineRef = builder.prismaObject('Routine', {
     lastDoneAt: t.field({
       type: 'DateTime',
       nullable: true,
-      description: 'Last time one of its times of the day was ticked; none for a routine that has sub-routines not archived (its ticks of before are not read).',
+      description: 'Last time one of its times of the day was ticked; none for a routine that has sub-routines neither archived nor drafts (its ticks of before are not read).',
       select: { checks: { orderBy: { doneAt: 'desc' }, take: 1, select: { doneAt: true } }, ...ACTIVE_CHILD },
       resolve: (routine) => (routine.children.length ? null : (routine.checks[0]?.doneAt ?? null)),
     }),
@@ -770,7 +771,7 @@ builder.queryFields((t) => ({
   }),
   routineOccurrences: t.field({
     type: [RoutineOccurrenceRef],
-    description: `Occurrences of the routines in a period (both days included, ${OCCURRENCE_DAYS} days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with dayList on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).`,
+    description: `Occurrences of the routines in a period, drafts aside (both days included, ${OCCURRENCE_DAYS} days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with dayList on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).`,
     args: {
       from: t.arg({ type: 'Date', required: true }),
       to: t.arg({ type: 'Date', required: true }),
@@ -782,7 +783,7 @@ builder.queryFields((t) => ({
       const list = await prisma.routine.findMany({
         // Archived ones: their occurrences started before their archiving, which may be due up to a year
         // and a little after it (« Ouverture » up to 366 days before).
-        where: { OR: [{ archivedAt: null }, { archivedAt: { gte: parseDay(addDays(from, -400)) } }] },
+        where: { ...NOT_DRAFT, OR: [{ archivedAt: null }, { archivedAt: { gte: parseDay(addDays(from, -400)) } }] },
         select: { ...TIMING, checks: { where: { date: { gte: parseDay(from), lte: parseDay(to) } }, select: { date: true, slot: true, doneAt: true } } },
       });
       const context = await slotsOf(ctx);
@@ -813,7 +814,7 @@ builder.queryFields((t) => ({
       const result = found.flatMap(({ routine, spans }) => {
         // Its exceptions as it goes (its parent's when it inherits them).
         const exceptions = occurrences.liveExceptions(occurrences.occurrenceTiming(routine, context), context);
-        // A group (sub-routines not archived) is never ticked: its ticks of before are not read.
+        // A group (sub-routines neither archived nor drafts) is never ticked: its ticks of before are not read.
         const checks = occurrences.hasSubRoutines(routine.id, context) ? [] : [...routine.checks, ...more.filter((check) => check.routineId === routine.id)];
         return spans.map((span) => {
           const { start, end, due = end, date, cancelled = false, reason = null } = span;

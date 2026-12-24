@@ -1,3 +1,4 @@
+import { unarchived } from '../../../lib/archive';
 import { inheritedCells } from '../../../components/inheritance/inherited-cells';
 import { ROUTINE_CELL_FIELDS, ROUTINE_HEIRS_MENTION, routineHeirsFields, routineParentName } from '../lib/routine-inheritance';
 import { RoutineGroupProgress } from './RoutineGroupProgress';
@@ -14,7 +15,7 @@ import { parisToday } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { isDraftRoutine, useRoutineMutations, useRoutinesData, type Routine } from '../api';
+import { isPendingRoutine, useRoutineMutations, useRoutinesData, type Routine } from '../api';
 import { openRoutineForm } from './open-routine-form';
 import { useRunningTimers } from '../../time/api';
 import { useRoutineColumns } from '../hooks/use-routine-columns';
@@ -29,6 +30,13 @@ import { useRoutineOccurrenceMenu } from '../hooks/use-routine-occurrence-menu';
 import classes from './Routines.module.css';
 import { plural } from '../../../lib/text';
 import { WaitingIcon } from '../../../components/feedback/WaitingIcon';
+
+/**
+ * Whether a routine of the table is a draft: shown, counted in no total of the footers.
+ * @param {Routine} routine Routine.
+ * @returns {boolean} A draft.
+ */
+const isDraftRoutineRow = (routine: Routine): boolean => routine.draft;
 
 /** Views made the first time: those to do, all; grouped by category. */
 const ROUTINE_VIEWS: FirstTableView[] = [
@@ -87,8 +95,9 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
     getKey: (routine) => routine.id,
     archived: (routine) => routine.archived,
     archivedLabel: 'Afficher les archivées',
+    uncounted: isDraftRoutineRow,
     // One being created shows at once (its occurrences, computed once saved, may then take it out of the view).
-    alwaysKept: isDraftRoutine,
+    alwaysKept: isPendingRoutine,
   });
   const groupedByCategory = view.groupColumn?.id === 'categories';
 
@@ -101,7 +110,7 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
    */
   const handleMove = ({ key, beforeKey, parentKey, groupKey, fromGroupKey }: RowMove) => {
     const moved = byId.get(key);
-    if (!moved || isDraftRoutine(moved) || moved.archived) return;
+    if (!moved || isPendingRoutine(moved) || moved.archived) return;
     const categoryIds = groupedByCategory && groupKey !== undefined ? movedCategories(moved.categoryIds, fromGroupKey || null, groupKey || null) : null;
     const before = beforeKey ? byId.get(beforeKey) : undefined;
     move.mutate({ id: key, beforeId: before?.id ?? null, ...(parentKey !== undefined && { parentId: parentKey }), categoryIds }, ON_ERROR);
@@ -178,9 +187,10 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
     const waiting = waitingFor(routine, byId);
     const done = isDone(routine);
     // Being created: nothing to change on it until it is saved (the server does not know it yet).
-    const readOnly = routine.archived || isDraftRoutine(routine);
-    // Its inherited fields greyed with their mention; those of its « quand » its sub-routines inherit marked.
-    const heirs = routine.hasSubRoutines ? { fields: routineHeirsFields(routine, routines), mention: ROUTINE_HEIRS_MENTION } : undefined;
+    const readOnly = routine.archived || isPendingRoutine(routine);
+    // Its inherited fields greyed with their mention; those of its « quand » its sub-routines inherit marked (its drafts
+    // inherit them too).
+    const heirs = unarchived(routines).some((child) => child.parentId === routine.id) ? { fields: routineHeirsFields(routine, routines), mention: ROUTINE_HEIRS_MENTION } : undefined;
     return inheritedCells(routineCells(routine, readOnly, waiting, done), routine, ROUTINE_CELL_FIELDS, routineParentName(routine, byId), heirs);
   };
 
@@ -190,7 +200,7 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
    * @returns {ReactNode} Menu.
    */
   const actions = (routine: Routine) => {
-    if (isDraftRoutine(routine)) return null;
+    if (isPendingRoutine(routine)) return null;
     const { primary, items } = menuOf(routine);
     return <RowActions name={routine.label} primary={primary} items={items} />;
   };
@@ -213,7 +223,7 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
       empty={<EmptyState icon={<ArrowsClockwiseIcon aria-hidden />} message="Aucune routine pour le moment. Une routine est une tâche qui revient : laver le linge, arroser les plantes…" />}
       parentKey={(routine) => routine.parentId ?? null}
       onMoveRow={handleMove}
-      readOnly={isDraftRoutine}
+      readOnly={isPendingRoutine}
       isArchived={(routine) => routine.archived}
       isStruck={isDone}
       rowProps={(routine) => ({ className: classes.row, 'data-done': isDone(routine) || undefined })}

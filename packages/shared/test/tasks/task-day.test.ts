@@ -205,6 +205,10 @@ describe('taskDaySpan: days a task may take its day on', () => {
     expect(taskDaySpan({ effectiveMinDate: '2026-09-20', startDate: null, endDate: null, dueDay: '2026-09-19' }, TODAY)).toEqual({ from: '2026-09-19', to: '2026-09-19', due: true });
   });
 
+  it('a draft: none (it counts nowhere)', () => {
+    expect(taskDaySpan({ effectiveMinDate: '2026-09-15', startDate: null, endDate: null, dueDay: '2026-09-19', draft: true }, TODAY)).toBeNull();
+  });
+
   it('late: today only', () => {
     expect(taskDaySpan({ effectiveMinDate: '2026-09-01', startDate: null, endDate: null, dueDay: '2026-09-10' }, TODAY)).toEqual({ from: TODAY, to: TODAY, due: true });
   });

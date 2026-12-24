@@ -5363,7 +5363,7 @@ type Query {
   routineOccurrenceDays(from: Date!, routineId: ID!, to: Date!): [Date!]!
 
   """
-  Occurrences of the routines in a period (both days included, 100 days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with dayList on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).
+  Occurrences of the routines in a period, drafts aside (both days included, 100 days at most), with their times of the day ticked (and when): the cancelled ones too (flagged), and those of the archived routines due before their archiving (flagged). With doneInPeriod, also those outside the period with a time of the day done (ticked at) within it, in Paris; with dayList on a single day, their times of the day are kept to the hours their condition allows that day (those without any, not ticked, with no window: neither listed nor counted that day).
   """
   routineOccurrences(
     """
@@ -5807,7 +5807,7 @@ type Routine {
   fromTime: String
 
   """
-  It has sub-routines not archived: a group of them and their template, never ticked nor late, no reminder of its own; its state of a day is read from those open that day not done yet, or done that day.
+  It has sub-routines neither archived nor drafts: a group of them and their template, never ticked nor late, no reminder of its own; its state of a day is read from those open that day not done yet, or done that day.
   """
   hasSubRoutines: Boolean!
   id: ID!
@@ -5822,7 +5822,7 @@ type Routine {
   label: String!
 
   """
-  Last time one of its times of the day was ticked; none for a routine that has sub-routines not archived (its ticks of before are not read).
+  Last time one of its times of the day was ticked; none for a routine that has sub-routines neither archived nor drafts (its ticks of before are not read).
   """
   lastDoneAt: DateTime
 

@@ -116,6 +116,7 @@ graphql(`
     cancelled
     position
     archived
+    draft
     createdAt
     updatedAt
     assigneeIds

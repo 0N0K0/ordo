@@ -32,7 +32,7 @@ Même mécanique que l’archivage (`cascadeState`, que `cascadeArchive` partage
 - Mettre en brouillon une tâche (une routine) met en brouillon ses sous-tâches (sous-routines) actives (`draftByCascade` vrai) ; les archivées restent archivées.
 - La rendre active rend actives celles mises en brouillon avec elle, pas celles en brouillon pour elles-mêmes, ni ce qui est en brouillon avec ces dernières (`draftedAlong`).
 - Sous un parent en brouillon, une sous-tâche ou une sous-routine n’est pas rendue active seule, ni créée active, ni déplacée active sous lui (modification ou déplacement), ni restaurée : « Le parent est un brouillon : rendez-le actif d’abord. » (`DRAFT_PARENT_MESSAGE`, `assertParentAllows`, `refuseUnderDraft`). Un brouillon va sous tout parent. L’annulation (« undo ») et la synchronisation GitHub ne sont pas soumises à ce refus.
-- Une tâche ou une routine en brouillon par cascade déplacée hors de son parent en brouillon (au premier niveau, ou sous un parent actif) devient brouillon pour elle-même (`draftsOffTheirParent`).
+- Une tâche ou une routine en brouillon par cascade déplacée hors de son parent en brouillon (au premier niveau, ou sous un parent actif) devient brouillon pour elle-même (`draftsOffTheirParent`) ; de même quand elle remonte d’un niveau à la suppression de sa parente (`lifted` de `TASK_TREE_ROWS`, `ROUTINE_TREE_ROWS`) ou perd sa parente laissée dans un autre projet (transfert, `moveTaskTrees`) : sous un parent actif ou au premier niveau, brouillon pour elle-même ; sous un parent en brouillon, brouillon avec lui.
 - Une sélection : mise en brouillon, un élément sous un autre de la sélection suit celui-ci (`topmostIds`) ; rendue active, chaque élément de la sélection l’est, du haut vers le bas (un brouillon pour lui-même sous un autre de la sélection aussi).
 - Une copie d’une tâche en brouillon est un brouillon (avec ses sous-tâches copiées, `duplicateTask`) ; une routine copiée est dans l’état que demande sa création (argument `draft` de `createRoutine`), ses sous-routines copiées sont des brouillons quand leur source l’est pour elle-même, ou quand la routine sous laquelle elles sont copiées en est un (`copySubRoutines`).
 - Une tâche transformée en routine, ou l’inverse, garde son état : un brouillon donne un brouillon (pour lui-même : il n’a pas de parent).
@@ -41,7 +41,7 @@ Même mécanique que l’archivage (`cascadeState`, que `cascadeArchive` partage
 
 - Un brouillon n’est pas archivé : « Brouillon : rendez-le actif pour l’archiver. » (`DRAFT_ARCHIVED_MESSAGE`), par `setArchived` (`refuseDraftsArchived`) comme par l’archivage d’une tâche ou d’une routine (`archiveTree`) ; dans un archivage groupé (`bulkSetTasksArchived`, `bulkSetRoutinesArchived`), un brouillon de la sélection refuse le tout avant tout changement.
 - Un élément archivé, en lecture seule, ne passe pas en brouillon.
-- Archiver un parent (une tâche, une routine) laisse ses brouillons hors de l’archivage : ils restent des brouillons non archivés, en lecture seule par leur parent archivé comme tout sous-élément (« Élément archivé : restaurez-le pour le modifier. », `refuseArchivedTreeItem`, appelé par `findActive` : modification, déplacement, coche d’une routine, changement d’une occurrence), et de nouveau modifiables une fois le parent restauré.
+- Archiver un parent (une tâche, une routine) laisse ses brouillons hors de l’archivage : ils restent des brouillons non archivés, en lecture seule par leur parent archivé comme tout sous-élément (« Élément archivé : restaurez-le pour le modifier. », `refuseArchivedTreeItem`, appelé par `findActive` et `assertNoneArchived` : modification, déplacement, changement d’une occurrence, fermeture, modifications en masse, transfert, liens entre tâches, copie, choix comme parent), et de nouveau modifiables une fois le parent restauré.
 - Archiver un projet n’archive pas ses tâches : ses tâches en brouillon restent comme elles sont.
 
 ## GitHub
@@ -64,6 +64,22 @@ Les brouillons restent dans leurs listes et tableaux (prévisionnel, budgets dé
 | Liste d’achats | Livraisons de l’agenda et de « Ma journée », listes en cours de l’accueil. Ses éléments ne pèsent sur aucun autre besoin (chaque liste d’achats compte le stock pour elle seule) ni sur « Manque ». Voir [Achats](../supplies/shopping.md#brouillons). | L’acheter (éléments cochés, reçus, mis en stock), la commander, la payer : « Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer. » (`DRAFT_SHOPPING_LIST_MESSAGE`). |
 | Liste | Listes à cocher faites ou refaites (une liste attachée puis mise en brouillon est laissée de côté). Voir [Listes](../supplies/lists.md#brouillons). | L’ajouter à une liste d’achats, à une commande, à une liste à cocher, à une nouvelle liste d’achats, ou l’attacher à une routine, un évènement ou une tâche : « Liste en brouillon : rendez-la active pour l’ajouter. » (`DRAFT_LIST_MESSAGE`). |
 
+## Où une tâche ou une routine en brouillon ne compte pas
+
+Une tâche ou une routine en brouillon reste dans les requêtes de liste (`tasks`, `routines`) et dans son tableau. Ailleurs, elle ne compte pas :
+
+- **Agenda et « Ma journée »** : une routine en brouillon n’a aucune occurrence (`routineOccurrences`), donc ni bloc, ni moment du jour, ni moment en retard (`routineDayEntries`) ; une tâche en brouillon n’a pas de jour (`taskDaySpan`) : ni dans l’agenda, ni dans « Ma journée », ni dans la charge du jour, ni dans la pastille du menu ni dans les cartes de l’accueil. Exemple : une routine « Préparer le bilan » en brouillon n’apparaît qu’au tableau des routines.
+- **Routine parente** : une sous-routine en brouillon ne fait pas de sa parente un groupe et ne compte pas dans son avancement (`routineGroupIds`, `hasSubRoutines`) : une routine dont toutes les sous-routines sont en brouillon ou archivées est une routine ordinaire : cochée, en retard, ses rappels sonnent, et ses coches d’avant sa première sous-routine se lisent de nouveau (comme quand ses sous-routines sont archivées).
+- **Exceptions** : une routine en brouillon n’a pas d’occurrence à reporter (« Reporter au lendemain » compris), changer ou annuler depuis son menu ou la barre de sélection (`movableOccurrence`) ; ses exceptions se préparent dans son formulaire.
+- **Coches** : une routine en brouillon ne se coche pas (pas de bouton de coche, ni dans la barre de sélection) : « Brouillon : rendez-le actif pour le cocher. » (`DRAFT_TICK_MESSAGE`, `setRoutineDone`) ; dans une coche groupée (`bulkSetRoutinesDone`), elle est laissée de côté, comme une archivée.
+- **« Faisable maintenant »** : jamais (`taskDoability`, colonne « Faisable maintenant » des routines). Une tâche en brouillon bloque toujours ses dépendants : une tâche bloquée par un brouillon ouvert reste bloquée.
+- **Rappels** : aucun, dans l’app (`taskRings`, `routineRings`) comme hors de l’app (`ringOutsideTheApp`).
+- **Automatisations** : une tâche en brouillon ne déclenche aucune règle et n’en reçoit aucune ; une sous-tâche en brouillon ne compte pas dans « Sous-tâches toutes fermées ». Passer en brouillon ou rendre active (`setDraft`) ne déclenche aucune règle : une tâche rendue active n’est pas « créée ».
+- **Avancement** : les sous-tâches en brouillon ne comptent pas dans l’avancement d’une tâche (colonne « Avancement », panneau, export), ni les tâches en brouillon dans celui d’un jalon ou d’un sprint.
+- **Tableaux de bord** : aucune tâche en brouillon dans les graphiques.
+- **Totaux** : le pied du tableau et les pieds de groupe des tâches et des routines n’additionnent pas les brouillons (option `uncounted` de `useDataView`), à l’écran comme à l’export ; le nombre de lignes d’un groupe les compte (elles y sont affichées).
+- **Filtres enregistrés** : ils ne comptent rien ; un brouillon reste dans les lignes que filtre une vue de son tableau.
+
 ## Ce qui reste à faire
 
-L’exclusion des brouillons des lectures des activités (agenda, « Ma journée », rappels, automatisations…) et l’écran : voir [Fonctionnalités prévues](../../planned-features.md#brouillons).
+L’écran (bouton d’état « Brouillon » / « Actif », badge, filtre, « Nouveau brouillon ») : voir [Fonctionnalités prévues](../../planned-features.md#brouillons).

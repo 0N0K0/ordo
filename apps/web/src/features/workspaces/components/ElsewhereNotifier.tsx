@@ -54,6 +54,7 @@ const ElsewhereRemindersDocument = graphql(`
       projectId
       closed
       archived
+      draft
       startDate
       effectiveMinDate
       effectiveDeadline
@@ -68,6 +69,7 @@ const ElsewhereRemindersDocument = graphql(`
       id
       label
       archived
+      draft
       location
       currentDate
       reminders {

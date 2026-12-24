@@ -21,6 +21,8 @@ interface TableFooterProps<R> {
   /** Cells before and after the columns. */
   before: number;
   after: number;
+  /** A row counting in no total (a draft): left out. Optional. Default = every row counts. */
+  uncounted?: (row: R) => boolean;
 }
 
 /**
@@ -49,12 +51,13 @@ function TotalText<R>({ column, chosen, parts }: { column: ShownColumn<R>; chose
 /**
  * Footer of a table: under each column that has values, the total chosen in place in a menu (« Total » before any):
  * count of the rows with a value; sum, average or median of its numbers when it has some; over the rows kept by the
- * filters. Each group repeats the totals chosen under its rows (GroupFooter).
+ * filters, those counting in no total aside (`uncounted`: a draft). Each group repeats the totals chosen under its
+ * rows (GroupFooter).
  * @param {TableFooterProps<R>} props Component props.
  * @returns {JSX.Element} Footer.
  */
-export function TableFooter<R>({ shown, rows, totals, onChange, before, after }: TableFooterProps<R>) {
-  const cells = useMemo(() => footerTotals(shown, rows, totals), [shown, rows, totals]);
+export function TableFooter<R>({ shown, rows, totals, onChange, before, after, uncounted }: TableFooterProps<R>) {
+  const cells = useMemo(() => footerTotals(shown, rows, totals, uncounted), [shown, rows, totals, uncounted]);
   return (
     <Table.Tfoot>
       <Table.Tr style={{ borderTop: '1px solid var(--mantine-color-default-border)' }} bg="var(--mantine-color-default-hover)">
@@ -107,8 +110,8 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after }:
  * @param {Omit<TableFooterProps<R>, 'onChange'> & { label: string, trProps?: Record<string, unknown> }} props Columns, rows of the group, totals, cells around, name of the group, props of its row.
  * @returns {JSX.Element | null} Row.
  */
-export function GroupFooter<R>({ shown, rows, totals, before, after, label, trProps }: Omit<TableFooterProps<R>, 'onChange'> & { label: string; trProps?: Record<string, unknown> }) {
-  const cells = useMemo(() => footerTotals(shown, rows, totals), [shown, rows, totals]);
+export function GroupFooter<R>({ shown, rows, totals, before, after, label, trProps, uncounted }: Omit<TableFooterProps<R>, 'onChange'> & { label: string; trProps?: Record<string, unknown> }) {
+  const cells = useMemo(() => footerTotals(shown, rows, totals, uncounted), [shown, rows, totals, uncounted]);
   if (!cells.some(({ chosen, total }) => chosen && total)) return null;
   return (
     <Table.Tr {...trProps} bg="var(--mantine-color-default-hover)" aria-label={`Totaux de « ${label} »`}>

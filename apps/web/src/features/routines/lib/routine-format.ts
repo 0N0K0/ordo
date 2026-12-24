@@ -609,11 +609,13 @@ export const panelOccurrence = (routine: Pick<Routine, 'currentDate' | 'nextDate
   routine.currentDate || routine.nextDate || routine.firstDate || null;
 
 /**
- * Occurrence a move applies to: the current one while nothing of it is ticked, else the next one.
+ * Occurrence a move applies to: the current one while nothing of it is ticked, else the next one; none for a draft
+ * (it has no occurrence: its exceptions are prepared in its form).
  * @param {Routine} routine Routine.
  * @returns {string | null} Day of the occurrence, null without any.
  */
 export function movableOccurrence(routine: Routine): string | null {
+  if (routine.draft) return null;
   if (routine.currentDate && !routine.slots.some((slot) => slot.done)) return routine.currentDate;
   return routine.nextDate;
 }

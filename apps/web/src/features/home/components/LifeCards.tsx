@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { collator } from '../../../lib/text';
 import { IconAction } from '../../../components/actions/IconAction';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -54,7 +55,9 @@ export function RoutinesCard({ today }: { today: string }) {
   const toDo = useMemo(() => routinesToDo(entries), [entries]);
   // The states of its view read at the same instant as the list of the day.
   const { columns, byId } = useRoutineColumns(routines, categories, today, instant);
-  const shown = useViewRows({ view, columns, rows: routines, archived: isArchivedRoutine });
+  // A draft counts nowhere: not on the home page.
+  const counted = useMemo(() => withoutDrafts(routines), [routines]);
+  const shown = useViewRows({ view, columns, rows: counted, archived: isArchivedRoutine });
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
     // Each as the occurrence it has a moment to do in shows it (the next one already open, its current one done).
@@ -133,8 +136,8 @@ export function ShoppingCard() {
   const { data: shoppingLists } = useShoppingLists();
   // The archived products and lists apart.
   const missing = unarchived(data?.shoppingProducts ?? []).filter((product) => product.missing).length;
-  const open = unarchived(shoppingLists ?? [])
-    .filter((list) => !list.closed && !list.draft)
+  const open = withoutDrafts(unarchived(shoppingLists ?? []))
+    .filter((list) => !list.closed)
     .map((list) => ({ list, left: leftToBuy(list.items).length }))
     .sort((a, b) => b.list.createdAt.localeCompare(a.list.createdAt));
 

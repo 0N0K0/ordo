@@ -65,6 +65,7 @@ Chaque tableau (`tableKey`, et éventuellement un projet) a ses vues : des ongle
 - Une colonne « Mois » (`monthColumn`) se filtre par mois : le mois en cours, le précédent, le suivant, ceux passés, ceux à venir (par rapport au mois d’aujourd’hui à Paris), ou l’un des mois de ses lignes (« Novembre 2026 »…) ; une ligne sans date n’est que dans « est vide » (et « n’est aucun de »). Les vues enregistrées avant gardent leurs filtres tels quels.
 - Les choix archivés (`withArchived`) gardent leur libellé mais ne sont proposés que s’ils sont déjà dans le filtre ; un parent archivé de choix proposés reste, grisé.
 - « Afficher les archivés » (lignes archivées, option `archived` de `useDataView`) n’est pas enregistré dans la vue.
+- Lignes qui ne comptent dans aucun total (option `uncounted` de `useDataView`, rendue par la vue : les brouillons des tâches, `isDraftTaskRow`, et des routines) : affichées, mais laissées hors des totaux du pied du tableau et des pieds de groupe (`footerTotals(shown, rows, totals, uncounted)`), à l’écran comme à l’export (`TableExport.uncounted`). Tests : `apps/web/test/uncounted-totals.test.ts`.
 - Aucune ligne gardée : « Aucune ligne ne correspond à cette vue. » avec « Effacer la recherche et les filtres » ; aucune ligne du tout : « Rien pour le moment. » (ou l’état vide `empty` de la feature) ; un tableau qui a une ligne d’ajout la garde sous son état vide (le tableau, son en-tête et sa ligne d’ajout de fin de tableau, même groupé) : on ajoute dans un tableau vide comme dans un tableau qui a des lignes.
 
 ### Tris et ordre manuel

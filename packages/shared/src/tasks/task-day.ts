@@ -118,19 +118,19 @@ export interface TaskDaySpan {
  * (`taskOpensOn`; today once past) to its real « Échéance » (`dueDay`); a « Début » to come after its real « Échéance »,
  * that « Début » alone (the day one chose to do it, late or not); without first day, or with an « Ouverture » after its
  * real « Échéance », the day of its real « Échéance » alone; late (`isTaskOverdue`), today alone; a first day without « Échéance », from it to the last day ahead, with no
- * alert. None for a closed (done or cancelled), finished (a « Fin ») or archived task, one with no date, or one whose
+ * alert. None for a closed (done or cancelled), finished (a « Fin »), archived or draft task, one with no date, or one whose
  * days all fall after the last day ahead; days past it are left out, with no alert.
- * @param {{ effectiveMinDate: string | null, startDate: string | null, endDate: string | null, dueDay: string | null, closed?: boolean, archived?: boolean }} task Task: its dates (YYYY-MM-DD), closed, archived.
+ * @param {{ effectiveMinDate: string | null, startDate: string | null, endDate: string | null, dueDay: string | null, closed?: boolean, archived?: boolean, draft?: boolean }} task Task: its dates (YYYY-MM-DD), closed, archived, a draft.
  * @param {string} today Today in Paris (YYYY-MM-DD).
  * @returns {TaskDaySpan | null} Its days; null: none.
  */
 export function taskDaySpan(
-  task: { effectiveMinDate: string | null; startDate: string | null; endDate: string | null; dueDay: string | null; closed?: boolean; archived?: boolean },
+  task: { effectiveMinDate: string | null; startDate: string | null; endDate: string | null; dueDay: string | null; closed?: boolean; archived?: boolean; draft?: boolean },
   today: string,
 ): TaskDaySpan | null {
-  const { dueDay, endDate, closed = false, archived = false } = task;
+  const { dueDay, endDate, closed = false, archived = false, draft = false } = task;
   const first = taskOpensOn(task, today);
-  if (closed || archived || endDate || (!dueDay && !first)) return null;
+  if (closed || archived || draft || endDate || (!dueDay && !first)) return null;
   const last = addDays(today, TASK_DAYS_AHEAD);
   // A « Début » to come with its first day after its « Échéance »: that day alone, late or not.
   if (dueDay && first && task.startDate !== null && task.startDate >= today && first > dueDay) return first > last ? null : { from: first, to: first, due: true };

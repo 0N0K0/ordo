@@ -1,3 +1,4 @@
+import { subtaskProgress } from './subtask-progress';
 import { commentTotal } from '../../comments/components/comment-column';
 import { formatDuration, printedDay, readTaskHours, type TaskColumn } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
@@ -136,8 +137,8 @@ export function taskCell(task: Task, column: TaskColumn, context: TaskContext): 
     case 'timer':
       return '';
     case 'progress': {
-      const children = context.childrenOf(task.id);
-      return children.length ? `${children.filter((child) => child.closed).length} / ${children.length}` : '';
+      const { done, total } = subtaskProgress(task, context);
+      return total ? `${done} / ${total}` : '';
     }
     case 'alarms':
     case 'shopping':

@@ -527,7 +527,7 @@ export function DataTable<R>({
    */
   const footerEntry = (item: GroupItem<R>): Entry => {
     const key = taggedKey('footer', item.id);
-    return { key, render: (attrs) => <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} /> };
+    return { key, render: (attrs) => <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} uncounted={view.uncounted} /> };
   };
   /**
    * Details unfolded under a row, across the table.
@@ -756,7 +756,7 @@ export function DataTable<R>({
             </Table.Tbody>
           </SortableContext>
           {view.config?.footer && (
-            <TableFooter shown={shown} rows={view.rows} totals={view.config.footer} onChange={(totals) => view.change((current) => ({ ...current, footer: totals }))} before={before} after={1} />
+            <TableFooter shown={shown} rows={view.rows} uncounted={view.uncounted} totals={view.config.footer} onChange={(totals) => view.change((current) => ({ ...current, footer: totals }))} before={before} after={1} />
           )}
         </Table>
       </DndContext>

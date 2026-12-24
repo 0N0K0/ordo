@@ -175,7 +175,6 @@ describe('rows of the settings lists and trees written by their domain', () => {
     await run(() => remove(false));
     expect(treeDeletions(model)).toEqual([
       { query: `${model}.updateMany`, args: { where: { parentId: 'row' }, data: { parentId: null } } },
-      { query: `${model}.delete`, args: { where: { id: 'row' } } },
       { query: `${model}.deleteMany`, args: { where: { id: { in: ['row'] } } } },
     ]);
   });

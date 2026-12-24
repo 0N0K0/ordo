@@ -201,8 +201,17 @@ export async function assertNotArchived(target: ArchivableKind | ArchivableModel
   if (id) await assertNoneArchived(target, [id], options);
 }
 
+/** Delegate of a tree (tasks, routines) reading its drafts under a parent, and their ancestors. */
+interface DraftUnderDelegate {
+  findMany(args: { where: Record<string, unknown>; select: { archivedAt: true; draft: true; parentId: true } }): PromiseLike<MaybeDraftUnder[]>;
+}
+
+/** What a draft under a parent is read with, and its ancestors. */
+const DRAFT_UNDER_SELECT = { archivedAt: true, draft: true, parentId: true } as const;
+
 /**
- * Refuses elements when one of them is archived (BAD_USER_INPUT « Élément archivé… »), as `assertNotArchived`.
+ * Refuses elements when one of them is archived (BAD_USER_INPUT « Élément archivé… »), as `assertNotArchived`; of a
+ * tree (tasks, routines), also a draft read only through an archived ancestor (`refuseArchivedTreeItem`).
  * @param {ArchivableKind | ArchivableModel} target Kind or Prisma model of the elements.
  * @param {readonly (string | null | undefined)[] | null | undefined} ids Elements (empty values skipped). Optional.
  * @param {ChosenOptions} [options] Values kept and field of chosen values. Optional.
@@ -213,8 +222,17 @@ export async function assertNoneArchived(target: ArchivableKind | ArchivableMode
   const checked = [...new Set(ids ?? [])].filter((id): id is string => !!id && !kept.has(id));
   if (!checked.length) return;
   const model = modelOf(target);
-  if ((await delegate(model).count({ where: { id: { in: checked }, ...archivedWhere(true) } })) === 0) return;
-  throw archivedError(options.field);
+  if (await delegate(model).count({ where: { id: { in: checked }, ...archivedWhere(true) } })) throw archivedError(options.field);
+  if (model !== 'task' && model !== 'routine') return;
+  // Archiving a parent leaves its drafts out: read only through it. Their ancestors read a level at a time, up through
+  // the drafts (any other sub-item of an archived one is archived).
+  const items = modelDelegate<DraftUnderDelegate>(model);
+  let level = await items.findMany({ where: { id: { in: checked }, draft: true, parentId: { not: null } }, select: DRAFT_UNDER_SELECT });
+  while (level.length) {
+    const parents = [...new Set(level.flatMap((item) => (item.draft && item.parentId ? [item.parentId] : [])))];
+    level = parents.length ? await items.findMany({ where: { id: { in: parents } }, select: DRAFT_UNDER_SELECT }) : [];
+    for (const parent of level) refuseArchived(parent, options.field);
+  }
 }
 
 /** Model delegate able to count records (`prisma.calendarEvent`, `prisma.milestone`…). */

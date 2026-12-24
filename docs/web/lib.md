@@ -43,6 +43,12 @@ Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`
 - `paramsRequest(params, keys)`, `ParamsRequest` (type) : la demande que font des paramètres de l'adresse (`/alarms?edit=…`) : leurs valeurs (null : absent) et une clé qui la distingue d'une autre (la même demande, la même clé), dès qu'un au moins est donné ; aucune sinon. Utilisé par `useParamsRequest`.
 - `changedParams(current, changes, only?)`, `ParamChanges` (type) : paramètres d'une adresse une fois changés (une valeur en pose un ; `null`, `undefined` ou vide le retire), les autres gardés ou retirés (`only`), sans toucher à `current`. Utilisé par `useSetParams` et `movedTabPath`. Testé par `apps/web/test/params-request.test.ts`.
 
+## Brouillons (`drafts.ts`)
+
+Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md#où-une-tâche-ou-une-routine-en-brouillon-ne-compte-pas).
+
+- `withoutDrafts(items)` : éléments qui comptent, les brouillons laissés de côté, dans leur ordre ; imposé par eslint (`filter(x => !x.draft)` interdit). Utilisé par l’avancement des sous-tâches (`subtaskProgress`), des jalons (`MilestonesPanel`) et des sprints (`SprintsPanel`), les graphiques (`useChartData`), les tâches et routines de l’accueil (`useMyTodayTasks`, `useHomeTasks`, `RoutinesCard`), la coche groupée des routines (`RoutineBulkBar`), les listes d’achats en cours de l’accueil (`LifeCards`), le prévisionnel des graphiques de trésorerie (`finance-records.ts`).
+
 ## Archivage (`archive.ts`)
 
 Calcul de l’archivage ; la mutation `setArchived` est dans [API](api.md#archivets).

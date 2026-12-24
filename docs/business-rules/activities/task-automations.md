@@ -37,9 +37,10 @@ Champs d’une tâche qu’une règle surveille ou change (`TASK_AUTOMATION_FIEL
 | `CLOSED_NOT_PLANNED` | La tâche est fermée comme annulée (aussi une tâche terminée annulée ensuite)            |
 | `REOPENED`        | La tâche est rouverte                                                                     |
 | `ARCHIVED`        | La tâche est archivée                                                                     |
-| `SUBTASKS_CLOSED` | Toutes ses sous-tâches (non archivées, au moins une) sont fermées, alors que ce n’était pas le cas |
+| `SUBTASKS_CLOSED` | Toutes ses sous-tâches (ni archivées ni en brouillon, au moins une) sont fermées, alors que ce n’était pas le cas |
 | `TIMER_STARTED`   | Un chrono démarre sur elle                                                                |
 
+- Une tâche en brouillon ne compte nulle part : ses changements ne déclenchent aucune règle, et aucune règle ne s’applique à elle. Voir [Brouillons](../cross-cutting/drafts.md#où-une-tâche-ou-une-routine-en-brouillon-ne-compte-pas).
 - Un champ est lu sur la valeur que la tâche **suit** : une valeur héritée de sa tâche parente, une « Ouverture » ou une « Échéance » prise de son jalon, de son projet ou de son sprint (voir [Héritage](tasks.md#héritage) et [Dates suivies](tasks.md#dates-suivies)). Une tâche dont la valeur suivie change parce que son parent, son jalon, son sprint ou son projet a changé déclenche donc les règles comme si elle avait été changée.
 - Une condition sur l’« Échéance » lit l’échéance réelle (`dueDay`, ramenée au dernier jour que les « Horaires » permettent ; voir [Tâches](tasks.md#dates-et-retard)) ; une action sur l’« Échéance » écrit l’« Échéance » enregistrée, et le déclencheur « l’échéance change » suit l’« Échéance » suivie.
 - Une tâche **créée** (à la main, par « Dupliquer », par la synchronisation GitHub, par la conversion d’une routine) déclenche les règles « La tâche est créée » et, pour **chaque champ qui a une valeur** à sa création (propre ou héritée), les règles « est renseigné », « change » et « prend la valeur » de ce champ, comme s’il passait de vide à cette valeur. « est vidé » ne se déclenche jamais à la création. Les autres déclencheurs (fermée, fermée comme terminée ou comme annulée, rouverte, archivée, sous-tâches fermées, chrono) ne valent pas pour une tâche qui vient d’être créée.

@@ -18,12 +18,13 @@ interface RoutineDoneTogglesProps {
  * routine whose moments go by day (morning and evening on Monday, noon on Saturday) shows one button on Saturday, for
  * its noon moment. Each is ticked apart through the « Faite le » form (`RoutineTickButton`), its time changed from the
  * clock beside it once done. Disabled before the routine starts; none when no moment is possible in the occurrence, nor
- * for a routine that has sub-routines (a group, never ticked: its progress is read from them).
+ * for a routine that has sub-routines (a group, never ticked: its progress is read from them), nor for a draft (never
+ * ticked).
  * @param {RoutineDoneTogglesProps} props Component props.
  * @returns {JSX.Element | null} Toggles.
  */
 export function RoutineDoneToggles({ routine, dateLabel, disabled = false }: RoutineDoneTogglesProps) {
-  if (routine.hasSubRoutines) return null;
+  if (routine.hasSubRoutines || routine.draft) return null;
   const started = routine.currentDate !== null;
   const dueDate = routine.currentDueDate ?? routine.currentDate ?? '';
   // Each ticks, unticks or changes the occurrence shown (its current one, by the day that identifies it, even when two

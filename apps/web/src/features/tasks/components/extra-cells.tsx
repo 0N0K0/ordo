@@ -1,3 +1,4 @@
+import { subtaskProgress } from '../lib/subtask-progress';
 import { IconAction } from '../../../components/actions/IconAction';
 import { EditablePopoverCell } from '../../../components/data-table/cells/EditableCells';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
@@ -84,18 +85,17 @@ export function SubtasksCell({ task, context, onAdd }: { task: Task; context: Ta
 }
 
 /**
- * « Avancement » cell: sub-tasks closed among them.
+ * « Avancement » cell: sub-tasks closed among them (the drafts aside).
  * @param {{ task: Task, context: TaskContext }} props Component props.
  * @returns {JSX.Element | null} Cell.
  */
 export function ProgressCell({ task, context }: { task: Task; context: TaskContext }) {
-  const children = context.childrenOf(task.id);
-  if (children.length === 0) return null;
-  const done = children.filter((child) => child.closed).length;
+  const { done, total } = subtaskProgress(task, context);
+  if (total === 0) return null;
   return (
-    <Tooltip label={`${done} sur ${countOf(children.length, 'sous-tâche')} ${plural(children.length, 'fermée')}`}>
+    <Tooltip label={`${done} sur ${countOf(total, 'sous-tâche')} ${plural(total, 'fermée')}`}>
       <div>
-        <TaskProgress done={done} total={children.length} size="sm" unit={false} label="Avancement des sous-tâches" />
+        <TaskProgress done={done} total={total} size="sm" unit={false} label="Avancement des sous-tâches" />
       </div>
     </Tooltip>
   );

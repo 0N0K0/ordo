@@ -12,7 +12,7 @@ import { forgetGithubItems, githubItemsLeaving, GITHUB_ISSUE_DRAFT_MESSAGE, isGi
 import { assertParentAllows, draftsOffTheirParent, draftTree, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
 import { releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
-import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchivedTreeItem, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
 import { CATEGORY_ID, categoryIdsOf, changedLinkRows, connectIds, CONTRIBUTOR_ID, contributorIdsOf, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
@@ -54,8 +54,8 @@ async function assertProject(projectId: string): Promise<void> {
  * @returns {Promise<void>}
  */
 export async function assertParent(parentId: string, projectId: string | null, childId: string | null, restoring = false, draft = false): Promise<void> {
-  const parent = await orNotFound(prisma.task.findUnique({ where: { id: parentId }, select: { projectId: true, archivedAt: true } }), 'Tâche parente', 'parentId');
-  if (!restoring) refuseArchived(parent, 'parentId');
+  const parent = await orNotFound(prisma.task.findUnique({ where: { id: parentId }, select: { projectId: true, archivedAt: true, draft: true, parentId: true } }), 'Tâche parente', 'parentId');
+  if (!restoring) await refuseArchivedTreeItem(prisma.task, parent, 'parentId');
   if (!restoring) await assertParentAllows('task', parentId, draft, { field: 'parentId' });
   const rootOf = await loadRootOf();
   if (rootOf(parent.projectId) !== rootOf(projectId)) {
@@ -75,9 +75,9 @@ export async function assertParent(parentId: string, projectId: string | null, c
  */
 async function assertSameTree(taskId: string, otherId: string, restoring = false): Promise<void> {
   if (taskId === otherId) throw clientError('BAD_USER_INPUT', 'Une tâche ne peut pas être liée à elle-même.');
-  const tasks = await prisma.task.findMany({ where: { id: { in: [taskId, otherId] } }, select: { projectId: true, archivedAt: true } });
+  const tasks = await prisma.task.findMany({ where: { id: { in: [taskId, otherId] } }, select: { projectId: true } });
   if (tasks.length !== 2) throw notFound('Tâche');
-  if (!restoring) tasks.forEach((task) => refuseArchived(task));
+  if (!restoring) await assertNoneArchived('task', [taskId, otherId]);
   const rootOf = await loadRootOf();
   if (rootOf(tasks[0].projectId) !== rootOf(tasks[1].projectId)) {
     throw clientError('BAD_USER_INPUT', 'Les deux tâches doivent appartenir au même projet ou à ses sous-projets (ou être toutes deux sans projet).');
@@ -618,6 +618,8 @@ async function moveTaskTrees(rootIds: string[], projectId: string | null, withSu
     prisma.task.updateMany({ where: { id: { in: moved } }, data: { projectId } }),
     prisma.task.updateMany({ where: { id: { in: leavingBoard.ids } }, data: { githubItemId: null } }),
     prisma.task.updateMany({ where: { id: { in: parentOutside } }, data: { parentId: null } }),
+    // A draft along with the parent it lost is a draft on its own.
+    draftsOffTheirParent(TASK_CASCADE_ROWS, parentOutside),
     prisma.task.updateMany({ where: { id: { in: losingMilestone } }, data: { milestoneId: null } }),
     ...losingSprints.map((item) => prisma.task.update({ where: { id: item.id }, data: { sprints: changedLinkRows('sprintId', [], item.sprintIds) } })),
     ...losingResources.map((item) => prisma.task.update({ where: { id: item.id }, data: { projectResources: changedLinkRows('resourceId', [], item.resourceIds) } })),
@@ -683,8 +685,8 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
     relationsB: true,
   };
   const source = await orNotFound(prisma.task.findUnique({ where: { id }, include }), 'Tâche');
-  // An archived task is read only: restored first, then copied.
-  refuseArchived(source);
+  // An archived task (or a draft under an archived one) is read only: restored first, then copied.
+  await refuseArchivedTreeItem(prisma.task, source);
   const linked = [...source.blocking.map((link) => link.blockedId), ...source.blockedBy.map((link) => link.blockerId), ...source.relationsA.map((link) => link.taskBId), ...source.relationsB.map((link) => link.taskAId)];
   const projectOf = new Map((await prisma.task.findMany({ where: { id: { in: linked } }, select: { id: true, projectId: true } })).map((task) => [task.id, task.projectId]));
   const rootOf = await loadRootOf();
@@ -1244,6 +1246,7 @@ const TASK_TREE_ROWS: TreeItemRows = {
   removeOne: (id) => prisma.task.delete({ where: { id } }),
   removeAll: (ids) => prisma.task.deleteMany({ where: { id: { in: ids } } }),
   forget: (ids) => forgetFilterValues(ids),
+  lifted: (ids) => draftsOffTheirParent(TASK_CASCADE_ROWS, ids),
 };
 
 /** Deletion of tasks whose transaction ran out of time (rolled back). */

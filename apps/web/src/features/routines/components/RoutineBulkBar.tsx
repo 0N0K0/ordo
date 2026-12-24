@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { unarchived } from '../../../lib/archive';
 import { mapById } from '@ordo/shared';
 import { ArrowBendUpRightIcon, ArrowCounterClockwiseIcon, CheckCircleIcon, TrashIcon } from '@phosphor-icons/react';
@@ -49,8 +50,8 @@ export function useRoutineRowsActions() {
     const label = routinesLabel(ids.length);
     const allArchived = routines.every((routine) => routine.archived);
     const active = unarchived(routines);
-    // Ticked: not a routine that has sub-routines (a group, never ticked).
-    const tickable = active.filter((routine) => !routine.hasSubRoutines);
+    // Ticked: neither a routine that has sub-routines (a group) nor a draft, both never ticked.
+    const tickable = withoutDrafts(active).filter((routine) => !routine.hasSubRoutines);
     const activeIds = active.map((routine) => routine.id);
     const activeLabel = routinesLabel(activeIds.length);
     const allDone = tickable.every((routine) => routine.currentDate === null || isDone(routine));

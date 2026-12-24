@@ -29,6 +29,11 @@ export interface TreeNodeRows {
 export interface TreeItemRows extends TreeNodeRows {
   /** Deletes rows (`deleteMany` of these ids). */
   removeAll(ids: string[]): Prisma.PrismaPromise<unknown>;
+  /**
+   * Run, in the same transaction, on the children gone up a level under the parent of their deleted parent (a draft
+   * along with it becomes one on its own under an active parent, `draftsOffTheirParent`). Optional.
+   */
+  lifted?(ids: string[]): PromiseLike<unknown>;
 }
 
 /**
@@ -146,13 +151,14 @@ export async function deletedTreeIds(model: OrderedModel, ids: readonly string[]
  * Deletes items of a tree (tasks, routines): with their whole sub-tree, or alone, their children going up a level.
  * Ids missing are skipped; selected items moved up by the deletion of their parent are deleted too. The tree is read
  * once, here, its rows deleted by its domain (`rows`), in one transaction (that of its caller when it has one), the ids
- * deleted dropped from the saved filters once at the end when its domain gives `forget`.
+ * deleted dropped from the saved filters once at the end when its domain gives `forget`, the children moved up a level
+ * given to `lifted`.
  * @param {OrderedModel} model Model, read here.
  * @param {TreeItemRows} rows Writes of its rows, given by its domain.
  * @param {readonly string[]} ids Items.
  * @param {boolean} withSubtree Their sub-trees are deleted too (else moved up a level).
- * @param {(ids: string[]) => Promise<void>} [before] Run before the deletions, with the ids about to go (links to forget…): once with the
- *   sub-trees; alone, once with the topmost items, then once with every item selected. Optional.
+ * @param {(ids: string[]) => Promise<void>} [before] Run once before the deletions, with the ids about to go (links to
+ *   forget…): the sub-trees, or alone every item selected. Optional.
  * @returns {Promise<void>}
  */
 export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, ids: readonly string[], withSubtree: boolean, before?: (ids: string[]) => Promise<void>): Promise<void> {
@@ -170,13 +176,26 @@ export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, i
       await rows.forget?.(gone);
       return;
     }
-    if (topmost.length) await before?.(topmost.map((item) => item.id));
-    // Each goes with its children lifted under its own parent: none is under another (topmost).
-    for (const item of topmost) await removeTreeNode(rows, item);
-    // Selected items moved up by the deletion of their parent are still selected: deleted as well.
-    await before?.(unique);
-    await rows.removeAll(unique);
-    await rows.forget?.(unique);
+    const selected = unique.filter((id) => byId.has(id));
+    if (!selected.length) return;
+    const chosen = new Set(selected);
+    await before?.(selected);
+    /**
+     * Where the children of a deleted item go: under its nearest ancestor not deleted (a selected item under another
+     * selected one: under the parent of the topmost of them), else at the top.
+     * @param {string} id Item deleted.
+     * @returns {string | null} New parent of its children.
+     */
+    const above = (id: string): string | null => {
+      let parent = byId.get(id)?.parentId ?? null;
+      while (parent && chosen.has(parent)) parent = byId.get(parent)?.parentId ?? null;
+      return parent;
+    };
+    for (const id of selected) await rows.liftChildren(id, above(id));
+    const lifted = tree.filter((item) => item.parentId && chosen.has(item.parentId) && !chosen.has(item.id)).map((item) => item.id);
+    if (lifted.length) await rows.lifted?.(lifted);
+    await rows.removeAll(selected);
+    await rows.forget?.(selected);
   });
 }
 

@@ -59,6 +59,8 @@ Source : `apps/api/src/services/dashboards/dashboards.ts`.
   - le graphique va à la fin du tableau cible ; ses données suivent ensuite la portée du nouveau tableau.
 - Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut de la première source de sa section : tâches pour un tableau général, trésorerie ou facturation pour ceux de ces sections (`parseChartConfig`, côté web et pour le contrôle de section d’un transfert).
 
+Une tâche en brouillon n’entre dans aucun graphique (source « Tâches »). Voir [Brouillons](../cross-cutting/drafts.md#où-une-tâche-ou-une-routine-en-brouillon-ne-compte-pas).
+
 ## Configuration d’un graphique (`chartConfigSchema`)
 
 Source : `packages/shared/src/dashboards/dashboards.ts`.

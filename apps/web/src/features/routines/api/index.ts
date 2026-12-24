@@ -98,6 +98,7 @@ graphql(`
     projectId
     position
     archived
+    draft
     assigneeIds
     beneficiaryIds
     beneficiaryRelationIds
@@ -443,27 +444,27 @@ function useRoutineMutation<V, R>(fn: (variables: V) => Promise<R>, patch?: (dat
   });
 }
 
-let draftCount = 0;
+let pendingCount = 0;
 
 /** Start of the id of a routine being created (not saved yet). */
-const DRAFT = 'draft-';
+const PENDING = 'pending-';
 
 /**
  * Tells whether a routine is being created (shown as typed, not saved yet).
  * @param {{ id: string }} routine Routine.
- * @returns {boolean} Whether it is a draft.
+ * @returns {boolean} Whether it is being created.
  */
-export const isDraftRoutine = (routine: { id: string }) => routine.id.startsWith(DRAFT);
+export const isPendingRoutine = (routine: { id: string }) => routine.id.startsWith(PENDING);
 
 /**
  * Routine being created, as typed (shown until the saved one replaces it): last of the manual order, nothing computed yet.
  * @param {RoutineInput} input Routine.
  * @param {readonly Routine[]} routines Routines in the cache.
- * @returns {Routine} Draft.
+ * @returns {Routine} Routine being created.
  */
-function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routine {
+function pendingRoutine(input: RoutineInput, routines: readonly Routine[]): Routine {
   return {
-    id: `${DRAFT}${(draftCount += 1)}`,
+    id: `${PENDING}${(pendingCount += 1)}`,
     label: input.label,
     description: input.description ?? null,
     categoryIds: input.categoryIds ?? [],
@@ -495,6 +496,7 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     projectId: input.projectId ?? null,
     position: Math.max(-1, ...routines.map((routine) => routine.position)) + 1,
     archived: false,
+    draft: false,
     assigneeIds: input.assigneeIds ?? [],
     beneficiaryIds: input.beneficiaryIds ?? [],
     beneficiaryRelationIds: input.beneficiaryRelationIds ?? [],
@@ -759,7 +761,7 @@ export function useRoutineMutations() {
       // A routine given a sub-routine becomes a parent at once (no « Faite » button any more).
       (data, input) => ({
         ...data,
-        routines: [...(input.parentId ? patchedById(data.routines, input.parentId, (routine) => ({ ...routine, hasSubRoutines: true })) : data.routines), draftRoutine(input, data.routines)],
+        routines: [...(input.parentId ? patchedById(data.routines, input.parentId, (routine) => ({ ...routine, hasSubRoutines: true })) : data.routines), pendingRoutine(input, data.routines)],
       }),
     ),
     /** Copies the sub-routines of a routine under its copy (theirs too). */

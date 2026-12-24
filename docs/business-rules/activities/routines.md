@@ -197,6 +197,7 @@ Source : `packages/shared/src/routines/routines.ts`, `ROUTINE_STATES`.
 
 Source : `setRoutineDone`, `bulkSetRoutinesDone`, `routineChecks` ; `routineGroupStatesOn`, `routineDayEntries` (`packages/shared/src/routines/routine-ticks.ts`).
 
+- Une routine en brouillon ne se coche pas : « Brouillon : rendez-le actif pour le cocher. » (`DRAFT_TICK_MESSAGE`) ; une coche groupée la laisse de côté, comme une archivée.
 - Une coche porte sur un moment (`slot`, 0 sans moments multiples) d'une occurrence (`date`), avec l'heure où il a été fait (`doneAt`, maintenant par défaut).
 - Par défaut, l'occurrence en cours ; sans occurrence : « Cette routine n'a pas encore commencé. » Pour décocher, deux occurrences dues le même jour (l'une gardée à part) : la dernière cochée des deux, d'après l'heure de ses coches (`doneAt`, `lastTicked`), pas l'ordre de leurs jours ; à la même heure, celle du jour le plus tard. Une coche donnée après coup avec une heure passée compte à cette heure-là. L'occurrence en cours se lit d'après les dernières coches de la routine et celles de ses occurrences gardées à part, si anciennes soient-elles (`ticksOf`).
 - Une occurrence se coche dès son premier jour (« Ouverture »), même due plus tard ; une occurrence pas encore ouverte ne se coche pas : « Une occurrence à venir ne peut pas être cochée. »
@@ -214,7 +215,7 @@ Source : `setRoutineDone`, `bulkSetRoutinesDone`, `routineChecks` ; `routineGrou
 
 ### Routine parente
 
-Une routine qui a au moins une sous-routine non archivée (une **parente**) est un **groupe** et un **modèle** : ses sous-routines héritent de son « quand » (première fois, répétition, cas, moments, exceptions, condition, « Ouverture », voir [Héritage](#héritage)), qu'elle garde en entier et qui se modifie comme pour toute routine ; elle n'est pas une chose à faire (`routineGroupIds`, `hasSubRoutines`).
+Une routine qui a au moins une sous-routine ni archivée ni en brouillon (une **parente**) est un **groupe** et un **modèle** : ses sous-routines héritent de son « quand » (première fois, répétition, cas, moments, exceptions, condition, « Ouverture », voir [Héritage](#héritage)), qu'elle garde en entier et qui se modifie comme pour toute routine ; elle n'est pas une chose à faire (`routineGroupIds`, `hasSubRoutines`).
 
 - **Jamais cochée** : pas de coche à la main (refusée par l'API ; écran : voir [Routines › Cocher](../../features/activities/routines.md#cocher)), pas en masse ; aucune coche n'est écrite pour elle.
 - **Jamais en retard** : pas d'état « à faire » ni « en retard » à elle (la carte « Routines du jour » de l'accueil ne la montre pas), comptée dans aucune pastille ni aucun compte ; une routine qui dépend d'elle ne l'attend pas. Les filtres et tris d'état du tableau la lisent par son avancement d'aujourd'hui : « fait » quand toutes ses sous-routines qui comptent aujourd'hui le sont, « à faire » sinon, « à venir » sans sous-routine qui compte (présente seulement par des moments facultatifs aussi).
@@ -341,7 +342,7 @@ Source : `convertRoutineToTask(id, confirm)` (`services/routines/conversion.ts`,
 
 ## Brouillons
 
-Une routine peut être un brouillon (`draft`, `createRoutine(input, copyOf, draft)`, puis `setDraft(ROUTINE, …)`), avec ses sous-routines comme une tâche (`draftByCascade`, une sous-routine active refusée sous un brouillon par `parseRoutine`, une sous-routine copiée sous un brouillon en est un) ; un brouillon n’est pas archivé, et archiver sa parente le laisse hors de l’archivage, en lecture seule par elle (modification, déplacement, coche, exceptions). Voir [Brouillons](../cross-cutting/drafts.md).
+Une routine peut être un brouillon (`draft`, `createRoutine(input, copyOf, draft)`, puis `setDraft(ROUTINE, …)`), avec ses sous-routines comme une tâche (`draftByCascade`, une sous-routine active refusée sous un brouillon par `parseRoutine`, une sous-routine copiée sous un brouillon en est un) ; un brouillon n’est pas archivé, et archiver sa parente le laisse hors de l’archivage, en lecture seule par elle (modification, modifications en masse, déplacement, copie, exceptions). Une routine en brouillon ne compte nulle part : aucune occurrence (agenda, « Ma journée »), aucun rappel, jamais cochée ni « Faisable maintenant », ni comptée dans sa parente ni dans les totaux du tableau ; une sous-routine en brouillon avec sa parente supprimée (sous-routines remontées) devient brouillon pour elle-même sous une parente active. Voir [Brouillons](../cross-cutting/drafts.md).
 
 ## Archivage
 

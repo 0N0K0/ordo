@@ -265,7 +265,7 @@ export function priorityRanks(priorities: readonly { id: string }[]): (id: strin
 
 /**
  * Tasks looking for a day as blocks (`periodBlocks`), whatever the agenda shows (its filters, its kinds of items): each
- * task with its days (`taskDaySpan`: open, not finished, not archived, from its « Ouverture », or its « Début » when
+ * task with its days (`taskDaySpan`: open, not finished, neither archived nor a draft, from its « Ouverture », or its « Début » when
  * after it, to its real « Échéance »; late: today), those where it has a « Durée » or a range (`taskRange`; a day its
  * range leaves no window is left out), placed once on the first with time for it. One without « Horaires », or late,
  * is placed in the free zones of its day (`anytime`, by priority, late, real « Échéance »). A task without « Durée »

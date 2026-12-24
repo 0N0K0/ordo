@@ -732,6 +732,12 @@ const RESTRICTED_SYNTAX = [
       "CallExpression[callee.property.name=/^(filter|find|some|every|findIndex)$/] > ArrowFunctionExpression > UnaryExpression.body[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='archived'], CallExpression[callee.property.name=/^(filter|find|some|every|findIndex)$/] > ArrowFunctionExpression > LogicalExpression.body UnaryExpression[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='archived'], CallExpression[callee.property.name=/^(filter|find|some|every|findIndex)$/] > ArrowFunctionExpression > BlockStatement.body ReturnStatement UnaryExpression[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='archived']",
     message: 'Utiliser unarchived(items, keep) (lib/archive), puis filter / find / some : les archivés retirés, la valeur en cours gardée.',
   },
+  // Drafts left out of what counts: one filter.
+  {
+    selector:
+      "CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > UnaryExpression.body[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='draft'], CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > LogicalExpression.body > UnaryExpression[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='draft'], CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > BlockStatement.body ReturnStatement > UnaryExpression.argument[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='draft']",
+    message: 'Utiliser withoutDrafts(items) (lib/drafts) : les brouillons ne comptent nulle part.',
+  },
   {
     selector: "JSXOpeningElement[name.name='ShowArchivedSwitch'] > JSXAttribute[name.name='count']",
     message: 'Utiliser useArchivedToggle(items) (hooks/use-archived-toggle) : <ShowArchivedSwitch {...toggle} />.',

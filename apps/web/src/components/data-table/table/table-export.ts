@@ -22,6 +22,8 @@ export interface TableExport<R> {
   grouped: boolean;
   /** Totals chosen in the footer of the table, null for no footer: a total under each group and at the end. */
   footer: Record<string, TableAggregate> | null;
+  /** A row counting in no total (a draft). Optional. Default = every row counts. */
+  uncounted?: (row: R) => boolean;
 }
 
 /** A line of an export: a heading of a group, a row of data (with its group), or the totals of a group or of the table. */
@@ -83,6 +85,7 @@ export function viewExport<R>(view: DataView<R>, subtitle?: string, shownRows?: 
     rows: view.rows,
     grouped: Boolean(view.groupColumn),
     footer: view.config?.footer ?? null,
+    uncounted: view.uncounted,
   };
 }
 
@@ -115,11 +118,11 @@ export function exportLines<R>(table: TableExport<R>): ExportLine<R>[] {
       const path = group === null ? item.group.label : `${group}${PATH_SEPARATOR}${item.group.label}`;
       lines.push({ kind: 'group', depth, label: item.group.label, count: item.group.rows.length });
       put(item.children, path, depth + 1);
-      if (totalled) lines.push({ kind: 'total', depth, group: path, totals: footerTotals(columns, item.group.rows, footer) });
+      if (totalled) lines.push({ kind: 'total', depth, group: path, totals: footerTotals(columns, item.group.rows, footer, table.uncounted) });
     }
   };
   put(table.items, null, 0);
-  if (totalled) lines.push({ kind: 'total', depth: 0, group: null, totals: footerTotals(columns, table.rows, footer) });
+  if (totalled) lines.push({ kind: 'total', depth: 0, group: null, totals: footerTotals(columns, table.rows, footer, table.uncounted) });
   return lines;
 }
 

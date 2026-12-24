@@ -1,5 +1,6 @@
 import { addDays, blockingEvent, conditionBlockAt, formatOptionalDay, isTaskOpenOn, parisParts, readSlotCondition, readTaskHours, type ConditionBlock, type EffectiveTask, type TaskWaitReason } from '@ordo/shared';
 import { prisma } from '../../db';
+import { NOT_DRAFT } from '../core/drafts';
 import { eventOccurrences } from '../calendar/calendar-events';
 import { loadSlotsOn } from '../calendar/slot-conditions';
 import { effectiveTaskOf, loadTaskInheritance } from './task-inheritance';
@@ -14,7 +15,7 @@ export interface TaskDoability {
 }
 
 /**
- * Open tasks of the current workspace and whether they can be done now: the first day they are to be done
+ * Open tasks of the current workspace (drafts aside: never « Faisable maintenant ») and whether they can be done now: the first day they are to be done
  * (`isTaskOpenOn`, `taskOpensOn`: begun, their « Début »; else the later of their « Ouverture » as they go,
  * `effectiveTask`, and a « Début » to come) is not after today in Paris, their « Horaires » and their condition on calendar schedules (their
  * own or inherited; none: any time) both allow the current moment in Paris, no slot « Indisponible » of the workspace
@@ -27,7 +28,7 @@ export async function taskDoability(meId: string | null): Promise<TaskDoability[
   const at = new Date();
   const now = parisParts(at);
   const [open, inheritance, events] = await Promise.all([
-    prisma.task.findMany({ where: { closedAt: null, archivedAt: null }, select: { id: true, startDate: true } }),
+    prisma.task.findMany({ where: { closedAt: null, archivedAt: null, ...NOT_DRAFT }, select: { id: true, startDate: true } }),
     loadTaskInheritance(),
     // Archived events (and those of archived calendars) keep nobody busy.
     eventOccurrences(addDays(now.date, -1), now.date, undefined, true),

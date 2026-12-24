@@ -479,7 +479,7 @@ const remindedSlot = ({ index, fromTime, dueTime, endDays, endTime }: RoutineDay
  * shows on (`firstShownDay`), and its required times of the day not ticked (an optional one never rings), with their hours (a time without any hour too: from
  * 00:00 to midnight).
  * With reminders « N jours avant » (`ahead` days at most), also the later occurrences that open within those days.
- * An archived routine has none (no occurrence), nor a routine that has sub-routines not archived (a group: its
+ * An archived routine has none (no occurrence), nor a routine that has sub-routines neither archived nor drafts (a group: its
  * sub-routines ring theirs, at the times they inherit from it).
  * @param {RoutineTiming & { checks: { date: Date, slot: number }[] }} routine Routine with its latest checks.
  * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
@@ -2120,6 +2120,7 @@ const ROUTINE_TREE_ROWS: TreeItemRows = {
   removeOne: (id) => prisma.routine.delete({ where: { id } }),
   removeAll: (ids) => prisma.routine.deleteMany({ where: { id: { in: ids } } }),
   forget: (ids) => forgetFilterValues(ids),
+  lifted: (ids) => draftsOffTheirParent(ROUTINE_CASCADE_ROWS, ids),
 };
 
 /**
@@ -2228,9 +2229,13 @@ function checkWrite(id: string, done: boolean, occurrence: string, index: number
 /** Refusal of a tick by hand on a routine that has sub-routines (a group, never ticked). */
 const PARENT_TICK = 'Une routine qui a des sous-routines ne se coche pas : cochez ses sous-routines.';
 
+/** Refusal of a tick by hand on a draft routine (it counts nowhere: no occurrence). */
+export const DRAFT_TICK_MESSAGE = 'Brouillon : rendez-le actif pour le cocher.';
+
 /**
  * Ticks or unticks a time of the day of an occurrence of a routine (by default the first time of its current one).
- * An occurrence can be ticked from its first day (« Ouverture »), even due later.
+ * An occurrence can be ticked from its first day (« Ouverture »), even due later. A draft is not ticked
+ * (`DRAFT_TICK_MESSAGE`).
  * @param {string} id Routine id.
  * @param {boolean} done Target state.
  * @param {string | null} [date] Occurrence date. Optional. Default = the current occurrence.
@@ -2240,6 +2245,7 @@ const PARENT_TICK = 'Une routine qui a des sous-routines ne se coche pas : coche
  */
 export async function setRoutineDone(id: string, done: boolean, date?: string | null, slot?: number | null, doneAt?: Date | null): Promise<string> {
   const [routine, slots, checks] = await Promise.all([findActive(prisma.routine, id, 'Routine'), loadScheduleContext(), prisma.routineCheck.findMany({ where: { routineId: id }, ...LATEST_CHECKS })]);
+  if (routine.draft) throw clientError('BAD_USER_INPUT', DRAFT_TICK_MESSAGE);
   // A parent is a group of its sub-routines: never ticked (its ticks of before stay, not shown).
   if (hasSubRoutines(id, slots)) throw clientError('BAD_USER_INPUT', PARENT_TICK);
   const { occurrence, index } = checkableOccurrence({ ...routine, checks }, slots, date, slot, doneAt, done);
@@ -2248,7 +2254,8 @@ export async function setRoutineDone(id: string, done: boolean, date?: string | 
 }
 
 /**
- * Ticks or unticks the current occurrence of several routines (those not started yet are left aside), or the
+ * Ticks or unticks the current occurrence of several routines (those not started yet, the archived ones and the
+ * drafts are left aside), or the
  * occurrence given for each (`dates`, the day that identifies it: the one a screen shows, and the one an « Annuler »
  * puts back); all are checked before the first is written, then written together. Ticked « Faites le » a day, each time
  * of the day not ticked yet is done that day at its scheduled time (`routineBulkDoneAt`: its « jusqu’à », else its
@@ -2280,8 +2287,8 @@ export async function bulkSetRoutinesDone(
   const context = await loadScheduleContext();
   const writes: { id: string; occurrence: string; index: number; doneAt: Date | null }[] = [];
   let count = 0;
-  // An archived routine is read only: not ticked.
-  for (const routine of await prisma.routine.findMany({ where: { id: { in: ids }, archivedAt: null }, include: { checks: LATEST_CHECKS } })) {
+  // An archived routine is read only, a draft counts nowhere: neither ticked, both left aside.
+  for (const routine of await prisma.routine.findMany({ where: { id: { in: ids }, archivedAt: null, ...NOT_DRAFT }, include: { checks: LATEST_CHECKS } })) {
     // A parent is a group of its sub-routines: never ticked, left aside.
     if (hasSubRoutines(routine.id, context)) continue;
     // Unticked without a day given: the occurrence last ticked among two due the same day. Now: the one still running
@@ -2309,14 +2316,14 @@ export async function bulkSetRoutinesDone(
 
 /**
  * Refuses to move or change an occurrence of a routine that is ticked (one of its times of the day); a routine that has
- * sub-routines not archived is never ticked (its ticks of before are not read).
+ * sub-routines neither archived nor drafts is never ticked (its ticks of before are not read).
  * @param {string} id Routine id.
  * @param {string} date Occurrence (the day that identifies it: its day, or the day of its rule when kept apart).
  * @param {'déplacer' | 'changer'} verb What is refused, in the message.
  * @returns {Promise<void>}
  */
 async function assertNotTicked(id: string, date: string, verb: 'déplacer' | 'changer'): Promise<void> {
-  if (await prisma.routine.count({ where: { parentId: id, archivedAt: null } })) return;
+  if (await prisma.routine.count({ where: { parentId: id, archivedAt: null, ...NOT_DRAFT } })) return;
   if (await prisma.routineCheck.count({ where: { routineId: id, date: parseDay(date) } })) {
     throw clientError('BAD_USER_INPUT', `Cette occurrence est déjà cochée : décochez-la pour la ${verb}.`);
   }
