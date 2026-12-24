@@ -113,3 +113,14 @@ export function archivedLabel(item: { label: string; archived?: boolean | null }
 export function unarchivedParent<T extends TreeItem & { archived?: boolean | null }>(byId: ReadonlyMap<string, T>, id: string): T | undefined {
   return unarchived(ancestorsOf(byId, id))[0];
 }
+
+/**
+ * Whether an item of a tree is read only by an archived ancestor (a draft under an archived parent stays a draft, read
+ * only until the parent is restored). A loop in the parents stops.
+ * @param {ReadonlyMap<string, T>} byId Items of the tree, by id.
+ * @param {string} id Item.
+ * @returns {boolean} An ancestor is archived.
+ */
+export function archivedAbove<T extends TreeItem & { archived?: boolean | null }>(byId: ReadonlyMap<string, T>, id: string): boolean {
+  return ancestorsOf(byId, id).some((item) => item.archived);
+}

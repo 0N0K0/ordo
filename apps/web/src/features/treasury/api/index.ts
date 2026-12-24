@@ -345,6 +345,7 @@ const EntrySearchDocument = graphql(`
       status
       recurrence
       archived
+      draft
       accountLabel
       lines {
         id
@@ -415,8 +416,8 @@ const DeleteAccount = graphql(`
   }
 `);
 const CreateEntry = graphql(`
-  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {
-    createTreasuryEntry(input: $input) {
+  mutation CreateTreasuryEntry($input: TreasuryEntryInput!, $draft: Boolean) {
+    createTreasuryEntry(input: $input, draft: $draft) {
       id
     }
   }
@@ -824,7 +825,8 @@ export function useTreasuryMutations() {
     createAccount: useTreasuryMutation(async (input: AccountValues) => (await execute(CreateAccount, { input })).createTreasuryAccount),
     updateAccount: useTreasuryMutation(async (variables: { id: string; input: Partial<AccountValues> }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
     deleteAccount: useTreasuryMutation(async (id: string) => (await execute(DeleteAccount, { id })).deleteTreasuryAccount),
-    createEntry: useTreasuryMutation(async (input: TreasuryEntryInput) => (await execute(CreateEntry, { input } as never)).createTreasuryEntry),
+    // A forecast created as a draft with `draft`.
+    createEntry: useTreasuryMutation(async ({ draft, ...input }: TreasuryEntryInput & { draft?: boolean }) => (await execute(CreateEntry, { input, draft } as never)).createTreasuryEntry),
     // Some fields: the entry written from the answer; those that change balances, budgets or documents reload them.
     // In the queue of the entry (`entryQueue`), with the saves of its lines.
     updateEntry: useInvalidatingMutation(updateEntryRequest, {
@@ -1026,8 +1028,8 @@ const BudgetsDocument = graphql(`
 `);
 
 const CreateBudget = graphql(`
-  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
-    createTreasuryBudget(input: $input) {
+  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!, $draft: Boolean) {
+    createTreasuryBudget(input: $input, draft: $draft) {
       ...TreasuryBudgetFields
     }
   }
@@ -1116,7 +1118,8 @@ export function withBudgetWritten<T>(data: T, budget: TreasuryBudget): T {
  */
 export function useTreasuryBudgetMutations() {
   return {
-    create: useTreasuryMutation(async (input: TreasuryBudgetInput) => (await execute(CreateBudget, { input })).createTreasuryBudget),
+    // Created as a draft with `draft`.
+    create: useTreasuryMutation(async ({ draft, ...input }: TreasuryBudgetInput & { draft?: boolean }) => (await execute(CreateBudget, { input, draft })).createTreasuryBudget),
     // Some fields of a budget and its repetitions: written from the answer, the comparison of the budgets reloaded
     // (`budgetTouchedKeys`).
     update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryBudgetInput> }) => (await execute(UpdateBudget, variables as never)).updateTreasuryBudget, {

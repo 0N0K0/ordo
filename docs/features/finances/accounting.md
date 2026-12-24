@@ -118,6 +118,8 @@ Actions : « Modifier la planification » (panneau « Facture récurrente », en
 
 État vide : « Aucune facture récurrente. Ouvrez une facture et choisissez « Rendre récurrente ». »
 
+Brouillons : une récurrente en brouillon porte le badge « Brouillon » ; « Rendre récurrente » d’une facture a « Rendre récurrente en brouillon » dans son menu ; la barre de sélection propose « Mettre en brouillon » / « Rendre active » ; la colonne « Brouillon » (masquée) les filtre ; « Archiver » est désactivé sur un brouillon ; son panneau a le bouton d’état « Brouillon » / « Active ». Voir [Brouillons](../../business-rules/cross-cutting/drafts.md#à-lécran).
+
 ### Catalogue (onglet « Catalogue »)
 
 Tableau des articles : « Article » (libellé modifiable, badge « Débours », description en aperçu), « Nature » (pastille centrée « Article ou prestation » bleue / « Débours » violette, choisie en place dans la liste des pastilles, triée dans cet ordre, masquée par défaut), « Unité », « Prix HT », « TVA » (vide pour un débours), commentaires. Libellé, nature, unité, prix et TVA se modifient en place et en lot.

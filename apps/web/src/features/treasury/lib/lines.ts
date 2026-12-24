@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { signedText } from '../../../components/money/signed-text';
 import { type SplitTargetKind, type TreasuryLineMode, fromCents, LEVEL, lineCents, roundNumber, splitAmounts } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
@@ -173,6 +174,8 @@ export interface FoundEntry {
   recurrence?: unknown;
   /** Archived: never takes others into its split. */
   archived?: boolean;
+  /** A draft forecast: never takes others into its split. */
+  draft?: boolean;
   accountLabel: string;
   lines: readonly { id: string; label?: string | null; mode: TreasuryLineMode; value: number }[];
 }
@@ -192,7 +195,7 @@ export interface LinkCandidateOptions {
  * `lineId`, yes), nor linked already. A split entry is linked through its lines (when lines may be linked), then
  * through what its lines leave when not nil (« Mouvement › Non réparti », for a line: `remainders`; never the line's
  * own entry), an entry without lines as a whole. To choose the entry others go into the split of (`into`): each as a
- * whole, split or not, not archived, actual entries only (`actual`), or forecasts not repeated too (`notRepeated`:
+ * whole, split or not, neither archived nor a draft, actual entries only (`actual`), or forecasts not repeated too (`notRepeated`:
  * entries copied, or only simple forecasts moved: `splitTargetKind`).
  * @param {readonly FoundEntry[]} found Entries found.
  * @param {object} options Options.
@@ -206,8 +209,8 @@ export interface LinkCandidateOptions {
  */
 export function linkCandidates(found: readonly FoundEntry[], { entryId, lineId = null, links, lines = true, remainders = false, into = null }: LinkCandidateOptions): LinkCandidate[] {
   const linked = new Set(links.map(linkKey));
-  // The entry taking others into its split is never archived.
-  return (into ? unarchived(found) : found)
+  // The entry taking others into its split is never archived, nor a draft.
+  return (into ? withoutDrafts(unarchived(found)) : found)
     .filter((item) => (item.id !== entryId || lineId !== null) && (!into || item.status === 'ACTUAL' || (into === 'notRepeated' && item.recurrence == null)))
     .flatMap((item): LinkCandidate[] => {
       const base = { entryLabel: item.label, date: item.date, accountLabel: item.accountLabel };

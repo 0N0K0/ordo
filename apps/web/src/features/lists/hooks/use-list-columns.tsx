@@ -1,3 +1,4 @@
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import { useShoppingData } from '../../shopping/api';
 import { categoryColumn, consumableColumn, noteColumn, quantityColumn, unitColumn } from '../../shopping/lib/product-columns';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
@@ -75,6 +76,7 @@ function listColumns(context: TaskContext | null, categories: ListCategory[], in
       text: (list) => fmt.day(list.updatedAt),
       filter: { kind: 'date', value: (list) => parisDay(list.updatedAt) },
     },
+    draftColumn<List>({ value: (list) => list.draft, feminine: true }),
   ];
 }
 

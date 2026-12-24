@@ -16,6 +16,7 @@ import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { isPendingRoutine, useRoutineMutations, useRoutinesData, type Routine } from '../api';
+import { newDraftEntry } from '../../../components/actions/draft-entries';
 import { openRoutineForm } from './open-routine-form';
 import { useRunningTimers } from '../../time/api';
 import { useRoutineColumns } from '../hooks/use-routine-columns';
@@ -215,7 +216,7 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
       bar={{
         searchLabel: 'Rechercher (libellé, description, lieu)',
         actions: (
-          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openRoutineForm({ projectId })}>
+          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openRoutineForm({ projectId })} menu={[newDraftEntry(() => openRoutineForm({ projectId, draft: true }))]}>
             Nouvelle routine
           </ActionButton>
         ),

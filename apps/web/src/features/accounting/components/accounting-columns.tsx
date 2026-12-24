@@ -1,3 +1,4 @@
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import { formatDuration, storedRepetition, UNIT_LABELS } from '@ordo/shared';
 import { SECONDS_COLUMN, STACKED_COLUMN, type DataColumn } from '../../../components/data-table/table/data-table';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
@@ -142,6 +143,7 @@ export const RECURRING_COLUMNS: DataColumn<RecurringInvoice>[] = [
     text: (item) => (item.nextDate ? fmt.day(item.nextDate) : 'Terminée'),
     filter: { kind: 'date', value: (item) => item.nextDate || null },
   },
+  draftColumn<RecurringInvoice>({ value: (item) => item.draft, feminine: true }),
   stateColumn({ id: 'state', required: true, label: 'État', size: 120, bulk: true, hiddenByDefault: true, states: RECURRING_STATES, value: (item) => (item.active ? 'active' : 'paused'), groupable: true }),
   {
     id: 'issued',

@@ -76,6 +76,8 @@ Table des listes (`ShoppingListsPanel`) :
 - Sélection (« 3 listes d’achats sélectionnées », toasts « 3 listes d’achats dupliquées. »…) : « Dupliquer », « Clôturer » (ou « Rouvrir » si toutes sont closes à la main), « Archiver », « Supprimer » (confirmation « Supprimer les listes d’achats » : « N listes d’achats et leurs éléments seront supprimés définitivement. Leurs commandes sont supprimées avec elles ; les produits et la répartition d’un mouvement rattaché ne changent pas. »). Aucune copie ni clôture si une liste archivée est sélectionnée.
 - Vide : « Aucune liste pour le moment. » (sur un projet : « Aucune liste d’achats : une liste du projet, de l’une de ses tâches ou d’une occurrence de l’une de ses routines s’affiche ici. »).
 
+Brouillons : une liste d’achats en brouillon porte le badge « Brouillon » ; « Nouvelle liste d’achats » a « Nouveau brouillon » dans son menu ; la barre de sélection propose « Mettre en brouillon » / « Rendre active » ; la colonne « Brouillon » (masquée) les filtre ; « Archiver » est désactivé sur un brouillon ; sa page a le bouton d’état « Brouillon » / « Active » dans son en-tête, et « Mode collecte » désactivé (« Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer. »). Voir [Brouillons](../../business-rules/cross-cutting/drafts.md#à-lécran).
+
 ### Nouvelle liste
 
 Panneau « Nouvelle liste d’achats » (`NewShoppingListForm`) :

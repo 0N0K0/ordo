@@ -667,6 +667,16 @@ export type DocumentStatusScope =
   | 'INVOICE'
   | 'QUOTE';
 
+/** Kind of element made a draft or active by `setDraft`. */
+export type DraftableKind =
+  | 'LIST'
+  | 'RECURRING_INVOICE'
+  | 'ROUTINE'
+  | 'SHOPPING_LIST'
+  | 'TASK'
+  | 'TREASURY_BUDGET'
+  | 'TREASURY_ENTRY';
+
 export type EventRoutineLinkInput = {
   /** Day that identifies the occurrence of the routine (YYYY-MM-DD). */
   date: string;
@@ -2294,6 +2304,23 @@ export type SetArchivedMutationVariables = Exact<{
 
 export type SetArchivedMutation = { setArchived: boolean };
 
+export type SetDraftMutationVariables = Exact<{
+  kind: DraftableKind;
+  ids: Array<string | number> | string | number;
+  draft: boolean;
+}>;
+
+
+export type SetDraftMutation = { setDraft: Array<
+    | { __typename: 'List' }
+    | { __typename: 'RecurringInvoice' }
+    | { __typename: 'Routine' }
+    | { __typename: 'ShoppingList' }
+    | { __typename: 'Task' }
+    | { __typename: 'TreasuryBudget' }
+    | { __typename: 'TreasuryEntry' }
+  > };
+
 export type TaskViewsQueryVariables = Exact<{
   projectId?: string | number | null | undefined;
   kind?: ViewKind | null | undefined;
@@ -2444,12 +2471,12 @@ export type NewDocumentDefaultsQueryVariables = Exact<{
 
 export type NewDocumentDefaultsQuery = { newDocumentDefaults: unknown };
 
-export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
+export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, draft: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
 
 export type RecurringInvoicesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RecurringInvoicesQuery = { recurringInvoices: Array<{ id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } }> };
+export type RecurringInvoicesQuery = { recurringInvoices: Array<{ id: string, archived: boolean, draft: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } }> };
 
 export type ProjectResourcesQueryVariables = Exact<{
   projectId: string | number;
@@ -2582,6 +2609,7 @@ export type RemoveAccountingAttachmentMutation = { removeAccountingAttachment: b
 export type CreateRecurringInvoiceMutationVariables = Exact<{
   documentId: string | number;
   input: RecurringInvoiceInput;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -2593,7 +2621,7 @@ export type UpdateRecurringInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
+export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, draft: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
 
 export type IssueRecurringInvoiceMutationVariables = Exact<{
   id: string | number;
@@ -3945,14 +3973,14 @@ export type ListsQueryVariables = Exact<{
 }>;
 
 
-export type ListsQuery = { lists: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, position: number, createdAt: string, updatedAt: string, usedBy: number, containedBy: number, items: Array<{ id: string, productId: string | null, childListId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> }> };
+export type ListsQuery = { lists: Array<{ id: string, archived: boolean, draft: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, position: number, createdAt: string, updatedAt: string, usedBy: number, containedBy: number, items: Array<{ id: string, productId: string | null, childListId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> }> };
 
 export type ListQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type ListQuery = { list: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, containedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, childListId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
+export type ListQuery = { list: { id: string, archived: boolean, draft: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, containedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, childListId: string | null, multiplier: number | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
 
 export type ListLinksQueryVariables = Exact<{
   routineId?: string | number | null | undefined;
@@ -3975,6 +4003,7 @@ export type ChecklistQuery = { checklist: { id: string, routineId: string | null
 
 export type CreateListMutationVariables = Exact<{
   input: ListInput;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -3986,7 +4015,7 @@ export type UpdateListMutationVariables = Exact<{
 }>;
 
 
-export type UpdateListMutation = { updateList: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
+export type UpdateListMutation = { updateList: { id: string, archived: boolean, draft: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, portions: number | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
 
 export type AddListItemMutationVariables = Exact<{
   listId: string | number;
@@ -4755,6 +4784,7 @@ export type ConvertRoutineToTaskMutation = { convertRoutineToTask: { id: string 
 export type CreateRoutineMutationVariables = Exact<{
   input: RoutineInput;
   copyOf?: string | number | null | undefined;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -5034,6 +5064,7 @@ export type CreateShoppingListMutationVariables = Exact<{
   missing: boolean;
   listIds?: Array<string | number> | string | number | null | undefined;
   projectId?: string | number | null | undefined;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -5419,6 +5450,7 @@ export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null,
 
 export type CreateTaskMutationVariables = Exact<{
   input: TaskInput;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -5786,7 +5818,7 @@ export type TreasuryEntrySearchQueryVariables = Exact<{
 }>;
 
 
-export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, recurrence: unknown, archived: boolean, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
+export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, recurrence: unknown, archived: boolean, draft: boolean, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
 
 export type CreateTreasuryPaymentMethodMutationVariables = Exact<{
   input: TreasuryPaymentMethodInput;
@@ -5856,6 +5888,7 @@ export type DeleteTreasuryAccountMutation = { deleteTreasuryAccount: boolean };
 
 export type CreateTreasuryEntryMutationVariables = Exact<{
   input: TreasuryEntryInput;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -6057,6 +6090,7 @@ export type TreasuryBudgetsQuery = { treasuryBudgets: Array<{ id: string, archiv
 
 export type CreateTreasuryBudgetMutationVariables = Exact<{
   input: TreasuryBudgetInput;
+  draft?: boolean | null | undefined;
 }>;
 
 
@@ -6400,6 +6434,7 @@ export const RecurringInvoiceFieldsFragmentDoc = new TypedDocumentString(`
     fragment RecurringInvoiceFields on RecurringInvoice {
   id
   archived
+  draft
   label
   templateId
   recurrence
@@ -7673,6 +7708,13 @@ export const SetArchivedDocument = new TypedDocumentString(`
   )
 }
     `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;
+export const SetDraftDocument = new TypedDocumentString(`
+    mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!) {
+  setDraft(kind: $kind, ids: $ids, draft: $draft) {
+    __typename
+  }
+}
+    `) as unknown as TypedDocumentString<SetDraftMutation, SetDraftMutationVariables>;
 export const TaskViewsDocument = new TypedDocumentString(`
     query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {
   taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {
@@ -8013,6 +8055,7 @@ export const RecurringInvoicesDocument = new TypedDocumentString(`
     fragment RecurringInvoiceFields on RecurringInvoice {
   id
   archived
+  draft
   label
   templateId
   recurrence
@@ -8296,8 +8339,8 @@ export const RemoveAccountingAttachmentDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<RemoveAccountingAttachmentMutation, RemoveAccountingAttachmentMutationVariables>;
 export const CreateRecurringInvoiceDocument = new TypedDocumentString(`
-    mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {
-  createRecurringInvoice(documentId: $documentId, input: $input) {
+    mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!, $draft: Boolean) {
+  createRecurringInvoice(documentId: $documentId, input: $input, draft: $draft) {
     id
   }
 }
@@ -8311,6 +8354,7 @@ export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
     fragment RecurringInvoiceFields on RecurringInvoice {
   id
   archived
+  draft
   label
   templateId
   recurrence
@@ -10614,6 +10658,7 @@ export const ListsDocument = new TypedDocumentString(`
   lists(projectId: $projectId) {
     id
     archived
+    draft
     label
     color
     iconUrl
@@ -10655,6 +10700,7 @@ export const ListDocument = new TypedDocumentString(`
   list(id: $id) {
     id
     archived
+    draft
     label
     color
     iconUrl
@@ -10735,8 +10781,8 @@ export const ChecklistDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ChecklistQuery, ChecklistQueryVariables>;
 export const CreateListDocument = new TypedDocumentString(`
-    mutation CreateList($input: ListInput!) {
-  createList(input: $input) {
+    mutation CreateList($input: ListInput!, $draft: Boolean) {
+  createList(input: $input, draft: $draft) {
     id
   }
 }
@@ -10746,6 +10792,7 @@ export const UpdateListDocument = new TypedDocumentString(`
   updateList(id: $id, input: $input) {
     id
     archived
+    draft
     label
     color
     iconUrl
@@ -12300,8 +12347,8 @@ export const ConvertRoutineToTaskDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ConvertRoutineToTaskMutation, ConvertRoutineToTaskMutationVariables>;
 export const CreateRoutineDocument = new TypedDocumentString(`
-    mutation CreateRoutine($input: RoutineInput!, $copyOf: ID) {
-  createRoutine(input: $input, copyOf: $copyOf) {
+    mutation CreateRoutine($input: RoutineInput!, $copyOf: ID, $draft: Boolean) {
+  createRoutine(input: $input, copyOf: $copyOf, draft: $draft) {
     id
   }
 }
@@ -12888,13 +12935,14 @@ export const DeleteShoppingProductDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteShoppingProductMutation, DeleteShoppingProductMutationVariables>;
 export const CreateShoppingListDocument = new TypedDocumentString(`
-    mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!], $projectId: ID) {
+    mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!], $projectId: ID, $draft: Boolean) {
   createShoppingList(
     label: $label
     taskIds: $taskIds
     missing: $missing
     listIds: $listIds
     projectId: $projectId
+    draft: $draft
   ) {
     shoppingList {
       id
@@ -13733,8 +13781,8 @@ fragment TaskFields on Task {
   savedCountdownIds
 }`) as unknown as TypedDocumentString<TasksDataQuery, TasksDataQueryVariables>;
 export const CreateTaskDocument = new TypedDocumentString(`
-    mutation CreateTask($input: TaskInput!) {
-  createTask(input: $input) {
+    mutation CreateTask($input: TaskInput!, $draft: Boolean) {
+  createTask(input: $input, draft: $draft) {
     ...TaskFields
   }
 }
@@ -14840,6 +14888,7 @@ export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     status
     recurrence
     archived
+    draft
     accountLabel
     lines {
       id
@@ -14908,8 +14957,8 @@ export const DeleteTreasuryAccountDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteTreasuryAccountMutation, DeleteTreasuryAccountMutationVariables>;
 export const CreateTreasuryEntryDocument = new TypedDocumentString(`
-    mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {
-  createTreasuryEntry(input: $input) {
+    mutation CreateTreasuryEntry($input: TreasuryEntryInput!, $draft: Boolean) {
+  createTreasuryEntry(input: $input, draft: $draft) {
     id
   }
 }
@@ -15767,8 +15816,8 @@ export const TreasuryBudgetsDocument = new TypedDocumentString(`
   repeatUntil
 }`) as unknown as TypedDocumentString<TreasuryBudgetsQuery, TreasuryBudgetsQueryVariables>;
 export const CreateTreasuryBudgetDocument = new TypedDocumentString(`
-    mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
-  createTreasuryBudget(input: $input) {
+    mutation CreateTreasuryBudget($input: TreasuryBudgetInput!, $draft: Boolean) {
+  createTreasuryBudget(input: $input, draft: $draft) {
     ...TreasuryBudgetFields
   }
 }

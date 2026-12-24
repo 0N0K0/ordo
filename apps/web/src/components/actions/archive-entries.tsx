@@ -1,5 +1,6 @@
 import { ArchiveIcon, ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 import { archivedMessage, type ArchiveMutation } from '../../lib/archive';
+import { draftArchiveHint } from '../../lib/drafts';
 import { notifyFailure, notifyWithUndo, onMutationError } from '../feedback/notify';
 
 /**
@@ -27,15 +28,16 @@ export async function archiveWithUndo(
 }
 
 /**
- * « Archiver » / « Restaurer » entry of the menu of an element (hidden from the lists, read only), told with its undo.
- * @param {{ archived?: boolean | null, type: string, label: string, feminine?: boolean, cascade?: string }} element Element: archived, its type and its label, told « <Type> « libellé » » in the message (« Liste « Courses » archivée. »), its type in the feminine (optional), what is archived along (optional).
+ * « Archiver » / « Restaurer » entry of the menu of an element (hidden from the lists, read only), told with its undo;
+ * disabled on a draft (never archived), « Rendez-le actif pour l’archiver. » in its tooltip.
+ * @param {{ archived?: boolean | null, draft?: boolean | null, type: string, label: string, feminine?: boolean, cascade?: string }} element Element: archived, a draft (optional), its type and its label, told « <Type> « libellé » » in the message (« Liste « Courses » archivée. »), its type in the feminine (optional), what is archived along (optional).
  * @param {ArchiveMutation} mutation Archive mutation of its kind (`useSetArchived(kind)`).
  * @param {string} id Element.
  * @param {() => void} [onDone] Called once archived or restored (closes its form…). Optional.
- * @returns {{ label: string, icon: JSX.Element, onClick: () => void, inMenu: true }} Menu entry, never a button.
+ * @returns {{ label: string, icon: JSX.Element, onClick: () => void, inMenu: true, disabled?: boolean, hint?: string }} Menu entry, never a button.
  */
 export function archiveEntry(
-  { archived, type, label, feminine, cascade }: { archived?: boolean | null; type: string; label: string; feminine?: boolean; cascade?: string },
+  { archived, draft, type, label, feminine, cascade }: { archived?: boolean | null; draft?: boolean | null; type: string; label: string; feminine?: boolean; cascade?: string },
   mutation: ArchiveMutation,
   id: string,
   onDone?: () => void,
@@ -46,5 +48,6 @@ export function archiveEntry(
     icon: archived ? <ArrowCounterClockwiseIcon aria-hidden /> : <ArchiveIcon aria-hidden />,
     onClick: () => void archiveWithUndo(mutation, { ids: [id], archived: !archived, label: `${type} « ${label} »`, feminine, cascade }).then(onDone),
     inMenu: true as const,
+    ...(draft && !archived ? { disabled: true, hint: draftArchiveHint(feminine) } : {}),
   };
 }

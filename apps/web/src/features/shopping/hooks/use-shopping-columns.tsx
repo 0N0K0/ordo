@@ -1,3 +1,4 @@
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import { sourcesFilter } from '../../lists/lib/list-sources';
 import { useMemo } from 'react';
 import { SHOPPING_LIST_PAYMENT_LABELS, type ShoppingListPayment, SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
@@ -248,7 +249,11 @@ export function useShoppingListColumns(lists: readonly ShoppingList[] | undefine
     (lists ?? []).map((list) => list.id),
   );
   return useMemo(
-    () => [...listColumns({ context, categories: shopping?.shoppingCategories ?? [], stores: shopping?.shoppingStores ?? [] }), commentColumn<ShoppingList>(listComments, (list) => list.id)],
+    () => [
+      ...listColumns({ context, categories: shopping?.shoppingCategories ?? [], stores: shopping?.shoppingStores ?? [] }),
+      commentColumn<ShoppingList>(listComments, (list) => list.id),
+      draftColumn<ShoppingList>({ value: (list) => list.draft, feminine: true }),
+    ],
     [context, shopping, listComments],
   );
 }

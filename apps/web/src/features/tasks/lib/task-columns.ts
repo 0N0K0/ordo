@@ -27,6 +27,7 @@ import {
 import { BADGE_COLUMN, LATE_GROUP_LABELS, SECONDS_COLUMN, WARNING_YES_ICONS, type ColumnChoice, type ColumnFilter, type DataColumn, type YesNoIcons, type YesNoLabels } from '../../../components/data-table/table/data-table';
 import { filterRows } from '../../../components/data-table/table/table-engine';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import { GITHUB_STATE_BADGES } from '../../github/lib/task-github-state';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
@@ -412,6 +413,8 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
     // eslint-disable-next-line no-restricted-syntax -- a group name, not a count.
     flag('hasSubtasks', 'A des sous-tâches', (task) => context.childrenOf(task.id).length > 0, { yes: 'Avec sous-tâche(s)', no: 'Sans sous-tâche' }),
     flag('archived', 'Archivée', (task) => task.archived, { yes: 'Archivée', no: 'Active' }),
+    // An event listed with the tasks is neither a draft nor active.
+    draftColumn<TaskTableRow>({ value: (row) => (row.kind === 'task' ? row.task.draft : null), feminine: true }),
     // A closed task is neither doable now nor later.
     flag('doableNow', 'Faisable maintenant', (task) => (context.isClosed(task) ? null : (extras.doableIds?.has(task.id) ?? false)), DOABLE_GROUP_LABELS),
     flag('hasShopping', 'A des achats', (task) => extras.shoppingTaskIds?.has(task.id) ?? false, { yes: 'Avec liste d’achats', no: 'Sans liste d’achats' }),

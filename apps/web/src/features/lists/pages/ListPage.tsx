@@ -1,3 +1,4 @@
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
@@ -310,15 +311,18 @@ export function ListPage() {
           </Text>
         }
         actions={
-          !list.archived && (
-            <ActionButton
-              priority="secondary"
-              icon={<CookingPotIcon aria-hidden />}
-              onClick={() => openFormPanel(`Utiliser « ${list.label} »`, (close) => <ListUseForm listId={list.id} label={list.label} portions={list.portions} onDone={close} />)}
-            >
-              Utiliser cette liste
-            </ActionButton>
-          )
+          <>
+            <DraftButton kind="LIST" item={list} type="Liste" feminine readOnly={list.archived} size="input-sm" />
+            {!list.archived && (
+              <ActionButton
+                priority="secondary"
+                icon={<CookingPotIcon aria-hidden />}
+                onClick={() => openFormPanel(`Utiliser « ${list.label} »`, (close) => <ListUseForm listId={list.id} label={list.label} portions={list.portions} onDone={close} />)}
+              >
+                Utiliser cette liste
+              </ActionButton>
+            )}
+          </>
         }
         menu={{
           name: list.label,
@@ -329,9 +333,12 @@ export function ListPage() {
             !list.archived && {
               label: 'Ajouter à une liste d’achats…',
               icon: <BasketIcon aria-hidden />,
+              // A draft is added nowhere.
+              disabled: list.draft,
+              hint: list.draft ? 'Liste en brouillon : rendez-la active pour l’ajouter.' : undefined,
               onClick: () => openFormPanel(`Ajouter « ${list.label} » à une liste d’achats`, (close) => <ListToShoppingList list={list} onDone={close} />),
             },
-            archiveEntry({ archived: list.archived, type: 'Liste', label: list.label, feminine: true }, setArchived, list.id),
+            archiveEntry({ archived: list.archived, draft: list.draft, type: 'Liste', label: list.label, feminine: true }, setArchived, list.id),
             remove,
             // « Lancer » its saved timers.
             ...(list.archived ? [] : countdownEntries(list, listCountdownItem(list))),

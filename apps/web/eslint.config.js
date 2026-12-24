@@ -1323,11 +1323,20 @@ const RESTRICTED_SYNTAX = [
   // The bricks of the small duplicates.
   {
     selector: "Literal[value=/^\\(?[Bb]rouillon\\)?$/], Literal[value='ce brouillon'], JSXText[value=/^\\s*Brouillon\\s*$/]",
-    message: 'Utiliser DRAFT_NAME, documentName(number, label ?) ou documentTitle(document) (@ordo/shared), DraftBadge (accounting) : « Brouillon ».',
+    message: 'Utiliser DRAFT_NAME, documentName(number, label ?) ou documentTitle(document) (@ordo/shared), DraftBadge (components/feedback) : « Brouillon ».',
   },
   {
     selector: "JSXElement[openingElement.name.name='Badge'] Identifier[name='DRAFT_NAME']",
-    message: 'Utiliser DraftBadge({ size }) (features/accounting/components/TrackingBadge) : le badge « Brouillon » écrit une fois.',
+    message: 'Utiliser DraftBadge({ size }) (components/feedback/DraftBadge) : le badge « Brouillon » écrit une fois.',
+  },
+  // The words of the drafts, written once.
+  {
+    selector: "Literal[value=/^Mettre en brouillon$|^Rendre acti(f|ve)s?$/], TemplateLiteral[quasis.0.value.raw=/^Rendre acti/]",
+    message: 'Utiliser draftActionLabel(draft, feminine) (lib/drafts), draftRowsAction ou DraftButton (components/actions) : « Mettre en brouillon » / « Rendre actif ».',
+  },
+  {
+    selector: "Literal[value='Nouveau brouillon']",
+    message: 'Utiliser newDraftEntry(onClick, label ?) (components/actions/draft-entries) : l’entrée « Nouveau brouillon » du menu du bouton « Nouveau ».',
   },
   {
     selector: "TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> MemberExpression[property.name='number']), TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> LogicalExpression[left.property.name='number'])",

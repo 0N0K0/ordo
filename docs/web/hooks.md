@@ -48,6 +48,10 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les 
 
 - `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation (`setArchived` de `api/archive.ts`), puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
 
+### `use-set-draft.ts`
+
+- `useSetDraft(kind, invalidate = [[]])` : la mutation (`setDraft` de `api/drafts.ts`), `mutateAsync({ ids, draft })`, puis les requêtes rafraîchies (par défaut toutes : un brouillon ne compte nulle part, totaux, agenda, « Ma journée »…). Utilisé par `DraftButton` et les barres de sélection des sept tableaux (`useTaskRowsActions`, `useRoutineRowsActions`, `TreasuryPage`, `BudgetsPanel`, `RecurringList`, `ShoppingListsPanel`, `ListsTable`).
+
 ### `use-archived-toggle.ts`
 
 - `ArchivedToggle` (interface) et `useArchivedToggle(items, isArchived?)` : « Afficher les archivés » d'une liste, d'un tableau, d'un tableau de bord : éléments affichés (`shown`), état (`showArchived`) et props de l'interrupteur (`toggle` : `checked`, `onChange`, `count` ; sans archivé, l'interrupteur ne s'affiche pas).

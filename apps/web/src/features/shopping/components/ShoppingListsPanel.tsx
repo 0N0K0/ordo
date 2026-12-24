@@ -1,3 +1,6 @@
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { draftRowsAction, newDraftEntry } from '../../../components/actions/draft-entries';
+import { useSetDraft } from '../../../hooks/use-set-draft';
 import { IconAction } from '../../../components/actions/IconAction';
 import { shoppingListPath } from '../../../app/pages';
 import { plural, countOf } from '../../../lib/text';
@@ -63,6 +66,7 @@ export function ShoppingListsPanel({ projectId, projectIds, createProjectId }: {
   const { updateShoppingList, duplicateShoppingList, setClosed, deleteShoppingList } = useShoppingMutations();
   const navigate = useNavigate();
   const setArchived = useSetArchived('SHOPPING_LIST', [shoppingKey]);
+  const setDraft = useSetDraft('SHOPPING_LIST');
   const closedOf = (list: ShoppingList) => shoppingListClosed(list, context);
   // Archived or closed: read only.
   const lockedOf = (list: ShoppingList) => list.archived || closedOf(list);
@@ -101,7 +105,11 @@ export function ShoppingListsPanel({ projectId, projectIds, createProjectId }: {
         actions: (
           <Group gap="md">
             <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />
-            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openNewShoppingList({ projectId: createProjectId ?? null })}>
+            <ActionButton
+              icon={<PlusIcon aria-hidden />}
+              onClick={() => openNewShoppingList({ projectId: createProjectId ?? null })}
+              menu={[newDraftEntry(() => openNewShoppingList({ projectId: createProjectId ?? null, draft: true }))]}
+            >
               Nouvelle liste d’achats
             </ActionButton>
           </Group>
@@ -118,6 +126,7 @@ export function ShoppingListsPanel({ projectId, projectIds, createProjectId }: {
                 <ArrowSquareInIcon aria-hidden />
               </IconAction>
               {list.archived && <ArchivedBadge feminine size="sm" />}
+              {list.draft && <DraftBadge size="xs" />}
               {paymentOf(list) !== 'NONE' && <ItemBadge size="xs" variant="light" item={PAYMENT_STATES.find((state) => state.id === paymentOf(list))} />}
             </Group>
           ),
@@ -157,6 +166,7 @@ export function ShoppingListsPanel({ projectId, projectIds, createProjectId }: {
         const changes: SelectionAction[] = checked.some((list) => list.archived)
           ? []
           : [
+              draftRowsAction(checked, setDraft, { label: (count) => countOf(count, LIST_WORDS[0], LIST_WORDS[1]), feminine: true, clear }),
               duplicateRowsAction(checked, {
                 duplicate: (list) => duplicateShoppingList.mutateAsync({ id: list.id }),
                 done: checked.length > 1 ? `${countOf(checked.length, LIST_WORDS[0], LIST_WORDS[1])} ${plural(checked.length, 'dupliquée')}.` : 'Liste d’achats dupliquée.',

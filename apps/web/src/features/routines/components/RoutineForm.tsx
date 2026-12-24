@@ -1,3 +1,5 @@
+import { mapById } from '@ordo/shared';
+import { archivedAbove } from '../../../lib/archive';
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { useRef } from 'react';
 import { formatDuration, readDeadTimes, readReminders, ROUTINE_REPETITION_FIELDS, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
@@ -33,6 +35,7 @@ import { notifySuccess } from '../../../components/feedback/notify';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
 import { FormDescription } from '../../../components/markdown/DescriptionSection';
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { TrackedTime } from '../../time/components/TrackedTime';
@@ -226,6 +229,8 @@ export interface RoutineFormProps {
   startDate?: string;
   /** Occurrence open in the panel (chosen in the calendar), whose comments it shows; none: `panelOccurrence`. Optional. */
   occurrenceDate?: string | null;
+  /** A new routine created as a draft (« Nouveau brouillon »). Optional. Default = active, or a draft under a draft parent. */
+  draft?: boolean;
   onDone: () => void;
 }
 
@@ -240,7 +245,7 @@ export interface RoutineFormProps {
  * @param {RoutineFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function RoutineForm({ routine, parent, categoryId = null, projectId = null, startDate, occurrenceDate = null, onDone }: RoutineFormProps) {
+export function RoutineForm({ routine, parent, categoryId = null, projectId = null, startDate, occurrenceDate = null, draft = false, onDone }: RoutineFormProps) {
   const { data } = useRoutinesData();
   const { context } = useTaskContext();
   const { create, patch } = useRoutineMutations();
@@ -410,7 +415,10 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
   };
 
   // A new routine only: an existing one is saved field by field (Enter saves the text typed).
-  const handleSubmit = form.onSubmit((values) => create.mutate(inputOf(values), formCallbacks(form, 'Routine créée.', onDone)));
+  // Under a draft parent, a draft (an active one is refused there).
+  const handleSubmit = form.onSubmit((values) =>
+    create.mutate({ ...inputOf(values), draft: draft || routines.some((item) => item.id === values.parentId && item.draft) }, formCallbacks(form, 'Routine créée.', onDone)),
+  );
 
   // « Bloque »: the routines that depend on this one.
   const blocked = current ? blockedRoutineIds(routines, current.id) : [];
@@ -450,6 +458,8 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
           current && (
             <Group h={36} wrap="nowrap">
               <RoutineDoneToggles routine={current} disabled={readOnly} />
+              {/* Read only under an archived parent too (a draft is never archived with it). */}
+              <DraftButton kind="ROUTINE" item={current} type="Routine" feminine readOnly={readOnly || archivedAbove(mapById(routines), current.id)} />
             </Group>
           )
         }

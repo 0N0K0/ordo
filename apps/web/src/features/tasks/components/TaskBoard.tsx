@@ -51,6 +51,7 @@ import {
 } from './inline-cells';
 import { groupDefaults } from '../lib/new-task-defaults';
 import { AddTaskRow } from './table-extras';
+import { newDraftEntry } from '../../../components/actions/draft-entries';
 import classes from './TaskTable.module.css';
 import { countOf, plural } from '../../../lib/text';
 import { CommentCount } from '../../comments/components/CommentCount';
@@ -318,7 +319,11 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
           actions: (
             <Group gap="sm" wrap="nowrap">
               {header}
-              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => taskActions.create(createProjectId ? { projectId: createProjectId } : undefined)}>
+              <ActionButton
+                icon={<PlusIcon aria-hidden />}
+                onClick={() => taskActions.create(createProjectId ? { projectId: createProjectId } : undefined)}
+                menu={[newDraftEntry(() => taskActions.create({ ...(createProjectId && { projectId: createProjectId }), draft: true }))]}
+              >
                 Nouvelle tâche
               </ActionButton>
             </Group>

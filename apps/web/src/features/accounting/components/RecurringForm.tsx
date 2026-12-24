@@ -10,6 +10,7 @@ import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openRecurringExceptions } from './open-recurring-exceptions';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 
 interface RecurringFormProps {
@@ -17,6 +18,8 @@ interface RecurringFormProps {
   documentId?: string;
   /** Schedule edited. */
   recurring?: RecurringInvoice;
+  /** A new schedule created as a draft (« Rendre récurrente en brouillon »). Optional. Default = false. */
+  draft?: boolean;
   onDone: () => void;
 }
 
@@ -57,7 +60,7 @@ const recurringValues = (recurring?: RecurringInvoice): RecurringValues => {
  * @param {RecurringFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function RecurringForm({ documentId, recurring, onDone }: RecurringFormProps) {
+export function RecurringForm({ documentId, recurring, draft = false, onDone }: RecurringFormProps) {
   const { create, update } = useRecurringMutations();
   const { data: schedules } = useRecurringInvoices();
   const base = useAppForm<RecurringValues>({
@@ -89,10 +92,11 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
       // A new schedule only: an existing one is saved field by field (Enter saves the label typed).
       onSubmit={form.onSubmit(({ recurrence, ...fields }) => {
         if (!recurrence || !documentId) return;
-        create.mutate({ documentId, input: { ...fields, ...ruleApart(recurrence) } }, formCallbacks(form, 'Facture récurrente créée : la facture a été copiée comme modèle.', onDone));
+        create.mutate({ documentId, input: { ...fields, ...ruleApart(recurrence) }, draft }, formCallbacks(form, 'Facture récurrente créée : la facture a été copiée comme modèle.', onDone));
       })}
     >
       <DetailLayout
+        status={current && <DraftButton kind="RECURRING_INVOICE" item={current} type="Facture récurrente" feminine readOnly={readOnly} />}
         title={{ placeholder: 'Maintenance mensuelle…', ...form.getInputProps('label') }}
         focusTitle={!recurring}
         readOnly={readOnly}

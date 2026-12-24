@@ -85,6 +85,7 @@ export function TaskLabelCell({ task, context, prefix }: { task: Task; context: 
         )
       }
       readOnly={task.archived}
+      draft={task.draft}
       onSave={(label) => apply({ label })}
     />
   );

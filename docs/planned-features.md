@@ -113,21 +113,6 @@ Aucune facture n’est émise automatiquement. Une récurrente dont la prochaine
 1. **« Ma journée »** : les récurrentes à émettre (`toIssue`) y figurent, chacune avec sa date et « Émettre ».
 2. **Une alarme** : un rappel le jour de la date d’émission, avec les sonneries des autres rappels (dans l’app et hors de l’app).
 
-## Brouillons
-
-### Besoin
-
-Préparer un élément sans qu’il compte encore : une routine en cours de réflexion, une liste d’achats pas encore prête, une prévision de trésorerie à confirmer. Exemple : une routine « Préparer le bilan » en brouillon ne s’affiche ni dans l’agenda ni dans « Ma journée », et ne sonne aucun rappel, tant qu’elle n’est pas « Active ».
-
-### Ce qui existe
-
-L’état « Brouillon » existe en base et dans l’API sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et listes : colonnes, mutation commune `setDraft`, création en brouillon, cascades des sous-tâches et sous-routines, refus de l’archivage, condition de lecture commune `NOT_DRAFT`, et leur reflet sur un tableau GitHub (brouillon du tableau avec un dépôt, absent du tableau sans). Voir [Brouillons](business-rules/cross-cutting/drafts.md). Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas. Un brouillon ne compte déjà nulle part : voir [tâches et routines](business-rules/cross-cutting/drafts.md#où-une-tâche-ou-une-routine-en-brouillon-ne-compte-pas) et [finances et achats](business-rules/cross-cutting/drafts.md#où-un-brouillon-ne-compte-pas--finances-et-achats).
-
-### Ce qu’il faut changer
-
-1. **Dans sa liste** : un brouillon s’affiche avec un badge « Brouillon », filtrable.
-2. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
-
 ## Import CSV de tâches dans l’interface
 
 ### Besoin

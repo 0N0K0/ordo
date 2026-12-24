@@ -47,6 +47,14 @@ Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`
 
 Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md#où-une-tâche-ou-une-routine-en-brouillon-ne-compte-pas).
 
+- `DraftableKind` (type, réexporté du schéma GraphQL) : sortes d'éléments qui peuvent être des brouillons (`TASK`, `ROUTINE`, `TREASURY_ENTRY`, `TREASURY_BUDGET`, `RECURRING_INVOICE`, `SHOPPING_LIST`, `LIST`).
+- `activeWord(feminine?, count?)` : « actif » accordé (« active », « actifs »…).
+- `draftActionLabel(draft, feminine?)` : ce que fait un clic : « Mettre en brouillon » ou « Rendre actif » / « Rendre active » ; imposé par eslint (ces mots écrits à la main interdits). Utilisé par `draftStates`, `draftRowsAction`.
+- `draftedMessage(label, draft, { feminine, count })` : « Tâche « Bilan » mise en brouillon. », « 3 routines rendues actives. ». Utilisé par `draftRowsAction`.
+- `draftArchiveHint(feminine?, count?)` : « Rendez-le actif pour l’archiver. » (« Rendez-la active… », « Rendez-les actifs pour les archiver. ») : infobulle de « Archiver » désactivé sur un brouillon (`archiveEntry`, `archiveRowsAction`).
+- `draftTitle(title, draft?)` : titre du panneau d’un nouvel élément, suivi de « en brouillon » quand il est créé en brouillon (« Nouvelle tâche en brouillon »). Utilisé par `useTaskActions`, `openRoutineForm`, `BudgetsPanel`, `TreasuryPage`, `openRecurringForm`, `DocumentEditor`, `openNewShoppingList`.
+- `DraftMutation` (interface) : `{ mutateAsync, isPending? }`, lue par `draftRowsAction`.
+- Testé par `apps/web/test/drafts.test.ts`.
 - `withoutDrafts(items)` : éléments qui comptent, les brouillons laissés de côté, dans leur ordre ; imposé par eslint (`filter(x => !x.draft)` interdit). Utilisé par l’avancement des sous-tâches (`subtaskProgress`), des jalons (`MilestonesPanel`) et des sprints (`SprintsPanel`), les graphiques (`useChartData`), les tâches et routines de l’accueil (`useMyTodayTasks`, `useHomeTasks`, `RoutinesCard`), la coche groupée des routines (`RoutineBulkBar`), les listes d’achats en cours de l’accueil (`LifeCards`), le prévisionnel des graphiques de trésorerie (`finance-records.ts`).
 
 ## Archivage (`archive.ts`)
@@ -64,6 +72,7 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).
 - `archivedMessage(label, archived, { feminine, count, cascade })` : « « Courses » archivée. », « 3 listes restaurées. », avec ce qui est archivé avec (« avec ses projets »).
 - `ArchiveMutation` (interface) : `{ mutateAsync }`, lue par `archiveWithUndo` et `archiveEntry` ([Actions](components/actions.md#archive-entriestsx)).
 - `unarchivedOffered(items, keep?)` : quels nœuds d'un arbre peuvent être choisis (non archivés, plus les valeurs en cours ; un parent archivé reste grisé au-dessus).
+- `archivedAbove(byId, id)` : un élément d'un arbre est-il en lecture seule par un ancêtre archivé (un brouillon reste brouillon sous un parent archivé). Testé (`apps/web/test/drafts.test.ts`). Utilisé par `TaskPanel` et `RoutineForm` (`DraftButton`).
 - `archivedIds(items)` : ids des éléments archivés.
 - `archivedLabel(item, feminine?)` : libellé suivi de « (archivé) » / « (archivée) ».
 

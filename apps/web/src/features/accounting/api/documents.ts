@@ -200,6 +200,7 @@ graphql(`
   fragment RecurringInvoiceFields on RecurringInvoice {
     id
     archived
+    draft
     label
     templateId
     recurrence
@@ -350,8 +351,8 @@ const RemoveAttachment = graphql(`
   }
 `);
 const CreateRecurring = graphql(`
-  mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {
-    createRecurringInvoice(documentId: $documentId, input: $input) {
+  mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!, $draft: Boolean) {
+    createRecurringInvoice(documentId: $documentId, input: $input, draft: $draft) {
       id
     }
   }
@@ -551,7 +552,8 @@ export type RecurringChanges = Partial<RecurringSettings>;
  */
 export function useRecurringMutations() {
   return {
-    create: useAccountingMutation(async (variables: { documentId: string; input: RecurringSettings }) => (await execute(CreateRecurring, variables)).createRecurringInvoice),
+    // Created as a draft with `draft`.
+    create: useAccountingMutation(async (variables: { documentId: string; input: RecurringSettings; draft?: boolean }) => (await execute(CreateRecurring, variables)).createRecurringInvoice),
     // Written from the answer: its label touches the treasury forecast only (its forecast lines are named after it); its
     // schedule and state, the invoices it issues.
     update: useInvalidatingMutation(async (variables: { id: string; input: RecurringChanges }) => (await execute(UpdateRecurring, variables)).updateRecurringInvoice, {

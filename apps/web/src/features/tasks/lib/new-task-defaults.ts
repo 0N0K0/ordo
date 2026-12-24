@@ -74,3 +74,13 @@ export function groupDefaults(groupBy: TaskGroupBy, key: string, context: TaskCo
       return {};
   }
 }
+
+/**
+ * Whether a new task is created as a draft: asked (« Nouveau brouillon »), or under a draft parent (an active one is
+ * refused there).
+ * @param {TaskContext} context Task context.
+ * @param {string | null | undefined} parentId Its parent. Optional.
+ * @param {boolean} [asked] Created as a draft on purpose. Optional. Default = false.
+ * @returns {boolean} A draft.
+ */
+export const newTaskDraft = (context: TaskContext, parentId: string | null | undefined, asked = false): boolean => asked || Boolean(parentId && context.taskById.get(parentId)?.draft);

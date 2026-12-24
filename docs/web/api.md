@@ -51,6 +51,10 @@ Téléchargements de fichiers servis ou construits par l’API (le téléchargem
 
 - `setArchived(kind, ids, archived, confirmLoss?)` : archive (masqué par défaut, lecture seule) ou restaure des éléments d'une sorte, tous d'un coup (mutation `setArchived`, `SetArchivedDocument` ; `confirmLoss` : occurrences de routines perdues confirmées). Utilisé par `useSetArchived` ([Hooks](hooks.md)).
 
+### `drafts.ts`
+
+- `setDraft(kind, ids, draft)` : met en brouillon ou rend actifs des éléments d'une sorte (`DraftableKind`), tous d'un coup (mutation `setDraft`, `SetDraftDocument`). Utilisé par `useSetDraft` ([Hooks](hooks.md#use-set-draftts)). Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md).
+
 ### `count-on-open.ts`
 
 - `useCountOnOpen(queryKey, read, enabled, counted?)` : un décompte lu à l’ouverture d’une fenêtre de suppression (jamais un plus ancien : `staleTime` et `gcTime` à 0), ou donné tel que lu juste avant qu’elle s’ouvre (`counted`, par un `fetchQuery` sur la même clé : montré sans être relu), une seule fois (ni nouvel essai, ni relecture au retour sur la fenêtre ou du réseau) ; un échec dit dans un toast d’erreur (`notifyFailure`), une fois. Utilisé par `useProjectLosses`, `useClientDocumentCount` (projets) et `useCategoryUses` (catégories).

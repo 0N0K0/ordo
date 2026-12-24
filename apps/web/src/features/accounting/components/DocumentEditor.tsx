@@ -1,3 +1,4 @@
+import { draftTitle } from '../../../lib/drafts';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
@@ -78,7 +79,8 @@ import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { AccountSelectField } from '../../treasury/components/AccountSelectField';
 
 import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, isFeminineDocumentType } from '../lib/labels';
-import { DraftBadge } from './TrackingBadge';
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { newDraftEntry } from '../../../components/actions/draft-entries';
 import { DeductDepositMenu } from './DeductDepositMenu';
 import { DocumentLinesEditor } from './DocumentLinesEditor';
 import { openDepositForm } from './new-document';
@@ -465,7 +467,12 @@ function Editor({ document }: { document: AccountingDocument }) {
               </ActionButton>
             )}
             {document.type === 'INVOICE' && !isTemplate && !archived && (
-              <ActionButton priority="secondary" icon={<ArrowsClockwiseIcon aria-hidden />} onClick={() => openRecurringForm({ documentId: document.id })}>
+              <ActionButton
+                priority="secondary"
+                icon={<ArrowsClockwiseIcon aria-hidden />}
+                onClick={() => openRecurringForm({ documentId: document.id })}
+                menu={[newDraftEntry(() => openRecurringForm({ documentId: document.id, draft: true }), draftTitle('Rendre récurrente', true))]}
+              >
                 Rendre récurrente
               </ActionButton>
             )}

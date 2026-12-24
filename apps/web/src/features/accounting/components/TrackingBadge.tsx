@@ -1,4 +1,4 @@
-import { Badge, Group, type MantineSize, UnstyledButton } from '@mantine/core';
+import { Badge, Group, UnstyledButton } from '@mantine/core';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { ItemBadge } from '../../../components/items/ItemBadge';
@@ -9,8 +9,8 @@ import type { AccountingDocumentSummary } from '../api/documents';
 import { chooseTrackingStatus } from './sent-dialog';
 import { useDocumentStatuses, useTrackingMutations } from '../api/tracking';
 import { MenuCaret } from '../../../components/actions/MenuCaret';
-import { DRAFT_NAME } from '../lib/labels';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
 
 type TrackedDocument = Pick<AccountingDocumentSummary, 'id' | 'archived' | 'status' | 'type' | 'number' | 'trackingStatus' | 'overdue' | 'sentAt' | 'sentVia'>;
 
@@ -76,20 +76,6 @@ function DocumentStatusMenu({ document, onSelect }: { document: TrackedDocument;
       pending={setStatus.isPending}
       onSelect={(status) => (onSelect ? onSelect(status) : chooseTrackingStatus(document, status, { setStatus, markSent }))}
     />
-  );
-}
-
-/**
- * Badge of a document not validated yet: « Brouillon ».
- * @param {{ size?: MantineSize }} props Size (the header of a document: `md`). Optional. Default = `sm`.
- * @returns {JSX.Element} Badge.
- */
-export function DraftBadge({ size = 'sm' }: { size?: MantineSize }) {
-  return (
-    <Badge size={size} variant="light" color="gray">
-      {/* eslint-disable-next-line no-restricted-syntax -- DraftBadge itself. */}
-      {DRAFT_NAME}
-    </Badge>
   );
 }
 

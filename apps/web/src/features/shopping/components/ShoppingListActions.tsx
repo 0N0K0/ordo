@@ -117,7 +117,7 @@ function useShoppingListActions(list: ShoppingList, grouping: ShoppingGrouping, 
       people: people.byKey,
     });
 
-  const archive: RowMenuEntry = archiveEntry({ archived: list.archived, type: 'Liste d’achats', label: list.label, feminine: true }, setArchived, list.id);
+  const archive: RowMenuEntry = archiveEntry({ archived: list.archived, draft: list.draft, type: 'Liste d’achats', label: list.label, feminine: true }, setArchived, list.id);
   const exports: RowMenuEntry[] = [
     {
       label: 'Copier en texte',

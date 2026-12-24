@@ -1,3 +1,4 @@
+import { archivedAbove } from '../../../lib/archive';
 import { subtaskProgress } from '../lib/subtask-progress';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
@@ -30,6 +31,7 @@ import { useListLinks } from '../../lists/api';
 import { useShoppingLists } from '../../shopping/api';
 import { taskShoppingLists } from '../../shopping/lib/shopping-format';
 import { TrackedTime } from '../../time/components/TrackedTime';
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { DocumentsField } from '../../documents/components/DocumentsField';
@@ -279,6 +281,8 @@ function TaskDetail({ task, context }: TaskDetailProps) {
           <Group gap={6} wrap="nowrap" h={36}>
             {/* As the routine panel: its state button, one click closes it as done or reopens it (toast with « Annuler »); cancelling is in the menu. */}
             <TaskDoneButton task={task} context={context} />
+            {/* Read only under an archived parent too (a draft is never archived with it). */}
+            <DraftButton kind="TASK" item={task} type="Tâche" feminine readOnly={locked || archivedAbove(context.taskById, task.id)} />
             <Text c="dimmed" fw={600}>
               {taskNumber(task)}
             </Text>

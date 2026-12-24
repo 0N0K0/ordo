@@ -179,8 +179,8 @@ const ConvertRoutineToTaskDocument = graphql(`
 `);
 
 const CreateRoutineDocument = graphql(`
-  mutation CreateRoutine($input: RoutineInput!, $copyOf: ID) {
-    createRoutine(input: $input, copyOf: $copyOf) {
+  mutation CreateRoutine($input: RoutineInput!, $copyOf: ID, $draft: Boolean) {
+    createRoutine(input: $input, copyOf: $copyOf, draft: $draft) {
       id
     }
   }
@@ -458,11 +458,11 @@ export const isPendingRoutine = (routine: { id: string }) => routine.id.startsWi
 
 /**
  * Routine being created, as typed (shown until the saved one replaces it): last of the manual order, nothing computed yet.
- * @param {RoutineInput} input Routine.
+ * @param {RoutineInput & { draft?: boolean }} input Routine, created as a draft or not.
  * @param {readonly Routine[]} routines Routines in the cache.
  * @returns {Routine} Routine being created.
  */
-function pendingRoutine(input: RoutineInput, routines: readonly Routine[]): Routine {
+function pendingRoutine(input: RoutineInput & { draft?: boolean }, routines: readonly Routine[]): Routine {
   return {
     id: `${PENDING}${(pendingCount += 1)}`,
     label: input.label,
@@ -496,7 +496,7 @@ function pendingRoutine(input: RoutineInput, routines: readonly Routine[]): Rout
     projectId: input.projectId ?? null,
     position: Math.max(-1, ...routines.map((routine) => routine.position)) + 1,
     archived: false,
-    draft: false,
+    draft: input.draft ?? false,
     assigneeIds: input.assigneeIds ?? [],
     beneficiaryIds: input.beneficiaryIds ?? [],
     beneficiaryRelationIds: input.beneficiaryRelationIds ?? [],
@@ -755,9 +755,9 @@ function withBulkChanges(routine: Routine, changes: RoutineBulkChanges): Routine
 export function useRoutineMutations() {
   return {
     // Shown at once, as typed, until the saved routine (its occurrences computed) replaces it. A copy (copyOf) leaves
-    // out the former links of the routine copied out of its project tree (the API does).
+    // out the former links of the routine copied out of its project tree (the API does). Created as a draft with `draft`.
     create: useRoutineMutation(
-      async ({ copyOf, ...input }: RoutineInput & { copyOf?: string | null }) => (await execute(CreateRoutineDocument, { input, copyOf })).createRoutine,
+      async ({ copyOf, draft, ...input }: RoutineInput & { copyOf?: string | null; draft?: boolean }) => (await execute(CreateRoutineDocument, { input, copyOf, draft })).createRoutine,
       // A routine given a sub-routine becomes a parent at once (no « Faite » button any more).
       (data, input) => ({
         ...data,

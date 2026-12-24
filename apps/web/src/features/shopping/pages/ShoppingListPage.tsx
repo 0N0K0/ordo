@@ -1,3 +1,4 @@
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { SHOPPING_LISTS_PATH } from '../../../app/pages';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -83,6 +84,7 @@ export function ShoppingListPage() {
     <ShoppingDetail
       back={{ to: SHOPPING_LISTS_PATH, label: 'Listes d’achats' }}
       title={list.label}
+      actions={<DraftButton kind="SHOPPING_LIST" item={list} type="Liste d’achats" feminine readOnly={list.archived} size="input-sm" />}
       badges={
         list.archived ? (
           <ArchivedBadge feminine />
@@ -121,7 +123,14 @@ export function ShoppingListPage() {
         empty="La liste est vide : ajoutez des produits ou d’autres éléments."
         actions={(grouping) => (
           <>
-            <ActionButton priority="secondary" icon={<ShoppingCartIcon aria-hidden />} disabled={list.items.length === 0 || list.archived} onClick={() => setStoreMode(true)}>
+            <ActionButton
+              priority="secondary"
+              icon={<ShoppingCartIcon aria-hidden />}
+              disabled={list.items.length === 0 || list.archived || list.draft}
+              // A draft is not bought.
+              hint={list.draft ? 'Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer.' : undefined}
+              onClick={() => setStoreMode(true)}
+            >
               Mode collecte
             </ActionButton>
             <ShoppingListActionsMenu list={list} grouping={grouping} onDeleted={() => navigate(SHOPPING_LISTS_PATH)} header />

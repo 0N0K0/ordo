@@ -254,8 +254,8 @@ const DeleteProduct = graphql(`
   }
 `);
 const CreateShoppingList = graphql(`
-  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!], $projectId: ID) {
-    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds, projectId: $projectId) {
+  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $listIds: [ID!], $projectId: ID, $draft: Boolean) {
+    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, listIds: $listIds, projectId: $projectId, draft: $draft) {
       shoppingList {
         id
       }
@@ -567,7 +567,7 @@ export function useShoppingMutations() {
     // Its lots go with it: the stock too.
     deleteProduct: useInvalidatingMutation(async ({ id }: { id: string }) => (await execute(DeleteProduct, { id })).deleteShoppingProduct, { invalidate: [shoppingKey, stockKey] }),
     createShoppingList: useShoppingMutation(
-      async (variables: { label: string; taskIds: string[]; missing: boolean; listIds: string[]; projectId?: string | null }) => (await execute(CreateShoppingList, variables)).createShoppingList,
+      async (variables: { label: string; taskIds: string[]; missing: boolean; listIds: string[]; projectId?: string | null; draft?: boolean }) => (await execute(CreateShoppingList, variables)).createShoppingList,
     ),
     // Its label, its tasks, its project and / or its occurrences: the list written from the answer; its tasks, the lists of each task reloaded.
     updateShoppingList: useInvalidatingMutation(

@@ -10,6 +10,7 @@ import { opensWords, REPETITION_LABELS, routineFrequency, ROUTINE_STATE_BADGES, 
 import { parisDay } from '../../../lib/dates';
 import { LAST_RANK } from '../../../components/data-table/table/table-engine';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import { stateColumn } from '../../../components/data-table/table/state-column';
 import { DOABLE_GROUP_LABELS } from '../../tasks/lib/task-columns';
 import { itemChoices } from '../../../components/items/item-look';
@@ -292,6 +293,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
     booleanColumn<Routine>({ id: 'done', label: 'Faite', size: 90, hiddenByDefault: true, states: ROUTINE_DONE_STATES, groupLabels: { yes: 'Faites', no: 'À faire' }, value: isDone }),
     booleanColumn<Routine>({ id: 'waiting', label: 'En attente', size: 100, hiddenByDefault: true, groupLabels: { yes: 'En attente', no: 'Libre' }, icons: WARNING_YES_ICONS, value: (routine) => waitingFor(routine, byId).length > 0 }),
     booleanColumn<Routine>({ id: 'doableNow', label: 'Faisable maintenant', size: 140, hiddenByDefault: true, groupLabels: DOABLE_GROUP_LABELS, value: env.doable }),
+    draftColumn<Routine>({ value: (routine) => routine.draft, feminine: true }),
     commentColumn<Routine>(
       comments,
       // The comments of the occurrence its panel opens on.

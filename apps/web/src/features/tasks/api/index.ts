@@ -200,8 +200,8 @@ const TasksDataDocument = graphql(`
 `);
 
 const CreateTaskDocument = graphql(`
-  mutation CreateTask($input: TaskInput!) {
-    createTask(input: $input) {
+  mutation CreateTask($input: TaskInput!, $draft: Boolean) {
+    createTask(input: $input, draft: $draft) {
       ...TaskFields
     }
   }
@@ -356,11 +356,11 @@ export type TaskInputValues = TaskInput;
 export type TaskSave = (input: Omit<TaskInputValues, 'projectId'>) => Promise<unknown>;
 
 /**
- * Creates a task.
+ * Creates a task, active or as a draft (`draft`).
  * @returns {UseMutationResult} Mutation state.
  */
 export function useCreateTask() {
-  return useTasksMutation(async (input: TaskInputValues & { label: string }) => (await execute(CreateTaskDocument, { input })).createTask);
+  return useTasksMutation(async ({ draft, ...input }: TaskInputValues & { label: string; draft?: boolean }) => (await execute(CreateTaskDocument, { input, draft })).createTask);
 }
 
 /**

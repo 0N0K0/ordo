@@ -49,6 +49,7 @@ export function RoutineLabelCell({ routine, readOnly = false }: CellProps) {
       // Not opened when read only (archived or being created): the form would change it.
       onOpen={readOnly ? undefined : () => openRoutineForm({ routine })}
       readOnly={readOnly}
+      draft={routine.draft}
       onSave={(label) => apply({ label })}
     />
   );

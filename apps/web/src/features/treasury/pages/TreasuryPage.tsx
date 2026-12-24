@@ -1,3 +1,4 @@
+import { draftTitle } from '../../../lib/drafts';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { PAGES, documentPath } from '../../../app/pages';
@@ -15,6 +16,10 @@ import { Anchor, Badge, Group, Select, Stack, Text } from '@mantine/core';
 import { mapById } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { countOf } from '../../../lib/text';
+import { draftRowsAction, newDraftEntry } from '../../../components/actions/draft-entries';
+import { useSetDraft } from '../../../hooks/use-set-draft';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useState } from 'react';
@@ -79,7 +84,7 @@ const NO_ACCOUNTS: TreasuryAccount[] = [];
 /** Search parameter of the account chosen on the page (none: all open accounts). */
 const ACCOUNT_PARAM = 'account';
 
-type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST' } | { kind: 'realize'; item: ProjectionItem } | null;
+type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST'; draft?: boolean } | { kind: 'realize'; item: ProjectionItem } | null;
 
 /** Tabs of the treasury page: its dashboard first. */
 const TREASURY_TABS = ['dashboard', 'forecast', 'entries', 'budgets', 'loans'] as const;
@@ -117,6 +122,7 @@ export function TreasuryPage() {
   const recurringById = mapById(recurringInvoices ?? []);
   const recurringOccurrenceMenu = useRecurringOccurrenceMenu();
   const setArchived = useSetArchived('TREASURY_ENTRY', [treasuryKey]);
+  const setDraft = useSetDraft('TREASURY_ENTRY');
   const saveEntry = useEntryCellSave();
   const splitMoves = useSplitMoves(accounts ?? NO_ACCOUNTS);
 
@@ -215,9 +221,9 @@ export function TreasuryPage() {
         : dialog.entry
           ? 'Modifier le mouvement'
           : dialog.status === 'FORECAST'
-            ? 'Nouvelle prévision'
+            ? draftTitle('Nouvelle prévision', dialog.draft)
             : 'Nouveau mouvement',
-      (close) => (dialog.kind === 'entry' ? <EntryForm entry={dialog.entry} status={dialog.status} onDone={close} /> : <RealizeForm item={dialog.item} forecast={dialog.item.entryId ? forecastById.get(dialog.item.entryId) : undefined} onDone={close} />),
+      (close) => (dialog.kind === 'entry' ? <EntryForm entry={dialog.entry} status={dialog.status} draft={dialog.draft} onDone={close} /> : <RealizeForm item={dialog.item} forecast={dialog.item.entryId ? forecastById.get(dialog.item.entryId) : undefined} onDone={close} />),
       // An entry has a table of lines (its split).
       dialog.kind === 'entry' ? 'lg' : 'md',
     );
@@ -232,7 +238,11 @@ export function TreasuryPage() {
     <ActionButton
       icon={<PlusIcon aria-hidden />}
       onClick={() => openDialog({ kind: 'entry', status: 'ACTUAL' })}
-      menu={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST' }) }]}
+      menu={[
+        { label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST' }) },
+        // Only a forecast may be a draft.
+        newDraftEntry(() => openDialog({ kind: 'entry', status: 'FORECAST', draft: true }), draftTitle('Nouvelle prévision', true)),
+      ]}
     >
       Nouveau mouvement
     </ActionButton>
@@ -306,11 +316,10 @@ export function TreasuryPage() {
                   }),
                 ).values(),
               ];
+              const archive = archiveItemsAction(entries, setArchived, { noun: 'prévision', feminine: true, clear });
               return [
-                {
-                  ...archiveItemsAction(entries, setArchived, { noun: 'prévision', feminine: true, clear }),
-                  disabled: entries.length === 0,
-                },
+                draftRowsAction(entries, setDraft, { label: (count) => countOf(count, 'prévision'), feminine: true, clear }),
+                { ...archive, disabled: entries.length === 0 || archive.disabled },
                 {
                   ...deleteEntries.forecasts(entries, clear, entries.length < rows.length ? ' (les factures à venir sélectionnées ne le sont pas)' : ''),
                   disabled: entries.length === 0,
@@ -388,6 +397,7 @@ export function TreasuryPage() {
                           <Text size="sm">{item.label}</Text>
                         )}
                         {!entry && item.archived && <ArchivedBadge size="xs" />}
+                        {entry?.draft && <DraftBadge size="xs" />}
                         <EntryUrl url={entry?.url} label={item.label} />
                         {entry && (entry.lines.length > 0 || unfolded.has(forecastKey(row))) && (
                           <DetailsToggle opened={unfolded.has(forecastKey(row))} count={entry.lines.length} label={item.label} onToggle={() => unfold(forecastKey(row))} />
@@ -411,28 +421,29 @@ export function TreasuryPage() {
               }
               const entry = item.entryId ? forecastById.get(item.entryId) : undefined;
               if (!entry || (item.kind !== 'ACTUAL' && item.kind !== 'FORECAST')) return null;
-              // An actual entry is one dated after today; a forecast is realized.
+              // An actual entry is one dated after today; a forecast is realized, not a draft (made active first).
               const forecast = item.kind === 'FORECAST';
-              const archiveItem = archiveEntry({ archived: entry.archived, type: forecast ? 'Prévision' : 'Mouvement', label: entry.label, feminine: forecast }, setArchived, entry.id);
+              const realizable = forecast && !entry.draft;
+              const archiveItem = archiveEntry({ archived: entry.archived, draft: entry.draft, type: forecast ? 'Prévision' : 'Mouvement', label: entry.label, feminine: forecast }, setArchived, entry.id);
               return (
                 <RowActions
                   name={item.label}
                   primary={
                     entry.archived
                       ? undefined
-                      : forecast
+                      : realizable
                         ? { label: 'Réaliser', icon: <CheckIcon aria-hidden />, onClick: () => openDialog({ kind: 'realize', item }) }
-                        : { label: 'Modifier le mouvement', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', entry }) }
+                        : { label: forecast ? 'Modifier la prévision' : 'Modifier le mouvement', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', entry }) }
                   }
                   items={[
-                    forecast && !entry.archived && { label: 'Modifier la prévision', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', entry }) },
+                    realizable && !entry.archived && { label: 'Modifier la prévision', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', entry }) },
                     !entry.archived && rowMenuEntry(duplicateRowsAction([entry], duplicateEntry)),
                     // An entry not split yet: its split opens under it, where its lines are added.
                     !entry.archived &&
                       entry.lines.length === 0 &&
                       !unfolded.has(forecastKey(row)) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => unfold(forecastKey(row)) },
-                    // Into the split of another entry (a repeated or archived one: copied only; it is realized there by « Réaliser »).
-                    rowMenuEntry(splitMoves.moveInto([entry])),
+                    // Into the split of another entry (a repeated or archived one: copied only; it is realized there by « Réaliser »); never a draft.
+                    !entry.draft && rowMenuEntry(splitMoves.moveInto([entry])),
                     // Not repeated (a split one: by a split in mirror).
                     entry.recurrence == null && compensationEntry(entry, env),
                     archiveItem,

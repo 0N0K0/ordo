@@ -1,3 +1,4 @@
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import type { DataColumn } from '../../../components/data-table/table/data-table';
 import { monthText } from '../../../components/data-table/table/month-column';
 import { signedText } from '../../../components/money/signed-text';
@@ -170,6 +171,7 @@ export function budgetColumns(settings: ReturnType<typeof useTreasurySettings>['
       filter: { kind: 'date', value: (budget) => (budget.repeatEvery ? (budget.repeatUntil ? `${budget.repeatUntil}-01` : null) : `${budget.month}-01`) },
     },
     commentColumn<TreasuryBudget>(budgetComments, (budget) => budget.id),
+    draftColumn<TreasuryBudget>({ value: (budget) => budget.draft }),
   ];
   return { reportColumns, outsideColumns, definedColumns, paths, memberName, me, contextName, relationName, leftOf, usedRatio, whoKey, whoChoices };
 }

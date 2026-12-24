@@ -21,6 +21,8 @@ import { plural } from '../../../lib/text';
 import { inheritanceRowsAction } from '../../../components/inheritance/inheritance-action';
 import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { ROUTINE_INHERITANCE_OPTIONS } from '../lib/routine-inheritance';
+import { useSetDraft } from '../../../hooks/use-set-draft';
+import { draftRowsAction } from '../../../components/actions/draft-entries';
 
 /** Actions on routines that their columns cannot do. */
 interface RoutineRowsActions {
@@ -28,6 +30,8 @@ interface RoutineRowsActions {
   postpone: SelectionAction;
   duplicate: SelectionAction;
   inheritance: SelectionAction;
+  /** « Mettre en brouillon » / « Rendre active ». */
+  draft: SelectionAction;
   archive: SelectionAction;
   remove: SelectionAction;
 }
@@ -35,7 +39,8 @@ interface RoutineRowsActions {
 /**
  * Actions on routines, the same on the routines checked (bar of the table) and on one routine (its menu): ticked or
  * unticked, postponed to the next day, duplicated with their sub-routines, their inheritance changed (« Héritage… »,
- * sub-routines), archived or restored with their sub-routines
+ * sub-routines), made drafts or active (« Mettre en brouillon » / « Rendre active », with their sub-routines), archived
+ * (never a draft) or restored with their sub-routines
  * (undone from the toast), deleted (their sub-routines kept or deleted along, as chosen; their panels closed). Archived routines are read
  * only: left out of all but archive/restore and delete.
  * @returns {(routines: Routine[], onClear?: () => void) => RoutineRowsActions} Actions of routines, given how to clear the selection.
@@ -45,6 +50,7 @@ export function useRoutineRowsActions() {
   const { data } = useRoutinesData();
   const queryClient = useQueryClient();
   const postpone = usePostponeRoutine();
+  const setDraft = useSetDraft('ROUTINE');
   return (routines: Routine[], onClear: () => void = () => undefined): RoutineRowsActions => {
     const ids = routines.map((routine) => routine.id);
     const label = routinesLabel(ids.length);
@@ -119,7 +125,8 @@ export function useRoutineRowsActions() {
           {
             duplicate: async (routine) => {
               // The API leaves out its former links out of its project tree.
-              const { id: copyId } = await create.mutateAsync({ ...routineInputOf(routine), copyOf: routine.id });
+              // The copy of a draft is a draft, as that of a task.
+              const { id: copyId } = await create.mutateAsync({ ...routineInputOf(routine), copyOf: routine.id, draft: routine.draft });
               if ((data?.routines ?? []).some((item) => item.parentId === routine.id)) await copySubRoutines.mutateAsync({ fromId: routine.id, toId: copyId });
               return copyId;
             },
@@ -145,8 +152,11 @@ export function useRoutineRowsActions() {
         },
         onDone: onClear,
       }),
+      // A sub-routine under a routine checked goes with it.
+      draft: draftRowsAction(active, setDraft, { label: routinesLabel, feminine: true, clear: onClear }),
       archive: archiveRowsAction({
         archived: allArchived,
+        drafts: routines.some((routine) => routine.draft),
         loading: bulkArchive.isPending,
         apply: (archived) => bulkArchive.mutateAsync({ ids, archived }),
         label,

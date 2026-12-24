@@ -1,3 +1,4 @@
+import { draftTitle } from '../../../lib/drafts';
 import { TreeViewIcon } from '@phosphor-icons/react';
 import type { RowAction } from '../../../components/actions/ActionsMenu';
 import { closePanel, openFormPanel } from '../../../components/panels/panels';
@@ -15,13 +16,13 @@ const routinePanelId = (id: string): string => `routine-${id}`;
 /**
  * Opens the routine form in the side panel: the creation form, or the panel of an existing routine (saved field by
  * field; one panel per routine).
- * @param {Omit<RoutineFormProps, 'onDone'>} [props] Routine edited, or parent or category of a new one. Optional.
+ * @param {Omit<RoutineFormProps, 'onDone'>} [props] Routine edited, or parent or category of a new one, created as a draft or not. Optional.
  * @returns {void}
  */
 export function openRoutineForm(props: Omit<RoutineFormProps, 'onDone'> = {}): void {
   // As wide as the task panel, laid out the same.
   openFormPanel(
-    props.routine ? 'Routine' : props.parent ? `Nouvelle sous-routine de « ${props.parent.label} »` : 'Nouvelle routine',
+    props.routine ? 'Routine' : draftTitle(props.parent ? `Nouvelle sous-routine de « ${props.parent.label} »` : 'Nouvelle routine', props.draft),
     (close) => <RoutineForm {...props} onDone={close} />,
     { size: 'lg', ...(props.routine && { panelId: routinePanelId(props.routine.id) }) },
   );

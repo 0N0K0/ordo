@@ -14,6 +14,8 @@ import { inheritanceRowsAction } from '../../../components/inheritance/inheritan
 import { notifyError, notifyProgress, notifyWithUndo } from '../../../components/feedback/notify';
 import { useSendTasksToGithub } from '../../github/api';
 import { TASK_INHERITANCE_OPTIONS } from '../lib/task-inheritance';
+import { useSetDraft } from '../../../hooks/use-set-draft';
+import { draftRowsAction } from '../../../components/actions/draft-entries';
 
 /** Actions on tasks that their columns cannot do. */
 interface TaskRowsActions {
@@ -22,6 +24,8 @@ interface TaskRowsActions {
   duplicate: SelectionAction;
   transfer: SelectionAction;
   inheritance: SelectionAction;
+  /** « Mettre en brouillon » / « Rendre active ». */
+  draft: SelectionAction;
   archive: SelectionAction;
   /** « Envoyer sur GitHub »: only when one of the tasks can be sent. */
   github?: SelectionAction;
@@ -30,7 +34,7 @@ interface TaskRowsActions {
 
 /**
  * Actions on tasks, the same on the tasks checked (bar of the table) and on one task (its menu): close as done (or
- * reopen), cancel (close as cancelled: struck through), duplicate, transfer, inheritance (« Héritage… », sub-tasks), archive, « Envoyer sur GitHub » (the tasks not on GitHub of
+ * reopen), cancel (close as cancelled: struck through), duplicate, transfer, inheritance (« Héritage… », sub-tasks), « Mettre en brouillon » / « Rendre active », archive (never a draft), « Envoyer sur GitHub » (the tasks not on GitHub of
  * a linked tree), delete; each one undone from its toast when it can be. Archived tasks are read only: left
  * out of all but archive/restore and delete.
  * @param {TaskContext | null} context Task context.
@@ -43,6 +47,7 @@ export function useTaskRowsActions(context: TaskContext | null) {
   const duplicateTask = useDuplicateTask();
   const link = useTaskLink();
   const sendToGithub = useSendTasksToGithub();
+  const setDraft = useSetDraft('TASK');
   return (tasks: Task[], onClear?: () => void): TaskRowsActions => {
     const ids = tasks.map((task) => task.id);
     const label = tasksLabel(ids.length);
@@ -121,8 +126,11 @@ export function useTaskRowsActions(context: TaskContext | null) {
         },
         onDone: onClear,
       }),
+      // A sub-task under a task checked goes with it; refused for a task already an issue on GitHub.
+      draft: draftRowsAction(active, setDraft, { label: tasksLabel, feminine: true, clear: onClear }),
       archive: archiveRowsAction({
         archived: tasks.every((task) => task.archived),
+        drafts: tasks.some((task) => task.draft),
         loading: archive.isPending,
         apply: (archived) => archive.mutateAsync({ ids, archived }),
         label,
