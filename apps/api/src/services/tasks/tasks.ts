@@ -8,8 +8,8 @@ import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ord
 import { Prisma, type Task } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { assertProjectContributors, attachAssignees } from '../people/contributors';
-import { forgetGithubItems, githubItemsLeaving, refuseGithubDrafts } from '../github/links';
-import { assertParentAllows, draftsOffTheirParent, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
+import { forgetGithubItems, githubItemsLeaving, GITHUB_ISSUE_DRAFT_MESSAGE, isGithubIssue } from '../github/links';
+import { assertParentAllows, draftsOffTheirParent, draftTree, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
 import { releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
@@ -325,8 +325,7 @@ export async function followParentProjects(ids: readonly string[]): Promise<void
 }
 
 /**
- * Creates a task at the end of the list, active or a draft (checked the same; an active one is refused under a draft,
- * a draft in a project tree linked to GitHub).
+ * Creates a task at the end of the list, active or a draft (checked the same; an active one is refused under a draft).
  * @param {TaskInput & { label: string }} given Task input (no project: a task of none, without number; under a parent, `inheritedFields` omitted: it inherits every field left out).
  * @param {boolean} [draft=false] Created as a draft. Optional.
  * @returns {Promise<Task>} Created task.
@@ -347,7 +346,6 @@ export const createTask = automated(async function createTask(given: TaskInput &
   await assertReferences(input);
   await assertActiveRefs(input);
   if (input.parentId) await assertParent(input.parentId, projectId, null, false, draft);
-  if (draft) await refuseGithubDrafts([projectId]);
   if (input.milestoneId) await assertMilestone(input.milestoneId, projectId);
   if (input.sprintIds) await assertSprints(input.sprintIds, projectId);
   await assertProjectContributors(projectId, input.assigneeIds ?? [], [], 'assigneeIds');
@@ -1084,8 +1082,6 @@ export const bulkTransferTasks = automated(async function bulkTransferTasks(ids:
   // Refused before any is moved.
   await assertNoneArchived('task', ids);
   if (projectId) await assertProject(projectId);
-  // A board mirrors every task of its tree: no draft transferred into it.
-  if (projectId) await refuseDraftsTransferred(ids, projectId);
   // All at once: links between the moved tasks stay.
   return moveTaskTrees(await topmostIds('task', ids), projectId);
 });
@@ -1314,29 +1310,28 @@ registerTaskAutomationWrites({
 export const TASKS_DRAFT_WRITES = { TASK: TASK_CASCADE_ROWS } satisfies Partial<DraftWrites>;
 
 /**
- * Refuses tasks made drafts in a project tree linked to GitHub, theirs or one of their sub-tasks' (`refuseGithubDrafts`).
+ * Refuses tasks made drafts when one of them, or one of the active sub-tasks going along, is an issue on GitHub
+ * (BAD_USER_INPUT `GITHUB_ISSUE_DRAFT_MESSAGE`): GitHub never turns an issue back into a draft of its board.
  * @param {string[]} ids Tasks made drafts or active (with their sub-tasks).
  * @param {boolean} draft Made drafts (else active: nothing checked).
  * @returns {Promise<void>}
  */
 export async function assertTasksDraftable(ids: string[], draft: boolean): Promise<void> {
   if (!draft) return;
-  const all = await prisma.task.findMany({ select: { id: true, parentId: true, projectId: true } });
+  const all = await prisma.task.findMany({ select: { id: true, parentId: true, archivedAt: true, githubContentType: true, githubContentId: true } });
+  // The archived sub-tasks stay archived: not made drafts.
   const taken = new Set(ids.flatMap((id) => [...subtreeOf(all, id, true)]));
-  await refuseGithubDrafts(all.filter((task) => taken.has(task.id)).map((task) => task.projectId));
+  if (all.some((task) => taken.has(task.id) && task.archivedAt === null && isGithubIssue(task))) throw clientError('BAD_USER_INPUT', GITHUB_ISSUE_DRAFT_MESSAGE);
 }
 
 /**
- * Refuses tasks transferred with their sub-tasks to a project of a tree linked to GitHub when one of them is a draft
- * (`refuseGithubDrafts`).
- * @param {string[]} ids Tasks transferred.
- * @param {string} projectId Project they go to.
+ * Makes active tasks whose draft of the GitHub board was turned into an issue on GitHub, with the sub-tasks made drafts
+ * along with them, as the sync does (not refused under a draft, nor read only through an archived parent).
+ * @param {string[]} ids Tasks.
  * @returns {Promise<void>}
  */
-async function refuseDraftsTransferred(ids: string[], projectId: string): Promise<void> {
-  const all = await prisma.task.findMany({ select: { id: true, parentId: true, draft: true } });
-  const taken = new Set(ids.flatMap((id) => [...subtreeOf(all, id, true)]));
-  if (all.some((task) => task.draft && taken.has(task.id))) await refuseGithubDrafts([projectId]);
+export async function activateTasksOfIssues(ids: string[]): Promise<void> {
+  for (const id of ids) await draftTree('task', TASK_CASCADE_ROWS, id, false, 'Tâche', { bySync: true });
 }
 
 /** Writes of the archive of the elements of the tasks (milestones, sprints, their settings, saved countdowns, automations) archived through the generic mutation (`setArchived`). */

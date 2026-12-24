@@ -36,10 +36,11 @@ builder.prismaObjectFields('Task', (t) => ({
     resolve: async (task, _args, ctx) => githubTaskState(task, Boolean(task.projectId && (await linksOf(ctx)).has(task.projectId))),
   }),
   githubSendable: t.boolean({
-    description: '« Envoyer sur GitHub » is offered (sendTasksToGithub): active, not on GitHub, in a linked tree (automatic or manual sync), GitHub connected.',
+    description: '« Envoyer sur GitHub » is offered (sendTasksToGithub): active, not on GitHub, in a linked tree (automatic or manual sync), GitHub connected, not a draft of a link without repository.',
     resolve: async (task, _args, ctx) => {
       const [links, connected] = await Promise.all([linksOf(ctx), connectedOf(ctx)]);
-      return githubSendRefusal({ archived: task.archivedAt !== null, state: githubTaskState(task, Boolean(task.projectId && links.has(task.projectId))) }, connected) === null;
+      const link = task.projectId ? links.get(task.projectId) : undefined;
+      return githubSendRefusal({ archived: task.archivedAt !== null, state: githubTaskState(task, Boolean(link)), draftOffBoard: task.draft && !link?.repositoryId }, connected) === null;
     },
   }),
 }));

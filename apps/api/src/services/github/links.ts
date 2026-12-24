@@ -3,7 +3,6 @@ import type { GithubProjectLink } from '../../generated/prisma/client';
 import { deleteItem, updateContent } from './board';
 import { githubToken } from './client';
 import { goneIssueCloseReason, lineageOf, mapById, type TaskCloseReason } from '@ordo/shared';
-import { clientError } from '../../graphql/errors';
 
 /**
  * Board link of a project: its own, or the one of its closest linked ancestor.
@@ -126,40 +125,13 @@ export async function githubItemsLeaving(ids: string[], projectId: string | null
   return { ids: leaving.map((item) => item.id), remove: () => removeItems(leaving, true) };
 }
 
-
-/** Message of the error refusing a draft task in a project tree linked to a GitHub board. */
-export const GITHUB_DRAFT_MESSAGE = 'Tâche d’un projet lié à GitHub : elle ne peut pas être un brouillon.';
-
-/**
- * Refuses drafts of tasks of a project tree linked to a GitHub board (BAD_USER_INPUT `GITHUB_DRAFT_MESSAGE`): the
- * board mirrors every task of its tree, and has no draft of Ordo.
- * @param {readonly (string | null)[]} projectIds Projects of the tasks made drafts (null: a task of none).
- * @returns {Promise<void>}
- */
-export async function refuseGithubDrafts(projectIds: readonly (string | null)[]): Promise<void> {
-  const linked = projectIds.filter((id): id is string => id !== null);
-  if (!linked.length) return;
-  const links = await linksByProject();
-  if (linked.some((id) => links.has(id))) throw clientError('BAD_USER_INPUT', GITHUB_DRAFT_MESSAGE);
-}
+/** Message of the error refusing to make a draft of a task that is an issue on GitHub. */
+export const GITHUB_ISSUE_DRAFT_MESSAGE = 'Une tâche déjà issue GitHub ne repasse pas en brouillon.';
 
 /**
- * Refuses a project tree with draft tasks about to be linked to a GitHub board, or moved into a linked tree (BAD_USER_INPUT
- * `GITHUB_DRAFT_MESSAGE`): the board would mirror its drafts.
- * @param {readonly string[]} projectIds Projects of the tree.
- * @returns {Promise<void>}
+ * Whether a task is an issue on GitHub (on a board or not: one that left its tree keeps its issue), not a draft of a
+ * board, nor a task whose issue is gone.
+ * @param {{ githubContentType: string | null, githubContentId: string | null }} task Task.
+ * @returns {boolean} An issue.
  */
-export async function refuseDraftTasksIn(projectIds: readonly string[]): Promise<void> {
-  if (projectIds.length && (await prisma.task.count({ where: { projectId: { in: [...projectIds] }, draft: true } }))) throw clientError('BAD_USER_INPUT', GITHUB_DRAFT_MESSAGE);
-}
-
-/**
- * Refuses a project moved under a parent in a tree linked to a GitHub board while it, or one of its sub-projects, has
- * draft tasks (`refuseDraftTasksIn`).
- * @param {string | null} parentId New parent (none: nothing checked).
- * @param {readonly string[]} projectIds The project moved and its sub-projects.
- * @returns {Promise<void>}
- */
-export async function refuseDraftsMovedUnderGithub(parentId: string | null, projectIds: readonly string[]): Promise<void> {
-  if (parentId && (await linksByProject()).has(parentId)) await refuseDraftTasksIn(projectIds);
-}
+export const isGithubIssue = (task: { githubContentType: string | null; githubContentId: string | null }): boolean => task.githubContentType === 'ISSUE' && Boolean(task.githubContentId);

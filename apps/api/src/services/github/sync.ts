@@ -20,6 +20,7 @@ import {
   readdedItemSnapshot,
   remoteChangeDate,
   removedFromBoardComment,
+  removedDraftFromBoardComment,
   REMOVED_FROM_BOARD,
   wasReadded,
   alreadyLinkedComment,
@@ -42,14 +43,16 @@ import { prisma } from '../../db';
 import { Prisma, type Category, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
 import { clientError, errorMessage, orNotFound } from '../../graphql/errors';
 import { LINK_OPTIONS, optionCorrespondences, type OptionCorrespondences } from './link-options';
-import { addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
+import { activateTasksOfIssues, addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
 import {
   addIssueComment,
   addIssueToBoard,
   boardById,
   issueGone,
   boardItems,
+  convertDraftToIssue,
   createItem,
+  deleteItem,
   createLabel,
   createMilestone,
   repositoryLabels,
@@ -70,7 +73,8 @@ import {
 } from './board';
 import { currentGithubConnection, githubToken, isGoneOnGithub, stopsSync } from './client';
 import { syncIterations } from './iterations';
-import { linksByProject } from './links';
+import { isGithubIssue, linksByProject } from './links';
+import { NOT_DRAFT } from '../core/drafts';
 import { deletePendingGithubComments, pendingGithubCommentDeletions } from './comment-deletions';
 import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
@@ -181,7 +185,7 @@ export const labelKeys = (names: string[]): string[] => [...new Set(names.map(na
  * @param {LinkedTask[]} tasks Tasks.
  * @returns {LinkedTask[]} Tasks kept.
  */
-const syncedLinks = (tasks: LinkedTask[]) => tasks.filter((task) => task.githubContentType === 'ISSUE' && task.githubContentId);
+const syncedLinks = (tasks: LinkedTask[]) => tasks.filter(isGithubIssue);
 
 /**
  * Issues of linked tasks, archived or not (tasks without issue are left alone on both sides).
@@ -341,13 +345,15 @@ function remoteFields(item: RemoteItem, link: GithubProjectLink, maps: Maps): Sy
 /**
  * Values pulled from GitHub that Ordo refuses, left out (the task keeps its own, sent back to GitHub at the next sync):
  * an effort out of its rule (negative, too large), a start and an end in the wrong order (the days pulled go, those of
- * the task stay), an « Échéance » before the own « Ouverture » of the task.
+ * the task stay), an « Échéance » before the own « Ouverture » of the task, the archive of a draft (a draft is never
+ * archived: its item is taken out of the archive).
  * @param {SyncFields} values Values pulled from the item.
  * @param {SyncedTask} task Task.
  * @returns {SyncFields} Values kept.
  */
 function acceptedValues(values: SyncFields, task: SyncedTask): SyncFields {
   const kept = { ...values };
+  if (kept.archived === true && task.draft) delete kept.archived;
   if ('effort' in kept && typeof kept.effort === 'number' && !effortSchema.safeParse(kept.effort).success) delete kept.effort;
   const day = (key: 'start' | 'end' | 'deadline', own: Date | null) => (key in kept ? (kept[key] as string | null) || null : formatOptionalDay(own));
   const start = day('start', task.startDate);
@@ -360,6 +366,48 @@ function acceptedValues(values: SyncFields, task: SyncedTask): SyncFields {
   const minDate = marksInherited(task, 'MIN_DATE') ? null : formatOptionalDay(task.minDate);
   if (deadline && minDate && deadline < minDate) delete kept.deadline;
   return kept;
+}
+
+/**
+ * Turns the draft issue of an active task into an issue of the repository of the link (`convertDraftToIssue`, the item
+ * kept with its board values), and links the task to it at once, its last-sync snapshot completed with what the new
+ * issue has now (open, no labels, parent, milestone nor links): the values of Ordo are then sent, never taken back as
+ * changes made on GitHub. A failure afterwards leaves an issue the next sync merges, never a second one.
+ * @param {string} token Token.
+ * @param {GithubProjectLink} link Board link (with a repository).
+ * @param {SyncedTask} task Task (its GitHub columns updated).
+ * @param {RemoteItem} draft Its item, a draft issue.
+ * @param {Maps} maps Correspondences (the task found by its new issue).
+ * @returns {Promise<RemoteItem>} The item, now an issue.
+ */
+async function issueOfDraft(token: string, link: GithubProjectLink, task: SyncedTask, draft: RemoteItem, maps: Maps): Promise<RemoteItem> {
+  const issue = await convertDraftToIssue(token, draft.itemId, link.repositoryId!);
+  const item: RemoteItem = {
+    ...draft,
+    type: 'ISSUE',
+    contentId: issue.contentId,
+    number: issue.number,
+    url: issue.url,
+    closed: false,
+    closeReason: null,
+    labels: [],
+    repositoryId: link.repositoryId,
+    parentId: null,
+    issueTypeId: null,
+    milestone: null,
+    blockedBy: [],
+    relatesTo: [],
+    comments: [],
+  };
+  maps.taskByContent.delete(draft.contentId);
+  maps.taskByContent.set(issue.contentId, task.id);
+  const ofDraft = remoteFields(draft, link, maps);
+  const ofIssue = Object.entries(remoteFields(item, link, maps)).filter(([key]) => !(key in ofDraft));
+  const snapshot: SyncFields = { ...((task.githubSnapshot as SyncFields | null) ?? {}), ...Object.fromEntries(ofIssue) };
+  // Its own last change kept: the conversion is no change of the task (the merge compares the dates).
+  await writeTaskGithubLink(task.id, { githubContentId: issue.contentId, githubContentType: 'ISSUE', githubUrl: issue.url, githubNumber: issue.number, githubSnapshot: toJson(snapshot), updatedAt: task.updatedAt });
+  Object.assign(task, { githubContentId: issue.contentId, githubContentType: 'ISSUE', githubUrl: issue.url, githubNumber: issue.number, githubSnapshot: snapshot });
+  return item;
 }
 
 /** Synchronized fields of a task that are inherited fields. */
@@ -854,6 +902,21 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         summary.pushedNew += 1;
       }, failedTask(task.id));
     }
+    // Without repository, a draft is not on the board: the draft issue of a task made a draft is deleted, the task
+    // keeping its mark of a draft deleted with its item (sent again once active).
+    if (!link.repositoryId) {
+      const offBoard = await prisma.task.findMany({ where: { projectId: { in: tree }, draft: true, githubItemId: { not: null }, githubContentType: 'DRAFT_ISSUE' }, select: { id: true, githubItemId: true } });
+      for (const task of offBoard) {
+        await isolated(summary, async () => {
+          // Already gone from the board (deleted on GitHub meanwhile): what was to be done.
+          await deleteItem(token, link.githubProjectId, task.githubItemId!).catch((error: unknown) => {
+            if (!isGoneOnGithub(error)) throw error;
+          });
+          await writeTaskGithubLink(task.id, { githubItemId: null, githubContentId: null, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull });
+          summary.pushed += 1;
+        }, failedTask(task.id));
+      }
+    }
     const items = await boardItems(token, board);
     const itemIds = items.map((item) => item.itemId);
 
@@ -862,30 +925,40 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     // that the cascade does not depend on their order), then unlinked, marked so that they are not sent back, with a
     // comment saying so. Archived first: a failure leaves them gone, archived again (no change) at the next sync.
     // An issue added again just now may not be read yet: it is not gone.
-    const gone = await prisma.task.findMany({ where: { projectId: { in: tree }, githubItemId: { not: null, notIn: itemIds }, id: { notIn: [...readded] } }, select: { id: true } });
+    // A draft is never archived: with a repository, it stays a draft, unlinked and marked the same, with a comment saying
+    // so; without, it was not to be on the board (below).
+    const gone = await prisma.task.findMany({ where: { projectId: { in: tree }, githubItemId: { not: null, notIn: itemIds }, id: { notIn: [...readded] } }, select: { id: true, draft: true } });
     if (gone.length) {
       const goneIds = gone.map((task) => task.id);
+      const archivedIds = gone.filter((task) => !task.draft).map((task) => task.id);
+      // Without repository, a draft is not on the board: its item gone is what Ordo does, and it enters the board again
+      // once active (the mark of a draft deleted with its item).
+      const draftIds = gone.filter((task) => task.draft && link.repositoryId).map((task) => task.id);
+      const offBoardIds = gone.filter((task) => task.draft && !link.repositoryId).map((task) => task.id);
       // The topmost first (their sub-tasks archived along), then the others: one under a parent already archived too.
-      const roots = await topmostIds('task', goneIds);
-      for (const id of [...roots, ...goneIds.filter((id) => !roots.includes(id))]) await setTaskArchived(id, true);
-      const body = removedFromBoardComment(parisToday());
+      const roots = await topmostIds('task', archivedIds);
+      for (const id of [...roots, ...archivedIds.filter((id) => !roots.includes(id))]) await setTaskArchived(id, true);
+      const day = parisToday();
       await prisma.$transaction([
         writeTasksGithubLinks(
-          { id: { in: goneIds } },
+          { id: { in: [...archivedIds, ...draftIds] } },
           { githubItemId: null, githubContentId: null, githubContentType: REMOVED_FROM_BOARD, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull },
         ),
+        writeTasksGithubLinks({ id: { in: offBoardIds } }, { githubItemId: null, githubContentId: null, githubContentType: 'DRAFT_ISSUE', githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull }),
         forgetGithubComments({ taskId: { in: goneIds } }),
-        addAppTaskComments(goneIds, body),
+        addAppTaskComments(archivedIds, removedFromBoardComment(day)),
+        addAppTaskComments(draftIds, removedDraftFromBoardComment(day)),
       ]);
-      summary.unlinked = gone.length;
+      summary.unlinked = archivedIds.length + draftIds.length;
     }
 
-    // Items new on the board: tasks of the project (their fields come with the merge below).
+    // Items new on the board: tasks of the project (their fields come with the merge below); with a repository, a draft
+    // issue is a draft task (without, every task of the board is a draft issue: active ones).
     const known = new Set((await prisma.task.findMany({ where: { githubItemId: { in: itemIds } }, select: { githubItemId: true } })).map((task) => task.githubItemId));
     // An item archived on the board that no task knows is left alone (as an archived task never sent is not sent).
     const created = new Set(items.filter((entry) => !known.has(entry.itemId) && !entry.archived).map((entry) => entry.itemId));
     for (const item of items.filter((entry) => created.has(entry.itemId))) {
-      const task = await createTask({ label: clipText(item.title) || `Item GitHub ${item.number ?? ''}`.trim(), projectId });
+      const task = await createTask({ label: clipText(item.title) || `Item GitHub ${item.number ?? ''}`.trim(), projectId }, item.type === 'DRAFT_ISSUE' && Boolean(link.repositoryId));
       // Empty snapshot except the title: every GitHub value is new, so it is pulled.
       await writeTaskGithubLink(task.id, {
         githubItemId: item.itemId,
@@ -951,14 +1024,30 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     });
     const byItem = new Map(linked.map((task) => [task.githubItemId!, task]));
 
+    // Drafts turned into issues on GitHub: active in Ordo, with the sub-tasks made drafts along with them (their draft
+    // issues turned into issues below), before any merge.
+    for (const item of items.filter((entry) => entry.type === 'ISSUE' && byItem.get(entry.itemId)?.draft)) {
+      const task = byItem.get(item.itemId)!;
+      // Found by its issue from now on (the parent and links of the others).
+      maps.taskByContent.delete(task.githubContentId!);
+      maps.taskByContent.set(item.contentId, task.id);
+      await isolated(summary, () => activateTasksOfIssues([task.id]), failedTask(task.id));
+    }
+
     // Parents first: what a parent receives reaches the sub-tasks that inherit it in the same pass.
     const depth = (entry: RemoteItem) => lineageOf(maps.inheritance.tasks, byItem.get(entry.itemId)?.id).length;
-    for (const item of items.filter((entry) => byItem.has(entry.itemId)).sort((a, b) => depth(a) - depth(b))) {
+    for (const entry of items.filter((entry) => byItem.has(entry.itemId)).sort((a, b) => depth(a) - depth(b))) {
       await isolated(summary, async () => {
         // An archived task is synchronized like any other: read only for the users, not for the sync.
-        const task = byItem.get(item.itemId)!;
-        // Read again: a cascade earlier in this pass (a parent archived or restored) may have changed it.
-        task.archivedAt = (await prisma.task.findUnique({ where: { id: task.id }, select: { archivedAt: true } }))?.archivedAt ?? null;
+        const task = byItem.get(entry.itemId)!;
+        // Read again: a cascade earlier in this pass (a parent archived or restored, made active) may have changed it.
+        Object.assign(task, await prisma.task.findUnique({ where: { id: task.id }, select: { archivedAt: true, draft: true } }));
+        // With a repository, an active task is an issue: its draft issue becomes one, the item kept.
+        const converted = entry.type === 'DRAFT_ISSUE' && link.repositoryId !== null && !task.draft;
+        const item = converted ? await issueOfDraft(token, link, task, entry, maps) : entry;
+        // Its sub-tasks merged after it in this pass see it as their parent issue (a draft issue just turned into one, by
+        // Ordo or on GitHub).
+        if (item.type === 'ISSUE') for (const child of linked.filter((other) => other.parentId === task.id)) child.parent = { githubContentId: item.contentId, githubContentType: 'ISSUE' };
         const local = localFields(task, link, maps, item.type, link.iterationFieldId ? ((fieldValue(item.fields[link.iterationFieldId]) as string | null) ?? null) : null);
         const remote = remoteFields(item, link, maps);
         // A snapshot of a former sync: closed without its reason, without archived state. Its issue just added to the
@@ -979,19 +1068,19 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         // Back on the board: compared with the last change of the issue, not with the addition of its new item.
         // Its labels from the last change of its categories too (a category merged, deleted or renamed).
         const result = mergeFields(local, remote, snapshot, taskChangedAfter(task, remoteChangeDate(item, readdedPair)));
-        if (Object.keys(result.push).length) {
-          await pushValues(token, link, item, result.push, pushContext(task, (remote.assignees as string[]) ?? []));
-          summary.pushed += 1;
-        }
-        if (await pushTrackedTime(token, link, item, task, maps.issueFields)) summary.pushed += Object.keys(result.push).length ? 0 : 1;
-        const pulledData = await pullData(acceptedValues(result.pull, task), task, maps, item);
+        const sent = Object.keys(result.push).length > 0;
+        if (sent) await pushValues(token, link, item, result.push, pushContext(task, (remote.assignees as string[]) ?? []));
+        // One item updated, whatever was sent (its conversion into an issue, values, tracked time).
+        if ((await pushTrackedTime(token, link, item, task, maps.issueFields)) || sent || converted) summary.pushed += 1;
+        const accepted = acceptedValues(result.pull, task);
+        const pulledData = await pullData(accepted, task, maps, item);
         // A parent pulled but refused by Ordo is not written: nothing follows from it.
         const parentPulled = 'parent' in pulledData;
         await writePulledTaskValues(task.id, { ...pulledData, githubContentId: item.contentId, githubContentType: item.type, githubUrl: item.url, githubNumber: item.number });
         // Archived or restored on the board: archived or restored in Ordo, with the usual cascade, on the lineage the
         // parent pulled just gave it (its sub-tasks follow in this pass, the ancestors it restores at the next sync).
         // Before the snapshot is written: a failure leaves the last one, and the next sync takes the archive again.
-        if ('archived' in result.pull) await setTaskArchived(task.id, result.pull.archived === true);
+        if ('archived' in accepted) await setTaskArchived(task.id, accepted.archived === true);
         await writeTaskGithubLink(task.id, { githubSnapshot: toJson(result.snapshot) });
         // Placed under a parent of another project of the tree: one inheriting its project follows it.
         if (parentPulled) await followParentProjects([task.id]);
@@ -1015,11 +1104,13 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
 
     // New in the project tree: items of the board (an archived task never sent is not sent; one archived once linked
     // stays synchronized above). A task whose draft was deleted when it left the tree, or whose issue no longer exists,
-    // back in it, is sent again, archived or not, whenever it was created (it was on a board already).
+    // back in it, is sent again, archived or not, whenever it was created (it was on a board already). With a
+    // repository, a draft becomes a draft issue, an active task an issue; without, a draft is not sent.
     const fresh = await prisma.task.findMany({
       where: {
         projectId: { in: tree },
         githubItemId: null,
+        ...(!link.repositoryId && NOT_DRAFT),
         OR: [
           { githubContentType: null, archivedAt: null, ...(!link.pushExisting && { createdAt: { gte: link.createdAt } }) },
           { githubContentType: 'DRAFT_ISSUE' },
@@ -1033,10 +1124,11 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     });
     for (const task of fresh) {
       await isolated(summary, async () => {
-        const type: RemoteItem['type'] = link.repositoryId ? 'ISSUE' : 'DRAFT_ISSUE';
+        const repositoryId = task.draft ? null : link.repositoryId;
+        const type: RemoteItem['type'] = repositoryId ? 'ISSUE' : 'DRAFT_ISSUE';
         const created = await createItem(token, {
           projectId: link.githubProjectId,
-          repositoryId: link.repositoryId,
+          repositoryId,
           title: task.label,
           body: task.description ?? '',
           assignees: link.syncAssignees ? assigneeLogins(task, maps) : [],
@@ -1065,7 +1157,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
           closeReason: null,
           assignees: (local.assignees as string[]) ?? [],
           labels: [],
-          repositoryId: link.repositoryId,
+          repositoryId,
           parentId: null,
           issueTypeId: null,
           milestone: null,
@@ -1158,14 +1250,14 @@ async function sendWhenFree(projectId: string, send: ReadonlySet<string>): Promi
  */
 export async function sendTasksToGithub(ids: string[]): Promise<GithubSendResult> {
   const connected = Boolean(await currentGithubConnection());
-  const tasks = await prisma.task.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true, archivedAt: true, githubItemId: true, githubContentType: true } });
+  const tasks = await prisma.task.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true, archivedAt: true, draft: true, githubItemId: true, githubContentType: true } });
   const errors: string[] = ids.filter((id) => !tasks.some((task) => task.id === id)).map(() => 'Tâche introuvable.');
   const links = await linksByProject();
   // Tasks accepted, by linked project; among them those the sync sends only on request (never sent, or removed).
   const byProject = new Map<string, { asked: string[]; send: Set<string> }>();
   for (const task of tasks) {
     const link = task.projectId ? (links.get(task.projectId) ?? null) : null;
-    const refusal = githubSendRefusal({ archived: task.archivedAt !== null, state: githubTaskState(task, Boolean(link)) }, connected);
+    const refusal = githubSendRefusal({ archived: task.archivedAt !== null, state: githubTaskState(task, Boolean(link)), draftOffBoard: task.draft && !link?.repositoryId }, connected);
     if (refusal || !link) {
       errors.push(refusal ?? GITHUB_SEND_REFUSALS.unlinked);
       continue;

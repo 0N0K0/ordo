@@ -15,6 +15,7 @@ import {
   readdedItemSnapshot,
   remoteChangeDate,
   removedFromBoardComment,
+  removedDraftFromBoardComment,
   taskParentValue,
   upgradedSnapshot,
   wasReadded,
@@ -151,6 +152,7 @@ describe('links with an archived task: merged like any other value', () => {
 describe('item removed from the board', () => {
   it('the comment of the task gives the day, printed DD/MM/YYYY', () => {
     expect(removedFromBoardComment('2026-11-24')).toBe('Retirée du tableau GitHub le 24/11/2026 : tâche archivée.');
+    expect(removedDraftFromBoardComment('2026-11-24')).toBe('Retirée du tableau GitHub le 24/11/2026 : brouillon gardé.');
   });
 });
 

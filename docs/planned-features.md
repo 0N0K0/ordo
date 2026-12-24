@@ -121,13 +121,12 @@ Préparer un élément sans qu’il compte encore : une routine en cours de réf
 
 ### Ce qui existe
 
-L’état « Brouillon » existe en base et dans l’API sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et listes : colonnes, mutation commune `setDraft`, création en brouillon, cascades des sous-tâches et sous-routines, refus de l’archivage, condition de lecture commune `NOT_DRAFT`. Voir [Brouillons](business-rules/cross-cutting/drafts.md). Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas.
+L’état « Brouillon » existe en base et dans l’API sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et listes : colonnes, mutation commune `setDraft`, création en brouillon, cascades des sous-tâches et sous-routines, refus de l’archivage, condition de lecture commune `NOT_DRAFT`, et leur reflet sur un tableau GitHub (brouillon du tableau avec un dépôt, absent du tableau sans). Voir [Brouillons](business-rules/cross-cutting/drafts.md). Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas.
 
 ### Ce qu’il faut changer
 
 1. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni prévisionnel, ni comptes, ni automatisations. Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
 2. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
-3. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact. Aujourd’hui, une tâche d’un arbre de projets lié à GitHub ne peut pas être un brouillon.
 
 ## Import CSV de tâches dans l’interface
 

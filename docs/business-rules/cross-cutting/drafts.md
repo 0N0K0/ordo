@@ -1,8 +1,8 @@
 # Brouillons
 
-Règles communes de l’état « Brouillon » : ce qui peut être un brouillon, la mutation commune, les cascades des tâches et des routines, et le lien avec l’archivage. Sources : `apps/api/src/services/core/drafts.ts`, `apps/api/src/services/core/draft-rules.ts`, `apps/api/src/services/workspaces/drafts.ts`, `apps/api/src/graphql/modules/drafts.ts`, `apps/api/src/services/core/archive.ts` (`cascadeState`, `archiveTree`, `refuseArchivedTreeItem`).
+Règles communes de l’état « Brouillon » : ce qui peut être un brouillon, la mutation commune, les cascades des tâches et des routines, et le lien avec l’archivage. Sources : `apps/api/src/services/core/drafts.ts`, `apps/api/src/services/core/draft-rules.ts`, `apps/api/src/services/workspaces/drafts.ts`, `apps/api/src/graphql/modules/drafts.ts`, `apps/api/src/services/core/archive.ts` (`cascadeState`, `archiveTree`, `refuseArchivedTreeItem`), `apps/api/src/services/github/sync.ts` (reflet sur GitHub).
 
-Voir aussi : [Archivage](archiving.md), [Erreurs](errors.md).
+Voir aussi : [Archivage](archiving.md), [GitHub](github.md#brouillons), [Erreurs](errors.md).
 
 ## Principe
 
@@ -21,7 +21,7 @@ Voir aussi : [Archivage](archiving.md), [Erreurs](errors.md).
 - Tous les ids doivent exister (« Élément introuvable. ») ; un id répété compte une fois ; un élément déjà dans l’état demandé ne change pas. Tout ou rien : un refus sur l’un des éléments laisse les autres comme ils étaient (une transaction).
 - Un élément archivé est en lecture seule : « Élément archivé : restaurez-le pour le modifier. » (`ARCHIVED_MESSAGE`), de même qu’un brouillon en lecture seule par un parent archivé (voir [Archivage](#archivage)).
 - Un mouvement réel ne devient pas un brouillon : « Seule une prévision peut être un brouillon. » (`FORECAST_DRAFT_MESSAGE`, `assertEntriesDraftable`) ; refusé aussi à la création d’un mouvement réel en brouillon et au passage d’une prévision en brouillon à l’état réel (`updateTreasuryEntry`, erreur sous « Statut »).
-- Une tâche d’un arbre de projets lié à un tableau GitHub n’est jamais un brouillon : « Tâche d’un projet lié à GitHub : elle ne peut pas être un brouillon. » (`GITHUB_DRAFT_MESSAGE`, `services/github/links.ts`) : le tableau reflète toutes les tâches de son arbre. Refusés : la mettre en brouillon, elle ou l’une de ses sous-tâches (`refuseGithubDrafts`), la créer en brouillon, transformer une routine en brouillon en tâche d’un tel arbre, y transférer une tâche en brouillon (`bulkTransferTasks`), y déplacer un projet qui a des tâches en brouillon (`refuseDraftsMovedUnderGithub`), lier à un tableau un arbre qui en a (`saveGithubLink`, `refuseDraftTasksIn`). La synchronisation n’est pas changée.
+- Une tâche déjà issue GitHub (sur un tableau ou sortie de son arbre avec son issue, `isGithubIssue`) ne repasse pas en brouillon, ni elle, ni par une parente mise en brouillon (ses sous-tâches actives suivraient) : « Une tâche déjà issue GitHub ne repasse pas en brouillon. » (`GITHUB_ISSUE_DRAFT_MESSAGE`, `services/github/links.ts`, `assertTasksDraftable`) : GitHub ne refait jamais un brouillon d’une issue. Voir [GitHub](#github).
 - Qui écrit : le moteur (`draftElements`, `services/core/drafts.ts`) lit les éléments et décide lesquels changent ; chaque domaine écrit ses lignes (`<DOMAINE>_DRAFT_WRITES` : une `DraftWrite` par type, `prisma.<modèle>.updateMany(draftedRows(ids, draft))`, ou les `CascadeRows` des tâches et des routines, `TASK_CASCADE_ROWS`, `ROUTINE_CASCADE_ROWS`) et vérifie les siens (`DraftChecks`). `setDraft` (`services/workspaces/drafts.ts`) les assemble (`DRAFT_WRITES`, un type manquant est une erreur de typage).
 
 ## Cascades des tâches et des routines
@@ -43,6 +43,14 @@ Même mécanique que l’archivage (`cascadeState`, que `cascadeArchive` partage
 - Archiver un parent (une tâche, une routine) laisse ses brouillons hors de l’archivage : ils restent des brouillons non archivés, en lecture seule par leur parent archivé comme tout sous-élément (« Élément archivé : restaurez-le pour le modifier. », `refuseArchivedTreeItem`, appelé par `findActive` : modification, déplacement, coche d’une routine, changement d’une occurrence), et de nouveau modifiables une fois le parent restauré.
 - Archiver un projet n’archive pas ses tâches : ses tâches en brouillon restent comme elles sont.
 
+## GitHub
+
+Une tâche d’un arbre de projets lié à un tableau GitHub peut être un brouillon ; le tableau en est le reflet exact (règles : [GitHub](github.md#brouillons)) :
+
+- Liaison avec dépôt : une tâche en brouillon est un brouillon du tableau (sans issue), une tâche active une issue ; rendue active, son brouillon du tableau devient une issue (l’item reste) ; un brouillon créé sur GitHub arrive en tâche en brouillon, et devient active quand il est converti en issue sur GitHub.
+- Liaison sans dépôt : une tâche en brouillon n’est pas sur le tableau (son brouillon du tableau est supprimé quand elle passe en brouillon) ; rendue active, elle y entre en brouillon du tableau ; un brouillon créé sur GitHub reste une tâche active.
+- Rendre active une tâche dont le brouillon a été converti en issue sur GitHub se fait par la synchronisation (`activateTasksOfIssues`, `draftTree` avec `bySync`), comme toute écriture de la synchronisation, sans le refus sous un brouillon ni la lecture seule par un parent archivé.
+
 ## Ce qui reste à faire
 
-L’exclusion des brouillons des lectures (agenda, « Ma journée », rappels, prévisionnel, comptes, automatisations…), l’écran et la synchronisation GitHub : voir [Fonctionnalités prévues](../../planned-features.md#brouillons).
+L’exclusion des brouillons des lectures (agenda, « Ma journée », rappels, prévisionnel, comptes, automatisations…) et l’écran : voir [Fonctionnalités prévues](../../planned-features.md#brouillons).

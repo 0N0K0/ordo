@@ -1,4 +1,3 @@
-import { refuseDraftsMovedUnderGithub } from '../github/links';
 import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { deletingFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
@@ -282,8 +281,6 @@ async function placeProject(tree: ProjectTree, project: Project, parentId: strin
     index,
   );
   const descendantIds = tree.descendants(project.id).map((descendant) => descendant.id);
-  // A board mirrors every task of its tree: no draft moved into it.
-  if (parentId !== project.parentId) await refuseDraftsMovedUnderGithub(parentId, [project.id, ...descendantIds]);
 
   await prisma
     .$transaction([

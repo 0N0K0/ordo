@@ -148,21 +148,30 @@ function draftedAlong(all: readonly DraftTreeItem[], id: string): string[] {
  * Makes an item of a tree (task, routine) a draft with its active sub-items (`draftByCascade`, those archived left
  * out), or active with the sub-items made drafts along with it (not those drafts on their own, nor what is under them).
  * Already in that state: nothing changes. Read only when archived or under an archived ancestor (« Élément
- * archivé… »); made active under a draft, refused (`DRAFT_PARENT_MESSAGE`).
+ * archivé… »); made active under a draft, refused (`DRAFT_PARENT_MESSAGE`); neither for the GitHub sync (`bySync`).
  * @param {'task' | 'routine'} model Prisma model (with `parentId`, `draft` and `draftByCascade`), read here.
  * @param {CascadeRows<T>} rows Writes of its rows, given by its domain.
  * @param {string} id Item.
  * @param {boolean} draft Makes it a draft (else active).
  * @param {string} what Human-readable name of the item (« Tâche », « Routine »), for « X introuvable. ».
+ * @param {{ bySync?: boolean }} [options] `bySync`: written by the GitHub sync, which the read only state of an
+ * archived parent and the refusal under a draft do not concern. Optional. Default = a user's change.
  * @returns {Promise<T>} Item.
  */
-export async function draftTree<T extends { archivedAt: Date | null; draft: boolean; parentId: string | null }>(model: 'task' | 'routine', rows: CascadeRows<T>, id: string, draft: boolean, what: string): Promise<T> {
+export async function draftTree<T extends { archivedAt: Date | null; draft: boolean; parentId: string | null }>(
+  model: 'task' | 'routine',
+  rows: CascadeRows<T>,
+  id: string,
+  draft: boolean,
+  what: string,
+  { bySync = false }: { bySync?: boolean } = {},
+): Promise<T> {
   const items = treeDelegate<T>(model);
   const item = await findOrNotFound(items, id, what);
-  await refuseArchivedTreeItem(items, item);
+  if (!bySync) await refuseArchivedTreeItem(items, item);
   if (item.draft === draft) return item;
   const all = await items.findMany({ select: TREE_SELECT });
-  if (!draft) refuseUnderDraft(mapById(all), item.parentId);
+  if (!draft && !bySync) refuseUnderDraft(mapById(all), item.parentId);
   const descendantIds = draft ? [...subtreeOf(all, id, false)] : draftedAlong(all, id);
   return cascadeState<T>(rows, DRAFT_STATE, id, draft, { descendantIds, skip: { archivedAt: null } });
 }

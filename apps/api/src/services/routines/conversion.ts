@@ -13,7 +13,7 @@ import { LINKED_DOCUMENTS_SELECT } from '../projects/linked-documents';
 import { nextPositionIn } from '../core/ordering';
 import { linkEventsOnTheirDay } from '../calendar/occurrence-rows';
 import { moveConvertedLists } from '../shopping/lists';
-import { forgetGithubItems, refuseGithubDrafts } from '../github/links';
+import { forgetGithubItems } from '../github/links';
 import { TASK_PEOPLE_LINKS } from '../tasks/tasks';
 import { createTaskFromRoutine, deleteTaskMadeRoutine } from '../tasks/converted-tasks';
 import { giveSubjectTime } from '../tasks/time-entries';
@@ -292,12 +292,11 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
 
     const condition = storedCondition(routine);
     const cases = storedCases(routine);
-    // A draft stays one, on its own (it has no parent): never in a project tree linked to GitHub.
-    if (routine.draft) await refuseGithubDrafts([routine.projectId]);
     const task = await createTaskFromRoutine({
       label: routine.label,
       description: routine.description,
       projectId: routine.projectId,
+      // A draft stays one, on its own (it has no parent).
       draft: routine.draft,
       // Kept as values already there (even archived).
       priorityId: routine.priorityId,

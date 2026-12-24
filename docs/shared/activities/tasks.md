@@ -180,7 +180,7 @@ Internes : `AlarmSchedule`, `alarmOccurrenceOn` (l’occurrence d’un jour de l
 | `GITHUB_NOT_CONNECTED` | « Connectez d’abord GitHub (Paramètres › GitHub). » : toute action GitHub sans connexion. |
 | `GITHUB_TASK_STATES`, `GithubTaskState`, `GITHUB_TASK_STATE_LABELS` | État GitHub d'une tâche d'une arborescence liée : `SYNCED` « Sur GitHub », `NOT_SENT` « Pas sur GitHub », `REMOVED` « Retirée du tableau GitHub ». |
 | `githubTaskState(task, linked)` | État GitHub d'une tâche (`githubItemId`, `githubContentType`) : `null` hors d'une arborescence liée ; liée à un item : `SYNCED` ; marquée `REMOVED_FROM_BOARD` : `REMOVED` ; sinon `NOT_SENT`. |
-| `GITHUB_SEND_REFUSALS`, `githubSendRefusal(task, connected)` | Pourquoi « Envoyer sur GitHub » est refusé pour une tâche (`null` : proposé) : hors d'une arborescence liée (`state` nul), déjà sur GitHub, archivée, GitHub non connecté ; une liaison en synchronisation manuelle est acceptée. Testé dans `test/tasks/github.test.ts`. |
+| `GITHUB_SEND_REFUSALS`, `githubSendRefusal(task, connected)` | Pourquoi « Envoyer sur GitHub » est refusé pour une tâche (`null` : proposé) : hors d'une arborescence liée (`state` nul), déjà sur GitHub, archivée, brouillon d'une liaison sans dépôt (`draftOffBoard`, facultatif), GitHub non connecté ; une liaison en synchronisation manuelle est acceptée. Testé dans `test/tasks/github.test.ts`. |
 
 ## `github-merge.ts` — fusion d'une tâche et de son item GitHub
 
@@ -199,6 +199,7 @@ Fonctions pures de la synchronisation GitHub (`apps/api/src/services/github/sync
 | `taskParentValue(parentId, parentIssueId)` | Parent synchronisé d'une tâche : l'issue de sa tâche parente, archivée ou non, sinon `ordo:<id>` (sans équivalent). |
 | `upgradedSnapshot(snapshot)` | Instantané d'une synchronisation précédente lu comme un d'aujourd'hui (copie) : fermé sans raison = terminé (`COMPLETED`), sans état d'archivage = non archivé. |
 | `removedFromBoardComment(day)` | Commentaire ajouté à une tâche dont l'item a quitté le tableau GitHub, quand elle est archivée : « Retirée du tableau GitHub le JJ/MM/AAAA : tâche archivée. » (`printedDay`). |
+| `removedDraftFromBoardComment(day)` | Commentaire ajouté à une tâche en brouillon dont l'item a quitté le tableau GitHub (un brouillon n'est jamais archivé) : « Retirée du tableau GitHub le JJ/MM/AAAA : brouillon gardé. » (`printedDay`). |
 | `GithubLinkFields` | Champs du tableau qu'un lien synchronise, par champ Ordo (`null` : non synchronisé), et `typeSource` / `typeFieldId`. |
 | `readdedItemSnapshot(snapshot, link, issueFieldIds, onItem?)` | Instantané d'une tâche dont l'issue est remise au tableau (copie) : ce que porte l'item lui-même (archivage ; champs du tableau, hors champs d'issue de l'organisation) prend les valeurs du nouvel item (`onItem`, une fois lu ; sinon vides, non archivé), pour qu'une valeur différente de la tâche soit envoyée (une valeur posée par le tableau ne l'emporte pas) ; ce que porte l'issue garde la dernière synchronisation ; marqué `readded`. |
 | `ReaddedSnapshot`, `wasReadded(snapshot)` | Instantané d'une paire dont l'issue a été remise au tableau, marqué `readded` jusqu'à une fusion complète ; `wasReadded` lit la marque d'un instantané enregistré. |

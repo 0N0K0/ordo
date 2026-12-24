@@ -1,4 +1,3 @@
-import { refuseDraftTasksIn } from './links';
 import { ancestorsOf, type GithubLinkInput, mapById, REMOVED_FROM_BOARD, subtreeOf } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { Prisma, type GithubProjectLink } from '../../generated/prisma/client';
@@ -204,8 +203,6 @@ const FORGOTTEN_ITERATIONS = { iterationIds: [], iterationWritePending: Prisma.D
  */
 export async function saveGithubLink(projectId: string, input: GithubLinkInput): Promise<GithubProjectLink> {
   const { data, descendants } = await checkedLink(projectId, input);
-  // A board mirrors every task of its tree: none of them a draft.
-  await refuseDraftTasksIn([projectId, ...descendants]);
   return writeLink(projectId, async (current) => {
     // Another board: the tasks of the previous one are no longer linked. Another iteration field: the sprints are paired
     // again with its iterations, by name. Either way, what the link knew of the iteration writes concerned the former field.
