@@ -124,7 +124,7 @@ let rows = baseRows();
 
 /**
  * Whether a row matches a condition on its archive: its own (`archivedAt`) or its parent's (`project: { archivedAt }`);
- * on how a product is renewed (`renewal`).
+ * on how a product is renewed (`renewal`); on its draft state (`draft`).
  * @param {Record<string, unknown>} row Row.
  * @param {string} key Field of the condition.
  * @param {unknown} value Condition.
@@ -134,6 +134,8 @@ function matches(row: Record<string, unknown>, key: string, value: unknown): boo
   const archivedAs = (archivedAt: unknown, wanted: unknown) => (wanted === null ? !archivedAt : (wanted as { not?: unknown }).not === null ? Boolean(archivedAt) : true);
   if (key === 'archivedAt') return archivedAs(row.archivedAt, value);
   if (key === 'renewal') return row.renewal === value;
+  // A row without the field is active.
+  if (key === 'draft') return Boolean(row.draft) === value;
   const nested = value as { archivedAt?: unknown } | null;
   if (nested && typeof nested === 'object' && 'archivedAt' in nested) return archivedAs((row[key] as { archivedAt?: unknown } | null)?.archivedAt, nested.archivedAt);
   return true;

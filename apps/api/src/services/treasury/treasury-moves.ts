@@ -443,12 +443,16 @@ export type Target = Prisma.TreasuryEntryGetPayload<{ include: typeof TARGET }>;
  */
 type TargetKind = SplitTargetKind | 'any';
 
+/** Message of the error refusing a forecast that is a draft in a split: grouped, moved or copied into one, or taking one. */
+export const DRAFT_MOVED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la mettre dans une répartition.';
+
 /** Refusal of a target that is neither an actual entry nor a forecast not repeated. */
 const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répétée.';
 
 /**
  * The entry others go into the split of, locked for the transaction under way (`lockEntries`; locked already with
- * the others by the callers, in the order of their ids): it exists, is not archived, is of the kind allowed.
+ * the others by the callers, in the order of their ids): it exists, is neither archived nor a draft
+ * (`DRAFT_MOVED_MESSAGE`), is of the kind allowed.
  * @param {string} id Entry.
  * @param {TargetKind} [kind] What it may be. Optional. Default = an actual entry.
  * @param {string} [notActual] Refusal of a forecast when it must be an actual entry. Optional. Default = « Choisissez un mouvement réel. ».
@@ -460,6 +464,7 @@ async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = 
   if (!target || (kind === 'actual' && target.status !== 'ACTUAL')) throw fieldError('targetId', target ? notActual : ACTUAL_TARGET);
   if (kind === 'notRepeated' && storedRepetition(target.recurrence, target.exceptions)) throw fieldError('targetId', COPY_TARGET);
   refuseArchived(target, 'targetId');
+  if (target.draft) throw fieldError('targetId', DRAFT_MOVED_MESSAGE);
   return target;
 }
 
@@ -609,8 +614,8 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
 }
 
 /**
- * Entries chosen to go into the split of another one, read in their order of date: each exists; moved, none is
- * archived nor a repeated forecast (copied, any is).
+ * Entries chosen to go into the split of another one, read in their order of date: each exists and none is a draft
+ * (`DRAFT_MOVED_MESSAGE`, copied or not); moved, none is archived nor a repeated forecast (copied, any is).
  * @param {readonly string[]} ids Entries.
  * @param {boolean} copy They are copied (they stay).
  * @returns {Promise<MovedEntry[]>} Entries.
@@ -618,6 +623,7 @@ export async function appendLines(target: Target, incoming: MovedLine[], { note,
 async function movedEntries(ids: readonly string[], copy: boolean): Promise<MovedEntry[]> {
   const entries = await prisma.treasuryEntry.findMany({ where: { id: { in: [...ids] } }, include: MOVED_ENTRY, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] });
   if (entries.length !== ids.length) throw notFound('Mouvement', 'entryIds');
+  if (entries.some((entry) => entry.draft)) throw fieldError('entryIds', DRAFT_MOVED_MESSAGE);
   for (const entry of copy ? [] : entries) {
     refuseArchived(entry, 'entryIds');
     if (storedRepetition(entry.recurrence, entry.exceptions)) throw fieldError('entryIds', REPEATED_NOT_MOVED);

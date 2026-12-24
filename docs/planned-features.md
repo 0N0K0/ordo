@@ -125,7 +125,7 @@ L’état « Brouillon » existe en base et dans l’API sur les tâches, routin
 
 ### Ce qu’il faut changer
 
-1. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni prévisionnel, ni comptes, ni automatisations. Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
+1. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni automatisations (la trésorerie, les factures récurrentes, les achats et les listes le font déjà : voir [Brouillons](business-rules/cross-cutting/drafts.md#où-un-brouillon-ne-compte-pas--finances-et-achats)). Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
 2. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
 
 ## Import CSV de tâches dans l’interface

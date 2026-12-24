@@ -178,7 +178,7 @@ export const RecurringInvoiceRef = builder.prismaObject('RecurringInvoice', {
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (item) => item.exceptions }),
     startDate: t.expose('startDate', { type: 'Date' }),
     nextDate: t.expose('nextDate', { type: 'Date', nullable: true, description: 'Next issue date (the first day whose invoices are not issued yet), null when the schedule is over.' }),
-    toIssue: t.boolean({ description: 'Invoices to issue: active, not archived, its next issue date today (Paris) or past.', resolve: (item) => recurring.hasIssueDue(item, parisToday()) }),
+    toIssue: t.boolean({ description: 'Invoices to issue: active (not paused), neither archived nor a draft, its next issue date today (Paris) or past.', resolve: (item) => recurring.hasIssueDue(item, parisToday()) }),
     active: t.exposeBoolean('active'),
     issuedCount: t.relationCount('generated'),
   }),

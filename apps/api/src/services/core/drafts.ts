@@ -211,6 +211,28 @@ export function draftsOffTheirParent(rows: Pick<CascadeRows<unknown>, 'writeMany
   return rows.writeMany({ id: { in: [...ids] }, draftByCascade: true, OR: [{ parentId: null }, { parent: NOT_DRAFT }] }, { draftByCascade: false });
 }
 
+/** How a refusal of drafts is given (`refuseDrafts`). */
+export interface DraftRefusal {
+  /** Message of the refusal. */
+  message: string;
+  /** Field of the error. Optional. Default = a toast. */
+  field?: string;
+}
+
+/**
+ * Refuses elements of a kind when one of them is a draft (BAD_USER_INPUT, its message under its field): a draft does
+ * not count anywhere, it is made active first (a forecast realized, a list added to a shopping list…).
+ * @param {DraftableKind} kind Kind of the elements.
+ * @param {readonly (string | null | undefined)[] | null | undefined} ids Elements (empty values skipped). Optional.
+ * @param {DraftRefusal} refusal Message and field of the error.
+ * @returns {Promise<void>}
+ */
+export async function refuseDrafts(kind: DraftableKind, ids: readonly (string | null | undefined)[] | null | undefined, { message, field }: DraftRefusal): Promise<void> {
+  const checked = [...new Set(ids ?? [])].filter((id): id is string => !!id);
+  if (!checked.length) return;
+  if (await delegate(kind).count({ where: { id: { in: checked }, draft: true } })) throw field ? fieldError(field, message) : clientError('BAD_USER_INPUT', message);
+}
+
 /**
  * Refuses to archive drafts (BAD_USER_INPUT `DRAFT_ARCHIVED_MESSAGE`): a draft is made active first.
  * @param {string} kind Kind of the elements archived (only those of `DRAFTABLE` are checked).
@@ -218,6 +240,5 @@ export function draftsOffTheirParent(rows: Pick<CascadeRows<unknown>, 'writeMany
  * @returns {Promise<void>}
  */
 export async function refuseDraftsArchived(kind: string, ids: readonly string[]): Promise<void> {
-  if (!(kind in DRAFTABLE) || !ids.length) return;
-  if (await delegate(kind as DraftableKind).count({ where: { id: { in: [...ids] }, draft: true } })) throw clientError('BAD_USER_INPUT', DRAFT_ARCHIVED_MESSAGE);
+  if (kind in DRAFTABLE) await refuseDrafts(kind as DraftableKind, ids, { message: DRAFT_ARCHIVED_MESSAGE });
 }

@@ -2,6 +2,7 @@ import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound } from '../../graphql/errors';
 import { assertNotArchived, refuseArchived } from '../core/archive';
+import { refuseDrafts } from '../core/drafts';
 import { LOCKS, lockRowsForShare, lockUntilCommit } from '../core/locks';
 
 // The holder of an item (`holderId`): its shopping list, else its order without list. The items of a holder are
@@ -81,14 +82,30 @@ export async function lockPlace(place: { orderId: string | null; holderId: strin
  */
 export const holderItems = (holderId: string): Prisma.ShoppingItemWhereInput => ({ holderId });
 
+/** Message refusing to buy, order or pay a shopping list that is a draft. */
+export const DRAFT_SHOPPING_LIST_MESSAGE = 'Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer.';
+
 /**
- * Refuses the purchase of an item whose list (or order without list) is archived: ticking stays allowed on a closed list.
+ * Refuses a shopping list that is a draft (BAD_USER_INPUT `DRAFT_SHOPPING_LIST_MESSAGE`): its items bought or received,
+ * an order made of it or moved to it, a treasury entry paying it. An id of an order (the holder of an order without
+ * list) is no list: let through.
+ * @param {string | null | undefined} shoppingListId Shopping list (none: nothing checked).
+ * @param {string} [field] Field of the error. Optional. Default = a toast.
+ * @returns {Promise<void>}
+ */
+export const refuseDraftShoppingList = (shoppingListId: string | null | undefined, field?: string): Promise<void> =>
+  refuseDrafts('SHOPPING_LIST', [shoppingListId], { message: DRAFT_SHOPPING_LIST_MESSAGE, field });
+
+/**
+ * Refuses the purchase of an item whose list (or order without list) is archived, or whose list is a draft
+ * (`DRAFT_SHOPPING_LIST_MESSAGE`): ticking stays allowed on a closed list.
  * @param {{ shoppingListId: string | null, orderId: string | null }} item Item.
  * @returns {Promise<void>}
  */
 export const assertItemBuyable = async (item: { shoppingListId: string | null; orderId: string | null }): Promise<void> => {
   if (item.shoppingListId) await assertNotArchived('SHOPPING_LIST', item.shoppingListId);
   else await assertNotArchived('SHOPPING_ORDER', item.orderId);
+  await refuseDraftShoppingList(item.shoppingListId);
 };
 
 

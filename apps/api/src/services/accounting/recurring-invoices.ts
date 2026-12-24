@@ -309,15 +309,19 @@ export const NOT_NEXT_ISSUE = 'Cette facture n’est pas la prochaine à émettr
 /** Refusal of an issue of a paused schedule. */
 export const PAUSED_ISSUE = 'Une facture récurrente en pause n’émet rien : réactivez-la d’abord.';
 
+/** Refusal of an issue of a schedule that is a draft. */
+export const DRAFT_ISSUE = 'Facture récurrente en brouillon : rendez-la active pour l’émettre.';
+
 /**
- * Whether a schedule has invoices to issue: active, not archived, its next issue date today or past.
- * @param {{ active: boolean, archivedAt: Date | null, nextDate: Date | null }} recurring Schedule as stored.
+ * Whether a schedule has invoices to issue (« À émettre »): active (not paused), neither archived nor a draft, its next
+ * issue date today or past.
+ * @param {{ active: boolean, archivedAt: Date | null, draft: boolean, nextDate: Date | null }} recurring Schedule as stored.
  * @param {string} today Today.
  * @returns {boolean} Something to issue.
  */
-export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | null; nextDate: Date | null }, today: string): boolean {
+export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | null; draft: boolean; nextDate: Date | null }, today: string): boolean {
   const next = formatOptionalDay(recurring.nextDate);
-  return recurring.active && !recurring.archivedAt && next !== null && next <= today;
+  return recurring.active && !recurring.archivedAt && !recurring.draft && next !== null && next <= today;
 }
 
 /**
@@ -327,7 +331,8 @@ export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | nul
  * never dated before it), its due date shifted as much; client and project kept even archived. Its next
  * issue date then moves to the following one (`nextIssueDate`), claimed first so that an issue is never made twice;
  * a failed issue removes the drafts it made and gives the day back.
- * Refused on an archived or paused schedule, or when the day sent is not its next issue date due (`NOT_NEXT_ISSUE`).
+ * Refused on an archived, paused or draft schedule (`PAUSED_ISSUE`, `DRAFT_ISSUE`), or when the day sent is not its
+ * next issue date due (`NOT_NEXT_ISSUE`).
  * @param {string} id Recurring invoice.
  * @param {string} issueDate Issue date, its next one.
  * @param {string} today Today.
@@ -336,6 +341,7 @@ export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | nul
 export async function issueRecurringInvoice(id: string, issueDate: string, today: string): Promise<string[]> {
   const recurring = await findActive(prisma.recurringInvoice, id, 'Facture récurrente');
   if (!recurring.active) throw clientError('BAD_USER_INPUT', PAUSED_ISSUE);
+  if (recurring.draft) throw clientError('BAD_USER_INPUT', DRAFT_ISSUE);
   const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
   if (!rule || !hasIssueDue(recurring, today) || formatOptionalDay(recurring.nextDate) !== issueDate) throw clientError('BAD_USER_INPUT', NOT_NEXT_ISSUE);
   const start = formatDay(recurring.startDate);

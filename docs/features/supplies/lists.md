@@ -81,6 +81,8 @@ Voir [Stock](stock.md).
 
 Partout où une liste se choisit (ajout à une liste d’achats ou à une liste à cocher, listes d’une routine, d’un évènement ou d’une tâche, nouvelle liste d’achats) et dans les listes d’un élément en lecture, chaque liste a son avatar (son image, ou ses initiales sur sa couleur).
 
+Une liste en brouillon ne s’ajoute nulle part (liste d’achats, liste à cocher, nouvelle attache à une routine, un évènement ou une tâche) : « Liste en brouillon : rendez-la active pour l’ajouter. » ; déjà attachée, les listes à cocher faites ensuite la laissent de côté.
+
 Sur la page d'une liste d'achats, « Ajouter » › « Depuis une liste… » ouvre « Ajouter une liste » :
 
 - « Liste » (les archivées ne sont pas proposées) et « Fois » (« Portions », « pour 6 », quand la liste choisie a des portions).

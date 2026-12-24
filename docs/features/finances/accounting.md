@@ -106,7 +106,7 @@ Tableau « Factures récurrentes » (au pied du tableau et de chaque groupe, « 
 
 | Colonne        | Détail                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| « Libellé »    | Modifiable en place ; badges « Archivée », « En pause », « À émettre » (sa prochaine date est aujourd’hui ou passée) ; « N factures émises ». |
+| « Libellé »    | Modifiable en place ; badges « Archivée », « En pause », « À émettre » (sa prochaine date est aujourd’hui ou passée ; jamais en brouillon ni en pause) ; « N factures émises ». |
 | « Client »     | Client du modèle, regroupable.                                                                                |
 | « Répétition » | Phrase de la règle de récurrence (voir [Récurrence](../../web/components/recurrence.md)).                     |
 | « Prochaine »  | Prochaine date d’émission pas encore émise (passée tant qu’elle est à émettre), ou « Terminée ».              |

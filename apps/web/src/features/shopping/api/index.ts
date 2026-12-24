@@ -139,6 +139,7 @@ const ShoppingListsDocument = graphql(`
     shoppingLists(taskId: $taskId) {
       id
       archived
+      draft
       label
       taskIds
       projectId

@@ -56,7 +56,7 @@ export async function writePurchased(item: ShoppingItem, bought: { quantity: num
 
 /**
  * Runs a write of the purchase of an item under the lock of its holder, the item read again after it; refused when its
- * list (or its order without list) is archived.
+ * list (or its order without list) is archived, or its list a draft (`assertItemBuyable`).
  * @param {string} id Item.
  * @param {(item: ShoppingItem) => Promise<T>} work Write.
  * @returns {Promise<T>} What the write gives.

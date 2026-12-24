@@ -97,7 +97,7 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 
 - Tâches : doivent exister et ne pas être archivées (« Tâche introuvable. »).
 - Projet (facultatif) : voir [Projet d’une liste d’achats ou d’une commande](#projet-dune-liste-dachats-ou-dune-commande).
-- Listes : 50 au plus (« 50 listes au plus. », sous `listIds`), chacune existante et non archivée (« Liste introuvable. », « Élément archivé… »), vérifiées avant toute écriture ; une liste répétée compte une fois. Avec des listes, des tâches toutes fermées sont refusées (la liste d’achats serait clôturée avec elles) : « Les tâches choisies sont toutes fermées : la liste d’achats serait clôturée, les listes ne peuvent pas y être ajoutées. » (sous `taskIds`, `CLOSED_TASKS_LISTS_MESSAGE`).
+- Listes : 50 au plus (« 50 listes au plus. », sous `listIds`), chacune existante, non archivée et pas en brouillon (« Liste introuvable. », « Élément archivé… », « Liste en brouillon : rendez-la active pour l’ajouter. »), vérifiées avant toute écriture ; une liste répétée compte une fois. Avec des listes, des tâches toutes fermées sont refusées (la liste d’achats serait clôturée avec elles) : « Les tâches choisies sont toutes fermées : la liste d’achats serait clôturée, les listes ne peuvent pas y être ajoutées. » (sous `taskIds`, `CLOSED_TASKS_LISTS_MESSAGE`).
 - Toute la création (la liste d’achats, ses produits en manque, ses listes) est une seule transaction : tout est écrit, ou rien.
 - `missing` : la liste reçoit une copie de chaque produit **en manque** (marqué à la main, ou selon son stock : voir « Manque » ci-dessus) **et non archivé** triés par libellé : libellé, catégorie, magasin, lien, note, unité, prix, périssable, mode, bénéficiaires, lien `productId`. Chacun vient sans quantité (ni date) : sans liste qui le demande, il n'a pas de quantité calculée ; une quantité se tape sur la liste.
 - Puis chaque liste est ajoutée une fois (multiplicateur 1), dans l'ordre donné, comme [Ajouter une liste à une liste d'achats](lists.md#ajouter-une-liste-à-une-liste-dachats) : ses éléments s'additionnent à ceux de la liste d’achats de même produit (ou même libellé et unité) ; les listes choisies et les produits en manque repris se partagent le stock (voir [Quantité d'un élément](#quantité-dun-élément)).
@@ -270,7 +270,7 @@ Source : `apps/api/src/services/shopping/expected-deliveries.ts` (`expectedDeliv
 
 - celles dont la période, telle que l'agenda la dessine, touche les jours (de minuit du premier à minuit après le dernier, à l'heure de Paris) : avec ses deux bornes, un début avant la fin des jours et une fin après leur début (une période qui finit à minuit n'est pas sur le lendemain) ; son début seul, 30 minutes à partir de lui (`DELIVERY_ONE_BOUND_MINUTES`) ; sa fin seule, 30 minutes jusqu'à elle ; sans période, jamais ;
 - avec `receivedInPeriod`, aussi celles réceptionnées pendant les jours (« Ma journée ») ;
-- celles des commandes non archivées seulement (ni la commande sans liste, ni sa liste : `UNARCHIVED_ORDER`), sauf `includeArchived` (« Afficher les archivés » de l'agenda) ; chaque livraison dit `archived` (sa commande archivée, seule ou par sa liste : lecture seule) ;
+- celles des commandes non archivées seulement (ni la commande sans liste, ni sa liste : `UNARCHIVED_ORDER`), sauf `includeArchived` (« Afficher les archivés » de l'agenda) ; jamais celles d'une commande d'une liste d’achats en brouillon ; chaque livraison dit `archived` (sa commande archivée, seule ou par sa liste : lecture seule) ;
 - avec sa commande (son nom, son lien) et ses éléments ; les commandes les plus récentes d'abord, puis dans l'ordre de leurs livraisons.
 
 ### Réception élément par élément
@@ -300,6 +300,14 @@ Les listes, produits et éléments prennent des commentaires (`services/core/com
 ## Brouillons
 
 Une liste d’achats peut être un brouillon (`draft` ; argument `draft` de `createShoppingList`, `setDraft(SHOPPING_LIST, …)`), vérifiée comme une liste active ; elle n’est pas archivée. Voir [Brouillons](../cross-cutting/drafts.md).
+
+Tant qu’elle est un brouillon, elle se prépare (ses éléments s’ajoutent, se modifient, ses listes s’ajoutent) mais ne compte nulle part :
+
+- elle ne s’achète pas, ne se commande pas et ne se paie pas : « Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer. » (`DRAFT_SHOPPING_LIST_MESSAGE`, `refuseDraftShoppingList` de `holders.ts`) : cocher, décocher, « Manquant », la quantité achetée, le remplacement, le retour et l’ajout au stock d’un élément (`assertItemBuyable`), une commande d’elle (`createShoppingOrder`), une commande mise sur elle (`setShoppingOrderList`, sous `shoppingListId`), la réception d’une livraison d’une de ses commandes (`setShoppingDeliveryReceived`), son rattachement à un mouvement, ou celui d’une de ses commandes (`attachEntry`) ; détacher reste permis ;
+- les livraisons de ses commandes ne sont ni dans l’agenda ni dans « Ma journée » (`expectedDeliveriesWhere`, même avec « Afficher les archivés ») ;
+- elle n’est pas « en cours » dans la carte « Achats » de l’accueil.
+
+Ses éléments ne pèsent sur aucun autre besoin ni sur « Manque » : chaque liste d’achats compte tout le stock pour elle seule (voir [Quantité d'un élément](#quantité-dun-élément)), et le « Manque » d’un produit ne lit que sa marque et son stock.
 
 ## Archivage
 

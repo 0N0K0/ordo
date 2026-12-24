@@ -147,7 +147,8 @@ export function budgetColumns(settings: ReturnType<typeof useTreasurySettings>['
       text: (budget: TreasuryBudget) => monthText(budget.month),
       filter: { kind: 'date', value: (budget: TreasuryBudget) => `${budget.month}-01` },
     },
-    amountColumn<TreasuryBudget>('amount', 'Montant', (budget) => budget.amount, { bulk: true, text: (budget) => signedText(budget.amount, fmt.price) }),
+    // A draft counts in no total.
+    amountColumn<TreasuryBudget>('amount', 'Montant', (budget) => budget.amount, { bulk: true, text: (budget) => signedText(budget.amount, fmt.price), totalValue: (budget) => (budget.draft ? null : budget.amount) }),
     ...keyColumns<TreasuryBudget>(),
     {
       id: 'repeat',

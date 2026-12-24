@@ -50,7 +50,7 @@ import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
-import { draftedRows, type DraftWrites } from '../core/drafts';
+import { draftedRows, type DraftWrites, NOT_DRAFT } from '../core/drafts';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { CATEGORY_ID, changedLinkRows, linkedIds, categoryIdsOf, connectIds, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -1009,6 +1009,9 @@ export async function deleteEntry(id: string): Promise<void> {
   await syncPaymentStatus(previous.allocations.map((allocation) => allocation.documentId));
 }
 
+/** Message of the error refusing to realize a forecast that is a draft. */
+export const DRAFT_REALIZED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la réaliser.';
+
 /** Refusal of realizing an occurrence of a repeated forecast that is not expected. */
 export const NOT_EXPECTED = 'Cette occurrence n’est pas attendue.';
 
@@ -1138,7 +1141,7 @@ type ForecastToRealize = Prisma.TreasuryEntryGetPayload<{ include: typeof FORECA
  * occurrence of a repeated one is realized by the actual entry (`realizationOf`). With `intoEntryId`, it is realized as
  * lines of that actual entry instead (`realizeIntoSplit`), which carry the occurrence realized. A split forecast may be
  * realized part by part (`parts`: some of its lines, what they leave): see `realizeParts`; without `parts`, every part
- * still expected.
+ * still expected. A draft is not realized (`DRAFT_REALIZED_MESSAGE`): made active first.
  * @param {string} id Forecast entry id.
  * @param {string} occurrence Day of the rule realized (repeated forecasts).
  * @param {object} actual Actual date and amount.
@@ -1175,6 +1178,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   const forecast = await prisma.treasuryEntry.findUnique({ where: { id }, include: FORECAST_TO_REALIZE });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
+  if (forecast.draft) throw clientError('BAD_USER_INPUT', DRAFT_REALIZED_MESSAGE);
   const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
   // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already): its parts
   // still expected (a simple forecast: all of them, its parts realized having left it; a line of 0 € is none).
@@ -1422,6 +1426,8 @@ export interface ProjectionItem {
   accountId: string | null;
   /** Its entry or document is archived: it still counts (real money), its row is hidden unless asked. */
   archived: boolean;
+  /** A forecast that is a draft: shown in the forecast, counted nowhere (balances, curves, budgets, charts, totals). */
+  draft: boolean;
   /**
    * Its amount by context, as the budgets count it: an entry not split, in its context; a split one, each line in its
    * context and what they leave in none; a document, in none.
@@ -1581,7 +1587,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   const accountIds = accounts.map((account) => account.id);
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
-  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false };
+  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false, ...NOT_DRAFT };
   /**
    * An amount expected of a document or a recurring invoice: in no context (everyday spending).
    * @param {number} amount Signed, in cents.
@@ -1619,6 +1625,7 @@ export async function treasuryProjection(today: string, from: string, until: str
         occurrenceDate: entry.status === 'FORECAST' ? date : null,
         accountId: entry.accountId,
         archived: entry.archivedAt !== null,
+        draft: entry.draft,
       });
     }
   }
@@ -1677,9 +1684,10 @@ export async function treasuryProjection(today: string, from: string, until: str
     items.push({ ...item, parts: everyday(item.amount), payerName, kind: 'IMPORTED', importedDocumentId: document.id, accountId: document.collectionAccountId });
   }
 
-  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their model.
+  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their
+  // model; none of a paused one, nor of a draft.
   const recurring = await prisma.recurringInvoice.findMany({
-    where: { active: true, archivedAt: null, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
+    where: { active: true, archivedAt: null, ...NOT_DRAFT, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
     include: { template: { include: { client: { select: { name: true } } } } },
   });
   for (const schedule of recurring) {
@@ -1726,8 +1734,8 @@ export async function treasuryProjection(today: string, from: string, until: str
       balance: balances[index],
     })),
     past: past.map((entry) => ({ date: formatDay(entry.date), amount: decimalCents(entry.amount), accountId: entry.accountId })),
-    // A document collected on an account not counted (archived) counts as one without account.
-    expected: items.map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
+    // A document collected on an account not counted (archived) counts as one without account; a draft counts nowhere.
+    expected: items.filter((item) => !item.draft).map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
   });
   return { balance: sumOf(balances, (value) => value), series: curves.series, items, accounts: curves.accounts };
 }

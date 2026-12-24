@@ -85,6 +85,8 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
       size: 130,
       numeric: true,
       sortValue: ({ item }) => item.amount,
+      // A draft counts in no total.
+      totalValue: ({ item }) => (item.draft ? null : item.amount),
       // Its sum: money in and money out apart, linked ones offset as in the entries; its average, its median: signed.
       sumParts: (rows) => inOutParts(forecastTotals(rows, entryOf), IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),

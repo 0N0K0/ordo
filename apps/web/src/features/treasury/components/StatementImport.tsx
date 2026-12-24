@@ -146,7 +146,8 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     const forecastUsed = new Set<string>();
     const actual = (existing.data ?? []).filter((entry) => entry.status === 'ACTUAL');
     const expected = (forecasts.data ?? [])
-      .filter((entry) => entry.status === 'FORECAST' && entry.accountId === accountId)
+      // A draft is not realized: never proposed.
+      .filter((entry) => entry.status === 'FORECAST' && !entry.draft && entry.accountId === accountId)
       .flatMap((entry) => {
         // Its occurrences still expected near the statement (neither « annulées » nor realized), each at the amount of its
         // parts not realized yet (all of them realized at once by the import).

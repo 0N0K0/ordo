@@ -63,6 +63,7 @@ graphql(`
   fragment TreasuryEntryFields on TreasuryEntry {
     id
     archived
+    draft
     accountId
     accountLabel
     status
@@ -249,6 +250,7 @@ const ProjectionDocument = graphql(`
         occurrenceDate
         accountId
         archived
+        draft
         parts {
           amount
           contextId
@@ -992,6 +994,7 @@ graphql(`
   fragment TreasuryBudgetFields on TreasuryBudget {
     id
     archived
+    draft
     month
     memberId
     relationId

@@ -23,20 +23,22 @@ function linkable(row: ForecastRow, entry: ForecastEntry | undefined, times: num
  * forecast or a coming entry with its links and its split, at the amount and the day of its row (`linkable`); the other
  * rows by their parts still expected, as the projection gives them (each line of a split one in its own direction,
  * what they leave; a document whole), without offset: an invoice or a credit note due, an imported one, a recurring
- * invoice to come, an occurrence of a repeated forecast counted several times or with parts realized.
+ * invoice to come, an occurrence of a repeated forecast counted several times or with parts realized. A draft counts
+ * nowhere: its rows are left out.
  * @param {readonly ForecastRow[]} rows Rows counted.
  * @param {(row: ForecastRow) => ForecastEntry | undefined} entryOf Entry of a row.
  * @returns {InOutTotals} Money in and out once offset (both positive, €).
  */
 export function forecastTotals(rows: readonly ForecastRow[], entryOf: (row: ForecastRow) => ForecastEntry | undefined): InOutTotals {
+  const counted = rows.filter((row) => !row.item.draft);
   const shown = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of counted) {
     const id = entryOf(row)?.id;
     if (id) shown.set(id, (shown.get(id) ?? 0) + 1);
   }
   const linked: ForecastEntry[] = [];
   const plain: number[] = [];
-  for (const row of rows) {
+  for (const row of counted) {
     const entry = entryOf(row);
     if (linkable(row, entry, entry ? (shown.get(entry.id) ?? 0) : 0)) linked.push({ ...entry, date: row.item.date, amount: row.item.amount });
     else plain.push(...(row.item.parts.length ? row.item.parts.map((part) => part.amount) : [row.item.amount]));

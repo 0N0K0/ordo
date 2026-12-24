@@ -27,6 +27,7 @@ import { assertContextsActive } from './treasury-contexts';
 import { occurringForecast, REALIZATIONS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, refuseArchived } from '../core/archive';
+import { NOT_DRAFT } from '../core/drafts';
 import { CATEGORY_ID, categoryIdsOf, linkRows, relinkRows } from '../core/relations';
 import { checkedPatch, patchGives } from '../core/patch';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -192,7 +193,8 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
   const me = meId ?? 'me';
   const current = monthOfDay(today);
   const parts: BudgetPart[] = [];
-  const budgets = await prisma.treasuryBudget.findMany({ where: { archivedAt: null, month: { lte: parseDay(`${to}-01`) } }, include: { categories: CATEGORY_ID } });
+  // A budget archived or a draft is followed nowhere.
+  const budgets = await prisma.treasuryBudget.findMany({ where: { archivedAt: null, ...NOT_DRAFT, month: { lte: parseDay(`${to}-01`) } }, include: { categories: CATEGORY_ID } });
   /**
    * Key of a month, a beneficiary, a context and a set of categories (in any order): a part counts in the budget of
    * the same key only.
@@ -246,8 +248,10 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
 
   const first = parseDay(`${from}-01`);
   const last = parseDay(lastDayOfMonth(to));
+  // A forecast that is a draft counts nowhere.
   const entries = await prisma.treasuryEntry.findMany({
     where: {
+      ...NOT_DRAFT,
       OR: [
         { status: 'ACTUAL', date: { gte: first, lte: last } },
         // Actual entries out of the range with lines of their own day in it (deferred debit card).
@@ -306,16 +310,16 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
 }
 
 /**
- * First month counted by the budget charts over a whole period: that of the first budget (not archived), entry or line of
- * its own day, the last month asked when there is none.
+ * First month counted by the budget charts over a whole period: that of the first budget (neither archived nor a draft),
+ * entry or line of its own day (not of a draft), the last month asked when there is none.
  * @param {string} to Last month (YYYY-MM).
  * @returns {Promise<string>} Month (YYYY-MM).
  */
 async function firstBudgetMonth(to: string): Promise<string> {
   const [budget, entry, line] = await Promise.all([
-    prisma.treasuryBudget.findFirst({ where: { archivedAt: null }, orderBy: { month: 'asc' }, select: { month: true } }),
-    prisma.treasuryEntry.findFirst({ orderBy: { date: 'asc' }, select: { date: true } }),
-    prisma.treasuryEntryLine.findFirst({ where: { date: { not: null } }, orderBy: { date: 'asc' }, select: { date: true } }),
+    prisma.treasuryBudget.findFirst({ where: { archivedAt: null, ...NOT_DRAFT }, orderBy: { month: 'asc' }, select: { month: true } }),
+    prisma.treasuryEntry.findFirst({ where: NOT_DRAFT, orderBy: { date: 'asc' }, select: { date: true } }),
+    prisma.treasuryEntryLine.findFirst({ where: { date: { not: null }, entry: NOT_DRAFT }, orderBy: { date: 'asc' }, select: { date: true } }),
   ]);
   const months = [budget?.month, entry?.date, line?.date].flatMap((date) => (date ? [monthOfDate(date)] : []));
   return months.length ? months.reduce((first, month) => (month < first ? month : first), to) : to;

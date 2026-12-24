@@ -1,6 +1,7 @@
 import { DEFAULT_RECURRENCE, parseDay, ruleApart } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasIssueDue, ISSUE_DUE_FIRST, issueRecurringInvoice, NOT_NEXT_ISSUE, PAUSED_ISSUE, settleRecurringArchive, updateRecurringInvoice } from '../src/services/accounting/recurring-invoices';
+import { NOT_DRAFT } from '../src/services/core/draft-rules';
+import { DRAFT_ISSUE, hasIssueDue, ISSUE_DUE_FIRST, issueRecurringInvoice, NOT_NEXT_ISSUE, PAUSED_ISSUE, settleRecurringArchive, updateRecurringInvoice } from '../src/services/accounting/recurring-invoices';
 
 /** « Tous les mois le 1er » from 1 December 2026, as stored. */
 const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' });
@@ -32,6 +33,7 @@ const stored = (changes: Record<string, unknown> = {}) => ({
   nextDate: parseDay('2026-12-01'),
   active: true,
   archivedAt: null,
+  ...NOT_DRAFT,
   ...changes,
 });
 
@@ -85,13 +87,14 @@ beforeEach(() => {
 });
 
 describe('recurring invoices: issued by hand only', () => {
-  it('has invoices to issue once its next issue date is today or past, active and not archived', () => {
+  it('has invoices to issue once its next issue date is today or past, active, neither archived nor a draft', () => {
     const row = stored();
     expect(hasIssueDue(row, '2026-11-30')).toBe(false);
     expect(hasIssueDue(row, '2026-12-01')).toBe(true);
     expect(hasIssueDue(row, '2027-03-15')).toBe(true);
     expect(hasIssueDue({ ...row, active: false }, '2027-03-15')).toBe(false);
     expect(hasIssueDue({ ...row, archivedAt: new Date() }, '2027-03-15')).toBe(false);
+    expect(hasIssueDue({ ...row, draft: true }, '2027-03-15')).toBe(false);
     expect(hasIssueDue({ ...row, nextDate: null }, '2027-03-15')).toBe(false);
   });
 
@@ -123,9 +126,11 @@ describe('recurring invoices: issued by hand only', () => {
     expect(fake.created).toHaveLength(1);
   });
 
-  it('refuses a paused or archived one', async () => {
+  it('refuses a paused, draft or archived one', async () => {
     fake.row = stored({ active: false });
     await expect(issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).rejects.toThrow(PAUSED_ISSUE);
+    fake.row = stored({ draft: true });
+    await expect(issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).rejects.toThrow(DRAFT_ISSUE);
     fake.row = stored({ archivedAt: new Date() });
     await expect(issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).rejects.toThrow(/archiv/i);
     expect(fake.created).toHaveLength(0);

@@ -12,6 +12,7 @@ Voir aussi : [Archivage](archiving.md), [GitHub](github.md#brouillons), [Erreurs
 - Un brouillon passe à l’état actif, et inversement, seulement par la mutation commune `setDraft`, jamais par un champ d’un formulaire d’enregistrement. À la création, l’argument `draft` des mutations de création des sept types crée l’élément en brouillon (`createTask`, `createRoutine`, `createTreasuryEntry`, `createTreasuryBudget`, `createRecurringInvoice`, `createShoppingList`, `createList` ; omis : actif).
 - La base tient ce qu’est un brouillon : jamais archivé (`<Table>_draft_not_archived_check` sur les sept tables) ; sur un mouvement de trésorerie, une prévision seulement (`TreasuryEntry_draft_forecast_check`) ; sur une tâche ou une routine, un brouillon par cascade est un brouillon (`Task_draft_by_cascade_check`, `Routine_draft_by_cascade_check`).
 - Lire sans les brouillons : la condition commune `NOT_DRAFT` (`{ draft: false }`, `services/core/draft-rules.ts`, réexportée par `services/core/drafts.ts`), mise dans le `where` d’une lecture ou sous une relation (`{ routine: NOT_DRAFT }`). Une garde eslint refuse un `draft: false` écrit à la main dans l’API.
+- Refuser un brouillon : `refuseDrafts(kind, ids, { message, field? })` (`services/core/drafts.ts`, BAD_USER_INPUT sous le champ donné, sinon un toast), le message propre à chaque cas ; `refuseDraftsArchived` le prend pour l’archivage.
 
 ## Mutation commune `setDraft`
 
@@ -51,6 +52,18 @@ Une tâche d’un arbre de projets lié à un tableau GitHub peut être un broui
 - Liaison sans dépôt : une tâche en brouillon n’est pas sur le tableau (son brouillon du tableau est supprimé quand elle passe en brouillon) ; rendue active, elle y entre en brouillon du tableau ; un brouillon créé sur GitHub reste une tâche active.
 - Rendre active une tâche dont le brouillon a été converti en issue sur GitHub se fait par la synchronisation (`activateTasksOfIssues`, `draftTree` avec `bySync`), comme toute écriture de la synchronisation, sans le refus sous un brouillon ni la lecture seule par un parent archivé.
 
+## Où un brouillon ne compte pas : finances et achats
+
+Les brouillons restent dans leurs listes et tableaux (prévisionnel, budgets définis, factures récurrentes, listes d’achats, listes) ; ailleurs, ils ne comptent pas :
+
+| Brouillon | Ne compte pas dans | Refusé |
+| --- | --- | --- |
+| Prévision | Solde prévu et courbes du prévisionnel (`items` la garde avec `draft` vrai), rapport et graphiques des budgets, mouvements attendus des graphiques de trésorerie, totaux du prévisionnel (web), propositions de l’import d’un relevé. Voir [Prévision en brouillon](../finances/treasury.md#prévision-en-brouillon). | La réaliser : « Prévision en brouillon : rendez-la active pour la réaliser. » (`DRAFT_REALIZED_MESSAGE`) ; la mettre dans une répartition, la grouper, la copier dans une répartition ou y mettre d’autres mouvements : « Prévision en brouillon : rendez-la active pour la mettre dans une répartition. » (`DRAFT_MOVED_MESSAGE`). |
+| Budget | Rapport des budgets (ses mouvements hors budget), graphiques des budgets, totaux des budgets définis (web). Voir [Budget en brouillon](../finances/treasury.md#budget-en-brouillon). | — |
+| Facture récurrente | « À émettre » (`hasIssueDue`, `toIssue`), prévisionnel de trésorerie. Voir [Facture récurrente en brouillon](../finances/accounting.md#facture-récurrente-en-brouillon). | « Émettre » : « Facture récurrente en brouillon : rendez-la active pour l’émettre. » (`DRAFT_ISSUE`). |
+| Liste d’achats | Livraisons de l’agenda et de « Ma journée », listes en cours de l’accueil. Ses éléments ne pèsent sur aucun autre besoin (chaque liste d’achats compte le stock pour elle seule) ni sur « Manque ». Voir [Achats](../supplies/shopping.md#brouillons). | L’acheter (éléments cochés, reçus, mis en stock), la commander, la payer : « Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer. » (`DRAFT_SHOPPING_LIST_MESSAGE`). |
+| Liste | Listes à cocher faites ou refaites (une liste attachée puis mise en brouillon est laissée de côté). Voir [Listes](../supplies/lists.md#brouillons). | L’ajouter à une liste d’achats, à une commande, à une liste à cocher, à une nouvelle liste d’achats, ou l’attacher à une routine, un évènement ou une tâche : « Liste en brouillon : rendez-la active pour l’ajouter. » (`DRAFT_LIST_MESSAGE`). |
+
 ## Ce qui reste à faire
 
-L’exclusion des brouillons des lectures (agenda, « Ma journée », rappels, prévisionnel, comptes, automatisations…) et l’écran : voir [Fonctionnalités prévues](../../planned-features.md#brouillons).
+L’exclusion des brouillons des lectures des activités (agenda, « Ma journée », rappels, automatisations…) et l’écran : voir [Fonctionnalités prévues](../../planned-features.md#brouillons).

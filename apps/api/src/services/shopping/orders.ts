@@ -20,7 +20,7 @@ import { lockRowsForShare } from '../core/locks';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { itemsToBuy } from './list-stock';
 import { typedZero } from './list-parts';
-import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockedUnderHolder, lockHolderItems, ORDER_MOVED_MESSAGE, OUT_OF_DELIVERY } from './holders';
+import { assertNotBackToPaidShoppingList, assertNotOutOfPaidOrder, assertNotPaidWithShoppingList, lockedUnderHolder, lockHolderItems, ORDER_MOVED_MESSAGE, OUT_OF_DELIVERY, refuseDraftShoppingList } from './holders';
 import { assertActiveRefs } from './refs';
 import { assertShoppingProject, findOpenShoppingList, tasksClosed } from './shopping';
 import { writePurchased } from './purchases';
@@ -145,8 +145,8 @@ async function assignOrderItems(order: { id: string; shoppingListId: string | nu
 }
 
 /**
- * Places an order: of some items of a list (not archived; closed, its items stay read only but can be ordered), or of
- * items of its own (no list: added afterwards); in a project of its own when given, never taken from its list.
+ * Places an order: of some items of a list (neither archived nor a draft, `DRAFT_SHOPPING_LIST_MESSAGE`; closed, its
+ * items stay read only but can be ordered), or of items of its own (no list: added afterwards); in a project of its own when given, never taken from its list.
  * @param {string | null} shoppingListId Shopping list (none: an order of its own items).
  * @param {ShoppingOrderInput} input Order.
  * @returns {Promise<ShoppingOrder>} Order.
@@ -154,6 +154,7 @@ async function assignOrderItems(order: { id: string; shoppingListId: string | nu
 export async function createOrder(shoppingListId: string | null, input: ShoppingOrderInput): Promise<ShoppingOrder> {
   const data = parseInput(shoppingOrderSchema, input);
   if (shoppingListId) await findOpenShoppingList(shoppingListId);
+  await refuseDraftShoppingList(shoppingListId);
   await assertStore(data.storeId);
   // Its holder: its list, else itself (its id given here, so that the row holds it at once; no cuid generator on the
   // server without a new dependency: a UUID, as the other ids made by the API).
@@ -227,7 +228,8 @@ async function listClosed(shoppingListId: string): Promise<boolean> {
  * Checks the list an order is attached to, in the transaction of the change, its row locked first (`lockRowsForShare`:
  * archived or closed by hand meanwhile, that waits for the change, or the change sees it): one of the workspace
  * (« Liste d’achats introuvable. », under `shoppingListId`), not archived (« Liste d’achats : Élément archivé… », under
- * it), not closed by hand or with its tasks (`TARGET_LIST_CLOSED_MESSAGE`).
+ * it), not a draft (`DRAFT_SHOPPING_LIST_MESSAGE`, under it), not closed by hand or with its tasks
+ * (`TARGET_LIST_CLOSED_MESSAGE`).
  * @param {string} shoppingListId List.
  * @returns {Promise<void>}
  */
@@ -235,6 +237,7 @@ async function assertTargetList(shoppingListId: string): Promise<void> {
   await lockRowsForShare(prisma, 'ShoppingList', [shoppingListId]);
   const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id: shoppingListId }, select: { archivedAt: true } }), 'Liste d’achats', 'shoppingListId');
   refuseArchived(list, 'shoppingListId', 'Liste d’achats');
+  await refuseDraftShoppingList(shoppingListId, 'shoppingListId');
   if (await listClosed(shoppingListId)) throw fieldError('shoppingListId', TARGET_LIST_CLOSED_MESSAGE);
 }
 
@@ -401,14 +404,17 @@ export async function deleteDelivery(id: string): Promise<void> {
 /**
  * Marks a delivery received (or not): received, its items are ticked as bought (received as planned), but those
  * covered by the stock (nothing to buy), as the items ticked at once on the list, and those marked « Manquant ». Under
- * the lock of the items of its list (or of its order without list).
+ * the lock of the items of its list (or of its order without list). Refused for an order of a list that is a draft
+ * (`DRAFT_SHOPPING_LIST_MESSAGE`).
  * @param {string} id Delivery.
  * @param {boolean} received Received or not.
  * @returns {Promise<string[]>} Items ticked now (to propose adding them to the stock).
  */
 export async function setDeliveryReceived(id: string, received: boolean): Promise<string[]> {
   const found = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
-  const { holderId: holder } = await writableOrder(found.orderId);
+  const { holderId: holder, shoppingListId } = await writableOrder(found.orderId);
+  // Received, its items are bought: refused for a list that is a draft.
+  await refuseDraftShoppingList(shoppingListId);
   const now = new Date();
   return inTransaction(async () => {
     // Its order read again under the lock: moved to another list in between, refused.

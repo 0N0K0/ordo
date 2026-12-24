@@ -124,7 +124,8 @@ export function RoutinesCard({ today }: { today: string }) {
 }
 
 /**
- * Shopping: products missing, and the open lists with what is left to buy in each.
+ * Shopping: products missing, and the open lists with what is left to buy in each (the drafts left out: they count
+ * nowhere).
  * @returns {JSX.Element} Card.
  */
 export function ShoppingCard() {
@@ -133,7 +134,7 @@ export function ShoppingCard() {
   // The archived products and lists apart.
   const missing = unarchived(data?.shoppingProducts ?? []).filter((product) => product.missing).length;
   const open = unarchived(shoppingLists ?? [])
-    .filter((list) => !list.closed)
+    .filter((list) => !list.closed && !list.draft)
     .map((list) => ({ list, left: leftToBuy(list.items).length }))
     .sort((a, b) => b.list.createdAt.localeCompare(a.list.createdAt));
 

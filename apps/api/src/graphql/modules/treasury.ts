@@ -772,6 +772,7 @@ const ProjectionItem = builder.objectRef<treasury.ProjectionItem>('TreasuryProje
     occurrenceDate: t.exposeString('occurrenceDate', { nullable: true, description: 'Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on), YYYY-MM-DD.' }),
     accountId: t.exposeID('accountId', { nullable: true }),
     archived: t.exposeBoolean('archived', { description: 'Its entry or document is archived (it still counts in the balances).' }),
+    draft: t.exposeBoolean('draft', { description: 'A forecast that is a draft: shown, counted nowhere (balances, curves, budgets, charts, totals).' }),
     parts: t.field({ type: [ProjectionPartRef], description: 'Its amount by context: an entry not split in its own, a split one by its lines (what they leave in none), a document in none.', resolve: (item) => item.parts }),
   }),
 });

@@ -5602,7 +5602,7 @@ type RecurringInvoice {
   templateId: ID!
 
   """
-  Invoices to issue: active, not archived, its next issue date today (Paris) or past.
+  Invoices to issue: active (not paused), neither archived nor a draft, its next issue date today (Paris) or past.
   """
   toIssue: Boolean!
 }
@@ -7501,7 +7501,7 @@ type Task {
   githubNumber: Int
 
   """
-  « Envoyer sur GitHub » is offered (sendTasksToGithub): active, not on GitHub, in a linked tree (automatic or manual sync), GitHub connected.
+  « Envoyer sur GitHub » is offered (sendTasksToGithub): active, not on GitHub, in a linked tree (automatic or manual sync), GitHub connected, not a draft of a link without repository.
   """
   githubSendable: Boolean!
 
@@ -8861,6 +8861,11 @@ type TreasuryProjectionItem {
   """Expected date, YYYY-MM-DD (overdue items: today)."""
   date: String!
   documentId: ID
+
+  """
+  A forecast that is a draft: shown, counted nowhere (balances, curves, budgets, charts, totals).
+  """
+  draft: Boolean!
   dueDate: String!
   entryId: ID
   importedDocumentId: ID

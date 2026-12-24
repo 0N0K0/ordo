@@ -21,7 +21,7 @@ function issuedText(day: string, created: { issueDate: string }[]): string {
 }
 
 /**
- * « Émettre » of a recurring invoice whose invoices are to issue (`toIssue`: active, not archived, its next issue date
+ * « Émettre » of a recurring invoice whose invoices are to issue (`toIssue`: active, neither archived nor a draft, its next issue date
  * today or past): creates, as drafts, the invoices of its next issue date from its model (`issue`), to be checked and
  * validated like any invoice. Nothing is ever issued on its own.
  * @returns {(recurring: RecurringInvoice, issueDay?: string) => RowAction | null} Entry of a recurring invoice; with the

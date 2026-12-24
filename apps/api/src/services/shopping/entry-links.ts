@@ -6,7 +6,7 @@ import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
 import { fromDecimal } from '../core/decimal';
 import { lockEntries } from '../treasury/treasury-locks';
 import { appendShareLines } from '../treasury/treasury-shares';
-import { lockHolderItems } from './holders';
+import { lockHolderItems, refuseDraftShoppingList } from './holders';
 import { itemsToBuy } from './list-stock';
 import { ORDER_MOVED_MESSAGE, ORDER_NAME, orderName } from './orders';
 import { peopleIds, withPeople } from './people';
@@ -92,7 +92,8 @@ export const ATTACHED_ELSEWHERE = 'Détachez d’abord du mouvement actuel.';
  * (`appendShareLines` of the treasury, in amounts; they may take its split past its amount, never refused): for a
  * list, its items bought in no order (those of an order count for the order); for an order, its items (not bought
  * yet: what they are to buy now). An entry without project takes the project of the list or the order (`appendShareLines`).
- * Refused when it is attached to another entry already (detached first).
+ * Refused when it is attached to another entry already (detached first), and for a list that is a draft, or an order of
+ * one (`DRAFT_SHOPPING_LIST_MESSAGE`).
  * Detaching leaves the lines. In one transaction: the items of its holder locked first (`lockHolderItems`: an item put in
  * an order, or taken out of one, and another attachment of it wait), then the entry (`lockEntries`: a save of its split
  * at the same time waits, its lines read as saved), then the list or order read again (its link) and its items: the
@@ -107,6 +108,8 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
     return;
   }
   const holderId = await holderOf(payer);
+  // A list that is a draft is not paid (the holder of an order of a list is that list).
+  await refuseDraftShoppingList(holderId);
   await inTransaction(async () => {
     await lockHolderItems(prisma, holderId);
     await lockEntries([entryId]);
