@@ -16,7 +16,7 @@ vi.mock('../../src/features/treasury/api', () => ({
   useTreasuryMutations: () => ({ updateEntry: { mutateAsync: vi.fn() } }),
 }));
 vi.mock('../../src/features/treasury/hooks/use-settings-items', () => ({ useCategoryCreator: () => vi.fn() }));
-vi.mock('../../src/features/treasury/hooks/use-pointing', () => ({ usePointing: () => ({ save: vi.fn() }) }));
+vi.mock('../../src/features/treasury/hooks/use-pointing', () => ({ usePointedRows: () => ({ cell: () => null, action: vi.fn() }) }));
 // The view keeps the lines it is given.
 vi.mock('../../src/components/data-table/views/use-data-view', () => ({ useDataView: ({ rows }: { rows: LineRow[] }) => ({ rows }) }));
 // The table shows the amount of each line, and its toolbar.

@@ -3,7 +3,7 @@ import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudget
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
+import { notifySuccess, notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
 import type { LineListChanges } from '../lib/entry-patch';
@@ -71,6 +71,7 @@ graphql(`
     label
     amount
     pointed
+    pointedOccurrences
     categoryIds
     contextId
     methodId
@@ -117,6 +118,7 @@ graphql(`
       relationId
       loan
       pointed
+      pointedOccurrences
       date
       categoryIds
       contextId
@@ -448,8 +450,14 @@ const RemoveEntryLine = graphql(`
   }
 `);
 const PointItems = graphql(`
-  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {
-    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {
+  mutation PointTreasuryItems(
+    $entryIds: [ID!]
+    $lineIds: [ID!]
+    $occurrences: [TreasuryPointedOccurrenceInput!]
+    $lineOccurrences: [TreasuryPointedLineOccurrenceInput!]
+    $pointed: Boolean!
+  ) {
+    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, occurrences: $occurrences, lineOccurrences: $lineOccurrences, pointed: $pointed) {
       ...TreasuryEntryFields
     }
   }
@@ -627,21 +635,23 @@ function writeEntry(queryClient: QueryClient, entry: TreasuryEntry): void {
 }
 
 /**
- * A pointing (ticked off against a statement): entries and lines whose pointing changes (pointed, or no longer), and
- * the entries holding them.
+ * A pointing (ticked off against a statement): entries, lines, occurrences of repeated forecasts and parts of their lines
+ * whose pointing changes (pointed, or no longer), and the entries holding them.
  */
 export interface Pointing extends PointedItems {
   pointed: boolean;
-  /** Entries changed: those pointed, and those of the lines pointed (shown changed at once). */
+  /** Entries changed: those pointed, and those of the lines and occurrences pointed (shown changed at once). */
   holderIds: string[];
 }
 
 /**
- * Points entries and lines of entries, or no longer; gives the entries changed.
+ * Points entries, lines, occurrences of repeated forecasts and parts of their lines, or no longer; gives the entries
+ * changed.
  * @param {Pointing} pointing Pointing.
  * @returns {Promise<TreasuryEntry[]>} Entries saved.
  */
-const pointItems = async ({ entryIds, lineIds, pointed }: Pointing): Promise<TreasuryEntry[]> => (await execute(PointItems, { entryIds, lineIds, pointed })).pointTreasuryItems;
+const pointItems = async ({ entryIds, lineIds, occurrences, lineOccurrences, pointed }: Pointing): Promise<TreasuryEntry[]> =>
+  (await execute(PointItems, { entryIds, lineIds, occurrences, lineOccurrences, pointed })).pointTreasuryItems;
 
 /** Time the saves of a change (a bulk selection) are waited for, to tell what they unpointed in one toast (ms). */
 const UNPOINTED_WAIT_MS = 400;
@@ -651,8 +661,8 @@ const untold: { unpointed: Unpointed; timer?: ReturnType<typeof setTimeout> } = 
 
 /**
  * Tells what saves of entries unpointed, in one toast for the saves of a change (those answered less than
- * `UNPOINTED_WAIT_MS` apart: a bulk selection), with one « Annuler » pointing them all again (its failure told in a
- * toast, the table gone or not).
+ * `UNPOINTED_WAIT_MS` apart: a bulk selection), with one « Annuler » pointing again all those that can be as they are
+ * now (its failure told in a toast, the table gone or not); none, without « Annuler ».
  * @param {Unpointed} unpointed What a save unpointed.
  * @param {(pointing: Pointing) => Promise<unknown>} repoint Points again (the `point` mutation).
  * @returns {void}
@@ -665,7 +675,10 @@ function tellUnpointed(unpointed: Unpointed, repoint: (pointing: Pointing) => Pr
     const told = untold.unpointed;
     untold.unpointed = NOTHING_UNPOINTED;
     untold.timer = undefined;
-    notifyWithUndo(unpointedText(told), () => void repoint({ entryIds: told.entryIds, lineIds: told.lineIds, holderIds: told.holderIds, pointed: true }).catch(onMutationError));
+    const { entryIds, lineIds, occurrences, lineOccurrences, holderIds } = told;
+    // Nothing that can be pointed again as it is now (a forecast repeating now, or no longer): told without « Annuler ».
+    if (!holderIds.length) notifySuccess(unpointedText(told));
+    else notifyWithUndo(unpointedText(told), () => void repoint({ entryIds, lineIds, occurrences, lineOccurrences, holderIds, pointed: true }).catch(onMutationError));
   }, UNPOINTED_WAIT_MS);
 }
 

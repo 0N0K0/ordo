@@ -1,87 +1,76 @@
-import { lineCents, POINTED_ACTUAL_ONLY, toCents, treasuryPointingSchema, type TreasuryLineMode, type TreasuryPointingInput } from '@ordo/shared';
+import { forecastOccurrences, OCCURRENCE_OF_REPEATED_ONLY, parseDay, POINTED_BY_OCCURRENCE, treasuryPointingSchema, type TreasuryPointingInput } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { fieldError, notFound, parseInput } from '../../graphql/errors';
+import { BY_POSITION } from '../core/ordering';
 import { refuseArchived } from '../core/archive';
+import { NOT_EXPECTED, occurringForecast, REALIZATIONS } from './treasury';
+import { lockEntries } from './treasury-locks';
+import { repeatedRule } from './treasury-unpointed';
 
-/** Refusal of pointing a line of a forecast. */
-const LINE_OF_ACTUAL_ONLY = 'Seule une ligne d’un mouvement réel se pointe.';
+/** What is read of an entry to point it, or one of its occurrences or lines: its repetition, and what its occurrences expect. */
+const POINTABLE = {
+  lines: { select: { id: true, mode: true, value: true }, orderBy: BY_POSITION },
+  ...REALIZATIONS,
+} as const;
 
 /**
- * Points entries and lines of entries (ticked off against a statement), or no longer: each of an actual entry not
- * archived (« Seul un mouvement réel se pointe. », « Seule une ligne d’un mouvement réel se pointe. », « Élément
- * archivé… »); the pointing of an entry and those of its lines are apart. All or nothing.
- * @param {TreasuryPointingInput} input Entries, lines, pointed or not.
- * @returns {Promise<string[]>} Entries changed: those given, and those of the lines given.
+ * Points entries and lines of entries (ticked off against a statement), or no longer, all or nothing: an actual entry or
+ * a simple forecast (and their lines) by its id; a repeated forecast (and its lines) occurrence by occurrence, the
+ * others untouched. Refused: an unknown entry or line, a repeated forecast (or a line of one) given as a whole
+ * (« Une prévision répétée se pointe occurrence par occurrence. »), an occurrence of an actual entry or a simple
+ * forecast (« Seule une prévision répétée se pointe par occurrence. »), an occurrence pointed that is not expected
+ * (« Cette occurrence n’est pas attendue. »), an archived entry (« Élément archivé… »). The pointing of an entry and
+ * those of its lines are apart.
+ * @param {TreasuryPointingInput} input Entries, lines, occurrences, pointed or not.
+ * @returns {Promise<string[]>} Entries changed: those given, and those of the lines and occurrences given.
  */
 export async function setPointed(input: TreasuryPointingInput): Promise<string[]> {
-  const { entryIds, lineIds, pointed } = parseInput(treasuryPointingSchema, input);
+  const { entryIds, lineIds, occurrences, lineOccurrences, pointed } = parseInput(treasuryPointingSchema, input);
   return inTransaction(async () => {
-    const entries = await prisma.treasuryEntry.findMany({ where: { id: { in: entryIds } }, select: { id: true, status: true, archivedAt: true } });
-    if (entries.length !== entryIds.length) throw notFound('Mouvement', 'entryIds');
-    if (entries.some((entry) => entry.status !== 'ACTUAL')) throw fieldError('entryIds', POINTED_ACTUAL_ONLY);
-    entries.forEach((entry) => refuseArchived(entry, 'entryIds'));
-    const lines = await prisma.treasuryEntryLine.findMany({ where: { id: { in: lineIds } }, select: { entry: { select: { id: true, status: true, archivedAt: true } } } });
-    if (lines.length !== lineIds.length) throw notFound('Ligne', 'lineIds');
-    if (lines.some((line) => line.entry.status !== 'ACTUAL')) throw fieldError('lineIds', LINE_OF_ACTUAL_ONLY);
-    lines.forEach((line) => refuseArchived(line.entry, 'lineIds'));
+    const lineRows = await prisma.treasuryEntryLine.findMany({ where: { id: { in: [...lineIds, ...lineOccurrences.map((item) => item.lineId)] } }, select: { id: true, entryId: true } });
+    const entryOfLine = new Map(lineRows.map((line) => [line.id, line.entryId]));
+    if (lineIds.some((id) => !entryOfLine.has(id))) throw notFound('Ligne', 'lineIds');
+    if (lineOccurrences.some((item) => !entryOfLine.has(item.lineId))) throw notFound('Ligne', 'lineOccurrences');
+    const ids = [...new Set([...entryIds, ...occurrences.map((item) => item.entryId), ...lineRows.map((line) => line.entryId)])];
+    // Locked as every change of them is (a change of their amount, a realization), in the order of their ids: read as
+    // the other one left them.
+    await lockEntries(ids);
+    const entries = new Map((await prisma.treasuryEntry.findMany({ where: { id: { in: ids } }, include: POINTABLE })).map((entry) => [entry.id, entry]));
+    if (entryIds.some((id) => !entries.has(id))) throw notFound('Mouvement', 'entryIds');
+    if (occurrences.some((item) => !entries.has(item.entryId))) throw notFound('Mouvement', 'occurrences');
+    /**
+     * An entry given, checked: not archived; repeated or not, as it is given (as a whole, or by occurrence); an
+     * occurrence pointed, expected (the part of a line in it: that part still expected).
+     * @param {string} id Entry.
+     * @param {string} field Field it is given under.
+     * @param {string | null} day Day of the rule of its occurrence; none: as a whole.
+     * @param {string} [lineId] Line whose part in the occurrence is pointed. Optional. Default = the occurrence itself.
+     * @returns {void}
+     */
+    const check = (id: string, field: string, day: string | null, lineId?: string): void => {
+      const entry = entries.get(id) as NonNullable<ReturnType<typeof entries.get>>;
+      refuseArchived(entry, field);
+      const rule = repeatedRule(entry);
+      // A repeated forecast by occurrence, anything else as a whole.
+      if (Boolean(rule) !== Boolean(day)) throw fieldError(field, rule ? POINTED_BY_OCCURRENCE : OCCURRENCE_OF_REPEATED_ONLY);
+      if (!day || !pointed) return;
+      const pending = forecastOccurrences(occurringForecast(entry), day, day)[0]?.pending;
+      const index = lineId ? entry.lines.findIndex((line) => line.id === lineId) : -1;
+      if (!pending || (lineId && pending.lines[index] === null)) throw fieldError(field, NOT_EXPECTED);
+    };
+    entryIds.forEach((id) => check(id, 'entryIds', null));
+    lineIds.forEach((id) => check(entryOfLine.get(id) as string, 'lineIds', null));
+    occurrences.forEach((item) => check(item.entryId, 'occurrences', item.day));
+    lineOccurrences.forEach((item) => check(entryOfLine.get(item.lineId) as string, 'lineOccurrences', item.day, item.lineId));
     if (entryIds.length) await prisma.treasuryEntry.updateMany({ where: { id: { in: entryIds } }, data: { pointed } });
     if (lineIds.length) await prisma.treasuryEntryLine.updateMany({ where: { id: { in: lineIds } }, data: { pointed } });
-    return [...new Set([...entryIds, ...lines.map((line) => line.entry.id)])];
+    if (pointed) {
+      await prisma.treasuryPointedOccurrence.createMany({ data: occurrences.map((item) => ({ entryId: item.entryId, day: parseDay(item.day) })), skipDuplicates: true });
+      await prisma.treasuryPointedLineOccurrence.createMany({ data: lineOccurrences.map((item) => ({ lineId: item.lineId, day: parseDay(item.day) })), skipDuplicates: true });
+    } else {
+      if (occurrences.length) await prisma.treasuryPointedOccurrence.deleteMany({ where: { OR: occurrences.map((item) => ({ entryId: item.entryId, day: parseDay(item.day) })) } });
+      if (lineOccurrences.length) await prisma.treasuryPointedLineOccurrence.deleteMany({ where: { OR: lineOccurrences.map((item) => ({ lineId: item.lineId, day: parseDay(item.day) })) } });
+    }
+    return ids;
   });
-}
-
-/** A line as its pointing is followed: its unit, value and own day (none: that of its entry). */
-interface PointedLine {
-  id?: string | null;
-  mode: TreasuryLineMode;
-  value: number;
-  date?: string | null;
-}
-
-/** An entry as its pointing is followed: what is on a statement (its account, day, amount) and its lines. */
-interface PointedEntry {
-  status: 'ACTUAL' | 'FORECAST';
-  accountId: string;
-  /** Execution day. */
-  date: string;
-  /** Signed amount (€). */
-  amount: number;
-  lines: readonly PointedLine[];
-}
-
-/** An entry as stored: with its pointing and those of its lines. */
-interface StoredPointing extends PointedEntry {
-  pointed: boolean;
-  lines: readonly (PointedLine & { id: string; pointed: boolean })[];
-}
-
-/**
- * Day of a line: its own, else that of its entry.
- * @param {PointedLine} line Line.
- * @param {PointedEntry} entry Its entry.
- * @returns {string} Day.
- */
-const dayOf = (line: PointedLine, entry: PointedEntry): string => line.date ?? entry.date;
-
-/**
- * What a change of an entry unpoints: no longer what was ticked off on a statement. The entry, when its account, day or
- * amount changes; a line kept, when its amount (a percentage follows the amount of its entry) or its day (its own,
- * else that of its entry) changes; the entry and all its lines when it becomes a forecast.
- * @param {StoredPointing} before Entry as stored.
- * @param {PointedEntry} after Entry as changed (its lines kept by their ids).
- * @returns {{ entry: boolean, lineIds: string[] }} Whether the entry is unpointed, and the lines unpointed.
- */
-export function unpointedBy(before: StoredPointing, after: PointedEntry): { entry: boolean; lineIds: string[] } {
-  const forecast = after.status !== 'ACTUAL';
-  const entry = before.pointed && (forecast || before.accountId !== after.accountId || before.date !== after.date || toCents(before.amount) !== toCents(after.amount));
-  const kept = new Map(after.lines.filter((line) => line.id).map((line) => [line.id, line]));
-  const lineIds = before.lines
-    .filter((line) => {
-      const next = kept.get(line.id);
-      if (!line.pointed || !next) return false;
-      if (forecast) return true;
-      return lineCents(before.amount, line) !== lineCents(after.amount, next) || dayOf(line, before) !== dayOf(next, after);
-    })
-    .map((line) => line.id);
-  return { entry, lineIds };
 }

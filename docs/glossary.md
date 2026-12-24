@@ -136,7 +136,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Part (d’une occurrence) | `realizedPart`, `PendingParts` | Une ligne d’une prévision décomposée, ou ce que ses lignes laissent : ce qui se réalise séparément. | — |
 | Compensation | `compensationPrefill` | Mouvement de montant opposé lié à un autre (ou à une ligne ; à un mouvement décomposé, ligne à ligne et non réparti à non réparti par sa répartition en miroir), pour qu’ils se compensent (remboursement de frais…). | — |
 | Grouper | `groupEntries` | Faire de mouvements les lignes d’un nouveau mouvement. | « fusionner » |
-| Pointer, pointé | `pointed`, `pointTreasuryItems` | Cocher un mouvement réel (ou une ligne d’un mouvement réel) retrouvé sur un relevé : de la banque, ou de la carte à débit différé pour les achats de ses lignes ; « Dépointer » le décoche. | « rapprocher », « valider » |
+| Pointer, pointé | `pointed`, `pointedOccurrences`, `pointTreasuryItems` | Cocher un mouvement (réel ou prévu) ou une ligne retrouvé sur un relevé : de la banque, ou de la carte à débit différé pour les achats de ses lignes ; une prévision répétée se pointe occurrence par occurrence. « Dépointer » le décoche. | « rapprocher », « valider » |
 | Règlement | `TreasuryAllocation` | Part d’un mouvement réel qui paie une facture ou rembourse un avoir. | — |
 | Opération (d’un relevé) | ligne d’un relevé à importer | Ligne d’un relevé bancaire, avant d’être un mouvement. | « mouvement » pour elle |
 | Compte | `TreasuryAccount` | Compte bancaire ou caisse. | — |

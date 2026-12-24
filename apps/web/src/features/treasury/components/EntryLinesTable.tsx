@@ -37,8 +37,8 @@ import { createInPanel } from '../../../components/settings/create-settings-item
 import { useCategoryCreator } from '../hooks/use-settings-items';
 import { RelationForm } from './RelationForm';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
-import { usePointing, type PointableItem } from '../hooks/use-pointing';
-import { POINTED_STATES } from '../lib/pointing';
+import { usePointedRows } from '../hooks/use-pointing';
+import { linePointable, pointedLine } from '../lib/pointing';
 import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 
 /** Line of a split entry, with its place and signed amount. */
@@ -66,10 +66,12 @@ const ME = ME_KEY;
  *   it), as the parts expected when it is realized (`pendingParts`), and saved on the series (a new line takes what the
  *   series leaves; a line changing unit keeps its share of the series); « Appliquer au mouvement » is disabled there
  *   (it would change the amount of the series), shown while something is left. Optional. Default = the amount of the
- *   entry.
+ *   entry. `occurrence`: the day of the rule of the occurrence of a repeated forecast it is unfolded under: the
+ *   pointing of its lines is that of their part in it. Optional. Default = none (a repeated forecast: its lines not
+ *   pointed).
  * @returns {JSX.Element} Table.
  */
-export function EntryLinesTable({ entry, env, amount = entry.amount }: { entry: AnyEntry; env: EntryEnv; amount?: number }) {
+export function EntryLinesTable({ entry, env, amount = entry.amount, occurrence = null }: { entry: AnyEntry; env: EntryEnv; amount?: number; occurrence?: string | null }) {
   const values = entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId });
   // Under an occurrence « modifiée »: its lines shown on its own amount, saved on the series (what a new line takes,
   // the share kept when the unit of a line changes).
@@ -84,8 +86,8 @@ export function EntryLinesTable({ entry, env, amount = entry.amount }: { entry: 
     amount: fromCents(amounts[index]),
     documents: entry.lines[index]?.documents ?? [],
     realized: entry.lines[index] ?? null,
-    // Only a line of an actual entry, once saved, is pointed.
-    pointed: entry.status === 'ACTUAL' ? (entry.lines[index]?.pointed ?? null) : null,
+    // Only a line once saved is pointed: of a repeated forecast, its part in the occurrence shown.
+    pointed: pointedLine(entry, entry.lines[index], occurrence),
   }));
   // Built once for the table, not at each render nor for each line.
   const columns = useMemo(() => lineColumns(env), [env]);
@@ -224,19 +226,12 @@ export function EntryLinesTable({ entry, env, amount = entry.amount }: { entry: 
    */
   const saveLine = (column: string, row: LineRow, change: BulkChange<LineRow, Partial<LineValues>>) => bulk(column)(row, change);
 
-  /**
-   * Lines that can be pointed (of an actual entry, saved), as items to point.
-   * @param {readonly LineRow[]} lines Lines.
-   * @returns {PointableItem[]} Items.
-   */
-  const pointable = (lines: readonly LineRow[]): PointableItem[] =>
-    lines.flatMap((row) => (row.line.id && row.pointed !== null ? [{ entryId: entry.id, lineId: row.line.id, pointed: row.pointed }] : []));
-  // Pointed alone, at once, apart from the entry (the bulk selection of its column in one save).
-  const pointing = usePointing();
-  const pointedBulk = bulkSaver<LineRow, boolean>(
+  // Pointed alone, at once, apart from the entry (the bulk selection of its column in one save): a line saved; of a
+  // repeated forecast, its part in the occurrence shown.
+  const pointed = usePointedRows<LineRow>(
     view,
-    (row, pointed) => pointing.save(pointable([row]), pointed),
-    (rows, changeFor) => pointing.save(pointable(rows), changeFor(rows[0])),
+    (row) => linePointable(entry, row.line.id, row.pointed, occurrence),
+    (row) => cellLabelOf('pointed', row, 'Pointé'),
   );
 
   return (
@@ -295,7 +290,7 @@ export function EntryLinesTable({ entry, env, amount = entry.amount }: { entry: 
         ),
       }}
       getKey={lineKey}
-      selectionActions={(rows) => [pointing.action(pointable(rows), 'ligne')]}
+      selectionActions={(rows) => [pointed.action(rows, 'ligne')]}
       empty={
         <EmptyState
           compact
@@ -394,9 +389,7 @@ export function EntryLinesTable({ entry, env, amount = entry.amount }: { entry: 
             />
           ),
           amount: <SignedAmount value={row.amount} />,
-          pointed: row.pointed !== null && (
-            <StateButton {...POINTED_STATES} value={row.pointed} label={cellLabelOf('pointed', row, 'Pointé')} onChange={(pointed) => pointedBulk('pointed')(row, pointed)} />
-          ),
+          pointed: pointed.cell(row),
           loan: (
             <StateButton
               {...LOAN_STATES}

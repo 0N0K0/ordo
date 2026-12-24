@@ -40,8 +40,12 @@ async function importedRows(data: ReturnType<typeof statementImportSchema.parse>
   for (const row of data.rows) {
     if (row.forecastId) {
       const entry = await realizeForecast(row.forecastId, row.occurrence ?? row.date, { date: row.date, amount: row.amount });
-      // The bank label is kept with the realized forecast's own.
-      await prisma.treasuryEntry.update({ where: { id: entry.id }, data: { accountId: data.accountId, note: [entry.note, `Relevé : ${row.label}`].filter(Boolean).join('\n') } });
+      // The bank label is kept with the realized forecast's own; on another account than the forecast's, no longer what
+      // was ticked off.
+      await prisma.treasuryEntry.update({
+        where: { id: entry.id },
+        data: { accountId: data.accountId, note: [entry.note, `Relevé : ${row.label}`].filter(Boolean).join('\n'), ...(entry.accountId !== data.accountId && { pointed: false }) },
+      });
       realized += 1;
       continue;
     }

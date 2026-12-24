@@ -19,7 +19,7 @@ import { entryFieldColumns } from '../components/entry-columns';
 import type { AnyEntry } from './entry-env';
 import type { EntryEnv } from '../hooks/use-entry-env';
 import type { LineValues } from './lines';
-import { POINTED_STATES } from './pointing';
+import { entryPointable, POINTED_STATES, type PointableItem } from './pointing';
 import { realizedForecastText } from './realizations';
 import { labelledProjectNames, projectColumn } from '../../projects/lib/project-column';
 
@@ -54,8 +54,29 @@ const forecastOrigin = (item: ProjectionItem): ForecastOrigin => FORECAST_ORIGIN
 export type ForecastRow = { item: ProjectionItem; index: number };
 
 /**
- * Columns of the forecast: date, label, origin, overdue, amount, then the columns every table of entries shares (those
- * of an entry: none for an invoice due or a recurring invoice).
+ * Column « Pointé » of a table of entries, of their occurrences or of their lines (`booleanColumn` of the states
+ * `POINTED_STATES`): its filter and groups « Pointé » / « Non pointé », changed in bulk; empty for a row that cannot be
+ * pointed.
+ * @param {(row: R) => boolean | null} value Pointing of a row; null: it cannot be pointed.
+ * @returns {DataColumn<R>} Column.
+ */
+export const pointedColumn = <R>(value: (row: R) => boolean | null): DataColumn<R> =>
+  booleanColumn<R>({ id: 'pointed', bulk: true, groupable: true, label: 'Pointé', size: 90, states: POINTED_STATES, value });
+
+/**
+ * A row of the forecast as an item to point: a forecast (a repeated one, its occurrence of the row) or an actual entry
+ * to come; none for a document due or a recurring invoice.
+ * @param {ForecastRow} row Row.
+ * @param {ForecastEntry | undefined} entry Its entry.
+ * @returns {PointableItem | null} Item.
+ */
+export const forecastPointable = ({ item }: ForecastRow, entry: ForecastEntry | undefined): PointableItem | null =>
+  entry && (item.kind === 'FORECAST' || item.kind === 'ACTUAL') ? entryPointable(entry, item.occurrenceDate ?? null) : null;
+
+/**
+ * Columns of the forecast: date, label, origin, overdue, the columns every table of entries shares (those of an entry:
+ * none for an invoice due or a recurring invoice), amount, pointed (a forecast, each occurrence of a repeated one, an
+ * actual entry to come).
  * @param {(row: ForecastRow) => ForecastEntry | undefined} entryOf Entry of a row.
  * @param {EntryEnv} env Names.
  * @returns {DataColumn<ForecastRow>[]} Columns.
@@ -91,6 +112,7 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
       text: ({ item }) => signedText(item.amount),
       filter: { kind: 'number', value: ({ item }) => item.amount },
     },
+    pointedColumn<ForecastRow>((row) => forecastPointable(row, entryOf(row))?.pointed ?? null),
   ];
 }
 
@@ -146,7 +168,7 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       text: (entry) => signedText(entry.amount),
       filter: { kind: 'number', value: (entry) => entry.amount },
     },
-    booleanColumn<TreasuryEntry>({ id: 'pointed', bulk: true, groupable: true, label: 'Pointé', size: 90, states: POINTED_STATES, value: (entry) => entry.pointed }),
+    pointedColumn<TreasuryEntry>((entry) => entry.pointed),
   ];
 }
 
@@ -175,7 +197,7 @@ export interface LineRow {
   documents: AnyEntry['lines'][number]['documents'];
   /** Occurrence of a forecast it realizes, as stored (none: a new line). */
   realized: Pick<AnyEntry['lines'][number], 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'> | null;
-  /** Ticked off against a statement, as stored; null: a line of a forecast, or not saved yet (never pointed). */
+  /** Ticked off against a statement, as stored (`pointedLine`); null: not saved yet, or a line of a repeated forecast shown out of an occurrence. */
   pointed: boolean | null;
 }
 
@@ -240,7 +262,7 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       text: (row) => signedText(row.amount),
       filter: { kind: 'number', value: (row) => row.amount },
     },
-    booleanColumn<LineRow>({ id: 'pointed', bulk: true, groupable: true, label: 'Pointé', size: 90, states: POINTED_STATES, value: (row) => row.pointed }),
+    pointedColumn<LineRow>((row) => row.pointed),
     booleanColumn<LineRow>({ id: 'loan', bulk: true, label: 'Prêt', size: 80, states: LOAN_STATES, value: (row) => row.line.loan }),
     {
       id: 'date',

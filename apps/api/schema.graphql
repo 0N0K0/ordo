@@ -3726,14 +3726,20 @@ type Mutation {
   ): RoutinePatchResult!
 
   """
-  Points entries and lines of actual entries (ticked off against a statement), or no longer; gives the entries changed (those of the lines too).
+  Points entries and lines (ticked off against a statement), or no longer, all or nothing: an actual entry or a simple forecast by its id, a repeated forecast occurrence by occurrence; gives the entries changed (those of the lines and occurrences too).
   """
   pointTreasuryItems(
-    """Entries (actual ones)."""
+    """Actual entries and simple forecasts."""
     entryIds: [ID!]
 
-    """Lines of actual entries."""
+    """Lines of actual entries and of simple forecasts."""
     lineIds: [ID!]
+
+    """Parts of lines of repeated forecasts in their occurrences."""
+    lineOccurrences: [TreasuryPointedLineOccurrenceInput!]
+
+    """Occurrences of repeated forecasts."""
+    occurrences: [TreasuryPointedOccurrenceInput!]
     pointed: Boolean!
   ): [TreasuryEntry!]!
 
@@ -8363,9 +8369,14 @@ type TreasuryEntry {
   payerName: String
 
   """
-  Actual entry: ticked off against the statement of its account (its lines apart).
+  Actual entry or simple forecast: ticked off against the statement of its account (its lines apart).
   """
   pointed: Boolean!
+
+  """
+  Repeated forecast: days of the rule of its occurrences ticked off against the statement of its account, each on its own.
+  """
+  pointedOccurrences: [Date!]!
   projectId: ID
 
   """
@@ -8490,9 +8501,14 @@ type TreasuryEntryLine {
   mode: TreasuryLineMode!
 
   """
-  Line of an actual entry: ticked off against a statement, apart from its entry.
+  Line of an actual entry or of a simple forecast: ticked off against a statement, apart from its entry.
   """
   pointed: Boolean!
+
+  """
+  Line of a repeated forecast: days of the rule of the occurrences in which its part is ticked off against a statement.
+  """
+  pointedOccurrences: [Date!]!
   projectId: ID
 
   """
@@ -8760,6 +8776,22 @@ input TreasuryPaymentMethodPatch {
   incoming: Boolean
   label: String
   outgoing: Boolean
+}
+
+"""
+The part of a line of a repeated forecast in one of its occurrences: the line and the day of the rule.
+"""
+input TreasuryPointedLineOccurrenceInput {
+  day: Date!
+  lineId: ID!
+}
+
+"""
+An occurrence of a repeated forecast: the forecast and the day of its rule.
+"""
+input TreasuryPointedOccurrenceInput {
+  day: Date!
+  entryId: ID!
 }
 
 type TreasuryProjection {

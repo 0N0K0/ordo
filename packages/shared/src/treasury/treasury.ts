@@ -615,26 +615,56 @@ export const groupEntriesSchema = z.object({
 });
 export type GroupEntriesInput = z.input<typeof groupEntriesSchema>;
 
-/** Refusal of pointing a forecast, or a line of one: only what took place is on a statement. */
-export const POINTED_ACTUAL_ONLY = 'Seul un mouvement réel se pointe.';
+/** Refusal of pointing a repeated forecast as a whole, or a line of one: it is pointed occurrence by occurrence. */
+export const POINTED_BY_OCCURRENCE = 'Une prévision répétée se pointe occurrence par occurrence.';
+
+/** Refusal of pointing an occurrence of an actual entry or of a simple forecast (or of a line of one): only a repeated forecast has occurrences. */
+export const OCCURRENCE_OF_REPEATED_ONLY = 'Seule une prévision répétée se pointe par occurrence.';
+
+/**
+ * Ids given once each.
+ * @returns {z.ZodType<string[]>} Schema.
+ */
+const pointedIdsSchema = () =>
+  z
+    .array(z.string())
+    .default([])
+    .transform((ids) => [...new Set(ids)]);
+
+/**
+ * Occurrences given once each (by their item and day).
+ * @param {readonly T[]} occurrences Occurrences: an item and the day of the rule of the occurrence.
+ * @param {(occurrence: T) => string} itemOf Item of an occurrence (an entry, a line).
+ * @returns {T[]} Occurrences.
+ */
+const onceEach = <T extends { day: string }>(occurrences: readonly T[], itemOf: (occurrence: T) => string): T[] => [
+  ...new Map(occurrences.map((occurrence) => [`${itemOf(occurrence)} ${occurrence.day}`, occurrence])).values(),
+];
 
 /**
  * Entries and lines of entries pointed (ticked off against a statement), or no longer: each once, one of them at least.
- * The pointing of an entry and those of its lines are apart.
+ * An actual entry or a simple forecast (and their lines) by its id; a repeated forecast (and its lines) occurrence by
+ * occurrence (`occurrences`, `lineOccurrences`: the item and the day of the rule of the occurrence). The pointing of an
+ * entry and those of its lines are apart.
  */
 export const treasuryPointingSchema = z
   .object({
-    entryIds: z
-      .array(z.string())
+    entryIds: pointedIdsSchema(),
+    lineIds: pointedIdsSchema(),
+    occurrences: z
+      .array(z.object({ entryId: z.string(), day: daySchema() }))
       .default([])
-      .transform((ids) => [...new Set(ids)]),
-    lineIds: z
-      .array(z.string())
+      .transform((occurrences) => onceEach(occurrences, (occurrence) => occurrence.entryId)),
+    lineOccurrences: z
+      .array(z.object({ lineId: z.string(), day: daySchema() }))
       .default([])
-      .transform((ids) => [...new Set(ids)]),
+      .transform((occurrences) => onceEach(occurrences, (occurrence) => occurrence.lineId)),
     pointed: z.boolean(),
   })
-  .refine((pointing) => pointing.entryIds.length + pointing.lineIds.length > 0, { message: 'Choisissez au moins un mouvement ou une ligne.', path: ['entryIds'] });
+  .refine((pointing) => pointing.entryIds.length + pointing.lineIds.length + pointing.occurrences.length + pointing.lineOccurrences.length > 0, {
+    message: 'Choisissez au moins un mouvement ou une ligne.',
+    path: ['entryIds'],
+  });
 export type TreasuryPointingInput = z.input<typeof treasuryPointingSchema>;
 
 /** Movement of a chart of money in and out, with the movements it is linked to. */
