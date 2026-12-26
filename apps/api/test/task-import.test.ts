@@ -5,7 +5,6 @@ import { checkTaskImport, importTasks } from '../src/services/tasks/task-import'
 // The fake database and services of the import: what exists, and what the import writes, in order.
 const fake = vi.hoisted(() => ({
   project: { id: 'project', label: 'Refonte', archivedAt: null as Date | null },
-  linked: false,
   existingTasks: 0,
   priorities: [] as { id: string; label: string; archivedAt: Date | null }[],
   categories: [] as { id: string; label: string; archivedAt: Date | null; parentId: string | null }[],
@@ -61,9 +60,8 @@ vi.mock('../src/db', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../src/services/tasks/task-inheritance', () => ({ effectiveTasks: async () => new Map() }));
+vi.mock('../src/services/tasks/task-inheritance', () => ({ effectiveTasks: async () => new Map(), effectiveTaskOf: () => null, loadTaskInheritance: async () => ({ tasks: new Map() }) }));
 
-vi.mock('../src/services/github/links', () => ({ linksByProject: async () => new Map(fake.linked ? [['project', {}]] : []) }));
 
 vi.mock('../src/services/tasks/task-automation-engine', () => ({
   automated: (run: unknown) => run,
@@ -128,7 +126,6 @@ const TABLE = csv(
 
 beforeEach(() => {
   fake.project = { id: 'project', label: 'Refonte', archivedAt: null };
-  fake.linked = false;
   fake.existingTasks = 0;
   fake.priorities = [{ id: 'high', label: 'haute', archivedAt: null }];
   fake.categories = [{ id: 'base', label: 'Socle', archivedAt: null, parentId: null }];
@@ -182,14 +179,12 @@ describe('import of a table of tasks', () => {
     ]);
   });
 
-  it('refuses a project linked to GitHub, or holding tasks, or a value archived, writing nothing', async () => {
-    fake.linked = true;
+  it('refuses a project holding tasks, or a value archived, writing nothing', async () => {
     fake.existingTasks = 2;
     fake.priorities = [{ id: 'high', label: 'Haute', archivedAt: new Date() }];
     const result = await importTasks(TABLE, 'project', [], CLI);
     expect(result.imported).toBe(false);
     expect(result.errors.map((error) => error.message)).toEqual([
-      'Le projet est lié à un tableau GitHub : ses tâches sont celles du tableau, l’import est refusé.',
       'Le projet contient déjà 2 tâches (archivées comprises) : l’import ne se fait que dans un projet sans tâche.',
       'Priorité « Haute » : Élément archivé : restaurez-le pour le modifier.',
     ]);

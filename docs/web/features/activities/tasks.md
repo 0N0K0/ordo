@@ -10,7 +10,7 @@ Fonctionnalités : [Tâches](../../../features/activities/tasks.md). Règles : [
 
 Requêtes GraphQL (documents `graphql(...)`) et hooks TanStack Query des tâches. Clé de cache principale : `tasksQueryKey = ['tasks']`, invalidée par toutes les mutations du module (`useTasksMutation`, interne).
 
-Fragments : `SprintFields`, `MilestoneFields`, `TaskLabelFields` (sur `TaskStatus`, réutilisé pour priorités et types), `TaskFields`. Requête `TasksData` : `tasks`, `contributors`, `taskStatuses` (+ `category`), `taskPriorities`, `taskTypes`, `taskCategories` (alias de la requête commune `categories`, fragment `CategoryFields`), `milestones`, `sprints`. Les contributeurs (fragment `ContributorFields`, type `Contributor`, `useContributors`, `useContributorMutations`, `writeContributor`) sont dans [Code web : personnes](../cross-cutting/people.md#api).
+Fragments : `SprintFields`, `MilestoneFields`, `TaskLabelFields` (sur `TaskStatus`, réutilisé pour priorités et types), `TaskFields` (`importRef` compris : l’ID d’import, lecture seule). Requête `TasksData` : `tasks`, `contributors`, `taskStatuses` (+ `category`), `taskPriorities`, `taskTypes`, `taskCategories` (alias de la requête commune `categories`, fragment `CategoryFields`), `milestones`, `sprints`. Les contributeurs (fragment `ContributorFields`, type `Contributor`, `useContributors`, `useContributorMutations`, `writeContributor`) sont dans [Code web : personnes](../cross-cutting/people.md#api).
 
 Types exportés :
 
@@ -47,6 +47,15 @@ Hooks et constantes exportés :
 
 Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutation`, `useMoveMilestone`, documents `*Document`.
 
+### `api/task-import.ts`
+
+| Export | Rôle |
+| --- | --- |
+| `TaskImportRequest` | Projet, texte CSV et choix des lignes (`TaskImportChoice`). |
+| `TaskImportResult` | Rapport d’un import : `TaskImportCheck`, `imported`, `automations`. |
+| `useTaskImportCheck(request, enabled)` | Requête `taskImportCheck` (simulation), redemandée à chaque choix (`file` : numéro de la lecture du fichier, dans la clé à la place du texte), le résultat d’avant du même fichier gardé pendant ce temps (`placeholderData` par `sameFileCheck`, jamais celui d’un autre fichier), jamais gardé en cache (`gcTime: 0`), un refus montré aussitôt (`retry: false`) ; clé hors de celle des tâches (un import ne la relance pas). |
+| `useImportTasks()` | Mutation `importTasks` ; recharge les tâches et ce qui tient des catégories (`CATEGORY_HOLDING_KEYS` : l’import peut en créer, comme des priorités et des jalons). |
+
 ### `api/automations.ts`
 
 | Export                           | Rôle                                                                                                   |
@@ -71,8 +80,8 @@ Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutat
 
 ### `components/TaskBoard.tsx`
 
-- `TaskBoard({ projectId, projectIds?, createProjectId?, header?, emptyMessage, title, eventRange? })` : le tableau des tâches d’une portée (page ou projet). Utilisé par `TasksPage` et `features/projects/pages/ProjectPage.tsx`.
-  - `projectId` : portée des vues (`null` pour la page) ; `projectIds` : projets listés (le projet et ses sous-projets) ; `createProjectId` : projet des nouvelles tâches ; `header` : contrôles avant les onglets ; `title` : titre des exports ; `eventRange` : jours des évènements au lieu de la période de la vue.
+- `TaskBoard({ projectId, projectIds?, createProjectId?, header?, tools?, emptyMessage, title, eventRange? })` : le tableau des tâches d’une portée (page ou projet). Utilisé par `TasksPage` et `features/projects/pages/ProjectPage.tsx`.
+  - `projectId` : portée des vues (`null` pour la page) ; `projectIds` : projets listés (le projet et ses sous-projets) ; `createProjectId` : projet des nouvelles tâches ; `header` : contrôles avant les onglets ; `tools` : outils de la barre du tableau, après filtres et tris (« Importer un CSV » d’un projet, `TaskImportButton`) ; `title` : titre des exports ; `eventRange` : jours des évènements au lieu de la période de la vue.
   - Vues (`useTableViews`, `tableKey: 'tasks'`) avec les premières vues `TASK_VIEWS` (« En cours », « Mes tâches », « Toutes ») qui partent des colonnes par défaut du tableau `tasks` dans l’espace (lues par `useTableViews`).
   - Options de vue `events` et `eventPeriod` : lignes d’évènements (`useCalendarEvents`) mêlées aux tâches.
   - `handleMove` (interne) : glisser-déposer → `moveTask`, ou `bulkUpdateTasks` vers un autre groupe (statut, priorité, type, jalon, assigné, catégorie, sprint).
@@ -207,6 +216,7 @@ Petits composants communs des tâches :
 | `AssigneesSelect({ contributors, value, onChange, label?, description?, error? })` | Multi-sélection de contributeurs (`PeopleSelect`).                                                           | tâches, routines             |
 | `ProjectSelect({ context, ...SelectProps })`                                       | Sélecteur de projet actif en arbre.                                                                          | tâches, temps, chrono         |
 | `TaskSelect({ tasks, labelOf?, context?, ...SelectProps })`                        | Sélecteur de tâche, en arbre avec `context`.                                                                 | panneau, formulaire, cellules |
+| `TaskImportRefBadge({ task })` | Pastille « ID d’import 1.001 » (lecture seule, infobulle : ce qu’il est) ; rien pour une tâche jamais importée. | `TaskPanel` (mentions) |
 | `TaskStateIcon({ closed, cancelled?, blocked? })`                                  | Icône ouverte (cercle vert), terminée (coche violette), annulée (cercle barré gris), bloquée (cadenas rouge), avec info-bulle. | partout                       |
 
 Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du libellé tapé via `itemCreator`).
@@ -236,7 +246,13 @@ Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du l
 
 ### `components/TaskAutomationToasts.tsx`
 
-- `TaskAutomationToasts()` : monté une fois dans `AppLayout` ; lit les `extensions.taskAutomations` de chaque réponse (`onResponseExtensions`) : par règle appliquée, `notifyWithUndo(taskAutomationMessage(report), useBulkUndo().automation(report.reverts))` ; par règle refusée, `notifyWarning('Règle non appliquée', …)` ; puis recharge les tâches.
+- `TaskAutomationToasts()` : monté une fois dans `AppLayout` ; lit les `extensions.taskAutomations` de chaque réponse (`onResponseExtensions`) et les dit par `useAutomationToasts`.
+
+### `components/TaskImport.tsx`
+
+- `TaskImport({ projectId, onDone })` : import d’un tableau de tâches (CSV UTF-8) dans un projet, dans le panneau latéral : le fichier (`CsvFileInput`, lu par `readFileText` en UTF-8 ; numéro de lecture jamais redonné, `useRef` : une lecture finie après le choix d’un autre fichier est laissée ; l’aperçu et les choix du fichier d’avant effacés dès le choix), vérifié par `useTaskImportCheck` (squelette `TableSkeleton` la première fois, aperçu d’avant estompé par `Refreshing` ensuite ; erreur de la requête en `ErrorAlert`) ; aperçu (interne `ImportPreview`) ; « Importer » (`FormActions`, désactivé tant que `importButtonHint` donne une raison, en infobulle par `submitHint`) ; aperçu désactivé pendant l’import → `useImportTasks` : importé, toast `notifySuccess` (« Import terminé : » + `importSummaryText`), règles appliquées par `useAutomationToasts`, puis le rapport (`NoticeAlert`, « Fermer ») ; refusé entre-temps, `notifyError` avec les refus et nouvelle vérification. Les tâches proposées : celles du projet (`useTaskContext`). Les règles appliquées après l’import viennent dans son rapport (`automations`) et non dans les extensions de la réponse (l’import les recueille lui-même) : dites une fois.
+- `TaskImportButton({ projectId })` : « Importer un CSV » (`ActionButton` secondaire) qui ouvre `TaskImport` dans le panneau (`openFormPanel`, « Importer des tâches (CSV) », `lg`). Utilisé par `features/projects/pages/ProjectPage.tsx` (outils du `TaskBoard` d’un projet non archivé).
+- Internes : `MATCH_COLORS` (à choisir orange, nouvelle bleu, trouvée gris), `DAY_FIELDS`, `changeValue` (jour en mots), `changeText` (« Priorité : « Basse » → « Haute » », « (hérité) » après un champ hérité de la nouvelle parente), `errorText` (« Ligne 4, 1.002 : … »), `ImportPreview({ check, tasks, choices, onChoose, onAllNew })` : refus généraux (`splitImportErrors`), comptes et valeurs créées, « Toutes les lignes à choisir : nouvelles » (`allToChooseNew`), `DataTable` sans barre (vue `task-import-preview`) : « Ligne », « ID », « Tâche », « Correspondance » (pastille, et la tâche, ou la liste de choix `Select` par `rowChoiceGroups`, `rowChoiceValue`, `choiceOfValue` ; effaçable quand un choix est fait), « Changements », « Refus » (l’un sous l’autre, `StackedValues`).
 
 ### `components/TaskFilterBuilder.tsx`
 
@@ -342,6 +358,10 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 - `useTaskLabelItems(kind)` : liste de paramètres des priorités ou des types.
 - Internes : `STATUS_CATEGORY_OPTIONS`, `LIST_KINDS` (type de liste de paramètres par type de libellé).
 
+### `hooks/use-automation-toasts.ts`
+
+- `useAutomationToasts()` : rend la fonction qui dit les règles d’automatisation appliquées (`TaskAutomationReport[]`) : par règle appliquée, `notifyWithUndo(taskAutomationMessage(report), useBulkUndo().automation(report.reverts))` ; par règle refusée, `notifyWarning('Règle non appliquée', …)` ; puis recharge les tâches ; rien sans règle. Utilisé par `TaskAutomationToasts` (extensions des réponses) et `TaskImport` (les `automations` du rapport d’un import).
+
 ### `hooks/use-bulk-undo.ts`
 
 - `useBulkUndo()` : fabriques des « Annuler » des toasts, à partir de l’état des tâches avant l’action : `changes(tasks, changes)` (rétablit champs et ajouts / retraits, `restoring: true` ; un champ qui était hérité ou vidé exprès redevient hérité ou vidé : `inheritFields` / `clearFields`), `inheritance(tasks, fields, all)` (après « Héritage… » : chaque champ remis hérité (les « Horaires » avec leurs exceptions propres, `ownHours`), vidé ou à sa valeur propre par `updateTask`, le projet propre par `undoTransfer`, ses sous-tâches d'un autre projet que leur parent remises dans le leur d'après `all`, les tâches d'avant le changement, `subtaskProjects` ; interne `restoredField`), `closed(tasks, closed, reason?)` (seules les tâches dont l’état a changé reviennent comme elles étaient : ouvertes, terminées ou annulées), `archived(tasks, archived)`, `transfer(moved, lost)` (remet les tâches transférées dans leur projet, les sous-tâches d'un autre projet que leur parent dans le leur d'après `lost.projects`, puis les liens retirés, en un seul appel `undoTransfer`), `automation(reverts)` (après une règle d’automatisation, d’après les `TaskAutomationRevert` de l’API : les tâches que la règle a archivées restaurées, puis celles qu’elle a changées de projet remises toutes ensemble dans leur projet avec ce que leurs transferts ont retiré (`links` réunis par `mergeTaskLinksLost`, un seul appel `undoTransfer` : un lien entre deux d’entre elles revient une fois les deux remises), puis les champs de chaque tâche redonnés avec `restoring`, puis son état ouvert / fermé). Toasts « Action annulée. » / « L’action n’a pas pu être annulée. ».
@@ -362,7 +382,7 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 | Nom                                                                        | Rôle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TaskTableRow` (type)                                                      | Ligne du tableau : `{ kind: 'task', task }` ou `{ kind: 'event', event }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `taskColumns(context, today, extras?)`                                     | Toutes les colonnes `DataColumn` des tâches : libellés, tailles, tri (`sortValue`), texte (`taskCell` / `eventCell`) et valeurs des colonnes à plusieurs valeurs (`values` : `taskValues` / `eventValues`, l’une sous l’autre là où le tableau ne dessine pas sa cellule, et dans les encarts de l’agenda), filtres (projet avec parents, « Moi », sprints relatifs, parent avec ancêtres, « Assignés » d’un évènement avec ses relations : `eventAssigneeKeys`, leurs choix ajoutés là où des évènements sont filtrés, `withRelationChoices`…), groupes (projets en arbre), colonnes de masse ; plus les colonnes cachées « Numéro », « Description », « Documents » (`documentsColumn`, [Code web : documents liés](../cross-cutting/documents.md)), drapeaux (`flag(id, label, value, groupLabels, icons?)` interne, sur `booleanColumn` : vides sur un évènement, chacun avec les noms de ses valeurs, « En retard » par `LATE_GROUP_LABELS`, « En retard » et « Bloquée » avec `WARNING_YES_ICONS` ; « Fermée », « En retard », « Bloquée », « A des sous-tâches », « Archivée », « Faisable maintenant », « A des achats », « A des alarmes », « A des commentaires » ; « Faisable maintenant » vide sur une tâche fermée, groupée par `DOABLE_GROUP_LABELS`), « Catégorie de statut », « Fermeture » (`closeReason` : « Terminée » / « Annulée », vide pour une tâche ouverte) et « GitHub » (`githubState`, états `GITHUB_STATE_BADGES` ; vide hors d’une arborescence liée), pastilles par `stateColumn`. |
+| `taskColumns(context, today, extras?)`                                     | Toutes les colonnes `DataColumn` des tâches : libellés, tailles, tri (`sortValue`), texte (`taskCell` / `eventCell`) et valeurs des colonnes à plusieurs valeurs (`values` : `taskValues` / `eventValues`, l’une sous l’autre là où le tableau ne dessine pas sa cellule, et dans les encarts de l’agenda), filtres (projet avec parents, « Moi », sprints relatifs, parent avec ancêtres, « Assignés » d’un évènement avec ses relations : `eventAssigneeKeys`, leurs choix ajoutés là où des évènements sont filtrés, `withRelationChoices`…), groupes (projets en arbre), colonnes de masse ; plus les colonnes cachées « Numéro », « Description », « ID d’import » (`importRef`, triable, lecture seule), « Documents » (`documentsColumn`, [Code web : documents liés](../cross-cutting/documents.md)), drapeaux (`flag(id, label, value, groupLabels, icons?)` interne, sur `booleanColumn` : vides sur un évènement, chacun avec les noms de ses valeurs, « En retard » par `LATE_GROUP_LABELS`, « En retard » et « Bloquée » avec `WARNING_YES_ICONS` ; « Fermée », « En retard », « Bloquée », « A des sous-tâches », « Archivée », « Faisable maintenant », « A des achats », « A des alarmes », « A des commentaires » ; « Faisable maintenant » vide sur une tâche fermée, groupée par `DOABLE_GROUP_LABELS`), « Catégorie de statut », « Fermeture » (`closeReason` : « Terminée » / « Annulée », vide pour une tâche ouverte) et « GitHub » (`githubState`, états `GITHUB_STATE_BADGES` ; vide hors d’une arborescence liée), pastilles par `stateColumn`. |
 | `DOABLE_GROUP_LABELS` | « Maintenant » / « Plus tard » : les groupes de « Faisable maintenant » (tâches et routines) et les sections de la carte « Tâches » de l’accueil. Utilisé par `routines`, `home`. |
 | `taskRow(task)` | Ligne d’une tâche dans le tableau des tâches. Utilisé par `taskTableRows`, `matchTasks` et l’agenda (`CalendarPage`, champs des encarts ; `CalendarItemPreview`, aperçu d’une tâche). |
 | `taskTableRows(tasks)` | Lignes du tableau faites de tâches, dans leur ordre manuel (puis par numéro). Utilisé par `TaskBoard` et l’accueil (`TasksCard`). |
@@ -373,6 +393,26 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 | `eventRowKey(event)`                                                       | Clé de la ligne d’un évènement (`taggedKey('e', …)`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Internes : `TaskColumnExtras`, `STATUS_CATEGORY_COLORS` (À faire gris, En cours bleu, Terminé vert, Annulé gris), `STATUS_CATEGORY_BADGES`, `CLOSE_REASON_BADGES` (Terminée vert, Annulée gris), `SPRINT_TOKENS`.
+
+### `lib/task-import.ts`
+
+Calculs de l’aperçu d’un import de tableau de tâches (purs, testés par `apps/web/test/task-import.test.ts`) :
+
+| Nom | Rôle |
+| --- | --- |
+| `NEW_TASK_CHOICE` | Valeur de « Nouvelle tâche » dans la liste de choix d’une ligne. |
+| `TASK_IMPORT_FIELD_LABELS` | Nom de chaque champ changé : ceux du tableau (« Libellé », « Description », « Effort », « Priorité », « Jalon », « Catégorie », « Tâche parente ») et ceux hérités d’une nouvelle parente (« Assignés », « Bénéficiaires », « Créneaux », « Horaires », « Ouverture », « Échéance », « Lieu »). |
+| `TASK_IMPORT_MATCH_LABELS` | Correspondance en mots : « Par ID d’import », « Par libellé », « Choisie », « Nouvelle tâche », « À choisir ». |
+| `ImportableTask` (type) | Tâche du projet telle que la liste de choix la lit. |
+| `withChoice(choices, key, taskId)` | Choix d’une ligne posé (une tâche, `null` : nouvelle) ou retiré (`undefined`). |
+| `allToChooseNew(choices, rows)` | Toutes les lignes à choisir faites nouvelles, les autres choix gardés. |
+| `rowChoiceValue(row)`, `choiceOfValue(value)` | Valeur de la liste d’une ligne (sa tâche, « Nouvelle tâche », aucune), et le choix qu’une valeur fait (vide : choix retiré). |
+| `rowChoiceGroups(row, rows, tasks)` | Entrées de la liste : « Nouvelle tâche », les candidates, les autres tâches du projet ; jamais une tâche d’une autre ligne (trouvée ou choisie : plus strict que l’API, qui ferait passer l’autre ligne « à choisir ») ni une qui a un ID d’import ; une archivée marquée « (archivée) ». |
+| `splitImportErrors(check)` | Refus par ligne (`byKey`) et les autres (`general`). |
+| `importBlockReason(check)` | Pourquoi « Importer » attend : refus, puis lignes à choisir ; `null` sinon. |
+| `importButtonHint({ hasFile, failed, checking, check })` | Infobulle de « Importer » désactivé : pas de fichier, vérification en échec, en cours, puis `importBlockReason` ; `null` : actif. |
+| `sameFileCheck(previous, previousKey, file)` | Vérification montrée pendant la suivante : celle d’avant, du même fichier seulement. |
+| `importSummaryText(summary)` | Comptes en mots : « 3 tâches créées, 2 modifiées, 5 inchangées ; 4 liens « bloque » et 1 lien « relative à » ajoutés. ». |
 
 ### `lib/columns-meta.ts`
 

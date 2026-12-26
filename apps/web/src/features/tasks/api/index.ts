@@ -135,6 +135,7 @@ graphql(`
     githubLinked
     githubUrl
     githubNumber
+    importRef
     githubState
     githubSendable
     slotCondition

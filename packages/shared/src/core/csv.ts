@@ -1,5 +1,9 @@
 /** Reading of CSV files (bank statements, tables of tasks). */
 
+/** Encodings a CSV file is read in: UTF-8, or Windows-1252 (the usual encoding of French exports). */
+export const FILE_ENCODINGS = ['utf-8', 'windows-1252'] as const;
+export type FileEncoding = (typeof FILE_ENCODINGS)[number];
+
 /** A row of a CSV text, with its line in a spreadsheet (from 1; a row whose cells hold line breaks is one line). */
 export interface CsvRow {
   line: number;

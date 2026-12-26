@@ -75,17 +75,27 @@ export interface TaskImportTable {
 /** Fields of a task a table of tasks writes, by their column (`TASK_IMPORT_COLUMNS`): the others never change. */
 export type TaskImportField = 'label' | 'description' | 'effort' | 'priority' | 'milestone' | 'category' | 'parent';
 
-/** A field of a task the import changes: its value as it goes, and once imported (labels; the parent: its label). */
+/**
+ * Fields of a task out of the table that the import changes all the same: those a top-level task placed under a parent
+ * inherits from it, having no value of its own (as any task moved under a parent).
+ */
+export type TaskImportInheritedField = 'assignees' | 'beneficiaries' | 'slotCondition' | 'hours' | 'minDate' | 'deadline' | 'location';
+
+/**
+ * A field of a task the import changes: its value as it goes, and once imported (labels; the parent: its label; people
+ * by their names, days YYYY-MM-DD). `inherited`: a field out of the table, taken from its new parent.
+ */
 export interface TaskImportChange {
-  field: TaskImportField;
+  field: TaskImportField | TaskImportInheritedField;
   before: string | number | null;
   after: string | number | null;
+  inherited?: boolean;
 }
 
 /**
  * How a row of the table found its task: by the « ID d'import » of a task of the project (`IMPORT_REF`), by its label
- * and its parent (`LABEL`, a single candidate), chosen by hand (`CHOSEN`), a new task chosen by hand (`NEW`), or none
- * yet (`TO_CHOOSE`: no candidate, several, or a parent still to choose).
+ * and its parent (`LABEL`, a single candidate), chosen by hand (`CHOSEN`), a new task (`NEW`: chosen by hand, or under
+ * the row of a new task), or none yet (`TO_CHOOSE`: no candidate, several, or a parent still to choose).
  */
 export type TaskImportMatch = 'IMPORT_REF' | 'LABEL' | 'CHOSEN' | 'NEW' | 'TO_CHOOSE';
 

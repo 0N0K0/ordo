@@ -2,12 +2,14 @@ import {
   categoryKey,
   countOf,
   DEFAULT_LABEL_COLOR,
+  emptyTaskFields,
   groupBy,
   importedTaskInherits,
   LINK_LOOP_MESSAGE,
   marksInherited,
   nameKey,
   reaches,
+  readTaskHours,
   readTaskImport,
   roundNumber,
   TASK_IMPORT_COLUMNS,
@@ -21,6 +23,7 @@ import {
   type TaskImportCheck,
   type TaskImportChoice,
   type TaskImportError,
+  type TaskImportInheritedField,
   type TaskImportMatch,
   type TaskImportRow,
   type TaskInheritableField,
@@ -30,13 +33,12 @@ import { IMPORT_TIMEOUT_REFUSAL, rethrowTimeout } from '../../graphql/errors';
 import { ARCHIVED_MESSAGE, findActive } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
 import { CATEGORY_ID, categoryIdsOf, orderedPair } from '../core/relations';
-import { linksByProject } from '../github/links';
 import { createMilestone } from './milestones';
 import { taskPriorities } from './task-labels';
 import { categoryForLabel } from '../categories/categories';
 import { usableWhere } from '../categories/usable';
 import { addTaskBlock, addTaskRelation, createTask, updateTask, type TaskInput } from './tasks';
-import { effectiveTasks } from './task-inheritance';
+import { effectiveTaskOf, effectiveTasks, loadTaskInheritance } from './task-inheritance';
 import { automated, collectTaskAutomationReports, taskAutomationReports } from './task-automation-engine';
 
 /** Time an import may take before it is rolled back: ten minutes (a few hundred tasks, their links and descriptions). */
@@ -244,10 +246,102 @@ function checkedChoices(
 }
 
 /**
+ * Task that exists already a row placed under its parent takes its inherited values from: its parent, or, up the rows
+ * of new tasks (which inherit them at their creation), the first task of the workspace.
+ * @param {string} parentKey ID of its parent (a row, or an « ID d'import » of the project).
+ * @param {object} context Rows by ID, task of an ID (a placeholder for a new one), whether an id is a task of the workspace.
+ * @returns {string | null} Task (none: only new tasks up to the top).
+ */
+function existingAncestor(parentKey: string, context: { rowsByKey: Map<string, ImportedTask>; idOf: (key: string) => string | undefined; exists: (id: string) => boolean }): string | null {
+  const seen = new Set<string>();
+  let key: string | null = parentKey;
+  while (key !== null && !seen.has(key)) {
+    seen.add(key);
+    const id = context.idOf(key);
+    if (id !== undefined && context.exists(id)) return id;
+    key = context.rowsByKey.get(key)?.parentKey ?? null;
+  }
+  return null;
+}
+
+/** Field of the import shown for each field a task placed under a parent inherits (the project and the columns of the table aside). */
+const ADOPTED_FIELDS: Partial<Record<TaskInheritableField, TaskImportInheritedField>> = {
+  ASSIGNEES: 'assignees',
+  BENEFICIARIES: 'beneficiaries',
+  SLOT_CONDITION: 'slotCondition',
+  HOURS: 'hours',
+  MIN_DATE: 'minDate',
+  DEADLINE: 'deadline',
+  LOCATION: 'location',
+};
+
+/**
+ * Fields out of the table each top-level task placed under a parent inherits from it, as a move does: those without a
+ * value of its own (`emptyTaskFields`), shown with the value it then goes by (people by their names, days YYYY-MM-DD,
+ * « Celle de la tâche parente » for a slot condition, « Celles de la tâche parente » for hours), a parent placed under
+ * another one by the table passing on what it takes from it (rows in order); before: empty, or the date it shows now
+ * (from its milestone, sprint or project), the same date not shown; a value the parent has neither is not shown.
+ * @param {Map<string, string | null>} adopted Rows placed under a parent, by their ID, with the task they inherit from.
+ * @param {Map<string, Target>} targets Task of each row.
+ * @returns {Promise<Map<string, TaskImportChange[]>>} Changes of each row.
+ */
+async function adoptedChanges(adopted: Map<string, string | null>, targets: Map<string, Target>): Promise<Map<string, TaskImportChange[]>> {
+  const context = await loadTaskInheritance();
+  type Value = string | readonly string[];
+  const found = new Map<string, { field: TaskImportInheritedField; before: string; value: Value }[]>();
+  // Values each task placed under a parent takes from it, in the order of the rows: a task placed under one of them
+  // takes them in turn (written after it).
+  const taken = new Map<string, Partial<Record<TaskImportInheritedField, Value>>>();
+  const contributorIds = new Set<string>();
+  const relationIds = new Set<string>();
+  for (const [key, sourceId] of adopted) {
+    const taskId = targets.get(key) as string;
+    const own = context.tasks.get(taskId);
+    const source = sourceId === null ? null : effectiveTaskOf(context, sourceId);
+    const current = effectiveTaskOf(context, taskId);
+    if (!own || !source || !current) continue;
+    const sourceTaken = taken.get(source.id) ?? {};
+    const values: { field: TaskImportInheritedField; before: string; value: Value }[] = [];
+    const mine: Partial<Record<TaskImportInheritedField, Value>> = {};
+    for (const empty of emptyTaskFields(own)) {
+      const field = ADOPTED_FIELDS[empty];
+      if (!field) continue;
+      const of = (task: typeof source) => ({
+        assignees: task.assigneeIds,
+        beneficiaries: [...task.beneficiaryIds, ...task.beneficiaryRelationIds],
+        slotCondition: task.slotCondition ? 'Celle de la tâche parente' : '',
+        hours: readTaskHours(task.hours).cases.length ? 'Celles de la tâche parente' : '',
+        minDate: task.minDate ?? '',
+        deadline: task.deadline ?? '',
+        location: task.location ?? '',
+      })[field];
+      const sourceValue = of(source);
+      const value = sourceValue.length ? sourceValue : (sourceTaken[field] ?? '');
+      if (!value.length) continue;
+      mine[field] = value;
+      // Its dates as they show now (those of its milestone, its sprint, its project), the others empty.
+      const before = field === 'minDate' || field === 'deadline' ? (of(current) as string) : '';
+      if (before === value) continue;
+      if (typeof value !== 'string') value.forEach((id) => (field === 'beneficiaries' && source.beneficiaryRelationIds.includes(id) ? relationIds : contributorIds).add(id));
+      values.push({ field, before, value });
+    }
+    taken.set(taskId, mine);
+    found.set(key, values);
+  }
+  const [contributors, relations] = await Promise.all([
+    contributorIds.size ? prisma.contributor.findMany({ where: { id: { in: [...contributorIds] } }, select: { id: true, name: true } }) : [],
+    relationIds.size ? prisma.treasuryRelation.findMany({ where: { id: { in: [...relationIds] } }, select: { id: true, name: true } }) : [],
+  ]);
+  const names = new Map([...contributors, ...relations].map((person) => [person.id, person.name]));
+  const text = (value: Value) => (typeof value === 'string' ? value : value.map((id) => names.get(id) ?? id).join(', '));
+  return new Map([...found].map(([key, values]) => [key, values.map(({ field, before, value }) => ({ field, before: before || null, after: text(value), inherited: true }))]));
+}
+
+/**
  * Task of each row: the task of the project with its ID as « ID d'import »; else the one chosen (a task, or a new
- * one); else the single task of the project of the same label (`nameKey`) and the same parent (that of its row), with
- * no « ID d'import » and not chosen for another row. No candidate, several, a parent still to choose, or a task found
- * for several rows: to choose.
+ * one); else, under the row of a new task, a new task; else the single task of the project of the same label
+ * (`nameKey`) and the same parent (that of its row), with no « ID d'import » and not chosen for another row. No
+ * candidate, several, a parent still to choose, or a task found for several rows: to choose.
  * @param {readonly ImportedTask[]} rows Rows of the table, parents first.
  * @param {readonly ProjectTask[]} tasks Tasks of the project.
  * @param {object} context Tasks of the project by « ID d'import », choices checked.
@@ -273,12 +367,16 @@ function matchedRows(
         found.set(row.key, { match: taskId === null ? 'NEW' : 'CHOSEN', target: taskId, candidates: [] });
         continue;
       }
-      // Its parent: none, the task of its row (a new one: none of the project has it), or a task out of the table.
+      // Its parent: none, the task of its row, or a task out of the table. Under the row of a new task: a new task too
+      // (no task of the project is under it).
       let parent: string | null | undefined = null;
       if (row.parentKey !== null) {
         const parentRow = found.get(row.parentKey);
-        if (parentRow) parent = parentRow.target === null ? newTaskId(row.parentKey) : parentRow.target;
-        else parent = context.byRef.get(row.parentKey)?.id;
+        if (parentRow?.target === null) {
+          found.set(row.key, { match: 'NEW', target: null, candidates: [] });
+          continue;
+        }
+        parent = parentRow ? parentRow.target : context.byRef.get(row.parentKey)?.id;
       }
       const candidates = tasks.filter((task) => task.importRef === null && !chosen.has(task.id) && nameKey(task.label) === nameKey(row.label) && (parent === undefined || task.parentId === parent));
       const single = candidates.length === 1 && parent !== undefined && !shared.has(candidates[0].id);
@@ -292,8 +390,8 @@ function matchedRows(
 }
 
 /**
- * Reads a table of tasks and checks it against its destination project, nothing written: the project must not be
- * linked to a GitHub board (its tasks are the board's); a priority, a category or a milestone of the table whose only
+ * Reads a table of tasks and checks it against its destination project, nothing written (a project linked to a GitHub
+ * board included: the writes go through the usual services, which send them); a priority, a category or a milestone of the table whose only
  * value of that name is archived is refused (restore it first). Each row goes to a task of the project
  * (`matchedRows`) or to a new task, the columns of the table replacing its values (an empty cell empties the field); a
  * task archived is refused when it would change, get a link, or a sub-task; a parent or a link making a loop is
@@ -311,9 +409,6 @@ async function planImport(text: string, projectId: string, choices: readonly Tas
   const byRef = new Map(list.flatMap((task) => (task.importRef === null ? [] : [[task.importRef, task] as const])));
   const table = readTaskImport(text, new Set(byRef.keys()));
   const errors = [...table.errors];
-  if ((await linksByProject()).has(project.id)) {
-    errors.push({ line: null, key: null, message: 'Le projet est lié à un tableau GitHub : ses tâches sont celles du tableau, l’import est refusé.' });
-  }
   if (options.emptyProject && list.length) errors.push({ line: null, key: null, message: `Le projet contient déjà ${countOf(list.length, 'tâche')} (archivées comprises) : l’import ne se fait que dans un projet sans tâche.` });
   const select = { id: true, label: true, archivedAt: true } as const;
   const [allPriorities, allMilestones, allCategories] = await Promise.all([
@@ -380,6 +475,16 @@ async function planImport(text: string, projectId: string, choices: readonly Tas
     }),
   );
 
+  // Top-level tasks placed under a parent: their fields out of the table without a value of their own inherit it.
+  const adopted = new Map<string, string | null>();
+  for (const row of table.tasks) {
+    const target = targets.get(row.key);
+    const parentId = row.parentKey === null ? null : idOf(row.parentKey);
+    if (typeof target !== 'string' || !parentId || tasks.get(target)?.parentId !== null) continue;
+    adopted.set(row.key, existingAncestor(row.parentKey!, { rowsByKey, idOf, exists: (id) => tasks.has(id) }));
+  }
+  const inheritedChanges = adopted.size ? await adoptedChanges(adopted, targets) : new Map<string, TaskImportChange[]>();
+
   const writes = new Map<string, RowWrites>();
   const rows: TaskImportRow[] = [];
   for (const row of table.tasks) {
@@ -423,6 +528,7 @@ async function planImport(text: string, projectId: string, choices: readonly Tas
       if (write.parent) {
         const newParent = parentId === null || parentId === undefined ? null : (taskLabel(parentId) ?? rowsByKey.get(row.parentKey!)?.label ?? null);
         changes.push({ field: 'parent', before: task.parentId === null ? null : (taskLabel(task.parentId) ?? outsideParents.get(task.parentId) ?? null), after: newParent });
+        changes.push(...(inheritedChanges.get(row.key) ?? []));
       }
       // Archived: refused as soon as it would be written, a change shown or not.
       if ((changes.length || Object.values(write).some(Boolean)) && task.archivedAt) fail(`Tâche ${taskName(task)} : ${ARCHIVED_MESSAGE}`);

@@ -4,7 +4,7 @@ import { prisma } from '../src/db';
 import { BY_POSITION } from '../src/services/core/ordering';
 import { checkTaskImport, importTasks } from '../src/services/tasks/task-import';
 import { taskPriorities, taskStatuses } from '../src/services/tasks/task-labels';
-import { addTaskBlock, addTaskRelation, bulkTransferTasks, setTaskArchived } from '../src/services/tasks/tasks';
+import { addTaskBlock, addTaskRelation, bulkTransferTasks, setTaskArchived, updateTask } from '../src/services/tasks/tasks';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { deleteProject } from '../src/services/projects/projects';
 import { projectFactory, taskFactory } from '../prisma/fixtures/factories';
@@ -274,19 +274,75 @@ describe('import into a project with tasks: edge cases', () => {
     });
   });
 
-  it('leaves to choose the row under a new parent, and the rows finding the same task', async () => {
+  it('makes new the row under a new task; leaves to choose the rows finding the same task', async () => {
     await run(async () => {
       const project = await projectFactory.create();
       const existing = await taskFactory.create({ label: 'Tests', projectId: project.id });
+      // A task of the same label under no parent: not a candidate of a row under a new task.
+      await taskFactory.create({ label: 'Modèle', projectId: project.id });
       const check = await checkTaskImport(csv('1;;;;Socle;;;;;', '1.1;1;;;Modèle;;;;;', '2;;;;Tests;;;;;', '3;;;;tests;;;;;'), project.id, [{ key: '1', taskId: null }]);
       expect(check.rows.map((row) => [row.key, row.match, row.candidates.map((task) => task.id)])).toEqual([
         ['1', 'NEW', []],
-        ['1.1', 'TO_CHOOSE', []],
+        ['1.1', 'NEW', []],
         ['2', 'TO_CHOOSE', [existing.id]],
         ['3', 'TO_CHOOSE', [existing.id]],
       ]);
       const twice = await checkTaskImport(csv('1;;;;Socle;;;;;'), project.id, [{ key: '1', taskId: null }, { key: '1', taskId: existing.id }]);
       expect(twice.errors.map((error) => error.message)).toEqual(['Ligne choisie deux fois.']);
+    });
+  });
+});
+
+describe('import into a project with tasks: inheritance and GitHub', () => {
+  it('shows the empty fields out of the table a top-level task inherits once placed under a parent, then writes them inherited', async () => {
+    await run(async () => {
+      const project = await projectFactory.create();
+      const paul = await prisma.contributor.create({ data: { name: 'Paul', handle: `paul-import-${Date.now()}`, projects: { create: { projectId: project.id } } } });
+      await importTasks(csv('1;;;;Socle;;;;;', '2;;;;Seule;;;;;'), project.id, [], { emptyProject: true });
+      const tasks = await tasksOf(project.id);
+      await updateTask(tasks.get('Socle')!.id, { assigneeIds: [paul.id], deadline: '2027-03-01', location: 'Atelier' });
+      const check = await checkTaskImport(csv('1;;;;Socle;;;;;', '2;1;;;Seule;;;;;'), project.id);
+      expect(check.errors).toEqual([]);
+      expect(check.rows[1].changes).toEqual([
+        { field: 'parent', before: null, after: 'Socle' },
+        { field: 'assignees', before: null, after: 'Paul', inherited: true },
+        { field: 'location', before: null, after: 'Atelier', inherited: true },
+        { field: 'deadline', before: null, after: '2027-03-01', inherited: true },
+      ]);
+      expect((await importTasks(csv('1;;;;Socle;;;;;', '2;1;;;Seule;;;;;'), project.id)).imported).toBe(true);
+      const alone = await prisma.task.findFirstOrThrow({ where: { projectId: project.id, label: 'Seule' }, select: { inheritedFields: true } });
+      expect(alone.inheritedFields).toEqual(expect.arrayContaining(['ASSIGNEES', 'DEADLINE', 'LOCATION']));
+    });
+  });
+
+  it('passes on what a parent placed by the table takes, and what a new parent takes, to the tasks placed under them', async () => {
+    await run(async () => {
+      const project = await projectFactory.create();
+      const paul = await prisma.contributor.create({ data: { name: 'Paul', handle: `paul-chain-${Date.now()}`, projects: { create: { projectId: project.id } } } });
+      await importTasks(csv('1;;;;Haut;;;;;', '2;;;;Milieu;;;;;', '3;;;;Bas;;;;;', '4;;;;Autre;;;;;'), project.id, [], { emptyProject: true });
+      await updateTask((await tasksOf(project.id)).get('Haut')!.id, { assigneeIds: [paul.id], location: 'Atelier' });
+      const inherited = [
+        { field: 'assignees', before: null, after: 'Paul', inherited: true },
+        { field: 'location', before: null, after: 'Atelier', inherited: true },
+      ];
+      // « Milieu » under « Haut », « Bas » under « Milieu »: « Bas » takes what « Milieu » takes.
+      const chain = await checkTaskImport(csv('1;;;;Haut;;;;;', '2;1;;;Milieu;;;;;', '3;2;;;Bas;;;;;', '4;;;;Autre;;;;;'), project.id);
+      expect(chain.rows[2].changes).toEqual([{ field: 'parent', before: null, after: 'Milieu' }, ...inherited]);
+      // « Autre » under a new task (chosen) under « Haut »: it takes what « Haut » has.
+      const under = await checkTaskImport(csv('1;;;;Haut;;;;;', '2;;;;Milieu;;;;;', '3;;;;Bas;;;;;', '5;1;;;Nouvelle;;;;;', '4;5;;;Autre;;;;;'), project.id, [{ key: '5', taskId: null }]);
+      expect(under.rows[3].match).toBe('NEW');
+      expect(under.rows[4].changes).toEqual([{ field: 'parent', before: null, after: 'Nouvelle' }, ...inherited]);
+    });
+  });
+
+  it('imports into a project linked to a GitHub board', async () => {
+    await run(async () => {
+      const project = await projectFactory.create();
+      await prisma.githubProjectLink.create({ data: { projectId: project.id, githubProjectId: `board-import-${Date.now()}`, url: 'https://github.com/orgs/a/projects/1', label: 'Tableau' } });
+      const result = await importTasks(csv('1;;;;Socle;;;;;'), project.id, [{ key: '1', taskId: null }]);
+      expect(result.errors).toEqual([]);
+      expect(result.imported).toBe(true);
+      expect((await tasksOf(project.id)).get('Socle')).toMatchObject({ importRef: '1' });
     });
   });
 });

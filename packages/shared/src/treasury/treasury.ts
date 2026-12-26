@@ -3,7 +3,7 @@ import { percentOf } from '../accounting/accounting-documents';
 import { mapById, sumOf } from '../core/collections';
 import { taggedKey } from '../core/tagged-key';
 import { clipText } from '../core/text';
-import { parseCsv } from '../core/csv';
+import { FILE_ENCODINGS, parseCsv } from '../core/csv';
 import { z } from 'zod';
 import { linkedDocumentIdsSchema, linkedDocumentsFields } from '../core/documents';
 import { END_AFTER_START, endsAfter, markdownSchema, optionalPlainText, optionalText, personNameSchema, requiredText } from '../core/rules';
@@ -803,7 +803,7 @@ export function linkedEntryTotals(entries: readonly LinkableEntry[]): { incoming
 /** Columns of a bank statement in CSV (indexes from 0), as mapped at an import. */
 export const statementMappingSchema = z.object({
   separator: z.enum([';', ',', '\t']),
-  encoding: z.enum(['utf-8', 'windows-1252']),
+  encoding: z.enum(FILE_ENCODINGS),
   /** Lines before the operations (titles…). */
   skipRows: z.number().int().min(0).max(50),
   dateColumn: z.number().int().min(0),
