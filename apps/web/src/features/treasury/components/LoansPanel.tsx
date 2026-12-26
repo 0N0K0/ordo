@@ -92,6 +92,8 @@ export function LoansPanel() {
     });
   }, [loans, settings, words.noun, words.feminine]);
   const view = useDataView({ tableKey: 'treasury-loans', columns, rows, title: 'Prêts', startFooter: LOANS_START_FOOTER, getKey: (row) => row.key });
+  // Grouped by « État », a line is no longer under its relation: its label names it.
+  const byStatus = view.groupColumn?.id === 'status';
   // What is owed today: the actual balances.
   const relations = (loans ?? []).map((item) => item.balance);
   const owedToMe = sumOf(
@@ -146,7 +148,7 @@ export function LoansPanel() {
             : {
                 name: (
                   <Text size="sm" truncate>
-                    {row.label}
+                    {byStatus ? `${row.name} · ${row.label}` : row.label}
                   </Text>
                 ),
                 date: fmt.day(row.date),
