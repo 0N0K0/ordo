@@ -20,9 +20,6 @@ const entry = (id: string, amount: number, linked: string[] = [], lines: number[
     linkedByLines: [],
   }) as unknown as ForecastEntry;
 
-/** Place of the next row. */
-let index = 0;
-
 /**
  * Row of the forecast.
  * @param {number} amount Signed amount of the row (€).
@@ -33,7 +30,6 @@ let index = 0;
  */
 const row = (amount: number, entryId: string | null, date = '2026-12-10', parts: number[] = [amount]): ForecastRow => ({
   item: { amount, entryId, date, kind: entryId ? 'FORECAST' : 'INVOICE', parts: parts.map((part) => ({ amount: part, contextId: null })) } as unknown as ProjectionItem,
-  index: index++,
 });
 
 // A refund expected (+100) mirroring an expense forecast (−100); a repeating forecast (−30 a month) offset by +30.
