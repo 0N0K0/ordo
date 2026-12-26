@@ -5,6 +5,8 @@ import { CaretDownIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { footerTotals, TOTAL_LABELS, type ColumnTotal } from './column-total';
 import { columnAlign, type ColumnAlign, type ShownColumn } from './data-table';
+import { ACTIONS_COLUMN, withPinStyle, type CellPin } from './column-pinning';
+import classes from './DataTable.module.css';
 
 /** Text alignment of a total under a column, as its cells. */
 const TEXT_ALIGN: Record<ColumnAlign, 'left' | 'center' | 'right'> = { start: 'left', center: 'center', end: 'right' };
@@ -23,10 +25,20 @@ interface TableFooterProps<R> {
   after: number;
   /** A row counting in no total (a draft): left out. Optional. Default = every row counts. */
   uncounted?: (row: R) => boolean;
+  /** Attributes of the cells of a pinned column (the cell after the columns: the actions), aligned on those of the rows. Optional. Default = none pinned. */
+  pinOf?: (id: string) => CellPin;
+  /** Attributes of the cell before the columns, pinned as the cells it spans. Optional. Default = not pinned. */
+  leadPin?: CellPin;
 }
 
 /** A part that is the result of the parts above it (a balance): under a rule. */
 const NET_STYLE = { borderTop: '1px solid var(--mantine-color-default-border)', alignSelf: 'stretch' } as const;
+
+/**
+ * No pinned cell.
+ * @returns {CellPin} Attributes.
+ */
+const NO_PIN = (): CellPin => ({});
 
 /**
  * A total written, its parts one under the other (one per currency, money in, money out and their balance), aligned as
@@ -69,17 +81,17 @@ function TotalText<R>({ column, chosen, total }: { column: ShownColumn<R>; chose
  * @param {TableFooterProps<R>} props Component props.
  * @returns {JSX.Element} Footer.
  */
-export function TableFooter<R>({ shown, rows, totals, onChange, before, after, uncounted }: TableFooterProps<R>) {
+export function TableFooter<R>({ shown, rows, totals, onChange, before, after, pinOf = NO_PIN, leadPin = {}, uncounted }: TableFooterProps<R>) {
   const cells = useMemo(() => footerTotals(shown, rows, totals, uncounted), [shown, rows, totals, uncounted]);
   return (
     <Table.Tfoot>
-      <Table.Tr style={{ borderTop: '1px solid var(--mantine-color-default-border)' }} bg="var(--mantine-color-default-hover)">
-        {before > 0 && <Table.Th colSpan={before} />}
+      <Table.Tr style={{ borderTop: '1px solid var(--mantine-color-default-border)' }} className={classes.footerRow}>
+        {before > 0 && <Table.Th colSpan={before} {...leadPin} />}
         {cells.map(({ column, chosen, total }) => {
-          if (!total) return <Table.Th key={column.id} />;
+          if (!total) return <Table.Th key={column.id} {...pinOf(column.id)} />;
           const options = (['count', ...(total.numeric ? (['sum', 'avg', 'median'] as const) : [])] as TableAggregate[]).map((value) => ({ value, label: TOTAL_LABELS[value] }));
           return (
-            <Table.Th key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} fw={500}>
+            <Table.Th key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} fw={500} {...pinOf(column.id)}>
               <ActionsMenu
                 about={`total de « ${column.label} »`}
                 position="bottom-start"
@@ -110,7 +122,7 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after, u
             </Table.Th>
           );
         })}
-        {after > 0 && <Table.Th colSpan={after} />}
+        {after > 0 && <Table.Th colSpan={after} {...pinOf(ACTIONS_COLUMN)} />}
       </Table.Tr>
     </Table.Tfoot>
   );
@@ -123,18 +135,29 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after, u
  * @param {Omit<TableFooterProps<R>, 'onChange'> & { label: string, trProps?: Record<string, unknown> }} props Columns, rows of the group, totals, cells around, name of the group, props of its row.
  * @returns {JSX.Element | null} Row.
  */
-export function GroupFooter<R>({ shown, rows, totals, before, after, label, trProps, uncounted }: Omit<TableFooterProps<R>, 'onChange'> & { label: string; trProps?: Record<string, unknown> }) {
+export function GroupFooter<R>({
+  shown,
+  rows,
+  totals,
+  before,
+  after,
+  label,
+  trProps,
+  pinOf = NO_PIN,
+  leadPin = {},
+  uncounted,
+}: Omit<TableFooterProps<R>, 'onChange'> & { label: string; trProps?: Record<string, unknown> }) {
   const cells = useMemo(() => footerTotals(shown, rows, totals, uncounted), [shown, rows, totals, uncounted]);
   if (!cells.some(({ chosen, total }) => chosen && total)) return null;
   return (
-    <Table.Tr {...trProps} bg="var(--mantine-color-default-hover)" aria-label={`Totaux de « ${label} »`}>
-      {before > 0 && <Table.Td colSpan={before} />}
+    <Table.Tr {...trProps} className={classes.footerRow} aria-label={`Totaux de « ${label} »`}>
+      {before > 0 && <Table.Td colSpan={before} {...leadPin} />}
       {cells.map(({ column, chosen, total }) => (
-        <Table.Td key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} style={{ whiteSpace: 'nowrap' }}>
+        <Table.Td key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} {...withPinStyle(pinOf(column.id), { whiteSpace: 'nowrap' })}>
           {chosen && total && <TotalText column={column} chosen={chosen} total={total} />}
         </Table.Td>
       ))}
-      {after > 0 && <Table.Td colSpan={after} />}
+      {after > 0 && <Table.Td colSpan={after} {...pinOf(ACTIONS_COLUMN)} />}
     </Table.Tr>
   );
 }

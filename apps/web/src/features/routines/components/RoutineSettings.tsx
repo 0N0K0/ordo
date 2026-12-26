@@ -30,7 +30,7 @@ export function RoutineSettings() {
       />
       <PriorityTypeSettings />
       {/* Last: the columns of new views (a long list). */}
-      <ColumnDefaults tableKey="routines" columns={columns} />
+      <ColumnDefaults tableKey="routines" columns={columns} tree />
     </Stack>
   );
 }

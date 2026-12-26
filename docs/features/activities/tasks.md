@@ -222,7 +222,7 @@ Dans la barre latérale des paramètres (page « Tâches », ou paramètres d’
 - Pour les priorités et les types, l’usage compte les tâches et les routines ; la suppression les retire des deux (« … et retirée des 3 tâches et routines qui l’utilisent », « … de la tâche ou de la routine qui l’utilise »).
 - « Catégories » : celles utilisables pour les tâches, en arborescence, partagées avec les autres fonctionnalités ([Catégories](../../business-rules/cross-cutting/categories.md)) ; texte : « Une tâche peut en avoir plusieurs. Synchronisées avec les labels GitHub. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable. ».
 - « Automatisations » : « Des règles « quand … alors … » pour toutes les tâches de l’espace : quand le début est renseigné, le statut passe à « En cours »… » ; le bouton « Gérer les règles » ouvre la page des [automatisations](#automatisations-des-tâches).
-- « Colonnes des nouvelles vues » : colonnes affichées et leur ordre (glisser-déposer) pour les vues créées ensuite ; « Colonnes par défaut » (sous la liste) rétablit celles de l’app. Les vues existantes gardent les leurs.
+- « Colonnes des nouvelles vues » : colonnes affichées, leur ordre (glisser-déposer), colonnes figées et colonne de l’arbre pour les vues créées ensuite ; « Colonnes par défaut » (sous la liste) rétablit celles de l’app. Les vues existantes gardent les leurs.
 
 Chaque liste : ajout, modification, réordonnancement, archivage, suppression avec le nombre de tâches qui l’utilisent (voir [Paramètres](../cross-cutting/settings.md)).
 

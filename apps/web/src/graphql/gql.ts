@@ -25,8 +25,8 @@ type Documents = {
     "\n  mutation DeleteTaskView($id: ID!) {\n    deleteTaskView(id: $id)\n  }\n": typeof types.DeleteTaskViewDocument,
     "\n  mutation SetDefaultTaskView($id: ID!) {\n    setDefaultTaskView(id: $id)\n  }\n": typeof types.SetDefaultTaskViewDocument,
     "\n  mutation MoveTaskView($id: ID!, $index: Int!) {\n    moveTaskView(id: $id, index: $index)\n  }\n": typeof types.MoveTaskViewDocument,
-    "\n  query TableColumnDefaults($tableKey: String!) {\n    tableColumnDefaults(tableKey: $tableKey) {\n      columnOrder\n      hiddenColumns\n    }\n  }\n": typeof types.TableColumnDefaultsDocument,
-    "\n  mutation SetTableColumnDefaults($tableKey: String!, $layout: TableColumnLayoutInput) {\n    setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {\n      columnOrder\n      hiddenColumns\n    }\n  }\n": typeof types.SetTableColumnDefaultsDocument,
+    "\n  query TableColumnDefaults($tableKey: String!) {\n    tableColumnDefaults(tableKey: $tableKey) {\n      columnOrder\n      hiddenColumns\n      pinnedColumns\n      treeColumn\n    }\n  }\n": typeof types.TableColumnDefaultsDocument,
+    "\n  mutation SetTableColumnDefaults($tableKey: String!, $layout: TableColumnLayoutInput) {\n    setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {\n      columnOrder\n      hiddenColumns\n      pinnedColumns\n      treeColumn\n    }\n  }\n": typeof types.SetTableColumnDefaultsDocument,
     "\n  mutation UploadAttachment($file: File!) {\n    uploadAttachment(file: $file) {\n      id\n      filename\n      url\n      isImage\n    }\n  }\n": typeof types.UploadAttachmentDocument,
     "\n  mutation SetSettingsItemLook($kind: SettingsListKind!, $id: ID!, $input: SettingsItemLookInput!) {\n    setSettingsItemLook(kind: $kind, id: $id, input: $input)\n  }\n": typeof types.SetSettingsItemLookDocument,
     "\n  mutation ReorderSettingsItems($kind: SettingsListKind!, $ids: [ID!]!) {\n    reorderSettingsItems(kind: $kind, ids: $ids)\n  }\n": typeof types.ReorderSettingsItemsDocument,
@@ -571,8 +571,8 @@ const documents: Documents = {
     "\n  mutation DeleteTaskView($id: ID!) {\n    deleteTaskView(id: $id)\n  }\n": types.DeleteTaskViewDocument,
     "\n  mutation SetDefaultTaskView($id: ID!) {\n    setDefaultTaskView(id: $id)\n  }\n": types.SetDefaultTaskViewDocument,
     "\n  mutation MoveTaskView($id: ID!, $index: Int!) {\n    moveTaskView(id: $id, index: $index)\n  }\n": types.MoveTaskViewDocument,
-    "\n  query TableColumnDefaults($tableKey: String!) {\n    tableColumnDefaults(tableKey: $tableKey) {\n      columnOrder\n      hiddenColumns\n    }\n  }\n": types.TableColumnDefaultsDocument,
-    "\n  mutation SetTableColumnDefaults($tableKey: String!, $layout: TableColumnLayoutInput) {\n    setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {\n      columnOrder\n      hiddenColumns\n    }\n  }\n": types.SetTableColumnDefaultsDocument,
+    "\n  query TableColumnDefaults($tableKey: String!) {\n    tableColumnDefaults(tableKey: $tableKey) {\n      columnOrder\n      hiddenColumns\n      pinnedColumns\n      treeColumn\n    }\n  }\n": types.TableColumnDefaultsDocument,
+    "\n  mutation SetTableColumnDefaults($tableKey: String!, $layout: TableColumnLayoutInput) {\n    setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {\n      columnOrder\n      hiddenColumns\n      pinnedColumns\n      treeColumn\n    }\n  }\n": types.SetTableColumnDefaultsDocument,
     "\n  mutation UploadAttachment($file: File!) {\n    uploadAttachment(file: $file) {\n      id\n      filename\n      url\n      isImage\n    }\n  }\n": types.UploadAttachmentDocument,
     "\n  mutation SetSettingsItemLook($kind: SettingsListKind!, $id: ID!, $input: SettingsItemLookInput!) {\n    setSettingsItemLook(kind: $kind, id: $id, input: $input)\n  }\n": types.SetSettingsItemLookDocument,
     "\n  mutation ReorderSettingsItems($kind: SettingsListKind!, $ids: [ID!]!) {\n    reorderSettingsItems(kind: $kind, ids: $ids)\n  }\n": types.ReorderSettingsItemsDocument,
@@ -1150,11 +1150,11 @@ export function graphql(source: "\n  mutation MoveTaskView($id: ID!, $index: Int
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query TableColumnDefaults($tableKey: String!) {\n    tableColumnDefaults(tableKey: $tableKey) {\n      columnOrder\n      hiddenColumns\n    }\n  }\n"): typeof import('./graphql').TableColumnDefaultsDocument;
+export function graphql(source: "\n  query TableColumnDefaults($tableKey: String!) {\n    tableColumnDefaults(tableKey: $tableKey) {\n      columnOrder\n      hiddenColumns\n      pinnedColumns\n      treeColumn\n    }\n  }\n"): typeof import('./graphql').TableColumnDefaultsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SetTableColumnDefaults($tableKey: String!, $layout: TableColumnLayoutInput) {\n    setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {\n      columnOrder\n      hiddenColumns\n    }\n  }\n"): typeof import('./graphql').SetTableColumnDefaultsDocument;
+export function graphql(source: "\n  mutation SetTableColumnDefaults($tableKey: String!, $layout: TableColumnLayoutInput) {\n    setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {\n      columnOrder\n      hiddenColumns\n      pinnedColumns\n      treeColumn\n    }\n  }\n"): typeof import('./graphql').SetTableColumnDefaultsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

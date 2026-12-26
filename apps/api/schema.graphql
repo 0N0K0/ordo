@@ -7446,17 +7446,29 @@ type SubscribableCalendar {
 }
 
 """
-Columns new views of a data table of the workspace start with: their order and those hidden.
+Columns new views of a data table of the workspace start with: their order, those hidden, those pinned, the column of its tree.
 """
 type TableColumnDefaults {
   columnOrder: [String!]!
   hiddenColumns: [String!]!
+
+  """Columns pinned on the left, in their order among the columns."""
+  pinnedColumns: [String!]!
+
+  """
+  Column carrying the tree of a table of rows in a tree; null: the label.
+  """
+  treeColumn: String
 }
 
-"""Order and hidden columns of a data table."""
+"""
+Order, hidden and pinned columns of a data table, and the column of its tree.
+"""
 input TableColumnLayoutInput {
   columnOrder: [String!]!
   hiddenColumns: [String!]!
+  pinnedColumns: [String!]!
+  treeColumn: String
 }
 
 type Task {
