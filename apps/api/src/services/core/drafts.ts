@@ -1,13 +1,13 @@
 import { ancestorsOf, groupBy, mapById, subtreeOf } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
-import { clientError, fieldError } from '../../graphql/errors';
+import { clientError, fieldError, refusalOf } from '../../graphql/errors';
 import { DRAFT_PARENT_MESSAGE } from '@ordo/shared';
 import { DRAFT_ARCHIVED_MESSAGE, NOT_DRAFT } from './draft-rules';
 import { archivedError, cascadeState, type CascadeRows, keptIds, refuseArchivedTreeItem, refuseUnderDraft, type TreeItem, type TreeState } from './archive';
 import { modelDelegate } from './delegate';
+import { topmostIn } from './trees';
 import { assertAllExist, findOrNotFound } from './lookup';
-import { topmostIds } from './trees';
 
 export { DRAFT_ARCHIVED_MESSAGE, NOT_DRAFT } from './draft-rules';
 
@@ -51,6 +51,35 @@ export interface DraftOptions {
    * giving back the state they had: those drafts on their own); the others given are left. Optional. Default = none.
    */
   ownDrafts?: readonly string[];
+  /**
+   * Locks of a domain, taken on all the elements given at the start of the transaction, before they are read (a
+   * forecast locked as its pointing locks it). Optional. Default = none.
+   */
+  locks?: DraftLocks;
+  /**
+   * The elements refused are left as they were, each with the message of its refusal (`DraftOutcome.left`), the others
+   * changed; else a refusal on one leaves all of them. Optional. Default = all or none.
+   */
+  leaveRefused?: boolean;
+}
+
+/** Locks of the domains, taken before their elements are read (`DraftOptions.locks`). */
+export type DraftLocks = Partial<Record<DraftableKind, (ids: string[]) => Promise<void>>>;
+
+/** An element left as it was by a change of state that leaves the refused ones (`leaveRefused`). */
+export interface DraftLeft {
+  /** Element. */
+  id: string;
+  /** Message of its refusal. */
+  message: string;
+}
+
+/** What a change of state did (`draftElements`). */
+export interface DraftOutcome {
+  /** The elements given, each once, in the order given, but those left. */
+  ids: string[];
+  /** The elements left as they were, with the message of their refusal (none unless `leaveRefused`). */
+  left: DraftLeft[];
 }
 
 /** The draft state of the trees: `draft`, and `draftByCascade` on the sub-items made drafts along with their parent. */
@@ -97,49 +126,165 @@ interface DraftTreeDelegate<T> {
 const treeDelegate = <T = DraftTreeItem>(model: 'task' | 'routine') => modelDelegate<DraftTreeDelegate<T>>(model);
 
 /**
+ * Refusal of a work on one element, its writes undone when it is refused (a savepoint of the transaction under way): an
+ * element is changed whole, or not at all.
+ * @param {() => Promise<void>} work Checks and writes of the element.
+ * @returns {Promise<string | null>} Message of its refusal (BAD_USER_INPUT), null when it is done.
+ */
+async function refusalApart(work: () => Promise<void>): Promise<string | null> {
+  await prisma.$executeRaw`SAVEPOINT draft_element`;
+  const message = await refusalOf(work);
+  if (message !== null) await prisma.$executeRaw`ROLLBACK TO SAVEPOINT draft_element`;
+  await prisma.$executeRaw`RELEASE SAVEPOINT draft_element`;
+  return message;
+}
+
+/**
  * Makes elements of a kind drafts, or active, all at once (an id given twice counts once), in one transaction; a task
  * or a routine goes with its sub-items (`draftTree`; made a draft, one under another one of the selection goes with
- * it; made active, each one of the selection is, from the top down). Each must exist (« Élément introuvable. »); an archived one is read only (« Élément
- * archivé… »). The domain checks the elements whose state changes first (`checks`), then writes its rows (`rows`); made
- * drafts, those of `ownDrafts` are drafts on their own.
+ * it; made active, each one of the selection is, from the top down). Each must exist (« Élément introuvable. »); an
+ * archived one is read only (« Élément archivé… »). The domain locks its elements first (`locks`), checks those whose
+ * state changes (`checks`), then writes its rows (`rows`); made drafts, those of `ownDrafts` are drafts on their own.
+ * All or none: a refusal on one leaves the others as they were; with `leaveRefused`, each element is checked and
+ * written on its own, whole or not at all, those refused left with their message (made drafts, one under an accepted
+ * one of the selection goes with it, one under a refused one is checked on its own).
  * @param {DraftWrites} rows Writes of the draft state of each kind, given by their domains.
  * @param {DraftableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} draft Makes them drafts (else active).
- * @param {DraftOptions} [options] Checks of the domains, drafts on their own. Optional. Default = none.
- * @returns {Promise<string[]>} The elements, each once, in the order given.
+ * @param {DraftOptions} [options] Checks and locks of the domains, drafts on their own, refused ones left. Optional. Default = none, all or none.
+ * @returns {Promise<DraftOutcome>} The elements, each once, in the order given, but those left; those left.
  */
-export async function draftElements(rows: DraftWrites, kind: DraftableKind, ids: readonly string[], draft: boolean, { checks = {}, ownDrafts = [] }: DraftOptions = {}): Promise<string[]> {
+export async function draftElements(
+  rows: DraftWrites,
+  kind: DraftableKind,
+  ids: readonly string[],
+  draft: boolean,
+  { checks = {}, locks = {}, ownDrafts = [], leaveRefused = false }: DraftOptions = {},
+): Promise<DraftOutcome> {
   const unique = [...new Set(ids)];
   await assertAllExist(delegate(kind), unique, 'Élément');
-  if (!unique.length) return unique;
-  if (kind === 'TASK' || kind === 'ROUTINE') {
-    const model = DRAFTABLE[kind];
-    // All of them or none: a refusal on one leaves the others as they were.
-    return inTransaction(async () => {
-      const items = treeDelegate(model);
-      const byId = mapById(await items.findMany({ select: TREE_SELECT }));
-      // An archived one, or one read only through an archived ancestor, refused even under another of the selection.
-      for (const id of unique) await refuseArchivedTreeItem(items, byId.get(id)!);
-      const topmost = await topmostIds(model, unique);
-      await checks[kind]?.(topmost, draft);
-      // Made active: those under another of the selection too (a draft on its own stays one), from the top down.
-      const order = draft ? topmost : [...unique].sort((a, b) => ancestorsOf(byId, a).length - ancestorsOf(byId, b).length);
-      for (const id of order) await draftTree(model, rows[kind], id, draft, kind === 'TASK' ? 'Tâche' : 'Routine');
-      // An undo of an activation: those that were drafts on their own are again, under another one of the selection too.
-      const own = ownDrafts.filter((ownId) => unique.includes(ownId));
-      if (draft && own.length) await rows[kind].writeMany({ id: { in: own }, draft: true }, { draftByCascade: false });
-      return unique;
-    });
+  const left: DraftLeft[] = [];
+  /**
+   * Elements a work accepts: all of them, or its refusal thrown; with `leaveRefused`, the work run on each alone
+   * (`refusalApart`), those refused left with their message.
+   * @param {readonly string[]} some Elements.
+   * @param {(ids: string[]) => Promise<void>} work Checks (and writes) of elements.
+   * @returns {Promise<string[]>} Those accepted, in their order.
+   */
+  const accepted = async (some: readonly string[], work: (ids: string[]) => Promise<void>): Promise<string[]> => {
+    if (!some.length) return [];
+    if (!leaveRefused) {
+      await work([...some]);
+      return [...some];
+    }
+    const kept: string[] = [];
+    for (const id of some) {
+      const message = await refusalApart(() => work([id]));
+      if (message === null) kept.push(id);
+      else left.push({ id, message });
+    }
+    return kept;
+  };
+  /**
+   * What was done: the elements, but those left.
+   * @returns {DraftOutcome} Outcome.
+   */
+  const outcome = (): DraftOutcome => {
+    const refused = new Set(left.map((item) => item.id));
+    return { ids: unique.filter((id) => !refused.has(id)), left };
+  };
+  if (!unique.length) return outcome();
+  // All of them or none (or each whole or not at all): a refusal leaves its elements as they were.
+  return inTransaction(async () => {
+    await locks[kind]?.(unique);
+    if (kind === 'TASK' || kind === 'ROUTINE') await draftTrees(rows[kind], kind, unique, draft, { check: checks[kind], ownDrafts, accepted, leaveRefused });
+    else {
+      const found = mapById(await delegate(kind).findMany({ where: { id: { in: unique } }, select: { id: true, archivedAt: true, draft: true } }));
+      // An archived element is read only: restored first.
+      const open = await accepted(unique, async (some) => {
+        if (some.some((id) => found.get(id)?.archivedAt)) throw archivedError();
+      });
+      const changing = await accepted(
+        open.filter((id) => found.get(id)?.draft !== draft),
+        async (some) => checks[kind]?.(some, draft),
+      );
+      if (changing.length) await rows[kind](changing, draft);
+    }
+    return outcome();
+  });
+}
+
+/** How the items of a tree selected change state (`draftTrees`). */
+interface DraftTreesOptions {
+  /** Checks of the domain. Optional. */
+  check?: (ids: string[], draft: boolean) => Promise<void>;
+  /** Drafts on their own (`DraftOptions.ownDrafts`). */
+  ownDrafts: readonly string[];
+  /** Elements a work accepts (all, or each on its own: `draftElements`). */
+  accepted: (some: readonly string[], work: (ids: string[]) => Promise<void>) => Promise<string[]>;
+  /** Each element checked and written on its own (`DraftOptions.leaveRefused`). */
+  leaveRefused: boolean;
+}
+
+/**
+ * Makes items of a tree (tasks, routines) selected drafts, or active, inside the transaction of `draftElements`: an
+ * archived one, or one read only through an archived ancestor, refused even under another of the selection; made
+ * drafts, each topmost one with its sub-items (one under another accepted goes with it); made active, each one of the
+ * selection, from the top down (a draft on its own under another one too).
+ * @param {CascadeRows<TreeItem>} rows Writes of the rows of the tree, given by its domain.
+ * @param {DraftTreeKind} kind Kind.
+ * @param {string[]} unique Items, each once.
+ * @param {boolean} draft Makes them drafts (else active).
+ * @param {DraftTreesOptions} options Checks, drafts on their own, acceptance.
+ * @returns {Promise<void>}
+ */
+async function draftTrees(rows: CascadeRows<TreeItem>, kind: DraftTreeKind, unique: string[], draft: boolean, { check, ownDrafts, accepted, leaveRefused }: DraftTreesOptions): Promise<void> {
+  const model = DRAFTABLE[kind];
+  const what = kind === 'TASK' ? 'Tâche' : 'Routine';
+  const items = treeDelegate(model);
+  const byId = mapById(await items.findMany({ select: TREE_SELECT }));
+  const open = await accepted(unique, async (some) => {
+    for (const id of some) await refuseArchivedTreeItem(items, byId.get(id)!);
+  });
+  const topDown = [...open].sort((a, b) => ancestorsOf(byId, a).length - ancestorsOf(byId, b).length);
+  if (!draft) {
+    for (const id of topDown) {
+      await accepted([id], async (one) => {
+        await check?.(one, false);
+        await draftTree(model, rows, id, false, what);
+      });
+    }
+    return;
   }
-  const found = await delegate(kind).findMany({ where: { id: { in: unique } }, select: { id: true, archivedAt: true, draft: true } });
-  // An archived element is read only: restored first.
-  if (found.some((item) => item.archivedAt)) throw archivedError();
-  const changing = found.filter((item) => item.draft !== draft).map((item) => item.id);
-  if (!changing.length) return unique;
-  await checks[kind]?.(changing, draft);
-  await prisma.$transaction([rows[kind](changing, draft)]);
-  return unique;
+  const done = new Set<string>();
+  /**
+   * Whether an item is under one made a draft already (it went along with it).
+   * @param {string} id Item.
+   * @returns {boolean} Under one done.
+   */
+  const underDone = (id: string): boolean => !topmostIn(byId, [...done, id]).includes(id);
+  if (!leaveRefused) {
+    // All or none: the topmost ones checked together, then each made a draft with its sub-items.
+    const tops = topmostIn(byId, topDown);
+    await check?.(tops, true);
+    for (const id of tops) await draftTree(model, rows, id, true, what);
+    tops.forEach((id) => done.add(id));
+  } else {
+    // From the top down, each one checked and made a draft with its sub-items; one under an accepted one goes with it.
+    for (const id of topDown) {
+      if (underDone(id)) continue;
+      const kept = await accepted([id], async (one) => {
+        await check?.(one, true);
+        await draftTree(model, rows, id, true, what);
+      });
+      if (kept.length) done.add(id);
+    }
+  }
+  // An undo of an activation: those that were drafts on their own are again, under another one of the selection too
+  // (those left out, or under one left, untouched).
+  const own = ownDrafts.filter((ownId) => open.includes(ownId) && (done.has(ownId) || underDone(ownId)));
+  if (own.length) await rows.writeMany({ id: { in: own }, draft: true }, { draftByCascade: false });
 }
 
 /**

@@ -156,14 +156,14 @@ export function deleteItemsAction<R>(
  * @param {boolean} options.on Every row checked is in the state already.
  * @param {[string, string]} options.labels Labels of the button: to switch it on, to switch it off.
  * @param {[ReactNode, ReactNode]} options.icons Icons: to switch it on, to switch it off.
- * @param {(on: boolean) => Promise<unknown>} options.apply Puts the rows in the state, or out of it.
- * @param {(on: boolean) => string} options.done Success message of a switch.
- * @param {(on: boolean) => () => void} [options.undo] Undo of a switch, putting each row back as it was. Optional. Default = the opposite switch.
+ * @param {(on: boolean) => Promise<T>} options.apply Puts the rows in the state, or out of it.
+ * @param {(on: boolean, result: T) => string} options.done Success message of a switch, given what `apply` gave back.
+ * @param {(on: boolean, result: T) => () => void} [options.undo] Undo of a switch, putting each row back as it was, given what `apply` gave back. Optional. Default = the opposite switch.
  * @param {() => void} [options.clear] Clears the selection once done (the rows leave the table). Optional.
  * @param {boolean} [options.loading] Running. Optional.
  * @returns {SelectionAction} Action.
  */
-export function switchRowsAction({
+export function switchRowsAction<T = unknown>({
   on,
   labels,
   icons,
@@ -176,9 +176,9 @@ export function switchRowsAction({
   on: boolean;
   labels: [string, string];
   icons: [ReactNode, ReactNode];
-  apply: (on: boolean) => Promise<unknown>;
-  done: (on: boolean) => string;
-  undo?: (on: boolean) => () => void;
+  apply: (on: boolean) => Promise<T>;
+  done: (on: boolean, result: T) => string;
+  undo?: (on: boolean, result: T) => () => void;
   clear?: () => void;
   loading?: boolean;
 }): SelectionAction {
@@ -187,8 +187,8 @@ export function switchRowsAction({
     icon: on ? icons[1] : icons[0],
     loading,
     onClick: () =>
-      void apply(!on).then(() => {
-        notifyWithUndo(done(!on), undo?.(!on) ?? (() => void apply(on).catch(onMutationError)));
+      void apply(!on).then((result) => {
+        notifyWithUndo(done(!on, result), undo?.(!on, result) ?? (() => void apply(on).catch(onMutationError)));
         clear?.();
       }, onMutationError),
   };

@@ -1,5 +1,5 @@
 import { prisma } from '../../db';
-import { DRAFTABLE, type DraftableKind } from '../../services/core/drafts';
+import { DRAFTABLE, type DraftableKind, type DraftLeft } from '../../services/core/drafts';
 import { modelDelegate } from '../../services/core/delegate';
 import { draftRefusal, setDraft } from '../../services/workspaces/drafts';
 import { builder } from '../builder';
@@ -48,6 +48,22 @@ const DraftItem = builder.unionType('DraftItem', {
   resolveType: (item) => typeOfItem.get(item) ?? null,
 });
 
+const DraftLeftRef = builder.objectRef<DraftLeft>('DraftLeft').implement({
+  description: 'An element left as it was by setDraft with leaveRefused, and why.',
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    message: t.exposeString('message', { description: 'Message of its refusal (the one setDraft would refuse it with).' }),
+  }),
+});
+
+const DraftChangeRef = builder.objectRef<{ items: object[]; left: DraftLeft[] }>('DraftChange').implement({
+  description: 'What setDraft did: the elements as saved, and those left as they were (leaveRefused).',
+  fields: (t) => ({
+    items: t.field({ type: [DraftItem], description: 'The elements given, as saved, in the order given, but those left.', resolve: (change) => change.items as never[] }),
+    left: t.field({ type: [DraftLeftRef], description: 'The elements left as they were, with their refusal (none without leaveRefused).', resolve: (change) => change.left }),
+  }),
+});
+
 /** What the models of the drafts are reloaded with. */
 interface ReloadDelegate {
   findMany(args: { where: { id: { in: string[] } } }): PromiseLike<{ id: string }[]>;
@@ -73,19 +89,21 @@ builder.queryFields((t) => ({
 
 builder.mutationFields((t) => ({
   setDraft: t.field({
-    type: [DraftItem],
+    type: DraftChangeRef,
     description:
-      'Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused; never with time spent); an archived one is read only; an entry of the treasury only as a forecast; a task already an issue on GitHub never; a recurring invoice with invoices to issue, a shopping list bought, ordered or paid, a list contained in another never. Gives the elements back as saved, in the order given.',
+      'Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused; never with time spent); an archived one is read only; an entry of the treasury only as a forecast, never pointed; a task already an issue on GitHub never; a recurring invoice with invoices to issue, a shopping list bought, ordered or paid, a list contained in another never. All or none, or, with leaveRefused, each element whole or not at all, those refused left as they were with their message. Gives the elements back as saved, in the order given, and those left.',
     args: {
       kind: t.arg({ type: DraftableKindEnum, required: true }),
       ids: t.arg.idList({ required: true }),
       draft: t.arg.boolean({ required: true }),
       ownDrafts: t.arg.idList({ description: 'Undo of an activation: tasks or routines made drafts on their own, even under another one of the selection (those that were). Omitted: none.' }),
+      leaveRefused: t.arg.boolean({ description: 'The elements refused are left as they were (given back in left with their message), the others changed. Omitted: a refusal on one leaves all of them.' }),
     },
-    resolve: async (_root, { kind, ids, draft, ownDrafts }) => {
-      const items = await reloadedAll(modelDelegate<ReloadDelegate>(DRAFTABLE[kind], prisma), {}, setDraft(kind, ids, draft, ownDrafts ?? []));
+    resolve: async (_root, { kind, ids, draft, ownDrafts, leaveRefused }) => {
+      const outcome = await setDraft(kind, ids, draft, { ownDrafts: ownDrafts ?? [], leaveRefused: leaveRefused ?? false });
+      const items = await reloadedAll(modelDelegate<ReloadDelegate>(DRAFTABLE[kind], prisma), {}, Promise.resolve(outcome.ids));
       for (const item of items) typeOfItem.set(item, TYPE_OF[kind]);
-      return items as never[];
+      return { items, left: outcome.left };
     },
   }),
 }));

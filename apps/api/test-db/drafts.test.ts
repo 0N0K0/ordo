@@ -179,9 +179,9 @@ describe('mutation setDraft', () => {
     const list = await inWorkspace(() => newList('Valise'));
     const context = { req: {} as Request, res: {} as Response, session: {} as Context['session'], enteredWorkspace: null } satisfies Context;
     const result = await runInWorkspace(workspace, async () =>
-      execute({ schema, document: parse('mutation ($ids: [ID!]!) { setDraft(kind: LIST, ids: $ids, draft: true) { ... on List { id label draft } } }'), variableValues: { ids: [list.id] }, contextValue: context }),
+      execute({ schema, document: parse('mutation ($ids: [ID!]!) { setDraft(kind: LIST, ids: $ids, draft: true) { items { ... on List { id label draft } } left { id message } } }'), variableValues: { ids: [list.id] }, contextValue: context }),
     );
     expect(result.errors).toBeUndefined();
-    expect(result.data).toEqual({ setDraft: [{ id: list.id, label: 'Valise', draft: true }] });
+    expect(result.data).toEqual({ setDraft: { items: [{ id: list.id, label: 'Valise', draft: true }], left: [] } });
   });
 });

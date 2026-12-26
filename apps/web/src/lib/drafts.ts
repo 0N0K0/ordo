@@ -1,4 +1,4 @@
-import { agreed, plural } from '@ordo/shared';
+import { agreed, countOf, plural } from '@ordo/shared';
 import type { DraftableKind } from '../graphql/graphql';
 
 export type { DraftableKind };
@@ -44,17 +44,23 @@ interface DraftedMessageOptions {
   feminine?: boolean;
   /** Number of elements. Optional. Default = 1. */
   count?: number;
+  /** Elements of a selection left as they were (refused), with the messages of their refusals. Optional. Default = none. */
+  left?: { count: number; reasons: readonly string[] };
 }
 
 /**
- * Message of an element made a draft or active: « Tâche « Bilan » mise en brouillon. », « 3 routines rendues actives. ».
+ * Message of an element made a draft or active: « Tâche « Bilan » mise en brouillon. », « 3 routines rendues actives. »;
+ * those of a selection left as they were told after, with why: « 3 prévisions mises en brouillon, 1 laissée : Prévision
+ * pointée : … ».
  * @param {string} label What is changed (« Tâche « Bilan » », « 3 routines »).
  * @param {boolean} draft Made a draft (else active).
- * @param {DraftedMessageOptions} [options] Agreement. Optional. Default = masculine, one.
+ * @param {DraftedMessageOptions} [options] Agreement, those left. Optional. Default = masculine, one, none left.
  * @returns {string} Message.
  */
-export function draftedMessage(label: string, draft: boolean, { feminine = false, count = 1 }: DraftedMessageOptions = {}): string {
-  return `${label} ${draft ? `${feminine ? plural(count, 'mise') : 'mis'} en brouillon` : `${agreed('rendu', feminine, count)} ${activeWord(feminine, count)}`}.`;
+export function draftedMessage(label: string, draft: boolean, { feminine = false, count = 1, left }: DraftedMessageOptions = {}): string {
+  const changed = `${label} ${draft ? `${feminine ? plural(count, 'mise') : 'mis'} en brouillon` : `${agreed('rendu', feminine, count)} ${activeWord(feminine, count)}`}`;
+  if (!left?.count) return `${changed}.`;
+  return `${changed}, ${countOf(left.count, agreed('laissé', feminine))} : ${[...new Set(left.reasons)].join(' ')}`;
 }
 
 /**
@@ -68,9 +74,9 @@ export function draftArchiveHint(feminine = false, count = 1): string {
   return `Rendez-${them} ${activeWord(feminine, count)} pour ${plural(count, 'l’archiver', 'les archiver')}.`;
 }
 
-/** Mutation making drafts or active, as `useSetDraft` gives it (only its promise is used). */
+/** Mutation making drafts or active, as `useSetDraft` gives it (only its promise is used): the elements left, with why. */
 export interface DraftMutation {
-  mutateAsync: (variables: { ids: readonly string[]; draft: boolean; ownDrafts?: readonly string[] }) => Promise<unknown>;
+  mutateAsync: (variables: { ids: readonly string[]; draft: boolean; ownDrafts?: readonly string[]; leaveRefused?: boolean }) => Promise<readonly { id: string; message: string }[] | void>;
   isPending?: boolean;
 }
 

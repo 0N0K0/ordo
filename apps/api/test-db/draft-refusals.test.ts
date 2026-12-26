@@ -224,7 +224,7 @@ describe('annuler rend l’état exact d’avant', () => {
       const other = await taskFactory.create({ label: 'Autre' });
       const otherChild = await taskFactory.create({ label: 'Sous autre', parentId: other.id });
       await setDraft('TASK', [other.id], true);
-      await setDraft('TASK', [parent.id, own.id, along.id], true, [parent.id, own.id, otherChild.id]);
+      await setDraft('TASK', [parent.id, own.id, along.id], true, { ownDrafts: [parent.id, own.id, otherChild.id] });
       expect(await taskState(otherChild.id)).toEqual([true, true, false]);
       expect(await taskState(parent.id)).toEqual([true, false, false]);
       expect(await taskState(own.id)).toEqual([true, false, false]);

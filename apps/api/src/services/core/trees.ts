@@ -118,7 +118,7 @@ async function removeTreeNode(rows: TreeNodeRows, item: { id: string; parentId: 
  * @param {readonly string[]} ids Selected items.
  * @returns {string[]} Those without a selected ancestor, in the order given.
  */
-function topmostIn(byId: ReadonlyMap<string, TreeNode>, ids: readonly string[]): string[] {
+export function topmostIn(byId: ReadonlyMap<string, TreeNode>, ids: readonly string[]): string[] {
   const selected = new Set(ids);
   // eslint-disable-next-line no-restricted-syntax -- topmostIds itself.
   return ids.filter((id) => !ancestorsOf(byId, id).some((parent) => selected.has(parent.id)));
