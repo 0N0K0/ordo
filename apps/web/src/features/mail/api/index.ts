@@ -1,6 +1,6 @@
 import { keepPreviousData, useIsFetching, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { keptMailsKey, mailQueryKey, mailSearchesKey, mailSearchResultsKey } from '../../../api/query-keys';
+import { keptMailsKey, mailQueryKey, mailSearchesKey, mailMessageKey, mailSearchResultsKey, projectMailsKey } from '../../../api/query-keys';
 import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
@@ -743,7 +743,7 @@ export function useUnreadMails(accountIds: string[]) {
  */
 export function useMailMessage(params: { accountId: string; folder: string; uid: number } | null) {
   return useQuery({
-    queryKey: [...mailQueryKey, 'message', params],
+    queryKey: [...mailMessageKey, params],
     queryFn: async () => (await executeLong(MailMessageDocument, params!)).mailMessage,
     enabled: params !== null,
     staleTime: 5 * 60_000,
@@ -790,7 +790,7 @@ export function useTodoMailCount(enabled: boolean) {
 export function useProjectMails(projectId: string, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: [...mailQueryKey, 'project', projectId],
+    queryKey: [...projectMailsKey, projectId],
     queryFn: async () => (await execute(ProjectMailsDocument, { projectId })).projectMails,
   });
 }

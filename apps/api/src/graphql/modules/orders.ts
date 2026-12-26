@@ -217,10 +217,14 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(orders.deleteOrder(id)),
   }),
-  attachShoppingOrderEntry: t.boolean({
-    description: 'Attaches an order to the treasury entry paying it (adding its split by person), or detaches it (entryId null).',
+  attachShoppingOrderEntry: t.prismaField({
+    type: 'ShoppingOrder',
+    description: 'Attaches an order to the treasury entry paying it (adding its split by person), or detaches it (entryId null); gives the order back as saved.',
     args: { id: t.arg.id({ required: true }), entryId: t.arg.id() },
-    resolve: (_root, { id, entryId }) => done(attachEntry({ orderId: id }, entryId || null)),
+    resolve: async (query, _root, { id, entryId }) => {
+      await attachEntry({ orderId: id }, entryId || null);
+      return reloaded(prisma.shoppingOrder, query, { id });
+    },
   }),
   createShoppingDelivery: t.prismaField({
     type: 'ShoppingDelivery',

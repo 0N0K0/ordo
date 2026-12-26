@@ -130,18 +130,30 @@ export function archivedUnsubscribed(changing: ArchiveTargets, archived: boolean
   ];
 }
 
+/** What a subscription shows of its calendar. */
+const SUBSCRIPTION_VIEW = { calendar: { include: { workspace: { select: { id: true, label: true, kind: true } } } } } as const;
+
+/**
+ * A subscription as the agenda shows it.
+ * @param {{ id: string, calendar: { id: string, label: string, color: string, workspace: { id: string, label: string, kind: WorkspaceKind } } }} subscription Subscription, read with `SUBSCRIPTION_VIEW`.
+ * @returns {CalendarSubscriptionView} View.
+ */
+const subscriptionView = ({ id, calendar }: { id: string; calendar: { id: string; label: string; color: string; workspace: CalendarSubscriptionView['workspace'] } }): CalendarSubscriptionView => ({
+  id,
+  calendarId: calendar.id,
+  label: calendar.label,
+  color: calendar.color,
+  workspace: calendar.workspace,
+});
+
 /**
  * Calendars of other workspaces shown in this one, in their order; archived ones never (archiving one removes its
  * subscriptions).
  * @returns {Promise<CalendarSubscriptionView[]>} Subscriptions.
  */
 export async function listSubscriptions(): Promise<CalendarSubscriptionView[]> {
-  const subscriptions = await prisma.calendarSubscription.findMany({
-    where: { calendar: { archivedAt: null } },
-    orderBy: BY_POSITION_ONLY,
-    include: { calendar: { include: { workspace: { select: { id: true, label: true, kind: true } } } } },
-  });
-  return subscriptions.map(({ id, calendar }) => ({ id, calendarId: calendar.id, label: calendar.label, color: calendar.color, workspace: calendar.workspace }));
+  const subscriptions = await prisma.calendarSubscription.findMany({ where: { calendar: { archivedAt: null } }, orderBy: BY_POSITION_ONLY, include: SUBSCRIPTION_VIEW });
+  return subscriptions.map(subscriptionView);
 }
 
 /**
@@ -164,17 +176,18 @@ export async function subscribableCalendars(): Promise<SubscribableCalendar[]> {
 
 /**
  * Shows a calendar of another workspace in this one (read only); an archived one is refused (« Ce calendrier est
- * archivé. »: it is not restored from here).
+ * archivé. »: it is not restored from here). Already shown: nothing changes.
  * @param {string} calendarId Calendar.
- * @returns {Promise<void>}
+ * @returns {Promise<CalendarSubscriptionView>} Its subscription, as saved.
  */
-export async function subscribe(calendarId: string): Promise<void> {
+export async function subscribe(calendarId: string): Promise<CalendarSubscriptionView> {
   const calendar = await orNotFound(unscopedPrisma.calendar.findUnique({ where: { id: calendarId }, select: { workspaceId: true, archivedAt: true } }), 'Calendrier');
   if (calendar.workspaceId === currentWorkspaceId()) throw clientError('BAD_USER_INPUT', 'Ce calendrier appartient déjà à cet espace.');
   refuseForeignArchived(calendar, 'calendar');
-  if (await prisma.calendarSubscription.findFirst({ where: { calendarId }, select: { id: true } })) return;
+  const existing = await prisma.calendarSubscription.findFirst({ where: { calendarId }, include: SUBSCRIPTION_VIEW });
+  if (existing) return subscriptionView(existing);
   const position = await nextPositionIn('calendarSubscription');
-  await prisma.calendarSubscription.create({ data: { calendarId, position } });
+  return subscriptionView(await prisma.calendarSubscription.create({ data: { calendarId, position }, include: SUBSCRIPTION_VIEW }));
 }
 
 /**

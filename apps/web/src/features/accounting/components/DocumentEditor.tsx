@@ -253,7 +253,7 @@ function Editor({ document }: { document: AccountingDocument }) {
             close();
             void settled()
               .then(() => mutations.finalize.mutateAsync(document.id))
-              .then((number) => notifySuccess(`Document validé : ${number}.`))
+              .then((finalized) => notifySuccess(`Document validé : ${finalized.number ?? ''}.`))
               .catch(onMutationError);
           }}
         />

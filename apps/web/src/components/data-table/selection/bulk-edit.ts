@@ -6,7 +6,7 @@ import { itemCellLabel } from '../cells/cell-field';
 import { ALL_COLUMNS, type BulkSelection } from './bulk-selection';
 
 /** What saving in bulk needs of a table: its selection, the key and the order of its rows. */
-interface BulkTable<R> {
+export interface BulkTable<R> {
   selection: BulkSelection | null;
   keyOf: ((row: R) => string) | null;
   /** Rows shown. */

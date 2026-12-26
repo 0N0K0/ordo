@@ -613,13 +613,14 @@ const asKind = (kind: DefaultScheduleKind) => ({
 /**
  * Kinds of schedules of the other workspaces (with their schedules without kind, when there are), by workspace,
  * with whether this one shows them.
+ * @param {string} [workspaceId] Only those of this workspace. Optional. Default = every other workspace.
  * @returns {Promise<ForeignScheduleKind[]>} Kinds.
  */
-export async function foreignScheduleKinds(): Promise<ForeignScheduleKind[]> {
+export async function foreignScheduleKinds(workspaceId?: string): Promise<ForeignScheduleKind[]> {
   const subscriptions = await scheduleSubscriptions();
   const subscribed = new Map(subscriptions.map((item) => [foreignSlotKind(item.sourceWorkspaceId, item.typeId), item]));
   const workspaces = await unscopedPrisma.workspace.findMany({
-    where: { id: { not: currentWorkspaceId() } },
+    where: { id: workspaceId && workspaceId !== currentWorkspaceId() ? workspaceId : { not: currentWorkspaceId() } },
     orderBy: BY_POSITION,
     select: {
       id: true,
@@ -814,27 +815,23 @@ export async function setScheduleSubscriptionUnavailable(
  * kind is refused (« Ce type est archivé. »: it is not restored from here).
  * @param {string} sourceWorkspaceId Workspace of the schedules.
  * @param {string | null} typeId Kind; none: the schedules without kind.
- * @returns {Promise<void>}
+ * @returns {Promise<ForeignScheduleKind | null>} The kind, shown (`foreignScheduleKinds`); none: schedules without kind of a workspace that has none.
  */
-export async function subscribeScheduleKind(sourceWorkspaceId: string, typeId: string | null): Promise<void> {
+export async function subscribeScheduleKind(sourceWorkspaceId: string, typeId: string | null): Promise<ForeignScheduleKind | null> {
   if (sourceWorkspaceId === currentWorkspaceId()) throw clientError('BAD_USER_INPUT', 'Ces créneaux appartiennent déjà à cet espace.');
   await assertExists(unscopedPrisma.workspace, sourceWorkspaceId, 'Espace');
   if (typeId) {
     const type = await orNotFound(unscopedPrisma.scheduleType.findFirst({ where: { id: typeId, workspaceId: sourceWorkspaceId }, select: { archivedAt: true } }), 'Type de créneau');
     refuseForeignArchived(type, 'scheduleType');
   }
-  // Already shown: nothing to do (the database holds one per kind, a partial index for the schedules without kind).
-  if (
-    await prisma.workScheduleSubscription.findFirst({
-      where: { sourceWorkspaceId, typeId },
-      select: { id: true },
-    })
-  )
-    return;
-  await prisma.workScheduleSubscription.create({ data: { sourceWorkspaceId, typeId } }).catch((error: unknown) => {
-    // Subscribed meanwhile (another tab): it is shown, as asked.
-    if (!isUniqueConflict(error)) throw error;
-  });
+  // Already shown: nothing to write (the database holds one per kind, a partial index for the schedules without kind).
+  if (!(await prisma.workScheduleSubscription.findFirst({ where: { sourceWorkspaceId, typeId }, select: { id: true } }))) {
+    await prisma.workScheduleSubscription.create({ data: { sourceWorkspaceId, typeId } }).catch((error: unknown) => {
+      // Subscribed meanwhile (another tab): it is shown, as asked.
+      if (!isUniqueConflict(error)) throw error;
+    });
+  }
+  return (await foreignScheduleKinds(sourceWorkspaceId)).find((kind) => kind.workspace.id === sourceWorkspaceId && kind.typeId === typeId) ?? null;
 }
 
 /**

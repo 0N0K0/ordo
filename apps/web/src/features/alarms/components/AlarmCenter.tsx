@@ -76,8 +76,10 @@ export function AlarmCenter() {
       const reminded = routineRingOf(key);
       const routine = reminded && data?.routines.find((item) => item.id === reminded.routineId);
       if (reminded && routine && routine.currentDate === reminded.date) {
-        // A reminder « À HH:MM » ticks the first time of the day not ticked, as when it rang.
-        const slot = reminded.slot ?? possibleSlots(routine.slots).find((item) => !item.done)?.index ?? 0;
+        // A reminder « À HH:MM » ticks the first required time of the day not ticked, as when it rang (an optional one
+        // never rings); else the first one not ticked.
+        const open = possibleSlots(routine.slots).filter((item) => !item.done);
+        const slot = reminded.slot ?? (open.find((item) => !item.optional) ?? open[0])?.index ?? 0;
         return [markDoneAction(() => tickLatest(routine, slot))];
       }
       const birthday = birthdayRingOf(key, people ?? []);

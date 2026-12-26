@@ -173,7 +173,7 @@ describe('liste et commande payées', () => {
       return {
         update: await refusalOf(updateOrder(order, { itemIds: [milk, bread] })),
         create: await refusalOf(createOrder(list, { ...ORDER, itemIds: [bread] })),
-        product: await addProducts({ orderId: order }, [product.id]),
+        product: (await addProducts({ orderId: order }, [product.id])).length,
         butter: (await prisma.shoppingItem.findMany({ where: { shoppingListId: list, productId: product.id }, select: { orderId: true }, orderBy: BY_POSITION_ONLY })).map((item) => item.orderId !== null),
         // Not bought yet: not paid by the list, it may be ordered.
         jam: await refusalOf(updateOrder(order, { itemIds: [milk, jam] })),

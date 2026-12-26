@@ -471,10 +471,12 @@ export async function editablePlace(target: ItemTarget): Promise<ItemPlace> {
  * copy of an item of a shopping list).
  * @param {ItemPlace} place List, order and holder.
  * @param {(ReturnType<typeof copyOf> & { sources?: { create: ReturnType<typeof copiedSourceRows> } })[]} rows Items.
- * @returns {Promise<void>}
+ * @returns {Promise<string[]>} Items created, in their order.
  */
-async function createItems(place: ItemPlace, rows: (ReturnType<typeof copyOf> & { sources?: { create: ReturnType<typeof copiedSourceRows> } })[]): Promise<void> {
-  for (const row of rows) await prisma.shoppingItem.create({ data: { ...row, ...place } });
+async function createItems(place: ItemPlace, rows: (ReturnType<typeof copyOf> & { sources?: { create: ReturnType<typeof copiedSourceRows> } })[]): Promise<string[]> {
+  const created: string[] = [];
+  for (const row of rows) created.push((await prisma.shoppingItem.create({ data: { ...row, ...place }, select: { id: true } })).id);
+  return created;
 }
 
 /**
@@ -648,9 +650,9 @@ export async function addItem(target: ItemTarget, input: ShoppingItemInput): Pro
  * the same product ordered from two stores).
  * @param {ItemTarget} target List or order.
  * @param {string[]} productIds Products.
- * @returns {Promise<number>} Number of products added or put in the order.
+ * @returns {Promise<string[]>} Items added, or put in the order (those first).
  */
-export async function addProducts(target: ItemTarget, productIds: string[]): Promise<number> {
+export async function addProducts(target: ItemTarget, productIds: string[]): Promise<string[]> {
   const place = await editablePlace(target);
   const ids = [...new Set(productIds)];
   if (ids.length > 500) throw clientError('BAD_USER_INPUT', '500 produits au plus à la fois.');
@@ -670,11 +672,11 @@ export async function addProducts(target: ItemTarget, productIds: string[]): Pro
     const movedProducts = new Set(moved.map((item) => item.productId));
     const added = products.filter((product) => !present.has(product.id) && !movedProducts.has(product.id));
     const start = await nextPositionIn('shoppingItem', holderItems(place.holderId));
-    await createItems(
+    const created = await createItems(
       place,
       added.map((product, index) => copyOf(product, product.id, start + index)),
     );
-    return added.length + movedProducts.size;
+    return [...moved.map((item) => item.id), ...created];
   });
 }
 

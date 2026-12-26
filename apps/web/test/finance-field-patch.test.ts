@@ -131,7 +131,7 @@ describe('what a patch of a finance item reloads besides the item written from i
   });
 
   it('an entry label: the projection and the entries showing it as a link (lists, forecasts, search, one entry)', () => {
-    expect(entryTouchedKeys({ label: 'Marché' })).toEqual([treasuryProjectionKey, ...TREASURY_ENTRY_KEYS]);
+    expect(entryTouchedKeys({ label: 'Marché' })).toEqual([treasuryProjectionKey, treasuryLoansKey, ...TREASURY_ENTRY_KEYS]);
   });
 
   it('an entry method: the settings (its entries counted) and the open documents (their payments show it); its payer: the projection and the settings', () => {

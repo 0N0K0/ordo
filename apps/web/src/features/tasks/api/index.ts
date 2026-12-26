@@ -225,7 +225,9 @@ const DuplicateTaskDocument = graphql(`
 
 const MoveTaskDocument = graphql(`
   mutation MoveTask($id: ID!, $beforeId: ID, $parentId: ID) {
-    moveTask(id: $id, beforeId: $beforeId, parentId: $parentId)
+    moveTask(id: $id, beforeId: $beforeId, parentId: $parentId) {
+      id
+    }
   }
 `);
 

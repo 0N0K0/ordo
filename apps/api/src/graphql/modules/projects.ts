@@ -224,15 +224,19 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(projects.deleteProject(id)),
   }),
-  moveProject: t.boolean({
-    description: 'Moves a project with its sub-projects.',
+  moveProject: t.prismaField({
+    type: 'Project',
+    description: 'Moves a project with its sub-projects; gives it back as saved.',
     args: {
       id: t.arg.id({ required: true }),
       parentId: t.arg.id({ description: 'Target parent project, null for a root project.' }),
       clientId: t.arg.id({ description: 'Client of a root project, null for "no client" (ignored with a parent).' }),
       index: t.arg.int({ required: true }),
     },
-    resolve: (_root, { id, parentId, clientId, index }) => done(projects.moveProject(id, { parentId: parentId ?? null, clientId: clientId ?? null, index })),
+    resolve: async (query, _root, { id, parentId, clientId, index }) => {
+      await projects.moveProject(id, { parentId: parentId ?? null, clientId: clientId ?? null, index });
+      return reloaded(prisma.project, query, { id });
+    },
   }),
 }));
 

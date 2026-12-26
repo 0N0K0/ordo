@@ -108,16 +108,25 @@ async function removeTreeNode(rows: TreeNodeRows, item: { id: string; parentId: 
 }
 
 /**
+ * Topmost items of a selection in a tree already read: a selected item under another selected one moves or goes with it.
+ * @param {ReadonlyMap<string, TreeNode>} byId Items of the tree, by id.
+ * @param {readonly string[]} ids Selected items.
+ * @returns {string[]} Those without a selected ancestor, in the order given.
+ */
+function topmostIn(byId: ReadonlyMap<string, TreeNode>, ids: readonly string[]): string[] {
+  const selected = new Set(ids);
+  // eslint-disable-next-line no-restricted-syntax -- topmostIds itself.
+  return ids.filter((id) => !ancestorsOf(byId, id).some((parent) => selected.has(parent.id)));
+}
+
+/**
  * Topmost items of a selection: a selected item under another selected one moves or goes with it.
  * @param {OrderedModel} model Model.
  * @param {readonly string[]} ids Selected items.
  * @returns {Promise<string[]>} Those without a selected ancestor, in the order given.
  */
 export async function topmostIds(model: OrderedModel, ids: readonly string[]): Promise<string[]> {
-  const selected = new Set(ids);
-  const byId = mapById(await delegate(model).findMany({ select: { id: true, parentId: true } }));
-  // eslint-disable-next-line no-restricted-syntax -- topmostIds itself.
-  return ids.filter((id) => !ancestorsOf(byId, id).some((parent) => selected.has(parent.id)));
+  return topmostIn(mapById(await delegate(model).findMany({ select: { id: true, parentId: true } })), ids);
 }
 
 /**
@@ -136,35 +145,38 @@ export async function deletedTreeIds(model: OrderedModel, ids: readonly string[]
 /**
  * Deletes items of a tree (tasks, routines): with their whole sub-tree, or alone, their children going up a level.
  * Ids missing are skipped; selected items moved up by the deletion of their parent are deleted too. The tree is read
- * here, its rows deleted by its domain (`rows`), in one transaction (that of its caller when it has one), the ids
+ * once, here, its rows deleted by its domain (`rows`), in one transaction (that of its caller when it has one), the ids
  * deleted dropped from the saved filters once at the end when its domain gives `forget`.
  * @param {OrderedModel} model Model, read here.
  * @param {TreeItemRows} rows Writes of its rows, given by its domain.
  * @param {readonly string[]} ids Items.
  * @param {boolean} withSubtree Their sub-trees are deleted too (else moved up a level).
- * @param {(ids: string[]) => Promise<void>} [before] Run before each deletion, with the ids about to go (links to forget…). Optional.
+ * @param {(ids: string[]) => Promise<void>} [before] Run before the deletions, with the ids about to go (links to forget…): once with the
+ *   sub-trees; alone, once with the topmost items, then once with every item selected. Optional.
  * @returns {Promise<void>}
  */
 export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, ids: readonly string[], withSubtree: boolean, before?: (ids: string[]) => Promise<void>): Promise<void> {
   await inTransaction(async () => {
     const unique = [...new Set(ids)];
-    const deleted = new Set<string>();
-    for (const id of await topmostIds(model, unique)) {
-      const item = await delegate(model).findUnique({ where: { id }, select: { id: true, parentId: true } });
-      if (!item) continue;
-      const gone = withSubtree ? await subtreeIds(model, id) : [id];
+    if (!unique.length) return;
+    const tree = await delegate(model).findMany({ select: { id: true, parentId: true } });
+    const byId = mapById(tree);
+    const topmost = topmostIn(byId, unique).flatMap((id) => byId.get(id) ?? []);
+    if (withSubtree) {
+      const gone = [...new Set(topmost.flatMap((item) => [...subtreeOf(tree, item.id)]))];
+      if (!gone.length) return;
       await before?.(gone);
-      if (withSubtree) await rows.removeAll(gone);
-      else await removeTreeNode(rows, item);
-      for (const goneId of gone) deleted.add(goneId);
+      await rows.removeAll(gone);
+      await rows.forget?.(gone);
+      return;
     }
+    if (topmost.length) await before?.(topmost.map((item) => item.id));
+    // Each goes with its children lifted under its own parent: none is under another (topmost).
+    for (const item of topmost) await removeTreeNode(rows, item);
     // Selected items moved up by the deletion of their parent are still selected: deleted as well.
-    if (!withSubtree && unique.length) {
-      await before?.(unique);
-      await rows.removeAll(unique);
-      for (const goneId of unique) deleted.add(goneId);
-    }
-    if (deleted.size) await rows.forget?.([...deleted]);
+    await before?.(unique);
+    await rows.removeAll(unique);
+    await rows.forget?.(unique);
   });
 }
 

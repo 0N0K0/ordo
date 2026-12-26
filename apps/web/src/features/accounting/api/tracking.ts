@@ -93,7 +93,9 @@ const MarkSent = graphql(`
 `);
 const AcceptQuote = graphql(`
   mutation AcceptQuote($id: ID!, $date: Date!, $file: File) {
-    acceptQuote(id: $id, date: $date, file: $file)
+    acceptQuote(id: $id, date: $date, file: $file) {
+      id
+    }
   }
 `);
 const RemoveSignedQuote = graphql(`
@@ -115,7 +117,9 @@ const DeleteReminder = graphql(`
 `);
 const RecordPayment = graphql(`
   mutation RecordDocumentPayment($id: ID!, $input: DocumentPaymentInput!) {
-    recordDocumentPayment(id: $id, input: $input)
+    recordDocumentPayment(id: $id, input: $input) {
+      id
+    }
   }
 `);
 

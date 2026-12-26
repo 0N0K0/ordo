@@ -647,10 +647,15 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), includeSubtasks: t.arg.boolean({ required: true }) },
     resolve: async (query, _root, { id, includeSubtasks }) => reloaded(prisma.task, query, tasks.duplicateTask(id, includeSubtasks)),
   }),
-  moveTask: t.boolean({
-    description: 'Places a task before another one in the manual order (at the end when beforeId is null), and under ' + 'parentId when given (null: top-level task; omitted: parent unchanged).',
+  moveTask: t.prismaField({
+    type: 'Task',
+    description:
+      'Places a task before another one in the manual order (at the end when beforeId is null), and under parentId when given (null: top-level task; omitted: parent unchanged); gives it back as saved.',
     args: { id: t.arg.id({ required: true }), beforeId: t.arg.id(), parentId: t.arg.id() },
-    resolve: (_root, { id, beforeId, parentId }) => done(tasks.moveTask(id, beforeId ?? null, parentId)),
+    resolve: async (query, _root, { id, beforeId, parentId }) => {
+      await tasks.moveTask(id, beforeId ?? null, parentId);
+      return reloaded(prisma.task, query, { id });
+    },
   }),
   setTasksClosed: t.boolean({
     description: 'Closes tasks as done (reason omitted) or as cancelled (NOT_PLANNED), or reopens them; a closed task no longer blocks other tasks. A task already closed keeps its closing date and takes the new reason.',

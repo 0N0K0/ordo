@@ -5,7 +5,7 @@ import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/m
 import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
-import { accountingQueryKey, clientDocumentCountQueryKey, mailQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
+import { accountingQueryKey, clientDocumentCountQueryKey, PROJECT_MAIL_KEYS, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
 import type { ClientFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
@@ -220,7 +220,9 @@ const ClientDocumentCountDocument = graphql(`
 
 const MoveProjectDocument = graphql(`
   mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
-    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
+    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index) {
+      id
+    }
   }
 `);
 
@@ -424,8 +426,8 @@ export function useSetClientArchived() {
 export function useDeleteClient() {
   return useProjectTreeMutation({
     mutationFn: async (variables: { id: string; deleteProjects: boolean }) => (await execute(DeleteClientDocument, variables)).deleteClient,
-    // Tasks of deleted projects leave them, their mail copies and search folders go with them: all refreshed too.
-    also: [tasksQueryKey, mailQueryKey],
+    // Tasks of deleted projects leave them, their mail copies and search folders go with them: refreshed too.
+    also: [tasksQueryKey, ...PROJECT_MAIL_KEYS],
     optimistic: (workspace, { id, deleteProjects }) => ({
       ...workspace,
       clients: workspace.clients.filter((client) => client.id !== id),
@@ -548,8 +550,8 @@ export function useSetProjectArchived() {
 export function useDeleteProject() {
   return useProjectTreeMutation({
     mutationFn: async (variables: { id: string }) => (await execute(DeleteProjectDocument, variables)).deleteProject,
-    // Its tasks leave it, its mail copies and search folders go with it: all refreshed too.
-    also: [tasksQueryKey, mailQueryKey],
+    // Its tasks leave it, its mail copies and search folders go with it: refreshed too.
+    also: [tasksQueryKey, ...PROJECT_MAIL_KEYS],
     optimistic: (workspace, { id }) => {
       const removed = subtreeOf(workspace.projects, id);
       return { ...workspace, projects: workspace.projects.filter((project) => !removed.has(project.id)) };

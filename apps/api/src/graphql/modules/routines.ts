@@ -1,9 +1,9 @@
 import { momentPossible, momentsDone, parseOptionalDay, sumOf } from '@ordo/shared';
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
-import { reloaded } from '../reload';
+import { reloaded, reloadedAll } from '../reload';
 import { env } from '../../env';
-import { clientError, done, orNotFound } from '../errors';
+import { clientError, orNotFound } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
 import * as routines from '../../services/routines/routines';
 import { convertRoutineToTask, convertTaskToRoutine } from '../../services/routines/conversion';
@@ -171,13 +171,13 @@ const RoutineReminderOccurrenceRef = builder.objectRef<routines.RoutineReminderO
     firstDay: t.field({
       type: 'Date',
       nullable: true,
-      description: 'First day of its opening its condition allows one of its times of the day not ticked on (the first day « Ma journée » shows it): the day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of the opening; the due day `date`: those from the end); null: none (those do not ring).',
+      description: 'First day of its opening its condition allows one of its required times of the day not ticked on: the day its reminders counted from the opening ring on or count from (« À HH:MM », « N jours avant », « avant » the start or the end of the opening; the due day `date`: those from the end); null: none (those do not ring).',
       resolve: (occurrence) => parseOptionalDay(occurrence.firstDay),
     }),
-    slots: t.field({ type: [RoutineReminderSlotRef], description: 'Its times of the day not ticked allowed on its real due day, with their hours that day (the moments its reminders « N min avant » the due day count from: `routineSlotAnchors`).', resolve: (occurrence) => occurrence.slots }),
+    slots: t.field({ type: [RoutineReminderSlotRef], description: 'Its required times of the day not ticked (an optional one never rings) allowed on its real due day, with their hours that day (the moments its reminders « N min avant » the due day count from: `routineSlotAnchors`).', resolve: (occurrence) => occurrence.slots }),
     openingSlots: t.field({
       type: [RoutineReminderSlotRef],
-      description: 'Its times of the day not ticked allowed on `firstDay`, with their hours that day (the moments its reminders « N min avant » the start or the end of the opening count from).',
+      description: 'Its required times of the day not ticked (an optional one never rings) allowed on `firstDay`, with their hours that day (the moments its reminders « N min avant » the start or the end of the opening count from).',
       resolve: (occurrence) => occurrence.openingSlots,
     }),
   }),
@@ -549,7 +549,7 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
 
 /** Outcome of a patch of a routine: the links it removed, and the routine with its sub-routines (those following it) as saved. */
 const RoutinePatchResult = builder.objectRef<{ removedLinks: number; ids: string[] }>('RoutinePatchResult').implement({
-  description: 'Outcome of a patch of a routine.',
+  description: 'Outcome of a save or a patch of a routine: the links removed, the routine and its sub-routines as saved.',
   fields: (t) => ({
     removedLinks: t.exposeInt('removedLinks', { description: 'Links removed because they left the project tree.' }),
     routines: t.prismaField({
@@ -559,6 +559,14 @@ const RoutinePatchResult = builder.objectRef<{ removedLinks: number; ids: string
     }),
   }),
 });
+
+/**
+ * Outcome of a save or a patch of a routine: the links it removed, the routine and its sub-routines.
+ * @param {string} id Routine saved.
+ * @param {number} removedLinks Links removed because they left the project tree.
+ * @returns {Promise<{ removedLinks: number, ids: string[] }>} Outcome.
+ */
+const routineSaved = async (id: string, removedLinks: number): Promise<{ removedLinks: number; ids: string[] }> => ({ removedLinks, ids: await subtreeIds('routine', id) });
 
 const RoutineSlotTickInput = builder.inputType('RoutineSlotTick', {
   description: 'A time of the day of a routine ticked again at the time it was done (the undo of an untick).',
@@ -911,14 +919,15 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), confirm: t.arg.boolean({ description: 'What is lost is confirmed.' }) },
     resolve: async (query, _root, { id, confirm }) => reloaded(prisma.task, query, { id: await convertRoutineToTask(id, confirm ?? false) }),
   }),
-  copySubRoutines: t.int({
-    description: 'Copies the sub-routines of a routine under its copy (theirs too); returns how many were copied.',
+  copySubRoutines: t.prismaField({
+    type: ['Routine'],
+    description: 'Copies the sub-routines of a routine under its copy (theirs too); gives the copies as saved, each after its parent.',
     args: { fromId: t.arg.id({ required: true }), toId: t.arg.id({ required: true }) },
-    resolve: (_root, { fromId, toId }) => routines.copySubRoutines(fromId, toId),
+    resolve: (query, _root, { fromId, toId }) => reloadedAll(prisma.routine, query, routines.copySubRoutines(fromId, toId)),
   }),
   updateRoutine: t.field({
-    type: RemovedLinksResult,
-    description: 'Saves a routine; moved to another project tree, it loses its links out of it (told back).',
+    type: RoutinePatchResult,
+    description: 'Saves a routine; moved to another project tree, it loses its links out of it (told back). Gives back the routine and its sub-routines as saved.',
     args: {
       id: t.arg.id({ required: true }),
       input: t.arg({ type: RoutineInputType, required: true }),
@@ -926,11 +935,13 @@ builder.mutationFields((t) => ({
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
       restoredExceptions: t.arg({ type: ['String'], description: RESTORED_EXCEPTIONS_DESCRIPTION }),
     },
-    resolve: (_root, { id, input, restoring, confirmLoss, restoredExceptions }) =>
+    resolve: async (_root, { id, input, restoring, confirmLoss, restoredExceptions }) => {
       // An undo puts back what was there: nothing asked.
-      removedLinks(
-        routines.withRestoredExceptions(id, restoredExceptions ?? [], () => routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) })),
-      ),
+      const removed = await routines.withRestoredExceptions(id, restoredExceptions ?? [], () =>
+        routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) }),
+      );
+      return routineSaved(id, removed);
+    },
   }),
   patchRoutine: t.field({
     type: RoutinePatchResult,
@@ -980,14 +991,18 @@ builder.mutationFields((t) => ({
       if (input.slotCondition !== undefined) changes.slotCondition = (input.slotCondition ?? null) as RoutineInput['slotCondition'];
       if (input.exceptions !== undefined && input.exceptions !== null) changes.exceptions = input.exceptions as RoutineInput['exceptions'];
       const removed = await routines.withRestoredExceptions(id, restoredExceptions ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear }));
-      return { removedLinks: removed, ids: await subtreeIds('routine', id) };
+      return routineSaved(id, removed);
     },
   }),
-  moveRoutine: t.boolean({
+  moveRoutine: t.prismaField({
+    type: 'Routine',
     description:
-      'Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved.',
+      'Places a routine before another one in the global manual order (at the end when beforeId is null), and under parentId when given (null: top level; omitted: parent unchanged); categoryIds, when given, become its categories. A new parent that makes occurrences with comments disappear (its « quand » inherited) asks confirmLoss: CONFIRMATION_REQUIRED, nothing moved. Gives it back as saved.',
     args: { id: t.arg.id({ required: true }), beforeId: t.arg.id(), parentId: t.arg.id(), categoryIds: t.arg.idList(), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
-    resolve: (_root, { id, beforeId, parentId, categoryIds, confirmLoss }) => done(routines.moveRoutine(id, beforeId ?? null, parentId, categoryIds || null, confirmLoss ?? false)),
+    resolve: async (query, _root, { id, beforeId, parentId, categoryIds, confirmLoss }) => {
+      await routines.moveRoutine(id, beforeId ?? null, parentId, categoryIds || null, confirmLoss ?? false);
+      return reloaded(prisma.routine, query, { id });
+    },
   }),
   bulkUpdateRoutines: t.field({
     type: RemovedLinksResult,
@@ -1092,8 +1107,10 @@ builder.mutationFields((t) => ({
       return routines.deleteRoutineOccurrence(id, date, scope);
     },
   }),
-  removeRoutineException: t.boolean({
-    description: 'Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before.',
+  removeRoutineException: t.prismaField({
+    type: 'Routine',
+    description:
+      'Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before. Gives the routine back as saved.',
     args: {
       id: t.arg.id({ required: true }),
       from: t.arg({ type: 'Date', required: true }),
@@ -1101,7 +1118,10 @@ builder.mutationFields((t) => ({
       undo: t.arg.boolean({ description: 'Undo of a cancel or a merge: the occurrence comes back with the exception it had before (moved, kept apart, other times).' }),
       to: t.arg({ type: 'Date', description: 'Last day of a period removed whole (from the list of its exceptions); omitted: the exception of that day (a day of a period stands apart from it).' }),
     },
-    resolve: (_root, { id, from, comments, undo, to }) => done(routines.removeRoutineException(id, from, comments ?? [], undo ?? false, to ?? null)),
+    resolve: async (query, _root, { id, from, comments, undo, to }) => {
+      await routines.removeRoutineException(id, from, comments ?? [], undo ?? false, to ?? null);
+      return reloaded(prisma.routine, query, { id });
+    },
   }),
   setRoutineDone: t.field({
     type: 'Date',

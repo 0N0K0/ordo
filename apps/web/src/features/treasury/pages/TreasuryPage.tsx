@@ -38,7 +38,8 @@ import {
 import { EntriesPanel } from '../components/EntriesPanel';
 import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../components/entry-columns';
-import { forecastColumns, type ForecastRow } from '../lib/treasury-columns';
+import { forecastColumns, forecastPointable, type ForecastRow } from '../lib/treasury-columns';
+import { usePointedRows } from '../hooks/use-pointing';
 import { useEntryEnv } from '../hooks/use-entry-env';
 import { type AnyEntry, type EntrySave } from '../lib/entry-env';
 import { bulkCellLabels, bulkSaver, changeOf } from '../../../components/data-table/selection/bulk-edit';
@@ -163,6 +164,12 @@ export function TreasuryPage() {
     }
   };
   const forecastLabel = bulkCellLabels<ForecastRow>(forecastView, (row) => row.item.label);
+  // A forecast, each occurrence of a repeated one, an actual entry to come: pointed alone, at once (archived ones read only).
+  const forecastPointed = usePointedRows<ForecastRow>(
+    forecastView,
+    (row) => (forecastOf(row)?.archived ? null : forecastPointable(row, forecastOf(row))),
+    (row) => forecastLabel('pointed', row, 'Pointé'),
+  );
   const forecastBulk = bulkSaver<ForecastRow, Partial<EntryValues>>(forecastView, (row, change) => saveForecasts([row], () => change), saveForecasts);
   /**
    * Save of a column of a row, as the entry cells call it.
@@ -307,6 +314,7 @@ export function TreasuryPage() {
                 ).values(),
               ];
               return [
+                forecastPointed.action(rows, 'mouvement', clear),
                 {
                   ...archiveItemsAction(entries, setArchived, { noun: 'prévision', feminine: true, clear }),
                   disabled: entries.length === 0,
@@ -330,7 +338,7 @@ export function TreasuryPage() {
             isArchived={(row) => row.item.archived || (forecastOf(row)?.archived ?? false)}
             details={(row) => {
               const entry = forecastOf(row);
-              return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} amount={occurrenceAmountOf(entry, row.item.occurrenceDate ?? null)} /> : null;
+              return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} amount={occurrenceAmountOf(entry, row.item.occurrenceDate ?? null)} occurrence={row.item.occurrenceDate ?? null} /> : null;
             }}
             cells={(row) => {
               const { item } = row;
@@ -399,6 +407,7 @@ export function TreasuryPage() {
                 // An entry: its cell (`entryFieldCells`); else the name of its payer.
                 ...(!entry && { payer: <Text size="sm">{item.payerName ?? ''}</Text> }),
                 amount: entry ? forecastAmountCell(row, entry) : <SignedAmount value={item.amount} />,
+                pointed: forecastPointed.cell(row),
               };
             }}
             actions={(row) => {

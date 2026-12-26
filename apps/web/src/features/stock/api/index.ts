@@ -147,7 +147,9 @@ const DeleteLot = graphql(`
 `);
 const MoveStock = graphql(`
   mutation MoveStock($input: StockMoveInput!) {
-    moveStock(input: $input)
+    moveStock(input: $input) {
+      id
+    }
   }
 `);
 const SetProductStock = graphql(`

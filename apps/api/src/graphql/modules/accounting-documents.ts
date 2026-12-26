@@ -542,10 +542,11 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(docs.deleteDocument(id)),
   }),
-  finalizeAccountingDocument: t.string({
-    description: 'Makes a draft final; returns its number.',
+  finalizeAccountingDocument: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Makes a draft final (it gets its number); gives it back as saved.',
     args: { id: t.arg.id({ required: true }) },
-    resolve: async (_root, { id }) => (await docs.finalizeDocument(id)).number ?? '',
+    resolve: (query, _root, { id }) => reloaded(prisma.accountingDocument, query, docs.finalizeDocument(id)),
   }),
   createDocumentFrom: t.prismaField({
     type: 'AccountingDocument',

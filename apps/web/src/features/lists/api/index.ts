@@ -199,7 +199,9 @@ const AddListItem = graphql(`
 `);
 const AddListProducts = graphql(`
   mutation AddListProducts($listId: ID!, $productIds: [ID!]!) {
-    addListProducts(listId: $listId, productIds: $productIds)
+    addListProducts(listId: $listId, productIds: $productIds) {
+      id
+    }
   }
 `);
 const AddListChild = graphql(`
@@ -266,7 +268,9 @@ const SetListLinks = graphql(`
 `);
 const ResetChecklist = graphql(`
   mutation ResetChecklist($id: ID!) {
-    resetChecklist(id: $id)
+    resetChecklist(id: $id) {
+      id
+    }
   }
 `);
 const AddListToChecklist = graphql(`

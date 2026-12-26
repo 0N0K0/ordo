@@ -153,6 +153,7 @@ Source : `moveTask`, `moveBefore` (`services/core/ordering.ts`, partagé avec le
 - `parentId` donné : change aussi de parent (vérifié comme ci-dessus) ; `null` : tâche de premier niveau ; omis : parent inchangé.
 - Une tâche archivée ne se déplace pas.
 - Seules les lignes dont la position change sont écrites.
+- La mutation rend la tâche telle qu’enregistrée, sous son nouveau parent.
 
 ## Blocages et relations
 
@@ -282,7 +283,7 @@ Une tâche ne se répète pas : ce qui revient est une [routine](routines.md). U
 
 ## Import d'un tableau de tâches
 
-Source : `apps/api/src/cli/import-tasks.ts`, `checkTaskImport`, `importTasks` (`services/tasks/task-import.ts`), `readTaskImport` (`packages/shared/src/tasks/task-import.ts`). En ligne de commande seulement, lancée à la main ; l'import dans l'interface est prévu (voir [Fonctionnalités prévues](../../planned-features.md#import-csv-de-tâches-dans-linterface)).
+Source : `apps/api/src/cli/import-tasks.ts`, `checkTaskImport`, `importTasks` (`services/tasks/task-import.ts`), `readTaskImport` (`packages/shared/src/tasks/task-import.ts`). En ligne de commande seulement, lancée à la main.
 
 ```bash
 npm run tasks:import -- <fichier.csv> <espace> <projet>           # simulation : rien n'est écrit
@@ -318,7 +319,7 @@ Source : `bulkDeleteTasks`, `deleteTreeItems` (`services/core/trees.ts`, partag�
 
 - Suppression définitive, avec les commentaires de la tâche (`onDelete: Cascade`).
 - Les sous-tâches sont, au choix (`deleteSubtasks`) : supprimées avec elle (tout le sous-arbre), ou remontées d’un niveau sous le parent de la tâche supprimée.
-- En masse : les sous-tâches sélectionnées remontées par la suppression de leur parent sont supprimées aussi.
+- En masse : les sous-tâches sélectionnées remontées par la suppression de leur parent sont supprimées aussi. L’arbre est lu une fois pour toute la sélection, et les sous-arbres choisis sont supprimés ensemble.
 - Une seule transaction : tout est supprimé, ou rien ; au-delà de 60 s rien n’est supprimé : « La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de tâches. » (voir [Erreurs](../cross-cutting/errors.md#utilitaires)). Les items GitHub liés sont retirés du tableau GitHub une fois la suppression enregistrée (en tâche de fond, sans bloquer ; jamais si elle échoue) : un brouillon est supprimé, une issue fermée comme « non prévue » (comme la tâche si elle est fermée, laissée telle quelle si elle l’est déjà ; voir [GitHub](../cross-cutting/github.md#suppressions-côté-ordo)). La confirmation le dit.
 - Les temps passés restent (le lien entre le temps et la tâche disparaît), sauf ceux sans projet qui ne portent plus sur rien : ils sont supprimés avec elle, et la confirmation en donne le nombre ; un temps facturé est toujours gardé ; voir [Temps passé](time.md#suppression-de-ce-sur-quoi-porte-le-temps).
 

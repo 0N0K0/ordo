@@ -1,8 +1,9 @@
-import { DEFAULT_RECURRENCE, twoDigits } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, routineDayEntries, twoDigits, type TimeWindow } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
-import type { Routine } from '../src/features/routines/api';
-import { currentRoutineState, exceptionMomentTimes, momentsAtHour, routineCellState, routineOfTheDay, windowOf } from '../src/features/routines/lib/routine-format';
+import type { Routine, RoutineOccurrence } from '../src/features/routines/api';
+import { currentRoutineState, exceptionMomentTimes, momentsAtHour, routineAtOccurrence, routineCellState, routinesToDo, windowOf } from '../src/features/routines/lib/routine-format';
 import { occurrenceOpensWords } from '../src/features/routines/lib/routine-view';
+import { routineTickButtons } from '../src/features/routines/lib/routine-tick-buttons';
 
 /**
  * Instant of 9 December 2026 at an hour of Paris (UTC+1 in December).
@@ -82,15 +83,81 @@ describe('the next moment of the day to do', () => {
     expect(currentRoutineState(optional, new Date('2026-12-11T09:00:00Z'))).toBe('due');
   });
 
-  it('of the routines of the day while open; one never late leaves them once its opening is over, a late one stays', () => {
-    const optional = { ...meals(), slots: meals().slots.map((moment) => ({ ...moment, optional: true })) } as unknown as Routine;
-    // Its due day, past its last window: still of the day.
-    expect(routineOfTheDay(optional, '2026-12-09', new Date('2026-12-09T20:30:00Z'))).toBe(true);
-    // The next days: no longer of the day, still « à faire » (the table keeps it).
-    expect(routineOfTheDay(optional, '2026-12-10', new Date('2026-12-10T09:00:00Z'))).toBe(false);
-    expect(currentRoutineState(optional, new Date('2026-12-10T09:00:00Z'))).toBe('due');
-    expect(routineOfTheDay(meals(), '2026-12-10', new Date('2026-12-10T09:00:00Z'))).toBe(true);
-    expect(routineOfTheDay(meals([true, true]), '2026-12-09', new Date('2026-12-09T09:00:00Z'))).toBe(false);
+  describe('of the routines of the day, through the times of the day « Ma journée » lists', () => {
+    /**
+     * The occurrence of the meals due 9 December, each moment its windows that day.
+     * @param {Routine} routine Routine.
+     * @param {TimeWindow[][]} windows Windows of each moment that day (empty: its condition allows none).
+     * @returns {RoutineOccurrence} Occurrence.
+     */
+    const occurrenceOf = (routine: Routine, windows: TimeWindow[][]) =>
+      ({
+        routineId: 'r',
+        date: '2026-12-09',
+        startDate: '2026-12-09',
+        dueDate: '2026-12-09',
+        lastDate: '2026-12-09',
+        lateFrom: routine.currentLateFrom,
+        cancelled: false,
+        slots: routine.slots.map((moment, index) => ({ ...moment, windows: windows[index] })),
+      }) as unknown as RoutineOccurrence;
+    /**
+     * Whether the routine is of the day, read as the home card reads it (`routinesToDo`).
+     * @param {Routine} routine Routine.
+     * @param {TimeWindow[][]} windows Windows of each moment that day.
+     * @param {string} day Today.
+     * @param {Date} now Now.
+     * @param {TimeWindow[] | null} allowed Windows its condition allows today (a late one).
+     * @returns {boolean} Of the day.
+     */
+    const ofTheDay = (routine: Routine, windows: TimeWindow[][], day: string, now: Date, allowed: TimeWindow[] | null, more: RoutineOccurrence[] = []) =>
+      routinesToDo(routineDayEntries([routine], [occurrenceOf(routine, windows), ...more], day, { today: day, now, allowedToday: () => allowed })).has(routine.id);
+    const lunch = [{ fromTime: '12:00', dueTime: '14:00' }];
+    const dinner = [{ fromTime: '19:00', dueTime: '21:00' }];
+    const meal = (done?: boolean[]) => ({ ...meals(done), id: 'r', parentId: null, archived: false }) as unknown as Routine;
+
+    it('due with a moment allowed today: of the day; none allowed today: not', () => {
+      expect(ofTheDay(meal(), [lunch, dinner], '2026-12-09', at('10:00'), null)).toBe(true);
+      expect(ofTheDay(meal(), [[], []], '2026-12-09', at('10:00'), null)).toBe(false);
+    });
+
+    it('one moment ticked, the other still to do: of the day', () => {
+      const ticked = { ...meal([true, false]), slots: meal([true, false]).slots.map((moment, index) => (index === 0 ? { ...moment, doneAt: '2026-12-09T12:00:00Z' } : moment)) } as unknown as Routine;
+      expect(ofTheDay(ticked, [lunch, dinner], '2026-12-09', at('13:00'), null)).toBe(true);
+    });
+
+    it('late, with hours allowed today: of the day; no hour allowed today: not, as « Ma journée »', () => {
+      expect(ofTheDay(meal(), [lunch, dinner], '2026-12-09', at('21:30'), null)).toBe(true);
+      expect(ofTheDay(meal(), [lunch, dinner], '2026-12-09', at('21:30'), [])).toBe(false);
+    });
+
+    it('done, its next occurrence already open with a moment to do today: of the day, whatever the state of its current one', () => {
+      const done = { ...meal([true, true]), slots: meal([true, true]).slots.map((moment) => ({ ...moment, doneAt: '2026-12-09T08:00:00Z' })) } as unknown as Routine;
+      expect(ofTheDay(done, [lunch, dinner], '2026-12-09', at('10:00'), null)).toBe(false);
+      const next = { ...occurrenceOf(meal(), [lunch, dinner]), date: '2026-12-10', dueDate: '2026-12-10', lastDate: '2026-12-10', lateFrom: '2026-12-10T20:00:00.000Z' } as RoutineOccurrence;
+      expect(ofTheDay(done, [lunch, dinner], '2026-12-09', at('10:00'), null, [next])).toBe(true);
+      // Its row shows and ticks that occurrence: its buttons not done, its next moment to do.
+      const toDo = routinesToDo(routineDayEntries([done], [occurrenceOf(done, [lunch, dinner]), next], '2026-12-09', { today: '2026-12-09', now: at('10:00'), allowedToday: () => null }));
+      const shown = routineAtOccurrence(done, toDo.get('r'));
+      expect(shown).toMatchObject({ currentDate: '2026-12-10', currentDueDate: '2026-12-10', done: false });
+      expect(routineTickButtons(shown).map((button) => button.done)).toEqual([false, false]);
+      // Its current occurrence: the routine as it is.
+      expect(routineAtOccurrence(done, occurrenceOf(done, [lunch, dinner]))).toBe(done);
+    });
+
+    it('optional moments only: of the day on its due day, not once its opening is over', () => {
+      const optional = { ...meal(), slots: meal().slots.map((moment) => ({ ...moment, optional: true })) } as unknown as Routine;
+      expect(ofTheDay(optional, [lunch, dinner], '2026-12-09', at('21:30'), null)).toBe(true);
+      expect(ofTheDay(optional, [lunch, dinner], '2026-12-10', new Date('2026-12-10T09:00:00Z'), null)).toBe(false);
+    });
+  });
+
+  it('routines with a time of the day still to do: neither done nor cancelled', () => {
+    const entry = (id: string, doneAt: string | null, cancelled = false, date = '2026-12-09') => ({ routine: { id, currentDate: '2026-12-09' }, occurrence: { cancelled, date }, slot: { doneAt } }) as unknown as Parameters<typeof routinesToDo>[0][number];
+    expect([...routinesToDo([entry('a', null), entry('b', '2026-12-09T08:00:00Z'), entry('c', null, true), entry('b', null)]).keys()]).toEqual(['a', 'b']);
+    // Its current occurrence when it has a moment to do there, else the first listed.
+    expect(routinesToDo([entry('a', null, false, '2026-12-10'), entry('a', null)]).get('a')?.date).toBe('2026-12-09');
+    expect(routinesToDo([entry('a', null, false, '2026-12-10')]).get('a')?.date).toBe('2026-12-10');
   });
 
   it('without moments to read: the window the API gives', () => {
