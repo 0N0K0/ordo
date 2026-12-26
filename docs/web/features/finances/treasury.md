@@ -499,7 +499,8 @@ Colonnes des tableaux de la trésorerie, lues par leur tableau et par `TreasuryC
 
 | Élément | Rôle |
 | --- | --- |
-| `ForecastRow` | Ligne du prévisionnel : `{ item, index }`. |
+| `ForecastRow` | Ligne du prévisionnel : `{ item }`. |
+| `forecastKey(row)` | Clé d’une ligne du prévisionnel : son genre, ce dont elle vient (mouvement, document, document importé, facture récurrente ou carte) et, pour une occurrence, son jour (`occurrenceDate`) ou, pour le prélèvement d’une carte, son mois ; jamais sa place dans la projection, qui change dès qu’une ligne s’ajoute ou part avant elle (lignes transférées vers une nouvelle prévision, mouvements mis dans une répartition) : les lignes dépliées et cochées le restent. `TreasuryPage` (vue `treasury-forecast`, lignes dépliées). Testé par `apps/web/test/forecast-key.test.ts`. |
 | `cardColumns(cards, entryOf, env)` | Colonnes de l’onglet des cartes : « Carte » (choix `itemChoices`, groupable), « Mois de prélèvement » (`monthColumn`, visible), « Date » (d’un prélèvement : son jour en théorie), « Libellé », « État » (`entryStatusColumn`), colonnes partagées (`entryFieldColumns` avec « Répétition »), « Montant » (sa somme : les mouvements seuls, jamais les prélèvements), « Prélèvement effectué » (`booleanColumn` des états `CARD_DEBIT_DONE_STATES`, non groupable : l’arbre garderait les mouvements hors de leur prélèvement), « Prélevé le ». Interne `NamedCard`. `CardsPanel`, `TreasuryColumnDefaults`. |
 | `CARD_DEBIT_DONE_STATES` | États « Prélevé » / « À prélever » d’un prélèvement de carte (colonne et bouton d’état). |
 | `pointedColumn(value)` | Colonne « Pointé » (`booleanColumn` des états `POINTED_STATES`, filtre et groupes « Pointé » / « Non pointé », modifiable en masse ; vide quand `value` rend null), la même pour les mouvements, le prévisionnel et la répartition. |

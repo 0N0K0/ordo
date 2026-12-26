@@ -45,7 +45,7 @@ import {
 import { EntriesPanel } from '../components/EntriesPanel';
 import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../components/entry-columns';
-import { forecastColumns, forecastPointable, type ForecastRow } from '../lib/treasury-columns';
+import { forecastColumns, forecastKey, forecastPointable, type ForecastRow } from '../lib/treasury-columns';
 import { usePointedRows } from '../hooks/use-pointing';
 import { useEntryEnv } from '../hooks/use-entry-env';
 import { saveEntriesOnce, type AnyEntry, type EntrySave } from '../lib/entry-env';
@@ -144,7 +144,6 @@ export function TreasuryPage() {
   const forecastOf = ({ item }: ForecastRow) => (item.entryId ? forecastById.get(item.entryId) : undefined);
   // Rows whose splits are unfolded.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const forecastKey = ({ item, index }: ForecastRow) => `${item.kind}-${item.entryId ?? item.documentId ?? item.importedDocumentId ?? item.recurringInvoiceId ?? item.cardId}-${item.dueDate}-${index}`;
   const unfold = (key: string) => setUnfolded((current) => toggledIn(current, key));
   const columns = forecastColumns(forecastOf, env);
   // Archived forecasts and documents are hidden unless the view includes them (they still count in the balances and the
@@ -155,7 +154,7 @@ export function TreasuryPage() {
     columns,
     // A movement on a card does not change the balance: the debit of its card stands for it here; a draft on a card,
     // counted nowhere (nor in its debit), stays here to be made active.
-    rows: (projection?.items ?? []).flatMap((item, index) => (movesAccount(item) || item.draft ? [{ item, index }] : [])),
+    rows: (projection?.items ?? []).flatMap((item) => (movesAccount(item) || item.draft ? [{ item }] : [])),
     title: 'Prévisionnel',
     startFooter: AMOUNT_START_FOOTER,
     archived: (row) => row.item.archived || (forecastOf(row)?.archived ?? false),

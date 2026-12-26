@@ -194,10 +194,35 @@ export function changedTaskInheritance(
 }
 
 /**
+ * Task with the fields it inherits made its own, as it is once it loses its parent: each takes the value it went by
+ * (nothing changes for the user), and it inherits nothing more. Its dates taken from its milestone, project or sprint
+ * stay so (not copied); its project is kept equal to the effective one anyway (`syncTaskProjects`).
+ * @param {InheritingTask} task Task (its own values).
+ * @param {EffectiveTask} effective Task as it goes.
+ * @returns {InheritingTask} Task frozen.
+ */
+export function frozenTask(task: InheritingTask, effective: EffectiveTask): InheritingTask {
+  const inherited = new Set(task.inheritedFields);
+  const fromParent = (field: 'MIN_DATE' | 'DEADLINE') => taskFieldOrigin(effective, field).source === 'PARENT';
+  return {
+    ...task,
+    inheritedFields: [],
+    ...(inherited.has('ASSIGNEES') && { assigneeIds: effective.assigneeIds }),
+    ...(inherited.has('BENEFICIARIES') && { beneficiaryIds: effective.beneficiaryIds, beneficiaryRelationIds: effective.beneficiaryRelationIds }),
+    ...(inherited.has('SLOT_CONDITION') && { slotCondition: effective.slotCondition }),
+    ...(inherited.has('HOURS') && { hours: readTaskHours(effective.hours) }),
+    ...(inherited.has('MIN_DATE') && { minDate: fromParent('MIN_DATE') ? effective.minDate : null }),
+    ...(inherited.has('DEADLINE') && { deadline: fromParent('DEADLINE') ? effective.deadline : null }),
+    ...(inherited.has('LOCATION') && { location: effective.location, locationLat: effective.locationLat, locationLon: effective.locationLon }),
+    ...(inherited.has('PRIORITY') && { priorityId: effective.priorityId }),
+    ...(inherited.has('MILESTONE') && { milestoneId: effective.milestoneId }),
+  };
+}
+
+/**
  * Writes making the fields tasks inherit their own, before they lose their parent (made top-level, parent moved out of
- * their tree or deleted): each takes the value they went by (nothing changes for the user), and they inherit nothing
- * more. Their dates taken from their milestone, project or sprint stay so (not stored). Nothing is written until the
- * writes are run (in a transaction with the change that takes their parent away).
+ * their tree or deleted): each takes the value they went by (`frozenTask`). Nothing is written until the writes are run
+ * (in a transaction with the change that takes their parent away).
  * @param {readonly string[]} ids Tasks.
  * @returns {Promise<Prisma.PrismaPromise<unknown>[]>} Writes, one per task inheriting something.
  */
@@ -206,20 +231,19 @@ export async function frozenTaskWrites(ids: readonly string[]): Promise<Prisma.P
   if (!inheriting.length) return [];
   const context = await loadTaskInheritance();
   return inheriting.map(({ id }) => {
-    const task = effectiveTaskOf(context, id)!;
-    const inherited = new Set(context.tasks.get(id)!.inheritedFields);
-    const fromParent = (field: 'MIN_DATE' | 'DEADLINE') => taskFieldOrigin(task, field).source === 'PARENT';
+    const own = context.tasks.get(id)!;
+    const task = frozenTask(own, effectiveTaskOf(context, id)!);
+    const inherited = new Set(own.inheritedFields);
     return prisma.task.update({
       where: { id },
       data: {
         inheritedFields: [],
-        // The project is kept equal to the effective one anyway (`syncTaskProjects`).
         ...(inherited.has('ASSIGNEES') && { assignees: relinkRows('contributorId', task.assigneeIds) }),
         ...(inherited.has('BENEFICIARIES') && { beneficiaries: relinkRows('contributorId', task.beneficiaryIds), beneficiaryRelations: relinkRows('relationId', task.beneficiaryRelationIds) }),
         ...(inherited.has('SLOT_CONDITION') && { slotCondition: task.slotCondition === null ? Prisma.DbNull : toJson(task.slotCondition) }),
-        ...(inherited.has('HOURS') && { hours: toJson(readTaskHours(task.hours)) }),
-        ...(inherited.has('MIN_DATE') && { minDate: fromParent('MIN_DATE') ? parseOptionalDay(task.minDate) : null }),
-        ...(inherited.has('DEADLINE') && { deadline: fromParent('DEADLINE') ? parseOptionalDay(task.deadline) : null }),
+        ...(inherited.has('HOURS') && { hours: toJson(task.hours) }),
+        ...(inherited.has('MIN_DATE') && { minDate: parseOptionalDay(task.minDate) }),
+        ...(inherited.has('DEADLINE') && { deadline: parseOptionalDay(task.deadline) }),
         ...(inherited.has('LOCATION') && { location: task.location, locationLat: task.locationLat, locationLon: task.locationLon }),
         ...(inherited.has('PRIORITY') && { priorityId: task.priorityId }),
         ...(inherited.has('MILESTONE') && { milestoneId: task.milestoneId }),
