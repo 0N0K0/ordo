@@ -193,14 +193,14 @@ const idList = z.array(z.string().min(1));
 /**
  * Links a transfer of tasks removed because they left the project tree, as the transfer tells them, to put them back
  * (« Annuler »): blocks and relations with the tasks left behind, the parent left behind (with the fields the task
- * inherited from it), milestones, sprints and project documents of another tree. Also what the undo needs to give
+ * inherited from it, and whether it was a draft along with it), milestones, sprints and project documents of another tree. Also what the undo needs to give
  * the moved tasks back as they were: the sub-tasks in another project than their parent (each put back in its own,
  * parents first), and the tasks that stopped inheriting their project (left in another project than their parent).
  */
 export const taskLinksLostSchema = z.object({
   blocks: z.array(z.object({ blockerId: z.string().min(1), blockedId: z.string().min(1) })),
   relations: z.array(z.object({ taskAId: z.string().min(1), taskBId: z.string().min(1) })),
-  parents: z.array(z.object({ id: z.string().min(1), parentId: z.string().min(1), inheritedFields: z.array(z.enum(TASK_INHERITABLE_FIELDS)) })),
+  parents: z.array(z.object({ id: z.string().min(1), parentId: z.string().min(1), inheritedFields: z.array(z.enum(TASK_INHERITABLE_FIELDS)), draftByCascade: z.boolean().optional() })),
   milestones: z.array(z.object({ id: z.string().min(1), milestoneId: z.string().min(1) })),
   sprints: z.array(z.object({ id: z.string().min(1), sprintIds: idList })),
   resources: z.array(z.object({ id: z.string().min(1), resourceIds: idList })),

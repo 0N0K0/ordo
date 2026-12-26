@@ -17,6 +17,7 @@ import {
   storedExceptions,
   storedRepetition,
   withExceptions,
+  ISSUE_DUE_FIRST,
 } from '@ordo/shared';
 import { repetitionData } from '../core/repetition';
 import { z } from 'zod';
@@ -180,8 +181,6 @@ export function nextIssueAfterChange(before: IssuedSchedule, rule: Recurrence, s
   return issuedOccurrences(rule, start, first, addDays(first > today ? first : today, 800)).find((occurrence) => !wasIssued(before, today, occurrence.date))?.day ?? null;
 }
 
-/** Refusal of a pause or an archive of a recurring invoice that has invoices to issue (`hasIssueDue`). */
-export const ISSUE_DUE_FIRST = 'Émettez ou annulez d’abord les factures à émettre.';
 
 /**
  * Next issue date of a schedule resumed or restored: its first issue date from today (from its next issue date when
@@ -201,9 +200,10 @@ export function restartedNextDate(rule: Recurrence, start: string, nextDate: str
  * Makes an invoice recurring: it is copied as the model of the schedule (the invoice itself is unchanged).
  * @param {string} documentId Invoice used as the model.
  * @param {RecurringSettings} input Schedule.
+ * @param {boolean} [draft] Created as a draft (checked the same). Optional. Default = active.
  * @returns {Promise<RecurringInvoice>} Recurring invoice.
  */
-export async function createRecurringInvoice(documentId: string, input: RecurringSettings): Promise<RecurringInvoice> {
+export async function createRecurringInvoice(documentId: string, input: RecurringSettings, draft = false): Promise<RecurringInvoice> {
   requirePro('facturation');
   const settings = parseInput(settingsSchema, input);
   const source = await findDocument(documentId);
@@ -223,6 +223,7 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
       startDate: parseDay(settings.startDate),
       nextDate: parseOptionalDay(nextIssueDate(rule, settings.startDate, settings.startDate)),
       active: settings.active,
+      draft,
     },
   });
 }
@@ -292,6 +293,20 @@ export async function settleRecurringArchive(ids: readonly string[], archived: b
 }
 
 /**
+ * Refuses to make drafts of recurring invoices while one has invoices to issue (BAD_USER_INPUT `ISSUE_DUE_FIRST`, the
+ * whole selection), as a pause: those due are issued or cancelled first. Made active, nothing to check.
+ * @param {readonly string[]} ids Recurring invoices whose state changes.
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertRecurringDraftable(ids: readonly string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  const today = parisToday();
+  const recurring = await prisma.recurringInvoice.findMany({ where: { id: { in: [...ids] } }, select: { active: true, archivedAt: true, draft: true, nextDate: true } });
+  if (recurring.some((item) => hasIssueDue(item, today))) throw clientError('BAD_USER_INPUT', ISSUE_DUE_FIRST);
+}
+
+/**
  * Deletes a recurring invoice and its model (the invoices it issued are kept).
  * @param {string} id Recurring invoice.
  * @returns {Promise<void>}
@@ -307,15 +322,19 @@ export const NOT_NEXT_ISSUE = 'Cette facture n’est pas la prochaine à émettr
 /** Refusal of an issue of a paused schedule. */
 export const PAUSED_ISSUE = 'Une facture récurrente en pause n’émet rien : réactivez-la d’abord.';
 
+/** Refusal of an issue of a schedule that is a draft. */
+export const DRAFT_ISSUE = 'Facture récurrente en brouillon : rendez-la active pour l’émettre.';
+
 /**
- * Whether a schedule has invoices to issue: active, not archived, its next issue date today or past.
- * @param {{ active: boolean, archivedAt: Date | null, nextDate: Date | null }} recurring Schedule as stored.
+ * Whether a schedule has invoices to issue (« À émettre »): active (not paused), neither archived nor a draft, its next
+ * issue date today or past.
+ * @param {{ active: boolean, archivedAt: Date | null, draft: boolean, nextDate: Date | null }} recurring Schedule as stored.
  * @param {string} today Today.
  * @returns {boolean} Something to issue.
  */
-export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | null; nextDate: Date | null }, today: string): boolean {
+export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | null; draft: boolean; nextDate: Date | null }, today: string): boolean {
   const next = formatOptionalDay(recurring.nextDate);
-  return recurring.active && !recurring.archivedAt && next !== null && next <= today;
+  return recurring.active && !recurring.archivedAt && !recurring.draft && next !== null && next <= today;
 }
 
 /**
@@ -325,7 +344,8 @@ export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | nul
  * never dated before it), its due date shifted as much; client and project kept even archived. Its next
  * issue date then moves to the following one (`nextIssueDate`), claimed first so that an issue is never made twice;
  * a failed issue removes the drafts it made and gives the day back.
- * Refused on an archived or paused schedule, or when the day sent is not its next issue date due (`NOT_NEXT_ISSUE`).
+ * Refused on an archived, paused or draft schedule (`PAUSED_ISSUE`, `DRAFT_ISSUE`), or when the day sent is not its
+ * next issue date due (`NOT_NEXT_ISSUE`).
  * @param {string} id Recurring invoice.
  * @param {string} issueDate Issue date, its next one.
  * @param {string} today Today.
@@ -334,6 +354,7 @@ export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | nul
 export async function issueRecurringInvoice(id: string, issueDate: string, today: string): Promise<string[]> {
   const recurring = await findActive(prisma.recurringInvoice, id, 'Facture récurrente');
   if (!recurring.active) throw clientError('BAD_USER_INPUT', PAUSED_ISSUE);
+  if (recurring.draft) throw clientError('BAD_USER_INPUT', DRAFT_ISSUE);
   const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
   if (!rule || !hasIssueDue(recurring, today) || formatOptionalDay(recurring.nextDate) !== issueDate) throw clientError('BAD_USER_INPUT', NOT_NEXT_ISSUE);
   const start = formatDay(recurring.startDate);

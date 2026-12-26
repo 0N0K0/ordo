@@ -1,5 +1,5 @@
 import type { YesNoStates } from '../../../components/data-table/table/data-table';
-import { agreed } from '@ordo/shared';
+import { agreed, DRAFT_POINTED_MESSAGE } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 
@@ -39,30 +39,44 @@ export interface PointableItem {
   /** Repeated forecast: day of the rule of the occurrence; none: the entry (or the line) as a whole. */
   day?: string;
   pointed: boolean;
+  /** Why it cannot be pointed now (a forecast that is a draft): its button disabled with it, left out of the bulk changes. Optional. */
+  refusal?: string;
 }
+
+/** An entry as its pointing may be refused: a forecast that is a draft. */
+type MaybeDraftEntry = { draft: boolean };
+
+/**
+ * Refusal of pointing an item of an entry: a forecast that is a draft is not pointed (`DRAFT_POINTED_MESSAGE`); one
+ * pointed may still be unpointed.
+ * @param {MaybeDraftEntry} entry Entry.
+ * @param {boolean} pointed Pointing of the item.
+ * @returns {{ refusal?: string }} The refusal, if any.
+ */
+const pointingDraftRefusal = (entry: MaybeDraftEntry, pointed: boolean): { refusal?: string } => (entry.draft && !pointed ? { refusal: DRAFT_POINTED_MESSAGE } : {});
 
 /**
  * An entry as an item to point: an actual entry or a simple forecast as a whole; a repeated forecast, its occurrence
- * of a day (none: it cannot be pointed).
- * @param {{ id: string, pointed: boolean, recurrence?: unknown, pointedOccurrences: readonly string[] }} entry Entry.
+ * of a day (none: it cannot be pointed); of a draft, refused unless pointed.
+ * @param {{ id: string, pointed: boolean, recurrence?: unknown, pointedOccurrences: readonly string[], draft: boolean }} entry Entry.
  * @param {string | null} [day] Day of the rule of the occurrence shown (a repeated forecast). Optional. Default = none.
  * @returns {PointableItem | null} Item; none: a repeated forecast without an occurrence.
  */
-export function entryPointable(entry: { id: string; pointed: boolean; recurrence?: unknown; pointedOccurrences: readonly string[] }, day: string | null = null): PointableItem | null {
-  if (entry.recurrence == null) return { entryId: entry.id, pointed: entry.pointed };
-  return day ? { entryId: entry.id, day, pointed: entry.pointedOccurrences.includes(day) } : null;
+export function entryPointable(entry: { id: string; pointed: boolean; recurrence?: unknown; pointedOccurrences: readonly string[] } & MaybeDraftEntry, day: string | null = null): PointableItem | null {
+  if (entry.recurrence == null) return { entryId: entry.id, pointed: entry.pointed, ...pointingDraftRefusal(entry, entry.pointed) };
+  return day ? { entryId: entry.id, day, pointed: entry.pointedOccurrences.includes(day), ...pointingDraftRefusal(entry, entry.pointedOccurrences.includes(day)) } : null;
 }
 
 /**
- * A line of a split as an item to point: of a repeated forecast, its part in the occurrence shown.
- * @param {{ id: string, recurrence?: unknown }} entry Its entry.
+ * A line of a split as an item to point: of a repeated forecast, its part in the occurrence shown; of a draft, refused unless pointed.
+ * @param {{ id: string, recurrence?: unknown, draft: boolean }} entry Its entry.
  * @param {string | null | undefined} lineId Line (none: not saved yet).
  * @param {boolean | null} pointed Its pointing as shown (`pointedLine`; null: it cannot be pointed).
  * @param {string | null} occurrence Day of the rule of the occurrence shown (a repeated forecast).
  * @returns {PointableItem | null} Item; none when it cannot be pointed.
  */
-export const linePointable = (entry: { id: string; recurrence?: unknown }, lineId: string | null | undefined, pointed: boolean | null, occurrence: string | null): PointableItem | null =>
-  lineId && pointed !== null ? { entryId: entry.id, lineId, ...(entry.recurrence != null && occurrence ? { day: occurrence } : {}), pointed } : null;
+export const linePointable = (entry: { id: string; recurrence?: unknown } & MaybeDraftEntry, lineId: string | null | undefined, pointed: boolean | null, occurrence: string | null): PointableItem | null =>
+  lineId && pointed !== null ? { entryId: entry.id, lineId, ...(entry.recurrence != null && occurrence ? { day: occurrence } : {}), pointed, ...pointingDraftRefusal(entry, pointed) } : null;
 
 /**
  * Pointing of a line as a row of its split shows it: its own (of an actual entry, of a simple forecast); of a repeated

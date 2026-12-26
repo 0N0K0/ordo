@@ -38,6 +38,9 @@ export function headShift({ barBottom, top, height, headHeight }: { barBottom: n
 /** CSS variable of the height of the header of a table, on its scrolling area (what keyboard focus scrolls under). */
 const HEAD_HEIGHT = '--onoko-table-head-height';
 
+/** CSS variable of the width of the scrolling area of a table without its scrollbar (what the rows across it keep in view). */
+const VISIBLE_WIDTH = '--onoko-table-visible-width';
+
 /**
  * Whether a scroll moves a scrolling area in the window: the page or one of its parents scrolled, not the area itself
  * (its rows) nor something beside it.
@@ -56,7 +59,8 @@ export function movesArea(target: EventTarget | null, scroller: HTMLElement): bo
  * page (or of the panel) and the scrolling area of the table passes under it; its header then goes down its area by
  * what the bar hides of it (`headShift`). Measured again when the page or a parent of the area scrolls (`movesArea`),
  * or when the window, the bar or the area change size. Publishes the height of the header on the area too (keyboard
- * focus scrolls the rows under it, `--onoko-table-head-height`), with or without bar.
+ * focus scrolls the rows under it, `--onoko-table-head-height`), with or without bar, and its visible width (the content
+ * of the rows across the table stays in view while it scrolls sideways, `--onoko-table-visible-width`).
  * @param {HTMLElement | null} scroller Scrolling area of the table (null: none yet, or no table: its empty state).
  * @returns {void}
  */
@@ -68,6 +72,7 @@ export function useStickyHead(scroller: HTMLElement | null): void {
     let frame = 0;
     let shown = -1;
     let headShown = -1;
+    let widthShown = -1;
     /**
      * Measures the bar, the area and the header, and writes what changed.
      * @returns {void}
@@ -78,6 +83,10 @@ export function useStickyHead(scroller: HTMLElement | null): void {
       if (headHeight !== headShown) {
         headShown = headHeight;
         scroller.style.setProperty(HEAD_HEIGHT, `${headHeight}px`);
+      }
+      if (scroller.clientWidth !== widthShown) {
+        widthShown = scroller.clientWidth;
+        scroller.style.setProperty(VISIBLE_WIDTH, `${widthShown}px`);
       }
       if (!barElement) return;
       const area = scroller.getBoundingClientRect();
@@ -116,6 +125,7 @@ export function useStickyHead(scroller: HTMLElement | null): void {
       observer.disconnect();
       scroller.style.removeProperty(HEAD_OFFSET);
       scroller.style.removeProperty(HEAD_HEIGHT);
+      scroller.style.removeProperty(VISIBLE_WIDTH);
     };
   }, [scroller]);
 }

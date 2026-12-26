@@ -429,7 +429,7 @@ export function useMyDay(day: string): MyDay {
       };
     };
     for (const task of context.tasks) {
-      if (task.archived) continue;
+      if (task.archived || task.draft) continue;
       const statusCategory = task.statusId ? ((context.statusById.get(task.statusId)?.category as TaskStatusCategory | undefined) ?? null) : null;
       const reasons = taskDayReasons(
         {

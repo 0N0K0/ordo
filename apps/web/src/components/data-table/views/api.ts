@@ -136,6 +136,8 @@ const TableColumnDefaultsDocument = graphql(`
     tableColumnDefaults(tableKey: $tableKey) {
       columnOrder
       hiddenColumns
+      pinnedColumns
+      treeColumn
     }
   }
 `);
@@ -145,6 +147,8 @@ const SetTableColumnDefaultsDocument = graphql(`
     setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {
       columnOrder
       hiddenColumns
+      pinnedColumns
+      treeColumn
     }
   }
 `);
@@ -157,7 +161,7 @@ const SetTableColumnDefaultsDocument = graphql(`
 const tableColumnDefaultsKey = (tableKey: string) => ['table-column-defaults', tableKey] as const;
 
 /**
- * Columns new views of a table of the workspace start with: their order and those hidden.
+ * Columns new views of a table of the workspace start with: their order, those hidden, those pinned, the column of its tree.
  * @param {string} tableKey Table.
  * @returns {UseQueryResult<TableColumnDefaults>} Query state.
  */

@@ -16,6 +16,7 @@ import { listsAddedMessage, STOCK_LACK_NOTE, taskOptions } from '../lib/shopping
 import * as fmt from '../../../lib/format';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { unarchived } from '../../../lib/archive';
+import { withoutDrafts } from '../../../lib/drafts';
 import { shoppingListPath } from '../../../app/pages';
 import { LabelField } from '../../../components/inputs/LabelField';
 
@@ -31,19 +32,21 @@ interface NewShoppingListFormProps {
   taskIds: string[];
   /** Project it is put in at first (made from a project). Optional. Default = none. */
   projectId?: string | null;
+  /** Created as a draft (« Nouveau brouillon »). Optional. Default = false. */
+  draft?: boolean;
   onDone: () => void;
 }
 
 /**
  * New list: its name, its project (the project it is made from, at first), the tasks it is attached to, whether it
- * takes the missing products (not archived), and the lists it is made of (not archived), each once.
+ * takes the missing products (not archived), and the lists it is made of (neither archived nor drafts), each once.
  * @param {NewShoppingListFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function NewShoppingListForm({ missing, listIds, taskIds, projectId = null, onDone }: NewShoppingListFormProps) {
+export function NewShoppingListForm({ missing, listIds, taskIds, projectId = null, draft = false, onDone }: NewShoppingListFormProps) {
   const { data } = useShoppingData();
   const { data: lists } = useLists();
-  // The archived products and lists are left out.
+  // The archived products and lists are left out, as the lists that are drafts.
   const missingCount = unarchived(data?.shoppingProducts ?? []).filter((product) => product.missing).length;
   const { perso } = useActiveWorkspace();
   const { context } = useTaskContext();
@@ -56,7 +59,7 @@ export function NewShoppingListForm({ missing, listIds, taskIds, projectId = nul
 
   const handleSubmit = form.onSubmit((values) =>
     createShoppingList.mutate(
-      { label: values.label, taskIds: values.taskIds, projectId: values.projectId, missing: values.missing && missingCount > 0, listIds: values.listIds },
+      { label: values.label, taskIds: values.taskIds, projectId: values.projectId, missing: values.missing && missingCount > 0, listIds: values.listIds, draft },
       formCallbacks(form, (created: { shoppingList: { id: string }; lists: { added: number; covered: number } }) => listsAddedMessage('Liste d’achats créée', created.lists), onDone, { then: (created) => navigate(shoppingListPath(created.shoppingList.id)) }),
     ),
   );
@@ -86,7 +89,7 @@ export function NewShoppingListForm({ missing, listIds, taskIds, projectId = nul
           label="Listes"
           description={`Leurs éléments s’ajoutent une fois chacune, quantités additionnées par produit. ${STOCK_LACK_NOTE}`}
           placeholder={form.values.listIds.length ? undefined : 'Aucune'}
-          {...listSelectProps(lists ?? [])}
+          {...listSelectProps(withoutDrafts(lists ?? []))}
           searchable
           clearable
           nothingFoundMessage="Aucune liste"

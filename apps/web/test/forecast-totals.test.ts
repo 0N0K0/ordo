@@ -57,6 +57,11 @@ describe('forecastTotals: money in and out of the forecast, linked ones offset',
     expect(forecastTotals([row(-100, 'expense'), row(100, 'refund')], entryOf)).toEqual({ incoming: 0, outgoing: 0 });
   });
 
+  it('a draft counts in no total, its links neither', () => {
+    const draft = { ...row(-100, 'expense'), item: { ...row(-100, 'expense').item, draft: true } };
+    expect(forecastTotals([draft, row(100, 'refund'), row(-20, null)], entryOf)).toEqual({ incoming: 100, outgoing: 20 });
+  });
+
   it('an invoice due, a credit note, a recurring invoice: no link, counted as they are', () => {
     expect(forecastTotals([row(-100, 'expense'), row(100, 'refund'), row(250, null), row(-40, null)], entryOf)).toEqual({ incoming: 250, outgoing: 40 });
   });

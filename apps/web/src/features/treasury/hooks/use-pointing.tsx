@@ -75,7 +75,8 @@ export function usePointing() {
 /**
  * « Pointé » of the rows of a table: its state button in a row (a click points it alone, the bulk selection of its
  * column all of them in one save) and « Pointer » / « Dépointer » of the rows checked (`usePointing`). A row that cannot
- * be pointed (archived, a line not saved, a document due…) has no button and is left out.
+ * be pointed (archived, a line not saved, a document due…) has no button and is left out; one refused (a draft) has its
+ * button disabled with the reason in its tooltip, and is left out of the bulk changes.
  * @param {BulkTable<R>} view Table.
  * @param {(row: R) => PointableItem | null} pointableOf Item of a row; none: it cannot be pointed.
  * @param {(row: R) => string} labelOf Accessible name of the button of a row (`bulkCellLabels`).
@@ -84,11 +85,11 @@ export function usePointing() {
 export function usePointedRows<R>(view: BulkTable<R>, pointableOf: (row: R) => PointableItem | null, labelOf: (row: R) => string) {
   const pointing = usePointing();
   /**
-   * Items of rows that can be pointed.
+   * Items of rows that can be pointed now (those refused left out).
    * @param {readonly R[]} rows Rows.
    * @returns {PointableItem[]} Items.
    */
-  const items = (rows: readonly R[]): PointableItem[] => rows.flatMap((row) => pointableOf(row) ?? []);
+  const items = (rows: readonly R[]): PointableItem[] => rows.flatMap((row) => pointableOf(row) ?? []).filter((item) => !item.refusal);
   const pointedBulk = bulkSaver<R, boolean>(
     view,
     (row, pointed) => pointing.save(items([row]), pointed),
@@ -96,13 +97,15 @@ export function usePointedRows<R>(view: BulkTable<R>, pointableOf: (row: R) => P
   );
   return {
     /**
-     * State button « Pointé » of a row; none when it cannot be pointed.
+     * State button « Pointé » of a row; none when it cannot be pointed; disabled with its reason when refused.
      * @param {R} row Row.
      * @returns {ReactNode} Cell.
      */
     cell: (row: R): ReactNode => {
       const item = pointableOf(row);
-      return item && <StateButton {...POINTED_STATES} value={item.pointed} label={labelOf(row)} onChange={(pointed) => pointedBulk('pointed')(row, pointed)} />;
+      return (
+        item && <StateButton {...POINTED_STATES} value={item.pointed} label={labelOf(row)} readOnly={Boolean(item.refusal)} hint={item.refusal} onChange={(pointed) => pointedBulk('pointed')(row, pointed)} />
+      );
     },
     /**
      * « Pointer » / « Dépointer » of the rows checked that can be pointed.

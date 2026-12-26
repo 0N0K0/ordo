@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { PlanCard } from './PlanCard';
 import { planCardActions } from './plan-card-actions';
@@ -203,7 +204,7 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
         // Manual order: the dropped milestone moves to its new place.
         <SortableArea ids={milestones.map((milestone) => milestone.id)} layout="list" onMove={(id, _, index) => move.mutate({ id, index }, ON_ERROR)}>
           {milestones.map((milestone) => {
-            const tasks = unarchived(context.tasks).filter((task) => task.milestoneId === milestone.id);
+            const tasks = unarchived(withoutDrafts(context.tasks)).filter((task) => task.milestoneId === milestone.id);
             const done = tasks.filter((task) => context.isClosed(task)).length;
             const late = milestone.dueDate !== null && milestone.dueDate < today && done < tasks.length;
             return (

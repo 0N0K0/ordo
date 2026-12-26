@@ -6,6 +6,11 @@ import { planReferencesConfig, SHARED_SYNTAX_RULES } from '../../packages/shared
 
 // Patterns of the bricks of the API (services/core, graphql, routes/http).
 const API_SYNTAX_RULES = [
+  // The elements that count (not drafts): one condition.
+  {
+    selector: "Property[key.name='draft'] > Literal[value=false]",
+    message: 'Laisser les brouillons de côté par NOT_DRAFT (services/core/drafts.ts), pas par draft: false.',
+  },
   // A mutation that creates or changes an item gives it back as saved, never its id alone.
   {
     selector: "CallExpression[callee.property.name='mutationFields'] Property[key.name='resolve'] MemberExpression[object.type='AwaitExpression'][property.name='id']",

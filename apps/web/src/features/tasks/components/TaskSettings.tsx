@@ -58,7 +58,7 @@ export function TaskSettings() {
         }
       />
       {/* Last: the columns of new views (a long list). */}
-      <ColumnDefaults tableKey="tasks" columns={columns} />
+      <ColumnDefaults tableKey="tasks" columns={columns} tree />
     </Stack>
   );
 }

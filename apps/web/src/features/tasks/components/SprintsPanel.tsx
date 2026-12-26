@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { periodInWords } from '@ordo/shared';
 import { PERIOD_STATES, periodState } from '../../../lib/periods';
 import { SectionHeader } from '../../../components/page/SectionHeader';
@@ -177,7 +178,7 @@ export function SprintsPanel({ projectId }: { projectId: string }) {
         <EmptyState icon={<TimerIcon aria-hidden />} message="Aucun sprint pour ce projet." />
       ) : (
         shown.map((sprint) => {
-          const tasks = unarchived(context.tasks).filter((task) => task.sprintIds.includes(sprint.id));
+          const tasks = unarchived(withoutDrafts(context.tasks)).filter((task) => task.sprintIds.includes(sprint.id));
           const done = tasks.filter((task) => context.isClosed(task));
           // Effort of the tasks without sub-tasks (a parent's effort is its sub-tasks').
           const effortOf = (items: typeof tasks) => sumOf(items, (task) => leafEffort(task, context));

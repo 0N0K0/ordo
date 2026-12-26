@@ -526,6 +526,24 @@ export async function createItem(
 }
 
 /**
+ * Turns a draft issue of a board into an issue of a repository: the item stays (its board values with it), its content
+ * becomes the new issue (title, body and assignees of the draft).
+ * @param {string} token Token.
+ * @param {string} itemId Item node id.
+ * @param {string} repositoryId Repository node id.
+ * @returns {Promise<{ contentId: string, number: number, url: string }>} New issue.
+ */
+export async function convertDraftToIssue(token: string, itemId: string, repositoryId: string): Promise<{ contentId: string; number: number; url: string }> {
+  const data = await githubRequest<{ convertProjectV2DraftIssueItemToIssue: { item: { content: { id: string; number: number; url: string } } } }>(
+    token,
+    'mutation OrdoConvertDraft($itemId: ID!, $repositoryId: ID!) { convertProjectV2DraftIssueItemToIssue(input: { itemId: $itemId, repositoryId: $repositoryId }) { item { content { ... on Issue { id number url } } } } }',
+    { itemId, repositoryId },
+  );
+  const issue = data.convertProjectV2DraftIssueItemToIssue.item.content;
+  return { contentId: issue.id, number: issue.number, url: issue.url };
+}
+
+/**
  * Adds an existing issue to a board (an issue already there keeps its item).
  * @param {string} token Token.
  * @param {string} projectId Board node id.

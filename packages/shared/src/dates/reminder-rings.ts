@@ -120,6 +120,8 @@ export interface RemindedTask {
   label: string;
   closed: boolean;
   archived: boolean;
+  /** A draft: it counts nowhere, no reminder. Optional. Default = false. */
+  draft?: boolean;
   effectiveMinDate?: string | null;
   /** « Début »: begun, or a day to come chosen to do it (`taskOpensOn`); null: none. */
   startDate: string | null;
@@ -132,7 +134,7 @@ export interface RemindedTask {
 }
 
 /**
- * Reminders of the open tasks (not closed nor archived), on the days their « Horaires » allow (`itemWindowsOn`: a day
+ * Reminders of the open tasks (neither closed, archived nor drafts), on the days their « Horaires » allow (`itemWindowsOn`: a day
  * without any window is excluded; `taskReminders`): at their times of the day, every day allowed from their first day
  * to do (`taskOpensOn`: their « Ouverture », their « Début » when begun or when to come after it; none before a « Début »
  * to come, nor when it falls after their « Échéance ») to their « Échéance » (without either: the « Échéance », or the last day allowed before it; none
@@ -146,7 +148,7 @@ export interface RemindedTask {
  */
 export function taskRings<T extends RemindedTask>(tasks: readonly T[], now: Date, ahead = 0): (PlannedRing & { task: T })[] {
   return tasks.flatMap((task) => {
-    if (task.closed || task.archived || !task.reminders.length) return [];
+    if (task.closed || task.archived || task.draft || !task.reminders.length) return [];
     const hours = readTaskHours(task.hours);
     const dueDay = task.dueDay !== undefined ? task.dueDay : taskDueDay(task.effectiveDeadline, hours);
     const today = dayIn(now);
@@ -201,6 +203,8 @@ export interface RemindedRoutine {
   id: string;
   label: string;
   archived: boolean;
+  /** A draft: it counts nowhere, no reminder. Optional. Default = false. */
+  draft?: boolean;
   location?: string | null;
   /** Due day of its current occurrence. */
   currentDate?: string | null;
@@ -267,7 +271,7 @@ export function routineRingOf(key: string): { routineId: string; date: string; s
  * day not ticked that has an hour (an optional one never rings), from one of its four anchors (`routineSlotAnchors`): the start or the end of each time
  * allowed on the first day of the opening it shows on, with its hours that day (`openingSlots`), or of each time on the
  * due day (`slots`); each « À HH:MM » and « N jours avant » once per occurrence, from the first day of the opening it
- * shows on (`openingRingDay`; none without such a day), from the end: from its due day. An archived routine has none. When its assignees are kept busy, a reminder waits for the
+ * shows on (`openingRingDay`; none without such a day), from the end: from its due day. An archived routine, or a draft, has none. When its assignees are kept busy, a reminder waits for the
  * next free moment (`defer`, the same for the app and the server: `nextAllowedMoment`). The ring tells the window of
  * its time of the day and the place.
  * @template {RemindedRoutine} R
@@ -277,7 +281,7 @@ export function routineRingOf(key: string): { routineId: string; date: string; s
  */
 export function routineRings<R extends RemindedRoutine>(routines: readonly R[], defer?: (routine: R, at: Date) => Date | null): RoutineRing<R>[] {
   return routines.flatMap((routine) => {
-    if (routine.archived || routine.reminders.length === 0) return [];
+    if (routine.archived || routine.draft || routine.reminders.length === 0) return [];
     return routine.reminderOccurrences.flatMap((occurrence) => {
       const key = routineRingPrefix(routine.id, occurrence.date);
       // The first required time of the day not ticked (an optional one never rings): of its due day, else of its opening.

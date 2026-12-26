@@ -1,5 +1,5 @@
 import { addSharedContexts } from '../treasury/treasury-contexts';
-import { readTableColumnDefaults, storedTableColumnDefaults, TABLE_COLUMN_DEFAULTS_MAX, tableColumnDefaultsSchema, tableKeySchema, weekSpanSchema, type TableColumnDefaults, type WeekSpan, workspaceLabelSchema, COMPANY_CARD } from '@ordo/shared';
+import { readTableColumnDefaults, storedTableColumnDefaults, TABLE_COLUMN_DEFAULTS_MAX, tableColumnDefaultsInputSchema, tableKeySchema, weekSpanSchema, type TableColumnDefaults, type TableColumnDefaultsInput, type WeekSpan, workspaceLabelSchema, COMPANY_CARD } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { atPosition, BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering';
@@ -258,7 +258,7 @@ export async function deleteWorkspace(id: string): Promise<void> {
 /**
  * Columns new views of a table of this workspace start with: chosen for it, else the app's.
  * @param {string} tableKey Table.
- * @returns {Promise<TableColumnDefaults>} Order and hidden columns.
+ * @returns {Promise<TableColumnDefaults>} Order, hidden and pinned columns, column of the tree.
  */
 export async function tableColumnDefaults(tableKey: string): Promise<TableColumnDefaults> {
   const key = parseInput(tableKeySchema, tableKey);
@@ -270,12 +270,12 @@ export async function tableColumnDefaults(tableKey: string): Promise<TableColumn
  * Chooses the columns new views of a table of this workspace start with, or gives back the app's (null); those of the
  * other tables are kept.
  * @param {string} tableKey Table.
- * @param {TableColumnDefaults | null} input Order and hidden columns, or null.
+ * @param {TableColumnDefaultsInput | null} input Order, hidden and pinned columns, column of the tree, or null.
  * @returns {Promise<TableColumnDefaults>} Columns now.
  */
-export async function setTableColumnDefaults(tableKey: string, input: TableColumnDefaults | null): Promise<TableColumnDefaults> {
+export async function setTableColumnDefaults(tableKey: string, input: TableColumnDefaultsInput | null): Promise<TableColumnDefaults> {
   const key = parseInput(tableKeySchema, tableKey);
-  const columns = input ? parseInput(tableColumnDefaultsSchema, input) : null;
+  const columns = input ? parseInput(tableColumnDefaultsInputSchema, input) : null;
   const stored = storedTableColumnDefaults((await currentWorkspaceFields({ tableColumns: true })).tableColumns);
   if (columns) {
     if (!(key in stored) && Object.keys(stored).length >= TABLE_COLUMN_DEFAULTS_MAX) throw clientError('BAD_USER_INPUT', 'Trop de tableaux ont des colonnes par défaut.');

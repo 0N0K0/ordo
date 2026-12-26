@@ -1,3 +1,4 @@
+import { draftTitle } from '../../../lib/drafts';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { signedText } from '../../../components/money/signed-text';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
@@ -16,6 +17,11 @@ import { MonthField } from '../../../components/inputs/MonthField';
 import { AMOUNT_NOT_ZERO, categorySetKey, directionOf, EVERYDAY_CONTEXT, joinedKey, toCents, treasuryBudgetSchema, type TreasuryBudgetInput } from '@ordo/shared';
 import { ChartPieSliceIcon, PencilSimpleIcon, PlusIcon, WarningIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { countOf } from '../../../lib/text';
+import { DraftButton } from '../../../components/actions/DraftButton';
+import { draftRowsAction, newDraftEntry } from '../../../components/actions/draft-entries';
+import { useSetDraft } from '../../../hooks/use-set-draft';
 import { unarchived } from '../../../lib/archive';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
@@ -188,7 +194,7 @@ type TreasuryBudgetsData = { treasuryBudgets: TreasuryBudget[] };
  * @param {{ budget?: TreasuryBudget, defaults?: Partial<BudgetValues>, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
-function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; defaults?: Partial<BudgetValues>; onDone: () => void }) {
+function BudgetForm({ budget, defaults, draft = false, onDone }: { budget?: TreasuryBudget; defaults?: Partial<BudgetValues>; draft?: boolean; onDone: () => void }) {
   const { data: settings } = useTreasurySettings();
   const { create, update } = useTreasuryBudgetMutations();
   const { perso } = useActiveWorkspace();
@@ -233,8 +239,9 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
 
   return (
     // A new budget only: an existing one is saved field by field (Enter saves the amount typed).
-    <form noValidate onSubmit={form.onSubmit((input) => create.mutate(budgetInput(input, me?.id), formCallbacks(form, 'Budget créé.', onDone)))}>
+    <form noValidate onSubmit={form.onSubmit((input) => create.mutate({ ...budgetInput(input, me?.id), draft }, formCallbacks(form, 'Budget créé.', onDone)))}>
       <DetailLayout
+        status={current && <DraftButton kind="TREASURY_BUDGET" item={{ id: current.id, label: budgetName(categoryPaths(categories), current.categoryIds), draft: current.draft }} type="Budget" readOnly={readOnly} />}
         title={budgetName(categoryPaths(categories), values.categoryIds)}
         readOnly={readOnly}
         saving={budget && !readOnly ? saving : undefined}
@@ -335,7 +342,7 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
 }
 
 // A budget changed, or the values of a new one.
-type Dialog = { budget?: TreasuryBudget; defaults?: Partial<BudgetValues> };
+type Dialog = { budget?: TreasuryBudget; defaults?: Partial<BudgetValues>; draft?: boolean };
 
 /** No budget yet. */
 const NO_BUDGETS: TreasuryBudget[] = [];
@@ -372,6 +379,7 @@ export function BudgetsPanel() {
       clear,
     });
   const setArchived = useSetArchived('TREASURY_BUDGET', [treasuryKey]);
+  const setDraft = useSetDraft('TREASURY_BUDGET');
 
   /**
    * Saves the fields of a budget changed in their cells, those only (its repetitions follow, as from its form).
@@ -391,7 +399,9 @@ export function BudgetsPanel() {
    * @returns {void}
    */
   const openBudget = (dialog: Dialog) =>
-    openFormPanel(dialog.budget ? 'Modifier le budget' : 'Nouveau budget', (close) => <BudgetForm budget={dialog.budget} defaults={dialog.defaults} onDone={close} />);
+    openFormPanel(dialog.budget ? 'Modifier le budget' : draftTitle('Nouveau budget', dialog.draft), (close) => (
+      <BudgetForm budget={dialog.budget} defaults={dialog.defaults} draft={dialog.draft} onDone={close} />
+    ));
 
   /**
    * Name of a budget: the paths of its categories.
@@ -570,7 +580,12 @@ export function BudgetsPanel() {
           bar={{
             // A new budget: in the bar of the budgets defined, where they are listed (the month shown prefilled).
             actions: (
-              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openBudget({ defaults: { month } })} disabled={!categories.length}>
+              <ActionButton
+                icon={<PlusIcon aria-hidden />}
+                onClick={() => openBudget({ defaults: { month } })}
+                menu={[newDraftEntry(() => openBudget({ defaults: { month }, draft: true }))]}
+                disabled={!categories.length}
+              >
                 Nouveau budget
               </ActionButton>
             ),
@@ -578,7 +593,11 @@ export function BudgetsPanel() {
           empty={<EmptyState compact message="Aucun budget." />}
           selectionLabel={(count) => selectedLabel(count, ['budget', 'budgets'], false)}
           isArchived={(budget) => budget.archived}
-          selectionActions={(rows, clear) => [archiveItemsAction(rows, setArchived, { noun: 'budget', clear }), deleteBudgets(rows, clear)]}
+          selectionActions={(rows, clear) => [
+            draftRowsAction(rows, setDraft, { label: (count) => countOf(count, 'budget'), clear }),
+            archiveItemsAction(rows, setArchived, { noun: 'budget', clear }),
+            deleteBudgets(rows, clear),
+          ]}
           verticalSpacing={4}
           getKey={(budget) => budget.id}
           cells={(budget) =>
@@ -598,12 +617,15 @@ export function BudgetsPanel() {
                 }
               : {
                   month: (
-                    <MonthCell
-                      value={budget.month}
-                      label={cellLabelOf('month', budget, 'Premier mois')}
-                      // A first month set after the last one moves the last one to it.
-                      onSave={(month) => month && bulk('month')(budget, (row) => ({ month, repeatUntil: followBounds([row.month, row.repeatUntil ?? null], 'start', month)[1] }))}
-                    />
+                    <Group gap={4} wrap="nowrap">
+                      <MonthCell
+                        value={budget.month}
+                        label={cellLabelOf('month', budget, 'Premier mois')}
+                        // A first month set after the last one moves the last one to it.
+                        onSave={(month) => month && bulk('month')(budget, (row) => ({ month, repeatUntil: followBounds([row.month, row.repeatUntil ?? null], 'start', month)[1] }))}
+                      />
+                      {budget.draft && <DraftBadge size="xs" />}
+                    </Group>
                   ),
                   repeat: (
                     <EditableSelect
@@ -682,7 +704,7 @@ export function BudgetsPanel() {
                 }
           }
           actions={(budget) => {
-            const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: nameOf(budget) }, setArchived, budget.id);
+            const archiveItem = archiveEntry({ archived: budget.archived, draft: budget.draft, type: 'Budget', label: nameOf(budget) }, setArchived, budget.id);
             return (
               <RowActions
                 about="le budget"
@@ -692,7 +714,8 @@ export function BudgetsPanel() {
                   !budget.archived &&
                     rowMenuEntry(
                       duplicateRowsAction([budget], {
-                        duplicate: (source) => create.mutateAsync(budgetInput(budgetValues(source), undefined)),
+                        // The copy of a draft is a draft.
+                        duplicate: (source) => create.mutateAsync({ ...budgetInput(budgetValues(source), undefined), draft: source.draft }),
                         done: 'Budget dupliqué.',
                         // The copy as saved, given back by the API.
                         open: (copy) => openBudget({ budget: copy }),

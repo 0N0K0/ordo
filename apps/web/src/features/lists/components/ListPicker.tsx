@@ -9,6 +9,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { MultiplierInput } from './MultiplierInput';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { unarchived } from '../../../lib/archive';
+import { withoutDrafts } from '../../../lib/drafts';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 import { removalFrom, type ListRemoval } from '../lib/list-removal';
 
@@ -23,7 +24,7 @@ interface ListPickerProps<T> {
   /** What a list present is taken out of, and what taking it out does, told in its confirmation. Optional. Default = from a shopping list. */
   from?: ListRemoval;
   onDone: () => void;
-  /** Lists offered besides not being archived (a list put in a list: none that would close a loop). Optional. Default = all. */
+  /** Lists offered besides being neither archived nor drafts (a list put in a list: none that would close a loop). Optional. Default = all. */
   offered?: (list: List) => boolean;
   /** What adding it does. Optional. Default = its items summed with those of a list. */
   description?: string;
@@ -48,16 +49,16 @@ const LIST_DESCRIPTION = 'Ses éléments s’ajoutent à ceux déjà présents :
 /**
  * List added to a list (shopping list or checklist), times a multiplier (or for some portions when it has some): its
  * items (those of the lists it contains too) summed with those of the list of the same product (or same label and
- * unit); the lists of the list taken out of it. The archived lists are not offered; a list put in a list takes
+ * unit); the lists of the list taken out of it. The archived lists and the drafts are not offered; a list put in a list takes
  * the same form (its own text, the lists that would close a loop left out, its multiplier as is); a list given (from
  * its page) is not chosen, the fields `before` say where it goes.
  * @param {ListPickerProps<T>} props Component props.
  * @returns {JSX.Element} Form.
  */
 export function ListPicker<T>({ onAdd, added = () => LIST_ADDED, present = [], onRemove, from = removalFrom('la liste d’achats'), onDone, offered = () => true, description = LIST_DESCRIPTION, note, withPortions = true, list: fixed, before, ready = true }: ListPickerProps<T>) {
-  // An archived list does not fill lists.
+  // An archived list, or a draft, does not fill lists.
   const { data: all } = useLists();
-  const lists = all && unarchived(all).filter(offered);
+  const lists = all && withoutDrafts(unarchived(all)).filter(offered);
   const [chosen, setListId] = useState<string | null>(null);
   const listId = fixed?.id ?? chosen;
   const list = fixed ?? lists?.find((other) => other.id === listId);

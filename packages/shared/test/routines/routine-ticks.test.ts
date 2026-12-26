@@ -229,6 +229,16 @@ describe('routineGroupIds', () => {
   it('a routine whose sub-routines are all archived is an ordinary one again', () => {
     expect(routineGroupIds([routine('p'), routine('a', 'p', { archived: true })])).toEqual(new Set());
   });
+
+  it('a draft sub-routine counts nowhere: its parent is no group of it', () => {
+    expect(routineGroupIds([routine('p'), routine('a', 'p', { draft: true })])).toEqual(new Set());
+  });
+
+  it('a draft lists no time of the day', () => {
+    const occurrence = { routineId: 'a', date: DAY, dueDate: DAY, startDate: DAY, cancelled: false, archived: false, slots: [{ index: 0, optional: false, doneAt: null }] };
+    expect(routineDayEntries([routine('a')], [occurrence], DAY, { today: DAY })).toHaveLength(1);
+    expect(routineDayEntries([routine('a', null, { draft: true })], [occurrence], DAY, { today: DAY })).toEqual([]);
+  });
 });
 
 describe('routineGroupStatesOn', () => {

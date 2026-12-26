@@ -43,6 +43,9 @@ import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/Setting
 import { useEffect } from 'react';
 import { archiveItemsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { draftRowsAction } from '../../../components/actions/draft-entries';
+import { useSetDraft } from '../../../hooks/use-set-draft';
 import { unarchived } from '../../../lib/archive';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
@@ -73,6 +76,7 @@ function RecurringList() {
   const deleteRecurring = useDeleteRecurringInvoices();
   const issueEntry = useIssueRecurringEntry();
   const setArchived = useSetArchived('RECURRING_INVOICE', [accountingQueryKey]);
+  const setDraft = useSetDraft('RECURRING_INVOICE');
 
   /**
    * Saves the fields of a recurring invoice changed in their cells, those alone.
@@ -101,7 +105,11 @@ function RecurringList() {
       view={view}
       selectionLabel={(count) => selectedLabel(count, ['facture récurrente', 'factures récurrentes'])}
       isArchived={(item) => item.archived}
-      selectionActions={(rows, clear) => [archiveItemsAction(rows, setArchived, { noun: 'facture récurrente', many: 'factures récurrentes', feminine: true, clear }), deleteRecurring(rows, clear)]}
+      selectionActions={(rows, clear) => [
+        draftRowsAction(rows, setDraft, { label: (count) => countOf(count, 'facture récurrente', 'factures récurrentes'), feminine: true, clear }),
+        archiveItemsAction(rows, setArchived, { noun: 'facture récurrente', many: 'factures récurrentes', feminine: true, clear }),
+        deleteRecurring(rows, clear),
+      ]}
       verticalSpacing="xs"
       empty={<EmptyState compact message="Aucune facture récurrente. Ouvrez une facture et choisissez « Rendre récurrente »." />}
       getKey={(item) => item.id}
@@ -112,6 +120,7 @@ function RecurringList() {
               <Group gap={6} wrap="nowrap">
                 <EditableText value={item.label} label={cellLabelOf('label', item, 'Libellé')} strong readOnly={item.archived} onSave={(label) => label && bulk('label')(item, { label })} />
                 {item.archived && <ArchivedBadge feminine size="xs" />}
+                {item.draft && <DraftBadge size="xs" />}
                 {!item.active && (
                   <Badge size="xs" color="gray" variant="light">
                     En pause
@@ -155,7 +164,7 @@ function RecurringList() {
             items={[
               issue && edit,
               { label: 'Ouvrir le modèle', icon: <FileTextIcon aria-hidden />, to: documentPath(item.templateId) },
-              archiveEntry({ archived: item.archived, type: 'Facture récurrente', label: item.label, feminine: true }, setArchived, item.id),
+              archiveEntry({ archived: item.archived, draft: item.draft, type: 'Facture récurrente', label: item.label, feminine: true }, setArchived, item.id),
               rowMenuEntry(deleteRecurring([item])),
             ]}
           />

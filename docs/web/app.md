@@ -253,7 +253,7 @@ Les autres colonnes filtrées en oui / non qui montrent autre chose qu’une ic�
   - **centrées** : une seule valeur dans une pastille (statut, priorité, type, état, origine, mouvement de stock, avancement d’une liste d’achats), les oui / non (icônes et boutons d’état), les heures et plages horaires, les durées et les dates (date, mois, date et heure) ;
   - **à droite** : les nombres (montants, quantités, comptes, pourcentages, numéros), en police monospace ;
   - **à gauche** : les textes, et plusieurs valeurs dans une cellule (valeurs l’une sous l’autre, plusieurs pastilles, les cas d’« Horaires », une date suivie de ses détails).
-- La première colonne d’un arbre (titre et pliage) reste à gauche ; les titres de groupes et les exports ne changent pas ; le pied (totaux) s’aligne comme sa colonne ; une cellule modifiable aligne sa valeur comme sa colonne, son éditeur ouvert en popover reste à gauche.
+- La colonne de l’arbre (pliage et retrait des sous-lignes : le libellé, sauf autre choix de la vue) reste à gauche ; les titres de groupes et les exports ne changent pas ; le pied (totaux) s’aligne comme sa colonne ; une cellule modifiable aligne sa valeur comme sa colonne, son éditeur ouvert en popover reste à gauche.
 - Briques : `align` de `DataColumn` et `columnAlign` (à droite pour `numeric`, centré pour un filtre `date`, à gauche pour des `values`), `booleanColumn`, `stateColumn` (l’état d’une ligne dans sa pastille colorée), `monthColumn`, et les types `BADGE_COLUMN`, `TIME_COLUMN`, `DURATION_COLUMN`, `STACKED_COLUMN` (voir [Tableaux de données](components/data-table.md#comment-ça-marche)) ; dans une cellule, une rangée d’éléments prend `justify={CELL_JUSTIFY}`.
 
 ### Plusieurs valeurs dans une cellule
