@@ -2323,18 +2323,11 @@ export type SetDraftMutationVariables = Exact<{
   ids: Array<string | number> | string | number;
   draft: boolean;
   ownDrafts?: Array<string | number> | string | number | null | undefined;
+  leaveRefused?: boolean | null | undefined;
 }>;
 
 
-export type SetDraftMutation = { setDraft: Array<
-    | { __typename: 'List' }
-    | { __typename: 'RecurringInvoice' }
-    | { __typename: 'Routine' }
-    | { __typename: 'ShoppingList' }
-    | { __typename: 'Task' }
-    | { __typename: 'TreasuryBudget' }
-    | { __typename: 'TreasuryEntry' }
-  > };
+export type SetDraftMutation = { setDraft: { left: Array<{ id: string, message: string }> } };
 
 export type DraftRefusalQueryVariables = Exact<{
   kind: DraftableKind;
@@ -7741,9 +7734,18 @@ export const SetArchivedDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;
 export const SetDraftDocument = new TypedDocumentString(`
-    mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!]) {
-  setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts) {
-    __typename
+    mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!], $leaveRefused: Boolean) {
+  setDraft(
+    kind: $kind
+    ids: $ids
+    draft: $draft
+    ownDrafts: $ownDrafts
+    leaveRefused: $leaveRefused
+  ) {
+    left {
+      id
+      message
+    }
   }
 }
     `) as unknown as TypedDocumentString<SetDraftMutation, SetDraftMutationVariables>;

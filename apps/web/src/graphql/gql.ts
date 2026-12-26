@@ -16,7 +16,7 @@ import * as types from './graphql';
  */
 type Documents = {
     "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetArchivedDocument,
-    "\n  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!]) {\n    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts) {\n      __typename\n    }\n  }\n": typeof types.SetDraftDocument,
+    "\n  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!], $leaveRefused: Boolean) {\n    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts, leaveRefused: $leaveRefused) {\n      left {\n        id\n        message\n      }\n    }\n  }\n": typeof types.SetDraftDocument,
     "\n  query DraftRefusal($kind: DraftableKind!, $id: ID!) {\n    draftRefusal(kind: $kind, id: $id)\n  }\n": typeof types.DraftRefusalDocument,
     "\n  query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {\n    taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {\n      id\n      label\n      config\n      isDefault\n      position\n    }\n  }\n": typeof types.TaskViewsDocument,
     "\n  mutation CreateTaskView($input: TaskViewInput!) {\n    createTaskView(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTaskViewDocument,
@@ -562,7 +562,7 @@ type Documents = {
 };
 const documents: Documents = {
     "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n": types.SetArchivedDocument,
-    "\n  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!]) {\n    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts) {\n      __typename\n    }\n  }\n": types.SetDraftDocument,
+    "\n  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!], $leaveRefused: Boolean) {\n    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts, leaveRefused: $leaveRefused) {\n      left {\n        id\n        message\n      }\n    }\n  }\n": types.SetDraftDocument,
     "\n  query DraftRefusal($kind: DraftableKind!, $id: ID!) {\n    draftRefusal(kind: $kind, id: $id)\n  }\n": types.DraftRefusalDocument,
     "\n  query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {\n    taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {\n      id\n      label\n      config\n      isDefault\n      position\n    }\n  }\n": types.TaskViewsDocument,
     "\n  mutation CreateTaskView($input: TaskViewInput!) {\n    createTaskView(input: $input) {\n      id\n    }\n  }\n": types.CreateTaskViewDocument,
@@ -1114,7 +1114,7 @@ export function graphql(source: "\n  mutation SetArchived($kind: ArchivableKind!
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!]) {\n    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts) {\n      __typename\n    }\n  }\n"): typeof import('./graphql').SetDraftDocument;
+export function graphql(source: "\n  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!], $leaveRefused: Boolean) {\n    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts, leaveRefused: $leaveRefused) {\n      left {\n        id\n        message\n      }\n    }\n  }\n"): typeof import('./graphql').SetDraftDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -34,7 +34,7 @@ describe('DraftButton', () => {
     const button = screen.getByRole('button', { name: 'Brouillon, Bilan' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
     await act(() => button.click());
-    expect(sent.at(-1)).toEqual({ ids: ['t'], draft: false });
+    expect(sent.at(-1)).toEqual({ ids: ['t'], draft: false, leaveRefused: true });
   });
 
   it('an active one: « Active », not pressed; a click makes it a draft', async () => {
@@ -46,7 +46,7 @@ describe('DraftButton', () => {
     const button = screen.getByRole('button', { name: 'Active, Arroser' });
     expect(button.getAttribute('aria-pressed')).toBe('false');
     await act(() => button.click());
-    expect(sent.at(-1)).toEqual({ ids: ['r'], draft: true });
+    expect(sent.at(-1)).toEqual({ ids: ['r'], draft: true, leaveRefused: true });
   });
 
   it('read only (archived): disabled', () => {

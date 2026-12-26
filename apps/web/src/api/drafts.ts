@@ -3,23 +3,42 @@ import type { DraftableKind } from '../graphql/graphql';
 import { execute } from './graphql-client';
 
 const SetDraftDocument = graphql(`
-  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!]) {
-    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts) {
-      __typename
+  mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!], $leaveRefused: Boolean) {
+    setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts, leaveRefused: $leaveRefused) {
+      left {
+        id
+        message
+      }
     }
   }
 `);
 
+/** An element left as it was by a change of state that leaves the refused ones, and why. */
+export interface DraftLeft {
+  id: string;
+  /** Message of its refusal. */
+  message: string;
+}
+
+/** How elements change state (`setDraft`). */
+export interface SetDraftOptions {
+  /** Tasks or routines made drafts on their own, even under another one of the selection (an undo of an activation). Optional. Default = none. */
+  ownDrafts?: readonly string[];
+  /** The elements refused left as they were (given back with their message), the others changed. Optional. Default = all or none. */
+  leaveRefused?: boolean;
+}
+
 /**
- * Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once.
+ * Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once, or, leaving the refused ones,
+ * each whole or not at all.
  * @param {DraftableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} draft Makes them drafts (else active).
- * @param {readonly string[]} [ownDrafts] Tasks or routines made drafts on their own, even under another one of the selection (an undo of an activation). Optional. Default = none.
- * @returns {Promise<void>}
+ * @param {SetDraftOptions} [options] Drafts on their own, refused ones left. Optional. Default = none, all or none.
+ * @returns {Promise<DraftLeft[]>} The elements left as they were (none without `leaveRefused`).
  */
-export async function setDraft(kind: DraftableKind, ids: readonly string[], draft: boolean, ownDrafts: readonly string[] = []): Promise<void> {
-  await execute(SetDraftDocument, { kind, ids: [...ids], draft, ownDrafts: [...ownDrafts] });
+export async function setDraft(kind: DraftableKind, ids: readonly string[], draft: boolean, { ownDrafts = [], leaveRefused = false }: SetDraftOptions = {}): Promise<DraftLeft[]> {
+  return (await execute(SetDraftDocument, { kind, ids: [...ids], draft, ownDrafts: [...ownDrafts], leaveRefused })).setDraft.left;
 }
 
 const DraftRefusalDocument = graphql(`

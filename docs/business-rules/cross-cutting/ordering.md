@@ -38,7 +38,7 @@ Arbres de réglages (`treeListService`) : [catégories](categories.md) (un arbre
 - `move(id, parentId, index)` : change de parent (si différent), puis place à l'index parmi les nouveaux frères ; sans index, l'élément reste en dernier.
 - Déplacement dans un arbre de réglages ou de projets par position relative : `BEFORE`, `AFTER` ou `INSIDE` (écran : glisser-déposer, voir [Arbres](../../web/components/tree.md#principes)).
 - Supprimer un élément d'arbre de réglages fait **remonter ses enfants** d'un niveau, sous son parent (`deleteTreeNode`). Exceptions : un lieu supprime ses zones (cascade de la base) ; un projet supprime tout son sous-arbre ; une tâche et une routine suppriment ou remontent leurs sous-éléments selon le choix (`deleteTreeItems`, leurs lignes supprimées par leur domaine : `TASK_TREE_ROWS`, `ROUTINE_TREE_ROWS`, voir [Tâches](../activities/tasks.md), [Routines](../activities/routines.md)).
-- Sélection dans un arbre (tâches, routines) : seuls les éléments du haut sont traités, un élément sous un autre sélectionné le suit (`topmostIds`).
+- Sélection dans un arbre (tâches, routines) : seuls les éléments du haut sont traités, un élément sous un autre sélectionné le suit (`topmostIds` ; `topmostIn(byId, ids)` sur un arbre déjà lu).
 - Projets : profondeur maximale `MAX_PROJECT_DEPTH` = 5 niveaux.
 - Lieux : un lieu de premier niveau (avec adresse) ne devient jamais une zone et inversement (« Un lieu garde son adresse : il ne peut pas devenir une zone. », « Une zone n’a pas d’adresse : elle ne peut pas devenir un lieu. »).
 - Chemin complet d'un élément d'arbre : `pathOf`, séparateur `LEVEL` (« Maison › Étage › Chambre ») ; écran : voir [Arbres](../../web/components/tree.md#principes).
