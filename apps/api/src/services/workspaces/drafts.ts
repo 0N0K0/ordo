@@ -1,8 +1,12 @@
-import { draftElements, type DraftableKind, type DraftWrites } from '../core/drafts';
+import { refusalOf } from '../../graphql/errors';
+import { assertActivable, DRAFTABLE, draftElements, type DraftChecks, type DraftableKind, type DraftWrites } from '../core/drafts';
 import { ACCOUNTING_DRAFT_WRITES } from '../accounting/accounting-documents';
+import { assertRecurringDraftable } from '../accounting/recurring-invoices';
 import { ROUTINES_DRAFT_WRITES } from '../routines/routines';
-import { SHOPPING_DRAFT_WRITES } from '../shopping/shopping';
+import { assertListsDraftable } from '../shopping/lists';
+import { assertShoppingListsDraftable, SHOPPING_DRAFT_WRITES } from '../shopping/shopping';
 import { assertTasksDraftable, TASKS_DRAFT_WRITES } from '../tasks/tasks';
+import { assertNoTimeSpent } from '../tasks/time-entries';
 import { assertEntriesDraftable, TREASURY_DRAFT_WRITES } from '../treasury/treasury';
 
 /** Writes of the draft state of every kind, each given by the domain of its rows. */
@@ -14,15 +18,48 @@ const DRAFT_WRITES: DraftWrites = {
   ...SHOPPING_DRAFT_WRITES,
 };
 
+/** Checks of each kind before its elements change state, each given by the domain of its rows. */
+const DRAFT_CHECKS: DraftChecks = {
+  TASK: async (ids, draft) => {
+    await assertTasksDraftable(ids, draft);
+    await assertNoTimeSpent('task', ids, draft);
+  },
+  ROUTINE: (ids, draft) => assertNoTimeSpent('routine', ids, draft),
+  TREASURY_ENTRY: assertEntriesDraftable,
+  RECURRING_INVOICE: assertRecurringDraftable,
+  SHOPPING_LIST: assertShoppingListsDraftable,
+  LIST: assertListsDraftable,
+};
+
 /**
- * Makes elements of a kind drafts, or active (`draftElements` of `services/core/drafts`), each kind written by its
- * domain: a task or a routine with its sub-items; an entry of the treasury only when it is a forecast
- * (`assertEntriesDraftable`); a task of a project tree linked to GitHub never (`assertTasksDraftable`).
+ * Makes elements of a kind drafts, or active (`draftElements` of `services/core/drafts`), each kind written and checked
+ * by its domain: a task or a routine with its sub-items, never with time spent (`assertNoTimeSpent`); an entry of the
+ * treasury only when it is a forecast (`assertEntriesDraftable`); a task already an issue on GitHub never
+ * (`assertTasksDraftable`); a recurring invoice with invoices to issue never (`assertRecurringDraftable`); a shopping
+ * list bought, ordered or paid never (`assertShoppingListsDraftable`); a list contained in another never
+ * (`assertListsDraftable`).
  * @param {DraftableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} draft Makes them drafts (else active).
+ * @param {readonly string[]} [ownDrafts] Tasks or routines made drafts on their own (an undo of an activation). Optional. Default = none.
  * @returns {Promise<string[]>} The elements, each once, in the order given.
  */
-export function setDraft(kind: DraftableKind, ids: readonly string[], draft: boolean): Promise<string[]> {
-  return draftElements(DRAFT_WRITES, kind, ids, draft, { TASK: assertTasksDraftable, TREASURY_ENTRY: assertEntriesDraftable });
+export function setDraft(kind: DraftableKind, ids: readonly string[], draft: boolean, ownDrafts: readonly string[] = []): Promise<string[]> {
+  return draftElements(DRAFT_WRITES, kind, ids, draft, { checks: DRAFT_CHECKS, ownDrafts });
+}
+
+/**
+ * Why an element cannot change state now (the message `setDraft` would refuse it with), null when it can: an active
+ * one made a draft (the checks of its domain), a draft task or routine made active under a draft. Null on an archived
+ * one (read only, shown so by the screen).
+ * @param {DraftableKind} kind Kind of the element.
+ * @param {{ id: string, draft: boolean, archivedAt: Date | null }} item Element.
+ * @returns {Promise<string | null>} Message of the refusal.
+ */
+export function draftRefusal(kind: DraftableKind, item: { id: string; draft: boolean; archivedAt: Date | null }): Promise<string | null> {
+  if (item.archivedAt) return Promise.resolve(null);
+  return refusalOf(async () => {
+    if (!item.draft) await DRAFT_CHECKS[kind]?.([item.id], true);
+    else if (kind === 'TASK' || kind === 'ROUTINE') await assertActivable(DRAFTABLE[kind], item.id);
+  });
 }

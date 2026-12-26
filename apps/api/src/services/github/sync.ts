@@ -39,11 +39,11 @@ import {
   githubTaskState,
   GITHUB_SEND_REFUSALS,
 } from '@ordo/shared';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { Prisma, type Category, type GithubProjectLink, type Task, type Comment } from '../../generated/prisma/client';
 import { clientError, errorMessage, orNotFound } from '../../graphql/errors';
 import { LINK_OPTIONS, optionCorrespondences, type OptionCorrespondences } from './link-options';
-import { activateTasksOfIssues, addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
+import { activateDraftLineage, addTaskBlock, addTaskRelation, assertParent, createTask, followParentProjects, removeTaskBlock, removeTaskRelation, setTaskArchived } from '../tasks/tasks';
 import {
   addIssueComment,
   addIssueToBoard,
@@ -474,7 +474,7 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
     const parentId = values.parent ? maps.taskByContent.get(String(values.parent)) : null;
     // The parent obeys the rule of Ordo (same project tree, not under itself or one of its sub-tasks; archived or not,
     // as on GitHub): otherwise the task keeps its own.
-    if (!parentId || (await assertParent(parentId, task.projectId, task.id, true).then(() => true, () => false))) {
+    if (!parentId || (await assertParent(parentId, task.projectId, task.id, 'sync').then(() => true, () => false))) {
       data.parent = parentId ? { connect: { id: parentId } } : { disconnect: true };
       // An archived task given another parent is archived on its own: restoring its former parent leaves it archived.
       if (task.archivedAt) data.archivedByCascade = false;
@@ -1024,14 +1024,15 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     });
     const byItem = new Map(linked.map((task) => [task.githubItemId!, task]));
 
-    // Drafts turned into issues on GitHub: active in Ordo, with the sub-tasks made drafts along with them (their draft
-    // issues turned into issues below), before any merge.
+    // Drafts turned into issues on GitHub: active in Ordo, with their parents that are drafts and the sub-tasks made
+    // drafts along with them (their draft issues turned into issues below), archived along with a parent archived, before
+    // any merge.
     for (const item of items.filter((entry) => entry.type === 'ISSUE' && byItem.get(entry.itemId)?.draft)) {
       const task = byItem.get(item.itemId)!;
       // Found by its issue from now on (the parent and links of the others).
       maps.taskByContent.delete(task.githubContentId!);
       maps.taskByContent.set(item.contentId, task.id);
-      await isolated(summary, () => activateTasksOfIssues([task.id]), failedTask(task.id));
+      await isolated(summary, () => activateDraftLineage(task.id), failedTask(task.id));
     }
 
     // Parents first: what a parent receives reaches the sub-tasks that inherit it in the same pass.
@@ -1080,7 +1081,14 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         // Archived or restored on the board: archived or restored in Ordo, with the usual cascade, on the lineage the
         // parent pulled just gave it (its sub-tasks follow in this pass, the ancestors it restores at the next sync).
         // Before the snapshot is written: a failure leaves the last one, and the next sync takes the archive again.
-        if ('archived' in accepted) await setTaskArchived(task.id, accepted.archived === true);
+        // Restored under a draft: the drafts above it made active first (an issue is never under a draft), in the same
+        // transaction as the restore.
+        if ('archived' in accepted) {
+          await inTransaction(async () => {
+            if (accepted.archived === false && task.archivedAt) await activateDraftLineage(task.id);
+            await setTaskArchived(task.id, accepted.archived === true);
+          });
+        }
         await writeTaskGithubLink(task.id, { githubSnapshot: toJson(result.snapshot) });
         // Placed under a parent of another project of the tree: one inheriting its project follows it.
         if (parentPulled) await followParentProjects([task.id]);

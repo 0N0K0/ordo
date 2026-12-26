@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { TIME_SPENT_DRAFT_MESSAGE } from '@ordo/shared';
 import { PlusIcon } from '@phosphor-icons/react';
 import { ActionButton } from '../../src/components/actions/ActionButton';
 import { DraftButton } from '../../src/components/actions/DraftButton';
@@ -19,6 +20,8 @@ vi.mock('../../src/hooks/use-set-draft', () => ({
     },
   }),
 }));
+const refusal = vi.hoisted(() => ({ message: null as string | null }));
+vi.mock('../../src/hooks/use-draft-refusal', () => ({ useDraftRefusal: () => refusal.message }));
 vi.mock('../../src/components/feedback/notify', () => ({ notifyWithUndo: vi.fn(), onMutationError: vi.fn(), notifyFailure: vi.fn() }));
 
 describe('DraftButton', () => {
@@ -53,6 +56,21 @@ describe('DraftButton', () => {
       </Themed>,
     );
     expect((screen.getByRole('button', { name: 'Active, Valise' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a refusal the API foresees (time spent): disabled, nothing sent', async () => {
+    refusal.message = TIME_SPENT_DRAFT_MESSAGE;
+    const before = sent.length;
+    render(
+      <Themed>
+        <DraftButton kind="TASK" item={{ id: 'x', label: 'Chrono', draft: false }} type="Tâche" feminine />
+      </Themed>,
+    );
+    const button = screen.getByRole('button', { name: 'Active, Chrono' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await act(() => button.click());
+    expect(sent.length).toBe(before);
+    refusal.message = null;
   });
 });
 

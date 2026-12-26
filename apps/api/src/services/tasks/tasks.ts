@@ -1,4 +1,4 @@
-import { changedList, sameInheritedValue, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE, subtreeOf } from '@ordo/shared';
+import { changedList, sameInheritedValue, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, roundNumber, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE, subtreeOf, mapById, lineageOf, GITHUB_ISSUE_DRAFT_MESSAGE } from '@ordo/shared';
 import { forgetFilterValues } from '../workspaces/saved-filters';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
@@ -8,11 +8,11 @@ import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ord
 import { Prisma, type Task } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { assertProjectContributors, attachAssignees } from '../people/contributors';
-import { forgetGithubItems, githubItemsLeaving, GITHUB_ISSUE_DRAFT_MESSAGE, isGithubIssue } from '../github/links';
-import { assertParentAllows, draftsOffTheirParent, draftTree, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
-import { releaseSubjectTime } from './time-entries';
+import { forgetGithubItems, githubItemsLeaving, isGithubIssue } from '../github/links';
+import { assertParentAllows, draftsOffTheirParent, draftTree, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
+import { refuseTimeSpent, releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
-import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchivedTreeItem, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchivedTreeItem, archiveTree, BULK_ARCHIVE_TIMEOUT_ERROR, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
 import { CATEGORY_ID, categoryIdsOf, changedLinkRows, connectIds, CONTRIBUTOR_ID, contributorIdsOf, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
@@ -49,14 +49,16 @@ async function assertProject(projectId: string): Promise<void> {
  * @param {string} parentId Parent candidate.
  * @param {string | null} projectId Project of the child (none: the parent has none either).
  * @param {string | null} childId Child task, or null for a new task.
- * @param {boolean} [restoring=false] Undo giving back the parent the task had, or the GitHub sync writing the parent of the issue: an archived one or a draft accepted. Optional.
+ * @param {'user' | 'undo' | 'sync'} [by='user'] Who gives it: a user; an undo giving back the parent the task had (an
+ * archived one accepted, an active task under a draft refused); the GitHub sync writing the parent of the issue (an
+ * archived one or a draft accepted). Optional.
  * @param {boolean} [draft=false] The child is a draft (an active one is refused under a draft). Optional.
  * @returns {Promise<void>}
  */
-export async function assertParent(parentId: string, projectId: string | null, childId: string | null, restoring = false, draft = false): Promise<void> {
+export async function assertParent(parentId: string, projectId: string | null, childId: string | null, by: 'user' | 'undo' | 'sync' = 'user', draft = false): Promise<void> {
   const parent = await orNotFound(prisma.task.findUnique({ where: { id: parentId }, select: { projectId: true, archivedAt: true, draft: true, parentId: true } }), 'Tâche parente', 'parentId');
-  if (!restoring) await refuseArchivedTreeItem(prisma.task, parent, 'parentId');
-  if (!restoring) await assertParentAllows('task', parentId, draft, { field: 'parentId' });
+  if (by === 'user') await refuseArchivedTreeItem(prisma.task, parent, 'parentId');
+  if (by !== 'sync') await assertParentAllows('task', parentId, draft, { field: 'parentId' });
   const rootOf = await loadRootOf();
   if (rootOf(parent.projectId) !== rootOf(projectId)) {
     throw fieldError('parentId', projectId ? 'La tâche parente doit appartenir au même projet ou à l’un de ses sous-projets.' : 'La tâche parente doit aussi être sans projet.');
@@ -345,7 +347,7 @@ export const createTask = automated(async function createTask(given: TaskInput &
   if (projectId && !inherits('PROJECT')) await assertProject(projectId);
   await assertReferences(input);
   await assertActiveRefs(input);
-  if (input.parentId) await assertParent(input.parentId, projectId, null, false, draft);
+  if (input.parentId) await assertParent(input.parentId, projectId, null, 'user', draft);
   if (input.milestoneId) await assertMilestone(input.milestoneId, projectId);
   if (input.sprintIds) await assertSprints(input.sprintIds, projectId);
   await assertProjectContributors(projectId, input.assigneeIds ?? [], [], 'assigneeIds');
@@ -409,7 +411,7 @@ const changesInheritance = (_id: string, input: TaskInput, _restoring?: boolean)
  * Updates a task (not an archived one: restore it first). The project is changed with `bulkTransferTasks`.
  * @param {string} id Task id.
  * @param {TaskInput} input Changes; undefined leaves a field unchanged, null clears it.
- * @param {boolean} [restoring] Undo giving back values the task had: archived values, an archived parent and the task archived since accepted (only those checks are skipped). Optional. Default = false.
+ * @param {boolean} [restoring] Undo giving back values the task had: archived values, an archived parent and the task archived since accepted (only those checks are skipped; an active task given back under a draft is refused). Optional. Default = false.
  * @returns {Promise<Task>} Updated task.
  */
 export const updateTask = automated(async function updateTask(id: string, input: TaskInput, restoring: boolean = false): Promise<Task> {
@@ -466,7 +468,7 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
     beneficiaryRelationIds: relationIdsOf(links?.beneficiaryRelations ?? []),
     categoryIds: categoryIdsOf(links?.categories ?? []),
   }, restoring);
-  if (input.parentId) await assertParent(input.parentId, task.projectId, id, restoring, task.draft);
+  if (input.parentId) await assertParent(input.parentId, task.projectId, id, restoring ? 'undo' : 'user', task.draft);
   if (input.milestoneId) await assertMilestone(input.milestoneId, task.projectId);
   if (input.sprintIds) await assertSprints(input.sprintIds, task.projectId);
   const previous = input.assigneeIds ? contributorIdsOf(await prisma.taskAssignee.findMany({ where: { taskId: id }, select: { contributorId: true } })) : [];
@@ -521,14 +523,28 @@ function touchesInheritance(input: TaskInput): boolean {
 
 /**
  * Archives a task with its active sub-tasks, or restores it with the sub-tasks archived along (and its archived
- * ancestors, alone: their other sub-tasks archived along with them then stay archived on their own).
+ * ancestors, alone: their other sub-tasks archived along with them then stay archived on their own); restored under a
+ * draft, as drafts along with it, never an issue on GitHub nor a task with time spent (`refuseRestoredAsDrafts`).
  * @param {string} id Task id.
  * @param {boolean} archived Target state.
  * @returns {Promise<Task>} Updated task.
  */
 export const setTaskArchived = automated(async function setTaskArchived(id: string, archived: boolean): Promise<Task> {
-  return archiveTree<Task>('task', TASK_CASCADE_ROWS, id, archived, 'Tâche');
+  return archiveTree<Task>('task', TASK_CASCADE_ROWS, id, archived, 'Tâche', refuseRestoredAsDrafts);
 });
+
+/**
+ * Refuses tasks restored as drafts under a draft (`archiveTree`) when one of them is never a draft: an issue on GitHub
+ * (`GITHUB_ISSUE_DRAFT_MESSAGE`), or one with time spent (`TIME_SPENT_DRAFT_MESSAGE`). Its draft parent is made active
+ * first.
+ * @param {string[]} ids Tasks restored as drafts.
+ * @returns {Promise<void>}
+ */
+async function refuseRestoredAsDrafts(ids: string[]): Promise<void> {
+  const tasks = await prisma.task.findMany({ where: { id: { in: ids } }, select: { githubContentType: true, githubContentId: true } });
+  if (tasks.some(isGithubIssue)) throw clientError('BAD_USER_INPUT', GITHUB_ISSUE_DRAFT_MESSAGE);
+  await refuseTimeSpent('task', ids);
+}
 
 /**
  * Moves tasks with their sub-tasks to a project, where they take the next numbers (given by the database), or out of
@@ -566,7 +582,7 @@ async function moveTaskTrees(rootIds: string[], projectId: string | null, withSu
     .map((task) => task.id);
   const outsideIds = [...outside];
   // Those losing their parent keep, as their own, what they inherited (what they inherited is told back, for the undo).
-  const parents = await prisma.task.findMany({ where: { id: { in: parentOutside } }, select: { id: true, parentId: true, inheritedFields: true } });
+  const parents = await prisma.task.findMany({ where: { id: { in: parentOutside } }, select: { id: true, parentId: true, inheritedFields: true, draftByCascade: true } });
   await freezeTaskInheritance(parentOutside);
   // Milestones of another tree cannot follow the moved tasks.
   const movedTasks = await prisma.task.findMany({
@@ -639,7 +655,7 @@ async function moveTaskTrees(rootIds: string[], projectId: string | null, withSu
   return {
     blocks,
     relations,
-    parents: parents.flatMap(({ id, parentId, inheritedFields }) => (parentId ? [{ id, parentId, inheritedFields: inheritedFields as TaskInheritableField[] }] : [])),
+    parents: parents.flatMap(({ id, parentId, inheritedFields, draftByCascade }) => (parentId ? [{ id, parentId, inheritedFields: inheritedFields as TaskInheritableField[], draftByCascade }] : [])),
     milestones: milestonesLost.flatMap(({ id, milestoneId }) => (milestoneId ? [{ id, milestoneId }] : [])),
     sprints: losingSprints,
     resources: losingResources,
@@ -859,7 +875,7 @@ export async function removeTaskRelation(taskId: string, otherId: string, restor
  */
 export const moveTask = automated(async function moveTask(id: string, beforeId: string | null, parentId?: string | null): Promise<void> {
   const task = await findActive(prisma.task, id, 'Tâche');
-  if (parentId) await assertParent(parentId, task.projectId, id, false, task.draft);
+  if (parentId) await assertParent(parentId, task.projectId, id, 'user', task.draft);
   // Made top-level: what it inherited becomes its own, in the same transaction as the move.
   const frozen = parentId === null && task.parentId ? await frozenTaskWrites([id]) : [];
   // Placed under a parent after the fact: its empty fields inherit, as at its creation.
@@ -1091,7 +1107,8 @@ export const bulkTransferTasks = automated(async function bulkTransferTasks(ids:
 /**
  * Puts back the links a transfer removed (« Annuler » of a transfer or of a rule that changed the project), once the
  * tasks are back in their project, through the usual writes (same checks; archived values and tasks accepted, as an
- * undo): the parent (with the fields it inherited again, those it had emptied empty again), the project inherited
+ * undo, an active task under a parent made a draft since refused): the parent (with the fields it inherited again,
+ * those it had emptied empty again, a draft along with it again when it was and both still are drafts), the project inherited
  * again, the blocks and relations, the milestones (not on a task inheriting its milestone again: it goes by its
  * parent's), sprints and project documents. The tasks deleted since are passed over.
  * @param {unknown} given Links removed, as the transfer told them.
@@ -1108,10 +1125,12 @@ async function restoreTaskLinks(given: unknown): Promise<void> {
   ];
   const existing = new Set((await prisma.task.findMany({ where: { id: { in: [...new Set(named)] } }, select: { id: true } })).map((task) => task.id));
   const exist = (...ids: string[]) => ids.every((id) => existing.has(id));
-  for (const { id, parentId, inheritedFields } of lost.parents.filter((link) => exist(link.id, link.parentId))) {
+  for (const { id, parentId, inheritedFields, draftByCascade } of lost.parents.filter((link) => exist(link.id, link.parentId))) {
     // Placed under its parent again: what it had emptied stays empty, not inherited.
     const emptied = (await adoptedTaskFields(id)).filter((field) => field !== 'PROJECT' && !inheritedFields.includes(field));
     await updateTask(id, { parentId, inherit: inheritedFields, clear: emptied }, true);
+    // A draft along with its parent again, when both still are drafts.
+    if (draftByCascade) await TASK_CASCADE_ROWS.writeMany({ id, draft: true, parent: { draft: true } }, { draftByCascade: true });
   }
   // Back in its parent's project: inherited again.
   for (const id of lost.inheritedProjects.filter((taskId) => exist(taskId))) await updateTask(id, { inherit: ['PROJECT'] }, true);
@@ -1228,7 +1247,9 @@ export const undoTaskTransfer = automated(async function undoTaskTransfer(moves:
 }, { inTurn: () => true });
 
 /**
- * Archives or restores several tasks (with the usual cascade); a draft of the selection refuses it all, before anything changes.
+ * Archives or restores several tasks (with the usual cascade), in one transaction (out of time: nothing changed,
+ * `BULK_ARCHIVE_TIMEOUT_ERROR`): a refusal on one (a draft archived,
+ * a task restored as a draft that never is one) leaves them all as they were.
  * @param {string[]} ids Task ids.
  * @param {boolean} archived Target state.
  * @returns {Promise<void>}
@@ -1237,7 +1258,9 @@ export const bulkSetTasksArchived = automated(async function bulkSetTasksArchive
   await assertTasks(ids);
   const topmost = await topmostIds('task', ids);
   if (archived) await refuseDraftsArchived('TASK', topmost);
-  for (const id of topmost) await setTaskArchived(id, archived);
+  await inTransaction(async () => {
+    for (const id of topmost) await setTaskArchived(id, archived);
+  }).catch((error: unknown) => rethrowTimeout(error, BULK_ARCHIVE_TIMEOUT_ERROR));
 });
 
 /** Writes of the tasks deleted (`deleteTreeItems`). */
@@ -1328,13 +1351,31 @@ export async function assertTasksDraftable(ids: string[], draft: boolean): Promi
 }
 
 /**
- * Makes active tasks whose draft of the GitHub board was turned into an issue on GitHub, with the sub-tasks made drafts
- * along with them, as the sync does (not refused under a draft, nor read only through an archived parent).
- * @param {string[]} ids Tasks.
+ * Makes active, for the GitHub sync (not read only through an archived parent), a task that is a draft and the parents
+ * above it that are drafts, or, for an archived task restored by the sync, the drafts above its archived parents: an
+ * issue is never under a draft. From the top down, each with the sub-tasks made drafts along with it; their draft issues
+ * then become issues in the same pass. Under an archived ancestor, those made active are archived along with it
+ * (`archivedByCascade`, restored with it), as any active sub-task of an archived one.
+ * @param {string} id Task.
  * @returns {Promise<void>}
  */
-export async function activateTasksOfIssues(ids: string[]): Promise<void> {
-  for (const id of ids) await draftTree('task', TASK_CASCADE_ROWS, id, false, 'Tâche', { bySync: true });
+export async function activateDraftLineage(id: string): Promise<void> {
+  const all = await prisma.task.findMany({ select: { id: true, parentId: true, archivedAt: true, draft: true } });
+  const byId = mapById(all);
+  // The task and its parents, its archived ones passed over; then the drafts one above the other, from the top down.
+  const lineage = lineageOf(byId, id);
+  const from = lineage.findIndex((task) => !task.archivedAt);
+  const rest = from === -1 ? [] : lineage.slice(from);
+  const end = rest.findIndex((task) => !task.draft);
+  const drafts = (end === -1 ? rest : rest.slice(0, end)).reverse();
+  const top = drafts[0];
+  if (!top) return;
+  const wereDrafts = [...subtreeOf(all, top.id)].filter((taskId) => byId.get(taskId)?.draft && !byId.get(taskId)?.archivedAt);
+  for (const task of drafts) await draftTree('task', TASK_CASCADE_ROWS, task.id, false, 'Tâche', { bySync: true });
+  // An archived one above the top of the drafts.
+  if (lineage.slice(lineage.indexOf(top) + 1).some((task) => task.archivedAt)) {
+    await TASK_CASCADE_ROWS.writeMany({ id: { in: wereDrafts }, ...NOT_DRAFT, archivedAt: null }, { archivedAt: new Date(), archivedByCascade: true });
+  }
 }
 
 /** Writes of the archive of the elements of the tasks (milestones, sprints, their settings, saved countdowns, automations) archived through the generic mutation (`setArchived`). */

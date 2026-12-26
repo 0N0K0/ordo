@@ -17,6 +17,7 @@ import {
   storedExceptions,
   storedRepetition,
   withExceptions,
+  ISSUE_DUE_FIRST,
 } from '@ordo/shared';
 import { repetitionData } from '../core/repetition';
 import { z } from 'zod';
@@ -180,8 +181,6 @@ export function nextIssueAfterChange(before: IssuedSchedule, rule: Recurrence, s
   return issuedOccurrences(rule, start, first, addDays(first > today ? first : today, 800)).find((occurrence) => !wasIssued(before, today, occurrence.date))?.day ?? null;
 }
 
-/** Refusal of a pause or an archive of a recurring invoice that has invoices to issue (`hasIssueDue`). */
-export const ISSUE_DUE_FIRST = 'Émettez ou annulez d’abord les factures à émettre.';
 
 /**
  * Next issue date of a schedule resumed or restored: its first issue date from today (from its next issue date when
@@ -291,6 +290,20 @@ export async function settleRecurringArchive(ids: readonly string[], archived: b
     const next = restartedNextDate(rule, formatDay(item.startDate), formatOptionalDay(item.nextDate), today);
     await prisma.recurringInvoice.update({ where: { id: item.id }, data: { nextDate: parseOptionalDay(next) } });
   }
+}
+
+/**
+ * Refuses to make drafts of recurring invoices while one has invoices to issue (BAD_USER_INPUT `ISSUE_DUE_FIRST`, the
+ * whole selection), as a pause: those due are issued or cancelled first. Made active, nothing to check.
+ * @param {readonly string[]} ids Recurring invoices whose state changes.
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertRecurringDraftable(ids: readonly string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  const today = parisToday();
+  const recurring = await prisma.recurringInvoice.findMany({ where: { id: { in: [...ids] } }, select: { active: true, archivedAt: true, draft: true, nextDate: true } });
+  if (recurring.some((item) => hasIssueDue(item, today))) throw clientError('BAD_USER_INPUT', ISSUE_DUE_FIRST);
 }
 
 /**

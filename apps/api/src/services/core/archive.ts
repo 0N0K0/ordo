@@ -1,4 +1,4 @@
-import { ancestorsOf, dayIn, mapById, subtreeOf } from '@ordo/shared';
+import { ancestorsOf, dayIn, groupBy, mapById, subtreeOf } from '@ordo/shared';
 import type { GraphQLError } from 'graphql';
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
@@ -8,7 +8,11 @@ import { assertAllExist, type FindRecordDelegate, findOrNotFound } from './looku
 import { SETTINGS_LISTS } from './settings-lists';
 import { BY_POSITION } from './ordering';
 import { PARIS } from '../../today';
-import { DRAFT_ARCHIVED_MESSAGE, DRAFT_PARENT_MESSAGE, NOT_DRAFT } from './draft-rules';
+import { DRAFT_PARENT_MESSAGE } from '@ordo/shared';
+import { DRAFT_ARCHIVED_MESSAGE, DRAFTED_ALONG, NOT_DRAFT } from './draft-rules';
+
+/** Bulk archive or restore of tasks or routines whose transaction ran out of time (rolled back). */
+export const BULK_ARCHIVE_TIMEOUT_ERROR = 'L’archivage a pris trop de temps : rien n’a été changé. Réessayez avec moins d’éléments.';
 
 /** Message of the error refusing a change of an archived element (or of its sub-elements). */
 export const ARCHIVED_MESSAGE = 'Élément archivé : restaurez-le pour le modifier.';
@@ -450,6 +454,12 @@ export interface Cascade {
   alongWith?: readonly Record<string, unknown>[];
   /** Other writes of a restore, in the same transaction, after the element. Optional. */
   restoreAlso?: readonly Prisma.PrismaPromise<unknown>[];
+  /**
+   * Data also written on the rows cleared of the state: the element, its sub-elements given it along, and those of its
+   * ancestors given (restored under a draft: drafts along with it, `data`; its ancestors under the draft, `ancestorIds`).
+   * Optional. Default = none.
+   */
+  clearedAs?: { data: Record<string, unknown>; ancestorIds: readonly string[] };
 }
 
 /**
@@ -489,6 +499,9 @@ export async function cascadeState<T>(items: CascadeRows<T>, state: TreeState, i
   const descendantIds = [...cascade.descendantIds];
   const ancestorIds = [...(cascade.ancestorIds ?? [])];
   const { byCascade } = state;
+  const base = { ...state.cleared, [byCascade]: false };
+  const cleared = { ...base, ...cascade.clearedAs?.data };
+  const alongAncestors = new Set(cascade.clearedAs?.ancestorIds ?? []);
   if (set) {
     const [, updated] = await prisma.$transaction([
       items.writeMany({ id: { in: descendantIds }, ...state.without, ...cascade.skip }, { ...state.given, [byCascade]: true }),
@@ -496,11 +509,12 @@ export async function cascadeState<T>(items: CascadeRows<T>, state: TreeState, i
     ]);
     return updated;
   }
-  const [, , , updated] = await prisma.$transaction([
-    items.writeMany({ id: { in: descendantIds }, [byCascade]: true }, { ...state.cleared, [byCascade]: false }),
-    items.writeMany({ id: { in: ancestorIds } }, { ...state.cleared, [byCascade]: false }),
+  const [, , , , updated] = await prisma.$transaction([
+    items.writeMany({ id: { in: descendantIds }, [byCascade]: true }, cleared),
+    items.writeMany({ id: { in: ancestorIds.filter((ancestorId) => !alongAncestors.has(ancestorId)) } }, base),
+    items.writeMany({ id: { in: [...alongAncestors] } }, cleared),
     items.writeMany({ [byCascade]: true, id: { notIn: [id, ...descendantIds] }, OR: [{ parentId: { in: ancestorIds } }, ...(cascade.alongWith ?? [])] }, { [byCascade]: false }),
-    items.writeOne(id, { ...state.cleared, [byCascade]: false }),
+    items.writeOne(id, cleared),
     ...(cascade.restoreAlso ?? []),
   ]);
   return updated as T;
@@ -530,48 +544,95 @@ export interface TreeItem {
 /** What the trees with drafts (tasks, routines) have in common, to read them. */
 export interface TreeDelegate<T> {
   findUnique(args: { where: { id: string } }): PromiseLike<T | null>;
-  findMany(args: { select: { id: true; parentId: true; archivedAt: true; draft: true } }): PromiseLike<TreeItem[]>;
+  findMany(args: { select: { id: true; parentId: true; archivedAt: true; draft: true; archivedByCascade?: true } }): PromiseLike<(TreeItem & { archivedByCascade?: boolean })[]>;
+}
+
+/**
+ * Whether the nearest ancestor not archived of an item of a tree (task, routine) is a draft: an active item there
+ * would be active under a draft.
+ * @param {ReadonlyMap<string, TreeItem>} byId Items of the tree, by id.
+ * @param {string | null} parentId Parent of the item.
+ * @returns {boolean} Under a draft.
+ */
+export function isUnderDraft(byId: ReadonlyMap<string, TreeItem>, parentId: string | null): boolean {
+  let parent = parentId ? byId.get(parentId) : undefined;
+  while (parent?.archivedAt) parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+  return parent?.draft ?? false;
 }
 
 /**
  * Refuses an item of a tree (task, routine) whose nearest ancestor not archived is a draft (BAD_USER_INPUT
- * `DRAFT_PARENT_MESSAGE`): it would be active under a draft.
+ * `DRAFT_PARENT_MESSAGE`, `isUnderDraft`): it would be active under a draft.
  * @param {ReadonlyMap<string, TreeItem>} byId Items of the tree, by id.
  * @param {string | null} parentId Parent of the item.
  * @param {string} [field] Field of the error. Optional. Default = a toast.
  * @returns {void}
  */
 export function refuseUnderDraft(byId: ReadonlyMap<string, TreeItem>, parentId: string | null, field?: string): void {
-  let parent = parentId ? byId.get(parentId) : undefined;
-  while (parent?.archivedAt) parent = parent.parentId ? byId.get(parent.parentId) : undefined;
-  if (parent?.draft) throw field ? fieldError(field, DRAFT_PARENT_MESSAGE) : clientError('BAD_USER_INPUT', DRAFT_PARENT_MESSAGE);
+  if (isUnderDraft(byId, parentId)) throw field ? fieldError(field, DRAFT_PARENT_MESSAGE) : clientError('BAD_USER_INPUT', DRAFT_PARENT_MESSAGE);
 }
 
 /**
  * Archives an item of a tree (task, routine) with its active sub-items, its drafts left out (they stay drafts, read only
  * through it), or restores it with the sub-items archived along and its archived ancestors (alone: their other
  * sub-items archived along then stay archived on their own). Already in that state: nothing changes. A draft is not
- * archived (`DRAFT_ARCHIVED_MESSAGE`); an item restored under a draft is refused (`DRAFT_PARENT_MESSAGE`).
+ * archived (`DRAFT_ARCHIVED_MESSAGE`); restored under a draft (its nearest ancestor not archived), it is a draft along
+ * with it (`draftByCascade`), with its sub-items restored and its ancestors restored under that draft (those above it
+ * restored as they were), once the domain accepts them as drafts (`checkDrafted`).
  * @param {'task' | 'routine'} model Prisma model (with `parentId`, `archivedByCascade` and `draft`), read here.
  * @param {CascadeRows<T>} rows Writes of its rows, given by its domain.
  * @param {string} id Item.
  * @param {boolean} archived Archives (else restores).
  * @param {string} what Human-readable name of the item (« Tâche », « Routine »), for « X introuvable. ».
+ * @param {(ids: string[]) => Promise<void>} [checkDrafted] Check of the domain on the rows restored as drafts (refuses those that are never drafts). Optional. Default = none.
  * @returns {Promise<T>} Item.
  */
-export async function archiveTree<T extends { archivedAt: Date | null; draft: boolean }>(model: 'task' | 'routine', rows: CascadeRows<T>, id: string, archived: boolean, what: string): Promise<T> {
+export async function archiveTree<T extends { archivedAt: Date | null; draft: boolean }>(
+  model: 'task' | 'routine',
+  rows: CascadeRows<T>,
+  id: string,
+  archived: boolean,
+  what: string,
+  checkDrafted?: (ids: string[]) => Promise<void>,
+): Promise<T> {
   const items = modelDelegate<TreeDelegate<T>>(model);
   const item = await findOrNotFound(items, id, what);
   if (isArchivedAs(item, archived)) return item;
   if (archived && item.draft) throw clientError('BAD_USER_INPUT', DRAFT_ARCHIVED_MESSAGE);
-  const all = await items.findMany({ select: { id: true, parentId: true, archivedAt: true, draft: true } });
+  const all = await items.findMany({ select: { id: true, parentId: true, archivedAt: true, draft: true, archivedByCascade: true } });
   const byId = mapById(all);
-  if (!archived) refuseUnderDraft(byId, byId.get(id)?.parentId ?? null);
   const descendantIds = [...subtreeOf(all, id, false)];
-  const ancestorIds = ancestorsOf(byId, id)
-    .filter((ancestor) => ancestor.archivedAt)
-    .map((ancestor) => ancestor.id);
-  return cascadeArchive<T>(rows, id, archived, { descendantIds, ancestorIds, skip: NOT_DRAFT });
+  const ancestors = ancestorsOf(byId, id);
+  const ancestorIds = ancestors.filter((ancestor) => ancestor.archivedAt).map((ancestor) => ancestor.id);
+  // Restored under a draft (its nearest ancestor not archived): a draft along with it, as its sub-items restored and its
+  // ancestors under that draft.
+  const nearest = ancestors.findIndex((ancestor) => !ancestor.archivedAt);
+  if (archived || nearest === -1 || !ancestors[nearest].draft) return cascadeArchive<T>(rows, id, archived, { descendantIds, ancestorIds, skip: NOT_DRAFT });
+  const under = ancestors.slice(0, nearest).map((ancestor) => ancestor.id);
+  // Its sub-items archived along with it, not past one archived on its own (which stays archived with its own).
+  const restored = archivedAlongUnder(all, id);
+  await checkDrafted?.([id, ...under, ...restored]);
+  return cascadeArchive<T>(rows, id, archived, { descendantIds: restored, ancestorIds, skip: NOT_DRAFT, clearedAs: { data: DRAFTED_ALONG, ancestorIds: under } });
+}
+
+/**
+ * Sub-items archived along with an item: those reached from it through sub-items archived along
+ * (`archivedByCascade`), not past one archived on its own.
+ * @param {readonly (TreeItem & { archivedByCascade?: boolean })[]} all Items of the tree.
+ * @param {string} id Item.
+ * @returns {string[]} Sub-items.
+ */
+function archivedAlongUnder(all: readonly (TreeItem & { archivedByCascade?: boolean })[], id: string): string[] {
+  const children = groupBy(all, (item) => item.parentId ?? '');
+  const along: string[] = [];
+  for (const queue = [id]; queue.length; ) {
+    for (const item of children.get(queue.shift()!) ?? []) {
+      if (!item.archivedByCascade) continue;
+      along.push(item.id);
+      queue.push(item.id);
+    }
+  }
+  return along;
 }
 
 /**

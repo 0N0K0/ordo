@@ -309,6 +309,12 @@ Tant qu’elle est un brouillon, elle se prépare (ses éléments s’ajoutent, 
 
 Ses éléments ne pèsent sur aucun autre besoin ni sur « Manque » : chaque liste d’achats compte tout le stock pour elle seule (voir [Quantité d'un élément](#quantité-dun-élément)), et le « Manque » d’un produit ne lit que sa marque et son stock.
 
+Une liste d’achats déjà achetée, commandée ou payée, même en partie (un élément acheté, une commande d’elle, un mouvement qui la paie), ne passe pas en brouillon : « Liste d’achats déjà achetée, commandée ou payée : elle ne passe pas en brouillon. » (`SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE`, `assertShoppingListsDraftable` de `shopping.ts`).
+
+Une liste d’achats ou une commande ne se paie pas avec une prévision en brouillon (`attachEntry`) : « Prévision en brouillon : rendez-la active pour y rattacher un achat. » (`DRAFT_FORECAST_PAID_MESSAGE`).
+
+À l’écran, sur la page d’une liste d’achats en brouillon, la coche « Acheté » de ses éléments, « Ajouter au stock… », le choix de la commande d’un élément, « Nouvelle commande », « Ajouter une commande existante… », « Rattacher à un mouvement » et « Mode collecte » sont désactivés avec le message `DRAFT_SHOPPING_LIST_MESSAGE` ; son bouton « Brouillon » est désactivé avec `SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE` quand elle est achetée, commandée ou payée ; le choix du mouvement qui paie ne propose pas les prévisions en brouillon.
+
 ## Archivage
 
 Listes d’achats, commandes sans liste d’achats et produits sont archivés par la mutation générique (`SHOPPING_LIST`, `SHOPPING_ORDER`, `SHOPPING_PRODUCT`), un produit seul ; une commande d'une liste d’achats suit sa liste d’achats. Archivé = lecture seule jusqu'à restauration. Un produit archivé n'est plus copié dans les nouvelles listes d’achats ni proposé à l'ajout (listes d’achats, listes, stock) ; il reste supprimable. Voir [Archivage](../cross-cutting/archiving.md).

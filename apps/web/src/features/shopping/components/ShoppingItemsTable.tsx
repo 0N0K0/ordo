@@ -1,5 +1,5 @@
 import { Badge, Group, Stack, Text } from '@mantine/core';
-import { byPosition, type ItemTarget, shoppingPurchaseSchema, SMALLEST_DECIMAL } from '@ordo/shared';
+import { byPosition, type ItemTarget, shoppingPurchaseSchema, SMALLEST_DECIMAL, DRAFT_SHOPPING_LIST_MESSAGE } from '@ordo/shared';
 import { ArchiveIcon, ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, CalendarPlusIcon, ClipboardTextIcon, EyeIcon, ListPlusIcon, PencilSimpleIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -56,6 +56,8 @@ interface ShoppingItemsTableProps {
   readOnly: boolean;
   /** Archived: nothing of it goes to the stock. */
   archived: boolean;
+  /** A shopping list that is a draft: neither bought (its items not ticked nor put in the stock) nor ordered, the reason in their tooltips. Optional. Default = false. */
+  draft?: boolean;
   /** Deliveries its items may come with (those of their orders). */
   deliveries: readonly ShoppingDelivery[];
   /** Orders its items may be in (a list: its orders), in their own column. Optional. Default = none (an order's page). */
@@ -78,7 +80,7 @@ interface ShoppingItemsTableProps {
  * @param {ShoppingItemsTableProps} props Component props.
  * @returns {JSX.Element} Bar and table.
  */
-export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, readOnly, archived, deliveries, orders, actions, removeAction, empty }: ShoppingItemsTableProps) {
+export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, readOnly, archived, draft = false, deliveries, orders, actions, removeAction, empty }: ShoppingItemsTableProps) {
   const { data } = useShoppingData();
   const mutations = useShoppingMutations();
   const listMutations = useListMutations();
@@ -177,7 +179,9 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 {
                   label: 'Ajouter au stock…',
                   icon: <ArchiveIcon aria-hidden />,
-                  disabled: rows.every((row) => row.returnedAt),
+                  // A draft is not bought.
+                  disabled: draft || rows.every((row) => row.returnedAt),
+                  hint: draft ? DRAFT_SHOPPING_LIST_MESSAGE : undefined,
                   onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows.filter((row) => !row.returnedAt)} onDone={close} />),
                 },
               ]),
@@ -244,6 +248,8 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 label={cellLabelOf('order', item, 'Commande')}
                 nullable
                 data={orders.map((order) => ({ value: order.id, label: order.label }))}
+                // A draft is not ordered.
+                readOnly={draft}
                 onSave={(orderId) => bulkOrder(item, orderId)}
               />
             ),
@@ -264,8 +270,8 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
           name: 'Acheté',
           value: (item) => Boolean(item.purchasedAt),
           states: BOUGHT_STATES,
-          // Nothing to buy: the stock has it all.
-          locked: nothingToBuyHint,
+          // A draft is not bought; nothing to buy: the stock has it all.
+          locked: (item) => (draft ? DRAFT_SHOPPING_LIST_MESSAGE : nothingToBuyHint(item)),
           // Bought: the products followed in stock are proposed for the stock (unless they go there by themselves).
           onChange: (rows, purchased) => {
             const changed = rows.filter((item) => Boolean(item.purchasedAt) !== purchased && !nothingToBuy(item));
@@ -312,7 +318,7 @@ export function ShoppingItemsTable({ items, target, elsewhere, tableKey, title, 
                 disabled: readOnly,
                 onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
               },
-              !archived && !item.returnedAt && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
+              !archived && !item.returnedAt && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, disabled: draft, hint: draft ? DRAFT_SHOPPING_LIST_MESSAGE : undefined, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
               // Bought: sent back to the store (it leaves the stock), its return changed or cancelled.
               item.purchasedAt &&
                 !archived && {

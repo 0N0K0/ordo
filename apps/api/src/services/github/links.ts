@@ -125,8 +125,6 @@ export async function githubItemsLeaving(ids: string[], projectId: string | null
   return { ids: leaving.map((item) => item.id), remove: () => removeItems(leaving, true) };
 }
 
-/** Message of the error refusing to make a draft of a task that is an issue on GitHub. */
-export const GITHUB_ISSUE_DRAFT_MESSAGE = 'Une tâche déjà issue GitHub ne repasse pas en brouillon.';
 
 /**
  * Whether a task is an issue on GitHub (on a board or not: one that left its tree keeps its issue), not a draft of a

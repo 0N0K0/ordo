@@ -1,7 +1,7 @@
-import { DEFAULT_RECURRENCE, parseDay, ruleApart } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, ISSUE_DUE_FIRST, parseDay, ruleApart } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOT_DRAFT } from '../src/services/core/draft-rules';
-import { DRAFT_ISSUE, hasIssueDue, ISSUE_DUE_FIRST, issueRecurringInvoice, NOT_NEXT_ISSUE, PAUSED_ISSUE, settleRecurringArchive, updateRecurringInvoice } from '../src/services/accounting/recurring-invoices';
+import { DRAFT_ISSUE, hasIssueDue, issueRecurringInvoice, NOT_NEXT_ISSUE, PAUSED_ISSUE, settleRecurringArchive, updateRecurringInvoice } from '../src/services/accounting/recurring-invoices';
 
 /** « Tous les mois le 1er » from 1 December 2026, as stored. */
 const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' });

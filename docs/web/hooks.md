@@ -48,9 +48,13 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les 
 
 - `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation (`setArchived` de `api/archive.ts`), puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
 
+### `use-draft-refusal.ts`
+
+- `useDraftRefusal(kind, id, enabled?)` : le refus prévu d'un changement d'état d'un élément (`draftRefusal` de `api/drafts.ts` : une tâche déjà issue GitHub, du temps passé, un parent en brouillon, une liste d'achats achetée, une facture récurrente avec des factures à émettre, une liste contenue dans une autre), relu à chaque affichage ; `null` quand il peut changer ou pendant la lecture ; `enabled` faux sur un élément en lecture seule. Utilisé par `DraftButton`.
+
 ### `use-set-draft.ts`
 
-- `useSetDraft(kind, invalidate = [[]])` : la mutation (`setDraft` de `api/drafts.ts`), `mutateAsync({ ids, draft })`, puis les requêtes rafraîchies (par défaut toutes : un brouillon ne compte nulle part, totaux, agenda, « Ma journée »…). Utilisé par `DraftButton` et les barres de sélection des sept tableaux (`useTaskRowsActions`, `useRoutineRowsActions`, `TreasuryPage`, `BudgetsPanel`, `RecurringList`, `ShoppingListsPanel`, `ListsTable`).
+- `useSetDraft(kind, invalidate = [[]])` : la mutation (`setDraft` de `api/drafts.ts`), `mutateAsync({ ids, draft, ownDrafts? })`, puis les requêtes rafraîchies (par défaut toutes : un brouillon ne compte nulle part, totaux, agenda, « Ma journée »…). Utilisé par `DraftButton` et les barres de sélection des sept tableaux (`useTaskRowsActions`, `useRoutineRowsActions`, `TreasuryPage`, `BudgetsPanel`, `RecurringList`, `ShoppingListsPanel`, `ListsTable`).
 
 ### `use-archived-toggle.ts`
 

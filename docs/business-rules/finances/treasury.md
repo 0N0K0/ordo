@@ -241,6 +241,8 @@ Une prévision peut être un brouillon (`draft` ; `createTreasuryEntry(input, dr
 
 Une prévision en brouillon ne compte nulle part : elle reste dans le prévisionnel (`items`, avec `draft` vrai, et dans `forecastEntries`), mais hors du solde prévu et des courbes (`series`, `accounts`), du rapport et des graphiques des budgets, des mouvements attendus des graphiques de trésorerie et des totaux du prévisionnel (web). Elle n’est ni réalisée (`DRAFT_REALIZED_MESSAGE`), ni proposée à l’import d’un relevé, ni mise dans une répartition, ni groupée, ni ne prend d’autres mouvements dans sa répartition (`DRAFT_MOVED_MESSAGE`) : voir [Réaliser une prévision](#réaliser-une-prévision) et [Mettre dans une répartition](#mettre-dans-une-répartition).
 
+Elle ne paie pas une liste d’achats ni une commande (`attachEntry`, `services/shopping/entry-links.ts`) : « Prévision en brouillon : rendez-la active pour y rattacher un achat. » (`DRAFT_FORECAST_PAID_MESSAGE`) ; le choix du mouvement qui paie ne la propose pas (`EntryPicker` `noDrafts`). Voir [Achats](../supplies/shopping.md#brouillons).
+
 ## Prévisionnel
 
 Source : `treasuryProjection(today, from, until, accountId?)` (`treasury.ts`) ; la requête GraphQL `treasuryProjection(from, until, accountId?, perAccount?)` prend aujourd’hui à Paris côté API (`parisToday()`), comme le champ `overdue` des documents et les factures à relancer : badges, liste et prévisionnel lisent toujours le même jour. Écran : voir [Onglet « Prévisionnel »](../../features/finances/treasury.md#onglet--prévisionnel-).

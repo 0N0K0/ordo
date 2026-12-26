@@ -30,14 +30,17 @@ interface DraftRow {
   draft: boolean;
   /** Archived: read only, left out. Optional. */
   archived?: boolean | null;
+  /** A draft along with its parent (a task, a routine), not on its own: an undo of its activation gives that back. Optional. */
+  draftByCascade?: boolean | null;
 }
 
 /**
  * « Mettre en brouillon » / « Rendre actif » of elements of a kind (the rows checked, or one element: its state
  * button): makes them drafts unless all are, then makes them active; the archived ones left out (read only), only those
  * whose state changes are sent. Told
- * « 3 tâches mises en brouillon. » with an « Annuler » that puts them back; a refusal of the API (a task already an
- * issue on GitHub, an active one under a draft…) in an error toast.
+ * « 3 tâches mises en brouillon. » with an « Annuler » that puts them back as they were (made active, those that were
+ * drafts on their own are again, `ownDrafts`); a refusal of the API (a task already an issue on GitHub, an active one
+ * under a draft…) in an error toast.
  * @param {readonly DraftRow[]} rows Elements.
  * @param {DraftMutation} mutation Mutation of their kind (`useSetDraft(kind)`).
  * @param {object} options Options.
@@ -70,10 +73,11 @@ export function draftRowsAction(
         const count = changed(draft).length;
         return draftedMessage(typeof label === 'string' ? label : label(count), draft, { feminine, count });
       },
-      // The undo puts back only those it changed.
+      // The undo puts back only those it changed, as they were: those drafts on their own are again.
       undo: (draft) => {
         const ids = changed(draft);
-        return () => void mutation.mutateAsync({ ids, draft: !draft }).catch(onMutationError);
+        const ownDrafts = draft ? [] : rows.filter((row) => ids.includes(row.id) && !row.draftByCascade).map((row) => row.id);
+        return () => void mutation.mutateAsync({ ids, draft: !draft, ownDrafts }).catch(onMutationError);
       },
       clear,
     }),

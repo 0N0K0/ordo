@@ -10,6 +10,7 @@ import { useListLinks, useListMutations, useLists, type ListOwner } from '../api
 import { MultiplierInput } from './MultiplierInput';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { archivedIds } from '../../../lib/archive';
+import { withoutDrafts } from '../../../lib/drafts';
 
 /** A list of the owner as its panel edits it: the multiplier being typed may be empty. */
 interface LinkValue {
@@ -62,9 +63,12 @@ function ListLinksForm({ owner, links }: { owner: ListOwner; links: LinkValue[] 
     form.setFieldValue('links', next);
     commit(['links']);
   };
-  // The archived lists are not offered (those linked already stay).
+  // The archived lists and the drafts are not offered (those linked already stay).
   const options = itemOptions(
-    lists ?? [],
+    withoutDrafts(
+      lists ?? [],
+      current.map((link) => link.listId),
+    ),
     undefined,
     current.map((link) => link.listId),
   );

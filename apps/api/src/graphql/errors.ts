@@ -114,6 +114,22 @@ export function clientError(code: ErrorCode, message: string, extensions?: Recor
 }
 
 /**
+ * Message of the refusal of a check (a BAD_USER_INPUT error it throws), null when it passes: a refusal the screen
+ * foresees (a button disabled with its reason) instead of showing it once clicked. Any other error is thrown again.
+ * @param {() => Promise<void>} check Check.
+ * @returns {Promise<string | null>} Message of its refusal.
+ */
+export async function refusalOf(check: () => Promise<void>): Promise<string | null> {
+  try {
+    await check();
+    return null;
+  } catch (error) {
+    if (error instanceof GraphQLError && error.extensions.code === 'BAD_USER_INPUT') return error.message;
+    throw error;
+  }
+}
+
+/**
  * BAD_USER_INPUT error attached to a form field.
  * @param {string} field Field name (a path like « lines.0.categoryId » for nested fields).
  * @param {string} message Human-readable reason.

@@ -49,7 +49,7 @@ import { OPTIONAL_STATES } from '../../shopping/lib/shopping-columns';
 import { deleteRowsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { CategoryCell, ConservationCell, PeopleCell, StoreCell, UnitCell } from '../../shopping/components/shopping-cells';
-import { firstIssue, newListMultiplierSchema, LIST_MULTIPLIER_MIN, LIST_PORTIONS_MAX, listItemSchema, listSchema, listWouldLoop, shoppingItemSchema, type ListInput, type ListItemInput } from '@ordo/shared';
+import { firstIssue, newListMultiplierSchema, LIST_MULTIPLIER_MIN, LIST_PORTIONS_MAX, listItemSchema, listSchema, listWouldLoop, shoppingItemSchema, type ListInput, type ListItemInput, DRAFT_LIST_MESSAGE } from '@ordo/shared';
 import { ListUseForm } from '../components/ListUseForm';
 import { countOf, plural, sameName } from '../../../lib/text';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -335,7 +335,7 @@ export function ListPage() {
               icon: <BasketIcon aria-hidden />,
               // A draft is added nowhere.
               disabled: list.draft,
-              hint: list.draft ? 'Liste en brouillon : rendez-la active pour l’ajouter.' : undefined,
+              hint: list.draft ? DRAFT_LIST_MESSAGE : undefined,
               onClick: () => openFormPanel(`Ajouter « ${list.label} » à une liste d’achats`, (close) => <ListToShoppingList list={list} onDone={close} />),
             },
             archiveEntry({ archived: list.archived, draft: list.draft, type: 'Liste', label: list.label, feminine: true }, setArchived, list.id),

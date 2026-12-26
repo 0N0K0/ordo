@@ -1,6 +1,7 @@
 export * from './core/auth';
 export * from './core/password-rules';
 export * from './core/workspace';
+export * from './core/drafts';
 export * from './tasks/tasks';
 export * from './tasks/task-inheritance';
 export * from './tasks/task-import';

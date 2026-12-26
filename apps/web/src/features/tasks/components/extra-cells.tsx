@@ -5,7 +5,7 @@ import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { TaskProgress } from './TaskProgress';
 import { CELL_JUSTIFY, stopClick } from '../../../components/data-table/cells/cell-field';
 import { Anchor, Badge, Group, Tooltip, type ActionIconProps } from '@mantine/core';
-import { formatDuration, readSlotCondition } from '@ordo/shared';
+import { formatDuration, readSlotCondition, DRAFT_TIME_MESSAGE } from '@ordo/shared';
 import { countOf, plural } from '../../../lib/text';
 import { AlarmIcon, BasketIcon, PlusIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
@@ -51,7 +51,7 @@ export function SlotsCell({ task }: { task: Task }) {
 export function TimerCell({ task, size }: { task: Task; size?: ActionIconProps['size'] }) {
   const running = useRunningTimers();
   const mine = runningOn(running.data, (entry) => entry.taskIds.includes(task.id));
-  return <TimerToggle name={task.label} mine={mine} input={{ projectId: task.projectId, taskIds: [task.id] }} disabled={task.archived} size={size} />;
+  return <TimerToggle name={task.label} mine={mine} input={{ projectId: task.projectId, taskIds: [task.id] }} disabled={task.archived || task.draft} hint={task.draft ? DRAFT_TIME_MESSAGE : undefined} size={size} />;
 }
 
 /**

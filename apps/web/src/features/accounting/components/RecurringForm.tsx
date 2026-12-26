@@ -53,10 +53,10 @@ const recurringValues = (recurring?: RecurringInvoice): RecurringValues => {
 };
 
 /**
- * Schedule of a recurring invoice: label, first issue date, repetition, active. A new one is
+ * Schedule of a recurring invoice: label, first issue date, repetition, paused or not (« En pause »). A new one is
  * a form with « Créer »; an existing one, its panel, saves each field as soon as it changes (the label on leaving it,
  * `useFieldSave`), the one of the cache followed; archived, it is read only. Laid out by `DetailLayout`: its label in
- * the header; its repetition in the main column; the group « Planification » (first issue date, active) on the side.
+ * the header; its repetition in the main column; the group « Planification » (first issue date, « En pause ») on the side.
  * @param {RecurringFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -85,6 +85,8 @@ export function RecurringForm({ documentId, recurring, draft = false, onDone }: 
     readOnly,
   });
   const { values } = form;
+  // Its pause: the field `active` the other way round.
+  const pause = form.getInputProps('active', { type: 'checkbox' });
 
   return (
     <form
@@ -119,7 +121,8 @@ export function RecurringForm({ documentId, recurring, draft = false, onDone }: 
         side={
           <PanelGroup title={PANEL_GROUPS.planning}>
             <DateField label="Première facture le" required {...form.getInputProps('startDate')} />
-            <Switch label="Active" {...form.getInputProps('active', { type: 'checkbox' })} />
+            {/* « En pause » on: nothing to issue (the schedule not active). */}
+            <Switch label="En pause" {...pause} checked={!pause.checked} onChange={(event) => pause.onChange(!event.currentTarget.checked)} />
           </PanelGroup>
         }
         footer={!recurring && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}

@@ -1,7 +1,7 @@
 import { countWith } from '../../../lib/text';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { Stack } from '@mantine/core';
-import { byPosition, shoppingListFormSchema } from '@ordo/shared';
+import { byPosition, shoppingListFormSchema, DRAFT_SHOPPING_LIST_MESSAGE } from '@ordo/shared';
 import { ArrowCounterClockwiseIcon, CheckCircleIcon, FilePdfIcon, PencilSimpleIcon, TextAlignLeftIcon, TrashIcon } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router';
 import { z } from 'zod';
@@ -147,7 +147,8 @@ function useShoppingListActions(list: ShoppingList, grouping: ShoppingGrouping, 
 
   return [
     { label: 'Modifier la liste d’achats', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openFormPanel('Modifier la liste d’achats', () => <ShoppingListForm list={list} />) },
-    entryAction({ kind: 'shoppingList', payer: list, attach: mutations.attachEntry }),
+    // A draft is not paid.
+    entryAction({ kind: 'shoppingList', payer: list, attach: mutations.attachEntry, refusal: list.draft ? DRAFT_SHOPPING_LIST_MESSAGE : undefined }),
     // Saved at once, then its page opens.
     rowMenuEntry(duplicateRowsAction([list], { duplicate: (source) => mutations.duplicateShoppingList.mutateAsync({ id: source.id }), done: 'Liste d’achats dupliquée.', open: (copy) => void navigate(shoppingListPath(copy.id)) })),
     'divider',

@@ -1,3 +1,4 @@
+import { DRAFT_SHOPPING_LIST_MESSAGE } from '@ordo/shared';
 import { DraftButton } from '../../../components/actions/DraftButton';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { SHOPPING_LISTS_PATH } from '../../../app/pages';
@@ -117,6 +118,7 @@ export function ShoppingListPage() {
         title={list.label}
         readOnly={closed}
         archived={list.archived}
+        draft={list.draft}
         deliveries={deliveries}
         orders={orders}
         removeAction={removeFromList}
@@ -128,7 +130,7 @@ export function ShoppingListPage() {
               icon={<ShoppingCartIcon aria-hidden />}
               disabled={list.items.length === 0 || list.archived || list.draft}
               // A draft is not bought.
-              hint={list.draft ? 'Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer.' : undefined}
+              hint={list.draft ? DRAFT_SHOPPING_LIST_MESSAGE : undefined}
               onClick={() => setStoreMode(true)}
             >
               Mode collecte
@@ -145,7 +147,7 @@ export function ShoppingListPage() {
         </Group>
       )}
       <SubSection title="Commandes" gap="sm">
-        <OrdersTable shoppingListId={list.id} readOnly={list.archived} />
+        <OrdersTable shoppingListId={list.id} readOnly={list.archived} refusal={list.draft ? DRAFT_SHOPPING_LIST_MESSAGE : undefined} />
       </SubSection>
       <Comments target="SHOPPING_LIST" id={list.id} readOnly={list.archived} />
       {storeMode && <StoreMode list={list} deliveries={deliveries} onClose={() => setStoreMode(false)} />}

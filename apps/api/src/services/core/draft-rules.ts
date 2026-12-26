@@ -9,11 +9,9 @@
 // eslint-disable-next-line no-restricted-syntax -- NOT_DRAFT itself.
 export const NOT_DRAFT = { draft: false } as const;
 
+/** Data of a row of a tree (task, routine) made a draft along with its parent (`draftByCascade`). */
+export const DRAFTED_ALONG = { draft: true, draftByCascade: true } as const;
+
 /** Message of the error refusing to archive a draft. */
 export const DRAFT_ARCHIVED_MESSAGE = 'Brouillon : rendez-le actif pour l’archiver.';
 
-/**
- * Message of the error refusing an active item of a tree (task, routine) under a draft: created, moved, restored or
- * made active there.
- */
-export const DRAFT_PARENT_MESSAGE = 'Le parent est un brouillon : rendez-le actif d’abord.';

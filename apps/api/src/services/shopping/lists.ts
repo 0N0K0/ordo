@@ -27,6 +27,8 @@ import {
   listWouldLoop,
   type ItemTarget,
   shoppingItemSchema,
+  DRAFT_LIST_MESSAGE,
+  CONTAINED_LIST_DRAFT_MESSAGE,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
@@ -124,8 +126,6 @@ function findOpenList(id: string): Promise<List> {
   return findActive(prisma.list, id, 'Liste');
 }
 
-/** Message refusing a list that is a draft added to a shopping list or a checklist, or newly attached to an owner. */
-export const DRAFT_LIST_MESSAGE = 'Liste en brouillon : rendez-la active pour l’ajouter.';
 
 /**
  * Refuses lists that are drafts (BAD_USER_INPUT `DRAFT_LIST_MESSAGE`): a draft is added nowhere.
@@ -134,6 +134,17 @@ export const DRAFT_LIST_MESSAGE = 'Liste en brouillon : rendez-la active pour l�
  * @returns {Promise<void>}
  */
 const refuseDraftLists = (ids: readonly string[], field?: string): Promise<void> => refuseDrafts('LIST', ids, { message: DRAFT_LIST_MESSAGE, field });
+
+/**
+ * Refuses to make drafts of lists contained in another list (BAD_USER_INPUT `CONTAINED_LIST_DRAFT_MESSAGE`): a draft
+ * is never used in another list, it is taken out of it first. Made active, nothing to check.
+ * @param {readonly string[]} ids Lists whose state changes.
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertListsDraftable(ids: readonly string[], draft: boolean): Promise<void> {
+  if (draft && (await prisma.listItem.count({ where: { childListId: { in: [...ids] } } }))) throw clientError('BAD_USER_INPUT', CONTAINED_LIST_DRAFT_MESSAGE);
+}
 
 /**
  * Refuses the lists used to fill a list (BAD_USER_INPUT): archived (« Élément archivé… »), or drafts
@@ -406,7 +417,7 @@ async function childrenByList(): Promise<Map<string, string[]>> {
 
 /**
  * Puts a list inside a list, times a multiplier, last (a live link: its items are unfolded wherever the list is
- * used). The list put inside exists and is not archived; a loop (the list itself, or a list that contains it, even
+ * used). The list put inside exists, is not archived nor a draft (`DRAFT_LIST_MESSAGE`); a loop (the list itself, or a list that contains it, even
  * through others) is refused (« Ce lien créerait une boucle. », under `childListId`). The check and the line are
  * written in one transaction holding the lock of the workspace (`LOCKS.listChildren`).
  * @param {string} listId List.
@@ -417,6 +428,8 @@ export async function addListChild(listId: string, input: ListChildInput): Promi
   await findOpenList(listId);
   const data = parseInput(listChildSchema, input);
   await assertActive(prisma.list, data.childListId, 'Liste', { field: 'childListId' });
+  // A draft is never used in another list.
+  await refuseDraftLists([data.childListId], 'childListId');
   return inTransaction(async () => {
     // One at a time in a workspace: two lists put inside each other at once cannot close a loop.
     await lockUntilCommit(prisma, LOCKS.listChildren, currentWorkspaceId());

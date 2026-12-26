@@ -2,13 +2,14 @@ import { ancestorsOf, groupBy, mapById, subtreeOf } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
-import { DRAFT_ARCHIVED_MESSAGE, DRAFT_PARENT_MESSAGE, NOT_DRAFT } from './draft-rules';
+import { DRAFT_PARENT_MESSAGE } from '@ordo/shared';
+import { DRAFT_ARCHIVED_MESSAGE, NOT_DRAFT } from './draft-rules';
 import { archivedError, cascadeState, type CascadeRows, keptIds, refuseArchivedTreeItem, refuseUnderDraft, type TreeItem, type TreeState } from './archive';
 import { modelDelegate } from './delegate';
 import { assertAllExist, findOrNotFound } from './lookup';
 import { topmostIds } from './trees';
 
-export { DRAFT_ARCHIVED_MESSAGE, DRAFT_PARENT_MESSAGE, NOT_DRAFT } from './draft-rules';
+export { DRAFT_ARCHIVED_MESSAGE, NOT_DRAFT } from './draft-rules';
 
 /** Elements that can be drafts, by kind: the Prisma model of each (same names as the kinds of the archive). */
 export const DRAFTABLE = {
@@ -35,8 +36,22 @@ export type DraftWrite = (ids: string[], draft: boolean) => Prisma.PrismaPromise
 /** Writes of the draft state of every kind, each given by the domain of its rows: the trees with their cascade. */
 export type DraftWrites = { [K in DraftFlatKind]: DraftWrite } & { [K in DraftTreeKind]: CascadeRows<TreeItem> };
 
-/** Checks of a domain before elements of its kind change state, from the elements whose state changes. */
+/**
+ * Checks of a domain before elements of its kind change state, from the elements whose state changes (each refusal a
+ * BAD_USER_INPUT, which the screen foresees through `draftRefusal`).
+ */
 export type DraftChecks = Partial<Record<DraftableKind, (ids: string[], draft: boolean) => Promise<void>>>;
+
+/** How elements change state (`draftElements`). */
+export interface DraftOptions {
+  /** Checks of the domains. Optional. Default = none. */
+  checks?: DraftChecks;
+  /**
+   * Tasks or routines of the selection made drafts on their own, even under another one of it (an undo of an activation
+   * giving back the state they had: those drafts on their own); the others given are left. Optional. Default = none.
+   */
+  ownDrafts?: readonly string[];
+}
 
 /** The draft state of the trees: `draft`, and `draftByCascade` on the sub-items made drafts along with their parent. */
 const DRAFT_STATE: TreeState = { without: NOT_DRAFT, given: { draft: true }, cleared: NOT_DRAFT, byCascade: 'draftByCascade' };
@@ -85,15 +100,16 @@ const treeDelegate = <T = DraftTreeItem>(model: 'task' | 'routine') => modelDele
  * Makes elements of a kind drafts, or active, all at once (an id given twice counts once), in one transaction; a task
  * or a routine goes with its sub-items (`draftTree`; made a draft, one under another one of the selection goes with
  * it; made active, each one of the selection is, from the top down). Each must exist (« Élément introuvable. »); an archived one is read only (« Élément
- * archivé… »). The domain checks the elements whose state changes first (`checks`), then writes its rows (`rows`).
+ * archivé… »). The domain checks the elements whose state changes first (`checks`), then writes its rows (`rows`); made
+ * drafts, those of `ownDrafts` are drafts on their own.
  * @param {DraftWrites} rows Writes of the draft state of each kind, given by their domains.
  * @param {DraftableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} draft Makes them drafts (else active).
- * @param {DraftChecks} [checks] Checks of the domains. Optional. Default = none.
+ * @param {DraftOptions} [options] Checks of the domains, drafts on their own. Optional. Default = none.
  * @returns {Promise<string[]>} The elements, each once, in the order given.
  */
-export async function draftElements(rows: DraftWrites, kind: DraftableKind, ids: readonly string[], draft: boolean, checks: DraftChecks = {}): Promise<string[]> {
+export async function draftElements(rows: DraftWrites, kind: DraftableKind, ids: readonly string[], draft: boolean, { checks = {}, ownDrafts = [] }: DraftOptions = {}): Promise<string[]> {
   const unique = [...new Set(ids)];
   await assertAllExist(delegate(kind), unique, 'Élément');
   if (!unique.length) return unique;
@@ -110,6 +126,9 @@ export async function draftElements(rows: DraftWrites, kind: DraftableKind, ids:
       // Made active: those under another of the selection too (a draft on its own stays one), from the top down.
       const order = draft ? topmost : [...unique].sort((a, b) => ancestorsOf(byId, a).length - ancestorsOf(byId, b).length);
       for (const id of order) await draftTree(model, rows[kind], id, draft, kind === 'TASK' ? 'Tâche' : 'Routine');
+      // An undo of an activation: those that were drafts on their own are again, under another one of the selection too.
+      const own = ownDrafts.filter((ownId) => unique.includes(ownId));
+      if (draft && own.length) await rows[kind].writeMany({ id: { in: own }, draft: true }, { draftByCascade: false });
       return unique;
     });
   }
@@ -174,6 +193,18 @@ export async function draftTree<T extends { archivedAt: Date | null; draft: bool
   if (!draft && !bySync) refuseUnderDraft(mapById(all), item.parentId);
   const descendantIds = draft ? [...subtreeOf(all, id, false)] : draftedAlong(all, id);
   return cascadeState<T>(rows, DRAFT_STATE, id, draft, { descendantIds, skip: { archivedAt: null } });
+}
+
+/**
+ * Refuses to make active an item of a tree (task, routine) under a draft (BAD_USER_INPUT `DRAFT_PARENT_MESSAGE`), as
+ * `draftTree` does: its parent is made active first.
+ * @param {'task' | 'routine'} model Prisma model of the tree.
+ * @param {string} id Item.
+ * @returns {Promise<void>}
+ */
+export async function assertActivable(model: 'task' | 'routine', id: string): Promise<void> {
+  const byId = mapById(await treeDelegate(model).findMany({ select: TREE_SELECT }));
+  refuseUnderDraft(byId, byId.get(id)?.parentId ?? null);
 }
 
 /** How the parent chosen for an item of a tree is checked. */

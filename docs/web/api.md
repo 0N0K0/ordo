@@ -53,7 +53,8 @@ Téléchargements de fichiers servis ou construits par l’API (le téléchargem
 
 ### `drafts.ts`
 
-- `setDraft(kind, ids, draft)` : met en brouillon ou rend actifs des éléments d'une sorte (`DraftableKind`), tous d'un coup (mutation `setDraft`, `SetDraftDocument`). Utilisé par `useSetDraft` ([Hooks](hooks.md#use-set-draftts)). Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md).
+- `setDraft(kind, ids, draft, ownDrafts?)` : met en brouillon ou rend actifs des éléments d'une sorte (`DraftableKind`), tous d'un coup (mutation `setDraft`, `SetDraftDocument` ; `ownDrafts` : tâches ou routines remises en brouillon pour elles-mêmes, par l'annulation d'un passage à l'état actif). Utilisé par `useSetDraft` ([Hooks](hooks.md#use-set-draftts)).
+- `draftRefusal(kind, id)`, `draftRefusalKey` : pourquoi l'état d'un élément ne peut pas changer maintenant (le message par lequel `setDraft` le refuserait), ou `null` (requête `draftRefusal`, `DraftRefusalDocument`). Utilisé par `useDraftRefusal` ([Hooks](hooks.md#use-draft-refusalts)). Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md).
 
 ### `count-on-open.ts`
 

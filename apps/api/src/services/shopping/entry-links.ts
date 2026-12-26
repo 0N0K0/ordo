@@ -1,8 +1,9 @@
-import { type ShoppingListPayment, shoppingListPayment, shoppingListProject, returnedInFull, shoppingShares } from '@ordo/shared';
+import { type ShoppingListPayment, shoppingListPayment, shoppingListProject, returnedInFull, shoppingShares, DRAFT_FORECAST_PAID_MESSAGE } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound } from '../../graphql/errors';
 import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
+import { refuseDrafts } from '../core/drafts';
 import { fromDecimal } from '../core/decimal';
 import { lockEntries } from '../treasury/treasury-locks';
 import { appendShareLines } from '../treasury/treasury-shares';
@@ -92,8 +93,8 @@ export const ATTACHED_ELSEWHERE = 'Détachez d’abord du mouvement actuel.';
  * (`appendShareLines` of the treasury, in amounts; they may take its split past its amount, never refused): for a
  * list, its items bought in no order (those of an order count for the order); for an order, its items (not bought
  * yet: what they are to buy now). An entry without project takes the project of the list or the order (`appendShareLines`).
- * Refused when it is attached to another entry already (detached first), and for a list that is a draft, or an order of
- * one (`DRAFT_SHOPPING_LIST_MESSAGE`).
+ * Refused when it is attached to another entry already (detached first), for a list that is a draft, or an order of
+ * one (`DRAFT_SHOPPING_LIST_MESSAGE`), and with a forecast that is a draft (`DRAFT_FORECAST_PAID_MESSAGE`).
  * Detaching leaves the lines. In one transaction: the items of its holder locked first (`lockHolderItems`: an item put in
  * an order, or taken out of one, and another attachment of it wait), then the entry (`lockEntries`: a save of its split
  * at the same time waits, its lines read as saved), then the list or order read again (its link) and its items: the
@@ -113,6 +114,8 @@ export async function attachEntry(payer: Payer, entryId: string | null): Promise
   await inTransaction(async () => {
     await lockHolderItems(prisma, holderId);
     await lockEntries([entryId]);
+    // Nor with a forecast that is a draft, read under its lock.
+    await refuseDrafts('TREASURY_ENTRY', [entryId], { message: DRAFT_FORECAST_PAID_MESSAGE });
     // Read under the locks: attached at the same time to another entry, the second one is refused.
     const found = await payerOf(payer);
     // An order moved to another list in between: its items are no longer under the lock taken.

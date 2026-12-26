@@ -117,6 +117,7 @@ graphql(`
     position
     archived
     draft
+    draftByCascade
     createdAt
     updatedAt
     assigneeIds

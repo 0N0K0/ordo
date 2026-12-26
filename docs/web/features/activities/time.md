@@ -84,7 +84,7 @@ Les trois cellules de sujets passent par l’interne `TimeSubjectCell({ kind, en
 
 ### `components/TrackedTime.tsx`
 
-- `TrackedTime({ seconds, on, start, disabled? })` : « Temps passé » d’une tâche, d’une routine ou d’un évènement dans son panneau (« Aucun » sans temps), et « Démarrer le chrono » (`start` : le chrono lancé ; ou badge et commandes du chrono qui tourne sur l’élément, `runningOn` avec `on`). Utilisé par `TaskPanel` (« Charge »), `RoutineForm` (« Planification ») et `EventForm` (« Dates et heures »).
+- `TrackedTime({ seconds, on, start, disabled?, hint? })` : « Temps passé » d’une tâche, d’une routine ou d’un évènement dans son panneau (« Aucun » sans temps), et « Démarrer le chrono » (désactivé sur un archivé ou un brouillon, `hint` : la raison, `DRAFT_TIME_MESSAGE`) (`start` : le chrono lancé ; ou badge et commandes du chrono qui tourne sur l’élément, `runningOn` avec `on`). Utilisé par `TaskPanel` (« Charge »), `RoutineForm` (« Planification ») et `EventForm` (« Dates et heures »).
 
 ### `components/TimerCard.tsx`
 
@@ -111,7 +111,7 @@ Classes `clock` (horloge, en couleur atténuée quand `data-paused`) et `fields`
 
 ### `components/TimerToggle.tsx`
 
-- `TimerToggle({ name, mine, input, disabled?, size? })` : démarre un chrono sur un élément (les autres continuent), ou arrête celui qui tourne dessus (`mine`). Utilisé par la colonne « Chrono » des tâches (`TimerCell`), d’autres tableaux (routines…) et `EventTimerToggle` (agenda).
+- `TimerToggle({ name, mine, input, disabled?, hint?, size? })` : démarre un chrono sur un élément (les autres continuent ; désactivé sur un archivé ou un brouillon, `hint` : la raison), ou arrête celui qui tourne dessus (`mine`). Utilisé par la colonne « Chrono » des tâches (`TimerCell`), d’autres tableaux (routines…) et `EventTimerToggle` (agenda).
 
 ### `components/TimerWidget.tsx`
 
@@ -192,7 +192,7 @@ Pied de départ des nouvelles vues (option `startFooter` de `useDataView`, voir 
 
 ### `lib/time-tasks.ts`
 
-- `timeTasks(context, projectId, keep?)` : tâches sur lesquelles passer du temps dans un projet (projet et sous-projets, et sans projet ; non archivées sauf `keep` ; ouvertes d’abord) ; sans projet, les tâches sans projet (la règle de l’API).
+- `timeTasks(context, projectId, keep?)` : tâches sur lesquelles passer du temps dans un projet (projet et sous-projets, et sans projet ; ni archivées ni en brouillon, sauf `keep` ; ouvertes d’abord) ; sans projet, les tâches sans projet (la règle de l’API).
 - `timeTaskOptions(context, tasks)` : options d’arbre, les fermées marquées « (fermée) ».
 - `timeRoutineOptions(context, routines, projectId, keep?)` : options d’arbre des routines d’un temps, même règle que les tâches.
 - Interne : `inTimeProject(context, projectId, keep)` (la règle de l’arborescence, commune aux tâches et aux routines).

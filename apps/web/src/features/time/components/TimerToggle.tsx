@@ -13,8 +13,10 @@ interface TimerToggleProps {
   mine: TimeEntry | null | undefined;
   /** Timer started on this item. */
   input: TimerStartValues;
-  /** No start (archived item). Optional. */
+  /** No start (archived item, a draft). Optional. */
   disabled?: boolean;
+  /** Why it does not start (a draft), as its tooltip. Optional. Default = its label. */
+  hint?: string;
   /** Size of the button. Optional. */
   size?: ActionIconProps['size'];
 }
@@ -25,12 +27,13 @@ interface TimerToggleProps {
  * @param {TimerToggleProps} props Component props.
  * @returns {JSX.Element} Button.
  */
-export function TimerToggle({ name, mine, input, disabled = false, size }: TimerToggleProps) {
+export function TimerToggle({ name, mine, input, disabled = false, hint, size }: TimerToggleProps) {
   const { startTimer, isPending: starting } = useStartTimer();
   if (mine) return <StopTimerButton entry={mine} name={name} size={size} />;
   return (
     <IconAction
       label="Démarrer le chrono"
+      hint={hint}
       size={size}
       loading={starting}
       disabled={disabled}

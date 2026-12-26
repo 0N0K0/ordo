@@ -233,6 +233,13 @@ export const GLOSSARY_RULES = [
       'Literal[value=/ne peut pas être (rangée?|placée?) (sous|dans)|blocage circulaire|forment une boucle|créerait une boucle/], TemplateElement[value.raw=/ne peut pas être (rangée?|placée?) (sous|dans)|blocage circulaire|forment une boucle|créerait une boucle/]',
     message: 'Utiliser TREE_LOOP_MESSAGE (arbre) ou LINK_LOOP_MESSAGE (boucle de liens) (@ordo/shared) : un seul message chacun.',
   },
+  {
+    // The refusals of the drafts the screen shows too (a button disabled with its reason): written once, in
+    // packages/shared/src/core/drafts.ts, for the API and the web.
+    selector:
+      "Literal[value=/^(Le parent est un brouillon :|Une tâche déjà issue GitHub ne repasse|Du temps passé y est enregistré|Liste d’achats (en brouillon :|déjà achetée)|Liste (en brouillon :|contenue dans une autre)|Émettez ou annulez d’abord|Prévision en brouillon : rendez-la active pour y rattacher|Brouillon : rendez-le actif pour y enregistrer)/], TemplateElement[value.raw=/^(Le parent est un brouillon :|Une tâche déjà issue GitHub ne repasse|Du temps passé y est enregistré|Liste d’achats (en brouillon :|déjà achetée)|Liste (en brouillon :|contenue dans une autre)|Émettez ou annulez d’abord|Prévision en brouillon : rendez-la active pour y rattacher|Brouillon : rendez-le actif pour y enregistrer)/]",
+    message: 'Utiliser le message de packages/shared/src/core/drafts.ts (@ordo/shared) : le même pour l’API et l’écran.',
+  },
 ];
 
 export const SHARED_SYNTAX_RULES = [

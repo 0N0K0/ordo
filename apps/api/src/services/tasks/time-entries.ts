@@ -1,9 +1,10 @@
-import { dayIn, DURATION_MAX_SECONDS, durationSchema, formatDay, formatOptionalDay, parseDay, parseOptionalDay, subtreeOf, TIME_START_IN_FUTURE, TIME_SUBJECT_REQUIRED, timeDescriptionSchema, timeEntryFutureError } from '@ordo/shared';
+import { dayIn, DRAFT_TIME_MESSAGE, DURATION_MAX_SECONDS, durationSchema, formatDay, formatOptionalDay, parseDay, parseOptionalDay, subtreeOf, TIME_SPENT_DRAFT_MESSAGE, TIME_START_IN_FUTURE, TIME_SUBJECT_REQUIRED, timeDescriptionSchema, timeEntryFutureError } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Prisma, TimeEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertNoneArchived, refuseArchived } from '../core/archive';
+import { refuseDrafts } from '../core/drafts';
 import { linkedIds, linkRows, relinkRows } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { modelDelegate } from '../core/delegate';
@@ -128,8 +129,8 @@ async function assertProjectTree(projectId: string | null, subjects: TimeSubject
 }
 
 /**
- * Checks that the routines, the tasks and the events chosen for a time are not archived; the ones it already had stay
- * valid (the error shows under the field).
+ * Checks that the routines, the tasks and the events chosen for a time are not archived, and the routines and tasks
+ * not drafts (`DRAFT_TIME_MESSAGE`); the ones it already had stay valid (the error shows under the field).
  * @param {TimeSubjects} chosen Values chosen.
  * @param {TimeSubjects} [kept] Values the time already had. Optional.
  * @returns {Promise<void>}
@@ -137,6 +138,9 @@ async function assertProjectTree(projectId: string | null, subjects: TimeSubject
 async function assertActiveLinks(chosen: TimeSubjects, kept?: TimeSubjects): Promise<void> {
   await assertNoneArchived('routine', chosen.routineIds, { keep: kept?.routineIds, field: 'routineIds' });
   await assertNoneArchived('task', chosen.taskIds, { keep: kept?.taskIds, field: 'taskIds' });
+  const added = (ids: readonly string[], had: readonly string[] = []) => ids.filter((id) => !had.includes(id));
+  await refuseDrafts('ROUTINE', added(chosen.routineIds, kept?.routineIds), { message: DRAFT_TIME_MESSAGE, field: 'routineIds' });
+  await refuseDrafts('TASK', added(chosen.taskIds, kept?.taskIds), { message: DRAFT_TIME_MESSAGE, field: 'taskIds' });
   const eventIds = (links: readonly TimeEventLink[] | undefined) => links?.map((link) => link.eventId);
   await assertNoneArchived('calendarEvent', eventIds(chosen.events), { keep: eventIds(kept?.events), field: 'events' });
 }
@@ -624,6 +628,37 @@ export async function releaseSubjectTime(gone: GoneSubjects, client: Prisma.Tran
   if (ids.length) await client.timeEntry.deleteMany({ where: { id: { in: ids } } });
   const occurrences = (gone.events ?? []).filter((item) => item.on || item.from);
   if (occurrences.length) await client.timeEntryEvent.deleteMany({ where: { OR: occurrences.map(goneLinkWhere) } });
+}
+
+/**
+ * Refuses to make drafts of tasks or routines with time spent on them, or on one of their sub-items made drafts along
+ * with them (those neither archived nor already drafts), BAD_USER_INPUT `TIME_SPENT_DRAFT_MESSAGE`: a time counts, a
+ * draft counts nowhere. Made active, nothing to check.
+ * @param {'task' | 'routine'} model Tree of the items.
+ * @param {readonly string[]} ids Items whose state changes (none under another).
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertNoTimeSpent(model: 'task' | 'routine', ids: readonly string[], draft: boolean): Promise<void> {
+  if (!draft || !ids.length) return;
+  const all = await modelDelegate<{ findMany(args: object): Promise<{ id: string; parentId: string | null; archivedAt: Date | null; draft: boolean }[]> }>(model).findMany({
+    select: { id: true, parentId: true, archivedAt: true, draft: true },
+  });
+  const along = new Set(all.filter((item) => !item.archivedAt && !item.draft).map((item) => item.id));
+  await refuseTimeSpent(model, [...new Set(ids.flatMap((id) => [id, ...[...subtreeOf(all, id, false)].filter((sub) => along.has(sub))]))]);
+}
+
+/**
+ * Refuses tasks or routines made drafts (by `setDraft`, or restored under a draft) when one has time spent on it
+ * (BAD_USER_INPUT `TIME_SPENT_DRAFT_MESSAGE`).
+ * @param {'task' | 'routine'} model Tree of the items.
+ * @param {readonly string[]} ids Items made drafts.
+ * @returns {Promise<void>}
+ */
+export async function refuseTimeSpent(model: 'task' | 'routine', ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const spent = model === 'task' ? await prisma.taskTimeEntry.count({ where: { taskId: { in: [...ids] } } }) : await prisma.routineTimeEntry.count({ where: { routineId: { in: [...ids] } } });
+  if (spent) throw clientError('BAD_USER_INPUT', TIME_SPENT_DRAFT_MESSAGE);
 }
 
 /** A task or a routine, as the times spent on it are linked. */

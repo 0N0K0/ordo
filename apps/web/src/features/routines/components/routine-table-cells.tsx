@@ -1,5 +1,5 @@
 import { Badge, Group, Text, Tooltip } from '@mantine/core';
-import { entrySeconds, exceptionDay, formatClock, formatDuration, momentsRequired, routineLateAt, routineSchema } from '@ordo/shared';
+import { entrySeconds, exceptionDay, formatClock, formatDuration, momentsRequired, routineLateAt, routineSchema, DRAFT_TIME_MESSAGE } from '@ordo/shared';
 import { ArrowBendUpRightIcon } from '@phosphor-icons/react';
 import { parisToday, parisParts } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
@@ -140,7 +140,7 @@ export function StateCell({ routine, doable }: { routine: Routine; doable: boole
  * @returns {JSX.Element} Button.
  */
 export function RoutineTimerToggle({ routine, mine }: { routine: Routine; mine: TimeEntry | null }) {
-  return <TimerToggle name={routine.label} mine={mine} input={{ routineIds: [routine.id], taskIds: [] }} disabled={routine.archived} size="sm" />;
+  return <TimerToggle name={routine.label} mine={mine} input={{ routineIds: [routine.id], taskIds: [] }} disabled={routine.archived || routine.draft} hint={routine.draft ? DRAFT_TIME_MESSAGE : undefined} size="sm" />;
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { StateButton } from '../data-table/cells/StateButton';
+import { useDraftRefusal } from '../../hooks/use-draft-refusal';
 import { useSetDraft } from '../../hooks/use-set-draft';
 import type { DraftableKind } from '../../lib/drafts';
 import { draftRowsAction, draftStates } from './draft-entries';
@@ -24,11 +25,25 @@ interface DraftButtonProps {
  * recurring invoice, a shopping list, a list), in the header of its panel or page, the same for all: a gray pencil for
  * a draft, a blue check for an active one, named after its state, its tooltip « Rendre actif » / « Mettre en
  * brouillon »; one click changes it (`draftRowsAction`: told with « Annuler », a refusal of the API in an error toast).
+ * A refusal the API foresees (`useDraftRefusal`: a task already an issue on GitHub, time spent, a parent that is a
+ * draft, a shopping list bought…) disables it, its reason in its tooltip.
  * @param {DraftButtonProps} props Component props.
  * @returns {JSX.Element} Button.
  */
 export function DraftButton({ kind, item, type, feminine = false, readOnly = false, size }: DraftButtonProps) {
   const mutation = useSetDraft(kind);
+  const refusal = useDraftRefusal(kind, item.id, !readOnly);
   const action = draftRowsAction([item], mutation, { label: `${type} « ${item.label} »`, feminine });
-  return <StateButton {...draftStates(feminine)} value={item.draft} label={item.label} size={size} readOnly={readOnly} loading={mutation.isPending} onChange={() => void action.onClick()} />;
+  return (
+    <StateButton
+      {...draftStates(feminine)}
+      value={item.draft}
+      label={item.label}
+      size={size}
+      readOnly={readOnly || Boolean(refusal)}
+      hint={readOnly ? undefined : (refusal ?? undefined)}
+      loading={mutation.isPending}
+      onChange={() => void action.onClick()}
+    />
+  );
 }

@@ -96,6 +96,22 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `projectFormSchema` / `ProjectFormValues` | Projet : `label`, `clientId`, `parentId` (le client est alors hérité du parent), `categoryIds`, `statusId`, `description`, `startDate`, `endDate` (fin après début), `color`. |
 | `labelFormSchema` / `LabelFormValues`     | Libellé paramétrable : `label` (requis, 50) et `color` (requise). L'unicité est vérifiée côté API.                                                                            |
 
+## `drafts.ts` — messages des refus des brouillons
+
+Messages donnés par l’API et montrés par le web sur les boutons qu’il désactive (un refus prévisible est un bouton désactivé avec sa raison) ; les services de l’API les réexportent. Voir [Règles : brouillons](../../business-rules/cross-cutting/drafts.md).
+
+- `DRAFT_PARENT_MESSAGE` : une tâche ou une routine active sous un parent en brouillon (créée, déplacée, rendue active, remise par une annulation).
+- `GITHUB_ISSUE_DRAFT_MESSAGE` : une tâche déjà issue GitHub (ou sa parente) mise en brouillon.
+- `DRAFT_TIME_MESSAGE` : du temps passé sur une tâche ou une routine en brouillon. Montré par « Démarrer le chrono » (`TrackedTime`, `TimerToggle`).
+- `TIME_SPENT_DRAFT_MESSAGE` : une tâche ou une routine qui a du temps passé (ou une de ses sous-tâches) mise en brouillon.
+- `DRAFT_SHOPPING_LIST_MESSAGE` : une liste d’achats en brouillon achetée, commandée ou payée. Montré sur la page d’une liste d’achats en brouillon (coche, commandes, paiement, mode collecte).
+- `SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE` : une liste d’achats achetée, commandée ou payée mise en brouillon.
+- `DRAFT_LIST_MESSAGE` : une liste en brouillon ajoutée (liste d’achats, liste à cocher, autre liste, attachée). Montré par « Ajouter à une liste d’achats… » d’une liste.
+- `DRAFT_LIST_USED_MESSAGE` : une liste en brouillon utilisée sur le stock.
+- `CONTAINED_LIST_DRAFT_MESSAGE` : une liste contenue dans une autre mise en brouillon.
+- `ISSUE_DUE_FIRST` : une facture récurrente avec des factures à émettre mise en pause, archivée ou mise en brouillon.
+- `DRAFT_FORECAST_PAID_MESSAGE` : une liste d’achats ou une commande payée avec une prévision en brouillon.
+
 ## `geo.ts` — lieux et trajets
 
 | Export                        | Rôle                                                                                                                                                                                                                                                           |

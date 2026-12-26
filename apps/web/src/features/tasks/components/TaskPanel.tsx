@@ -12,7 +12,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { DetailSkeleton } from '../../../components/feedback/Skeletons';
 import { SidePanel } from '../../../components/panels/SidePanel';
 import { Group, Select, Text } from '@mantine/core';
-import { taskPanelFormSchema, readSlotCondition, readTaskHours, subtreeOf, type TaskInheritableField, isTaskOverdue, formatDuration, readDeadTimes } from '@ordo/shared';
+import { taskPanelFormSchema, readSlotCondition, readTaskHours, subtreeOf, type TaskInheritableField, isTaskOverdue, formatDuration, readDeadTimes, DRAFT_TIME_MESSAGE } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
@@ -389,7 +389,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
             <PanelGroup title={PANEL_GROUPS.workload} collapsible defaultExpanded={false} summary={summaries.workload} invalid={Boolean(text.form.errors.effort || text.form.errors.duration)}>
               <EffortInput {...text.form.getInputProps('effort')} />
               <DurationInput {...text.form.getInputProps('duration')} value={text.form.values.duration} readOnly={locked} />
-              <TrackedTime seconds={task.trackedSeconds} on={(entry) => entry.taskIds.includes(task.id)} start={{ projectId: task.projectId, taskIds: [task.id] }} disabled={locked} />
+              <TrackedTime seconds={task.trackedSeconds} on={(entry) => entry.taskIds.includes(task.id)} start={{ projectId: task.projectId, taskIds: [task.id] }} disabled={locked || task.draft} hint={task.draft ? DRAFT_TIME_MESSAGE : undefined} />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.periods} collapsible defaultExpanded={false} summary={summaries.periods}>
               <InheritedField {...inherited('MILESTONE')}>

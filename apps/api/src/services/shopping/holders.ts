@@ -1,3 +1,4 @@
+import { DRAFT_SHOPPING_LIST_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound } from '../../graphql/errors';
@@ -82,8 +83,6 @@ export async function lockPlace(place: { orderId: string | null; holderId: strin
  */
 export const holderItems = (holderId: string): Prisma.ShoppingItemWhereInput => ({ holderId });
 
-/** Message refusing to buy, order or pay a shopping list that is a draft. */
-export const DRAFT_SHOPPING_LIST_MESSAGE = 'Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer.';
 
 /**
  * Refuses a shopping list that is a draft (BAD_USER_INPUT `DRAFT_SHOPPING_LIST_MESSAGE`): its items bought or received,

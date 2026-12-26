@@ -99,6 +99,7 @@ graphql(`
     position
     archived
     draft
+    draftByCascade
     assigneeIds
     beneficiaryIds
     beneficiaryRelationIds
@@ -497,6 +498,7 @@ function pendingRoutine(input: RoutineInput & { draft?: boolean }, routines: rea
     position: Math.max(-1, ...routines.map((routine) => routine.position)) + 1,
     archived: false,
     draft: input.draft ?? false,
+    draftByCascade: false,
     assigneeIds: input.assigneeIds ?? [],
     beneficiaryIds: input.beneficiaryIds ?? [],
     beneficiaryRelationIds: input.beneficiaryRelationIds ?? [],

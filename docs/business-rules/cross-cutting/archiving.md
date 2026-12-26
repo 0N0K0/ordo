@@ -85,12 +85,12 @@ Les projets, tâches, routines, contacts et contributeurs utilisent un indicateu
 
 ### Tâche
 
-- Même mécanique que les projets (`archiveTree`, sur `cascadeArchive`) : sous-tâches actives archivées avec la tâche, restauration des sous-tâches archivées avec elle et des ancêtres archivés seuls. Ses sous-tâches en brouillon restent hors de l’archivage, en lecture seule par elle ; une tâche en brouillon n’est pas archivée, une tâche restaurée sous un brouillon est refusée (voir [Brouillons](drafts.md#archivage)).
+- Même mécanique que les projets (`archiveTree`, sur `cascadeArchive`) : sous-tâches actives archivées avec la tâche, restauration des sous-tâches archivées avec elle et des ancêtres archivés seuls. Ses sous-tâches en brouillon restent hors de l’archivage, en lecture seule par elle ; une tâche en brouillon n’est pas archivée ; une tâche restaurée sous un brouillon (son plus proche ancêtre non archivé) l’est en brouillon avec lui, avec ses sous-tâches et ses ancêtres restaurés sous ce brouillon, sauf une issue GitHub ou une tâche avec du temps passé, refusées (`draftByCascade`, voir [Brouillons](drafts.md#cascades-des-tâches-et-des-routines)).
 
 ### Routine
 
 - Archivage groupé `bulkSetRoutinesArchived(ids, archived)` : chaque id doit exister, un id répété compte une fois, la date des déjà archivées est gardée.
-- Même mécanique que les tâches (`archiveTree`) : archiver une routine archive ses sous-routines actives, la restaurer restaure celles archivées avec elle et ses parentes archivées seules. Une routine sélectionnée sous une autre sélectionnée suit celle-ci (`topmostIds`).
+- Même mécanique que les tâches (`archiveTree`) : archiver une routine archive ses sous-routines actives, la restaurer restaure celles archivées avec elle et ses parentes archivées seules, en brouillon avec son parent quand il en est un (refusé avec du temps passé). L’archivage groupé est fait en une transaction : un refus laisse toutes les routines comme elles étaient. Une routine sélectionnée sous une autre sélectionnée suit celle-ci (`topmostIds`).
 - Une routine archivée n'a plus d'occurrence due ni à venir ; ses occurrences ouvertes avant le jour de l'archivage restent, archivées, en lecture seule, même dues ce jour-là ou après (aucune qui s'ouvre à partir de ce jour) ; la restaurer lui rend toutes ses occurrences (`archivedOn`). Archivée parce qu'une suppression « celle-ci et les suivantes » ne lui laisse rien, elle l'est avec ses sous-routines.
 
 ### Évènement

@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GITHUB_SEND_REFUSALS, removedDraftFromBoardComment } from '@ordo/shared';
+import { GITHUB_ISSUE_DRAFT_MESSAGE, GITHUB_SEND_REFUSALS, removedDraftFromBoardComment } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { setIssueParent, type RemoteItem } from '../src/services/github/board';
-import { GITHUB_ISSUE_DRAFT_MESSAGE } from '../src/services/github/links';
 import { sendTasksToGithub, syncGithubProject } from '../src/services/github/sync';
 import { setDraft } from '../src/services/workspaces/drafts';
 import { NOT_DRAFT } from '../src/services/core/drafts';
-import { createTask, setTasksClosed } from '../src/services/tasks/tasks';
+import { createTask, setTaskArchived, setTasksClosed } from '../src/services/tasks/tasks';
 import { parisToday } from '../src/today';
 import { projectFactory } from '../prisma/fixtures/factories';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -242,17 +241,62 @@ describe('brouillons et tableau GitHub avec dépôt', () => {
     });
   });
 
-  it('makes active a sub-task turned into an issue on GitHub under its parent still a draft (the sync is not refused under a draft)', async () => {
+  it('makes active a sub-task turned into an issue on GitHub under a draft, with its parents that are drafts, their items turned into issues in the same pass', async () => {
     await inWorkspace(async () => {
       const projectId = await linkedProject(true);
-      const parent = await createTask({ label: 'Parent', projectId }, true);
+      const grand = await createTask({ label: 'Grand-parent', projectId }, true);
+      const parent = await createTask({ label: 'Parent', parentId: grand.id }, true);
+      await setDraft('TASK', [parent.id], true);
       const child = await createTask({ label: 'Enfant', parentId: parent.id }, true);
       await synced(projectId);
       const item = fake.items.find((entry) => entry.title === 'Enfant')!;
       Object.assign(item, { type: 'ISSUE', contentId: 'issue-child', number: 3, url: 'https://github.com/moi/depot/issues/3', closed: false, repositoryId: 'repo' });
       await synced(projectId);
-      expect((await stateOf(child.id)).draft).toBe(false);
-      expect((await stateOf(parent.id)).draft).toBe(true);
+      for (const id of [child.id, parent.id, grand.id]) expect(await stateOf(id)).toMatchObject({ ...NOT_DRAFT, githubContentType: 'ISSUE' });
+      expect(fake.items.map((entry) => entry.type)).toEqual(['ISSUE', 'ISSUE', 'ISSUE']);
+    });
+  });
+
+  it('archives along with its archived parent a draft turned into an issue on GitHub', async () => {
+    await inWorkspace(async () => {
+      const projectId = await linkedProject(true);
+      const parent = await createTask({ label: 'Parent', projectId });
+      const child = await createTask({ label: 'Enfant', parentId: parent.id }, true);
+      await synced(projectId);
+      await setTaskArchived(parent.id, true);
+      await synced(projectId);
+      const item = fake.items.find((entry) => entry.title === 'Enfant')!;
+      Object.assign(item, { type: 'ISSUE', contentId: 'issue-child', number: 3, url: 'https://github.com/moi/depot/issues/3', closed: false, repositoryId: 'repo' });
+      await synced(projectId);
+      expect(await prisma.task.findUniqueOrThrow({ where: { id: child.id } })).toMatchObject({ ...NOT_DRAFT, archivedByCascade: true });
+      expect((await stateOf(child.id)).archivedAt).not.toBeNull();
+      // The parent of its issue sent to GitHub (the fake keeps no parent of its own).
+      item.parentId = (await stateOf(parent.id)).githubContentId;
+      // The board as Ordo: its item archived too.
+      await synced(projectId);
+      expect(fake.items.find((entry) => entry.title === 'Enfant')!.archived).toBe(true);
+      // Restored with its parent.
+      await setTaskArchived(parent.id, false);
+      expect((await stateOf(child.id)).archivedAt).toBeNull();
+    });
+  });
+
+  it('restores an issue taken out of the archive on GitHub under a draft parent: the parent made active first', async () => {
+    await inWorkspace(async () => {
+      const projectId = await linkedProject(true);
+      const parent = await createTask({ label: 'Parent', projectId });
+      const child = await createTask({ label: 'Enfant', parentId: parent.id });
+      await synced(projectId);
+      await setTaskArchived(child.id, true);
+      await synced(projectId);
+      // The parent made a draft while the issue is archived (the issue is not made a draft with it).
+      await prisma.task.update({ where: { id: parent.id }, data: { draft: true } });
+      const item = fake.items.find((entry) => entry.title === 'Enfant')!;
+      item.parentId = (await stateOf(parent.id)).githubContentId;
+      Object.assign(item, { archived: false, updatedAt: '2030-01-01T00:00:00Z' });
+      await synced(projectId);
+      expect(await stateOf(child.id)).toMatchObject({ ...NOT_DRAFT, archivedAt: null });
+      expect((await stateOf(parent.id)).draft).toBe(false);
     });
   });
 

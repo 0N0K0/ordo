@@ -16,6 +16,7 @@ import {
   type ShoppingUnitInput,
   shoppingUnitSchema,
   sumOf,
+  SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE,
 } from '@ordo/shared';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
@@ -790,6 +791,20 @@ export async function deleteItem(id: string): Promise<void> {
  */
 export async function ensureDefaultShoppingUnits(): Promise<void> {
   if (!(await prisma.shoppingUnit.count())) await prisma.shoppingUnit.createMany({ data: DEFAULT_SHOPPING_UNITS.map((label, position) => ({ label, position })) });
+}
+
+/**
+ * Refuses to make drafts of shopping lists already bought, ordered or paid, even in part (BAD_USER_INPUT
+ * `SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE`): an item bought, an order made of it, a treasury entry paying it. Made active,
+ * nothing to check.
+ * @param {readonly string[]} ids Shopping lists whose state changes.
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertShoppingListsDraftable(ids: readonly string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  const bought = await prisma.shoppingList.count({ where: { id: { in: [...ids] }, OR: [{ entryId: { not: null } }, { orders: { some: {} } }, { items: { some: { purchasedAt: { not: null } } } }] } });
+  if (bought) throw clientError('BAD_USER_INPUT', SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE);
 }
 
 /** Writes of the draft state of the shopping lists and the lists. */

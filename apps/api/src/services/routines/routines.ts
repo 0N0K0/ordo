@@ -121,7 +121,7 @@ import {
   LINK_LOOP_MESSAGE,
 } from '@ordo/shared';
 import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
-import { releaseSubjectTime } from '../tasks/time-entries';
+import { refuseTimeSpent, releaseSubjectTime } from '../tasks/time-entries';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -136,7 +136,7 @@ import { assertProjectContributors, followProject } from '../people/contributors
 import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
-import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
+import { archiveTree, BULK_ARCHIVE_TIMEOUT_ERROR, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
 import { assertParentAllows, draftsOffTheirParent, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
 import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, idsChanged, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
@@ -980,7 +980,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
         ),
       given('parentId') && !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
       // An active routine never under a draft.
-      given('parentId') && !restoring && assertParentAllows('routine', data.parentId, current?.draft ?? draft, { keep: current?.parentId, field: 'parentId' }),
+      given('parentId') && assertParentAllows('routine', data.parentId, current?.draft ?? draft, { keep: current?.parentId, field: 'parentId' }),
       given('requiredIds') && assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
       given('relatedIds') && assertNoneArchived('routine', data.relatedIds, { keep: keptRelatedIds, field: 'relatedIds' }),
       // Inherited, they are its parent's (its own, unused, are not checked).
@@ -2094,7 +2094,7 @@ export const ROUTINES_DRAFT_WRITES = { ROUTINE: ROUTINE_CASCADE_ROWS } satisfies
 /**
  * Archives or restores routines (an archived one is no longer due), each with its sub-routines, as the tasks: archiving
  * archives its active sub-routines along; restoring restores those archived along and its archived parents (alone).
- * Each must exist (an id given twice counts once); archiving keeps the date of those archived already, and is refused, before anything changes, when one is a draft.
+ * Each must exist (an id given twice counts once); archiving keeps the date of those archived already, and is refused, before anything changes, when one is a draft; in one transaction (restored under a draft, one with time spent refuses them all).
  * @param {string[]} ids Routine ids.
  * @param {boolean} archived Target state.
  * @returns {Promise<number>} Number of routines given that changed state (their sub-routines aside).
@@ -2107,7 +2107,10 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
   // One under another one of the selection goes with it; a draft refuses it all, before anything changes.
   const topmost = await topmostIds('routine', unique);
   if (archived) await refuseDraftsArchived('ROUTINE', topmost);
-  for (const id of topmost) await archiveTree<Routine>('routine', ROUTINE_CASCADE_ROWS, id, archived, 'Routine');
+  // Restored under a draft: as drafts along with it, never one with time spent; a refusal leaves them all as they were.
+  await inTransaction(async () => {
+    for (const id of topmost) await archiveTree<Routine>('routine', ROUTINE_CASCADE_ROWS, id, archived, 'Routine', (ids) => refuseTimeSpent('routine', ids));
+  }).catch((error: unknown) => rethrowTimeout(error, BULK_ARCHIVE_TIMEOUT_ERROR));
   return changed;
 }
 

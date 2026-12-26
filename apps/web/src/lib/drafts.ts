@@ -5,18 +5,20 @@ export type { DraftableKind };
 
 /** An element that may be a draft (a task, a routine…). */
 interface MaybeDraft {
+  id?: string;
   draft?: boolean | null;
 }
 
 /**
  * Elements that count: the drafts left out. A draft is shown in its table, but counts nowhere (progress, totals,
- * charts, the agenda, « Ma journée »…).
+ * charts, the agenda, « Ma journée »…), and is not offered in a choice (a list to add), except the current value(s).
  * @param {readonly T[]} items Elements, in their order.
+ * @param {readonly string[]} [keep] Current value(s) of a choice, kept when drafts. Optional. Default = none.
  * @returns {T[]} Those that are not drafts, in their order.
  */
-export function withoutDrafts<T extends MaybeDraft>(items: readonly T[]): T[] {
+export function withoutDrafts<T extends MaybeDraft>(items: readonly T[], keep: readonly string[] = []): T[] {
   // eslint-disable-next-line no-restricted-syntax -- withoutDrafts itself.
-  return items.filter((item) => !item.draft);
+  return items.filter((item) => !item.draft || (item.id !== undefined && keep.includes(item.id)));
 }
 
 /**
@@ -68,7 +70,7 @@ export function draftArchiveHint(feminine = false, count = 1): string {
 
 /** Mutation making drafts or active, as `useSetDraft` gives it (only its promise is used). */
 export interface DraftMutation {
-  mutateAsync: (variables: { ids: readonly string[]; draft: boolean }) => Promise<unknown>;
+  mutateAsync: (variables: { ids: readonly string[]; draft: boolean; ownDrafts?: readonly string[] }) => Promise<unknown>;
   isPending?: boolean;
 }
 

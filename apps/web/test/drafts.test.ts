@@ -91,7 +91,24 @@ describe('« Mettre en brouillon » / « Rendre actif » (draftRowsAction)', () 
     expect(setDraft.sent).toEqual([{ ids: ['a', 'c'], draft: true }]);
     expect(toasts.messages.at(-1)).toBe('2 tâches mises en brouillon.');
     toasts.undo?.();
-    expect(setDraft.sent[1]).toEqual({ ids: ['a', 'c'], draft: false });
+    expect(setDraft.sent[1]).toEqual({ ids: ['a', 'c'], draft: false, ownDrafts: [] });
+  });
+
+  it('an activation undone: those drafts on their own are again, those along with their parent along again', async () => {
+    const setDraft = mutation();
+    const action = draftRowsAction(
+      [
+        { id: 'parent', draft: true, draftByCascade: false },
+        { id: 'own', draft: true, draftByCascade: false },
+        { id: 'along', draft: true, draftByCascade: true },
+      ],
+      setDraft,
+      { label: (count) => `${count} tâches`, feminine: true },
+    );
+    action.onClick();
+    await settled();
+    toasts.undo?.();
+    expect(setDraft.sent[1]).toEqual({ ids: ['parent', 'own', 'along'], draft: true, ownDrafts: ['parent', 'own'] });
   });
 
   it('every row a draft: « Rendre actif », all made active', async () => {

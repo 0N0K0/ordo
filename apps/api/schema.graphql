@@ -4048,9 +4048,18 @@ type Mutation {
   setDocumentTrackingStatus(id: ID!, statusId: ID!): Boolean!
 
   """
-  Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused); an archived one is read only; an entry of the treasury only as a forecast; a task of a project tree linked to GitHub never. Gives the elements back as saved, in the order given.
+  Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused; never with time spent); an archived one is read only; an entry of the treasury only as a forecast; a task already an issue on GitHub never; a recurring invoice with invoices to issue, a shopping list bought, ordered or paid, a list contained in another never. Gives the elements back as saved, in the order given.
   """
-  setDraft(draft: Boolean!, ids: [ID!]!, kind: DraftableKind!): [DraftItem!]!
+  setDraft(
+    draft: Boolean!
+    ids: [ID!]!
+    kind: DraftableKind!
+
+    """
+    Undo of an activation: tasks or routines made drafts on their own, even under another one of the selection (those that were). Omitted: none.
+    """
+    ownDrafts: [ID!]
+  ): [DraftItem!]!
 
   """Saves the personal access token once checked; returns the login."""
   setGithubToken(token: String!): String!
@@ -5153,6 +5162,11 @@ type Query {
   documentStatuses: [DocumentStatus!]!
 
   """
+  Why the state of an element cannot be changed now (the message setDraft would refuse it with: made a draft, or made active under a draft), null when it can, or when it is archived (read only).
+  """
+  draftRefusal(id: ID!, kind: DraftableKind!): String
+
+  """
   Deliveries and pickups whose period meets the days (as the agenda draws it: one bound alone lasts 30 minutes), of the orders not archived (by themselves or by their list) unless includeArchived; with receivedInPeriod, those received during the days too. Latest orders first, then in the order of their deliveries.
   """
   expectedDeliveries(from: Date!, includeArchived: Boolean = false, receivedInPeriod: Boolean = false, to: Date!): [ShoppingDelivery!]!
@@ -5788,6 +5802,9 @@ type Routine {
   Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
   """
   draft: Boolean!
+
+  """A draft along with its parent (made active with it), not on its own."""
+  draftByCascade: Boolean!
 
   """Latest time to do it by (HH:MM)."""
   dueTime: String
@@ -7470,6 +7487,9 @@ type Task {
   Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).
   """
   draft: Boolean!
+
+  """A draft along with its parent (made active with it), not on its own."""
+  draftByCascade: Boolean!
 
   """
   Real « Échéance »: the one it goes by (`effectiveDeadline`), moved back to the last day its « Horaires » allow (`taskDueDay`); null without « Échéance », or when no day within a year before it is allowed. What overdue, « Ma journée », the agenda, reminders, sorts and filters read; the stored one stays (GitHub, inheritance).

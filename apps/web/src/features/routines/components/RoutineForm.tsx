@@ -1,4 +1,4 @@
-import { mapById } from '@ordo/shared';
+import { mapById, DRAFT_TIME_MESSAGE } from '@ordo/shared';
 import { archivedAbove } from '../../../lib/archive';
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { useRef } from 'react';
@@ -636,7 +636,8 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
                   seconds={current.trackedSeconds}
                   on={onRoutine(current.id)}
                   start={{ projectId: current.projectId, routineIds: [current.id], taskIds: [] }}
-                  disabled={readOnly}
+                  disabled={readOnly || current.draft}
+                  hint={current.draft ? DRAFT_TIME_MESSAGE : undefined}
                 />
               )}
             </PanelGroup>

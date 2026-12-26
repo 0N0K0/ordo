@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DRAFT_LIST_MESSAGE, DRAFT_SHOPPING_LIST_MESSAGE, SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { setDraft } from '../src/services/workspaces/drafts';
 import { createAccount, DRAFT_REALIZED_MESSAGE, realizeForecast, treasuryProjection } from '../src/services/treasury/treasury';
@@ -14,9 +15,8 @@ import { addItem, createShoppingList, setItemPurchased } from '../src/services/s
 import { createDelivery, createOrder, setDeliveryReceived, setOrderList } from '../src/services/shopping/orders';
 import { attachEntry } from '../src/services/shopping/entry-links';
 import { setItemMissing } from '../src/services/shopping/purchases';
-import { DRAFT_SHOPPING_LIST_MESSAGE } from '../src/services/shopping/holders';
 import { expectedDeliveriesWhere } from '../src/services/shopping/expected-deliveries';
-import { addListToChecklist, addListToShoppingList, checklist, createList, createShoppingListFrom, DRAFT_LIST_MESSAGE, setListLinks } from '../src/services/shopping/lists';
+import { addListToChecklist, addListToShoppingList, checklist, createList, createShoppingListFrom, setListLinks } from '../src/services/shopping/lists';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { DEMO_COMPANY_PROFILE } from '../prisma/fixtures/accounting';
 import { createEntry, EMPTY_ENTRY, parisAt, taskFactory } from '../prisma/fixtures/factories';
@@ -171,7 +171,7 @@ describe('une liste d’achats en brouillon', () => {
     });
   });
 
-  it('made a draft once ordered: its delivery is neither received nor expected', async () => {
+  it('a draft once ordered: its delivery is neither received nor expected', async () => {
     await inWorkspace(async () => {
       const list = await createShoppingList({ label: 'Courses', taskIds: [], missing: false });
       const milk = await addItem({ shoppingListId: list.id }, { ...ITEM, label: 'Lait', typedQuantity: 2 });
@@ -179,7 +179,9 @@ describe('une liste d’achats en brouillon', () => {
       const delivery = await createDelivery(order.id, { label: null, trackingUrl: null, pickup: false, windowFrom: '2026-11-03T09:00:00.000Z', windowTo: '2026-11-03T12:00:00.000Z', address: null, lat: null, lon: null, itemIds: [milk.id] });
       const expected = () => prisma.shoppingDelivery.count({ where: expectedDeliveriesWhere({ from: '2026-11-03', to: '2026-11-03', includeArchived: true, receivedInPeriod: false }) });
       expect(await expected()).toBe(1);
-      await setDraft('SHOPPING_LIST', [list.id], true);
+      // An ordered list is not made a draft; written so by hand, the readings and the writes still leave it out.
+      await expect(setDraft('SHOPPING_LIST', [list.id], true)).rejects.toThrow(SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE);
+      await prisma.shoppingList.update({ where: { id: list.id }, data: { draft: true } });
       expect(await expected()).toBe(0);
       expect(await refusal(() => setDeliveryReceived(delivery.id, true))).toBe(DRAFT_SHOPPING_LIST_MESSAGE);
       expect(await refusal(() => setItemMissing(milk.id, true))).toBe(DRAFT_SHOPPING_LIST_MESSAGE);
