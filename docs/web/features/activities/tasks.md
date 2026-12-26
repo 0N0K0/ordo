@@ -221,7 +221,7 @@ Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du l
 
 ### `components/TaskSettings.tsx`
 
-- `TaskSettings()` : paramètres des tâches : `SettingsList` des statuts (avec catégorie), `PriorityTypeSettings`, `CategoriesSettings` des catégories utilisables pour les tâches (couleur requise), chacune avec son nombre d’utilisations, la section « Automatisations » (bouton « Gérer les règles » vers `TASK_AUTOMATIONS_PATH`), puis `ColumnDefaults` (`components/data-table/views`, `tableKey: 'tasks'`, colonnes `useTaskColumns`) en dernier (une longue liste). Utilisé par `TasksPage` et l’onglet « Tâches » des paramètres d’un projet.
+- `TaskSettings()` : paramètres des tâches : `SettingsList` des statuts (avec catégorie), `PriorityTypeSettings`, `CategoriesSettings` des catégories utilisables pour les tâches (couleur requise), chacune avec son nombre d’utilisations, la section « Automatisations » (bouton « Gérer les règles » vers `TASK_AUTOMATIONS_PATH`), puis `ColumnDefaults` (`components/data-table/views`, `tableKey: 'tasks'`, colonnes `useTaskColumns`, `tree` : la colonne de l’arbre) en dernier (une longue liste). Utilisé par `TasksPage` et l’onglet « Tâches » des paramètres d’un projet.
 
 ### `components/PriorityTypeSettings.tsx`
 

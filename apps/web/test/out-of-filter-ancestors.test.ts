@@ -123,7 +123,7 @@ describe('totals, footers, count and export leave the ancestors out', () => {
     const view = {
       title: 'T',
       views: { current: { label: 'Toutes' } },
-      shown: shownColumns([label], { columnOrder: [], hiddenColumns: [], columnSizing: {} }),
+      shown: shownColumns([label], { columnOrder: [], hiddenColumns: [], columnSizing: {}, pinnedColumns: [], treeColumn: null }),
       rows: kept,
       all: ALL,
       groups: [{ key: '', label: '', rows: kept }],

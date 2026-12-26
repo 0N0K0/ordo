@@ -246,19 +246,43 @@
       font-style: italic;
     }
 
-    /* Arrière-Plan */
+    /* Arrière-Plan: its tint, also laid on its pinned cells (`--row-tint`). */
+    @media (hover: hover) {
+      &[data-hover]:hover {
+        --row-tint: var(--tr-hover-bg);
+      }
+    }
+
     &[data-selected] {
+      --row-tint: var(--mantine-primary-color-light);
+
       background-color: var(--mantine-primary-color-light);
     }
 
     &[data-active] {
+      --row-tint: var(--mantine-primary-color-light-hover);
+
       background-color: var(--mantine-primary-color-light-hover);
     }
 
-    /* Effets */
-    &[data-archived],
-    &[data-done] {
+    /* Effets: its cells toned down, a pinned one under a veil of the background (it hides what scrolls under it). */
+    &[data-archived] > td:not([data-pinned]),
+    &[data-done] > td:not([data-pinned]) {
       opacity: var(--onoko-muted-opacity);
+    }
+
+    &[data-archived] > td[data-pinned]::after,
+    &[data-done] > td[data-pinned]::after {
+      /* Position */
+      position: absolute;
+      inset: 0;
+
+      /* Arrière-Plan */
+      background-color: color-mix(in srgb, var(--mantine-color-body) calc((1 - var(--onoko-muted-opacity)) * 100%), transparent);
+
+      /* Interaction */
+      pointer-events: none;
+      content: '';
     }
 
     &[data-dragging] {
@@ -291,6 +315,62 @@
   .handle {
     /* Interaction */
     cursor: grab;
+  }
+
+  /* Footer of the table and of a group: its tint, also laid on its pinned cells. */
+  .footerRow {
+    --row-tint: var(--mantine-color-default-hover);
+
+    /* Arrière-Plan */
+    background-color: var(--mantine-color-default-hover);
+  }
+
+  /*
+   * Cell of a pinned column (the cells before the columns, the columns pinned, the actions: `data-pinned`, its offset
+   * set by DataTable): it stays in view while the table scrolls sideways, over the cells scrolling under it, on the
+   * background of the page (as the sticky header) with the tint of its row; a thin line parts the last one of each side
+   * from the columns scrolling.
+   */
+  .table [data-pinned] {
+    /* Its separating line (the last one of its side), none by default. */
+    --pin-line: 0 0 transparent;
+
+    /* Position: above the cells scrolling under it and the sections of their fields (z-index 1). */
+    position: sticky;
+    z-index: 2;
+
+    /* Arrière-Plan */
+    background-color: var(--mantine-color-body);
+    background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+
+    /* Bordures: a sticky cell loses the borders of the collapsed table, drawn again (the line under it, its separating line). */
+    box-shadow:
+      var(--pin-line),
+      inset 0 -1px 0 var(--table-border-color);
+
+    &[data-pinned='start'][data-pin-edge] {
+      --pin-line: inset -1px 0 0 var(--table-border-color);
+    }
+
+    &[data-pinned='end'][data-pin-edge] {
+      --pin-line: inset 1px 0 0 var(--table-border-color);
+    }
+
+    /* A pinned cell selected for a bulk edit: the tint and the frame of the selection, over the background. */
+    &[data-bulk-selected] {
+      --row-tint: var(--mantine-primary-color-light);
+
+      background-color: var(--mantine-color-body);
+      box-shadow:
+        inset 0 0 0 1px var(--mantine-primary-color-filled),
+        var(--pin-line);
+    }
+  }
+
+  /* Header of a pinned column: above the headers scrolling under it, sticking to the top as they do. */
+  .head [data-pinned] {
+    /* Position */
+    z-index: 2;
   }
 
   /* Row adding one (end of the table, of a group). */

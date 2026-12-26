@@ -104,6 +104,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
   - à droite : les nombres (montants, quantités, comptes, pourcentages), en chiffres de largeur fixe ;
   - à gauche : le texte, et plusieurs valeurs dans une cellule.
 - Plusieurs valeurs dans une cellule s’empilent l’une sous l’autre, jamais à la suite.
+- Quand un tableau défile horizontalement, la case de sélection reste visible à gauche et les actions de la ligne à droite ; l’utilisateur peut figer d’autres colonnes à gauche (menu de l’en-tête, ou punaise dans la liste des colonnes), gardées dans la vue ; sous la largeur tablette, seules la case et les actions restent figées. Une cellule figée a le fond de la page, jamais transparente, et un trait fin la sépare des colonnes qui défilent.
 - Terminé = atténué ; annulé = atténué et barré, partout (tâches, occurrences, évènements, à l’écran et en PDF).
 - Un élément d’un arbre se montre par son chemin complet « A › B › C », dans les choix comme dans les cellules.
 - La colonne des commentaires montre l’icône et le nombre ; une description remplie compte pour un commentaire.

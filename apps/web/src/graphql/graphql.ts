@@ -1690,10 +1690,12 @@ export type StockPurchaseInput = {
   shoppingItemId: string | number;
 };
 
-/** Order and hidden columns of a data table. */
+/** Order, hidden and pinned columns of a data table, and the column of its tree. */
 export type TableColumnLayoutInput = {
   columnOrder: Array<string>;
   hiddenColumns: Array<string>;
+  pinnedColumns: Array<string>;
+  treeColumn?: string | null | undefined;
 };
 
 export type TaskAutomationInput = {
@@ -2353,7 +2355,7 @@ export type TableColumnDefaultsQueryVariables = Exact<{
 }>;
 
 
-export type TableColumnDefaultsQuery = { tableColumnDefaults: { columnOrder: Array<string>, hiddenColumns: Array<string> } };
+export type TableColumnDefaultsQuery = { tableColumnDefaults: { columnOrder: Array<string>, hiddenColumns: Array<string>, pinnedColumns: Array<string>, treeColumn: string | null } };
 
 export type SetTableColumnDefaultsMutationVariables = Exact<{
   tableKey: string;
@@ -2361,7 +2363,7 @@ export type SetTableColumnDefaultsMutationVariables = Exact<{
 }>;
 
 
-export type SetTableColumnDefaultsMutation = { setTableColumnDefaults: { columnOrder: Array<string>, hiddenColumns: Array<string> } };
+export type SetTableColumnDefaultsMutation = { setTableColumnDefaults: { columnOrder: Array<string>, hiddenColumns: Array<string>, pinnedColumns: Array<string>, treeColumn: string | null } };
 
 export type UploadAttachmentMutationVariables = Exact<{
   file: File;
@@ -7721,6 +7723,8 @@ export const TableColumnDefaultsDocument = new TypedDocumentString(`
   tableColumnDefaults(tableKey: $tableKey) {
     columnOrder
     hiddenColumns
+    pinnedColumns
+    treeColumn
   }
 }
     `) as unknown as TypedDocumentString<TableColumnDefaultsQuery, TableColumnDefaultsQueryVariables>;
@@ -7729,6 +7733,8 @@ export const SetTableColumnDefaultsDocument = new TypedDocumentString(`
   setTableColumnDefaults(tableKey: $tableKey, layout: $layout) {
     columnOrder
     hiddenColumns
+    pinnedColumns
+    treeColumn
   }
 }
     `) as unknown as TypedDocumentString<SetTableColumnDefaultsMutation, SetTableColumnDefaultsMutationVariables>;

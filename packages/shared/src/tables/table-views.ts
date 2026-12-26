@@ -97,12 +97,19 @@ export function newTableViewConfig(columns: TableColumnDefaults | undefined, con
 }
 
 /**
- * Layout of the columns of a view: their order, those hidden, their widths (all empty without a view).
- * @param {Pick<TableViewConfig, 'columnOrder' | 'hiddenColumns' | 'columnSizing'> | null} config View, null for none.
+ * Layout of the columns of a view: their order, those hidden, their widths, those pinned, the column of its tree (all
+ * empty without a view).
+ * @param {Pick<TableViewConfig, keyof ColumnLayout> | null} config View, null for none.
  * @returns {ColumnLayout} Layout.
  */
-export function viewColumnLayout(config: Pick<TableViewConfig, 'columnOrder' | 'hiddenColumns' | 'columnSizing'> | null): ColumnLayout {
-  return { columnOrder: config?.columnOrder ?? [], hiddenColumns: config?.hiddenColumns ?? [], columnSizing: config?.columnSizing ?? {} };
+export function viewColumnLayout(config: Pick<TableViewConfig, keyof ColumnLayout> | null): ColumnLayout {
+  return {
+    columnOrder: config?.columnOrder ?? [],
+    hiddenColumns: config?.hiddenColumns ?? [],
+    columnSizing: config?.columnSizing ?? {},
+    pinnedColumns: config?.pinnedColumns ?? [],
+    treeColumn: config?.treeColumn ?? null,
+  };
 }
 
 /** Label of a saved view, of any table. */

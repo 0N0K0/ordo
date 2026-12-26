@@ -200,7 +200,7 @@ Interne : `DueBadge({ routine, busy? })` (« D'ici … » pendant l'« Ouverture
 
 | Export              | Rôle                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `RoutineSettings()` | Paramètres des routines : `CategoriesSettings` des catégories utilisables pour les routines (`usage` `ROUTINES`, nombre de routines de chacune), puis `PriorityTypeSettings` (priorités et types, communs avec les tâches), puis en dernier `ColumnDefaults` du tableau `routines` (colonnes `useRoutineColumns`). Utilisé par `RoutinesPage` (dans `PageSettings` « Paramètres des routines ») et l’onglet « Routines » des paramètres d’un projet. |
+| `RoutineSettings()` | Paramètres des routines : `CategoriesSettings` des catégories utilisables pour les routines (`usage` `ROUTINES`, nombre de routines de chacune), puis `PriorityTypeSettings` (priorités et types, communs avec les tâches), puis en dernier `ColumnDefaults` du tableau `routines` (colonnes `useRoutineColumns`, `tree` : la colonne de l’arbre). Utilisé par `RoutinesPage` (dans `PageSettings` « Paramètres des routines ») et l’onglet « Routines » des paramètres d’un projet. |
 
 ### `components/Routines.module.css`
 

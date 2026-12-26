@@ -37,7 +37,7 @@ export function TreasuryColumnDefaults() {
       <ColumnDefaults tableKey="treasury-budget-report" columns={budgets.reportColumns} label="Budgets du mois" />
       <ColumnDefaults tableKey="treasury-budget-outside" columns={budgets.outsideColumns} label="Hors budget" />
       <ColumnDefaults tableKey="treasury-budgets" columns={budgets.definedColumns} label="Budgets définis" />
-      <ColumnDefaults tableKey="treasury-loans" columns={loanColumns(relationWords(perso))} label="Prêts" />
+      <ColumnDefaults tableKey="treasury-loans" columns={loanColumns(relationWords(perso))} label="Prêts" tree />
     </>
   );
 }
