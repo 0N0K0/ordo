@@ -2,6 +2,7 @@ import { forecastOccurrences, formatDay, fromCents, LEVEL, lineCents } from '@or
 import type { TreasuryEntryStatus } from '../../generated/prisma/client';
 import { prisma } from '../../db';
 import { fromDecimal } from '../core/decimal';
+import { NOT_DRAFT } from '../core/drafts';
 import { BY_POSITION } from '../core/ordering';
 import { occurringForecast, REALIZATIONS } from './treasury-occurrences';
 
@@ -39,7 +40,7 @@ type LoanSums = { relationId: string; balance: number; forecastBalance: number; 
 
 /**
  * Loans with the relations, both ways, from the lines marked as loans: those of the actual entries, and those of the
- * forecasts (archived ones included, as everywhere; of the open accounts, as the forecast of all accounts reads them) for each occurrence still
+ * forecasts (archived ones included, as everywhere, drafts left out; of the open accounts, as the forecast of all accounts reads them) for each occurrence still
  * expected until `until`, overdue ones included (`forecastOccurrences`: a part realized by an actual entry or a line of
  * one counts as actual only). Money out to a relation lends to it (or repays it), money in from it borrows (or is
  * repaid). The balances say who owes whom: of the actual lines, of the forecast ones, of both.
@@ -54,7 +55,7 @@ export async function relationLoans(today: string, until: string): Promise<Relat
       select: { id: true, label: true, mode: true, value: true, date: true, relationId: true, entry: { select: { id: true, label: true, date: true, amount: true } } },
     }),
     prisma.treasuryEntry.findMany({
-      where: { status: 'FORECAST', account: { archivedAt: null }, lines: { some: { loan: true, relationId: { not: null } } } },
+      where: { status: 'FORECAST', ...NOT_DRAFT, account: { archivedAt: null }, lines: { some: { loan: true, relationId: { not: null } } } },
       select: {
         id: true,
         label: true,

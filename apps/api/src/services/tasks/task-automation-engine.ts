@@ -77,6 +77,8 @@ interface TaskState {
   /** How it is closed (done or cancelled); null while open. */
   closeReason: TaskCloseReason | null;
   archived: boolean;
+  /** A draft: it counts nowhere, neither triggering a rule nor receiving one, nor counted among sub-tasks. */
+  draft: boolean;
   /** Its real « Échéance » (`taskDueDay`): what the conditions on the « Échéance » read (the actions write the stored one). */
   dueDay: string | null;
   /** Values of the watched fields, those it goes by. */
@@ -278,7 +280,7 @@ async function loadSnapshot(): Promise<Snapshot> {
   const [context, rows, statuses, projects, sprints, rootOf] = await Promise.all([
     loadTaskInheritance(),
     prisma.task.findMany({
-      select: { id: true, parentId: true, label: true, description: true, number: true, statusId: true, typeId: true, startDate: true, endDate: true, effort: true, closedAt: true, closeReason: true, archivedAt: true, categories: CATEGORY_ID },
+      select: { id: true, parentId: true, label: true, description: true, number: true, statusId: true, typeId: true, startDate: true, endDate: true, effort: true, closedAt: true, closeReason: true, archivedAt: true, draft: true, categories: CATEGORY_ID },
     }),
     prisma.taskStatus.findMany({ select: { id: true, category: true } }),
     prisma.project.findMany({ select: { id: true, parentId: true } }),
@@ -306,6 +308,7 @@ async function loadSnapshot(): Promise<Snapshot> {
       closed: row.closedAt !== null,
       closeReason: row.closedAt !== null ? (row.closeReason ?? 'COMPLETED') : null,
       archived: row.archivedAt !== null,
+      draft: row.draft,
       dueDay: effective.dueDay,
       values: {
         STATUS: row.statusId,
@@ -341,7 +344,7 @@ function sameValue(a: FieldValue, b: FieldValue): boolean {
 }
 
 /**
- * Whether all the sub-tasks of a task (archived ones left out) are closed; false without any.
+ * Whether all the sub-tasks of a task (archived ones and drafts left out) are closed; false without any.
  * @param {Snapshot} snapshot Tasks.
  * @param {string} id Task.
  * @returns {boolean} All closed.
@@ -349,7 +352,7 @@ function sameValue(a: FieldValue, b: FieldValue): boolean {
 function allSubtasksClosed(snapshot: Snapshot, id: string): boolean {
   const subtasks = (snapshot.children.get(id) ?? []).flatMap((childId) => {
     const child = snapshot.tasks.get(childId);
-    return child && !child.archived ? [child] : [];
+    return child && !child.archived && !child.draft ? [child] : [];
   });
   return subtasks.length > 0 && subtasks.every((child) => child.closed);
 }
@@ -763,6 +766,8 @@ async function applyRules(rules: readonly Rule[], before: Snapshot, timers: Read
       const targets = [...events].flatMap(([id, taskEventsOf]) => {
         const task = state.tasks.get(id);
         if (!task || applied.get(id)?.has(rule.id) || !triggered(rule.trigger, taskEventsOf)) return [];
+        // A draft counts nowhere: no rule applies to it, its changes trigger none.
+        if (task.draft) return [];
         // An archived task is read only: only the rules of its archiving apply to it.
         if (task.archived && rule.trigger.event !== 'ARCHIVED') return [];
         return meetsRule(rule.condition, task, state, context) ? [task] : [];

@@ -17,7 +17,7 @@ import { taskName, type TaskContext } from '../hooks/use-task-context';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { BeneficiariesSelect } from '../../beneficiaries/components/BeneficiariesSelect';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { defaultStatusId } from '../lib/new-task-defaults';
+import { defaultStatusId, newTaskDraft } from '../lib/new-task-defaults';
 import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { EffortInput } from './EffortInput';
@@ -69,6 +69,8 @@ export interface TaskCreateDefaults {
   parentId?: string;
   minDate?: string;
   deadline?: string;
+  /** Created as a draft (« Nouveau brouillon »). Optional. Default = active, or a draft under a draft parent. */
+  draft?: boolean;
 }
 
 interface TaskCreateFormProps {
@@ -152,9 +154,10 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
 
   const handleSubmit = form.onSubmit((values) => {
     const parsed = taskFormSchema.parse(values);
+    const draft = newTaskDraft(context, parsed.parentId, defaults?.draft);
     createTask.mutate(
       // Under a parent: the fields still holding its values inherit them, live.
-      { ...parsed, description: parsed.description || null, ...(parsed.parentId && { inheritedFields: inheritance.inheritedFields(values) }) },
+      { ...parsed, description: parsed.description || null, ...(parsed.parentId && { inheritedFields: inheritance.inheritedFields(values) }), draft },
       formCallbacks(form, (task: Parameters<typeof taskName>[0] & { id: string }) => `Tâche ${taskName(task)} créée.`, onDone, { then: (task) => link.open(task.id) }),
     );
   });

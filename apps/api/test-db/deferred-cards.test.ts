@@ -101,6 +101,19 @@ describe('the balance of the account of a card', () => {
 });
 
 describe('the debit of a month', () => {
+  it('leaves out a forecast that is a draft: neither in its total nor as a month of the card', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      await onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-12' });
+      const draft = await onCard(ids, { label: 'Cadeau', date: '2026-11-25', amount: -50, debitMonth: '2026-12', status: 'FORECAST' });
+      const later = await onCard(ids, { label: 'Voyage', date: '2027-02-10', amount: -200, debitMonth: '2027-02', status: 'FORECAST' });
+      await prisma.treasuryEntry.updateMany({ where: { id: { in: [draft.id, later.id] } }, data: { draft: true } });
+      const debits = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-11', toMonth: '2027-03' });
+      expect(debits.map((debit) => [debit.month, debit.amount])).toEqual([['2026-12', -30_00]]);
+      expect(debits[0].occurrences).toEqual([]);
+    });
+  });
+
   it('totals the actual movements and the occurrences still expected of the month, the same month or the next, an exception moving one', async () => {
     await inWorkspace(async () => {
       const ids = await cardSetup();

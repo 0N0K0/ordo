@@ -5,6 +5,8 @@ import {
   ArrowRightIcon,
   EyeSlashIcon,
   FunnelIcon,
+  PushPinIcon,
+  PushPinSlashIcon,
   RowsIcon,
   SelectionAllIcon,
   SortAscendingIcon,
@@ -12,6 +14,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { ActionsMenu } from '../../actions/ActionsMenu';
+import { PIN_LABELS } from '../table/column-pinning';
 
 /** Where a column is moved. */
 export type ColumnMove = 'start' | 'left' | 'right' | 'end';
@@ -38,14 +41,19 @@ interface ColumnHeaderMenuProps extends ColumnMenuExtras {
   index: number;
   count: number;
   onMove: (where: ColumnMove) => void;
+  /** The column is pinned on the left (it stays in view while the table scrolls sideways). Optional. Default = false. */
+  pinned?: boolean;
+  /** Pins the column, or no longer; undefined when the table pins none (the documents library). Optional. */
+  onPin?: () => void;
 }
 
 /**
- * Menu of a column header, the same on every table: select its cells, sort, filter, group, hide and move it.
+ * Menu of a column header, the same on every table: select its cells, sort, filter, group, pin, hide and move it
+ * (among the columns of its side: pinned or not).
  * @param {ColumnHeaderMenuProps} props Component props.
  * @returns {JSX.Element} Menu.
  */
-export function ColumnHeaderMenu({ label, sort, onSortBy, onSelect, onFilter, group, onHide, index, count, onMove }: ColumnHeaderMenuProps) {
+export function ColumnHeaderMenu({ label, sort, onSortBy, onSelect, onFilter, group, onHide, index, count, onMove, pinned = false, onPin }: ColumnHeaderMenuProps) {
   return (
     <ActionsMenu
       about={`la colonne « ${label} »`}
@@ -61,6 +69,7 @@ export function ColumnHeaderMenu({ label, sort, onSortBy, onSelect, onFilter, gr
         sort && { label: 'Retirer ce tri', icon: <XIcon aria-hidden />, onClick: () => onSortBy(null) },
         onFilter && { label: 'Filtrer selon cette colonne', icon: <FunnelIcon aria-hidden />, onClick: onFilter },
         group && { label: group.active ? 'Ne plus grouper' : 'Grouper selon les valeurs', icon: <RowsIcon aria-hidden />, onClick: group.onToggle },
+        onPin && { label: pinned ? PIN_LABELS.unpin : PIN_LABELS.pin, icon: pinned ? <PushPinSlashIcon aria-hidden /> : <PushPinIcon aria-hidden />, onClick: onPin },
         onHide && { label: 'Masquer la colonne', icon: <EyeSlashIcon aria-hidden />, onClick: onHide },
         'divider',
         { section: 'Déplacer' },

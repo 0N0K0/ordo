@@ -163,6 +163,7 @@ export function debitEntry(debit: DebitAsEntry, accountLabel: string): TreasuryE
   return {
     id: `${DEBIT_ENTRY_PREFIX}${debitKey(debit)}`,
     archived: false,
+    draft: false,
     accountId: debit.accountId,
     accountLabel,
     status: 'ACTUAL',
@@ -228,6 +229,7 @@ export function occurrenceItem(row: Extract<CardRow, { kind: 'entry' }>, today: 
     occurrenceDate: row.occurrence,
     accountId: row.entry.accountId,
     archived: row.entry.archived,
+    draft: false,
     cardId: row.debit.cardId,
     debitMonth: row.debit.month,
     debitDoneOn: null,

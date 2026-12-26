@@ -23,6 +23,7 @@ import type { Prisma, TreasuryCard } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { assertActive, findActive } from '../core/archive';
 import { decimalCents } from '../core/decimal';
+import { NOT_DRAFT } from '../core/drafts';
 import { deleteOrNotFound } from '../core/lookup';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { checkedPatch } from '../core/patch';
@@ -262,7 +263,8 @@ export async function cardDebits(filter: CardDebitFilter): Promise<CardDebit[]> 
     total.amount += decimalCents(entry.amount);
     total.entryIds.add(entry.id);
   }
-  const forecasts = await prisma.treasuryEntry.findMany({ where: { status: 'FORECAST', cardId: { in: cardIds } }, include: CARD_FORECAST });
+  // A forecast that is a draft counts nowhere: neither in a total nor as a month of a card.
+  const forecasts = await prisma.treasuryEntry.findMany({ where: { status: 'FORECAST', cardId: { in: cardIds }, ...NOT_DRAFT }, include: CARD_FORECAST });
   for (const forecast of forecasts) {
     const read = occurringForecast(forecast);
     const movement = { date: read.date, debitMonth: monthOfDate(forecast.debitMonth as Date), rule: read.rule };

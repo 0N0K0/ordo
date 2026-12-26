@@ -1,5 +1,6 @@
 import { addDays, DELIVERY_ONE_BOUND_MINUTES, parisInstant } from '@ordo/shared';
 import type { Prisma } from '../../generated/prisma/client';
+import { NOT_DRAFT } from '../core/drafts';
 
 // Deliveries of the orders the agenda and « Ma journée » show, read by period as the events and the routines are.
 
@@ -17,6 +18,9 @@ export interface ExpectedDeliveriesQuery {
 /** Orders not archived: neither by themselves (an order without list), nor by their list. */
 export const UNARCHIVED_ORDER: Prisma.ShoppingOrderWhereInput = { archivedAt: null, OR: [{ shoppingListId: null }, { shoppingList: { archivedAt: null } }] };
 
+/** Orders of no list that is a draft (a draft counts nowhere): without list, or of an active list. */
+const NOT_OF_A_DRAFT: Prisma.ShoppingOrderWhereInput = { OR: [{ shoppingListId: null }, { shoppingList: NOT_DRAFT }] };
+
 /**
  * Filter of the deliveries of a period, in the database:
  * - those whose period, as the agenda draws it, meets the days (from midnight of the first one to midnight after the
@@ -24,7 +28,7 @@ export const UNARCHIVED_ORDER: Prisma.ShoppingOrderWhereInput = { archivedAt: nu
  *   ending at midnight is not on the day after); the start alone, 30 minutes from it; the end alone, 30 minutes up to
  *   it; without period, never;
  * - with `receivedInPeriod`, those received during the days;
- * - of the orders not archived (`UNARCHIVED_ORDER`), unless `includeArchived`.
+ * - of the orders not archived (`UNARCHIVED_ORDER`), unless `includeArchived`; never of a list that is a draft.
  * @param {ExpectedDeliveriesQuery} query Days and options.
  * @returns {Prisma.ShoppingDeliveryWhereInput} Filter.
  */
@@ -39,6 +43,6 @@ export function expectedDeliveriesWhere({ from, to, includeArchived, receivedInP
   ];
   return {
     OR: [...met, ...(receivedInPeriod ? [{ receivedAt: { gte: start, lt: end } }] : [])],
-    ...(!includeArchived && { order: UNARCHIVED_ORDER }),
+    order: includeArchived ? NOT_OF_A_DRAFT : { AND: [UNARCHIVED_ORDER, NOT_OF_A_DRAFT] },
   };
 }

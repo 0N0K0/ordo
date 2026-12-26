@@ -124,8 +124,8 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
     const lowest = forecast.reduce<(typeof forecast)[number] | null>((low, point) => (!low || point.balance < low.balance ? point : low), null);
     const coming = unarchived(projection.items)
       // Archived ones still count in the balances, their rows are hidden; a movement on a card does not change the
-      // balance (the debit of its card does).
-      .filter((item) => item.kind !== 'ACTUAL' && movesAccount(item) && item.date <= in30)
+      // balance (the debit of its card does); a draft counts nowhere.
+      .filter((item) => item.kind !== 'ACTUAL' && movesAccount(item) && !item.draft && item.date <= in30)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, CARD_ROWS);
     return { forecast, at30, lowest, coming };

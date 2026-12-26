@@ -32,6 +32,8 @@ Tableau de données commun (vue `lists`, voir [Tableau de données](../../web/co
 
 Suppression (dialogue de confirmation) : « La liste « … » et ses 3 éléments et 1 liste contenue (les listes elles-mêmes restent) seront supprimés définitivement, et retirés des 2 routines, évènements ou tâches qui l'ont. Elle sera retirée des 2 listes qui la contiennent. Les listes d'achats et les listes à cocher déjà faites la gardent. » (le texte s'adapte au nombre de listes, d'éléments, de listes contenues, d'utilisations et de listes qui la contiennent ; plusieurs listes : « et leurs éléments et leurs listes contenues (les listes elles-mêmes restent) »).
 
+Brouillons : une liste en brouillon porte le badge « Brouillon » ; « Nouvelle liste » a « Nouveau brouillon » dans son menu ; la barre de sélection propose « Mettre en brouillon » / « Rendre active » ; la colonne « Brouillon » (masquée) les filtre ; « Archiver » est désactivé sur un brouillon ; sa page a le bouton d’état « Brouillon » / « Active » dans son en-tête, et « Ajouter à une liste d’achats… » désactivé (« Liste en brouillon : rendez-la active pour l’ajouter. »). Voir [Brouillons](../../business-rules/cross-cutting/drafts.md#à-lécran).
+
 ## Page d'une liste
 
 - En-tête : retour « Listes », titre, badge « Archivée », sous-titre « 3 éléments · rattachée à 2 routines, évènements ou tâches · contenue dans 1 liste ».
@@ -80,6 +82,8 @@ Voir [Stock](stock.md).
 ## Listes dans une liste d'achats
 
 Partout où une liste se choisit (ajout à une liste d’achats ou à une liste à cocher, listes d’une routine, d’un évènement ou d’une tâche, nouvelle liste d’achats) et dans les listes d’un élément en lecture, chaque liste a son avatar (son image, ou ses initiales sur sa couleur).
+
+Une liste en brouillon ne s’ajoute nulle part (liste d’achats, liste à cocher, nouvelle attache à une routine, un évènement ou une tâche) : « Liste en brouillon : rendez-la active pour l’ajouter. » ; déjà attachée, les listes à cocher faites ensuite la laissent de côté.
 
 Sur la page d'une liste d'achats, « Ajouter » › « Depuis une liste… » ouvre « Ajouter une liste » :
 

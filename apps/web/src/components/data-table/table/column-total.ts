@@ -131,11 +131,13 @@ export interface FooterTotal<R> {
  * handles…) or whose values do not add up (`noTotal`). Those of the footers of a table and of its groups, shown and
  * exported.
  * @param {readonly ShownColumn<R>[]} shown Columns.
- * @param {readonly R[]} rows Rows totalled.
+ * @param {readonly R[]} rows Rows of the footer.
  * @param {Record<string, TableAggregate>} totals Totals chosen.
+ * @param {(row: R) => boolean} [uncounted] A row counting in no total (a draft): left out. Optional. Default = every row counts.
  * @returns {FooterTotal<R>[]} Totals, in the order of the columns.
  */
-export function footerTotals<R>(shown: readonly ShownColumn<R>[], rows: readonly R[], totals: Record<string, TableAggregate>): FooterTotal<R>[] {
+export function footerTotals<R>(shown: readonly ShownColumn<R>[], all: readonly R[], totals: Record<string, TableAggregate>, uncounted?: (row: R) => boolean): FooterTotal<R>[] {
+  const rows = uncounted ? all.filter((row) => !uncounted(row)) : all;
   return shown.map((column) => {
     const chosen = totals[column.id];
     return { column, chosen, total: (!column.sortValue && !column.text) || column.noTotal ? null : columnTotal(column, rows, chosen) };

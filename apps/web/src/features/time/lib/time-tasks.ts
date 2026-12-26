@@ -5,6 +5,7 @@ import type { Routine } from '../../routines/api';
 import { closedMark, type TaskContext } from '../../tasks/hooks/use-task-context';
 import type { TreeOption } from '../../../components/tree/tree-select';
 import { unarchived } from '../../../lib/archive';
+import { withoutDrafts } from '../../../lib/drafts';
 import { routineTreeOptions } from '../../routines/lib/routine-format';
 
 /**
@@ -21,15 +22,15 @@ function inTimeProject(context: TaskContext, projectId: string | null, keep: rea
 }
 
 /**
- * Tasks time can be spent on in a project: those of the project, its sub-projects and of no project, not archived
- * (plus the `keep` ones, already linked), open tasks first. Without project: the tasks of no project (the API's rule).
+ * Tasks time can be spent on in a project: those of the project, its sub-projects and of no project, neither archived
+ * nor drafts (plus the `keep` ones, already linked), open tasks first. Without project: the tasks of no project (the API's rule).
  * @param {TaskContext} context Task context.
  * @param {string | null} projectId Project, or null for a time without project.
  * @param {string[]} [keep] Tasks to keep even if archived or elsewhere. Optional.
  * @returns {Task[]} Tasks.
  */
 export function timeTasks(context: TaskContext, projectId: string | null, keep: string[] = []): Task[] {
-  return unarchived(context.tasks, keep)
+  return withoutDrafts(unarchived(context.tasks, keep), keep)
     .filter(inTimeProject(context, projectId, keep))
     .sort((a, b) => Number(a.closed) - Number(b.closed));
 }
@@ -50,7 +51,7 @@ export function timeTaskOptions(context: TaskContext, tasks: Task[]): TreeOption
 
 /**
  * Options of the routines time can be spent on, as their tree, with the rule of the tasks: of the project, its
- * sub-projects and of no project, not archived (plus the `keep` ones, already linked); without project, those of no
+ * sub-projects and of no project, neither archived nor drafts (plus the `keep` ones, already linked); without project, those of no
  * project.
  * @param {TaskContext} context Task context.
  * @param {readonly Routine[]} routines Every routine.
@@ -60,7 +61,7 @@ export function timeTaskOptions(context: TaskContext, tasks: Task[]): TreeOption
  */
 export function timeRoutineOptions(context: TaskContext, routines: readonly Routine[], projectId: string | null, keep: string[] = []): TreeOption[] {
   const offered = new Set(
-    unarchived(routines, keep)
+    withoutDrafts(unarchived(routines, keep), keep)
       .filter(inTimeProject(context, projectId, keep))
       .map((routine) => routine.id),
   );

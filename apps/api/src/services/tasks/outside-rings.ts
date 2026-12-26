@@ -33,6 +33,7 @@ import {
   type RingPage,
   type RingSettings,
 } from '@ordo/shared';
+import { NOT_DRAFT } from '../core/drafts';
 import { linkedIds } from '../core/relations';
 import { prisma } from '../../db';
 import type { AlarmRing, Workspace } from '../../generated/prisma/client';
@@ -109,7 +110,7 @@ function ringInput(planned: Pick<PlannedRing, 'key' | 'at' | 'title' | 'lines' |
 }
 
 /**
- * Reminders of the events, tasks, routines, éphémérides and birthdays of the workspace due now; those of the routines
+ * Reminders of the events, tasks, routines (drafts aside), éphémérides and birthdays of the workspace due now; those of the routines
  * for each user, deferred to the next free moment as in the app (`nextAllowedMoment`: past the events keeping their
  * assignees busy and the slots « Indisponible »).
  * @param {Workspace} workspace Workspace (the job runs in it).
@@ -124,13 +125,13 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
   const withReminders = { NOT: { reminders: { equals: [] } } };
   const [occurrences, tasks, inheritance, context, projects, routineRows, schedules, people] = await Promise.all([
     eventOccurrences(from, to, undefined, true),
-    prisma.task.findMany({ where: { closedAt: null, archivedAt: null, ...withReminders }, select: { id: true, number: true, label: true, projectId: true, startDate: true, reminders: true } }),
+    prisma.task.findMany({ where: { closedAt: null, archivedAt: null, ...NOT_DRAFT, ...withReminders }, select: { id: true, number: true, label: true, projectId: true, startDate: true, reminders: true } }),
     loadTaskInheritance(),
     // The schedules of the routines, with the routines whose « quand » and people their sub-routines inherit.
     loadScheduleContext(),
     prisma.project.findMany({ select: { id: true, label: true } }),
     prisma.routine.findMany({
-      where: { archivedAt: null, ...withReminders },
+      where: { archivedAt: null, ...NOT_DRAFT, ...withReminders },
       include: { checks: LATEST_CHECKS, assignees: CONTRIBUTOR_ID },
     }),
     prisma.workSchedule.findMany({ where: { ephemeris: true, archivedAt: null, ...withReminders }, include: { type: { select: { archivedAt: true } } } }),

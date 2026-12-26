@@ -29,6 +29,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Libellé | `label` | Texte qui identifie un élément qui n’est pas une personne. | « Nom », « Titre » |
 | Nom | `name` | Nom d’une personne physique ou morale. | « Libellé » |
 | Archiver / Restaurer | `archivedAt`, `setArchived` | Retirer un élément des listes sans le supprimer. | — |
+| Brouillon / Actif | `draft`, `setDraft` | Élément préparé qui ne compte encore nulle part (brouillon), ou qui compte (actif). | « Ébauche » |
 | Supprimer | `delete…` | Effacer pour de bon, après confirmation. | — |
 | Dupliquer | `duplicate…` | Enregistrer une copie, au même libellé, puis l’ouvrir. | « Cloner », « Copier » |
 | Paramètres | `settingsPath` | Réglages d’un domaine ou de l’espace. | « Réglages » pour une page |

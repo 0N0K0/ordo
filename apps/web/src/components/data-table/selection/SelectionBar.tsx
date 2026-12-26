@@ -18,6 +18,8 @@ export interface SelectionAction {
   danger?: boolean;
   loading?: boolean;
   disabled?: boolean;
+  /** Why it is disabled, in its tooltip. Optional. */
+  hint?: string;
 }
 
 interface SelectionBarProps {
@@ -70,12 +72,13 @@ export function SelectionBar({ label, actions, onClear, selectionKey }: Selectio
               icon={action.icon}
               loading={action.loading}
               disabled={action.disabled}
+              hint={action.hint}
               onClick={() => (action.destructive ? confirmDestructive({ ...action.destructive, onConfirm: () => void action.onClick() }) : run(action))}
             >
               {action.label}
             </ActionButton>
           ) : (
-            <ActionButton priority="secondary" key={action.label} size="xs" icon={action.icon} loading={action.loading} disabled={action.disabled} onClick={() => run(action)}>
+            <ActionButton priority="secondary" key={action.label} size="xs" icon={action.icon} loading={action.loading} disabled={action.disabled} hint={action.hint} onClick={() => run(action)}>
               {action.label}
             </ActionButton>
           ),

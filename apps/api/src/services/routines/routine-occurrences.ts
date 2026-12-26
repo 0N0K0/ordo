@@ -158,11 +158,11 @@ async function loadApartTicks(routines: ReadonlyMap<string, StoredInheritingRout
   return new Map([...groupBy(ticks, (tick) => tick.routineId)].map(([id, list]) => [id, list.map(({ date, slot, doneAt }) => ({ date, slot, doneAt }))]));
 }
 
-/** Key of the routines that have sub-routines not archived, in the memo of a context. */
+/** Key of the routines that have sub-routines neither archived nor drafts, in the memo of a context. */
 const GROUPS_MEMO = 'routine-groups';
 
 /**
- * Whether a routine has sub-routines not archived (among the routines of the context): a group of them and their
+ * Whether a routine has sub-routines neither archived nor drafts (among the routines of the context): a group of them and their
  * template, never ticked (its ticks of before are not read), never late, ringing no reminder of its own.
  * @param {string | undefined} id Routine id.
  * @param {ScheduleContext} context Schedules (with the routines of the workspace).
@@ -172,7 +172,7 @@ export function hasSubRoutines(id: string | undefined, context: ScheduleContext)
   if (!id || !context.routines) return false;
   let groups = context.memo?.get(GROUPS_MEMO) as Set<string> | undefined;
   if (!groups) {
-    groups = new Set([...context.routines.values()].flatMap((item) => (item.parentId && !item.archivedAt ? [item.parentId] : [])));
+    groups = new Set([...context.routines.values()].flatMap((item) => (item.parentId && !item.archivedAt && !item.draft ? [item.parentId] : [])));
     context.memo?.set(GROUPS_MEMO, groups);
   }
   return groups.has(id);

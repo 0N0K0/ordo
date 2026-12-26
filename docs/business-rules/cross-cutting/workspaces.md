@@ -92,10 +92,11 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 
 Source : `tableColumnDefaults(tableKey)` / `setTableColumnDefaults(tableKey, input | null)` (`services/workspaces/workspaces.ts`), `tableColumnDefaultsSchema`, `readTableColumnDefaults`.
 
-- Par espace et par tableau de données (sa clé `tableKey`, celle de ses vues : minuscules, chiffres et « - », 64 au plus, « Tableau invalide. ») : ordre des colonnes et colonnes masquées avec lesquels démarrent les nouvelles vues du tableau (200 colonnes au plus, identifiants de 64 caractères au plus). La colonne `label` n’est jamais masquée. Le même réglage vaut pour les vues de la page et celles des projets.
-- `null` (ou une liste vide) revient aux colonnes de l’application pour ce tableau ; les autres tableaux gardent les leurs.
+- Par espace et par tableau de données (sa clé `tableKey`, celle de ses vues : minuscules, chiffres et « - », 64 au plus, « Tableau invalide. ») : ordre des colonnes, colonnes masquées, colonnes figées (`pinnedColumns`) et colonne de l’arbre (`treeColumn`, `null` : le libellé ; un tableau en arbre seulement) avec lesquels démarrent les nouvelles vues du tableau (200 colonnes au plus, identifiants de 64 caractères au plus ; 100 colonnes figées au plus, refusées au-delà ; une valeur stockée invalide des colonnes figées ou de la colonne de l’arbre est lue comme aucune). La colonne `label` n’est jamais masquée. Le même réglage vaut pour les vues de la page et celles des projets.
+- `null` revient aux colonnes de l’application pour ce tableau (l’écran l’envoie quand rien n’est choisi : ordre et colonnes figées vides, libellé pour l’arbre) ; les autres tableaux gardent les leurs.
 - Stocké dans `Workspace.tableColumns`, une valeur par clé de tableau ; 200 tableaux au plus (« Trop de tableaux ont des colonnes par défaut. »).
 - Les vues déjà créées gardent leurs colonnes.
+- Tests : `apps/api/test-db/table-column-defaults.test.ts`.
 
 Écran (section « Colonnes des nouvelles vues », « Colonnes par défaut » d’une vue, inventaire des tableaux et des paramètres où chacun se règle) : voir [Paramètres](../../features/cross-cutting/settings.md#colonnes-des-nouvelles-vues).
 

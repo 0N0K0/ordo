@@ -48,6 +48,7 @@ const ListsDocument = graphql(`
     lists(projectId: $projectId) {
       id
       archived
+      draft
       label
       color
       iconUrl
@@ -90,6 +91,7 @@ const ListDocument = graphql(`
     list(id: $id) {
       id
       archived
+      draft
       label
       color
       iconUrl
@@ -168,8 +170,8 @@ const ChecklistDocument = graphql(`
 `);
 
 const CreateList = graphql(`
-  mutation CreateList($input: ListInput!) {
-    createList(input: $input) {
+  mutation CreateList($input: ListInput!, $draft: Boolean) {
+    createList(input: $input, draft: $draft) {
       id
     }
   }
@@ -179,6 +181,7 @@ const UpdateList = graphql(`
     updateList(id: $id, input: $input) {
       id
       archived
+      draft
       label
       color
       iconUrl
@@ -369,7 +372,8 @@ function useListMutation<V, R>(fn: (variables: V) => Promise<R>) {
  */
 export function useListMutations() {
   return {
-    create: useListMutation(async (input: ListInput) => (await execute(CreateList, { input })).createList),
+    // Created as a draft with `draft`.
+    create: useListMutation(async ({ draft, ...input }: ListInput & { draft?: boolean }) => (await execute(CreateList, { input, draft })).createList),
     // Some fields: the list written from the answer (its page, the lists); its project, the lists of a project reloaded.
     update: useInvalidatingMutation(async (variables: { id: string; input: Partial<ListInput> & ListIconChange }) => (await execute(UpdateList, variables)).updateList, {
       invalidate: ({ input }) => listTouchedKeys(input),

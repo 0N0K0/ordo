@@ -268,6 +268,15 @@ export function removedFromBoardComment(day: string): string {
 }
 
 /**
+ * Comment added to a draft task whose item was removed from the GitHub board (a draft is never archived).
+ * @param {string} day Day of the sync (YYYY-MM-DD, Paris).
+ * @returns {string} Comment body, « Retirée du tableau GitHub le JJ/MM/AAAA : brouillon gardé. ».
+ */
+export function removedDraftFromBoardComment(day: string): string {
+  return `Retirée du tableau GitHub le ${printedDay(day)} : brouillon gardé.`;
+}
+
+/**
  * Whether two values are the same (lists regardless of order).
  * @param {SyncValue | undefined} a Value.
  * @param {SyncValue | undefined} b Value.

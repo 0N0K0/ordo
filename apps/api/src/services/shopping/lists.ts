@@ -27,6 +27,8 @@ import {
   listWouldLoop,
   type ItemTarget,
   shoppingItemSchema,
+  DRAFT_LIST_MESSAGE,
+  CONTAINED_LIST_DRAFT_MESSAGE,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
@@ -41,6 +43,7 @@ import { assertPeople, peopleData, peopleIds, withPeople, type WithPeople } from
 import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
+import { NOT_DRAFT, refuseDrafts } from '../core/drafts';
 import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './refs';
 import { usableCategoryIds } from '../categories/usable';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
@@ -123,12 +126,36 @@ function findOpenList(id: string): Promise<List> {
   return findActive(prisma.list, id, 'Liste');
 }
 
+
 /**
- * Refuses the archived lists used to fill a list (BAD_USER_INPUT).
+ * Refuses lists that are drafts (BAD_USER_INPUT `DRAFT_LIST_MESSAGE`): a draft is added nowhere.
+ * @param {readonly string[]} ids Lists.
+ * @param {string} [field] Field of the error. Optional. Default = a toast.
+ * @returns {Promise<void>}
+ */
+const refuseDraftLists = (ids: readonly string[], field?: string): Promise<void> => refuseDrafts('LIST', ids, { message: DRAFT_LIST_MESSAGE, field });
+
+/**
+ * Refuses to make drafts of lists contained in another list (BAD_USER_INPUT `CONTAINED_LIST_DRAFT_MESSAGE`): a draft
+ * is never used in another list, it is taken out of it first. Made active, nothing to check.
+ * @param {readonly string[]} ids Lists whose state changes.
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertListsDraftable(ids: readonly string[], draft: boolean): Promise<void> {
+  if (draft && (await prisma.listItem.count({ where: { childListId: { in: [...ids] } } }))) throw clientError('BAD_USER_INPUT', CONTAINED_LIST_DRAFT_MESSAGE);
+}
+
+/**
+ * Refuses the lists used to fill a list (BAD_USER_INPUT): archived (« Élément archivé… »), or drafts
+ * (`DRAFT_LIST_MESSAGE`).
  * @param {string[]} ids Lists.
  * @returns {Promise<void>}
  */
-const assertListsUsable = (ids: string[]): Promise<void> => assertNoneArchived('LIST', ids);
+async function assertListsUsable(ids: string[]): Promise<void> {
+  await assertNoneArchived('LIST', ids);
+  await refuseDraftLists(ids);
+}
 
 /**
  * Fields of an item of a list or of a checklist.
@@ -188,15 +215,17 @@ export interface ListIconChange {
 }
 
 /**
- * Creates a list, last of the list (its items are added on its page), with its image when one is given.
+ * Creates a list, last of the list (its items are added on its page), with its image when one is given, active or a
+ * draft (checked the same).
  * @param {ListInput & ListIconChange} input List, and its image. Optional image.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<List>} List.
  */
-export async function createList({ icon, removeIcon: _removeIcon, ...input }: ListInput & ListIconChange): Promise<List> {
+export async function createList({ icon, removeIcon: _removeIcon, ...input }: ListInput & ListIconChange, draft = false): Promise<List> {
   const data = await newListData(input);
   await assertLabelFree('list', data.label, { message: LIST_TAKEN });
   const iconId = icon ? await storeIcon(icon) : null;
-  return prisma.list.create({ data: { ...data, iconId, position: await nextPositionIn('list') } }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
+  return prisma.list.create({ data: { ...data, draft, iconId, position: await nextPositionIn('list') } }).catch((error: unknown) => rethrowUnique(error, LIST_TAKEN));
 }
 
 /**
@@ -388,7 +417,7 @@ async function childrenByList(): Promise<Map<string, string[]>> {
 
 /**
  * Puts a list inside a list, times a multiplier, last (a live link: its items are unfolded wherever the list is
- * used). The list put inside exists and is not archived; a loop (the list itself, or a list that contains it, even
+ * used). The list put inside exists, is not archived nor a draft (`DRAFT_LIST_MESSAGE`); a loop (the list itself, or a list that contains it, even
  * through others) is refused (« Ce lien créerait une boucle. », under `childListId`). The check and the line are
  * written in one transaction holding the lock of the workspace (`LOCKS.listChildren`).
  * @param {string} listId List.
@@ -399,6 +428,8 @@ export async function addListChild(listId: string, input: ListChildInput): Promi
   await findOpenList(listId);
   const data = parseInput(listChildSchema, input);
   await assertActive(prisma.list, data.childListId, 'Liste', { field: 'childListId' });
+  // A draft is never used in another list.
+  await refuseDraftLists([data.childListId], 'childListId');
   return inTransaction(async () => {
     // One at a time in a workspace: two lists put inside each other at once cannot close a loop.
     await lockUntilCommit(prisma, LOCKS.listChildren, currentWorkspaceId());
@@ -659,9 +690,9 @@ export const CLOSED_TASKS_LISTS_MESSAGE = 'Les tâches choisies sont toutes ferm
  * Creates a shopping list (`createShoppingList`): empty, with the missing products, and / or with lists, each
  * once, added together as `addListToShoppingList` adds one (summed by product, or by label and unit; a product
  * followed in stock brings only what the stock lacks, the lists sharing its stock), in the order given; all of it in
- * one transaction (all written or none). The lists are checked before anything is written: 50 at most, each existing
- * and not archived; refused when the tasks chosen are all closed (the list would be closed with them).
- * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[], projectId?: string | null }} input List, whether it takes the missing products, lists, its own project.
+ * one transaction (all written or none). The lists are checked before anything is written: 50 at most, each existing,
+ * neither archived nor a draft (`DRAFT_LIST_MESSAGE`); refused when the tasks chosen are all closed (the list would be closed with them).
+ * @param {{ label: string, taskIds: string[], missing: boolean, listIds: string[], projectId?: string | null, draft?: boolean }} input List, whether it takes the missing products, lists, its own project, whether it is a draft (default = active).
  * @returns {Promise<{ shoppingList: ShoppingList } & ListsAdded>} Shopping list, and the parts of its lists added and covered by the stock.
  */
 export async function createShoppingListFrom({
@@ -673,9 +704,11 @@ export async function createShoppingListFrom({
   missing: boolean;
   listIds: string[];
   projectId?: string | null;
+  draft?: boolean;
 }): Promise<{ shoppingList: ShoppingList } & ListsAdded> {
   if (new Set(listIds).size > NEW_SHOPPING_LIST_LISTS_MAX) throw fieldError('listIds', `${NEW_SHOPPING_LIST_LISTS_MAX} listes au plus.`);
   const lists = await activeIds(prisma.list, listIds, 'Liste', { field: 'listIds' });
+  await refuseDraftLists(lists, 'listIds');
   if (lists.length && tasksClosed(await prisma.task.findMany({ where: { id: { in: input.taskIds } }, select: { closedAt: true } }))) throw fieldError('taskIds', CLOSED_TASKS_LISTS_MESSAGE);
   return inTransaction(async () => {
     const shoppingList = await createShoppingList(input);
@@ -864,12 +897,12 @@ async function assertChecklistsOpen(where: Prisma.ChecklistWhereInput): Promise<
 }
 
 /**
- * Items of the lists of an owner times their multipliers, the archived lists left out.
+ * Items of the lists of an owner times their multipliers, the archived lists and the drafts left out.
  * @param {OwnerScope} scope Owner.
  * @returns {Promise<ListPart[] | null>} Parts, or null when it has no lists.
  */
 async function listPartsOf(scope: OwnerScope): Promise<ListPart[] | null> {
-  const links = await prisma.listLink.findMany({ where: { ...scope, list: { archivedAt: null } }, orderBy: BY_POSITION_ONLY });
+  const links = await prisma.listLink.findMany({ where: { ...scope, list: { archivedAt: null, ...NOT_DRAFT } }, orderBy: BY_POSITION_ONLY });
   return links.length ? partsOf(links.map((link) => ({ listId: link.listId, multiplier: fromDecimal(link.multiplier) }))) : null;
 }
 
@@ -1040,7 +1073,7 @@ export async function checklist(owner: ListOwner): Promise<Checklist | null> {
   if (existing) return existing;
   const ownerOnly = ownerScope(owner);
   await assertOwner(ownerOnly);
-  // The archived lists do not fill checklists anymore.
+  // The archived lists and the drafts do not fill checklists.
   const parts = await listPartsOf(ownerOnly);
   if (!parts) return null;
   try {

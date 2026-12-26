@@ -1,4 +1,4 @@
-import { forecastOccurrences, OCCURRENCE_OF_REPEATED_ONLY, parseDay, POINTED_BY_OCCURRENCE, treasuryPointingSchema, type TreasuryPointingInput } from '@ordo/shared';
+import { DRAFT_POINTED_MESSAGE, forecastOccurrences, OCCURRENCE_OF_REPEATED_ONLY, parseDay, POINTED_BY_OCCURRENCE, treasuryPointingSchema, type TreasuryPointingInput } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { fieldError, notFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION } from '../core/ordering';
@@ -20,7 +20,8 @@ const POINTABLE = {
  * others untouched. Refused: an unknown entry or line, a repeated forecast (or a line of one) given as a whole
  * (« Une prévision répétée se pointe occurrence par occurrence. »), an occurrence of an actual entry or a simple
  * forecast (« Seule une prévision répétée se pointe par occurrence. »), an occurrence pointed that is not expected
- * (« Cette occurrence n’est pas attendue. »), an archived entry (« Élément archivé… »). The pointing of an entry and
+ * (« Cette occurrence n’est pas attendue. »), an archived entry (« Élément archivé… »), a forecast that is a draft
+ * pointed (`DRAFT_POINTED_MESSAGE`: a draft counts nowhere; unpointed, it may be). The pointing of an entry and
  * those of its lines are apart.
  * @param {TreasuryPointingInput} input Entries, lines, occurrences, pointed or not.
  * @returns {Promise<string[]>} Entries changed: those given, and those of the lines and occurrences given.
@@ -40,7 +41,7 @@ export async function setPointed(input: TreasuryPointingInput): Promise<string[]
     if (entryIds.some((id) => !entries.has(id))) throw notFound('Mouvement', 'entryIds');
     if (occurrences.some((item) => !entries.has(item.entryId))) throw notFound('Mouvement', 'occurrences');
     /**
-     * An entry given, checked: not archived; repeated or not, as it is given (as a whole, or by occurrence); an
+     * An entry given, checked: not archived; not a draft when pointed; repeated or not, as it is given (as a whole, or by occurrence); an
      * occurrence pointed, expected (the part of a line in it: that part still expected).
      * @param {string} id Entry.
      * @param {string} field Field it is given under.
@@ -51,6 +52,7 @@ export async function setPointed(input: TreasuryPointingInput): Promise<string[]
     const check = (id: string, field: string, day: string | null, lineId?: string): void => {
       const entry = entries.get(id) as NonNullable<ReturnType<typeof entries.get>>;
       refuseArchived(entry, field);
+      if (pointed && entry.draft) throw fieldError(field, DRAFT_POINTED_MESSAGE);
       const rule = repeatedRule(entry);
       // A repeated forecast by occurrence, anything else as a whole.
       if (Boolean(rule) !== Boolean(day)) throw fieldError(field, rule ? POINTED_BY_OCCURRENCE : OCCURRENCE_OF_REPEATED_ONLY);

@@ -76,6 +76,8 @@ Table des listes (`ShoppingListsPanel`) :
 - Sélection (« 3 listes d’achats sélectionnées », toasts « 3 listes d’achats dupliquées. »…) : « Dupliquer », « Clôturer » (ou « Rouvrir » si toutes sont closes à la main), « Archiver », « Supprimer » (confirmation « Supprimer les listes d’achats » : « N listes d’achats et leurs éléments seront supprimés définitivement. Leurs commandes sont supprimées avec elles ; les produits et la répartition d’un mouvement rattaché ne changent pas. »). Aucune copie ni clôture si une liste archivée est sélectionnée.
 - Vide : « Aucune liste pour le moment. » (sur un projet : « Aucune liste d’achats : une liste du projet, de l’une de ses tâches ou d’une occurrence de l’une de ses routines s’affiche ici. »).
 
+Brouillons : une liste d’achats en brouillon porte le badge « Brouillon » ; « Nouvelle liste d’achats » a « Nouveau brouillon » dans son menu ; la barre de sélection propose « Mettre en brouillon » / « Rendre active » ; la colonne « Brouillon » (masquée) les filtre ; « Archiver » est désactivé sur un brouillon ; sa page a le bouton d’état « Brouillon » / « Active » dans son en-tête, et « Mode collecte » désactivé (« Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer. »). Voir [Brouillons](../../business-rules/cross-cutting/drafts.md#à-lécran).
+
 ### Nouvelle liste
 
 Panneau « Nouvelle liste d’achats » (`NewShoppingListForm`) :
@@ -152,6 +154,7 @@ Menu de la liste (page et table des listes, `ShoppingListActionsMenu`) :
 | En cours                                               | —                  | Tout est modifiable.                                                                                       |
 | Clôturée (à la main ou avec ses tâches toutes fermées) | Badge « Clôturée » | Éléments en lecture seule (ajout, modification, retrait masqués ; l'API les refuse) ; reste utilisable en mode collecte. |
 | Archivée                                               | Badge « Archivée » | Lecture seule (l'API refuse les changements) ; masquée par défaut dans la table.                           |
+| Brouillon                                              | —                  | Se prépare (éléments, listes) ; ni achetée (cocher, réception), ni commandée, ni payée : l'API les refuse (« Liste d’achats en brouillon : rendez-la active pour l’acheter, la commander ou la payer. ») ; ses livraisons hors de l'agenda et de « Ma journée », hors des listes en cours de l'accueil. |
 | Payée / Partiellement payée                            | Badge vert / orange | Lu de l'API (`shoppingListPayment`) : chaque élément qui compte a un payeur (acheté sans commande, la liste rattachée à un mouvement ; ou dans une commande rattachée à un mouvement) : « Payée » ; certains seulement : « Partiellement payée » ; aucun : rien. Ne comptent pas : un élément pas acheté à 0 à acheter (déjà en stock, ou rien de voulu) ou facultatif, un élément renvoyé en entier ; sans élément qui compte, payée dès que la liste ou l'une de ses commandes est rattachée. |
 
 ## Mode collecte

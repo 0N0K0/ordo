@@ -3,6 +3,7 @@ import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudget
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
+import { draftRefusalKey } from '../../../api/drafts';
 import { notifySuccess, notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
@@ -67,6 +68,7 @@ graphql(`
   fragment TreasuryEntryFields on TreasuryEntry {
     id
     archived
+    draft
     accountId
     accountLabel
     status
@@ -260,6 +262,7 @@ const ProjectionDocument = graphql(`
         cardId
         debitMonth
         debitDoneOn
+        draft
         parts {
           amount
           contextId
@@ -354,6 +357,7 @@ const EntrySearchDocument = graphql(`
       status
       recurrence
       archived
+      draft
       accountLabel
       lines {
         id
@@ -424,8 +428,8 @@ const DeleteAccount = graphql(`
   }
 `);
 const CreateEntry = graphql(`
-  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {
-    createTreasuryEntry(input: $input) {
+  mutation CreateTreasuryEntry($input: TreasuryEntryInput!, $draft: Boolean) {
+    createTreasuryEntry(input: $input, draft: $draft) {
       id
     }
   }
@@ -835,13 +839,14 @@ interface AccountValues {
 const MOVED_ENTRY_KEYS = [accountingQueryKey, shoppingKey, commentsKey];
 
 /**
- * Pointing of entries and lines: shown at once, saved alone, touching nothing else; on an error, its items only put
- * back (their pointing changed: the opposite), another pointing saved meanwhile kept.
+ * Pointing of entries and lines: shown at once, saved alone, touching nothing else but the refusals foreseen of a
+ * change of state (a forecast pointed is not made a draft); on an error, its items only put back (their pointing
+ * changed: the opposite), another pointing saved meanwhile kept.
  * @returns {UseMutationResult<TreasuryEntry[], Error, Pointing>} Mutation state.
  */
 function usePointMutation() {
   return useInvalidatingMutation(pointItems, {
-    invalidate: [],
+    invalidate: [draftRefusalKey],
     holds: TREASURY_ENTRY_KEYS,
     optimistic: (client, pointing) => showPointing(client, pointing, pointing.pointed),
     rollback: (client, pointing) => showPointing(client, pointing, !pointing.pointed),
@@ -949,7 +954,8 @@ export function useTreasuryMutations() {
     setCardDebitDone: useTreasuryMutation(
       async (variables: { cardId: string; month: string; date: string | null }) => (await execute(SetCardDebitDone, variables)).setTreasuryCardDebitDone,
     ),
-    createEntry: useTreasuryMutation(async (input: TreasuryEntryInput) => (await execute(CreateEntry, { input } as never)).createTreasuryEntry),
+    // A forecast created as a draft with `draft`.
+    createEntry: useTreasuryMutation(async ({ draft, ...input }: TreasuryEntryInput & { draft?: boolean }) => (await execute(CreateEntry, { input, draft } as never)).createTreasuryEntry),
     // Some fields: the entry written from the answer; those that change balances, budgets or documents reload them.
     // In the queue of the entry (`entryQueue`), with the saves of its lines.
     updateEntry: useInvalidatingMutation(updateEntryRequest, {
@@ -1119,6 +1125,7 @@ graphql(`
   fragment TreasuryBudgetFields on TreasuryBudget {
     id
     archived
+    draft
     month
     memberId
     relationId
@@ -1150,8 +1157,8 @@ const BudgetsDocument = graphql(`
 `);
 
 const CreateBudget = graphql(`
-  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
-    createTreasuryBudget(input: $input) {
+  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!, $draft: Boolean) {
+    createTreasuryBudget(input: $input, draft: $draft) {
       ...TreasuryBudgetFields
     }
   }
@@ -1240,7 +1247,8 @@ export function withBudgetWritten<T>(data: T, budget: TreasuryBudget): T {
  */
 export function useTreasuryBudgetMutations() {
   return {
-    create: useTreasuryMutation(async (input: TreasuryBudgetInput) => (await execute(CreateBudget, { input })).createTreasuryBudget),
+    // Created as a draft with `draft`.
+    create: useTreasuryMutation(async ({ draft, ...input }: TreasuryBudgetInput & { draft?: boolean }) => (await execute(CreateBudget, { input, draft })).createTreasuryBudget),
     // Some fields of a budget and its repetitions: written from the answer, the comparison of the budgets reloaded
     // (`budgetTouchedKeys`).
     update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryBudgetInput> }) => (await execute(UpdateBudget, variables as never)).updateTreasuryBudget, {

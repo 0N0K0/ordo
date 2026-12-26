@@ -6,6 +6,7 @@ import {
   fitName,
   formatDay,
   formatOptionalDay,
+  POINTED_DRAFT_MESSAGE,
   isInvoiceLate,
   payableOn,
   exceptionKey,
@@ -53,6 +54,7 @@ import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
+import { draftedRows, type DraftWrites, NOT_DRAFT } from '../core/drafts';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { CATEGORY_ID, changedLinkRows, linkedIds, categoryIdsOf, connectIds, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -677,15 +679,18 @@ function allocationsData(entry: Awaited<ReturnType<typeof parseEntry>>): Prisma.
 }
 
 /**
- * Creates an entry with the documents it settles.
+ * Creates an entry with the documents it settles, active or a draft (a forecast only: `FORECAST_DRAFT_MESSAGE`).
  * @param {TreasuryEntryInput} input Entry.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<TreasuryEntry>} Entry.
  */
-export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEntry> {
+export async function createEntry(input: TreasuryEntryInput, draft = false): Promise<TreasuryEntry> {
   const entry = await parseEntry(input);
+  if (draft) refuseActualDraft(entry.status, 'status');
   const created = await prisma.treasuryEntry.create({
     data: {
       ...entryData(entry),
+      draft,
       ...categoriesData(entry, 'connect'),
       ...documentsData(entry, 'connect'),
       allocations: { create: allocationsData(entry) },
@@ -844,6 +849,7 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
   }
   const touches: EntryTouches = (...fields) => patchGives(given, fields);
   const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches, storedSplitOf(stored));
+  if (stored.draft) refuseActualDraft(entry.status, 'status');
   if (touches('linkedEntryIds') && entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
   const repeats = touches('status', 'recurrence', 'exceptions', 'date');
   // Still a repeated forecast: a day an actual entry realizes takes no new exception (the one it had stays).
@@ -1029,6 +1035,9 @@ export async function deleteEntry(id: string): Promise<void> {
   await syncPaymentStatus(previous.allocations.map((allocation) => allocation.documentId));
 }
 
+/** Message of the error refusing to realize a forecast that is a draft. */
+export const DRAFT_REALIZED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la réaliser.';
+
 /** Refusal of realizing an occurrence of a repeated forecast that is not expected. */
 export const NOT_EXPECTED = 'Cette occurrence n’est pas attendue.';
 
@@ -1173,7 +1182,7 @@ const keepsPointing = (
  * occurrence of a repeated one is realized by the actual entry (`realizationOf`). With `intoEntryId`, it is realized as
  * lines of that actual entry instead (`realizeIntoSplit`), which carry the occurrence realized. A split forecast may be
  * realized part by part (`parts`: some of its lines, what they leave): see `realizeParts`; without `parts`, every part
- * still expected.
+ * still expected. A draft is not realized (`DRAFT_REALIZED_MESSAGE`): made active first.
  * @param {string} id Forecast entry id.
  * @param {string} occurrence Day of the rule realized (repeated forecasts).
  * @param {object} actual Actual date and amount.
@@ -1210,6 +1219,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   const forecast = await prisma.treasuryEntry.findUnique({ where: { id }, include: FORECAST_TO_REALIZE });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
+  if (forecast.draft) throw clientError('BAD_USER_INPUT', DRAFT_REALIZED_MESSAGE);
   const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
   // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already): its parts
   // still expected (a simple forecast: all of them, its parts realized having left it; a line of 0 € is none).
@@ -1499,6 +1509,8 @@ export interface ProjectionItem {
   accountId: string | null;
   /** Its entry or document is archived: it still counts (real money), its row is hidden unless asked. */
   archived: boolean;
+  /** A forecast that is a draft: shown in the forecast, counted nowhere (balances, curves, budgets, charts, totals). */
+  draft: boolean;
   /**
    * Card of an entry on a card (it does not count in the balance: the debit of its card does, `movesAccount`), or of
    * the debit of a card (`CARD_DEBIT`).
@@ -1667,7 +1679,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   const accountIds = accounts.map((account) => account.id);
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
-  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false, cardId: null, debitMonth: null, debitDoneOn: null };
+  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false, cardId: null, debitMonth: null, debitDoneOn: null, ...NOT_DRAFT };
   /**
    * An amount expected of a document or a recurring invoice: in no context (everyday spending).
    * @param {number} amount Signed, in cents.
@@ -1709,6 +1721,7 @@ export async function treasuryProjection(today: string, from: string, until: str
         archived: entry.archivedAt !== null,
         cardId: entry.cardId,
         debitMonth: onCard && occurrenceDebitMonth(onCard, date),
+        draft: entry.draft,
       });
     }
   }
@@ -1790,9 +1803,10 @@ export async function treasuryProjection(today: string, from: string, until: str
     items.push({ ...item, parts: everyday(item.amount), payerName, kind: 'IMPORTED', importedDocumentId: document.id, accountId: document.collectionAccountId });
   }
 
-  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their model.
+  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their
+  // model; none of a paused one, nor of a draft.
   const recurring = await prisma.recurringInvoice.findMany({
-    where: { active: true, archivedAt: null, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
+    where: { active: true, archivedAt: null, ...NOT_DRAFT, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
     include: { template: { include: { client: { select: { name: true } } } } },
   });
   for (const schedule of recurring) {
@@ -1847,8 +1861,8 @@ export async function treasuryProjection(today: string, from: string, until: str
       ...pastDebits.map((debit) => ({ date: debit.date, amount: debit.amount, accountId: debit.accountId })),
     ],
     // A document collected on an account not counted (archived) counts as one without account; a movement on a card
-    // does not count (the debit of its card does).
-    expected: items.filter(movesAccount).map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
+    // does not count (the debit of its card does); a draft counts nowhere.
+    expected: items.filter((item) => movesAccount(item) && !item.draft).map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
   });
   return { balance: sumOf(balances, (value) => value), series: curves.series, items, accounts: curves.accounts };
 }
@@ -1864,6 +1878,49 @@ export async function deleteAllTreasuryMoves(): Promise<void> {
   await prisma.treasuryEntry.deleteMany();
   await prisma.treasuryCard.deleteMany();
 }
+
+/** Message of the error refusing an actual entry as a draft: only a forecast is one. */
+export const FORECAST_DRAFT_MESSAGE = 'Seule une prévision peut être un brouillon.';
+
+/**
+ * Refuses an actual entry as a draft (BAD_USER_INPUT `FORECAST_DRAFT_MESSAGE`): created as one, made one, or a draft
+ * made actual.
+ * @param {string} status Status of the entry.
+ * @param {string} [field] Field of the error. Optional. Default = a toast.
+ * @returns {void}
+ */
+function refuseActualDraft(status: string, field?: string): void {
+  if (status !== 'FORECAST') throw field ? fieldError(field, FORECAST_DRAFT_MESSAGE) : clientError('BAD_USER_INPUT', FORECAST_DRAFT_MESSAGE);
+}
+
+/** What tells whether an entry is pointed: itself, one of its occurrences, one of its lines or of their parts in its occurrences. */
+const ANY_POINTING = {
+  pointed: true,
+  pointedOccurrences: { select: { day: true }, take: 1 },
+  lines: { where: { OR: [{ pointed: true }, { pointedOccurrences: { some: {} } }] }, select: { id: true }, take: 1 },
+} satisfies Prisma.TreasuryEntrySelect;
+
+/**
+ * Refuses entries made drafts when one is an actual entry (`FORECAST_DRAFT_MESSAGE`), or a forecast pointed: itself,
+ * one of its occurrences or lines, or the part of a line in an occurrence (`POINTED_DRAFT_MESSAGE`: a draft counts
+ * nowhere, a statement neither) (`setDraft`).
+ * @param {string[]} ids Entries changing state.
+ * @param {boolean} draft Made drafts (else active: nothing checked).
+ * @returns {Promise<void>}
+ */
+export async function assertEntriesDraftable(ids: string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  for (const entry of await prisma.treasuryEntry.findMany({ where: { id: { in: ids } }, select: { status: true, ...ANY_POINTING } })) {
+    refuseActualDraft(entry.status);
+    if (entry.pointed || entry.pointedOccurrences.length || entry.lines.length) throw clientError('BAD_USER_INPUT', POINTED_DRAFT_MESSAGE);
+  }
+}
+
+/** Writes of the draft state of the forecasts and budgets of the treasury. */
+export const TREASURY_DRAFT_WRITES = {
+  TREASURY_ENTRY: (ids, draft) => prisma.treasuryEntry.updateMany(draftedRows(ids, draft)),
+  TREASURY_BUDGET: (ids, draft) => prisma.treasuryBudget.updateMany(draftedRows(ids, draft)),
+} satisfies Partial<DraftWrites>;
 
 /** Writes of the archive of the elements of the treasury archived through the generic mutation (`setArchived`). */
 export const TREASURY_ARCHIVE_WRITES = {

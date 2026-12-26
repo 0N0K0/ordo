@@ -66,6 +66,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Seule une action irréversible demande une confirmation, qui explique les risques et chiffre ce qui sera perdu (commentaires, coches, liens, temps…) ; ses boutons, en bas à droite : « Confirmer » puis « Annuler », qui prend le focus à l’ouverture (sauf un champ du dialogue qui le prend) : Entrée aussitôt ne détruit rien.
 - Supprimer n’est jamais archiver, et archiver n’est jamais supprimer.
 - Les éléments archivés sont cachés par défaut, derrière l’interrupteur « Afficher les archivés », le même dans tous les tableaux (aucune colonne ni vue « Actifs / Archivés ») ; affichés, ils sont estompés et en lecture seule.
+- Un brouillon (un élément préparé qui ne compte encore nulle part) se reconnaît partout de la même façon : son badge « Brouillon » après son libellé, un bouton d’état « Brouillon » / « Actif » dans l’en-tête de son panneau ou de sa page, la colonne « Brouillon » de son tableau pour le filtrer (affiché par défaut) ; « Nouveau brouillon » est dans le menu du bouton « Nouveau … », et « Mettre en brouillon » / « Rendre actif » dans la barre de sélection. Un brouillon n’est jamais archivé : son « Archiver » est désactivé, « Rendez-le actif pour l’archiver. » en infobulle. Voir [Brouillons](business-rules/cross-cutting/drafts.md#à-lécran).
 - « Archiver » et « Restaurer » sont dans le menu « … », jamais un bouton ni une case de formulaire ; un élément archivé garde « Supprimer » à côté de « Restaurer », et ne propose aucune action qui le modifie (« Dupliquer »…).
 - Une valeur archivée n’est plus proposée dans les choix ; celle déjà choisie reste affichée.
 - Exception : « Annuler » un minuteur ne demande rien, rien de durable n’étant perdu.
@@ -104,6 +105,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
   - à droite : les nombres (montants, quantités, comptes, pourcentages), en chiffres de largeur fixe ;
   - à gauche : le texte, et plusieurs valeurs dans une cellule.
 - Plusieurs valeurs dans une cellule s’empilent l’une sous l’autre, jamais à la suite.
+- Quand un tableau défile horizontalement, la case de sélection reste visible à gauche et les actions de la ligne à droite ; l’utilisateur peut figer d’autres colonnes à gauche (menu de l’en-tête, ou punaise dans la liste des colonnes), gardées dans la vue ; sous la largeur tablette, seules la case et les actions restent figées. Le titre d’un groupe, le contenu de la ligne d’ajout et les détails dépliés sous une ligne restent collés à gauche de la zone visible, à toutes les largeurs. Une cellule figée a le fond de la page, jamais transparente, et un trait fin la sépare des colonnes qui défilent.
 - Terminé = atténué ; annulé = atténué et barré, partout (tâches, occurrences, évènements, à l’écran et en PDF).
 - Un élément d’un arbre se montre par son chemin complet « A › B › C », dans les choix comme dans les cellules.
 - La colonne des commentaires montre l’icône et le nombre ; une description remplie compte pour un commentaire.
