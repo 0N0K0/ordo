@@ -49,6 +49,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     linkedBy: [],
     allocations: [{ documentId: 'paid', importedDocumentId: null, amount: decimal(120) }],
     lines: [],
+    pointedOccurrences: [],
     realizations: [],
     lineRealizations: [],
   },

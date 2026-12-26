@@ -66,7 +66,7 @@ describe('start footers: the « Somme » new views of each table start with, und
     ['treasury-budget-report', BUDGET_REPORT_START_FOOTER, BUDGETS.reportColumns, { budget: 'sum', actual: 'sum', forecast: 'sum', left: 'sum' }],
     ['treasury-budget-outside', BUDGET_OUTSIDE_START_FOOTER, BUDGETS.outsideColumns, { actual: 'sum', forecast: 'sum' }],
     ['treasury-budgets', AMOUNT_START_FOOTER, BUDGETS.definedColumns, { amount: 'sum' }],
-    ['treasury-loans', LOANS_START_FOOTER, loanColumns(relationWords(false)), { balance: 'sum', out: 'sum', in: 'sum' }],
+    ['treasury-loans', LOANS_START_FOOTER, loanColumns(relationWords(false)), { balance: 'sum', forecastBalance: 'sum', totalBalance: 'sum', out: 'sum', in: 'sum' }],
     ['time-log', TIME_LOG_START_FOOTER, timeColumns(null, new Map(), [], []), { duration: 'sum' }],
   ] as const)('%s', (_tableKey, footer: StartFooter, columns: readonly FooterColumn[], expected) => {
     // Every column named is in the table and adds up.
@@ -99,7 +99,7 @@ const AMOUNT: DataColumn<Row> = {
   currency: (row) => row.currency,
 };
 /** Money in and out apart. */
-const SIGNED: DataColumn<Row> = { ...AMOUNT, id: 'signed', label: 'Signé', currency: undefined, sumParts: inOutSum((row: Row) => row.amount ?? 0, { incoming: 'in', outgoing: 'out' }) };
+const SIGNED: DataColumn<Row> = { ...AMOUNT, id: 'signed', label: 'Signé', currency: undefined, sumParts: inOutSum((row: Row) => row.amount ?? 0, { incoming: 'in', outgoing: 'out', net: 'net' }) };
 const CATEGORY: DataColumn<Row> = {
   id: 'category',
   label: 'Catégorie',
@@ -204,6 +204,7 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
       ['Total — Maison › Courses (USD)', null, -30, null, null],
       ['Total — Maison › Courses (in)', null, null, 3.75, null],
       ['Total — Maison › Courses (out)', null, null, -30, null],
+      ['Total — Maison › Courses (net)', null, null, -26.25, null],
     ]);
   });
 

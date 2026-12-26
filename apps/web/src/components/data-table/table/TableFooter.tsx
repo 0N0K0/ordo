@@ -3,7 +3,7 @@ import { ActionsMenu } from '../../actions/ActionsMenu';
 import type { TableAggregate } from '@ordo/shared';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
-import { footerTotals, TOTAL_LABELS } from './column-total';
+import { footerTotals, TOTAL_LABELS, type ColumnTotal } from './column-total';
 import { columnAlign, type ColumnAlign, type ShownColumn } from './data-table';
 import { ACTIONS_COLUMN, withPinStyle, type CellPin } from './column-pinning';
 import classes from './DataTable.module.css';
@@ -29,6 +29,9 @@ interface TableFooterProps<R> {
   leadPin?: CellPin;
 }
 
+/** A part that is the result of the parts above it (a balance): under a rule. */
+const NET_STYLE = { borderTop: '1px solid var(--mantine-color-default-border)', alignSelf: 'stretch' } as const;
+
 /**
  * No pinned cell.
  * @returns {CellPin} Attributes.
@@ -36,16 +39,26 @@ interface TableFooterProps<R> {
 const NO_PIN = (): CellPin => ({});
 
 /**
- * A total written, its parts one under the other (one per currency, money in and money out), aligned as its column.
- * @param {{ column: ShownColumn<R>, chosen: TableAggregate, parts: readonly string[] }} props Column, total chosen, its parts.
+ * A total written, its parts one under the other (one per currency, money in, money out and their balance), aligned as
+ * its column; a part that is the result of the others (`net`) under a rule, in bold.
+ * @param {{ column: ShownColumn<R>, chosen: TableAggregate, total: ColumnTotal }} props Column, total chosen, the total.
  * @returns {JSX.Element} Total.
  */
-function TotalText<R>({ column, chosen, parts }: { column: ShownColumn<R>; chosen: TableAggregate; parts: readonly string[] }) {
+function TotalText<R>({ column, chosen, total }: { column: ShownColumn<R>; chosen: TableAggregate; total: ColumnTotal }) {
+  const align = columnAlign(column);
   return (
-    <Stack component="span" gap={0} align={STACK_ALIGN[columnAlign(column)]}>
-      {parts.map((part, index) => (
-        // eslint-disable-next-line no-restricted-syntax -- parts of a total, read only: their place is their key.
-        <Text key={index} span size="sm" ff={column.numeric ? 'monospace' : undefined}>
+    <Stack component="span" gap={0} align={STACK_ALIGN[align]}>
+      {total.parts.map((part, index) => (
+        <Text
+          // eslint-disable-next-line no-restricted-syntax -- parts of a total, read only: their place is their key.
+          key={index}
+          span
+          size="sm"
+          ff={column.numeric ? 'monospace' : undefined}
+          fw={total.values[index]?.net ? 700 : undefined}
+          ta={TEXT_ALIGN[align]}
+          style={total.values[index]?.net ? NET_STYLE : undefined}
+        >
           {index === 0 && (
             <Text span size="xs" c="dimmed">
               {TOTAL_LABELS[chosen]}{' '}
@@ -82,7 +95,7 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after, p
                 target={
                   <UnstyledButton aria-label={`Total de « ${column.label} »`} style={{ whiteSpace: 'nowrap' }}>
                     {chosen ? (
-                      <TotalText column={column} chosen={chosen} parts={total.parts} />
+                      <TotalText column={column} chosen={chosen} total={total} />
                     ) : (
                       <Text span size="xs" c="dimmed">
                         Total <CaretDownIcon aria-hidden style={{ verticalAlign: 'middle' }} />
@@ -137,7 +150,7 @@ export function GroupFooter<R>({
       {before > 0 && <Table.Td colSpan={before} {...leadPin} />}
       {cells.map(({ column, chosen, total }) => (
         <Table.Td key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} {...withPinStyle(pinOf(column.id), { whiteSpace: 'nowrap' })}>
-          {chosen && total && <TotalText column={column} chosen={chosen} parts={total.parts} />}
+          {chosen && total && <TotalText column={column} chosen={chosen} total={total} />}
         </Table.Td>
       ))}
       {after > 0 && <Table.Td colSpan={after} {...pinOf(ACTIONS_COLUMN)} />}

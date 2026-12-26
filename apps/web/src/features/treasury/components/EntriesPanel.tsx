@@ -37,9 +37,8 @@ import { SignedAmount, SignedAmountCell } from '../../../components/money/Signed
 import { useDeleteEntries } from '../hooks/use-delete-entries';
 import { useSplitMoves } from '../hooks/use-split-moves';
 import { compensationEntry } from './open-compensation';
-import { StateButton } from '../../../components/data-table/cells/StateButton';
-import { entryPointable, usePointing } from '../hooks/use-pointing';
-import { POINTED_STATES } from '../lib/pointing';
+import { usePointedRows } from '../hooks/use-pointing';
+import { entryPointable } from '../lib/pointing';
 import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 
 interface EntriesPanelProps {
@@ -90,11 +89,10 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
   const cellLabelOf = bulkCellLabels(view, (entry) => entry.label);
   const bulk = bulkSaver<TreasuryEntry, Partial<EntryValues>>(view, (entry, change) => !entry.archived && Object.keys(change).length > 0 && saveEntry(entry, change));
   // Pointed alone, at once (the bulk selection of its column in one save; archived ones are read only).
-  const pointing = usePointing();
-  const pointedBulk = bulkSaver<TreasuryEntry, boolean>(
+  const pointed = usePointedRows<TreasuryEntry>(
     view,
-    (entry, pointed) => pointing.save([entryPointable(entry)], pointed),
-    (rows, changeFor) => pointing.save(unarchived(rows).map(entryPointable), changeFor(rows[0])),
+    (entry) => (entry.archived ? null : entryPointable(entry)),
+    (entry) => cellLabelOf('pointed', entry, 'Pointé'),
   );
   const actual = view.rows;
   const totals = linkedEntryTotals(actual);
@@ -190,7 +188,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
                 settled: <SettledCell entry={entry} />,
                 realized: <RealizedForecastLink entry={entry} />,
                 amount: <SignedAmountCell value={entry.amount} label={cellLabelOf('amount', entry, 'Montant')} onSave={(change) => bulk('amount')(entry, change)} />,
-                pointed: <StateButton {...POINTED_STATES} value={entry.pointed} label={cellLabelOf('pointed', entry, 'Pointé')} onChange={(pointed) => pointedBulk('pointed')(entry, pointed)} />,
+                pointed: pointed.cell(entry),
               }
         }
         details={(entry) => !entry.archived && expanded.has(entry.id) && <EntryLinesTable entry={entry} env={env} />}
@@ -215,7 +213,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
         // Archived entries among them: copied only.
         selectionActions={(rows, clear) => [
           // Archived ones are read only.
-          pointing.action(unarchived(rows).map(entryPointable), 'mouvement'),
+          pointed.action(rows, 'mouvement'),
           splitMoves.moveInto(rows, clear),
           splitMoves.group(rows, clear),
           archiveItemsAction(rows, setArchived, { noun: 'mouvement', clear }),
