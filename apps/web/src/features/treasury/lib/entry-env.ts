@@ -11,6 +11,26 @@ export type AnyEntry = TreasuryEntry | ForecastEntry;
 /** Saves fields of an entry changed in a cell: the same change for each entry of the bulk selection, or made for each. */
 export type EntrySave = (entry: AnyEntry, change: BulkChange<AnyEntry, Partial<EntryValues>>) => void;
 
+/**
+ * Saves the entries of rows of a table, each once (a repeated forecast shows on several rows): rows without entry,
+ * archived entries (read only) and changes that do not fit (empty) left out.
+ * @param {readonly R[]} rows Rows.
+ * @param {(row: R) => AnyEntry | undefined} entryOf Entry of a row (none: a document due, the debit of a card…).
+ * @param {(row: R) => Partial<EntryValues>} changeFor Change of each.
+ * @param {(entry: AnyEntry, change: Partial<EntryValues>) => void} save Saves the change of an entry.
+ * @returns {void}
+ */
+export function saveEntriesOnce<R>(rows: readonly R[], entryOf: (row: R) => AnyEntry | undefined, changeFor: (row: R) => Partial<EntryValues>, save: (entry: AnyEntry, change: Partial<EntryValues>) => void): void {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const entry = entryOf(row);
+    if (!entry || entry.archived || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    const change = changeFor(row);
+    if (Object.keys(change).length) save(entry, change);
+  }
+}
+
 /** Supporting document of an entry or a line. */
 export type EntryDocument = TreasuryEntry['documents'][number];
 

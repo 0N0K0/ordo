@@ -13,6 +13,7 @@ import { TASK_AUTOMATION_ROWS } from '../tasks/task-automations';
 import { TASK_PRIORITY_ROWS, TASK_STATUS_ROWS, TASK_TYPE_ROWS } from '../tasks/task-labels';
 import { TREASURY_ACCOUNT_ROWS } from '../treasury/treasury';
 import { TREASURY_COUNTERPARTY_ROWS, TREASURY_PAYMENT_METHOD_ROWS } from '../treasury/treasury-settings';
+import { TREASURY_CARD_ROWS } from '../treasury/treasury-cards';
 
 /** Writes of the rows of every settings list, each given by the domain of its rows. */
 const SETTINGS_LIST_WRITES: SettingsListWrites = {
@@ -31,6 +32,7 @@ const SETTINGS_LIST_WRITES: SettingsListWrites = {
   TREASURY_ACCOUNT: TREASURY_ACCOUNT_ROWS,
   TREASURY_PAYMENT_METHOD: TREASURY_PAYMENT_METHOD_ROWS,
   TREASURY_COUNTERPARTY: TREASURY_COUNTERPARTY_ROWS,
+  TREASURY_CARD: TREASURY_CARD_ROWS,
   STOCK_LOCATION: STOCK_LOCATION_ROWS,
   SAVED_COUNTDOWN: SAVED_COUNTDOWN_ROWS,
   TASK_AUTOMATION: TASK_AUTOMATION_ROWS,

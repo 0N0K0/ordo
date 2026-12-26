@@ -8,6 +8,7 @@ import {
   formatDay,
   formatOptionalDay,
   formatMoney,
+  fromCents,
   longDayText,
   mapById,
   monthOfDate,
@@ -31,9 +32,10 @@ import { prisma } from '../../db';
 import { BY_POSITION } from '../core/ordering';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { accountBalances } from './treasury';
+import { cardDebitLabel, cardDebits } from './treasury-cards';
 import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, type ReportFile, startReport, writeHeading } from '../core/pdf-report';
 import { issuerName, reportIssuer } from '../accounting/company';
-import { decimalCents, fromDecimal } from '../core/decimal';
+import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { CATEGORY_ID, categoryIdsOf } from '../core/relations';
 
 /** Period (and account) of a statement. */
@@ -125,9 +127,16 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
   if (!accounts.length) throw clientError('BAD_USER_INPUT', 'Aucun compte.');
   // Without a company (personal workspace), the statement bears the name of the workspace.
   const owner = await issuerName();
-  const entries = await prisma.treasuryEntry.findMany({
-    where: { status: 'ACTUAL', accountId: { in: accounts.map((account) => account.id) }, date: { gte: parseDay(from), lte: parseDay(to) } },
-    include: {
+  const movements = await prisma.treasuryEntry.findMany({
+    // A movement on a card: the debit of its card stands for it (below).
+    where: { status: 'ACTUAL', cardId: null, accountId: { in: accounts.map((account) => account.id) }, date: { gte: parseDay(from), lte: parseDay(to) } },
+    select: {
+      id: true,
+      accountId: true,
+      date: true,
+      valueDate: true,
+      label: true,
+      amount: true,
       account: { select: { label: true } },
       categories: CATEGORY_ID,
       context: { select: { scheduleType: { select: { label: true } } } },
@@ -161,6 +170,32 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<Repor
     },
     orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
   });
+
+  // The debits of the cards ticked « prélèvement effectué » in the period, as rows of their own (no split, no link).
+  const accountLabel = new Map(accounts.map((account) => [account.id, account.label]));
+  const debits = await cardDebits({ accountIds: accounts.map((account) => account.id), toMonth: monthOfDay(to), done: { from, to } });
+  const debitRows: typeof movements = debits.map((debit) => ({
+    id: `card-${debit.cardId}-${debit.month}`,
+    accountId: debit.accountId,
+    account: { label: accountLabel.get(debit.accountId) ?? '' },
+    date: parseDay(debit.date),
+    valueDate: parseDay(debit.date),
+    label: `${cardDebitLabel(debit.label)} (${monthText(debit.month)})`,
+    amount: toDecimal(fromCents(debit.amount)),
+    categories: [],
+    context: null,
+    method: null,
+    client: null,
+    counterparty: null,
+    allocations: [],
+    links: [],
+    linkedBy: [],
+    linkedByLines: [],
+    libraryDocuments: [],
+    projectResources: [],
+    lines: [],
+  }));
+  const entries = [...movements, ...debitRows].sort((a, b) => a.date.getTime() - b.date.getTime());
 
   // Category paths ("Parent › Enfant").
   const categories = await prisma.category.findMany({ select: { id: true, label: true, parentId: true } });

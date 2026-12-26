@@ -35,6 +35,12 @@ export const CONTAINED_LIST_DRAFT_MESSAGE = 'Liste contenue dans une autre liste
 /** Message refusing to pause, archive or make a draft of a recurring invoice with invoices to issue. */
 export const ISSUE_DUE_FIRST = 'Émettez ou annulez d’abord les factures à émettre.';
 
+/**
+ * Message of the error refusing a forecast that is a draft in a split: grouped, moved or copied into one, taking one,
+ * giving or taking lines transferred.
+ */
+export const DRAFT_MOVED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la mettre dans une répartition.';
+
 /** Message refusing to pay a shopping list or an order with a forecast that is a draft. */
 export const DRAFT_FORECAST_PAID_MESSAGE = 'Prévision en brouillon : rendez-la active pour y rattacher un achat.';
 

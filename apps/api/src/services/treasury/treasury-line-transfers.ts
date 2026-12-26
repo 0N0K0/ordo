@@ -1,0 +1,157 @@
+import {
+  DRAFT_MOVED_MESSAGE,
+  formatDay,
+  fromCents,
+  REPEATED_LINES_KEPT,
+  splitAmounts,
+  splitTargetKind,
+  storedRepetition,
+  sumOf,
+  transferLinesSchema,
+  transferLinesToNewEntrySchema,
+  type TransferLinesInput,
+  type TransferLinesToNewEntryInput,
+} from '@ordo/shared';
+import { inTransaction, prisma } from '../../db';
+import type { TreasuryEntry } from '../../generated/prisma/client';
+import { fieldError, notFound, parseInput } from '../../graphql/errors';
+import { refuseArchived } from '../core/archive';
+import { fromDecimal } from '../core/decimal';
+import { lockEntries } from './treasury-locks';
+import { appendLines, MOVED_ENTRY, movedLines, sourceOf, splitTarget, type MovedEntry, type Target } from './treasury-moves';
+import { createEntry } from './treasury';
+import { cardOfMovement } from './treasury-cards';
+
+/** Refusal of lines of several entries chosen together. */
+export const LINES_OF_ONE_ENTRY = 'Choisissez des lignes d’un seul mouvement.';
+
+/** Refusal of the entry of the lines as the one taking them. */
+export const SAME_ENTRY = 'Choisissez un autre mouvement que celui des lignes.';
+
+/** Refusal of lines summing to nothing transferred to a new entry: an entry is never nil. */
+export const NIL_LINES = 'Ces lignes font 0 € : un mouvement ne peut pas être nul.';
+
+/** Refusal of a forecast taking lines of an actual entry. */
+const ACTUAL_LINES = 'Les lignes d’un mouvement réel ne vont que dans un mouvement réel.';
+
+/**
+ * The entry the lines chosen belong to, locked with the others given (in the order of their ids) and read with its
+ * lines: the lines exist (« Ligne » introuvable) and are all of one entry.
+ * @param {readonly string[]} lineIds Lines.
+ * @param {readonly (string | null)[]} [others] Entries locked with it. Optional. Default = none.
+ * @returns {Promise<MovedEntry>} Entry.
+ */
+async function entryOfLines(lineIds: readonly string[], others: readonly (string | null)[] = []): Promise<MovedEntry> {
+  const rows = await prisma.treasuryEntryLine.findMany({ where: { id: { in: [...lineIds] } }, select: { entryId: true } });
+  if (rows.length !== lineIds.length) throw notFound('Ligne', 'lineIds');
+  const entryIds = [...new Set(rows.map((row) => row.entryId))];
+  if (entryIds.length > 1) throw fieldError('lineIds', LINES_OF_ONE_ENTRY);
+  await lockEntries([entryIds[0], ...others]);
+  // Read under the lock: its lines as saved.
+  const entry = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryIds[0] }, include: MOVED_ENTRY });
+  if (!lineIds.every((id) => entry.lines.some((line) => line.id === id))) throw notFound('Ligne', 'lineIds');
+  refuseArchived(entry, 'lineIds');
+  return entry;
+}
+
+/**
+ * The entry whose lines are transferred, as chosen: not archived, not a draft forecast (`DRAFT_MOVED_MESSAGE`), not a
+ * repeated forecast (its lines split every occurrence).
+ * @param {readonly string[]} lineIds Lines.
+ * @param {string | null} targetId Entry taking them (locked with it), none: a new one.
+ * @returns {Promise<MovedEntry>} Entry.
+ */
+async function transferredFrom(lineIds: readonly string[], targetId: string | null): Promise<MovedEntry> {
+  const origin = await entryOfLines(lineIds, [targetId]);
+  if (origin.draft) throw fieldError('lineIds', DRAFT_MOVED_MESSAGE);
+  if (storedRepetition(origin.recurrence, origin.exceptions)) throw fieldError('lineIds', REPEATED_LINES_KEPT);
+  return origin;
+}
+
+/**
+ * Moves lines of an entry into the split of another one (locked, read with `TARGET`), in the transaction of the
+ * caller: each becomes a line of it with all it carries (`movedLines` on the entry reduced to these lines: in amounts,
+ * the percentages applied to the amount of the entry they leave; its label, counterparty and link when they have none;
+ * the day of that entry when they have none and it is not the day of the target; their beneficiary, loan, categories,
+ * context, project, documents, links, occurrence realized and pointing), written by `appendLines` (the one write of new
+ * lines into a split), then the lines left are deleted. The entry they leave keeps its amount: what they split is not
+ * split any more.
+ * @param {MovedEntry} origin Entry of the lines.
+ * @param {readonly string[]} lineIds Lines.
+ * @param {Target} target Entry taking them.
+ * @returns {Promise<void>}
+ */
+async function moveLines(origin: MovedEntry, lineIds: readonly string[], target: Target): Promise<void> {
+  const source = sourceOf(origin);
+  const chosen = source.lines.filter((line) => lineIds.includes(line.id));
+  // The entry as a whole stays where it is: its links and occurrence realized are not the lines'.
+  const lines = movedLines({ ...source, lines: chosen, linkedEntryIds: [], linkedLineIds: [], realized: null }, { date: formatDay(target.date), amount: fromDecimal(target.amount) }).slice(
+    0,
+    chosen.length,
+  );
+  // Their links to the target as a whole dropped (a line does not link its own entry), its own line included.
+  const kept = { ...target, linkedByLines: target.linkedByLines.filter((link) => !lineIds.includes(link.lineId)) };
+  await appendLines(kept, lines, { note: target.note });
+  await prisma.treasuryEntryLine.deleteMany({ where: { id: { in: [...lineIds] } } });
+}
+
+/**
+ * Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with
+ * all they carry (`moveLines`); both keep their amount. The target exists, is not archived nor a draft, is another entry, an
+ * actual entry for lines of an actual entry, an actual entry or a forecast not repeated for lines of a simple forecast.
+ * All or nothing, both entries locked.
+ * @param {TransferLinesInput} input Lines and target.
+ * @returns {Promise<TreasuryEntry>} Target.
+ */
+export async function transferLines(input: TransferLinesInput): Promise<TreasuryEntry> {
+  const { lineIds, targetId } = parseInput(transferLinesSchema, input);
+  return inTransaction(async () => {
+    const origin = await transferredFrom(lineIds, targetId);
+    if (origin.id === targetId) throw fieldError('targetId', SAME_ENTRY);
+    const target = await splitTarget(targetId, splitTargetKind([origin], false), ACTUAL_LINES);
+    await moveLines(origin, lineIds, target);
+    return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: targetId } });
+  });
+}
+
+/**
+ * Transfers lines of the split of an entry (an actual entry or a simple forecast) to a new entry of the same status,
+ * whose split they become (`moveLines`): its account, day, label and, on a deferred debit card, the card and its month
+ * of debit (its account and payment method the card's, whatever account is given), checked as any entry created (`createEntry`); its amount the
+ * total of the lines (not nil). The entry they leave keeps its amount. All or nothing, that entry locked.
+ * @param {TransferLinesToNewEntryInput} input Lines and the new entry.
+ * @returns {Promise<TreasuryEntry>} New entry.
+ */
+export async function transferLinesToNewEntry(input: TransferLinesToNewEntryInput): Promise<TreasuryEntry> {
+  const { lineIds, accountId, date, label, cardId, debitMonth } = parseInput(transferLinesToNewEntrySchema, input);
+  return inTransaction(async () => {
+    const origin = await transferredFrom(lineIds, null);
+    const { amounts } = splitAmounts(fromDecimal(origin.amount), origin.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) })));
+    const total = sumOf(origin.lines, (line, index) => (lineIds.includes(line.id) ? amounts[index] : 0));
+    if (!total) throw fieldError('lineIds', NIL_LINES);
+    const { id } = await createEntry({
+      // On a card: its account (and its payment method, the method left empty).
+      accountId: cardId ? (await cardOfMovement(cardId, null)).accountId : accountId,
+      status: origin.status,
+      date,
+      valueDate: null,
+      label,
+      amount: fromCents(total),
+      methodId: null,
+      clientId: null,
+      counterpartyId: null,
+      projectId: null,
+      note: null,
+      url: null,
+      recurrence: null,
+      cardId,
+      debitMonth,
+      allocations: [],
+      linkedEntryIds: [],
+      libraryDocumentIds: [],
+      projectResourceIds: [],
+    });
+    await moveLines(origin, lineIds, await splitTarget(id, 'any'));
+    return prisma.treasuryEntry.findUniqueOrThrow({ where: { id } });
+  });
+}

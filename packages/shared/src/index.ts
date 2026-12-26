@@ -28,6 +28,7 @@ export * from './accounting/accounting';
 export * from './accounting/accounting-documents';
 export * from './accounting/document-tracking';
 export * from './treasury/treasury';
+export * from './treasury/cards';
 export * from './dashboards/dashboards';
 export * from './calendar/work-schedules';
 export * from './core/geo';

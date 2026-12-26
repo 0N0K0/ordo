@@ -136,6 +136,8 @@ model Workspace {
   treasuryAccounts                      TreasuryAccount[]
   treasuryPaymentMethods                TreasuryPaymentMethod[]
   treasuryCounterparties                TreasuryCounterparty[]
+  treasuryCards                         TreasuryCard[]
+  treasuryCardDebitsDone                TreasuryCardDebitDone[]
   treasuryEntries                       TreasuryEntry[]
   treasuryAllocations                   TreasuryAllocation[]
   treasuryEntryLinks                    TreasuryEntryLink[]
@@ -583,6 +585,7 @@ model Icon {
   treasuryAccounts                     TreasuryAccount[]
   treasuryPaymentMethods               TreasuryPaymentMethod[]
   treasuryCounterparties               TreasuryCounterparty[]
+  treasuryCards                        TreasuryCard[]
   stockLocations                       StockLocation[]
   places                               Place[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -632,6 +635,8 @@ model Icon {
   treasuryAccountIconInWorkspace       TreasuryAccount[]       @relation("TreasuryAccountIconInWorkspace")
   /// Rows pointing at it through their TreasuryCounterparty key with their workspace (see `TreasuryCounterparty`).
   treasuryCounterpartyIconInWorkspace  TreasuryCounterparty[]  @relation("TreasuryCounterpartyIconInWorkspace")
+  /// Rows pointing at it through their TreasuryCard key with their workspace (see `TreasuryCard`).
+  treasuryCardIconInWorkspace          TreasuryCard[]          @relation("TreasuryCardIconInWorkspace")
   /// Rows pointing at it through their TreasuryPaymentMethod key with their workspace (see `TreasuryPaymentMethod`).
   treasuryPaymentMethodIconInWorkspace TreasuryPaymentMethod[] @relation("TreasuryPaymentMethodIconInWorkspace")
 
@@ -2947,6 +2952,8 @@ model TreasuryAccount {
   /// Documents to be collected on it: it cannot be deleted while they are.
   collectedDocuments AccountingDocument[]
   collectedImports   ImportedDocument[]
+  /// Deferred debit cards debited from it: it cannot be deleted while they are.
+  cards              TreasuryCard[]
 
   /// One label per account in a workspace (archived ones included).
   @@unique([workspaceId, label])
@@ -3218,6 +3225,8 @@ model TreasuryPaymentMethod {
   archivedAt                     DateTime?
   createdAt                      DateTime        @default(now())
   entries                        TreasuryEntry[]
+  /// Deferred debit cards it is the payment method of: it cannot be deleted while they are.
+  cards                          TreasuryCard[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId                    String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace                      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -3312,6 +3321,17 @@ model TreasuryEntry {
   /// Forecast only: exceptions of its repetition (never in the rule), [{ date, to?, kind }]; its occurrences realized
   /// are not among them (see `realizations`).
   exceptions                                   Json                           @default("[]")
+  /// Deferred debit card it is paid with (none: its account itself). Its account is the card's (this key holds it); a
+  /// card changing account takes its movements with it.
+  cardId                                       String?
+  card                                         TreasuryCard?                  @relation("TreasuryEntryCard", fields: [cardId, accountId, workspaceId], references: [id, accountId, workspaceId], onDelete: Restrict, onUpdate: Cascade)
+  /// Its payment method is the card's (this key holds it, with the check "TreasuryEntry_card_method_check": never none
+  /// on a card); a card changing payment method changes theirs.
+  cardMethod                                   TreasuryCard?                  @relation("TreasuryEntryCardMethod", fields: [cardId, methodId, workspaceId], references: [id, methodId, workspaceId], onDelete: NoAction, onUpdate: Cascade)
+  /// On a card: first day of the month the card debits it (a repeated forecast: its first occurrence), with `cardId`
+  /// (both or neither: the check "TreasuryEntry_card_debit_month_check"); a repeated forecast, the month of its first
+  /// day or the next one (the check "TreasuryEntry_card_repeated_month_check").
+  debitMonth                                   DateTime?                      @db.Date
   /// Actual entry only: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).
   realizedForecastId                           String?
   realizedForecast                             TreasuryEntry?                 @relation("TreasuryRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
@@ -3390,6 +3410,7 @@ model TreasuryEntry {
   @@index([counterpartyId])
   @@index([realizedForecastId])
   @@index([realizedLineId])
+  @@index([cardId, debitMonth])
   @@index([workspaceId])
 }
 
@@ -5262,5 +5283,67 @@ model TreasuryPointedLineOccurrence {
   workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@id([lineId, day])
+  @@index([workspaceId])
+}
+
+/// Deferred debit card: its movements are debited from its account once a month, on its day of debit, as one total
+/// (the debit of the card, computed: no row of its own); a list of the settings of the treasury.
+model TreasuryCard {
+  id              String                  @id @default(cuid())
+  label           String
+  /// Image shown as its avatar (none: its initials on its color).
+  iconId          String?
+  icon            Icon?                   @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  /// The same icon, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
+  /// the migration): read and written through `icon`.
+  iconInWorkspace Icon?                   @relation("TreasuryCardIconInWorkspace", fields: [iconId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  /// Color of the item (none: gray).
+  color           String?
+  /// Manual order among its siblings.
+  position        Int                     @default(0)
+  /// Account it is debited from.
+  accountId       String
+  account         TreasuryAccount         @relation(fields: [accountId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  /// Payment method of its movements.
+  methodId        String
+  method          TreasuryPaymentMethod   @relation(fields: [methodId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  /// Day of the month it is debited on, in theory: 1 to 31 (a day the month has not: its last day; a database check).
+  debitDay        Int
+  /// Archived: hidden by default and read only until restored.
+  archivedAt      DateTime?
+  createdAt       DateTime                @default(now())
+  entries         TreasuryEntry[]         @relation("TreasuryEntryCard")
+  /// The same movements, through the key holding their payment method.
+  methodEntries   TreasuryEntry[]         @relation("TreasuryEntryCardMethod")
+  /// Its months debited (« prélèvement effectué »), each on its day.
+  debitsDone      TreasuryCardDebitDone[]
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId     String                  @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace       Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  /// One label per card in a workspace (archived ones included).
+  @@unique([workspaceId, label])
+  @@unique([id, workspaceId])
+  @@unique([id, accountId, workspaceId])
+  @@unique([id, methodId, workspaceId])
+  @@index([accountId])
+  @@index([methodId])
+  @@index([workspaceId])
+}
+
+/// A month of a deferred debit card debited (« prélèvement effectué ») on a day: its debit is then actual, that day;
+/// without a row, the month is still expected.
+model TreasuryCardDebitDone {
+  cardId      String
+  card        TreasuryCard @relation(fields: [cardId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  /// First day of the month debited.
+  month       DateTime     @db.Date
+  /// Day it was debited.
+  doneOn      DateTime     @db.Date
+  /// Workspace the row belongs to (always given by the app; the default fails outside one).
+  workspaceId String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, month])
   @@index([workspaceId])
 }

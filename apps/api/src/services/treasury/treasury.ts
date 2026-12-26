@@ -17,7 +17,6 @@ import {
   AMOUNT_NOT_ZERO,
   expectedOccurrences,
   forecastOccurrences,
-  type OccurringForecast,
   parseDay,
   parseOptionalDay,
   fromCents,
@@ -26,8 +25,6 @@ import {
   splitParts,
   pendingParts,
   type PendingParts,
-  type RealizedPart,
-  type TreasuryRealizedPart,
   toCents,
   type TreasuryLineMode,
   sumOf,
@@ -38,6 +35,12 @@ import {
   treasuryEntrySchema,
   type Recurrence,
   storedRepetition,
+  monthFromIndex,
+  monthIndex,
+  monthOfDate,
+  monthOfDay,
+  movesAccount,
+  occurrenceDebitMonth,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { usableCategoryIds } from '../categories/usable';
@@ -62,9 +65,19 @@ import { repetitionData } from '../core/repetition';
 import { unpointedBy, type PointedLineDay, type StoredPointing, type Unpointed } from './treasury-unpointed';
 import { forecastLineSource, relativePercent, realizedColumns, realizedSource, realizeIntoSplit, storedLineFields, WRONG_SETTLEMENT_WAY, type Realized, type SourceLine } from './treasury-moves';
 import { PERSON_WORDS } from '../people/members';
+import { forecastLine, occurringForecast, REALIZATIONS, realizedDays } from './treasury-occurrences';
+import { ACCOUNT_OF_CARD, cardDebitLabel, cardDebits, cardOfMovement, METHOD_OF_CARD } from './treasury-cards';
 
 /**
- * Balance of an account at the end of a day: opening balance plus its actual entries since the opening date.
+ * Opening days of accounts, by account: from them on, their movements and the debits of their cards count.
+ * @param {readonly TreasuryAccount[]} accounts Accounts.
+ * @returns {Map<string, string>} Opening days (YYYY-MM-DD).
+ */
+const openingDays = (accounts: readonly TreasuryAccount[]): Map<string, string> => new Map(accounts.map((account) => [account.id, formatDay(account.openingDate)]));
+
+/**
+ * Balance of an account at the end of a day: opening balance plus its actual entries since the opening date (but those
+ * on a card) and the debits of its cards ticked « prélèvement effectué » since then.
  * @param {TreasuryAccount} account Account.
  * @param {string} date Day (included).
  * @returns {Promise<number>} Balance, in cents.
@@ -84,12 +97,20 @@ export async function accountBalances(accounts: TreasuryAccount[], date: string)
   const sums = opened.length
     ? await prisma.treasuryEntry.groupBy({
         by: ['accountId'],
-        where: { status: 'ACTUAL', OR: opened.map((account) => ({ accountId: account.id, date: { gte: account.openingDate, lte: parseDay(date) } })) },
+        // A movement on a card: its card's debit counts instead.
+        where: { status: 'ACTUAL', cardId: null, OR: opened.map((account) => ({ accountId: account.id, date: { gte: account.openingDate, lte: parseDay(date) } })) },
         _sum: { amount: true },
       })
     : [];
   const sumOfAccount = new Map(sums.map((sum) => [sum.accountId, sum._sum.amount]));
-  return accounts.map((account) => (date < formatDay(account.openingDate) ? 0 : decimalCents(account.openingBalance) + decimalCents(sumOfAccount.get(account.id) ?? null)));
+  // The debits of the cards ticked « prélèvement effectué » by that day, from the opening of their account.
+  const debits = opened.length ? await cardDebits({ accountIds: opened.map((account) => account.id), toMonth: monthOfDay(date), done: { to: date } }) : [];
+  const openingOf = openingDays(opened);
+  const debitOf = new Map<string, number>();
+  for (const debit of debits) if (debit.date >= (openingOf.get(debit.accountId) ?? '')) debitOf.set(debit.accountId, (debitOf.get(debit.accountId) ?? 0) + debit.amount);
+  return accounts.map((account) =>
+    date < formatDay(account.openingDate) ? 0 : decimalCents(account.openingBalance) + decimalCents(sumOfAccount.get(account.id) ?? null) + (debitOf.get(account.id) ?? 0),
+  );
 }
 
 /** Refusal of a label another account of the workspace has (archived ones included). */
@@ -133,12 +154,14 @@ export async function updateAccount(id: string, changes: Partial<TreasuryAccount
 }
 
 /**
- * Deletes an account without entries and that no document has as account of collection (such an account is archived instead).
+ * Deletes an account without entries nor cards and that no document has as account of collection (such an account is
+ * archived instead).
  * @param {string} id Account id.
  * @returns {Promise<void>}
  */
 export async function deleteAccount(id: string): Promise<void> {
   if (await prisma.treasuryEntry.count({ where: { accountId: id } })) throw clientError('BAD_USER_INPUT', 'Ce compte a des mouvements : archivez-le plutôt.');
+  if (await prisma.treasuryCard.count({ where: { accountId: id } })) throw clientError('BAD_USER_INPUT', 'Ce compte a des cartes : archivez-le plutôt.');
   const collected = (await prisma.accountingDocument.count({ where: { collectionAccountId: id } })) + (await prisma.importedDocument.count({ where: { collectionAccountId: id } }));
   if (collected) throw clientError('BAD_USER_INPUT', 'Des documents ont ce compte d’encaissement : archivez-le plutôt.');
   await deletingFilterValues([id], () => deleteOrNotFound(prisma.treasuryAccount.deleteMany({ where: { id } }), 'Compte'));
@@ -170,6 +193,8 @@ interface StoredLineRefs {
 /** Settings items, relations and documents an entry points to, as they were before a change. */
 interface EntryRefs {
   accountId: string;
+  /** Card it is on (none: its account itself). Optional. */
+  cardId?: string | null;
   categories: readonly { categoryId: string }[];
   contextId: string | null;
   methodId: string | null;
@@ -318,57 +343,6 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
     await assertNotArchived('IMPORTED_DOCUMENT', allocation.importedDocumentId, { keep: allocations.map((item) => item.importedDocumentId), field: `allocations.${index}` });
   }
 }
-
-/** What is read of the actual entries and lines realizing a forecast: the days of its rule and the parts they realize. */
-const REALIZED_DAYS = { select: { realizedDate: true, realizedPart: true, realizedLineId: true, realizedExpected: true, realizedWithRest: true } } as const;
-
-/** Relations of a forecast read with it to know its occurrences realized: by actual entries, and by lines of them. */
-export const REALIZATIONS = { realizations: REALIZED_DAYS, lineRealizations: REALIZED_DAYS } as const;
-
-/** What realizes a part of an occurrence, as read (`REALIZED_DAYS`). */
-interface StoredRealization {
-  realizedDate: Date | null;
-  realizedPart: TreasuryRealizedPart;
-  realizedLineId: string | null;
-  realizedExpected: Prisma.Decimal | null;
-  realizedWithRest: boolean;
-}
-
-/** A forecast with what realizes its occurrences (`REALIZATIONS`). */
-export interface RealizedForecast {
-  realizations: readonly StoredRealization[];
-  lineRealizations: readonly StoredRealization[];
-}
-
-/**
- * Parts of the occurrences of a forecast realized by actual entries or lines of them.
- * @param {RealizedForecast} forecast Forecast, with its realizations (`REALIZATIONS`).
- * @returns {RealizedPart[]} Parts.
- */
-const realizedParts = (forecast: RealizedForecast): RealizedPart[] =>
-  [...forecast.realizations, ...forecast.lineRealizations].flatMap((item) =>
-    item.realizedDate
-      ? [
-          { date: formatDay(item.realizedDate), part: item.realizedPart, lineId: item.realizedLineId, expected: item.realizedExpected === null ? null : decimalCents(item.realizedExpected) },
-          // What the lines leave, paid with nothing left for it, realized with it.
-          ...(item.realizedWithRest ? [{ date: formatDay(item.realizedDate), part: 'REST' as const, lineId: null, expected: null }] : []),
-        ]
-      : [],
-  );
-
-/**
- * Days of the rule of a forecast realized (all of it, or a part) by actual entries or by lines of actual entries.
- * @param {RealizedForecast} forecast Forecast, with its realizations (`REALIZATIONS`).
- * @returns {string[]} Days.
- */
-const realizedDays = (forecast: RealizedForecast): string[] => realizedParts(forecast).map((part) => part.date);
-
-/**
- * A line of a forecast as its occurrences are split.
- * @param {{ id: string, mode: TreasuryLineMode, value: Prisma.Decimal }} line Line.
- * @returns {{ id: string, mode: TreasuryLineMode, value: number }} Line.
- */
-const forecastLine = (line: { id: string; mode: TreasuryLineMode; value: Prisma.Decimal }) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value) });
 
 /** Columns of a line, as given (validated) or as stored (`storedLineFields`). */
 type LineColumns = Pick<ParsedLine, 'label' | 'mode' | 'value' | 'memberId' | 'relationId' | 'loan' | 'date' | 'contextId' | 'projectId' | 'counterpartyId' | 'url'>;
@@ -590,6 +564,14 @@ function assertExceptionAmounts(entry: ReturnType<typeof treasuryEntrySchema.par
  */
 async function parseEntry(input: TreasuryEntryInput, id: string | null = null, previous: EntryRefs | null = null, touches: EntryTouches = EVERY_FIELD, before: StoredSplit | null = null) {
   const entry = parseInput(treasuryEntrySchema, input);
+  if (entry.cardId && touches('cardId', 'accountId', 'methodId')) {
+    // On a card: its account and payment method are the card's; another one given is refused.
+    const card = await cardOfMovement(entry.cardId, previous?.cardId);
+    if (touches('accountId') && entry.accountId !== card.accountId) throw fieldError('accountId', ACCOUNT_OF_CARD);
+    if (touches('methodId') && entry.methodId && entry.methodId !== card.methodId) throw fieldError('methodId', METHOD_OF_CARD);
+    entry.accountId = card.accountId;
+    entry.methodId = card.methodId;
+  }
   await assertNoNewArchived(entry, previous);
   if (touches('accountId')) await assertExists(prisma.treasuryAccount, entry.accountId, 'Compte');
   if (touches('projectId')) await assertExists(prisma.project, entry.projectId, 'Projet');
@@ -601,7 +583,7 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
   }
   // A context of this workspace (« Contexte » introuvable), not newly archived.
   if (touches('contextId')) await assertContextsActive([entry.contextId], { keep: keptContexts(previous), field: 'contextId' });
-  if (touches('methodId', 'amount')) await assertMethodFor(entry.methodId, incoming);
+  if (touches('methodId', 'amount', 'cardId')) await assertMethodFor(entry.methodId, incoming);
   if (touches('libraryDocumentIds')) await assertAllExist(prisma.libraryDocument, [...new Set(entry.libraryDocumentIds)], 'Document');
   if (touches('projectResourceIds')) await assertAllExist(prisma.projectResource, [...new Set(entry.projectResourceIds)], 'Document du projet');
   if (touches('linkedEntryIds')) {
@@ -654,6 +636,8 @@ function entryData(entry: Awaited<ReturnType<typeof parseEntry>>, storedExceptio
     projectId: entry.projectId,
     note: entry.note,
     url: entry.url ?? null,
+    cardId: entry.cardId,
+    debitMonth: parseOptionalDay(entry.debitMonth && `${entry.debitMonth}-01`),
     ...repetitionData(entry.recurrence, entry.exceptions, storedExceptions, entry.date),
   };
 }
@@ -768,6 +752,8 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
     url: entry.url,
     recurrence: entry.recurrence as TreasuryEntryInput['recurrence'],
     exceptions: entry.exceptions as TreasuryEntryInput['exceptions'],
+    cardId: entry.cardId,
+    debitMonth: entry.debitMonth ? monthOfDate(entry.debitMonth) : null,
     allocations: entry.allocations.map((allocation) => ({ documentId: allocation.documentId, importedDocumentId: allocation.importedDocumentId, amount: fromDecimal(allocation.amount) })),
     linkedEntryIds: linkedBothWays(entry),
     ...linkedDocumentIds(entry),
@@ -857,6 +843,10 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
   const stored = await lockedEntry({ entryId: id }, 'Mouvement');
   const previous = storedEntryInput(stored);
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<TreasuryEntryInput>;
+  // A repeated forecast on a card whose first day moves keeps being debited the same month, or the next one.
+  if (given.date && given.debitMonth === undefined && previous.cardId && previous.debitMonth && previous.recurrence) {
+    given.debitMonth = monthFromIndex(monthIndex(given.date) + monthIndex(previous.debitMonth) - monthIndex(previous.date));
+  }
   const touches: EntryTouches = (...fields) => patchGives(given, fields);
   const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches, storedSplitOf(stored));
   if (stored.draft) refuseActualDraft(entry.status, 'status');
@@ -876,7 +866,8 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
       where: { id },
       data: {
         // Without a value date, the execution date (the one given with it).
-        ...givenColumns(columns, given),
+        // On a card or off it: its account and payment method (the card's) with it.
+        ...givenColumns(columns, given, [['cardId', 'debitMonth', 'accountId', 'methodId']]),
         ...(repeats && { recurrence, exceptions }),
         // Only an actual entry realizes an occurrence of a forecast.
         ...(touches('status') && entry.status !== 'ACTUAL' && NO_REALIZATION),
@@ -1073,37 +1064,34 @@ export function realizationOf(forecastId: string, rule: Recurrence | null, occur
   return { deleted: false, link: { realizedForecastId: forecastId, realizedDate: parseDay(occurrence) } };
 }
 
+/** Refusal of realizing an occurrence of a forecast on a card into an entry of another card or month of debit. */
+export const CARD_SPLIT_TARGET = 'Une prévision sur une carte se réalise dans un mouvement de la même carte et du même mois de prélèvement.';
+
 /**
- * A stored forecast as `forecastOccurrences` (@ordo/shared) reads it: its first day, amount, rule read with its
- * exceptions, its lines (the parts of an occurrence), and the parts its actual entries (or lines of them) realize.
- * @param {{ date: Date, amount: Prisma.Decimal, recurrence: unknown, exceptions: unknown, lines: readonly { id: string, mode: TreasuryLineMode, value: Prisma.Decimal }[] } & RealizedForecast} forecast Forecast, with its realizations (`REALIZATIONS`).
- * @returns {OccurringForecast} Forecast.
+ * Month of debit of an occurrence of a forecast on a card (`occurrenceDebitMonth`); none off a card.
+ * @param {{ date: Date, debitMonth: Date | null, recurrence: unknown, exceptions: unknown }} forecast Forecast.
+ * @param {string} occurrence Day of the rule (a simple forecast: any).
+ * @returns {string | null} Month, YYYY-MM.
  */
-export const occurringForecast = (
-  forecast: {
-    date: Date;
-    amount: Prisma.Decimal;
-    recurrence: unknown;
-    exceptions: unknown;
-    lines: readonly { id: string; mode: TreasuryLineMode; value: Prisma.Decimal }[];
-  } & RealizedForecast,
-): OccurringForecast => ({
-  date: formatDay(forecast.date),
-  amount: fromDecimal(forecast.amount),
-  rule: storedRepetition(forecast.recurrence, forecast.exceptions),
-  realized: realizedParts(forecast),
-  lines: forecast.lines.map(forecastLine),
-});
+const forecastDebitMonth = (forecast: { date: Date; debitMonth: Date | null; recurrence: unknown; exceptions: unknown }, occurrence: string): string | null => {
+  if (!forecast.debitMonth) return null;
+  const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
+  return occurrenceDebitMonth({ date: formatDay(forecast.date), debitMonth: monthOfDate(forecast.debitMonth), rule }, rule ? occurrence : formatDay(forecast.date));
+};
 
 /**
  * Fields of the actual entry realizing a forecast (its categories, context, project, links and lines apart): its
- * account, label, payment method, payer or payee, description and link, the day and amount given.
+ * account, label, payment method, payer or payee, description and link, the day and amount given; on a card, the
+ * same card and the month of debit of the occurrence realized (`occurrenceDebitMonth`).
  * @param {ForecastToRealize} forecast Forecast.
  * @param {{ date: string, amount: number }} actual Day and signed amount.
+ * @param {string} occurrence Day of the rule realized (a simple forecast: any).
  * @returns {object} Fields.
  */
-const forecastFields = (forecast: ForecastToRealize, actual: { date: string; amount: number }) => ({
+const forecastFields = (forecast: ForecastToRealize, actual: { date: string; amount: number }, occurrence: string) => ({
   accountId: forecast.accountId,
+  cardId: forecast.cardId,
+  debitMonth: forecastDebitMonth(forecast, occurrence),
   status: 'ACTUAL' as const,
   date: actual.date,
   valueDate: null,
@@ -1243,6 +1231,11 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   if (chosen.lineIds.some((lineId) => !forecast.lines.some((line, index) => line.id === lineId && expected.lines[index] !== null)) || (chosen.rest && !expected.rest) || (!chosen.lineIds.length && !chosen.rest)) {
     throw fieldError('parts', PART_NOT_EXPECTED);
   }
+  // On a card: into an entry of the same card and month of debit only (it stays in the debit of that month).
+  if (intoEntryId && forecast.cardId) {
+    const target = await prisma.treasuryEntry.findUnique({ where: { id: intoEntryId }, select: { cardId: true, debitMonth: true } });
+    if (target && (target.cardId !== forecast.cardId || (target.debitMonth && monthOfDate(target.debitMonth)) !== forecastDebitMonth(forecast, occurrence))) throw fieldError('intoEntryId', CARD_SPLIT_TARGET);
+  }
   // A split forecast is realized by its parts (all of them: the whole occurrence), each keeping its link: an occurrence
   // is realized when all its parts are.
   if (forecast.lines.length) return realizeParts(forecast, rule, occurrence, actual, intoEntryId, { expected, lineChosen, rest: chosen.rest });
@@ -1260,7 +1253,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   }
   const entry = await parseEntry(
     {
-      ...forecastFields(forecast, actual),
+      ...forecastFields(forecast, actual, occurrence),
       categoryIds: categoryIdsOf(forecast.categories),
       contextId: forecast.contextId,
       projectId: forecast.projectId,
@@ -1401,7 +1394,7 @@ async function realizeParts(
     const together = new Set(lines.map((line) => line.id));
     const entry = await parseEntry(
       {
-        ...forecastFields(forecast, actual),
+        ...forecastFields(forecast, actual, occurrence),
         ...(one
           ? { label: one.label ?? forecast.label, categoryIds: one.categoryIds, contextId: one.contextId, projectId: one.projectId, counterpartyId: one.counterpartyId ?? forecast.counterpartyId, url: one.url ?? forecast.url }
           : { categoryIds: [], contextId: null, projectId: null }),
@@ -1505,7 +1498,7 @@ export interface ProjectionItem {
   payerName: string | null;
   /** Signed, in cents. */
   amount: number;
-  kind: 'FORECAST' | 'ACTUAL' | 'INVOICE' | 'CREDIT_NOTE' | 'IMPORTED' | 'RECURRING_INVOICE';
+  kind: 'FORECAST' | 'ACTUAL' | 'INVOICE' | 'CREDIT_NOTE' | 'IMPORTED' | 'RECURRING_INVOICE' | 'CARD_DEBIT';
   overdue: boolean;
   entryId: string | null;
   documentId: string | null;
@@ -1518,6 +1511,15 @@ export interface ProjectionItem {
   archived: boolean;
   /** A forecast that is a draft: shown in the forecast, counted nowhere (balances, curves, budgets, charts, totals). */
   draft: boolean;
+  /**
+   * Card of an entry on a card (it does not count in the balance: the debit of its card does, `movesAccount`), or of
+   * the debit of a card (`CARD_DEBIT`).
+   */
+  cardId: string | null;
+  /** Month the card debits it (an occurrence of a forecast on a card: its own), or month of the debit, YYYY-MM. */
+  debitMonth: string | null;
+  /** Debit of a card ticked « prélèvement effectué »: that day (none: still expected). */
+  debitDoneOn: string | null;
   /**
    * Its amount by context, as the budgets count it: an entry not split, in its context; a split one, each line in its
    * context and what they leave in none; a document, in none.
@@ -1677,7 +1679,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   const accountIds = accounts.map((account) => account.id);
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
-  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false, ...NOT_DRAFT };
+  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false, cardId: null, debitMonth: null, debitDoneOn: null, ...NOT_DRAFT };
   /**
    * An amount expected of a document or a recurring invoice: in no context (everyday spending).
    * @param {number} amount Signed, in cents.
@@ -1699,7 +1701,9 @@ export async function treasuryProjection(today: string, from: string, until: str
     // A forecast's occurrences still expected, their parts not realized (from today; a simple one overdue too); an
     // actual entry on its date.
     const lines = entry.lines.map((line) => ({ ...line, value: fromDecimal(line.value) }));
-    const dates = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), today, until, true) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount), pending: splitParts(fromDecimal(entry.amount), lines) }];
+    const read = occurringForecast(entry);
+    const dates = entry.status === 'FORECAST' ? forecastOccurrences(read, today, until, true) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount), pending: splitParts(fromDecimal(entry.amount), lines) }];
+    const onCard = entry.debitMonth ? { date: read.date, debitMonth: monthOfDate(entry.debitMonth), rule: entry.status === 'FORECAST' ? read.rule : null } : null;
     for (const { date, amount, pending } of dates) {
       items.push({
         parts: entryParts(amount, entry.contextId, lines, pending),
@@ -1715,9 +1719,34 @@ export async function treasuryProjection(today: string, from: string, until: str
         occurrenceDate: entry.status === 'FORECAST' ? date : null,
         accountId: entry.accountId,
         archived: entry.archivedAt !== null,
+        cardId: entry.cardId,
+        debitMonth: onCard && occurrenceDebitMonth(onCard, date),
         draft: entry.draft,
       });
     }
+  }
+
+  // Debits of the cards: still expected on their day in theory (overdue: today), or ticked « prélèvement effectué » on
+  // a day after today (on or before it: in the actual balance). Never in the budgets: no part.
+  const debits = await cardDebits({ accountIds, toMonth: monthOfDay(until) });
+  for (const debit of debits) {
+    if (debit.doneOn ? debit.doneOn <= today || debit.doneOn > until : debit.day > until) continue;
+    items.push({
+      ...base,
+      date: expected(debit.date),
+      dueDate: debit.date,
+      label: cardDebitLabel(debit.label),
+      payerName: null,
+      amount: debit.amount,
+      kind: 'CARD_DEBIT',
+      overdue: !debit.doneOn && debit.day < today,
+      accountId: debit.accountId,
+      archived: debit.archived,
+      parts: [],
+      cardId: debit.cardId,
+      debitMonth: debit.month,
+      debitDoneOn: debit.doneOn,
+    });
   }
 
   /**
@@ -1807,10 +1836,14 @@ export async function treasuryProjection(today: string, from: string, until: str
   // Past: actual balance day by day, then the forecast, of each account and of them all.
   const start = from < today ? from : today;
   const [balances, before] = await Promise.all([accountBalances(accounts, today), accountBalances(accounts, addDays(start, -1))]);
+  // A movement on a card: the debit of its card counts instead, on the day it was ticked « prélèvement effectué ».
   const past = await prisma.treasuryEntry.findMany({
-    where: { accountId: { in: accountIds }, status: 'ACTUAL', date: { gte: parseDay(start), lte: parseDay(today) } },
+    where: { accountId: { in: accountIds }, status: 'ACTUAL', cardId: null, date: { gte: parseDay(start), lte: parseDay(today) } },
     select: { date: true, amount: true, accountId: true },
   });
+  // As the balance counts them: from the opening of their account.
+  const openingOf = openingDays(accounts);
+  const pastDebits = debits.filter((debit) => debit.doneOn && debit.doneOn >= start && debit.doneOn <= today && debit.doneOn >= (openingOf.get(debit.accountId) ?? ''));
   const curves = balanceSeries({
     perAccount: options.perAccount ?? false,
     start,
@@ -1823,21 +1856,27 @@ export async function treasuryProjection(today: string, from: string, until: str
       before: before[index],
       balance: balances[index],
     })),
-    past: past.map((entry) => ({ date: formatDay(entry.date), amount: decimalCents(entry.amount), accountId: entry.accountId })),
-    // A document collected on an account not counted (archived) counts as one without account; a draft counts nowhere.
-    expected: items.filter((item) => !item.draft).map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
+    past: [
+      ...past.map((entry) => ({ date: formatDay(entry.date), amount: decimalCents(entry.amount), accountId: entry.accountId })),
+      ...pastDebits.map((debit) => ({ date: debit.date, amount: debit.amount, accountId: debit.accountId })),
+    ],
+    // A document collected on an account not counted (archived) counts as one without account; a movement on a card
+    // does not count (the debit of its card does); a draft counts nowhere.
+    expected: items.filter((item) => movesAccount(item) && !item.draft).map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
   });
   return { balance: sumOf(balances, (value) => value), series: curves.series, items, accounts: curves.accounts };
 }
 
 /**
  * Deletes every move of the current workspace and its settlements, settlements first (they hold the moves and the
- * documents): the deletion of the workspace, inside its transaction, before the cascade takes the rest.
+ * documents), then its cards (they hold the accounts and the payment methods): the deletion of the workspace, inside
+ * its transaction, before the cascade takes the rest.
  * @returns {Promise<void>}
  */
 export async function deleteAllTreasuryMoves(): Promise<void> {
   await prisma.treasuryAllocation.deleteMany();
   await prisma.treasuryEntry.deleteMany();
+  await prisma.treasuryCard.deleteMany();
 }
 
 /** Message of the error refusing an actual entry as a draft: only a forecast is one. */
@@ -1891,6 +1930,7 @@ export const TREASURY_ARCHIVE_WRITES = {
   TREASURY_ACCOUNT: (ids, archivedAt) => prisma.treasuryAccount.updateMany(archivedRows(ids, archivedAt)),
   TREASURY_PAYMENT_METHOD: (ids, archivedAt) => prisma.treasuryPaymentMethod.updateMany(archivedRows(ids, archivedAt)),
   TREASURY_COUNTERPARTY: (ids, archivedAt) => prisma.treasuryCounterparty.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_CARD: (ids, archivedAt) => prisma.treasuryCard.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
 
 /** Writes of the accounts as a settings list (their look and order). */

@@ -4,7 +4,7 @@ import { prisma } from '../../db';
 import { fromDecimal } from '../core/decimal';
 import { NOT_DRAFT } from '../core/drafts';
 import { BY_POSITION } from '../core/ordering';
-import { occurringForecast, REALIZATIONS } from './treasury';
+import { occurringForecast, REALIZATIONS } from './treasury-occurrences';
 
 /** A loan line: money lent or borrowed, or repaid, with a relation; of an actual entry, or of an occurrence of a forecast. */
 export interface LoanItem {

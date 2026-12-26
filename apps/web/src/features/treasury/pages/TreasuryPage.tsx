@@ -1,3 +1,4 @@
+import { toggledIn } from '../../../lib/sets';
 import { draftTitle } from '../../../lib/drafts';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
@@ -13,7 +14,7 @@ import { useEntryCellSave } from '../hooks/use-entry-cell-save';
 import { useEntryDuplicate } from '../hooks/use-entry-duplicate';
 
 import { Anchor, Badge, Group, Select, Stack, Text } from '@mantine/core';
-import { mapById } from '@ordo/shared';
+import { mapById, movesAccount } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DraftBadge } from '../../../components/feedback/DraftBadge';
@@ -29,10 +30,11 @@ import { EditableDate, EditableText } from '../../../components/data-table/cells
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
-import { parisToday } from '../../../lib/dates';
+import { monthOfDay, parisToday } from '../../../lib/dates';
 
 import {
   treasuryKey,
+  useTreasuryCards,
   useForecastEntries,
   useTreasuryProjection,
   type ForecastEntry,
@@ -46,13 +48,17 @@ import { entryFieldCells } from '../components/entry-columns';
 import { forecastColumns, forecastPointable, type ForecastRow } from '../lib/treasury-columns';
 import { usePointedRows } from '../hooks/use-pointing';
 import { useEntryEnv } from '../hooks/use-entry-env';
-import { type AnyEntry, type EntrySave } from '../lib/entry-env';
+import { saveEntriesOnce, type AnyEntry, type EntrySave } from '../lib/entry-env';
 import { bulkCellLabels, bulkSaver, changeOf } from '../../../components/data-table/selection/bulk-edit';
 import type { EntryValues } from '../lib/entry-values';
 import { EntryLinesTable } from '../components/EntryLinesTable';
 import { occurrenceAmountOf, occurrenceAmounts } from '../lib/realizations';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EntryUrl } from '../components/EntryUrl';
+import { CardsPanel } from '../components/CardsPanel';
+import { ACCOUNT_PARAM, CARDS_TAB, cardPrefill, cardsTabShown } from '../lib/cards';
+import { unarchived } from '../../../lib/archive';
+import { CardDebitLink } from '../components/CardDebitLink';
 import { EntryForm } from '../components/EntryForm';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { AccountItemForm } from '../components/TreasuryItemForms';
@@ -82,20 +88,22 @@ import { AMOUNT_START_FOOTER } from '../lib/start-footers';
 /** No account yet. */
 const NO_ACCOUNTS: TreasuryAccount[] = [];
 
-/** Search parameter of the account chosen on the page (none: all open accounts). */
-const ACCOUNT_PARAM = 'account';
 
-type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST'; draft?: boolean } | { kind: 'realize'; item: ProjectionItem } | null;
+type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST'; draft?: boolean; prefill?: Partial<EntryValues> } | { kind: 'realize'; item: ProjectionItem } | null;
 
 /** Tabs of the treasury page: its dashboard first. */
 const TREASURY_TABS = ['dashboard', 'forecast', 'entries', 'budgets', 'loans'] as const;
+
+/** Tabs of the treasury page once a deferred debit card exists: its tab after the movements. */
+const TREASURY_TABS_WITH_CARDS = ['dashboard', 'forecast', 'entries', CARDS_TAB, 'budgets', 'loans'] as const;
 
 /** Former tabs of the page: the settings and the accounts, in the settings sidebar. */
 const TREASURY_MOVED_TABS = { settings: { changes: { [SETTINGS_PARAM]: '1' }, only: true }, accounts: { changes: { [SETTINGS_PARAM]: '1' }, only: true } };
 
 /**
  * Treasury: its dashboard (key figures, balance curve, dashboards of the treasury), expected movements (forecasts,
- * invoices due, coming recurring invoices), actual movements of a month or a year, budgets, loans, and the settings
+ * invoices due, coming recurring invoices, debits of the deferred debit cards), actual movements of a month or a year,
+ * the deferred debit cards (once one exists), budgets, loans, and the settings
  * (accounts, categories, payment methods, counterparties); the account chosen in the header filters every tab.
  * @returns {JSX.Element} Page.
  */
@@ -103,7 +111,10 @@ export function TreasuryPage() {
   const today = parisToday();
   const [settingsParam] = useSearchParam(SETTINGS_PARAM);
   // The old settings and accounts tabs: in the settings sidebar.
-  const [tab, setTab] = usePageTab(TREASURY_TABS, TREASURY_TABS[0], TREASURY_MOVED_TABS);
+  // The tab of the cards: once a card exists.
+  const { data: cards } = useTreasuryCards();
+  const withCards = cardsTabShown(cards);
+  const [tab, setTab] = usePageTab<string>(withCards ? TREASURY_TABS_WITH_CARDS : TREASURY_TABS, TREASURY_TABS[0], TREASURY_MOVED_TABS);
   // The forecast (expected movements) reaches a year ahead; asked as the dashboard asks it by default (one query).
   const { from, until } = defaultProjectionPeriod(today);
   // Each account in the color it has everywhere (its avatar, its balance, its curve).
@@ -132,13 +143,8 @@ export function TreasuryPage() {
   const forecastOf = ({ item }: ForecastRow) => (item.entryId ? forecastById.get(item.entryId) : undefined);
   // Rows whose splits are unfolded.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const forecastKey = ({ item, index }: ForecastRow) => `${item.kind}-${item.entryId ?? item.documentId ?? item.importedDocumentId ?? item.recurringInvoiceId}-${item.dueDate}-${index}`;
-  const unfold = (key: string) =>
-    setUnfolded((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const forecastKey = ({ item, index }: ForecastRow) => `${item.kind}-${item.entryId ?? item.documentId ?? item.importedDocumentId ?? item.recurringInvoiceId ?? item.cardId}-${item.dueDate}-${index}`;
+  const unfold = (key: string) => setUnfolded((current) => toggledIn(current, key));
   const columns = forecastColumns(forecastOf, env);
   // Archived forecasts and documents are hidden unless the view includes them (they still count in the balances and the
   // curve: real money).
@@ -146,7 +152,9 @@ export function TreasuryPage() {
     tableKey: 'treasury-forecast',
     getKey: forecastKey,
     columns,
-    rows: (projection?.items ?? []).map((item, index) => ({ item, index })),
+    // A movement on a card does not change the balance: the debit of its card stands for it here; a draft on a card,
+    // counted nowhere (nor in its debit), stays here to be made active.
+    rows: (projection?.items ?? []).flatMap((item, index) => (movesAccount(item) || item.draft ? [{ item, index }] : [])),
     title: 'Prévisionnel',
     startFooter: AMOUNT_START_FOOTER,
     archived: (row) => row.item.archived || (forecastOf(row)?.archived ?? false),
@@ -158,17 +166,7 @@ export function TreasuryPage() {
    * @param {(row: ForecastRow) => Partial<EntryValues>} changeFor Change of each.
    * @returns {void}
    */
-  const saveForecasts = (rows: ForecastRow[], changeFor: (row: ForecastRow) => Partial<EntryValues>) => {
-    const seen = new Set<string>();
-    for (const row of rows) {
-      const entry = forecastOf(row);
-      // An archived one is read only.
-      if (!entry || entry.archived || seen.has(entry.id)) continue;
-      seen.add(entry.id);
-      const change = changeFor(row);
-      if (Object.keys(change).length) saveEntry(entry, change);
-    }
-  };
+  const saveForecasts = (rows: ForecastRow[], changeFor: (row: ForecastRow) => Partial<EntryValues>) => saveEntriesOnce(rows, forecastOf, changeFor, saveEntry);
   const forecastLabel = bulkCellLabels<ForecastRow>(forecastView, (row) => row.item.label);
   // A forecast, each occurrence of a repeated one, an actual entry to come: pointed alone, at once (archived ones read only).
   const forecastPointed = usePointedRows<ForecastRow>(
@@ -230,7 +228,7 @@ export function TreasuryPage() {
           : dialog.status === 'FORECAST'
             ? draftTitle('Nouvelle prévision', dialog.draft)
             : 'Nouveau mouvement',
-      (close) => (dialog.kind === 'entry' ? <EntryForm entry={dialog.entry} status={dialog.status} draft={dialog.draft} onDone={close} /> : <RealizeForm item={dialog.item} forecast={dialog.item.entryId ? forecastById.get(dialog.item.entryId) : undefined} onDone={close} />),
+      (close) => (dialog.kind === 'entry' ? <EntryForm entry={dialog.entry} status={dialog.status} draft={dialog.draft} prefill={dialog.prefill && { values: dialog.prefill, links: [] }} onDone={close} /> : <RealizeForm item={dialog.item} forecast={dialog.item.entryId ? forecastById.get(dialog.item.entryId) : undefined} onDone={close} />),
       // An entry has a table of lines (its split).
       dialog.kind === 'entry' ? 'lg' : 'md',
     );
@@ -250,6 +248,21 @@ export function TreasuryPage() {
         // Only a forecast may be a draft.
         newDraftEntry(() => openDialog({ kind: 'entry', status: 'FORECAST', draft: true }), draftTitle('Nouvelle prévision', true)),
       ]}
+    >
+      Nouveau mouvement
+    </ActionButton>
+  );
+
+  // From the tab of the cards: on the first card not archived (of the account chosen, if it has one), debited this month.
+  const openCards = unarchived(cards ?? []);
+  const firstCard = openCards.find((card) => card.accountId === accountId) ?? openCards[0];
+  const cardValues = firstCard && cardPrefill(firstCard, monthOfDay(today));
+  const newCardEntry = (
+    <ActionButton
+      icon={<PlusIcon aria-hidden />}
+      disabled={!cardValues}
+      onClick={() => openDialog({ kind: 'entry', status: 'ACTUAL', prefill: cardValues })}
+      menu={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST', prefill: cardValues }) }]}
     >
       Nouveau mouvement
     </ActionButton>
@@ -300,6 +313,7 @@ export function TreasuryPage() {
           <PageTabs.Tab value="dashboard">Tableau de bord</PageTabs.Tab>
           <PageTabs.Tab value="forecast">Prévisionnel</PageTabs.Tab>
           <PageTabs.Tab value="entries">Mouvements</PageTabs.Tab>
+          {withCards && <PageTabs.Tab value={CARDS_TAB}>Cartes à débit différé</PageTabs.Tab>}
           <PageTabs.Tab value="budgets">Budgets</PageTabs.Tab>
           <PageTabs.Tab value="loans">Prêts</PageTabs.Tab>
         </PageTabs.List>
@@ -345,6 +359,8 @@ export function TreasuryPage() {
             highlightOnHover
             getKey={forecastKey}
             isArchived={(row) => row.item.archived || (forecastOf(row)?.archived ?? false)}
+            // The debit of a card is computed: neither checked nor edited.
+            readOnly={(row) => row.item.kind === 'CARD_DEBIT'}
             details={(row) => {
               const entry = forecastOf(row);
               return entry && !entry.archived && unfolded.has(forecastKey(row)) ? <EntryLinesTable entry={entry} env={env} amount={occurrenceAmountOf(entry, row.item.occurrenceDate ?? null)} occurrence={row.item.occurrenceDate ?? null} /> : null;
@@ -390,7 +406,10 @@ export function TreasuryPage() {
                 ),
                 label: (
                   <>
-                    {item.documentId ? (
+                    {item.kind === 'CARD_DEBIT' && item.cardId && item.debitMonth ? (
+                      // The debit of a card: computed, read only; its movements in the tab of the cards.
+                      <CardDebitLink cardId={item.cardId} month={item.debitMonth} label={item.label} accountId={accountId} />
+                    ) : item.documentId ? (
                       <Group gap={4} wrap="nowrap">
                         <Anchor component={Link} to={documentPath(item.documentId)} size="sm">
                           {item.label}
@@ -468,6 +487,21 @@ export function TreasuryPage() {
         <PageTabs.Panel value="entries">
           <EntriesPanel accounts={accounts} accountId={accountId} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} actions={newEntry} />
         </PageTabs.Panel>
+
+        {withCards && (
+          <PageTabs.Panel value={CARDS_TAB}>
+            <CardsPanel
+              accounts={accounts}
+              accountId={accountId}
+              cards={cards ?? []}
+              onEdit={(entry) => openDialog({ kind: 'entry', entry })}
+              onNew={(status, prefill) => openDialog({ kind: 'entry', status, prefill })}
+              onRealize={(item) => openDialog({ kind: 'realize', item })}
+              onDuplicate={duplicateEntry}
+              actions={newCardEntry}
+            />
+          </PageTabs.Panel>
+        )}
 
         <PageTabs.Panel value="budgets">
           <BudgetsPanel />

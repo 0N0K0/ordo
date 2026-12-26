@@ -43,6 +43,8 @@ export const ruleExceptionSchema = z.object({
   time: timeOfDaySchema.nullish(),
   /** « Modifiée »: amount instead (a forecast; none: that of its item). */
   amount: z.number().finite().nullish(),
+  /** « Modifiée »: month a deferred debit card debits it instead, YYYY-MM (a forecast on a card; none: that its forecast gives). */
+  debitMonth: z.string().regex(/^\d{4}-\d{2}$/, 'Mois invalide.').nullish(),
 });
 export type RuleException = z.infer<typeof ruleExceptionSchema>;
 

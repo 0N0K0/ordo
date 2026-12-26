@@ -1,6 +1,6 @@
 import type { StartFooter } from '../../../components/data-table/views/start-footers';
 
-/** Footer new views of a table of signed amounts start with (entries, forecast, lines of a split, budgets defined): « Somme » of « Montant ». */
+/** Footer new views of a table of signed amounts start with (entries, forecast, deferred debit cards, lines of a split, budgets defined): « Somme » of « Montant ». */
 export const AMOUNT_START_FOOTER: StartFooter = { amount: 'sum' };
 
 /** Footer new views of the budgets of the month start with: « Somme » of « Montant du budget », « Montant réel », « Montant prévu », « Montant restant ». */

@@ -1,5 +1,5 @@
 import { categoriesShownFor } from '../../categories/lib/categories';
-import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
+import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, treasuryCardDebitsKey, treasuryCardsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -8,7 +8,7 @@ import { notifySuccess, notifyWithUndo, onMutationError } from '../../../compone
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
 import type { LineListChanges } from '../lib/entry-patch';
-import type { TreasuryBudgetInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryEntryLineInput, TreasuryPaymentMethodInput } from '@ordo/shared';
+import type { TreasuryBudgetInput, TreasuryCardInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryEntryLineInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
   ForecastEntriesQuery,
@@ -19,6 +19,8 @@ import type {
   TreasuryBudgetsQuery,
   TreasuryBudgetChartQuery,
   TreasuryLoansQuery,
+  TreasuryCardsQuery,
+  TreasuryCardDebitsQuery,
 } from '../../../graphql/graphql';
 import { execute, executeLong } from '../../../api/graphql-client';
 import { budgetTouchedKeys, entryTouchedKeys, lineSetTouchedKeys, lineTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
@@ -57,6 +59,8 @@ export type TreasuryMember = TreasurySettingsQuery['treasuryMembers'][number];
 export type TreasuryContext = TreasurySettingsQuery['treasuryContexts'][number];
 export type TreasuryRelation = TreasurySettingsQuery['treasuryRelations'][number];
 export type TreasuryEntryLine = TreasuryEntry['lines'][number];
+export type TreasuryCard = TreasuryCardsQuery['treasuryCards'][number];
+export type TreasuryCardDebit = TreasuryCardDebitsQuery['treasuryCardDebits'][number];
 
 export { treasuryKey, treasurySettingsKey };
 
@@ -78,6 +82,8 @@ graphql(`
     contextId
     methodId
     methodLabel
+    cardId
+    debitMonth
     clientId
     counterpartyId
     payerName
@@ -253,6 +259,9 @@ const ProjectionDocument = graphql(`
         occurrenceDate
         accountId
         archived
+        cardId
+        debitMonth
+        debitDoneOn
         draft
         parts {
           amount
@@ -486,6 +495,22 @@ const MoveIntoSplit = graphql(`
     }
   }
 `);
+const TransferLines = graphql(`
+  mutation TransferTreasuryEntryLines($lineIds: [ID!]!, $targetId: ID!) {
+    transferTreasuryEntryLines(lineIds: $lineIds, targetId: $targetId) {
+      id
+      label
+    }
+  }
+`);
+const TransferLinesToNewEntry = graphql(`
+  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {
+    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {
+      id
+      label
+    }
+  }
+`);
 const GroupEntries = graphql(`
   mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {
     groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {
@@ -494,6 +519,103 @@ const GroupEntries = graphql(`
     }
   }
 `);
+
+const CardsDocument = graphql(`
+  query TreasuryCards {
+    treasuryCards {
+      id
+      label
+      color
+      iconUrl
+      position
+      archived
+      accountId
+      methodId
+      debitDay
+      entryCount
+    }
+  }
+`);
+
+graphql(`
+  fragment TreasuryCardDebitFields on TreasuryCardDebit {
+    cardId
+    label
+    accountId
+    month
+    day
+    doneOn
+    date
+    status
+    amount
+    archived
+    entries {
+      id
+    }
+    occurrences {
+      entryId
+      occurrence
+      amount
+    }
+  }
+`);
+
+const CardDebitsDocument = graphql(`
+  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date) {
+    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo) {
+      ...TreasuryCardDebitFields
+    }
+  }
+`);
+
+const CreateCard = graphql(`
+  mutation CreateTreasuryCard($input: TreasuryCardInput!) {
+    createTreasuryCard(input: $input) {
+      id
+    }
+  }
+`);
+const UpdateCard = graphql(`
+  mutation UpdateTreasuryCard($id: ID!, $input: TreasuryCardPatch!) {
+    updateTreasuryCard(id: $id, input: $input) {
+      id
+    }
+  }
+`);
+const DeleteCard = graphql(`
+  mutation DeleteTreasuryCard($id: ID!) {
+    deleteTreasuryCard(id: $id)
+  }
+`);
+const SetCardDebitDone = graphql(`
+  mutation SetTreasuryCardDebitDone($cardId: ID!, $month: String!, $date: Date) {
+    setTreasuryCardDebitDone(cardId: $cardId, month: $month, date: $date) {
+      cardId
+    }
+  }
+`);
+
+/**
+ * Deferred debit cards: not archived first, then by position.
+ * @returns {UseQueryResult} Query state.
+ */
+export function useTreasuryCards() {
+  return useQuery({ queryKey: treasuryCardsKey, queryFn: async () => (await execute(CardsDocument)).treasuryCards });
+}
+
+/**
+ * Debits of the cards by card then month: of every month until a month (its movements by id, its occurrences still
+ * expected), or only those ticked « prélèvement effectué » on a day of a range (`done`: the months left aside).
+ * @param {{ toMonth: string, done?: { from: string, to: string } }} variables Last month (YYYY-MM), days ticked.
+ * @returns {UseQueryResult} Query state.
+ */
+export function useTreasuryCardDebits(variables: { toMonth: string; done?: { from: string; to: string } }) {
+  return useQuery({
+    queryKey: [...treasuryCardDebitsKey, variables],
+    queryFn: async () =>
+      (await execute(CardDebitsDocument, { toMonth: variables.toMonth, doneFrom: variables.done?.from ?? null, doneTo: variables.done?.to ?? null })).treasuryCardDebits,
+  });
+}
 
 /**
  * Treasury accounts with their balance today.
@@ -840,6 +962,14 @@ export function useTreasuryMutations() {
     createAccount: useTreasuryMutation(async (input: AccountValues) => (await execute(CreateAccount, { input })).createTreasuryAccount),
     updateAccount: useTreasuryMutation(async (variables: { id: string; input: Partial<AccountValues> }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
     deleteAccount: useTreasuryMutation(async (id: string) => (await execute(DeleteAccount, { id })).deleteTreasuryAccount),
+    // Deferred debit cards: changing the account or the payment method of one moves its movements and its debits.
+    createCard: useTreasuryMutation(async (input: TreasuryCardInput) => (await execute(CreateCard, { input })).createTreasuryCard),
+    updateCard: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryCardInput> }) => (await execute(UpdateCard, variables)).updateTreasuryCard),
+    deleteCard: useTreasuryMutation(async (id: string) => (await execute(DeleteCard, { id })).deleteTreasuryCard),
+    // A month of a card ticked « prélèvement effectué » on a day (null: no longer): the balances follow.
+    setCardDebitDone: useTreasuryMutation(
+      async (variables: { cardId: string; month: string; date: string | null }) => (await execute(SetCardDebitDone, variables)).setTreasuryCardDebitDone,
+    ),
     // A forecast created as a draft with `draft`.
     createEntry: useTreasuryMutation(async ({ draft, ...input }: TreasuryEntryInput & { draft?: boolean }) => (await execute(CreateEntry, { input, draft } as never)).createTreasuryEntry),
     // Some fields: the entry written from the answer; those that change balances, budgets or documents reload them.
@@ -872,6 +1002,13 @@ export function useTreasuryMutations() {
     group: useInvalidatingMutation(
       async (variables: { entryIds: string[]; accountId: string; date: string; label: string; amount: number; copy: boolean }) => (await execute(GroupEntries, variables)).groupTreasuryEntries,
       { invalidate: MOVED_ENTRY_KEYS },
+    ),
+    // Lines of a split go into the split of another entry, with all they carry; both keep their amount.
+    transferLines: useTreasuryMutation(async (variables: { lineIds: string[]; targetId: string }) => (await execute(TransferLines, variables)).transferTreasuryEntryLines),
+    // Lines of a split become the split of a new entry (its amount their total); the entry they leave keeps its amount.
+    transferLinesToNewEntry: useTreasuryMutation(
+      async (variables: { lineIds: string[]; accountId: string; date: string; label: string; cardId: string | null; debitMonth: string | null }) =>
+        (await execute(TransferLinesToNewEntry, variables)).transferTreasuryEntryLinesToNewEntry,
     ),
   };
 }

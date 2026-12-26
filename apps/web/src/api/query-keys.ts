@@ -54,6 +54,12 @@ export const treasuryBudgetChartKey = [...treasuryKey, 'budget-chart'];
 /** Key of the loans by relation. */
 export const treasuryLoansKey = [...treasuryKey, 'loans'];
 
+/** Key of the deferred debit cards (their settings list, the choice of a card of an entry). */
+export const treasuryCardsKey = [...treasuryKey, 'cards'];
+
+/** Key of the debits of the cards by card and month (computed from their movements). */
+export const treasuryCardDebitsKey = [...treasuryKey, 'card-debits'];
+
 /** Key of the documents open, one by one (their page: a draft shows the company and its client, payments their method). */
 export const accountingDocumentKey = [...accountingQueryKey, 'document'];
 

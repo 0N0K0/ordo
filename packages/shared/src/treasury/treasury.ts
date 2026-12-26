@@ -266,7 +266,8 @@ export const treasuryContextSchema = z.object({
 export const EVERYDAY_CONTEXT = 'Quotidien';
 export type TreasuryContextInput = z.input<typeof treasuryContextSchema>;
 
-const monthSchema = z.string().regex(/^\d{4}-\d{2}$/, 'Mois invalide.');
+/** A month, YYYY-MM (that of a budget, the month a deferred debit card debits a movement). */
+export const monthSchema = z.string().regex(/^\d{4}-\d{2}$/, 'Mois invalide.');
 
 /**
  * Budget of a month (possibly repeated) for a member, a context and a set of categories; its amount is signed: money
@@ -503,6 +504,15 @@ export function splitPayers<T>(own: T | null, lines: readonly (T | null)[], rest
   return [...new Set([...lines.map((line) => line ?? own), ...(rest ? [own] : [])])];
 }
 
+/** Refusal of a movement on a card without its month of debit. */
+export const DEBIT_MONTH_REQUIRED = 'Choisissez le mois de prélèvement.';
+/** Refusal of a month of debit without a card. */
+export const CARD_REQUIRED = 'Choisissez la carte.';
+/** Refusal of a repeated forecast on a card debited another month than that of its occurrences or the next one. */
+export const REPEATED_DEBIT_MONTH = 'Une prévision répétée est prélevée le mois même ou le mois suivant.';
+/** Months a repeated forecast on a card may be debited after each occurrence: the same month, or the next one. */
+export const DEBIT_MONTH_SHIFTS: readonly number[] = [0, 1];
+
 /** Statuses of a treasury entry: done or expected. */
 export const TREASURY_ENTRY_STATUSES = ['ACTUAL', 'FORECAST'] as const;
 
@@ -535,6 +545,10 @@ export const treasuryEntrySchema = z
     recurrence: recurrenceSchema.nullable(),
     /** Forecast only: exceptions of its repetition, kept with it (never in its rule); omitted: those it has. */
     exceptions: itemExceptionsSchema.optional(),
+    /** Deferred debit card it is paid with (none: its account itself); its account and payment method are the card's. */
+    cardId: z.string().nullable().default(null),
+    /** On a card: the month the card debits it (YYYY-MM); a repeated forecast, that of its first occurrence. */
+    debitMonth: monthSchema.nullable().default(null),
     /** Actual only: documents it settles. */
     allocations: z.array(treasuryAllocationSchema).max(50, '50 documents maximum.'),
     /** Linked entries (both ways). */
@@ -557,6 +571,12 @@ export const treasuryEntrySchema = z
     if (entry.clientId && entry.counterpartyId) {
       context.addIssue({ code: 'custom', path: ['counterpartyId'], message: 'Choisissez un client ou un tiers, pas les deux.' });
     }
+    // On a card: the card and its month of debit, both or neither.
+    if (entry.cardId && !entry.debitMonth) context.addIssue({ code: 'custom', path: ['debitMonth'], message: DEBIT_MONTH_REQUIRED });
+    if (entry.debitMonth && !entry.cardId) context.addIssue({ code: 'custom', path: ['cardId'], message: CARD_REQUIRED });
+    if (entry.cardId && entry.debitMonth && entry.status === 'FORECAST' && entry.recurrence && !DEBIT_MONTH_SHIFTS.includes(monthIndex(entry.debitMonth) - monthIndex(entry.date))) {
+      context.addIssue({ code: 'custom', path: ['debitMonth'], message: REPEATED_DEBIT_MONTH });
+    }
     // A split entry carries its categories, context, project, links and documents on its lines; the lines of other
     // entries linked to it (`linkedLineIds`) link what its lines leave.
     if (entry.lines.length) {
@@ -574,11 +594,19 @@ export const treasuryEntrySchema = z
   });
 export type TreasuryEntryInput = z.input<typeof treasuryEntrySchema>;
 
+/**
+ * Ids chosen, each once, at least one.
+ * @param {string} none Refusal of none chosen.
+ * @returns {z.ZodType} Schema.
+ */
+const chosenIdsSchema = (none: string) =>
+  z
+    .array(z.string())
+    .transform((ids) => [...new Set(ids)])
+    .refine((ids) => ids.length > 0, none);
+
 /** Entries chosen to go into the split of another one (moved, or grouped), each once. */
-const movedEntryIdsSchema = z
-  .array(z.string())
-  .transform((ids) => [...new Set(ids)])
-  .refine((ids) => ids.length > 0, 'Choisissez au moins un mouvement.');
+const movedEntryIdsSchema = chosenIdsSchema('Choisissez au moins un mouvement.');
 
 /** Entries kept and copied (`copy`), or moved: then deleted once lines. */
 const copySchema = z.boolean().default(false);
@@ -614,6 +642,33 @@ export const groupEntriesSchema = z.object({
   copy: copySchema,
 });
 export type GroupEntriesInput = z.input<typeof groupEntriesSchema>;
+
+/** Lines of a split chosen, each once, at least one. */
+const chosenLineIdsSchema = chosenIdsSchema('Choisissez au moins une ligne.');
+
+/** Refusal of lines of a repeated forecast transferred: they split every occurrence. */
+export const REPEATED_LINES_KEPT = 'Les lignes d’une prévision répétée ne se transfèrent pas : elles répartissent toutes ses occurrences.';
+
+/** Lines of a split transferred into the split of another entry (`targetId`), with all they carry. */
+export const transferLinesSchema = z.object({
+  lineIds: chosenLineIdsSchema,
+  targetId: z.string().min(1, 'Choisissez un mouvement.'),
+});
+export type TransferLinesInput = z.input<typeof transferLinesSchema>;
+
+/**
+ * Lines of a split transferred to a new entry, its split: its account, day, label and, on a deferred debit card, the
+ * card and its month of debit (both or neither, checked as for any entry).
+ */
+export const transferLinesToNewEntrySchema = z.object({
+  lineIds: chosenLineIdsSchema,
+  accountId: entryAccountSchema,
+  date: daySchema(),
+  label: requiredText(),
+  cardId: z.string().nullable().default(null),
+  debitMonth: monthSchema.nullable().default(null),
+});
+export type TransferLinesToNewEntryInput = z.input<typeof transferLinesToNewEntrySchema>;
 
 /** Refusal of pointing a repeated forecast as a whole, or a line of one: it is pointed occurrence by occurrence. */
 export const POINTED_BY_OCCURRENCE = 'Une prévision répétée se pointe occurrence par occurrence.';

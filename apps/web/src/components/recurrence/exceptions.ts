@@ -199,20 +199,21 @@ export function cardKinds(kinds: readonly RuleExceptionKind[], exception: { date
 
 /**
  * Exception of a rule once changed in its card (`PeriodExceptions`): its period, kind or reason; « supprimée » or
- * « annulée » without what « modifiée » changes; over a period, never moved to another day.
+ * « annulée » without what « modifiée » changes; over a period, never moved to another day nor debited another month (a
+ * forecast on a deferred debit card: an occurrence of a day only).
  * @param {RuleException} exception Exception.
  * @param {PeriodExceptionChange} changes Changes.
  * @returns {RuleException} Exception.
  */
 export function changedRuleException(exception: RuleException, changes: PeriodExceptionChange): RuleException {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- set again below, when it has one.
-  const { to: _to, startDate, time, amount, ...rest } = { ...exception, ...changes };
+  const { to: _to, startDate, time, amount, debitMonth, ...rest } = { ...exception, ...changes };
   const to = 'to' in changes ? changes.to : exception.to;
   const period = Boolean(to && to > rest.date);
   return {
     ...rest,
     ...(period && { to }),
-    ...(rest.kind === 'MOVED' && { ...(!period && startDate && { startDate }), ...(time && { time }), ...(amount !== null && amount !== undefined && { amount }) }),
+    ...(rest.kind === 'MOVED' && { ...(!period && startDate && { startDate }), ...(time && { time }), ...(amount !== null && amount !== undefined && { amount }), ...(!period && debitMonth && { debitMonth }) }),
   };
 }
 

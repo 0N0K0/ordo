@@ -11,6 +11,7 @@ import { DirectionBadge } from './DirectionBadge';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { AccountsSettings } from './AccountsSettings';
+import { CardsSettings } from './CardsSettings';
 import { BadgeAccountSetting } from './BadgeAccountSetting';
 import { countOf } from '../../../lib/text';
 import { useCounterpartyItems, useMethodItems } from '../hooks/use-settings-items';
@@ -148,7 +149,7 @@ function InvoiceCategories({ categories }: { categories: TreasuryCategory[] }) {
 }
 
 /**
- * Treasury settings: accounts and the account of the badge of the menu, contexts (how entries are split), categories (one tree, with sub-categories), payment methods and the counterparties that are not clients, then the columns of new views of
+ * Treasury settings: accounts and the account of the badge of the menu, contexts (how entries are split), categories (one tree, with sub-categories), payment methods, the deferred debit cards and the counterparties that are not clients, then the columns of new views of
  * its tables.
  * @returns {JSX.Element} Panel.
  */
@@ -168,6 +169,7 @@ export function SettingsPanel() {
       <CategoryList categories={categories} />
       {!perso && <InvoiceCategories categories={categories} />}
       <MethodList methods={methods} />
+      <CardsSettings />
       <CounterpartyList counterparties={counterparties} />
       {/* Last: the columns of new views of its tables (long lists). */}
       <TreasuryColumnDefaults />
