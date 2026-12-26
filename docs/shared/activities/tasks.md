@@ -48,15 +48,17 @@ Champs de `taskFormSchema` :
 
 ## `task-import.ts` — import d'un tableau de tâches
 
-La lecture et les vérifications d'un tableau de tâches en CSV, sans base : la commande `npm run tasks:import` (API, voir [Règles : tâches](../../business-rules/activities/tasks.md#import-dun-tableau-de-tâches)) s'en sert pour sa simulation et son import.
+La lecture et les vérifications d'un tableau de tâches en CSV, sans base, et la forme du rapport d'un import : l'API (`checkTaskImport`, `importTasks`, la commande `npm run tasks:import`, voir [Règles : tâches](../../business-rules/activities/tasks.md#import-dun-tableau-de-tâches)) s'en sert pour sa simulation et son import ; GraphQL le rend tel quel (`taskImportCheck`, `importTasks`).
 
 | Export | Rôle |
 | --- | --- |
 | `TASK_IMPORT_COLUMNS`, `TASK_IMPORT_SEPARATOR` | En-têtes des colonnes lues (`ID`, `Parente`, `Phase`, `Domaine`, `Tâche`, `Priorité`, `Points`, `Dépend de`, `Relative à`, `Description`), trouvées par leur nom quelle que soit leur place ; séparateur `;`. |
 | `ImportedTask`, `TaskImportError`, `TaskImportTable` | Ligne lue (ligne du tableur, lignes vides comptées, ID, ID de la parente, libellé, description, effort, priorité, jalon, catégorie (colonne « Domaine », `category`), dépendances, tâches liées) ; refus (ligne et ID, ou aucun pour le tableau entier) ; tableau lu : tâches dans l'ordre, liens « bloque » et « relative à », libellés des priorités, jalons et catégories (`categories`), IDs trouvés dans les descriptions, refus. |
-| `readTaskImport(text)` | Lit et vérifie tout le tableau (voir la règle) ; un texte qui contient U+FFFD (fichier non UTF-8) est refusé d'emblée. |
+| `readTaskImport(text, knownKeys?)` | Lit et vérifie tout le tableau (voir la règle) ; un texte qui contient U+FFFD (fichier non UTF-8) est refusé d'emblée. `knownKeys` : IDs hors du tableau qu'une ligne peut citer (parente, liens, références), les ID d'import des tâches du projet. |
+| `TaskImportCheck`, `TaskImportRow`, `TaskImportMatch`, `TaskImportCandidate`, `TaskImportChange`, `TaskImportField`, `TaskImportSummary` | Rapport d'un import (simulation ou écriture) : projet, tableau lu, valeurs à créer, sous-tâches aux valeurs propres, lignes (correspondance `IMPORT_REF` / `LABEL` / `CHOSEN` / `NEW` / `TO_CHOOSE`, tâche, candidates, champs changés avant / après), résumé (tâches créées, modifiées, inchangées, liens ajoutés), refus. |
+| `TaskImportChoice` | Choix d'une ligne à choisir : son ID et une tâche du projet, ou `null` pour une nouvelle tâche. |
 | `withTaskReferences(text, references)` | Texte markdown dont chaque ID de `references` (une `Map` ID → référence), quelle que soit sa forme, est remplacé par sa référence, les plus longs d'abord, seulement seul (voir la [règle](../../business-rules/activities/tasks.md#import-dun-tableau-de-tâches)) et hors des blocs de code, du code en ligne, des liens et des adresses ; avec le nombre de remplacements. |
-| `importedTaskInherits(task, parent)` | Une sous-tâche suit la priorité et le jalon de sa parente quand ils portent le même nom (`nameKey`) ; sinon (aucun compris) la valeur est la sienne. |
+| `importedTaskInherits(task, parent)` | Une sous-tâche suit la priorité et le jalon de sa parente (sa ligne, ou les libellés que suit une tâche du projet hors du tableau) quand ils portent le même nom (`nameKey`) ; sinon (aucun compris) la valeur est la sienne. |
 
 ## `task-inheritance.ts` — héritage des sous-tâches et dates suivies
 

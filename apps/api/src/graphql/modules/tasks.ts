@@ -13,6 +13,7 @@ import * as taskViews from '../../services/tasks/task-views';
 import * as tasks from '../../services/tasks/tasks';
 import { parseOptionalDay, readSlotCondition, readTaskHours, sumOf, TASK_CLOSE_REASONS, TASK_STATUS_CATEGORIES, taskFieldOrigin, VIEW_KINDS, type EffectiveTask, type TaskInheritableField } from '@ordo/shared';
 import { effectiveTaskOf, loadTaskInheritance } from '../../services/tasks/task-inheritance';
+import { checkTaskImport, importTasks } from '../../services/tasks/task-import';
 import { FieldOriginRef, InheritSourceEnum, TaskInheritableFieldEnum } from '../inheritance-fields';
 import type { Context } from '../context';
 import { perRequest } from '../batch';
@@ -29,7 +30,7 @@ import { locationInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
 import { ReminderInput, ReminderRef } from '../reminder-fields';
 import { DeadTimeInput, DeadTimeRef } from '../dead-time-fields';
-import { CONTRIBUTOR_LINKS, readDeadTimes, readReminders, TASK_WAIT_REASONS } from '@ordo/shared';
+import { CONTRIBUTOR_LINKS, readDeadTimes, readReminders, TASK_WAIT_REASONS, type TaskImportChoice } from '@ordo/shared';
 import { BIRTH_DATE_DESCRIPTION } from '../person-fields';
 import { readLinks } from '../../services/core/links';
 
@@ -368,6 +369,7 @@ builder.prismaObject('Task', {
     sprintIds: t.idList(relationIds('sprints', { description: 'Sprints the task is planned in.', key: 'sprintId' })),
     githubUrl: t.exposeString('githubUrl', { nullable: true, description: 'Issue on GitHub (null for a draft issue or an unlinked task).' }),
     githubNumber: t.exposeInt('githubNumber', { nullable: true }),
+    importRef: t.exposeString('importRef', { nullable: true, description: '« ID d’import »: the ID of its row in the last table of tasks imported into its project; written by the import only, cleared when it changes project.' }),
     githubLinked: t.boolean({ description: 'Synchronized with an item of a GitHub board.', resolve: (task) => task.githubItemId !== null }),
     position: t.exposeInt('position'),
     closed: t.boolean({ description: 'Closed task (done or cancelled).', resolve: (task) => task.closedAt !== null }),
@@ -452,6 +454,28 @@ const TaskProjectMoveInput = builder.inputType('TaskProjectMoveInput', {
     projectId: t.id({ description: 'Project (null: out of any project).' }),
   }),
 });
+
+const TaskImportChoiceInput = builder.inputType('TaskImportChoiceInput', {
+  description: 'Task a row of a table of tasks goes to, chosen by hand.',
+  fields: (t) => ({
+    key: t.string({ required: true, description: 'ID of the row in the table.' }),
+    taskId: t.id({ description: 'Task of the project (without another « ID d’import »); null: a new task.' }),
+  }),
+});
+
+/** Arguments of the simulation and of the import of a table of tasks. */
+const taskImportArgs = builder.args((t) => ({
+  projectId: t.id({ required: true }),
+  text: t.string({ required: true, description: 'CSV text of the table (columns found by their header, TASK_IMPORT_COLUMNS).' }),
+  choices: t.field({ type: [TaskImportChoiceInput], description: 'Task of the rows chosen by hand; omitted: none.' }),
+}));
+
+/**
+ * Choices of the rows of a table of tasks, as the import takes them.
+ * @param {readonly { key: string, taskId?: string | null }[] | null | undefined} choices Choices sent.
+ * @returns {TaskImportChoice[]} Choices (taskId null: a new task).
+ */
+const importChoices = (choices: readonly { key: string; taskId?: string | null }[] | null | undefined): TaskImportChoice[] => (choices ?? []).map((choice) => ({ key: choice.key, taskId: choice.taskId ?? null }));
 
 const TaskInput = builder.inputType('TaskInput', {
   fields: (t) => ({
@@ -624,9 +648,21 @@ builder.queryFields((t) => ({
     type: ['TaskType'],
     resolve: (query) => prisma.taskType.findMany({ ...query, orderBy: BY_POSITION }),
   }),
+  taskImportCheck: t.field({
+    type: 'JSON',
+    description: 'Simulation of the import of a table of tasks into a project, nothing written (TaskImportCheck): the task each row goes to and what it changes, the rows to choose, the refusals.',
+    args: taskImportArgs,
+    resolve: (_root, { projectId, text, choices }) => checkTaskImport(text, projectId, importChoices(choices)),
+  }),
 }));
 
 builder.mutationFields((t) => ({
+  importTasks: t.field({
+    type: 'JSON',
+    description: 'Imports a table of tasks into a project, all or nothing: adds and changes tasks, never deletes; refused while a row is to choose. Gives the check (TaskImportCheck) with imported and the rules applied after it.',
+    args: taskImportArgs,
+    resolve: (_root, { projectId, text, choices }) => importTasks(text, projectId, importChoices(choices)),
+  }),
   createTask: t.prismaField({
     type: 'Task',
     args: { input: t.arg({ type: TaskInput, required: true }) },

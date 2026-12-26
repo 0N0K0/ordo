@@ -8,7 +8,7 @@ const fake = vi.hoisted(() => ({
   linked: false,
   existingTasks: 0,
   priorities: [] as { id: string; label: string; archivedAt: Date | null }[],
-  categories: [] as { id: string; label: string; archivedAt: Date | null }[],
+  categories: [] as { id: string; label: string; archivedAt: Date | null; parentId: string | null }[],
   milestones: [] as { id: string; label: string; archivedAt: Date | null }[],
   /** Writes, in order. */
   writes: [] as [string, ...unknown[]][],
@@ -45,14 +45,23 @@ vi.mock('../src/db', async (importOriginal) => ({
   prisma: {
     project: { findUnique: async () => fake.project },
     task: {
-      count: async () => fake.existingTasks,
-      findMany: async ({ where }: { where: { id: { in: string[] } } }) => fake.tasks.filter((task) => where.id.in.includes(task.id)),
+      // The tasks of the project (as many as said, none created by the import), those created by id, the parents of all.
+      findMany: async ({ where }: { where?: { projectId?: string; id?: { in: string[] } } }) => {
+        if (where?.projectId) return Array.from({ length: fake.existingTasks }, (_, index) => ({ id: `old-${index}`, label: `Ancienne ${index}`, importRef: null, parentId: null, inheritedFields: [], categories: [] }));
+        if (where?.id) return fake.tasks.filter((task) => where.id!.in.includes(task.id));
+        return [];
+      },
+      update: async ({ where, data }: { where: { id: string }; data: unknown }) => write('importRef', where.id, data),
     },
+    taskBlock: { findMany: async () => [] },
+    taskRelation: { findMany: async () => [] },
     taskPriority: { findMany: async () => fake.priorities },
     category: { findMany: async () => fake.categories },
     milestone: { findMany: async () => fake.milestones },
   },
 }));
+
+vi.mock('../src/services/tasks/task-inheritance', () => ({ effectiveTasks: async () => new Map() }));
 
 vi.mock('../src/services/github/links', () => ({ linksByProject: async () => new Map(fake.linked ? [['project', {}]] : []) }));
 
@@ -106,6 +115,9 @@ vi.mock('../src/services/tasks/tasks', () => ({
  */
 const csv = (...rows: string[]) => ['\uFEFFID;Parente;Phase;Domaine;Tâche;Priorité;Points;Dépend de;Relative à;Description', ...rows].join('\n');
 
+/** The command line: a project without tasks, every row a new task. */
+const CLI = { emptyProject: true };
+
 /** A parent with two sub-tasks (one in another phase), and a task depending on it, all linked. */
 const TABLE = csv(
   '1.001;;Phase A;Socle;Parente;Haute;;;1.002;"Ensemble ; voir 1.002, pas `1.002`"',
@@ -119,7 +131,7 @@ beforeEach(() => {
   fake.linked = false;
   fake.existingTasks = 0;
   fake.priorities = [{ id: 'high', label: 'haute', archivedAt: null }];
-  fake.categories = [{ id: 'base', label: 'Socle', archivedAt: null }];
+  fake.categories = [{ id: 'base', label: 'Socle', archivedAt: null, parentId: null }];
   fake.milestones = [{ id: 'phase-a', label: 'Phase A', archivedAt: null }];
   fake.writes = [];
   fake.tasks = [];
@@ -129,7 +141,7 @@ beforeEach(() => {
 
 describe('import of a table of tasks', () => {
   it('simulates: says what it creates, writes nothing', async () => {
-    const check = await checkTaskImport(TABLE, 'project');
+    const check = await checkTaskImport(TABLE, 'project', [], CLI);
     expect(check.errors).toEqual([]);
     expect(check.created).toEqual({ priorities: ['Basse'], milestones: ['Phase B'], categories: ['Écrans'] });
     expect(check.ownValues).toBe(1);
@@ -137,7 +149,7 @@ describe('import of a table of tasks', () => {
   });
 
   it('creates the values missing, finds those that exist by name, then the tasks in the order of the table under their parent', async () => {
-    const result = await importTasks(TABLE, 'project');
+    const result = await importTasks(TABLE, 'project', [], CLI);
     expect(result.imported).toBe(true);
     // The rules of the workspace it made apply, told with it.
     expect(result.automations.map((rule) => [rule.label, rule.taskIds.length])).toEqual([['Nouvelles tâches à faire', 4]]);
@@ -159,8 +171,8 @@ describe('import of a table of tasks', () => {
   });
 
   it('adds the links « bloque » and « relative à » (once per pair), then replaces the IDs of the descriptions by the numbers', async () => {
-    await importTasks(TABLE, 'project');
-    expect(fake.writes.filter(([name]) => name !== 'task' && name !== 'priority' && name !== 'category' && name !== 'milestone')).toEqual([
+    await importTasks(TABLE, 'project', [], CLI);
+    expect(fake.writes.filter(([name]) => !['task', 'priority', 'category', 'milestone', 'importRef'].includes(name))).toEqual([
       ['block', 'task-2', 'task-3'],
       ['block', 'task-1', 'task-4'],
       ['block', 'task-3', 'task-4'],
@@ -174,7 +186,7 @@ describe('import of a table of tasks', () => {
     fake.linked = true;
     fake.existingTasks = 2;
     fake.priorities = [{ id: 'high', label: 'Haute', archivedAt: new Date() }];
-    const result = await importTasks(TABLE, 'project');
+    const result = await importTasks(TABLE, 'project', [], CLI);
     expect(result.imported).toBe(false);
     expect(result.errors.map((error) => error.message)).toEqual([
       'Le projet est lié à un tableau GitHub : ses tâches sont celles du tableau, l’import est refusé.',
@@ -185,14 +197,14 @@ describe('import of a table of tasks', () => {
   });
 
   it('writes nothing while a row is refused', async () => {
-    const result = await importTasks(csv('1.001;;;;Tâche;;;1.009;;'), 'project');
+    const result = await importTasks(csv('1.001;;;;Tâche;;;1.009;;'), 'project', [], CLI);
     expect(result.errors).toEqual([{ line: 2, key: '1.001', message: 'Dépend de : « 1.009 » absente du tableau.' }]);
     expect(fake.writes).toEqual([]);
   });
 
   it('runs every write in one transaction: a failure fails the whole import', async () => {
     fake.failOn = 'Branchement';
-    await expect(importTasks(TABLE, 'project')).rejects.toThrow('Échec');
+    await expect(importTasks(TABLE, 'project', [], CLI)).rejects.toThrow('Échec');
     expect(fake.writes.length).toBeGreaterThan(0);
     expect(fake.outside).toBe(0);
   });
