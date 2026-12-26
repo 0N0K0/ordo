@@ -22,6 +22,7 @@ import {
 } from '@tanstack/react-table';
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { sumOf } from '@ordo/shared';
 
 import { ColumnHeaderMenu, type ColumnMove } from '../toolbar/ColumnHeaderMenu';
 import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_WIDTH, MIN_WIDTH, toggleSort, withOrder, withVisibility, type ColumnAlign, type ShownColumn } from './data-table';
@@ -362,6 +363,9 @@ export function DataTable<R>({
   const foldable = tree && hasSubRows(items);
 
   const lastStart = columnPinning.start.at(-1);
+  const leadIds = columnPinning.start.filter((id) => id === LEAD_COLUMN || id === LEADING_COLUMN);
+  // Width of the cells pinned before the columns: the content of a row across the columns stays after them.
+  const beforeWidth = sumOf(leadIds, (id) => table.getColumn(id)?.getSize() ?? 0);
   /**
    * Attributes of the cells of a column pinned while the table scrolls sideways (the cells before the columns, the
    * columns pinned, the actions), none for the others: its side, its offset (TanStack), and the line separating the last
@@ -385,7 +389,7 @@ export function DataTable<R>({
    * @returns {CellPin} Attributes.
    */
   const leadPin = (): CellPin => {
-    const pins = columnPinning.start.filter((id) => id === LEAD_COLUMN || id === LEADING_COLUMN).map(pinOf);
+    const pins = leadIds.map(pinOf);
     return pins.length ? { 'data-pinned': 'start', ...(pins.some((pin) => pin['data-pin-edge']) && { 'data-pin-edge': true as const }), style: { insetInlineStart: 0 } } : {};
   };
 
@@ -516,7 +520,7 @@ export function DataTable<R>({
   };
 
   /**
-   * Row adding one, across the table.
+   * Row adding one, across the table: its content stays after the cells pinned before it while the table scrolls sideways.
    * @param {RowGroup<R> | null} group Group it adds to (null: the table).
    * @param {ReactNode} content Its content.
    * @returns {Entry} Row.
@@ -528,7 +532,11 @@ export function DataTable<R>({
       render: (attrs) => (
         <Table.Tr key={key} {...attrs} className={classes.addRow}>
           {before > 0 && <Table.Td colSpan={before} {...leadPin()} />}
-          <Table.Td colSpan={shown.length + 1}>{content}</Table.Td>
+          <Table.Td colSpan={shown.length + 1} className={classes.acrossCell}>
+            <div className={classes.stuckStart} style={{ '--stuck-start': `${beforeWidth}px` } as CSSProperties}>
+              {content}
+            </div>
+          </Table.Td>
         </Table.Tr>
       ),
     };
@@ -584,7 +592,7 @@ export function DataTable<R>({
     };
   };
   /**
-   * Details unfolded under a row, across the table.
+   * Details unfolded under a row, across the table: they stay at the start of the visible area while it scrolls sideways.
    * @param {(typeof visibleRows)[number]} row Its row.
    * @param {ReactNode} content Its details.
    * @returns {Entry} Row.
@@ -595,8 +603,8 @@ export function DataTable<R>({
       key: detailsKey,
       render: (attrs) => (
         <Table.Tr key={detailsKey} {...attrs} className={classes.details}>
-          <Table.Td colSpan={span} className={classes.detailsCell}>
-            {content}
+          <Table.Td colSpan={span} className={`${classes.acrossCell} ${classes.detailsCell}`}>
+            <div className={classes.stuckStart}>{content}</div>
           </Table.Td>
         </Table.Tr>
       ),

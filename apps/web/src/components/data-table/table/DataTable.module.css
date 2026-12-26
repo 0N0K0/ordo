@@ -211,9 +211,39 @@
     background-color: var(--mantine-color-default-hover);
   }
 
+  /*
+   * Cell across the table (a group heading, a row adding one, the details of a row): its content stays at the start of
+   * the visible area while the table scrolls sideways (`.stuckStart`), which carries its side paddings.
+   */
+  .acrossCell {
+    /* Espacement */
+    padding-inline: 0;
+  }
+
+  /*
+   * Content of a cell across the table: stuck at the start of the scrolling area (after the cells pinned before it:
+   * `--stuck-start`), as wide as the area shows at most (`--onoko-table-visible-width`, useStickyHead).
+   */
+  .stuckStart {
+    /* Position */
+    position: sticky;
+    inset-inline-start: var(--stuck-start, 0px);
+
+    /* Dimension */
+    box-sizing: border-box;
+    max-width: calc(var(--onoko-table-visible-width, 100%) - var(--stuck-start, 0px));
+
+    /* Espacement */
+    padding-inline: var(--table-horizontal-spacing, var(--mantine-spacing-xs));
+
+    .detailsCell > & {
+      padding-inline: var(--mantine-spacing-xl) var(--mantine-spacing-md);
+    }
+  }
+
   .detailsCell {
     /* Espacement */
-    padding: var(--mantine-spacing-xs) var(--mantine-spacing-md) var(--mantine-spacing-sm) var(--mantine-spacing-xl);
+    padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   }
 
   /* Cell of the bulk selection: a change made in one applies to all. */
@@ -246,9 +276,9 @@
       font-style: italic;
     }
 
-    /* Arrière-Plan: its tint, also laid on its pinned cells (`--row-tint`). */
+    /* Arrière-Plan: its tint, also laid on its pinned cells (`--row-tint`); a checked or open row keeps its own when hovered. */
     @media (hover: hover) {
-      &[data-hover]:hover {
+      &[data-hover]:hover:not([data-selected], [data-active]) {
         --row-tint: var(--tr-hover-bg);
       }
     }
@@ -265,7 +295,10 @@
       background-color: var(--mantine-primary-color-light-hover);
     }
 
-    /* Effets: its cells toned down, a pinned one under a veil of the background (it hides what scrolls under it). */
+    /*
+     * Effets: its cells toned down; a pinned one (opaque: it hides what scrolls under it) under a veil of its own
+     * background (the page and the tint of its row) as opaque as the others are transparent, the same shade as them.
+     */
     &[data-archived] > td:not([data-pinned]),
     &[data-done] > td:not([data-pinned]) {
       opacity: var(--onoko-muted-opacity);
@@ -273,16 +306,32 @@
 
     &[data-archived] > td[data-pinned]::after,
     &[data-done] > td[data-pinned]::after {
-      /* Position */
+      /* Position: above its content, not above its lines (the line under it, its separating line). */
       position: absolute;
-      inset: 0;
+      inset: 0 0 1px;
 
       /* Arrière-Plan */
-      background-color: color-mix(in srgb, var(--mantine-color-body) calc((1 - var(--onoko-muted-opacity)) * 100%), transparent);
+      background-color: var(--mantine-color-body);
+      background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+
+      /* Effets */
+      opacity: calc(1 - var(--onoko-muted-opacity));
 
       /* Interaction */
       pointer-events: none;
       content: '';
+    }
+
+    &[data-archived] > td[data-pinned='start'][data-pin-edge]::after,
+    &[data-done] > td[data-pinned='start'][data-pin-edge]::after {
+      /* Position */
+      inset-inline-end: 1px;
+    }
+
+    &[data-archived] > td[data-pinned='end'][data-pin-edge]::after,
+    &[data-done] > td[data-pinned='end'][data-pin-edge]::after {
+      /* Position */
+      inset-inline-start: 1px;
     }
 
     &[data-dragging] {
@@ -341,7 +390,9 @@
 
     /* Arrière-Plan */
     background-color: var(--mantine-color-body);
-    background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+    background-image:
+      linear-gradient(var(--cell-tint, transparent), var(--cell-tint, transparent)),
+      linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
 
     /* Bordures: a sticky cell loses the borders of the collapsed table, drawn again (the line under it, its separating line). */
     box-shadow:
@@ -356,9 +407,9 @@
       --pin-line: inset 1px 0 0 var(--table-border-color);
     }
 
-    /* A pinned cell selected for a bulk edit: the tint and the frame of the selection, over the background. */
+    /* A pinned cell selected for a bulk edit: the tint and the frame of the selection, over the tint of its row. */
     &[data-bulk-selected] {
-      --row-tint: var(--mantine-primary-color-light);
+      --cell-tint: var(--mantine-primary-color-light);
 
       background-color: var(--mantine-color-body);
       box-shadow:

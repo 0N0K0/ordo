@@ -22,31 +22,34 @@ interface GroupHeaderRowProps {
 }
 
 /**
- * Heading of a group of rows, the same in every table: folds its rows, tells their number (and a summary).
+ * Heading of a group of rows, the same in every table: folds its rows, tells their number (and a summary); its content
+ * stays at the start of the visible area while the table scrolls sideways.
  * @param {GroupHeaderRowProps} props Component props.
  * @returns {JSX.Element} Row.
  */
 export function GroupHeaderRow({ label, count, summary, span, collapsed, onToggle, color = null, depth = 0, trProps }: GroupHeaderRowProps) {
   return (
     <Table.Tr {...trProps} className={classes.groupRow} data-depth={depth}>
-      <Table.Td colSpan={span} style={depth ? { paddingLeft: `calc(var(--mantine-spacing-xs) + ${depth} * var(--mantine-spacing-lg))` } : undefined}>
-        <FoldHeading
-          expanded={!collapsed}
-          onToggle={onToggle}
-          count={count}
-          icon={color && <ColorSwatch color={color} size={12} />}
-          aside={
-            summary && (
-              <Text size="sm" c="dimmed">
-                {summary}
-              </Text>
-            )
-          }
-        >
-          <Text size="sm" fw={depth === 0 ? 700 : 600}>
-            {label}
-          </Text>
-        </FoldHeading>
+      <Table.Td colSpan={span} className={classes.acrossCell}>
+        <div className={classes.stuckStart} style={depth ? { paddingInlineStart: `calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + ${depth} * var(--mantine-spacing-lg))` } : undefined}>
+          <FoldHeading
+            expanded={!collapsed}
+            onToggle={onToggle}
+            count={count}
+            icon={color && <ColorSwatch color={color} size={12} />}
+            aside={
+              summary && (
+                <Text size="sm" c="dimmed">
+                  {summary}
+                </Text>
+              )
+            }
+          >
+            <Text size="sm" fw={depth === 0 ? 700 : 600}>
+              {label}
+            </Text>
+          </FoldHeading>
+        </div>
       </Table.Td>
     </Table.Tr>
   );
