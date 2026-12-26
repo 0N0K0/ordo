@@ -33,6 +33,7 @@ import * as statuses from '../../services/accounting/document-statuses';
 import * as tracking from '../../services/accounting/document-tracking';
 import * as treasury from '../../services/treasury/treasury';
 import * as moves from '../../services/treasury/treasury-moves';
+import * as transfers from '../../services/treasury/treasury-line-transfers';
 import * as roles from '../../services/treasury/treasury-account-roles';
 import * as settings from '../../services/treasury/treasury-settings';
 import * as budgets from '../../services/treasury/treasury-budgets';
@@ -1551,5 +1552,27 @@ builder.mutationFields((t) => ({
       copy: t.arg.boolean({ description: 'The entries stay, copied as lines.' }),
     },
     resolve: (query, _root, { copy, ...args }) => reloaded(prisma.treasuryEntry, query, moves.groupEntries({ ...args, copy: copy ?? false })),
+  }),
+  transferTreasuryEntryLines: t.prismaField({
+    type: 'TreasuryEntry',
+    description:
+      'Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with all they carry; both keep their amount (what the lines split is not split any more in the entry they leave). Gives the entry taking them.',
+    args: { lineIds: t.arg.idList({ required: true }), targetId: t.arg.id({ required: true }) },
+    resolve: (query, _root, args) => reloaded(prisma.treasuryEntry, query, transfers.transferLines(args)),
+  }),
+  transferTreasuryEntryLinesToNewEntry: t.prismaField({
+    type: 'TreasuryEntry',
+    description:
+      'Transfers lines of the split of an entry (an actual entry or a simple forecast) to a new entry of the same status whose split they become, with all they carry; its amount is their total, the entry they leave keeps its own. Gives the new entry.',
+    args: {
+      lineIds: t.arg.idList({ required: true }),
+      accountId: t.arg.id({ required: true }),
+      date: t.arg({ type: 'Date', required: true }),
+      label: t.arg.string({ required: true }),
+      cardId: t.arg.id({ description: 'Deferred debit card it is paid with (with debitMonth): its account and payment method are the card’s.' }),
+      debitMonth: t.arg.string({ description: 'On a card: the month the card debits it (YYYY-MM).' }),
+    },
+    resolve: (query, _root, { cardId, debitMonth, ...args }) =>
+      reloaded(prisma.treasuryEntry, query, transfers.transferLinesToNewEntry({ ...args, cardId: cardId ?? null, debitMonth: debitMonth ?? null })),
   }),
 }));

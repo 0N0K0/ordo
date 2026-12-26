@@ -21,9 +21,8 @@ import { useProjectTree } from '../../projects/api';
 import { useShownAccounts } from '../hooks/use-shown-accounts';
 import { shownItems } from '../lib/account-balances';
 import { treasuryKey, useTreasuryCards, useTreasuryMutations, useTreasurySettings, type ForecastEntry, type TreasuryEntry } from '../api';
-import { cardChange, debitShift, shiftedDebitMonth } from '../lib/cards';
-import { MonthField } from '../../../components/inputs/MonthField';
-import { monthOfDay } from '../../../lib/dates';
+import { debitShift, shiftedDebitMonth } from '../lib/cards';
+import { CardDebitFields } from './CardDebitFields';
 import { categoryOptions } from '../lib/categories';
 import { DIRECTION_OPTIONS } from '../lib/direction';
 import { linkedEntryLink, type LineLink } from '../lib/lines';
@@ -303,45 +302,16 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, draft = false, on
                 })
               }
             />
-            {shownCards.length > 0 && (
-              <Group gap="sm" align="flex-start" grow>
-                <Select
-                  label="Sur une carte"
-                  placeholder="Non"
-                  clearable
-                  {...itemSelectProps(shownCards, values.cardId)}
-                  value={values.cardId}
-                  error={form.errors.cardId}
-                  readOnly={readOnly}
-                  // Its account, payment method and month of debit go with it, saved together.
-                  onChange={(cardId) => changeTogether(cardChange(shownCards.find((card) => card.id === cardId), values))}
-                />
-                {onCard &&
-                  (repeatedOnCard ? (
-                    <Select
-                      label="Mois de prélèvement"
-                      allowDeselect={false}
-                      data={[
-                        { value: '0', label: 'Prélevée le mois même' },
-                        { value: '1', label: 'Prélevée le mois suivant' },
-                      ]}
-                      value={shift === 0 || shift === 1 ? String(shift) : null}
-                      error={form.errors.debitMonth}
-                      readOnly={readOnly}
-                      onChange={(value) => value && values.date && form.setFieldValue('debitMonth', shiftedDebitMonth(values.date, Number(value)))}
-                    />
-                  ) : (
-                    <MonthField
-                      label="Mois de prélèvement"
-                      required
-                      value={values.debitMonth ? `${values.debitMonth}-01` : null}
-                      error={form.errors.debitMonth}
-                      readOnly={readOnly}
-                      onChange={(value) => value && form.setFieldValue('debitMonth', monthOfDay(value))}
-                    />
-                  ))}
-              </Group>
-            )}
+            <CardDebitFields
+              cards={shownCards}
+              values={values}
+              repeated={repeatedOnCard}
+              errors={form.errors}
+              readOnly={readOnly}
+              // Its account, payment method and month of debit go with it, saved together.
+              onCard={changeTogether}
+              onDebitMonth={(month) => form.setFieldValue('debitMonth', month)}
+            />
             <SegmentedControl
               // A draft is only a forecast (made active first to become actual).
               data={[

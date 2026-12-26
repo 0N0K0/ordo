@@ -495,6 +495,22 @@ const MoveIntoSplit = graphql(`
     }
   }
 `);
+const TransferLines = graphql(`
+  mutation TransferTreasuryEntryLines($lineIds: [ID!]!, $targetId: ID!) {
+    transferTreasuryEntryLines(lineIds: $lineIds, targetId: $targetId) {
+      id
+      label
+    }
+  }
+`);
+const TransferLinesToNewEntry = graphql(`
+  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {
+    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {
+      id
+      label
+    }
+  }
+`);
 const GroupEntries = graphql(`
   mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {
     groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {
@@ -986,6 +1002,13 @@ export function useTreasuryMutations() {
     group: useInvalidatingMutation(
       async (variables: { entryIds: string[]; accountId: string; date: string; label: string; amount: number; copy: boolean }) => (await execute(GroupEntries, variables)).groupTreasuryEntries,
       { invalidate: MOVED_ENTRY_KEYS },
+    ),
+    // Lines of a split go into the split of another entry, with all they carry; both keep their amount.
+    transferLines: useTreasuryMutation(async (variables: { lineIds: string[]; targetId: string }) => (await execute(TransferLines, variables)).transferTreasuryEntryLines),
+    // Lines of a split become the split of a new entry (its amount their total); the entry they leave keeps its amount.
+    transferLinesToNewEntry: useTreasuryMutation(
+      async (variables: { lineIds: string[]; accountId: string; date: string; label: string; cardId: string | null; debitMonth: string | null }) =>
+        (await execute(TransferLinesToNewEntry, variables)).transferTreasuryEntryLinesToNewEntry,
     ),
   };
 }

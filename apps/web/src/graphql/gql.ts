@@ -526,6 +526,8 @@ type Documents = {
     "\n  mutation DeleteTreasuryEntry($id: ID!) {\n    deleteTreasuryEntry(id: $id)\n  }\n": typeof types.DeleteTreasuryEntryDocument,
     "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest) {\n      id\n    }\n  }\n": typeof types.RealizeTreasuryForecastDocument,
     "\n  mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {\n    moveTreasuryEntriesIntoSplit(entryIds: $entryIds, targetId: $targetId, copy: $copy) {\n      id\n      label\n    }\n  }\n": typeof types.MoveTreasuryEntriesIntoSplitDocument,
+    "\n  mutation TransferTreasuryEntryLines($lineIds: [ID!]!, $targetId: ID!) {\n    transferTreasuryEntryLines(lineIds: $lineIds, targetId: $targetId) {\n      id\n      label\n    }\n  }\n": typeof types.TransferTreasuryEntryLinesDocument,
+    "\n  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {\n    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {\n      id\n      label\n    }\n  }\n": typeof types.TransferTreasuryEntryLinesToNewEntryDocument,
     "\n  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {\n    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {\n      id\n      label\n    }\n  }\n": typeof types.GroupTreasuryEntriesDocument,
     "\n  query TreasuryCards {\n    treasuryCards {\n      id\n      label\n      color\n      iconUrl\n      position\n      archived\n      accountId\n      methodId\n      debitDay\n      entryCount\n    }\n  }\n": typeof types.TreasuryCardsDocument,
     "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n    }\n  }\n": typeof types.TreasuryCardDebitFieldsFragmentDoc,
@@ -1079,6 +1081,8 @@ const documents: Documents = {
     "\n  mutation DeleteTreasuryEntry($id: ID!) {\n    deleteTreasuryEntry(id: $id)\n  }\n": types.DeleteTreasuryEntryDocument,
     "\n  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {\n    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest) {\n      id\n    }\n  }\n": types.RealizeTreasuryForecastDocument,
     "\n  mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {\n    moveTreasuryEntriesIntoSplit(entryIds: $entryIds, targetId: $targetId, copy: $copy) {\n      id\n      label\n    }\n  }\n": types.MoveTreasuryEntriesIntoSplitDocument,
+    "\n  mutation TransferTreasuryEntryLines($lineIds: [ID!]!, $targetId: ID!) {\n    transferTreasuryEntryLines(lineIds: $lineIds, targetId: $targetId) {\n      id\n      label\n    }\n  }\n": types.TransferTreasuryEntryLinesDocument,
+    "\n  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {\n    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {\n      id\n      label\n    }\n  }\n": types.TransferTreasuryEntryLinesToNewEntryDocument,
     "\n  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {\n    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {\n      id\n      label\n    }\n  }\n": types.GroupTreasuryEntriesDocument,
     "\n  query TreasuryCards {\n    treasuryCards {\n      id\n      label\n      color\n      iconUrl\n      position\n      archived\n      accountId\n      methodId\n      debitDay\n      entryCount\n    }\n  }\n": types.TreasuryCardsDocument,
     "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n    }\n  }\n": types.TreasuryCardDebitFieldsFragmentDoc,
@@ -3165,6 +3169,14 @@ export function graphql(source: "\n  mutation RealizeTreasuryForecast($id: ID!, 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {\n    moveTreasuryEntriesIntoSplit(entryIds: $entryIds, targetId: $targetId, copy: $copy) {\n      id\n      label\n    }\n  }\n"): typeof import('./graphql').MoveTreasuryEntriesIntoSplitDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation TransferTreasuryEntryLines($lineIds: [ID!]!, $targetId: ID!) {\n    transferTreasuryEntryLines(lineIds: $lineIds, targetId: $targetId) {\n      id\n      label\n    }\n  }\n"): typeof import('./graphql').TransferTreasuryEntryLinesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {\n    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {\n      id\n      label\n    }\n  }\n"): typeof import('./graphql').TransferTreasuryEntryLinesToNewEntryDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

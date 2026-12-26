@@ -6017,6 +6017,26 @@ export type MoveTreasuryEntriesIntoSplitMutationVariables = Exact<{
 
 export type MoveTreasuryEntriesIntoSplitMutation = { moveTreasuryEntriesIntoSplit: { id: string, label: string } };
 
+export type TransferTreasuryEntryLinesMutationVariables = Exact<{
+  lineIds: Array<string | number> | string | number;
+  targetId: string | number;
+}>;
+
+
+export type TransferTreasuryEntryLinesMutation = { transferTreasuryEntryLines: { id: string, label: string } };
+
+export type TransferTreasuryEntryLinesToNewEntryMutationVariables = Exact<{
+  lineIds: Array<string | number> | string | number;
+  accountId: string | number;
+  date: string;
+  label: string;
+  cardId?: string | number | null | undefined;
+  debitMonth?: string | null | undefined;
+}>;
+
+
+export type TransferTreasuryEntryLinesToNewEntryMutation = { transferTreasuryEntryLinesToNewEntry: { id: string, label: string } };
+
 export type GroupTreasuryEntriesMutationVariables = Exact<{
   entryIds: Array<string | number> | string | number;
   accountId: string | number;
@@ -15812,6 +15832,29 @@ export const MoveTreasuryEntriesIntoSplitDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<MoveTreasuryEntriesIntoSplitMutation, MoveTreasuryEntriesIntoSplitMutationVariables>;
+export const TransferTreasuryEntryLinesDocument = new TypedDocumentString(`
+    mutation TransferTreasuryEntryLines($lineIds: [ID!]!, $targetId: ID!) {
+  transferTreasuryEntryLines(lineIds: $lineIds, targetId: $targetId) {
+    id
+    label
+  }
+}
+    `) as unknown as TypedDocumentString<TransferTreasuryEntryLinesMutation, TransferTreasuryEntryLinesMutationVariables>;
+export const TransferTreasuryEntryLinesToNewEntryDocument = new TypedDocumentString(`
+    mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {
+  transferTreasuryEntryLinesToNewEntry(
+    lineIds: $lineIds
+    accountId: $accountId
+    date: $date
+    label: $label
+    cardId: $cardId
+    debitMonth: $debitMonth
+  ) {
+    id
+    label
+  }
+}
+    `) as unknown as TypedDocumentString<TransferTreasuryEntryLinesToNewEntryMutation, TransferTreasuryEntryLinesToNewEntryMutationVariables>;
 export const GroupTreasuryEntriesDocument = new TypedDocumentString(`
     mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {
   groupTreasuryEntries(

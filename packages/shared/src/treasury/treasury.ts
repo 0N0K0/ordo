@@ -594,11 +594,19 @@ export const treasuryEntrySchema = z
   });
 export type TreasuryEntryInput = z.input<typeof treasuryEntrySchema>;
 
+/**
+ * Ids chosen, each once, at least one.
+ * @param {string} none Refusal of none chosen.
+ * @returns {z.ZodType} Schema.
+ */
+const chosenIdsSchema = (none: string) =>
+  z
+    .array(z.string())
+    .transform((ids) => [...new Set(ids)])
+    .refine((ids) => ids.length > 0, none);
+
 /** Entries chosen to go into the split of another one (moved, or grouped), each once. */
-const movedEntryIdsSchema = z
-  .array(z.string())
-  .transform((ids) => [...new Set(ids)])
-  .refine((ids) => ids.length > 0, 'Choisissez au moins un mouvement.');
+const movedEntryIdsSchema = chosenIdsSchema('Choisissez au moins un mouvement.');
 
 /** Entries kept and copied (`copy`), or moved: then deleted once lines. */
 const copySchema = z.boolean().default(false);
@@ -634,6 +642,33 @@ export const groupEntriesSchema = z.object({
   copy: copySchema,
 });
 export type GroupEntriesInput = z.input<typeof groupEntriesSchema>;
+
+/** Lines of a split chosen, each once, at least one. */
+const chosenLineIdsSchema = chosenIdsSchema('Choisissez au moins une ligne.');
+
+/** Refusal of lines of a repeated forecast transferred: they split every occurrence. */
+export const REPEATED_LINES_KEPT = 'Les lignes d’une prévision répétée ne se transfèrent pas : elles répartissent toutes ses occurrences.';
+
+/** Lines of a split transferred into the split of another entry (`targetId`), with all they carry. */
+export const transferLinesSchema = z.object({
+  lineIds: chosenLineIdsSchema,
+  targetId: z.string().min(1, 'Choisissez un mouvement.'),
+});
+export type TransferLinesInput = z.input<typeof transferLinesSchema>;
+
+/**
+ * Lines of a split transferred to a new entry, its split: its account, day, label and, on a deferred debit card, the
+ * card and its month of debit (both or neither, checked as for any entry).
+ */
+export const transferLinesToNewEntrySchema = z.object({
+  lineIds: chosenLineIdsSchema,
+  accountId: entryAccountSchema,
+  date: daySchema(),
+  label: requiredText(),
+  cardId: z.string().nullable().default(null),
+  debitMonth: monthSchema.nullable().default(null),
+});
+export type TransferLinesToNewEntryInput = z.input<typeof transferLinesToNewEntrySchema>;
 
 /** Refusal of pointing a repeated forecast as a whole, or a line of one: it is pointed occurrence by occurrence. */
 export const POINTED_BY_OCCURRENCE = 'Une prévision répétée se pointe occurrence par occurrence.';

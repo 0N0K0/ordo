@@ -47,6 +47,7 @@ Options de sélection des éléments d'une liste plate de réglages, avec leur a
 - `listSelectProps(items, label?, keep?)` : props `data` + `renderOption` d'un `Select` ou `MultiSelect` de ces éléments.
 - `chosenAvatar(items, value, label?)` : avatar de l'élément choisi, à mettre avant la valeur.
 - `itemSelectProps(items, value, label?, keep = value)` : props d'un `Select` d'un seul élément : `listSelectProps` + `leftSection` = avatar du choix. ~16 fichiers, surtout la trésorerie.
-- Types internes : `ItemOption` (option avec `color`, `iconUrl`), `OptionItem` (élément d'entrée : `id`, `label`, `color`, `iconUrl`, `archived`), `KeptValues`.
+- `OptionItem` (export, type) : élément d'entrée des listes (`id`, `label`, `color`, `iconUrl`, `archived`), ce qu’un champ d’une liste d’éléments accepte (`CardDebitFields`).
+- Types internes : `ItemOption` (option avec `color`, `iconUrl`), `KeptValues`.
 
 eslint impose `itemSelectProps` / `chosenAvatar` (avatar de choix écrit à la main interdit) et `itemChoices`.

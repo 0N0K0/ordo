@@ -141,13 +141,21 @@ const successToast = (message: string) => ({ color: FEEDBACK_COLORS.success, ico
 const errorToast = (message: string) => ({ color: FEEDBACK_COLORS.error, icon: <ErrorFeedbackIcon />, title: 'Erreur', message, autoClose: false as const });
 
 /**
- * Shows a success toast that closes on its own.
+ * Shows a success toast that closes on its own; with actions (open the item made…), a little later, its actions under
+ * the message.
  * @param {string} message Message to display.
+ * @param {NotifyAction[]} [actions] Actions. Optional. Default = none.
  * @returns {void}
  */
-export function notifySuccess(message: string): void {
+export function notifySuccess(message: string, actions: NotifyAction[] = []): void {
+  if (!actions.length) {
+    // eslint-disable-next-line no-restricted-syntax -- the toasts of the app.
+    notifications.show(successToast(message));
+    return;
+  }
+  const id = `ordo-success-${(sequence += 1)}`;
   // eslint-disable-next-line no-restricted-syntax -- the toasts of the app.
-  notifications.show(successToast(message));
+  notifications.show({ ...successToast(message), id, message: toastBody(id, [message], actions), autoClose: AUTO_CLOSE_READ_MS });
 }
 
 /**

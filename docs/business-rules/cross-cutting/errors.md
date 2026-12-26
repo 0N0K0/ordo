@@ -63,6 +63,7 @@ L'extension `fields` porte un message par chemin de champ (`« label »`, `« li
 - Doublon : « Un statut porte déjà ce libellé. », etc. (voir [Nommage](naming.md)).
 - Espace personnel : « Indisponible dans un espace personnel (X). » (voir [Espaces et accès](workspaces-and-access.md)).
 - Temps passé : « Le début ne peut pas être dans le futur. » (`TIME_START_IN_FUTURE`), « Un temps ne peut pas finir dans le futur. » (`TIME_END_IN_FUTURE`), sous le début ou la durée (voir [Temps passé](../activities/time.md#temps-saisi-à-la-main)).
+- Trésorerie, transférer des lignes : « Choisissez au moins une ligne. », « Choisissez des lignes d’un seul mouvement. », « Les lignes d’une prévision répétée ne se transfèrent pas : elles répartissent toutes ses occurrences. », « Ces lignes font 0 € : un mouvement ne peut pas être nul. » (sous `lineIds`), « Choisissez un mouvement. », « Choisissez un autre mouvement que celui des lignes. », « Les lignes d’un mouvement réel ne vont que dans un mouvement réel. » (sous `targetId`) (voir [Transférer des lignes](../finances/treasury.md#transférer-des-lignes)).
 - Cartographie : « Le service de cartographie ne répond pas. », « Le service de cartographie a répondu N. », « Aucun itinéraire trouvé entre ces deux points. » (`apps/api/src/services/core/geo.ts`).
 
 ## Utilitaires

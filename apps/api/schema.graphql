@@ -4332,6 +4332,29 @@ type Mutation {
   transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): Dashboard!
 
   """
+  Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with all they carry; both keep their amount (what the lines split is not split any more in the entry they leave). Gives the entry taking them.
+  """
+  transferTreasuryEntryLines(lineIds: [ID!]!, targetId: ID!): TreasuryEntry!
+
+  """
+  Transfers lines of the split of an entry (an actual entry or a simple forecast) to a new entry of the same status whose split they become, with all they carry; its amount is their total, the entry they leave keeps its own. Gives the new entry.
+  """
+  transferTreasuryEntryLinesToNewEntry(
+    accountId: ID!
+
+    """
+    Deferred debit card it is paid with (with debitMonth): its account and payment method are the card’s.
+    """
+    cardId: ID
+    date: Date!
+
+    """On a card: the month the card debits it (YYYY-MM)."""
+    debitMonth: String
+    label: String!
+    lineIds: [ID!]!
+  ): TreasuryEntry!
+
+  """
   Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.
   """
   turnTreasuryMemberIntoRelation(
