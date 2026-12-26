@@ -16,7 +16,7 @@ import type { RelationValues } from '../api';
 
 /**
  * Queries a change of some fields of an entry reloads besides the entry written from its answer: its label, the
- * projection and the entries showing it as a link (lists, forecasts, search, one entry); its payer, the projection and
+ * projection, the loans (its loan lines) and the entries showing it as a link (lists, forecasts, search, one entry); its payer, the projection and
  * the settings (the entries of a counterparty); its method, the settings (the entries of a method) and the open
  * documents (their payments show it); its project, note, link, value date and supporting documents, nothing; the
  * others (account, dates, amount, status, repetition, category, split, links, documents settled), what follows the
@@ -28,7 +28,7 @@ export function entryTouchedKeys(input: Partial<TreasuryEntryInput>): QueryKey[]
   return touchedKeys(
     input,
     {
-      label: [treasuryProjectionKey, ...TREASURY_ENTRY_KEYS],
+      label: [treasuryProjectionKey, treasuryLoansKey, ...TREASURY_ENTRY_KEYS],
       clientId: [treasuryProjectionKey, treasurySettingsKey],
       counterpartyId: [treasuryProjectionKey, treasurySettingsKey],
       methodId: [treasurySettingsKey, accountingDocumentKey],

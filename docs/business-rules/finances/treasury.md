@@ -402,10 +402,11 @@ Lignes lues par la source « Budgets » des graphiques ([Tableaux de bord](../re
 
 Source : `apps/api/src/services/treasury/treasury-loans.ts`.
 
-- Une ligne est un prêt quand elle est marquée `loan` avec une relation, dans un mouvement **réel**.
+- Une ligne est un prêt quand elle est marquée `loan` avec une relation (même règle pour un mouvement réel et une prévision : « Un prêt se fait avec une relation. »).
+- Lignes prises (`treasuryLoans(until)`, aujourd’hui à Paris) : celles des mouvements **réels** ; celles des **prévisions** des comptes ouverts (comme le prévisionnel de tous les comptes ; archivées comprises, comptées partout comme tout mouvement archivé), pour chaque occurrence encore attendue jusqu’à `until` (la fin du prévisionnel), retards compris (`forecastOccurrences`, comme le prévisionnel : une prévision répétée, chacune de ses occurrences ni annulées ni réalisées ; une occurrence « modifiée », son autre montant réparti par ses lignes). Une prévision réalisée n’est pas comptée deux fois : seul le mouvement réel qui la réalise compte ; réalisée en partie, seules ses parts non réalisées comptent.
 - Une sortie vers la relation lui prête (ou lui rembourse ce qu’on lui doit) ; une entrée venant d’elle est un emprunt (ou un remboursement de ce qu’elle devait).
-- Par relation : `out` = somme des sorties, `in` = somme des entrées, `balance` = −(somme des lignes) : positif = la relation doit, négatif = on lui doit. Chaque ligne : date propre ou du mouvement, libellé « mouvement › ligne », montant signé.
-- Tri : par valeur absolue du solde décroissante ; lignes par date.
+- Par relation : `balance` = −(somme des lignes réelles), `forecastBalance` = −(somme des lignes prévues), `totalBalance` = les deux : positif = la relation doit, négatif = on lui doit ; `out` = somme des sorties, `in` = somme des entrées, réelles et prévues. Chaque ligne : `status` (`ACTUAL` / `FORECAST`), date (réelle : propre ou du mouvement ; prévue : celle de l’occurrence), libellé « mouvement › ligne », montant signé (prévue : ce qui en est encore attendu).
+- Tri : par valeur absolue du solde total décroissante ; lignes par date.
 
 ## Import de relevé bancaire
 

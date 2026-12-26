@@ -230,9 +230,10 @@ const LoanItemRef = builder.objectRef<loans.LoanItem>('TreasuryLoanItem').implem
   fields: (t) => ({
     lineId: t.exposeID('lineId'),
     entryId: t.exposeID('entryId'),
-    date: t.exposeString('date'),
+    status: t.field({ type: EntryStatusEnum, description: 'Line of an actual entry, or of an occurrence of a forecast still expected.', resolve: (row) => row.status }),
+    date: t.exposeString('date', { description: 'Own day of the line, or of its entry (actual); day of the occurrence (forecast, overdue ones included).' }),
     label: t.exposeString('label'),
-    amount: t.exposeFloat('amount', { description: 'Negative: money out (lent, or a debt repaid).' }),
+    amount: t.exposeFloat('amount', { description: 'Negative: money out (lent, or a debt repaid). Of a forecast: what is still expected of the line.' }),
   }),
 });
 
@@ -240,9 +241,11 @@ const RelationLoansRef = builder.objectRef<loans.RelationLoans>('TreasuryRelatio
   description: 'Loans with a relation, both ways.',
   fields: (t) => ({
     relationId: t.exposeID('relationId'),
-    balance: t.exposeFloat('balance', { description: 'What the relation owes (positive) or is owed (negative).' }),
-    out: t.exposeFloat('out', { description: 'Money out to them: lent, or debts repaid.' }),
-    in: t.exposeFloat('in', { description: 'Money in from them: borrowed, or loans repaid back.' }),
+    balance: t.exposeFloat('balance', { description: 'What the relation owes (positive) or is owed (negative), of the actual lines.' }),
+    forecastBalance: t.exposeFloat('forecastBalance', { description: 'The same, of the forecast lines still expected.' }),
+    totalBalance: t.exposeFloat('totalBalance', { description: 'Actual and forecast together.' }),
+    out: t.exposeFloat('out', { description: 'Money out to them (lent, or debts repaid), actual and forecast.' }),
+    in: t.exposeFloat('in', { description: 'Money in from them (borrowed, or loans repaid back), actual and forecast.' }),
     items: t.field({ type: [LoanItemRef], resolve: (row) => row.items }),
   }),
 });
@@ -1097,8 +1100,9 @@ builder.queryFields((t) => ({
   }),
   treasuryLoans: t.field({
     type: [RelationLoansRef],
-    description: 'Loans with the relations, both ways (actual lines marked as loans).',
-    resolve: () => loans.relationLoans(),
+    description: 'Loans with the relations, both ways: lines marked as loans of the actual entries, and of the forecasts (archived ones included; of the open accounts) for each occurrence still expected until `until`, overdue ones included, from today in Paris.',
+    args: { until: t.arg({ type: 'Date', required: true, description: 'Last day of the forecast occurrences (that of the forecast).' }) },
+    resolve: (_root, args) => loans.relationLoans(parisToday(), args.until),
   }),
   treasuryContexts: t.prismaField({
     type: ['TreasuryContext'],

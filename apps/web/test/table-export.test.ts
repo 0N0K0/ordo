@@ -66,7 +66,7 @@ describe('start footers: the « Somme » new views of each table start with, und
     ['treasury-budget-report', BUDGET_REPORT_START_FOOTER, BUDGETS.reportColumns, { budget: 'sum', actual: 'sum', forecast: 'sum', left: 'sum' }],
     ['treasury-budget-outside', BUDGET_OUTSIDE_START_FOOTER, BUDGETS.outsideColumns, { actual: 'sum', forecast: 'sum' }],
     ['treasury-budgets', AMOUNT_START_FOOTER, BUDGETS.definedColumns, { amount: 'sum' }],
-    ['treasury-loans', LOANS_START_FOOTER, loanColumns(relationWords(false)), { balance: 'sum', out: 'sum', in: 'sum' }],
+    ['treasury-loans', LOANS_START_FOOTER, loanColumns(relationWords(false)), { balance: 'sum', forecastBalance: 'sum', totalBalance: 'sum', out: 'sum', in: 'sum' }],
     ['time-log', TIME_LOG_START_FOOTER, timeColumns(null, new Map(), [], []), { duration: 'sum' }],
   ] as const)('%s', (_tableKey, footer: StartFooter, columns: readonly FooterColumn[], expected) => {
     // Every column named is in the table and adds up.

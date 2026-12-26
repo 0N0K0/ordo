@@ -1139,15 +1139,18 @@ export function useTreasuryBudgetMutations() {
 }
 
 const LoansDocument = graphql(`
-  query TreasuryLoans {
-    treasuryLoans {
+  query TreasuryLoans($until: Date!) {
+    treasuryLoans(until: $until) {
       relationId
       balance
+      forecastBalance
+      totalBalance
       out
       in
       items {
         lineId
         entryId
+        status
         date
         label
         amount
@@ -1165,11 +1168,13 @@ const ImportStatement = graphql(`
 export type RelationLoans = TreasuryLoansQuery['treasuryLoans'][number];
 
 /**
- * Loans with the relations, both ways.
+ * Loans with the relations, both ways: of the actual entries, and of the forecasts for each occurrence still expected
+ * until a day (that of the forecast), overdue ones included.
+ * @param {string} until Last day of the forecast occurrences.
  * @returns {UseQueryResult} Query state.
  */
-export function useTreasuryLoans() {
-  return useQuery({ queryKey: treasuryLoansKey, queryFn: async () => (await execute(LoansDocument)).treasuryLoans });
+export function useTreasuryLoans(until: string) {
+  return useQuery({ queryKey: [...treasuryLoansKey, until], queryFn: async () => (await execute(LoansDocument, { until })).treasuryLoans });
 }
 
 /**

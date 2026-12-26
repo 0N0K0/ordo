@@ -6099,10 +6099,12 @@ export type TreasuryBudgetChartQueryVariables = Exact<{
 
 export type TreasuryBudgetChartQuery = { treasuryBudgetChart: Array<{ kind: TreasuryBudgetChartKind, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryIds: Array<string>, direction: TreasuryDirection, budget: number, actual: number, forecast: number }> };
 
-export type TreasuryLoansQueryVariables = Exact<{ [key: string]: never; }>;
+export type TreasuryLoansQueryVariables = Exact<{
+  until: string;
+}>;
 
 
-export type TreasuryLoansQuery = { treasuryLoans: Array<{ relationId: string, balance: number, out: number, in: number, items: Array<{ lineId: string, entryId: string, date: string, label: string, amount: number }> }> };
+export type TreasuryLoansQuery = { treasuryLoans: Array<{ relationId: string, balance: number, forecastBalance: number, totalBalance: number, out: number, in: number, items: Array<{ lineId: string, entryId: string, status: TreasuryEntryStatus, date: string, label: string, amount: number }> }> };
 
 export type ImportTreasuryStatementMutationVariables = Exact<{
   accountId: string | number;
@@ -15841,15 +15843,18 @@ export const TreasuryBudgetChartDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<TreasuryBudgetChartQuery, TreasuryBudgetChartQueryVariables>;
 export const TreasuryLoansDocument = new TypedDocumentString(`
-    query TreasuryLoans {
-  treasuryLoans {
+    query TreasuryLoans($until: Date!) {
+  treasuryLoans(until: $until) {
     relationId
     balance
+    forecastBalance
+    totalBalance
     out
     in
     items {
       lineId
       entryId
+      status
       date
       label
       amount

@@ -18,6 +18,8 @@ import { relationWords } from '../../../components/people/people-options';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { loanColumns, type LoanRow } from '../lib/treasury-columns';
 import { LOANS_START_FOOTER } from '../lib/start-footers';
+import { defaultProjectionPeriod } from '../lib/receivables';
+import { parisToday } from '../../../lib/dates';
 
 /**
  * Balance of a relation, told: soldé, it owes you, you owe it.
@@ -44,12 +46,15 @@ function BalanceBadge({ balance }: { balance: number }) {
 
 /**
  * Loans with the relations, both ways: a row for each relation, who owes whom (what went out to it, lent or debts
- * repaid, against what came in from it, borrowed or loans repaid back), its loan lines under it. A line is a loan when
- * marked so in the split of an entry.
+ * repaid, against what came in from it, borrowed or loans repaid back), actual, expected and both, its loan lines under
+ * it (actual, and each occurrence still expected of a forecast until the end of the forecast). A line is a loan when
+ * marked so in the split of an entry or of a forecast.
  * @returns {JSX.Element} Panel.
  */
 export function LoansPanel() {
-  const { data: loans, isPending } = useTreasuryLoans();
+  // The forecast lines until the end of the forecast (as the tab « Prévisionnel » reads it).
+  const { until } = defaultProjectionPeriod(parisToday());
+  const { data: loans, isPending } = useTreasuryLoans(until);
   const { data: settings } = useTreasurySettings();
   // Comments of an archived relation are read only.
   const archivedRelations = archivedIds(settings?.treasuryRelations);
@@ -61,12 +66,24 @@ export function LoansPanel() {
     return (loans ?? []).flatMap((item) => {
       const name = nameOf.get(item.relationId) ?? `${words.noun} ${agreed('supprimé', words.feminine)}`;
       return [
-        { kind: 'relation' as const, key: item.relationId, relationId: item.relationId, name, balance: item.balance, out: item.out, in: item.in },
-        ...item.items.map((line) => ({
-          kind: 'line' as const,
-          key: `${item.relationId}:${line.lineId}`,
+        {
+          kind: 'relation' as const,
+          key: item.relationId,
           relationId: item.relationId,
           name,
+          balance: item.balance,
+          forecastBalance: item.forecastBalance,
+          totalBalance: item.totalBalance,
+          out: item.out,
+          in: item.in,
+        },
+        ...item.items.map((line) => ({
+          kind: 'line' as const,
+          // A line of a repeated forecast shows once per occurrence.
+          key: `${item.relationId}:${line.lineId}:${line.date}`,
+          relationId: item.relationId,
+          name,
+          status: line.status,
           date: line.date,
           label: line.label,
           amount: line.amount,
@@ -75,6 +92,7 @@ export function LoansPanel() {
     });
   }, [loans, settings, words.noun, words.feminine]);
   const view = useDataView({ tableKey: 'treasury-loans', columns, rows, title: 'Prêts', startFooter: LOANS_START_FOOTER, getKey: (row) => row.key });
+  // What is owed today: the actual balances.
   const relations = (loans ?? []).map((item) => item.balance);
   const owedToMe = sumOf(
     relations.filter((balance) => balance > 0),
@@ -107,7 +125,7 @@ export function LoansPanel() {
         empty={
           <EmptyState
             icon={<HandCoinsIcon aria-hidden />}
-            message="Aucun prêt. Dans la répartition d’un mouvement, une ligne pour une relation peut être marquée « Prêt » (colonne « Prêt ») : une sortie lui prête ou lui rembourse, une entrée vous fait prêter par elle ou vous rembourse."
+            message="Aucun prêt. Dans la répartition d’un mouvement ou d’une prévision, une ligne pour une relation peut être marquée « Prêt » (colonne « Prêt ») : une sortie lui prête ou lui rembourse, une entrée vous fait prêter par elle ou vous rembourse."
           />
         }
         cells={(row) =>
@@ -119,6 +137,8 @@ export function LoansPanel() {
                   </Text>
                 ),
                 balance: <BalanceBadge balance={row.balance} />,
+                forecastBalance: <BalanceBadge balance={row.forecastBalance} />,
+                totalBalance: <BalanceBadge balance={row.totalBalance} />,
                 // Gone out to the relation as money out, received from it as money in.
                 out: <SignedAmount value={-row.out} />,
                 in: <SignedAmount value={row.in} />,

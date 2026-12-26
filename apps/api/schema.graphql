@@ -5493,8 +5493,13 @@ type Query {
   """Entries whose label contains a text (to link entries), latest first."""
   treasuryEntrySearch(limit: Int, text: String!): [TreasuryEntry!]!
 
-  """Loans with the relations, both ways (actual lines marked as loans)."""
-  treasuryLoans: [TreasuryRelationLoans!]!
+  """
+  Loans with the relations, both ways: lines marked as loans of the actual entries, and of the forecasts (archived ones included; of the open accounts) for each occurrence still expected until `until`, overdue ones included, from today in Paris.
+  """
+  treasuryLoans(
+    """Last day of the forecast occurrences (that of the forecast)."""
+    until: Date!
+  ): [TreasuryRelationLoans!]!
 
   """Members of the team or household: the app user first."""
   treasuryMembers: [Contributor!]!
@@ -8721,12 +8726,23 @@ type TreasuryLinkedLine {
 }
 
 type TreasuryLoanItem {
-  """Negative: money out (lent, or a debt repaid)."""
+  """
+  Negative: money out (lent, or a debt repaid). Of a forecast: what is still expected of the line.
+  """
   amount: Float!
+
+  """
+  Own day of the line, or of its entry (actual); day of the occurrence (forecast, overdue ones included).
+  """
   date: String!
   entryId: ID!
   label: String!
   lineId: ID!
+
+  """
+  Line of an actual entry, or of an occurrence of a forecast still expected.
+  """
+  status: TreasuryEntryStatus!
 }
 
 """
@@ -8956,16 +8972,26 @@ input TreasuryRelationInput {
 
 """Loans with a relation, both ways."""
 type TreasuryRelationLoans {
-  """What the relation owes (positive) or is owed (negative)."""
+  """
+  What the relation owes (positive) or is owed (negative), of the actual lines.
+  """
   balance: Float!
 
-  """Money in from them: borrowed, or loans repaid back."""
+  """The same, of the forecast lines still expected."""
+  forecastBalance: Float!
+
+  """
+  Money in from them (borrowed, or loans repaid back), actual and forecast.
+  """
   in: Float!
   items: [TreasuryLoanItem!]!
 
-  """Money out to them: lent, or debts repaid."""
+  """Money out to them (lent, or debts repaid), actual and forecast."""
   out: Float!
   relationId: ID!
+
+  """Actual and forecast together."""
+  totalBalance: Float!
 }
 
 """
