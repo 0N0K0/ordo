@@ -3,12 +3,12 @@ import { toggledIn } from '../../../lib/sets';
 import { unarchived } from '../../../lib/archive';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
-import { Badge, Checkbox, FileInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Badge, Checkbox, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { NumberField } from '../../../components/inputs/NumberField';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
-import { FileCsvIcon, ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { occurringOf, realizesText } from '../lib/realizations';
 import { useForecastEntries, useImportStatement, useTreasuryEntries, type TreasuryAccount } from '../api';
@@ -18,24 +18,13 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import type { DataColumn } from '../../../components/data-table/table/data-table';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { FormActions } from '../../../components/dialogs/FormActions';
+import { CsvFileInput } from '../../../components/files/CsvFileInput';
+import { readFileText } from '../../../lib/file-text';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 
 /** Days between a bank operation and an entry or forecast of the same amount for them to match. */
 const DUPLICATE_DAYS = 3;
 const FORECAST_DAYS = 7;
-
-/**
- * Text of a file, in UTF-8 unless it is not (then Windows-1252, the usual encoding of French bank exports).
- * @param {File} file File.
- * @param {StatementMapping['encoding'] | null} encoding Encoding chosen, or null to detect it.
- * @returns {Promise<{ text: string, encoding: StatementMapping['encoding'] }>} Text and encoding.
- */
-async function readText(file: File, encoding: StatementMapping['encoding'] | null): Promise<{ text: string; encoding: StatementMapping['encoding'] }> {
-  const bytes = await file.arrayBuffer();
-  if (encoding) return { text: new TextDecoder(encoding).decode(bytes), encoding };
-  const utf8 = new TextDecoder('utf-8').decode(bytes);
-  return utf8.includes('�') ? { text: new TextDecoder('windows-1252').decode(bytes), encoding: 'windows-1252' } : { text: utf8, encoding: 'utf-8' };
-}
 
 /**
  * Column mapping guessed from a statement: separator by count, columns by their header (date, libellé, montant,
@@ -192,7 +181,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     setFile(chosenFile);
     if (!chosenFile) return;
     const saved = statementMappingSchema.safeParse(account?.csvMapping);
-    const read = await readText(chosenFile, saved.success ? saved.data.encoding : null);
+    const read = await readFileText(chosenFile, saved.success ? saved.data.encoding : null);
     setText(read.text);
     setMapping(saved.success ? saved.data : guessMapping(read.text, read.encoding));
   };
@@ -206,7 +195,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     if (!mapping) return;
     const next = { ...mapping, ...changes };
     setMapping(next);
-    if (changes.encoding && file) void readText(file, changes.encoding).then((read) => setText(read.text));
+    if (changes.encoding && file) void readFileText(file, changes.encoding).then((read) => setText(read.text));
   };
 
   /**
@@ -240,15 +229,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     return (
       <Stack gap="sm">
         <Select label="Compte" required {...itemSelectProps(open, accountId)} value={accountId} onChange={setAccountId} allowDeselect={false} />
-        <FileInput
-          label="Relevé (CSV)"
-          placeholder="Choisir le fichier exporté par la banque"
-          accept=".csv,text/csv,text/plain"
-          leftSection={<FileCsvIcon aria-hidden />}
-          value={file}
-          onChange={(chosen) => void load(chosen)}
-          clearable
-        />
+        <CsvFileInput label="Relevé (CSV)" placeholder="Choisir le fichier exporté par la banque" value={file} onChange={(chosen) => void load(chosen)} />
         <Text size="xs" c="dimmed">
           Les colonnes sont devinées, ou reprises du dernier import de ce compte. Une carte à débit différé n’apparaît qu’en une ligne par mois : importez-la, puis répartissez-la en achats, chacun à
           sa date.

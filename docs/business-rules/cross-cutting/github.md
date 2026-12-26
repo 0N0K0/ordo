@@ -88,7 +88,7 @@ Source : `sync.ts` (`syncGithubProject`), `packages/shared/src/tasks/github-merg
 
 ### Périmètre
 
-Les tâches du projet lié **et de ses sous-projets** ; les items du tableau (issues et brouillons d’issue).
+Les tâches du projet lié **et de ses sous-projets** ; les items du tableau (issues et brouillons d’issue). Les tâches qu’un [import de tableau de tâches](../activities/tasks.md#import-dun-tableau-de-tâches) crée ou modifie dans une arborescence liée passent par les services habituels et sont synchronisées comme les autres.
 
 ### Étapes
 

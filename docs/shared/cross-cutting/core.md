@@ -280,6 +280,7 @@ Les pages vers lesquelles mènent les sonneries, aussi pour le serveur (lien d'u
 
 | Export | Rôle |
 | --- | --- |
+| `FILE_ENCODINGS`, `FileEncoding` | Encodages où se lit un CSV : `utf-8`, `windows-1252` (celui des exports français). Lus par `statementMappingSchema` (encodage d'un relevé) et `readFileText` du web. |
 | `CsvRow`, `parseCsvRows(text, separator)` | Lignes d'un CSV, chacune avec sa ligne dans un tableur (`line`, à partir de 1, lignes vides comptées ; une ligne dont des cellules contiennent des retours à la ligne en est une seule) et ses cellules (guillemets, séparateurs et sauts de ligne dans les cellules, guillemets doublés) ; marque d'ordre des octets (BOM) du début retirée ; lignes vides retirées. Lit les tableaux de tâches (`readTaskImport`). |
 | `parseCsv(text, separator)` | Cellules seules de `parseCsvRows` : les relevés de trésorerie (`readStatement`, import d'un relevé du web). |
 

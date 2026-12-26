@@ -166,6 +166,10 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 - `fileName` : réexport de `@ordo/shared`, nom de fichier nettoyé (eslint impose `fileName(titre, extension)`).
 - `downloadCsv(lines, title)` : CSV pour tableurs français : points-virgules, virgules décimales, UTF-8 avec BOM, textes entre guillemets.
 
+### `file-text.ts`
+
+- `readFileText(file, encoding)` : texte d’un fichier choisi, dans l’encodage donné (`FileEncoding` de `@ordo/shared`) ; `null` : UTF-8, sauf caractère de remplacement (U+FFFD), alors Windows-1252 (l’encodage habituel des exports bancaires français). Rend `{ text, encoding }`. Utilisé par `StatementImport` (encodage détecté ou choisi) et `TaskImport` (UTF-8 toujours : un autre encodage est refusé par l’API).
+
 Les téléchargements qui appellent l’API (`fetchDownload`, `postExport`, `postTablePdf`) sont dans `api/exports.ts` ([Appels de l’API](api.md#exportsts)).
 
 ### `pdf-table.ts`

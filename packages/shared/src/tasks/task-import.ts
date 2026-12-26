@@ -72,6 +72,88 @@ export interface TaskImportTable {
   errors: TaskImportError[];
 }
 
+/** Fields of a task a table of tasks writes, by their column (`TASK_IMPORT_COLUMNS`): the others never change. */
+export type TaskImportField = 'label' | 'description' | 'effort' | 'priority' | 'milestone' | 'category' | 'parent';
+
+/**
+ * Fields of a task out of the table that the import changes all the same: those a top-level task placed under a parent
+ * inherits from it, having no value of its own (as any task moved under a parent).
+ */
+export type TaskImportInheritedField = 'assignees' | 'beneficiaries' | 'slotCondition' | 'hours' | 'minDate' | 'deadline' | 'location';
+
+/**
+ * A field of a task the import changes: its value as it goes, and once imported (labels; the parent: its label; people
+ * by their names, days YYYY-MM-DD). `inherited`: a field out of the table, taken from its new parent.
+ */
+export interface TaskImportChange {
+  field: TaskImportField | TaskImportInheritedField;
+  before: string | number | null;
+  after: string | number | null;
+  inherited?: boolean;
+}
+
+/**
+ * How a row of the table found its task: by the « ID d'import » of a task of the project (`IMPORT_REF`), by its label
+ * and its parent (`LABEL`, a single candidate), chosen by hand (`CHOSEN`), a new task (`NEW`: chosen by hand, or under
+ * the row of a new task), or none yet (`TO_CHOOSE`: no candidate, several, or a parent still to choose).
+ */
+export type TaskImportMatch = 'IMPORT_REF' | 'LABEL' | 'CHOSEN' | 'NEW' | 'TO_CHOOSE';
+
+/** A task of the project a row may go to. */
+export interface TaskImportCandidate {
+  id: string;
+  number: number | null;
+  label: string;
+  archived: boolean;
+}
+
+/** A row of the table checked against the tasks of the project. */
+export interface TaskImportRow {
+  line: number;
+  key: string;
+  label: string;
+  match: TaskImportMatch;
+  /** Task of the project it goes to (none: a new task, or still to choose). */
+  taskId: string | null;
+  /** Tasks of the project of the same label (and parent), for a row to choose. */
+  candidates: TaskImportCandidate[];
+  /** Fields it changes on its task (none for a new task). */
+  changes: TaskImportChange[];
+}
+
+/** Choice of the task a row goes to, by its ID in the table: a task of the project, or none (a new task). */
+export interface TaskImportChoice {
+  key: string;
+  taskId: string | null;
+}
+
+/** What an import writes (or wrote): tasks created, changed and left as they are, links added. */
+export interface TaskImportSummary {
+  created: number;
+  updated: number;
+  unchanged: number;
+  blocks: number;
+  relations: number;
+}
+
+/**
+ * A table of tasks checked against its destination project, nothing written (the simulation of an import): what
+ * exists, what is created, the task each row goes to with what it changes, and what is refused.
+ */
+export interface TaskImportCheck {
+  project: { id: string; label: string };
+  table: TaskImportTable;
+  /** Labels of the table with no value of that name yet: created by the import. */
+  created: { priorities: string[]; milestones: string[]; categories: string[] };
+  /** Sub-tasks with a priority or a milestone of their own (not those of their parent). */
+  ownValues: number;
+  /** Rows, in the order of the table. */
+  rows: TaskImportRow[];
+  summary: TaskImportSummary;
+  /** Refusals of the table, of the choices and of the destination: nothing is written while there is one. */
+  errors: TaskImportError[];
+}
+
 /**
  * Parts of a markdown text left as they are, whatever they hold: a code block between fences (« ``` », « ~~~ »; not
  * closed: to the end), inline code, a link or an image (« [texte](adresse) », « [texte][ref] », a definition
@@ -163,12 +245,14 @@ function distinctLabels(labels: readonly (string | null)[]): string[] {
 /**
  * Reads a table of tasks (CSV separated by « ; », a BOM accepted, cells between quotes holding line breaks and « ; »)
  * and checks it all, nothing written (a file that is not UTF-8 refused at once): each row refused says why (label, description, effort, priority, milestone or category
- * too long or invalid; ID missing or given twice; parent, dependency or related task absent from the table, or itself;
- * parent after its sub-task; dependency making a blocking loop). The links « relative à » are kept once per pair.
+ * too long or invalid; ID missing or given twice; parent, dependency or related task absent from the table and from
+ * the IDs known, or itself; parent after its sub-task; dependency making a blocking loop). The links « relative à »
+ * are kept once per pair.
  * @param {string} text CSV text.
+ * @param {ReadonlySet<string>} [knownKeys] IDs of tasks out of the table that a row may name (parent, links, references): the « ID d'import » of the tasks of the project. Optional. Default = none.
  * @returns {TaskImportTable} Table.
  */
-export function readTaskImport(text: string): TaskImportTable {
+export function readTaskImport(text: string, knownKeys: ReadonlySet<string> = new Set()): TaskImportTable {
   const errors: TaskImportError[] = [];
   const empty: TaskImportTable = { tasks: [], blocks: [], relations: [], priorities: [], milestones: [], categories: [], references: 0, errors };
   // A file of another encoding read as UTF-8 (a CSV of Excel in Windows-1252) holds replacement characters.
@@ -220,7 +304,8 @@ export function readTaskImport(text: string): TaskImportTable {
 
   // References: the longest a task of the table can have (its number, an id of the longest length).
   const longest = taskReferenceLink({ id: 'x'.repeat(ID_LENGTH_MAX), number: tasks.length });
-  const longestReferences = new Map([...lineOf.keys()].map((key) => [key, longest]));
+  const longestReferences = new Map([...lineOf.keys(), ...knownKeys].map((key) => [key, longest]));
+  const known = (key: string) => lineOf.has(key) || knownKeys.has(key);
   let references = 0;
   const blocks: TaskImportTable['blocks'] = [];
   const blockers = new Map<string, string[]>();
@@ -234,20 +319,20 @@ export function readTaskImport(text: string): TaskImportTable {
       if (error) fail(`Description : ${error}`);
     }
     if (task.parentKey !== null) {
-      if (!lineOf.has(task.parentKey)) fail(`Tâche parente « ${task.parentKey} » absente du tableau.`);
-      else if (lineOf.get(task.parentKey)! >= task.line) fail(`La tâche parente « ${task.parentKey} » doit précéder sa sous-tâche dans le tableau.`);
+      if (!known(task.parentKey)) fail(`Tâche parente « ${task.parentKey} » absente du tableau.`);
+      else if (lineOf.has(task.parentKey) && lineOf.get(task.parentKey)! >= task.line) fail(`La tâche parente « ${task.parentKey} » doit précéder sa sous-tâche dans le tableau.`);
     }
     for (const [column, keys] of [
       [TASK_IMPORT_COLUMNS.blockedBy, task.blockedBy],
       [TASK_IMPORT_COLUMNS.related, task.related],
     ] as const) {
       for (const key of keys) {
-        if (!lineOf.has(key)) fail(`${column} : « ${key} » absente du tableau.`);
+        if (!known(key)) fail(`${column} : « ${key} » absente du tableau.`);
         else if (key === task.key) fail(`${column} : une tâche ne peut pas être liée à elle-même.`);
       }
     }
     for (const key of task.blockedBy) {
-      if (!lineOf.has(key) || key === task.key) continue;
+      if (!known(key) || key === task.key) continue;
       // The same check as the link itself: no blocking path back from the task to its dependency.
       if (reaches((id) => blockers.get(id) ?? [], [task.key], key)) {
         fail(`${TASK_IMPORT_COLUMNS.blockedBy} : « ${key} » : ${LINK_LOOP_MESSAGE}`);
@@ -258,7 +343,7 @@ export function readTaskImport(text: string): TaskImportTable {
       blockers.set(key, [...(blockers.get(key) ?? []), task.key]);
     }
     for (const key of task.related) {
-      if (!lineOf.has(key) || key === task.key) continue;
+      if (!known(key) || key === task.key) continue;
       const pair = [task.key, key].sort().join('\n');
       if (!pairs.has(pair)) pairs.set(pair, { taskKey: task.key, otherKey: key });
     }
@@ -279,9 +364,9 @@ export function readTaskImport(text: string): TaskImportTable {
  * What a sub-task takes from its parent instead of having its own: its priority and its milestone when they are those
  * of its parent (same name), so it follows them; a different one (none included) is its own.
  * @param {ImportedTask} task Sub-task.
- * @param {ImportedTask} parent Its parent.
+ * @param {{ priority: string | null, milestone: string | null }} parent Labels of its parent: its row, or a task of the project out of the table as it goes.
  * @returns {{ priority: boolean, milestone: boolean }} Fields inherited.
  */
-export function importedTaskInherits(task: ImportedTask, parent: ImportedTask): { priority: boolean; milestone: boolean } {
+export function importedTaskInherits(task: ImportedTask, parent: Pick<ImportedTask, 'priority' | 'milestone'>): { priority: boolean; milestone: boolean } {
   return { priority: nameKey(task.priority) === nameKey(parent.priority), milestone: nameKey(task.milestone) === nameKey(parent.milestone) };
 }

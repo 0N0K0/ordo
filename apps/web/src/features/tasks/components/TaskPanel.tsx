@@ -19,6 +19,7 @@ import { summaryLabels } from '../../../components/actions/fold-summary';
 import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
 import { TaskGithubBadge } from '../../github/components/TaskGithubBadge';
+import { TaskImportRefBadge } from './task-ui';
 import { useState } from 'react';
 
 import { parisToday } from '../../../lib/dates';
@@ -299,6 +300,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
         mentions={
           <>
             <TaskGithubBadge task={task} />
+            <TaskImportRefBadge task={task} />
             {task.archived && <ArchivedBadge feminine />}
           </>
         }

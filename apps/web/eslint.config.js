@@ -295,6 +295,11 @@ const RESTRICTED_SYNTAX = [
     selector: "MemberExpression[object.name='CHART_PALETTE']:matches([computed=true], [property.name='at'])",
     message: 'Utiliser paletteColor(index) (lib/chart-colors).',
   },
+  // A CSV file to import is chosen by one field.
+  {
+    selector: "JSXOpeningElement[name.name='FileInput']:has(JSXAttribute[name.name='accept'] Literal[value=/csv/i]), JSXOpeningElement[name.name='FileInput']:has(JSXAttribute[name.name='accept'][value.value=/csv/i])",
+    message: 'Utiliser CsvFileInput (components/files/CsvFileInput) : le même champ pour tout fichier CSV à importer.',
+  },
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
   // Message of a value refused by a schema.

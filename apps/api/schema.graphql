@@ -3629,6 +3629,20 @@ type Mutation {
   importDocument(file: File, input: ImportedDocumentInput!): ImportedDocument!
 
   """
+  Imports a table of tasks into a project, all or nothing: adds and changes tasks, never deletes; refused while a row is to choose. Gives the check (TaskImportCheck) with imported and the rules applied after it.
+  """
+  importTasks(
+    """Task of the rows chosen by hand; omitted: none."""
+    choices: [TaskImportChoiceInput!]
+    projectId: ID!
+
+    """
+    CSV text of the table (columns found by their header, TASK_IMPORT_COLUMNS).
+    """
+    text: String!
+  ): JSON!
+
+  """
   Creates the operations of a bank statement in an account (or realizes their forecasts); keeps the column mapping.
   """
   importTreasuryStatement(accountId: ID!, mapping: JSON, rows: [TreasuryStatementRowInput!]!): JSON!
@@ -5526,6 +5540,20 @@ type Query {
   Automations of the tasks of the workspace, in their order (archived ones included).
   """
   taskAutomations: [TaskAutomation!]!
+
+  """
+  Simulation of the import of a table of tasks into a project, nothing written (TaskImportCheck): the task each row goes to and what it changes, the rows to choose, the refusals.
+  """
+  taskImportCheck(
+    """Task of the rows chosen by hand; omitted: none."""
+    choices: [TaskImportChoiceInput!]
+    projectId: ID!
+
+    """
+    CSV text of the table (columns found by their header, TASK_IMPORT_COLUMNS).
+    """
+    text: String!
+  ): JSON!
   taskPriorities: [TaskPriority!]!
   taskStatuses: [TaskStatus!]!
   taskTypes: [TaskType!]!
@@ -7598,6 +7626,11 @@ type Task {
   id: ID!
 
   """
+  « ID d’import »: the ID of its row in the last table of tasks imported into its project; written by the import only, cleared when it changes project.
+  """
+  importRef: String
+
+  """
   State (inherited, own, emptied on purpose) and source of each inherited field.
   """
   inheritance: [FieldOrigin!]!
@@ -7781,6 +7814,17 @@ type TaskEffective {
   priorityId: ID
   projectId: ID
   slotCondition: JSON
+}
+
+"""Task a row of a table of tasks goes to, chosen by hand."""
+input TaskImportChoiceInput {
+  """ID of the row in the table."""
+  key: String!
+
+  """
+  Task of the project (without another « ID d’import »); null: a new task.
+  """
+  taskId: ID
 }
 
 """Field a sub-task inherits from its parent."""

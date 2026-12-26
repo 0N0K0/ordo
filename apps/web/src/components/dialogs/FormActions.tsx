@@ -19,6 +19,8 @@ interface FormActionsProps {
   loading?: boolean;
   /** The form cannot be sent yet. Optional. Default = false. */
   disabled?: boolean;
+  /** Tooltip of the submit button: why it is disabled (shown on a disabled button too). Optional. */
+  submitHint?: ReactNode;
   /** Runs the action instead of submitting a form (a dialog without form). Optional. */
   onSubmit?: () => void;
   /** The submit button takes the focus when the dialog opens. Optional. Default = false. */
@@ -66,6 +68,7 @@ export function FormActions({
   cancelIcon = <XIcon aria-hidden />,
   loading = false,
   disabled = false,
+  submitHint,
   onSubmit,
   autoFocus = false,
   focusCancel = false,
@@ -88,6 +91,7 @@ export function FormActions({
           onClick={onSubmit}
           loading={loading}
           disabled={disabled}
+          hint={submitHint}
           icon={submitIcon ?? defaultSubmitIcon(submitLabel)}
           data-autofocus={autoFocus || undefined}
         >
