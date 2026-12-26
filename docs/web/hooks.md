@@ -54,7 +54,7 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les 
 
 ### `use-set-draft.ts`
 
-- `useSetDraft(kind, invalidate = [[]])` : la mutation (`setDraft` de `api/drafts.ts`), `mutateAsync({ ids, draft, ownDrafts? })`, puis les requêtes rafraîchies (par défaut toutes : un brouillon ne compte nulle part, totaux, agenda, « Ma journée »…). Utilisé par `DraftButton` et les barres de sélection des sept tableaux (`useTaskRowsActions`, `useRoutineRowsActions`, `TreasuryPage`, `BudgetsPanel`, `RecurringList`, `ShoppingListsPanel`, `ListsTable`).
+- `useSetDraft(kind, invalidate = [[]])` : la mutation (`setDraft` de `api/drafts.ts`), `mutateAsync({ ids, draft, ownDrafts?, leaveRefused? })` (rend ceux laissés, `DraftLeft[]`), puis les requêtes rafraîchies (par défaut toutes : un brouillon ne compte nulle part, totaux, agenda, « Ma journée »…). Utilisé par `DraftButton` et les barres de sélection des sept tableaux (`useTaskRowsActions`, `useRoutineRowsActions`, `TreasuryPage`, `BudgetsPanel`, `RecurringList`, `ShoppingListsPanel`, `ListsTable`).
 
 ### `use-archived-toggle.ts`
 

@@ -100,6 +100,8 @@ interface TaskBoardProps {
   createProjectId?: string;
   /** Controls shown before the view tabs. */
   header?: ReactNode;
+  /** Tools of the toolbar of the table, after its filters and sorts (« Importer un CSV » of a project). Optional. */
+  tools?: ReactNode;
   emptyMessage: string;
   /** What the list is, for the title of exports. */
   title: string;
@@ -116,7 +118,7 @@ interface TaskBoardProps {
  * @param {TaskBoardProps} props Component props.
  * @returns {JSX.Element} Board.
  */
-export function TaskBoard({ projectId, projectIds, createProjectId, header, emptyMessage, title, eventRange }: TaskBoardProps) {
+export function TaskBoard({ projectId, projectIds, createProjectId, header, tools, emptyMessage, title, eventRange }: TaskBoardProps) {
   const { context, isPending, error } = useTaskContext();
   const { isPending: tasksPending } = useTasksData();
   const taskActions = useTaskActions(context);
@@ -316,6 +318,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
         bar={{
           searchLabel: 'Rechercher (libellé, numéro, description)',
           manualText: 'Sans tri : l’ordre choisi à la main (glissez les tâches), sous-tâches sous leur parent.',
+          tools,
           actions: (
             <Group gap="sm" wrap="nowrap">
               {header}

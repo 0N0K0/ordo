@@ -1739,6 +1739,14 @@ export type TaskCloseReason =
   | 'COMPLETED'
   | 'NOT_PLANNED';
 
+/** Task a row of a table of tasks goes to, chosen by hand. */
+export type TaskImportChoiceInput = {
+  /** ID of the row in the table. */
+  key: string;
+  /** Task of the project (without another « ID d’import »); null: a new task. */
+  taskId?: string | number | null | undefined;
+};
+
 /** Field a sub-task inherits from its parent. */
 export type TaskInheritableField =
   | 'ASSIGNEES'
@@ -2350,18 +2358,11 @@ export type SetDraftMutationVariables = Exact<{
   ids: Array<string | number> | string | number;
   draft: boolean;
   ownDrafts?: Array<string | number> | string | number | null | undefined;
+  leaveRefused?: boolean | null | undefined;
 }>;
 
 
-export type SetDraftMutation = { setDraft: Array<
-    | { __typename: 'List' }
-    | { __typename: 'RecurringInvoice' }
-    | { __typename: 'Routine' }
-    | { __typename: 'ShoppingList' }
-    | { __typename: 'Task' }
-    | { __typename: 'TreasuryBudget' }
-    | { __typename: 'TreasuryEntry' }
-  > };
+export type SetDraftMutation = { setDraft: { left: Array<{ id: string, message: string }> } };
 
 export type DraftRefusalQueryVariables = Exact<{
   kind: DraftableKind;
@@ -5492,12 +5493,12 @@ export type TaskLabelFieldsFragment = { id: string, archived: boolean, label: st
 
 export type FieldOriginFieldsFragment = { field: string, state: InheritState, source: InheritSource | null, sourceId: string | null };
 
-export type TaskFieldsFragment = { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> };
+export type TaskFieldsFragment = { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, importRef: string | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> };
 
 export type TasksDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
+export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, importRef: string | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, forEvents: boolean, forTasks: boolean, forRoutines: boolean, forProjects: boolean, forLists: boolean, forTreasury: boolean, forShopping: boolean }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
 
 export type CreateTaskMutationVariables = Exact<{
   input: TaskInput;
@@ -5505,7 +5506,7 @@ export type CreateTaskMutationVariables = Exact<{
 }>;
 
 
-export type CreateTaskMutation = { createTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
+export type CreateTaskMutation = { createTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, importRef: string | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
 
 export type UpdateTaskMutationVariables = Exact<{
   id: string | number;
@@ -5514,7 +5515,7 @@ export type UpdateTaskMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTaskMutation = { updateTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
+export type UpdateTaskMutation = { updateTask: { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, draft: boolean, draftByCascade: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, categoryIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, importRef: string | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> } };
 
 export type DuplicateTaskMutationVariables = Exact<{
   id: string | number;
@@ -5739,6 +5740,24 @@ export type DeleteSprintMutationVariables = Exact<{
 
 
 export type DeleteSprintMutation = { deleteSprint: boolean };
+
+export type TaskImportCheckQueryVariables = Exact<{
+  projectId: string | number;
+  text: string;
+  choices?: Array<TaskImportChoiceInput> | TaskImportChoiceInput | null | undefined;
+}>;
+
+
+export type TaskImportCheckQuery = { taskImportCheck: unknown };
+
+export type ImportTasksMutationVariables = Exact<{
+  projectId: string | number;
+  text: string;
+  choices?: Array<TaskImportChoiceInput> | TaskImportChoiceInput | null | undefined;
+}>;
+
+
+export type ImportTasksMutation = { importTasks: unknown };
 
 export type TimeEntryFieldsFragment = { id: string, projectId: string | null, description: string | null, startedAt: string, endedAt: string | null, pausedAt: string | null, pausedSeconds: number, duration: number | null, taskIds: Array<string>, documentId: string | null, documentNumber: string | null, routines: Array<{ id: string, label: string }>, events: Array<{ eventId: string, occurrenceDate: string | null, label: string }> };
 
@@ -7588,6 +7607,7 @@ export const TaskFieldsFragmentDoc = new TypedDocumentString(`
   githubLinked
   githubUrl
   githubNumber
+  importRef
   githubState
   githubSendable
   slotCondition
@@ -7859,9 +7879,18 @@ export const SetArchivedDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;
 export const SetDraftDocument = new TypedDocumentString(`
-    mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!]) {
-  setDraft(kind: $kind, ids: $ids, draft: $draft, ownDrafts: $ownDrafts) {
-    __typename
+    mutation SetDraft($kind: DraftableKind!, $ids: [ID!]!, $draft: Boolean!, $ownDrafts: [ID!], $leaveRefused: Boolean) {
+  setDraft(
+    kind: $kind
+    ids: $ids
+    draft: $draft
+    ownDrafts: $ownDrafts
+    leaveRefused: $leaveRefused
+  ) {
+    left {
+      id
+      message
+    }
   }
 }
     `) as unknown as TypedDocumentString<SetDraftMutation, SetDraftMutationVariables>;
@@ -13924,6 +13953,7 @@ fragment TaskFields on Task {
   githubLinked
   githubUrl
   githubNumber
+  importRef
   githubState
   githubSendable
   slotCondition
@@ -14034,6 +14064,7 @@ fragment TaskFields on Task {
   githubLinked
   githubUrl
   githubNumber
+  importRef
   githubState
   githubSendable
   slotCondition
@@ -14144,6 +14175,7 @@ fragment TaskFields on Task {
   githubLinked
   githubUrl
   githubNumber
+  importRef
   githubState
   githubSendable
   slotCondition
@@ -14361,6 +14393,16 @@ export const DeleteSprintDocument = new TypedDocumentString(`
   deleteSprint(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteSprintMutation, DeleteSprintMutationVariables>;
+export const TaskImportCheckDocument = new TypedDocumentString(`
+    query TaskImportCheck($projectId: ID!, $text: String!, $choices: [TaskImportChoiceInput!]) {
+  taskImportCheck(projectId: $projectId, text: $text, choices: $choices)
+}
+    `) as unknown as TypedDocumentString<TaskImportCheckQuery, TaskImportCheckQueryVariables>;
+export const ImportTasksDocument = new TypedDocumentString(`
+    mutation ImportTasks($projectId: ID!, $text: String!, $choices: [TaskImportChoiceInput!]) {
+  importTasks(projectId: $projectId, text: $text, choices: $choices)
+}
+    `) as unknown as TypedDocumentString<ImportTasksMutation, ImportTasksMutationVariables>;
 export const TimeEntriesDocument = new TypedDocumentString(`
     query TimeEntries($projectId: ID, $since: DateTime, $until: DateTime) {
   timeEntries(projectId: $projectId, since: $since, until: $until) {

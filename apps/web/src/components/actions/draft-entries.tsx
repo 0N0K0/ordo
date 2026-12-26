@@ -3,6 +3,7 @@ import { CheckCircleIcon, NotePencilIcon } from '@phosphor-icons/react';
 import { DRAFT_NAME } from '@ordo/shared';
 import { capitalize } from '../../lib/format';
 import { activeWord, draftActionLabel, draftedMessage, type DraftMutation } from '../../lib/drafts';
+import type { DraftLeft } from '../../api/drafts';
 import type { YesNoStates } from '../data-table/table/data-table';
 import type { SelectionAction } from '../data-table/selection/SelectionBar';
 import { switchRowsAction } from '../data-table/selection/selection-actions';
@@ -37,11 +38,12 @@ interface DraftRow {
 /**
  * « Mettre en brouillon » / « Rendre actif » of elements of a kind (the rows checked, or one element: its state
  * button): makes them drafts unless all are, then makes them active; the archived ones left out (read only), only those
- * whose state changes are sent. Told
- * « 3 tâches mises en brouillon. » with an « Annuler » that puts them back as they were (made active, those that were
- * drafts on their own are again, `ownDrafts`); a refusal of the API (a task already an issue on GitHub, an active one
- * under a draft…) in an error toast.
- * @param {readonly DraftRow[]} rows Elements.
+ * whose state changes are sent, those the API refuses left as they were (`leaveRefused`: a forecast pointed, a task
+ * already an issue on GitHub, an active one under a draft…). Told « 3 tâches mises en brouillon. » (« 3 prévisions
+ * mises en brouillon, 1 laissée : Prévision pointée : … » when some are left) with an « Annuler » that puts back those
+ * changed as they were (made active, those that were drafts on their own are again, `ownDrafts`); all of them refused,
+ * the refusal in an error toast.
+ * @param {readonly DraftRow[]} checked Elements.
  * @param {DraftMutation} mutation Mutation of their kind (`useSetDraft(kind)`).
  * @param {object} options Options.
  * @param {string | ((count: number) => string)} options.label What is changed, for the message: one element (« Tâche « Bilan » »), or given the number changed (« 3 tâches »).
@@ -61,21 +63,33 @@ export function draftRowsAction(
    * @param {boolean} draft Made drafts (else active).
    * @returns {string[]} Ids.
    */
-  const changed = (draft: boolean) => rows.filter((row) => row.draft !== draft).map((row) => row.id);
+  const changing = (draft: boolean) => rows.filter((row) => row.draft !== draft).map((row) => row.id);
+  /**
+   * Those changed: those sent, but those left.
+   * @param {boolean} draft Made drafts (else active).
+   * @param {readonly DraftLeft[]} left Those left.
+   * @returns {string[]} Ids.
+   */
+  const changed = (draft: boolean, left: readonly DraftLeft[]) => changing(draft).filter((id) => !left.some((item) => item.id === id));
   return {
     ...switchRowsAction({
       on: allDrafts,
       labels: [draftActionLabel(true), draftActionLabel(false, feminine)],
       icons: [<NotePencilIcon key="on" aria-hidden />, <CheckCircleIcon key="off" aria-hidden />],
       loading: mutation.isPending,
-      apply: (draft) => mutation.mutateAsync({ ids: changed(draft), draft }),
-      done: (draft) => {
-        const count = changed(draft).length;
-        return draftedMessage(typeof label === 'string' ? label : label(count), draft, { feminine, count });
+      apply: async (draft): Promise<readonly DraftLeft[]> => {
+        const left = (await mutation.mutateAsync({ ids: changing(draft), draft, leaveRefused: true })) ?? [];
+        // All of them refused: nothing changed, the refusal told.
+        if (left.length && !changed(draft, left).length) throw new Error([...new Set(left.map((item) => item.message))].join(' '));
+        return left;
+      },
+      done: (draft, left) => {
+        const count = changed(draft, left).length;
+        return draftedMessage(typeof label === 'string' ? label : label(count), draft, { feminine, count, left: { count: left.length, reasons: left.map((item) => item.message) } });
       },
       // The undo puts back only those it changed, as they were: those drafts on their own are again.
-      undo: (draft) => {
-        const ids = changed(draft);
+      undo: (draft, left) => {
+        const ids = changed(draft, left);
         const ownDrafts = draft ? [] : rows.filter((row) => ids.includes(row.id) && !row.draftByCascade).map((row) => row.id);
         return () => void mutation.mutateAsync({ ids, draft: !draft, ownDrafts }).catch(onMutationError);
       },

@@ -29,3 +29,7 @@ Briques communes des fichiers : le lien vers un fichier, l’aperçu d’un PDF 
 | `downloadUrl(url)`   | Ajoute `download=1` à l’adresse (les fichiers de l’API le comprennent).                                                                                          | `FileLink`, `openFile`, `ImportedDocumentPage`, `DocumentsTable`, `MailHeader` |
 
 Internes : `IMAGE_TYPES`, `IMAGE_EXTENSIONS`.
+
+## `CsvFileInput.tsx`
+
+`CsvFileInput({ label, placeholder, value, onChange, description?, error?, disabled? })` : champ de choix d’un fichier CSV à importer, le même partout (`FileInput` de Mantine : fichiers `.csv`, `text/csv`, `text/plain`, icône `FileCsvIcon`, effaçable). Imposé par eslint : pas de `FileInput` avec un `accept` qui nomme le CSV ailleurs. Utilisé par `StatementImport` (relevé bancaire) et `TaskImport` (tableau de tâches).

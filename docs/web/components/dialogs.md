@@ -60,7 +60,7 @@ Boutons de tout formulaire et dialogue, en bas à droite : « Annuler » (`secon
 - `submitLabel` (défaut « Enregistrer » ; `null` : pas de bouton de soumission, dialogue seulement fermé) ;
 - `submitIcon` : défaut selon le libellé (fonction interne `defaultSubmitIcon`) : disquette pour « Enregistrer… », « + » pour « Créer… » / « Ajouter… », crayon pour « Renommer », flèches pour « Déplacer » / « Transférer », téléchargement pour « Télécharger… », coche sinon ;
 - `onCancel` (sans lui, pas d'« Annuler »), `cancelLabel` (défaut « Annuler » ; « Fermer » pour un panneau qui n'a rien à abandonner), `cancelIcon` (défaut croix) ;
-- `loading`, `disabled` ;
+- `loading`, `disabled` ; `submitHint` : infobulle du bouton de soumission, montrée même désactivé (pourquoi il l'est : « Importer » d'un tableau de tâches, `TaskImport`) ;
 - `onSubmit` : lance une action au lieu de soumettre (bouton `type="button"`) ;
 - `autoFocus` : le bouton de soumission prend le focus à l'ouverture ;
 - `size` : boutons plus petits pour une édition en place (`xs` : espacement réduit, pas de pied) ; un formulaire dans un popover (même ouvert d'un panneau) n'a pas de pied non plus : `InDialogContext` à faux autour de lui (`DoneAtForm`) ;

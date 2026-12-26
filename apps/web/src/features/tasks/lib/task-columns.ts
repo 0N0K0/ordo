@@ -406,6 +406,16 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
       groupable: false,
       text: (row) => (row.kind === 'task' ? (row.task.description ?? '') : (row.event.description ?? '')),
     },
+    // The ID of its row in the last table imported into its project: read only, written by the import.
+    {
+      id: 'importRef',
+      label: 'ID d’import',
+      size: 110,
+      hiddenByDefault: true,
+      groupable: false,
+      sortValue: (row) => (row.kind === 'task' ? row.task.importRef : null),
+      text: (row) => (row.kind === 'task' ? (row.task.importRef ?? '') : ''),
+    },
     documentsColumn<TaskTableRow>((row) => (row.kind === 'task' ? row.task : row.event)),
     flag('closed', 'Fermée', (task) => context.isClosed(task), { yes: 'Fermée', no: 'Ouverte' }),
     flag('overdue', 'En retard', (task) => isTaskOverdue(task, today), LATE_GROUP_LABELS, WARNING_YES_ICONS),

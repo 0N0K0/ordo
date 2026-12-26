@@ -1129,6 +1129,10 @@ model Task {
   /// The same milestone, of the workspace of the row (a foreign key checked at the end of the transaction, `DEFERRABLE` in
   /// the migration): read and written through `milestone`.
   milestoneInWorkspace     Milestone?                @relation("TaskMilestoneInWorkspace", fields: [milestoneId, workspaceId], references: [id, workspaceId], onDelete: NoAction, onUpdate: NoAction)
+  /// « ID d'import »: the ID of its row in the last table of tasks imported into its project (`importTasks`), written
+  /// by the import only; unique in the project, none without project (check "Task_importRef_project_check"), cleared
+  /// when the task changes project (trigger "task_import_ref_cleared" of the migrations).
+  importRef                String?
   /// Item of the GitHub board the task is synchronized with (ProjectV2Item node id).
   githubItemId             String?                   @unique
   /// Content of the item: issue or draft issue node id.
@@ -1226,6 +1230,7 @@ model Task {
   taskParentInWorkspace    Task[]                    @relation("TaskParentInWorkspace")
 
   @@unique([projectId, number])
+  @@unique([projectId, importRef])
   @@unique([id, workspaceId])
   @@index([projectId])
   @@index([parentId])

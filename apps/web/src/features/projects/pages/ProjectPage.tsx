@@ -56,6 +56,7 @@ import { RoutinesPanel } from '../../routines/components/RoutinesPanel';
 import { ShoppingListsPanel } from '../../shopping/components/ShoppingListsPanel';
 import { OrdersTable } from '../../shopping/components/OrdersTable';
 import { TaskBoard } from '../../tasks/components/TaskBoard';
+import { TaskImportButton } from '../../tasks/components/TaskImport';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useProjectTree, type Project } from '../api';
 import { ProjectForm } from '../components/ProjectForm';
@@ -369,6 +370,7 @@ export function ProjectPage() {
             projectIds={tree}
             title={project.label}
             createProjectId={project.archived ? undefined : project.id}
+            tools={project.archived ? undefined : <TaskImportButton projectId={project.id} />}
             emptyMessage="Aucune tâche dans ce projet."
           />
         </PageTabs.Panel>

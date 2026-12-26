@@ -39,6 +39,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Interface | Code | Définition | À ne pas employer |
 | --- | --- | --- | --- |
 | Tâche, sous-tâche | `Task` (`parentId`) | Travail à faire, fermé une fois fait ou annulé. | « issue » (le mot de GitHub) |
+| ID d'import | `importRef` (tâche) | ID de la ligne d'une tâche dans le dernier tableau importé dans son projet ; sert à la retrouver au prochain import. | « référence », « numéro » (c'est `number`) |
 | Statut | `TaskStatus` (`TaskStatusCategory`) | Étape d’une tâche, de catégorie fixe (à faire, en cours, terminé, annulé). | — |
 | Priorité, Type | `TaskPriority`, `TaskType` | Listes de réglages des tâches et des routines. | — |
 | Catégorie (d’une tâche) | `Category` (`categoryIds` ; colonne `categories` du tableau des tâches, champ `CATEGORIES` des règles, regroupement `categories` des graphiques) | Catégorie utilisable pour les tâches (plusieurs par tâche), synchronisée avec les labels GitHub. | « étiquette », « tag », « label » |

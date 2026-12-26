@@ -7,10 +7,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { countOf, nameKey, type TaskAutomationReport, type TaskImportError } from '@ordo/shared';
+import { countOf, nameKey, type TaskAutomationReport, type TaskImportCheck, type TaskImportError } from '@ordo/shared';
 import { prisma, unscopedPrisma } from '../db';
 import { runInWorkspace } from '../workspace-context';
-import { checkTaskImport, importTasks, type TaskImportCheck } from '../services/tasks/task-import';
+import { checkTaskImport, importTasks } from '../services/tasks/task-import';
 
 const USAGE = 'Usage : npm run tasks:import -- <fichier.csv> <espace> <projet> [--apply] (espace et projet : identifiant ou libellé)';
 
@@ -101,7 +101,7 @@ try {
   const workspace = pick(await unscopedPrisma.workspace.findMany({ select: { id: true, label: true, kind: true } }), workspaceWanted, 'Espace');
   const result = await runInWorkspace(workspace, async () => {
     const project = pick(await prisma.project.findMany({ select: { id: true, label: true } }), projectWanted, 'Projet');
-    return apply ? importTasks(text, project.id) : { ...(await checkTaskImport(text, project.id)), automations: [] };
+    return apply ? importTasks(text, project.id, [], { emptyProject: true }) : { ...(await checkTaskImport(text, project.id, [], { emptyProject: true })), automations: [] };
   });
   console.log(report(result, apply, result.automations));
   process.exitCode = result.errors.length ? 1 : 0;

@@ -50,10 +50,10 @@ Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md#où-une-t�
 - `DraftableKind` (type, réexporté du schéma GraphQL) : sortes d'éléments qui peuvent être des brouillons (`TASK`, `ROUTINE`, `TREASURY_ENTRY`, `TREASURY_BUDGET`, `RECURRING_INVOICE`, `SHOPPING_LIST`, `LIST`).
 - `activeWord(feminine?, count?)` : « actif » accordé (« active », « actifs »…).
 - `draftActionLabel(draft, feminine?)` : ce que fait un clic : « Mettre en brouillon » ou « Rendre actif » / « Rendre active » ; imposé par eslint (ces mots écrits à la main interdits). Utilisé par `draftStates`, `draftRowsAction`.
-- `draftedMessage(label, draft, { feminine, count })` : « Tâche « Bilan » mise en brouillon. », « 3 routines rendues actives. ». Utilisé par `draftRowsAction`.
+- `draftedMessage(label, draft, { feminine, count, left? })` : « Tâche « Bilan » mise en brouillon. », « 3 routines rendues actives. » ; `left` (nombre et raisons des laissées) : « 3 prévisions mises en brouillon, 1 laissée : Prévision pointée : … ». Utilisé par `draftRowsAction`.
 - `draftArchiveHint(feminine?, count?)` : « Rendez-le actif pour l’archiver. » (« Rendez-la active… », « Rendez-les actifs pour les archiver. ») : infobulle de « Archiver » désactivé sur un brouillon (`archiveEntry`, `archiveRowsAction`).
 - `draftTitle(title, draft?)` : titre du panneau d’un nouvel élément, suivi de « en brouillon » quand il est créé en brouillon (« Nouvelle tâche en brouillon »). Utilisé par `useTaskActions`, `openRoutineForm`, `BudgetsPanel`, `TreasuryPage`, `openRecurringForm`, `DocumentEditor`, `openNewShoppingList`.
-- `DraftMutation` (interface) : `{ mutateAsync, isPending? }`, lue par `draftRowsAction`.
+- `DraftMutation` (interface) : `{ mutateAsync, isPending? }` (`mutateAsync` rend ceux laissés), lue par `draftRowsAction`.
 - Testé par `apps/web/test/drafts.test.ts`.
 - `withoutDrafts(items, keep?)` : éléments qui comptent, les brouillons laissés de côté, dans leur ordre (sauf les valeurs actuelles d'un choix, `keep`) ; imposé par eslint (`filter(x => !x.draft)` interdit). Utilisé par les choix d'une liste (`ListPicker`, `ListLinksField`, `NewShoppingListForm`), d'un mouvement qui paie (`EntryPicker` `noDrafts`), des tâches et routines d'un temps (`timeTasks`, `timeRoutineOptions`), l’avancement des sous-tâches (`subtaskProgress`), des jalons (`MilestonesPanel`) et des sprints (`SprintsPanel`), les graphiques (`useChartData`), les tâches et routines de l’accueil (`useMyTodayTasks`, `useHomeTasks`, `RoutinesCard`), la coche groupée des routines (`RoutineBulkBar`), les listes d’achats en cours de l’accueil (`LifeCards`), le prévisionnel des graphiques de trésorerie (`finance-records.ts`).
 
@@ -165,6 +165,10 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 - `download(content, filename)` : enregistre un fichier dans le navigateur (blob, ou data URL convertie en blob).
 - `fileName` : réexport de `@ordo/shared`, nom de fichier nettoyé (eslint impose `fileName(titre, extension)`).
 - `downloadCsv(lines, title)` : CSV pour tableurs français : points-virgules, virgules décimales, UTF-8 avec BOM, textes entre guillemets.
+
+### `file-text.ts`
+
+- `readFileText(file, encoding)` : texte d’un fichier choisi, dans l’encodage donné (`FileEncoding` de `@ordo/shared`) ; `null` : UTF-8, sauf caractère de remplacement (U+FFFD), alors Windows-1252 (l’encodage habituel des exports bancaires français). Rend `{ text, encoding }`. Utilisé par `StatementImport` (encodage détecté ou choisi) et `TaskImport` (UTF-8 toujours : un autre encodage est refusé par l’API).
 
 Les téléchargements qui appellent l’API (`fetchDownload`, `postExport`, `postTablePdf`) sont dans `api/exports.ts` ([Appels de l’API](api.md#exportsts)).
 

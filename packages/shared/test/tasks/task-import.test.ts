@@ -117,6 +117,14 @@ describe('reading of a table of tasks (CSV)', () => {
     ]);
   });
 
+  it('accepts as parent, link or reference an ID of the project out of the table (its « ID d’import »)', () => {
+    const table = readTaskImport(csv([row({ ID: '2', Parente: '1', Tâche: 'Nouvelle', 'Dépend de': '1', 'Relative à': '9', Description: 'Après 1.' })]), new Set(['1']));
+    expect(table.errors.map((error) => error.message)).toEqual(['Relative à : « 9 » absente du tableau.']);
+    expect(table.tasks[0].parentKey).toBe('1');
+    expect(table.blocks).toEqual([{ blockerKey: '1', blockedKey: '2' }]);
+    expect(table.references).toBe(1);
+  });
+
   it('refuses a table without one of its columns, or without rows', () => {
     expect(readTaskImport('ID;Tâche\n1.001;A').errors.map((error) => error.message)).toContain('Colonne « Dépend de » absente.');
     expect(readTaskImport(csv([])).errors).toEqual([{ line: null, key: null, message: 'Aucune tâche à importer.' }]);
