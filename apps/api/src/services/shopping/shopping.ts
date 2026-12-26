@@ -16,6 +16,7 @@ import {
   type ShoppingUnitInput,
   shoppingUnitSchema,
   sumOf,
+  SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE,
 } from '@ordo/shared';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
@@ -39,6 +40,7 @@ import { clientError, fieldError, orNotFound, parseInput } from '../../graphql/e
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { draftedRows, type DraftWrites } from '../core/drafts';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { linkRows, relinkRows } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
@@ -505,11 +507,11 @@ export async function assertShoppingProject(projectId: string | null, current: s
 /**
  * Creates a list: empty, or with the missing products (not archived), by label, each without quantity (to fill in on
  * the list); in a project of its own when given (`assertShoppingProject`).
- * @param {{ label: string, taskIds: string[], missing: boolean, projectId?: string | null }} input List, and whether it takes the missing products.
+ * @param {{ label: string, taskIds: string[], missing: boolean, projectId?: string | null, draft?: boolean }} input List, whether it takes the missing products, and whether it is a draft (checked the same; default = active).
  * @returns {Promise<ShoppingList>} List.
  */
-export async function createShoppingList({ label, taskIds, missing, projectId = null }: { label: string; taskIds: string[]; missing: boolean; projectId?: string | null }): Promise<ShoppingList> {
-  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, tasks: linkRows('taskId', await assertTasks(taskIds)) };
+export async function createShoppingList({ label, taskIds, missing, projectId = null, draft = false }: { label: string; taskIds: string[]; missing: boolean; projectId?: string | null; draft?: boolean }): Promise<ShoppingList> {
+  const data = { label: parseInput(shoppingListLabelSchema, label), projectId, draft, tasks: linkRows('taskId', await assertTasks(taskIds)) };
   // The archived products are not offered anymore.
   const products = missing ? await missingProducts() : [];
   return inTransaction(async () => {
@@ -790,6 +792,26 @@ export async function deleteItem(id: string): Promise<void> {
 export async function ensureDefaultShoppingUnits(): Promise<void> {
   if (!(await prisma.shoppingUnit.count())) await prisma.shoppingUnit.createMany({ data: DEFAULT_SHOPPING_UNITS.map((label, position) => ({ label, position })) });
 }
+
+/**
+ * Refuses to make drafts of shopping lists already bought, ordered or paid, even in part (BAD_USER_INPUT
+ * `SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE`): an item bought, an order made of it, a treasury entry paying it. Made active,
+ * nothing to check.
+ * @param {readonly string[]} ids Shopping lists whose state changes.
+ * @param {boolean} draft Made drafts (else active).
+ * @returns {Promise<void>}
+ */
+export async function assertShoppingListsDraftable(ids: readonly string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  const bought = await prisma.shoppingList.count({ where: { id: { in: [...ids] }, OR: [{ entryId: { not: null } }, { orders: { some: {} } }, { items: { some: { purchasedAt: { not: null } } } }] } });
+  if (bought) throw clientError('BAD_USER_INPUT', SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE);
+}
+
+/** Writes of the draft state of the shopping lists and the lists. */
+export const SHOPPING_DRAFT_WRITES = {
+  SHOPPING_LIST: (ids, draft) => prisma.shoppingList.updateMany(draftedRows(ids, draft)),
+  LIST: (ids, draft) => prisma.list.updateMany(draftedRows(ids, draft)),
+} satisfies Partial<DraftWrites>;
 
 /** Writes of the archive of the elements of the shopping (lists, orders without list, products, stock, lists and their settings) archived through the generic mutation (`setArchived`). */
 export const SHOPPING_ARCHIVE_WRITES = {

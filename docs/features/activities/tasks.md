@@ -132,6 +132,8 @@ Grouper par : état, projet (en arbre), statut, priorité, type, assignés, bén
 
 Barre de sélection (« 3 tâches sélectionnées ») : « Fermer » / « Rouvrir », « Annuler » (les tâches non annulées : fermées comme annulées, barrées), « Dupliquer », « Transférer », « Héritage… », « Archiver » / « Restaurer », « Envoyer sur GitHub » (seulement quand l’une des tâches peut l’être : elle n’envoie que celles-là), « Supprimer ». Les tâches archivées ne sont prises que par l’archivage et la suppression. Chaque action est annulable depuis son toast quand c’est possible.
 
+Brouillons : une tâche en brouillon porte le badge « Brouillon » après son libellé ; « Nouvelle tâche » a « Nouveau brouillon » dans son menu ; la barre de sélection propose « Mettre en brouillon » / « Rendre active » ; la colonne « Brouillon » (masquée) les filtre ; « Archiver » est désactivé sur un brouillon ; son panneau a le bouton d’état « Brouillon » / « Active » après « Faite ». Voir [Brouillons](../../business-rules/cross-cutting/drafts.md#à-lécran).
+
 ### Champs hérités
 
 Une sous-tâche hérite de son parent le projet, les assignés, les bénéficiaires, la condition de créneaux, les horaires, l’« Ouverture », l’« Échéance », le lieu, la priorité et le jalon (règles : [Héritage](../../business-rules/activities/tasks.md#héritage)).
@@ -232,7 +234,7 @@ Dans la barre latérale des paramètres (page « Tâches », ou paramètres d’
 - Pour les priorités et les types, l’usage compte les tâches et les routines ; la suppression les retire des deux (« … et retirée des 3 tâches et routines qui l’utilisent », « … de la tâche ou de la routine qui l’utilise »).
 - « Catégories » : celles utilisables pour les tâches, en arborescence, partagées avec les autres fonctionnalités ([Catégories](../../business-rules/cross-cutting/categories.md)) ; texte : « Une tâche peut en avoir plusieurs. Synchronisées avec les labels GitHub. Une catégorie est partagée avec les autres fonctionnalités pour lesquelles elle est utilisable. ».
 - « Automatisations » : « Des règles « quand … alors … » pour toutes les tâches de l’espace : quand le début est renseigné, le statut passe à « En cours »… » ; le bouton « Gérer les règles » ouvre la page des [automatisations](#automatisations-des-tâches).
-- « Colonnes des nouvelles vues » : colonnes affichées et leur ordre (glisser-déposer) pour les vues créées ensuite ; « Colonnes par défaut » (sous la liste) rétablit celles de l’app. Les vues existantes gardent les leurs.
+- « Colonnes des nouvelles vues » : colonnes affichées, leur ordre (glisser-déposer), colonnes figées et colonne de l’arbre pour les vues créées ensuite ; « Colonnes par défaut » (sous la liste) rétablit celles de l’app. Les vues existantes gardent les leurs.
 
 Chaque liste : ajout, modification, réordonnancement, archivage, suppression avec le nombre de tâches qui l’utilisent (voir [Paramètres](../cross-cutting/settings.md)).
 

@@ -23,6 +23,7 @@ import {
   RETURNED_MESSAGE,
   stockedProductId,
   sumOf,
+  DRAFT_LIST_USED_MESSAGE,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { partsOf, type ListPart } from './list-parts';
@@ -654,13 +655,16 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
 /**
  * Uses a list (times a multiplier): its items used up that are products, the lists it contains unfolded (their
  * multipliers multiplied down the tree) and the quantities of a product added, take their quantities out of the stock.
+ * Refused on an archived list, or a draft (`DRAFT_LIST_USED_MESSAGE`).
  * @param {string} listId List.
  * @param {number} multiplier Times.
  * @returns {Promise<{ taken: number, short: string[] }>} Products taken, and those short of stock (by the label of their first item).
  */
 export async function useList(listId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
   const times = parseInput(newListMultiplierSchema, multiplier);
-  refuseArchived(await orNotFound(prisma.list.findUnique({ where: { id: listId }, select: { archivedAt: true } }), 'Liste'));
+  const list = await orNotFound(prisma.list.findUnique({ where: { id: listId }, select: { archivedAt: true, draft: true } }), 'Liste');
+  refuseArchived(list);
+  if (list.draft) throw clientError('BAD_USER_INPUT', DRAFT_LIST_USED_MESSAGE);
   const wanted = usedProducts(await partsOf([{ listId, multiplier: times }]));
   return prisma.$transaction(async (tx) => {
     let taken = 0;

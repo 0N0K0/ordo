@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { useDebouncedValue } from '@mantine/hooks';
 import { addDays, type ChartConfig, subtreeOf } from '@ordo/shared';
 import { useMemo } from 'react';
@@ -39,7 +40,8 @@ export function useChartData(config: ChartConfig, scope: DashboardsScope, contex
   const columns = useTaskColumns(context, today, { doable: needsDoable });
   const [debouncedParts] = useDebouncedValue(parts, 250);
   const projectsInScope = useMemo(() => (scope.projectId && context ? subtreeOf(context.projects, scope.projectId) : null), [scope.projectId, context]);
-  const scoped = useMemo(() => (context?.tasks ?? []).filter((task) => !projectsInScope || (task.projectId !== null && projectsInScope.has(task.projectId))), [context, projectsInScope]);
+  // A draft counts in no chart.
+  const scoped = useMemo(() => withoutDrafts(context?.tasks ?? []).filter((task) => !projectsInScope || (task.projectId !== null && projectsInScope.has(task.projectId))), [context, projectsInScope]);
   const matchingData = useMemo(
     () => debouncedParts.map((part) => (part.config.source === 'tasks' && context ? matchTasks(scoped, columns, part.config, today).map((task) => task.id) : undefined)),
     [debouncedParts, scoped, columns, context, today],

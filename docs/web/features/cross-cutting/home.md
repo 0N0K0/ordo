@@ -23,13 +23,13 @@ Les cartes et leurs listes sont les briques communes de [Cartes de synthèse](..
 ### `components/LifeCards.tsx`
 
 - `RoutinesCard({ today })` : « Routines » : vue par défaut de la page des routines (`useDefaultTableView('routines')`, colonnes `useRoutineColumns`, `useViewRows` sans les archivées, `viewList`), lien `viewPath` ; sans vue, « Routines du jour » : les routines qui ont un moment encore à faire parmi ceux que « Ma journée » liste aujourd'hui (`useRoutineDayEntries`, `routinesToDo`), quel que soit l'état de leur occurrence en cours : pas sans moment permis aujourd'hui, même en retard, ni sans moment obligatoire une fois son ouverture finie ; chacune telle que l'occurrence où elle a ce moment la montre, `routineAtOccurrence` : faite, son occurrence suivante déjà ouverte, ses boutons cochent celle-ci et ses horaires sont les siens ; occurrences illisibles : « Chargement impossible. », triées ; note `viewNote` ; « Reporter au lendemain » seulement avec `movableOccurrence` ; `RoutineDoneToggles`, `WaitingIcon` (`waitingFor`), `LateBadge` (`currentRoutineState` au même instant que les moments de « Ma journée », relu chaque minute), horaires du prochain moment à faire (`scheduleOf`, `windowText`, `windowOf` : aussi pour le tri ; relus chaque minute, `useNow`), « Reporter au lendemain » (`usePostponeRoutine`).
-- `ShoppingCard()` : « Achats » : produits manquants (`useShoppingData`, chiffre-lien vers `STOCK_PRODUCTS_PATH`), listes ouvertes (`useShoppingLists`, `leftToBuy`).
+- `ShoppingCard()` : « Achats » : produits manquants (`useShoppingData`, chiffre-lien vers `STOCK_PRODUCTS_PATH`), listes ouvertes, les brouillons à part (`useShoppingLists`, `leftToBuy`).
 
 ### `components/FinanceCards.tsx`
 
 - `BillingCard({ summary, failed, today })` : « Facturation » : chiffres de `BillingSummary` (facturation) et factures en retard (`useOverdueInvoices` : la liste de « À relancer », `LateBadge` sur `payableOn`) ; `failed` (ou la liste non lue) : « Chargement impossible. ».
 - `QuotesCard({ summary, failed, today })` : « Devis en attente » (`summary.pendingQuotes`, `fmt.daysAgo`) ; `failed` : « Chargement impossible. ».
-- `TreasuryCard({ projection, today })` : « Trésorerie » : aujourd’hui, à 30 jours (`balanceIn30Days`), point bas sur 3 mois, `Sparkline`, mouvements prévus dans les 30 jours (non `ACTUAL`, non archivés) avec `SignedAmount`.
+- `TreasuryCard({ projection, today })` : « Trésorerie » : aujourd’hui, à 30 jours (`balanceIn30Days`), point bas sur 3 mois, `Sparkline`, mouvements prévus dans les 30 jours (non `ACTUAL`, non archivés, pas en brouillon) avec `SignedAmount`.
 
 ### `components/ChronoCard.tsx`
 

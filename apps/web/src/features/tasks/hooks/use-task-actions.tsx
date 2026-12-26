@@ -1,3 +1,4 @@
+import { draftTitle } from '../../../lib/drafts';
 import { openFormPanel } from '../../../components/panels/panels';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
@@ -46,12 +47,13 @@ export function useTaskActions(context: TaskContext | null) {
 
     /**
      * Opens the new task form.
-     * @param {TaskCreateDefaults} [defaults] Preselected project, parent, « Ouverture » and « Échéance ». Optional.
+     * @param {TaskCreateDefaults} [defaults] Preselected project, parent, « Ouverture » and « Échéance », created as a draft. Optional.
      * @returns {void}
      */
     create: (defaults?: TaskCreateDefaults) => {
       if (!context) return;
-      openFormPanel(defaults?.parentId ? 'Nouvelle sous-tâche' : 'Nouvelle tâche', (close) => <TaskCreateForm context={context} defaults={defaults} onDone={close} />, 'lg');
+      const title = defaults?.parentId ? 'Nouvelle sous-tâche' : 'Nouvelle tâche';
+      openFormPanel(draftTitle(title, defaults?.draft), (close) => <TaskCreateForm context={context} defaults={defaults} onDone={close} />, 'lg');
     },
   };
 }

@@ -6,6 +6,7 @@ import {
   fitName,
   formatDay,
   formatOptionalDay,
+  POINTED_DRAFT_MESSAGE,
   isInvoiceLate,
   payableOn,
   exceptionKey,
@@ -50,6 +51,7 @@ import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { allChecked, assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
+import { draftedRows, type DraftWrites, NOT_DRAFT } from '../core/drafts';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { CATEGORY_ID, changedLinkRows, linkedIds, categoryIdsOf, connectIds, idsChanged, idsOf, linkRows, orderedPair, relinkRows } from '../core/relations';
 import { LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -57,7 +59,7 @@ import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds }
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
-import { unpointedBy } from './treasury-pointing';
+import { unpointedBy, type PointedLineDay, type StoredPointing, type Unpointed } from './treasury-unpointed';
 import { forecastLineSource, relativePercent, realizedColumns, realizedSource, realizeIntoSplit, storedLineFields, WRONG_SETTLEMENT_WAY, type Realized, type SourceLine } from './treasury-moves';
 import { PERSON_WORDS } from '../people/members';
 
@@ -693,15 +695,18 @@ function allocationsData(entry: Awaited<ReturnType<typeof parseEntry>>): Prisma.
 }
 
 /**
- * Creates an entry with the documents it settles.
+ * Creates an entry with the documents it settles, active or a draft (a forecast only: `FORECAST_DRAFT_MESSAGE`).
  * @param {TreasuryEntryInput} input Entry.
+ * @param {boolean} [draft] Created as a draft. Optional. Default = active.
  * @returns {Promise<TreasuryEntry>} Entry.
  */
-export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEntry> {
+export async function createEntry(input: TreasuryEntryInput, draft = false): Promise<TreasuryEntry> {
   const entry = await parseEntry(input);
+  if (draft) refuseActualDraft(entry.status, 'status');
   const created = await prisma.treasuryEntry.create({
     data: {
       ...entryData(entry),
+      draft,
       ...categoriesData(entry, 'connect'),
       ...documentsData(entry, 'connect'),
       allocations: { create: allocationsData(entry) },
@@ -714,6 +719,16 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
   return created;
 }
 
+/** Occurrences of a repeated forecast pointed (or the part of a line of one in them): their days. */
+const POINTED_DAY = { select: { day: true } } as const;
+
+/**
+ * Days of the occurrences pointed.
+ * @param {readonly { day: Date }[]} rows Occurrences pointed (`POINTED_DAY`).
+ * @returns {string[]} Days of the rule.
+ */
+const pointedDaysOf = (rows: readonly { day: Date }[]): string[] => rows.map((row) => formatDay(row.day));
+
 /** What is read of a stored entry to change some of its fields: the whole entry, its relations as ids. */
 const STORED_ENTRY = {
   categories: CATEGORY_ID,
@@ -721,7 +736,8 @@ const STORED_ENTRY = {
   links: ENTRY_LINKS.links,
   linkedBy: ENTRY_LINKS.linkedBy,
   allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS, pointedOccurrences: POINTED_DAY } },
+  pointedOccurrences: POINTED_DAY,
   ...REALIZATIONS,
 } as const;
 
@@ -780,13 +796,34 @@ const storedSplitOf = (stored: StoredEntry): StoredSplit => ({
  * An entry as stored with its pointing and that of its lines: what a change unpoints is compared with (`unpointedBy`).
  * @param {StoredEntry} stored Entry as stored.
  * @param {TreasuryEntryInput} previous The same, as its input (`storedEntryInput`).
- * @returns {Parameters<typeof unpointedBy>[0]} Entry and its lines, with their pointing.
+ * @returns {StoredPointing} Entry and its lines, with their pointing (as a whole, and occurrence by occurrence).
  */
-const storedPointing = (stored: StoredEntry, previous: TreasuryEntryInput): Parameters<typeof unpointedBy>[0] => ({
+const storedPointing = (stored: StoredEntry, previous: TreasuryEntryInput): StoredPointing => ({
   ...previous,
   pointed: stored.pointed,
-  lines: stored.lines.map((line) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value), date: formatOptionalDay(line.date), pointed: line.pointed })),
+  pointedDays: pointedDaysOf(stored.pointedOccurrences),
+  lines: stored.lines.map((line) => ({
+    id: line.id,
+    mode: line.mode,
+    value: fromDecimal(line.value),
+    date: formatOptionalDay(line.date),
+    pointed: line.pointed,
+    pointedDays: pointedDaysOf(line.pointedOccurrences),
+  })),
 });
+
+/**
+ * Removes the pointing of occurrences of a repeated forecast that a change unpoints (`unpointedBy`), and the part of
+ * its lines in them.
+ * @param {Prisma.TransactionClient} tx Transaction.
+ * @param {string} entryId Forecast.
+ * @param {Pick<Unpointed, 'days' | 'lineDays'>} unpointed Occurrences and parts of lines unpointed.
+ * @returns {Promise<void>}
+ */
+async function unpointOccurrences(tx: Prisma.TransactionClient, entryId: string, { days, lineDays }: Pick<Unpointed, 'days' | 'lineDays'>): Promise<void> {
+  if (days.length) await tx.treasuryPointedOccurrence.deleteMany({ where: { entryId, day: { in: days.map(parseDay) } } });
+  if (lineDays.length) await tx.treasuryPointedLineOccurrence.deleteMany({ where: { OR: lineDays.map((item: PointedLineDay) => ({ lineId: item.lineId, day: parseDay(item.day) })) } });
+}
 
 /** No occurrence of a forecast realized: what an entry or a line keeps once it realizes nothing. */
 const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedPart: 'WHOLE', realizedLineId: null, realizedExpected: null, realizedWithRest: false } as const;
@@ -797,7 +834,8 @@ const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedP
  * touch: its columns, its supporting documents, its links, the documents it settles (their payment status follows), its
  * lines, its repetition (status, rule, exceptions, first day). What is no longer as ticked off on a statement is
  * unpointed (`unpointedBy`): the entry whose account, day or amount changes, a line whose amount or day changes, all of
- * them once a forecast.
+ * them once a repeated forecast; an occurrence of a repeated forecast (and the part of its lines in it) whose account
+ * or amount changes or whose day is no longer an occurrence, all of them once it no longer repeats.
  * @param {string} id Entry id.
  * @param {Partial<TreasuryEntryInput>} changes Fields given.
  * @returns {Promise<TreasuryEntry>} Entry.
@@ -821,6 +859,7 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<TreasuryEntryInput>;
   const touches: EntryTouches = (...fields) => patchGives(given, fields);
   const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches, storedSplitOf(stored));
+  if (stored.draft) refuseActualDraft(entry.status, 'status');
   if (touches('linkedEntryIds') && entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
   const repeats = touches('status', 'recurrence', 'exceptions', 'date');
   // Still a repeated forecast: a day an actual entry realizes takes no new exception (the one it had stays).
@@ -829,8 +868,9 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
   const taken = repeats && rule ? realizedDays(stored).find((day) => exceptionOn(rule, day) && !exceptionOn(before, day)) : undefined;
   if (taken) throw fieldError('exceptions', exceptionTakenRefusal(taken));
   const { recurrence, exceptions, ...columns } = entryData(entry, stored.exceptions);
-  // No longer what was ticked off on a statement: its account, day or amount changed (a line, its amount or day), or a forecast now.
-  const unpointed = unpointedBy(storedPointing(stored, previous), entry);
+  // No longer what was ticked off on a statement: its account, day or amount changed (a line, its amount or day; an
+  // occurrence, its amount or its day no longer one), or it repeats now (or no longer).
+  const unpointed = unpointedBy(storedPointing(stored, previous), { ...entry, exceptions: entry.exceptions ?? stored.exceptions });
   const updated = await prisma.$transaction(async (tx) => {
     const saved = await tx.treasuryEntry.update({
       where: { id },
@@ -840,8 +880,7 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
         ...(repeats && { recurrence, exceptions }),
         // Only an actual entry realizes an occurrence of a forecast.
         ...(touches('status') && entry.status !== 'ACTUAL' && NO_REALIZATION),
-        // A forecast is never pointed (whatever was read before).
-        ...((unpointed.entry || entry.status !== 'ACTUAL') && { pointed: false }),
+        ...(unpointed.entry && { pointed: false }),
         ...(touches('categoryIds') && categoriesData(entry, 'set')),
         ...(touches('libraryDocumentIds', 'projectResourceIds') && documentsData(entry, 'set')),
         ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
@@ -852,9 +891,8 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
       },
     });
     if (touches('lines')) await saveLines(tx, id, entry.lines, stored.lines);
-    // Now a forecast: all its lines, whatever was read before; else those whose amount or day changed.
-    if (touches('status') && entry.status !== 'ACTUAL') await tx.treasuryEntryLine.updateMany({ where: { entryId: id }, data: { pointed: false } });
-    else if (unpointed.lineIds.length) await tx.treasuryEntryLine.updateMany({ where: { id: { in: unpointed.lineIds } }, data: { pointed: false } });
+    if (unpointed.lineIds.length) await tx.treasuryEntryLine.updateMany({ where: { id: { in: unpointed.lineIds } }, data: { pointed: false } });
+    await unpointOccurrences(tx, id, unpointed);
     // A forecast: its lines realize nothing either.
     if (touches('status') && entry.status !== 'ACTUAL') await tx.treasuryEntryLine.updateMany({ where: { entryId: id }, data: NO_REALIZATION });
     // No longer a repeated forecast: the actual entries (and lines) that realized its occurrences realize nothing.
@@ -966,8 +1004,10 @@ export async function updateLine(lineId: string, changes: Partial<TreasuryEntryL
       }),
     );
     const data = lineChanges(entry.lines[index], stored.lines[index].position, stored.lines[index], ONE_LINE);
-    const unpointed = unpointedBy(storedPointing(stored, previous), entry).lineIds.includes(lineId);
+    const unpointedLines = unpointedBy(storedPointing(stored, previous), entry);
+    const unpointed = unpointedLines.lineIds.includes(lineId);
     if (Object.keys(data).length || unpointed) await prisma.treasuryEntryLine.update({ where: { id: lineId }, data: { ...data, ...(unpointed && { pointed: false }) }, select: { id: true } });
+    await unpointOccurrences(prisma, stored.id, { days: [], lineDays: unpointedLines.lineDays.filter((item) => item.lineId === lineId) });
     return stored;
   });
 }
@@ -1003,6 +1043,9 @@ export async function deleteEntry(id: string): Promise<void> {
   ]);
   await syncPaymentStatus(previous.allocations.map((allocation) => allocation.documentId));
 }
+
+/** Message of the error refusing to realize a forecast that is a draft. */
+export const DRAFT_REALIZED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la réaliser.';
 
 /** Refusal of realizing an occurrence of a repeated forecast that is not expected. */
 export const NOT_EXPECTED = 'Cette occurrence n’est pas attendue.';
@@ -1121,7 +1164,8 @@ export const PART_NOT_EXPECTED = 'Choisissez des parts encore attendues.';
 const FORECAST_TO_REALIZE = {
   categories: CATEGORY_ID,
   ...ENTRY_LINKS,
-  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS } },
+  lines: { orderBy: BY_POSITION, include: { categories: CATEGORY_ID, ...LINKED_DOCUMENTS_SELECT, ...LINE_LINKS, pointedOccurrences: POINTED_DAY } },
+  pointedOccurrences: POINTED_DAY,
   ...REALIZATIONS,
 } as const;
 
@@ -1129,11 +1173,28 @@ const FORECAST_TO_REALIZE = {
 type ForecastToRealize = Prisma.TreasuryEntryGetPayload<{ include: typeof FORECAST_TO_REALIZE }>;
 
 /**
+ * Whether what realizes a part of an occurrence of a forecast keeps its pointing: the part pointed (a simple forecast
+ * or a line of one: its own pointing; a repeated one: that of the occurrence, or of the part of the line in it), paid
+ * on the day expected and for the amount it expected (otherwise it is no longer what was ticked off on the statement).
+ * @param {{ pointed: boolean, pointedOccurrences: readonly { day: Date }[] }} part The forecast, or one of its lines.
+ * @param {string | null} occurrence Day of the rule (a repeated forecast); none: a simple one.
+ * @param {{ day: string, cents: number }} expected Day and amount (cents) expected.
+ * @param {{ day: string, cents: number }} paid Day and amount (cents) paid.
+ * @returns {boolean} Pointed.
+ */
+const keepsPointing = (
+  part: { pointed: boolean; pointedOccurrences: readonly { day: Date }[] },
+  occurrence: string | null,
+  expected: { day: string; cents: number },
+  paid: { day: string; cents: number },
+): boolean => (occurrence ? pointedDaysOf(part.pointedOccurrences).includes(occurrence) : part.pointed) && expected.day === paid.day && expected.cents === paid.cents;
+
+/**
  * Turns a forecast (or one occurrence of a repeated forecast) into an actual entry: a simple forecast is removed, an
  * occurrence of a repeated one is realized by the actual entry (`realizationOf`). With `intoEntryId`, it is realized as
  * lines of that actual entry instead (`realizeIntoSplit`), which carry the occurrence realized. A split forecast may be
  * realized part by part (`parts`: some of its lines, what they leave): see `realizeParts`; without `parts`, every part
- * still expected.
+ * still expected. A draft is not realized (`DRAFT_REALIZED_MESSAGE`): made active first.
  * @param {string} id Forecast entry id.
  * @param {string} occurrence Day of the rule realized (repeated forecasts).
  * @param {object} actual Actual date and amount.
@@ -1170,6 +1231,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   const forecast = await prisma.treasuryEntry.findUnique({ where: { id }, include: FORECAST_TO_REALIZE });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
+  if (forecast.draft) throw clientError('BAD_USER_INPUT', DRAFT_REALIZED_MESSAGE);
   const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
   // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already): its parts
   // still expected (a simple forecast: all of them, its parts realized having left it; a line of 0 € is none).
@@ -1184,13 +1246,16 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   // A split forecast is realized by its parts (all of them: the whole occurrence), each keeping its link: an occurrence
   // is realized when all its parts are.
   if (forecast.lines.length) return realizeParts(forecast, rule, occurrence, actual, intoEntryId, { expected, lineChosen, rest: chosen.rest });
-  // Not split. A simple forecast (deleted) gives its links to what realizes it; a repeated one keeps them.
+  // Not split. A simple forecast (deleted) gives its links to what realizes it; a repeated one keeps them. Pointed, paid
+  // on its day and for its amount: what realizes it is pointed (the occurrence pointed no longer, realized).
   const keepsLinks = !rule;
+  const pointed = keepsPointing(forecast, rule ? occurrence : null, { day: rule ? occurrence : formatDay(forecast.date), cents: expected.rest }, { day: actual.date, cents: toCents(actual.amount) });
+  if (rule) await prisma.treasuryPointedOccurrence.deleteMany({ where: { entryId: id, day: parseDay(occurrence) } });
   if (intoEntryId) {
     const source = realizedSource(forecast, actual, rule ? { forecastId: id, date: occurrence, part: 'WHOLE', lineId: null, expected: null } : null, keepsLinks);
     return inTransaction(async () => {
       if (!rule) await prisma.treasuryEntry.delete({ where: { id } });
-      return realizeIntoSplit(intoEntryId, source);
+      return realizeIntoSplit(intoEntryId, { ...source, pointed });
     });
   }
   const entry = await parseEntry(
@@ -1214,6 +1279,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
         ...entryData(entry),
         ...categoriesData(entry, 'connect'),
         ...done.link,
+        pointed,
         lines: { create: linesData(entry.lines) },
         links: linkRows('toId', entry.linkedEntryIds),
         linkedByLines: linkRows('lineId', entry.linkedLineIds ?? []),
@@ -1253,8 +1319,28 @@ async function realizeParts(
   intoEntryId: string | null,
   parts: { expected: PendingParts; lineChosen: boolean[]; rest: boolean },
 ): Promise<TreasuryEntry> {
+  /**
+   * Link of a part realized to the occurrence of a repeated forecast; none for a simple one (deleted or shrunk).
+   * @param {Realized['part']} part Part.
+   * @param {string | null} lineId Line of the forecast realized (part `LINE`).
+   * @param {number | null} expected What that line expected (cents).
+   * @returns {Realized | null} Link.
+   */
   const linked = (part: Realized['part'], lineId: string | null, expected: number | null): Realized | null =>
     rule ? { forecastId: forecast.id, date: occurrence, part, lineId, expected } : null;
+  const day = rule ? occurrence : formatDay(forecast.date);
+  /**
+   * Whether what realizes a part keeps its pointing (`keepsPointing`).
+   * @param {{ pointed: boolean, pointedOccurrences: readonly { day: Date }[], date?: Date | null }} part The forecast, or one of its lines (its own day, if any).
+   * @param {number} expected Amount (cents) the part expected.
+   * @param {number} paid Amount (cents) paid for it.
+   * @returns {boolean} Pointed.
+   */
+  const pointedPart = (part: { pointed: boolean; pointedOccurrences: readonly { day: Date }[]; date?: Date | null }, expected: number, paid: number): boolean =>
+    // A line of a simple forecast with a day of its own: expected that day.
+    keepsPointing(part, rule ? occurrence : null, { day: (!rule && part.date && formatDay(part.date)) || day, cents: expected }, { day: actual.date, cents: paid });
+  const realizedForecastLines = forecast.lines.filter((_, index) => parts.lineChosen[index]);
+  const expectedOf = forecast.lines.flatMap((_, index) => (parts.lineChosen[index] ? [parts.expected.lines[index] ?? 0] : []));
   // The lines realized, each a line of its fields (its links: those of a simple forecast, whose line leaves it): an
   // amount, the one it expects; a percentage, of the amount given (`splitAmounts`).
   const parted: SourceLine[] = forecast.lines.flatMap((line, index) =>
@@ -1277,6 +1363,7 @@ async function realizeParts(
   const restLinks = parts.rest && !rule ? linkingLineIds(forecast) : [];
   const realizedLines: SourceLine[] = parted.map((line, index) => ({
     ...line,
+    pointed: pointedPart(realizedForecastLines[index], expectedOf[index], amounts[index]),
     ...(amounts[index] ? { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { value: relativePercent(line.value, base, actual.amount) }),
     ...(restSettled && index === parted.length - 1 && { linkedLineIds: [...line.linkedLineIds, ...restLinks], ...(line.realized && { realized: { ...line.realized, withRest: true } }) }),
   }));
@@ -1286,15 +1373,23 @@ async function realizeParts(
   const short = !parts.rest && gap !== 0 && splitExceeds(actual.amount, realizedLines);
   const lines: SourceLine[] = [
     ...realizedLines,
-    ...(parts.rest && gap ? [restSource(forecast, gap, linked('REST', null, null), restLinks)] : []),
+    ...(parts.rest && gap ? [{ ...restSource(forecast, gap, linked('REST', null, null), restLinks), pointed: pointedPart(forecast, parts.expected.rest, gap) }] : []),
     ...(short ? [restSource(forecast, gap, null, [])] : []),
   ];
   const restRealized = parts.rest;
   const restLeft = parts.expected.rest !== 0 && !restRealized;
   const allDone = !restLeft && parts.expected.lines.every((amount, index) => amount === null || parts.lineChosen[index]);
+  // The whole occurrence, none of it realized before, paid on its day and for its amount: the new entry keeps its pointing.
+  const entryPointed = allDone && expectedHere === toCents(occurrenceAmount) && pointedPart(forecast, expectedHere, toCents(actual.amount));
   return inTransaction(async () => {
     // A simple forecast keeps what is not realized.
     if (!rule) await shrinkForecast(forecast, { ...parts, rest: restRealized }, allDone);
+    // A repeated one: the parts realized are no longer pointed in the occurrence (what realizes them is), nor the
+    // occurrence once realized.
+    else {
+      await prisma.treasuryPointedLineOccurrence.deleteMany({ where: { lineId: { in: realizedForecastLines.map((line) => line.id) }, day: parseDay(occurrence) } });
+      if (allDone) await prisma.treasuryPointedOccurrence.deleteMany({ where: { entryId: forecast.id, day: parseDay(occurrence) } });
+    }
     if (intoEntryId) {
       // Links between its lines realized together: to the lines standing for them (`resolvedLinks`); what they leave
       // of the amount given not realizing what the forecast's lines leave: a line of its label, without categories.
@@ -1324,7 +1419,8 @@ async function realizeParts(
         ...categoriesData(entry, 'connect'),
         ...documentsData(entry, 'connect'),
         ...(one && realizedColumns(one.realized)),
-        lines: { create: entry.lines.map((line, position) => ({ ...lineFields(line, position), ...lineRelations(line, 'connect'), ...realizedColumns(lines[position].realized) })) },
+        pointed: entryPointed,
+        lines: { create: entry.lines.map((line, position) => ({ ...lineFields(line, position), ...lineRelations(line, 'connect'), ...realizedColumns(lines[position].realized), pointed: lines[position].pointed })) },
         links: linkRows('toId', entry.linkedEntryIds),
         linkedByLines: linkRows('lineId', entry.linkedLineIds ?? []),
       },
@@ -1363,8 +1459,11 @@ async function shrinkForecast(forecast: ForecastToRealize, parts: { expected: Pe
   for (const [index, line] of forecast.lines.entries()) {
     if (!parts.lineChosen[index] && line.mode === 'PERCENT') await prisma.treasuryEntryLine.update({ where: { id: line.id }, data: { mode: 'AMOUNT', value: toDecimal(fromCents(parts.expected.lines[index] ?? 0)) } });
   }
-  // What its lines leave realized: the lines linked to it went with it.
-  await prisma.treasuryEntry.update({ where: { id: forecast.id }, data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)), ...(parts.rest && { linkedByLines: { deleteMany: {} } }) } });
+  // What its lines leave realized: the lines linked to it went with it. Its amount changed: no longer pointed.
+  await prisma.treasuryEntry.update({
+    where: { id: forecast.id },
+    data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)), pointed: false, ...(parts.rest && { linkedByLines: { deleteMany: {} } }) },
+  });
 }
 
 /** Part of an expected movement in a context: a line of a split entry, what its lines leave, or the whole entry. */
@@ -1417,6 +1516,8 @@ export interface ProjectionItem {
   accountId: string | null;
   /** Its entry or document is archived: it still counts (real money), its row is hidden unless asked. */
   archived: boolean;
+  /** A forecast that is a draft: shown in the forecast, counted nowhere (balances, curves, budgets, charts, totals). */
+  draft: boolean;
   /**
    * Its amount by context, as the budgets count it: an entry not split, in its context; a split one, each line in its
    * context and what they leave in none; a document, in none.
@@ -1576,7 +1677,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   const accountIds = accounts.map((account) => account.id);
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
-  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false };
+  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false, ...NOT_DRAFT };
   /**
    * An amount expected of a document or a recurring invoice: in no context (everyday spending).
    * @param {number} amount Signed, in cents.
@@ -1614,6 +1715,7 @@ export async function treasuryProjection(today: string, from: string, until: str
         occurrenceDate: entry.status === 'FORECAST' ? date : null,
         accountId: entry.accountId,
         archived: entry.archivedAt !== null,
+        draft: entry.draft,
       });
     }
   }
@@ -1672,9 +1774,10 @@ export async function treasuryProjection(today: string, from: string, until: str
     items.push({ ...item, parts: everyday(item.amount), payerName, kind: 'IMPORTED', importedDocumentId: document.id, accountId: document.collectionAccountId });
   }
 
-  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their model.
+  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their
+  // model; none of a paused one, nor of a draft.
   const recurring = await prisma.recurringInvoice.findMany({
-    where: { active: true, archivedAt: null, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
+    where: { active: true, archivedAt: null, ...NOT_DRAFT, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
     include: { template: { include: { client: { select: { name: true } } } } },
   });
   for (const schedule of recurring) {
@@ -1721,8 +1824,8 @@ export async function treasuryProjection(today: string, from: string, until: str
       balance: balances[index],
     })),
     past: past.map((entry) => ({ date: formatDay(entry.date), amount: decimalCents(entry.amount), accountId: entry.accountId })),
-    // A document collected on an account not counted (archived) counts as one without account.
-    expected: items.map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
+    // A document collected on an account not counted (archived) counts as one without account; a draft counts nowhere.
+    expected: items.filter((item) => !item.draft).map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
   });
   return { balance: sumOf(balances, (value) => value), series: curves.series, items, accounts: curves.accounts };
 }
@@ -1736,6 +1839,49 @@ export async function deleteAllTreasuryMoves(): Promise<void> {
   await prisma.treasuryAllocation.deleteMany();
   await prisma.treasuryEntry.deleteMany();
 }
+
+/** Message of the error refusing an actual entry as a draft: only a forecast is one. */
+export const FORECAST_DRAFT_MESSAGE = 'Seule une prévision peut être un brouillon.';
+
+/**
+ * Refuses an actual entry as a draft (BAD_USER_INPUT `FORECAST_DRAFT_MESSAGE`): created as one, made one, or a draft
+ * made actual.
+ * @param {string} status Status of the entry.
+ * @param {string} [field] Field of the error. Optional. Default = a toast.
+ * @returns {void}
+ */
+function refuseActualDraft(status: string, field?: string): void {
+  if (status !== 'FORECAST') throw field ? fieldError(field, FORECAST_DRAFT_MESSAGE) : clientError('BAD_USER_INPUT', FORECAST_DRAFT_MESSAGE);
+}
+
+/** What tells whether an entry is pointed: itself, one of its occurrences, one of its lines or of their parts in its occurrences. */
+const ANY_POINTING = {
+  pointed: true,
+  pointedOccurrences: { select: { day: true }, take: 1 },
+  lines: { where: { OR: [{ pointed: true }, { pointedOccurrences: { some: {} } }] }, select: { id: true }, take: 1 },
+} satisfies Prisma.TreasuryEntrySelect;
+
+/**
+ * Refuses entries made drafts when one is an actual entry (`FORECAST_DRAFT_MESSAGE`), or a forecast pointed: itself,
+ * one of its occurrences or lines, or the part of a line in an occurrence (`POINTED_DRAFT_MESSAGE`: a draft counts
+ * nowhere, a statement neither) (`setDraft`).
+ * @param {string[]} ids Entries changing state.
+ * @param {boolean} draft Made drafts (else active: nothing checked).
+ * @returns {Promise<void>}
+ */
+export async function assertEntriesDraftable(ids: string[], draft: boolean): Promise<void> {
+  if (!draft) return;
+  for (const entry of await prisma.treasuryEntry.findMany({ where: { id: { in: ids } }, select: { status: true, ...ANY_POINTING } })) {
+    refuseActualDraft(entry.status);
+    if (entry.pointed || entry.pointedOccurrences.length || entry.lines.length) throw clientError('BAD_USER_INPUT', POINTED_DRAFT_MESSAGE);
+  }
+}
+
+/** Writes of the draft state of the forecasts and budgets of the treasury. */
+export const TREASURY_DRAFT_WRITES = {
+  TREASURY_ENTRY: (ids, draft) => prisma.treasuryEntry.updateMany(draftedRows(ids, draft)),
+  TREASURY_BUDGET: (ids, draft) => prisma.treasuryBudget.updateMany(draftedRows(ids, draft)),
+} satisfies Partial<DraftWrites>;
 
 /** Writes of the archive of the elements of the treasury archived through the generic mutation (`setArchived`). */
 export const TREASURY_ARCHIVE_WRITES = {

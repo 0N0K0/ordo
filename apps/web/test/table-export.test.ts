@@ -66,7 +66,7 @@ describe('start footers: the « Somme » new views of each table start with, und
     ['treasury-budget-report', BUDGET_REPORT_START_FOOTER, BUDGETS.reportColumns, { budget: 'sum', actual: 'sum', forecast: 'sum', left: 'sum' }],
     ['treasury-budget-outside', BUDGET_OUTSIDE_START_FOOTER, BUDGETS.outsideColumns, { actual: 'sum', forecast: 'sum' }],
     ['treasury-budgets', AMOUNT_START_FOOTER, BUDGETS.definedColumns, { amount: 'sum' }],
-    ['treasury-loans', LOANS_START_FOOTER, loanColumns(relationWords(false)), { balance: 'sum', out: 'sum', in: 'sum' }],
+    ['treasury-loans', LOANS_START_FOOTER, loanColumns(relationWords(false)), { balance: 'sum', forecastBalance: 'sum', totalBalance: 'sum', out: 'sum', in: 'sum' }],
     ['time-log', TIME_LOG_START_FOOTER, timeColumns(null, new Map(), [], []), { duration: 'sum' }],
   ] as const)('%s', (_tableKey, footer: StartFooter, columns: readonly FooterColumn[], expected) => {
     // Every column named is in the table and adds up.
@@ -74,7 +74,7 @@ describe('start footers: the « Somme » new views of each table start with, und
     // A first view and a blank one: the totals under the columns they show only (none: no footer).
     expect(startViewConfig(columns, undefined, footer).footer).toEqual(expected);
     // Its columns shown in the workspace: their totals too.
-    expect(startViewConfig(columns, { columnOrder: Object.keys(footer), hiddenColumns: [] }, footer).footer).toEqual(footer);
+    expect(startViewConfig(columns, { columnOrder: Object.keys(footer), hiddenColumns: [], pinnedColumns: [], treeColumn: null }, footer).footer).toEqual(footer);
     // A first view writing its footer keeps its own.
     expect(startViewConfig(columns, undefined, footer, { footer: { label: 'count' } }).footer).toEqual({ label: 'count' });
   });
@@ -99,7 +99,7 @@ const AMOUNT: DataColumn<Row> = {
   currency: (row) => row.currency,
 };
 /** Money in and out apart. */
-const SIGNED: DataColumn<Row> = { ...AMOUNT, id: 'signed', label: 'Signé', currency: undefined, sumParts: inOutSum((row: Row) => row.amount ?? 0, { incoming: 'in', outgoing: 'out' }) };
+const SIGNED: DataColumn<Row> = { ...AMOUNT, id: 'signed', label: 'Signé', currency: undefined, sumParts: inOutSum((row: Row) => row.amount ?? 0, { incoming: 'in', outgoing: 'out', net: 'net' }) };
 const CATEGORY: DataColumn<Row> = {
   id: 'category',
   label: 'Catégorie',
@@ -132,7 +132,7 @@ const ROWS: Row[] = [
  * @returns {TableExport<Row>} Export.
  */
 function treeExport(footer: Record<string, TableAggregate> | null, columns: DataColumn<Row>[] = COLUMNS, rows: Row[] = ROWS): TableExport<Row> {
-  const shown: ShownColumn<Row>[] = shownColumns(columns, { columnOrder: [], hiddenColumns: [], columnSizing: {} });
+  const shown: ShownColumn<Row>[] = shownColumns(columns, { columnOrder: [], hiddenColumns: [], columnSizing: {}, pinnedColumns: [], treeColumn: null });
   return {
     title: 'Achats',
     subtitle: 'Toutes',
@@ -204,6 +204,7 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
       ['Total — Maison › Courses (USD)', null, -30, null, null],
       ['Total — Maison › Courses (in)', null, null, 3.75, null],
       ['Total — Maison › Courses (out)', null, null, -30, null],
+      ['Total — Maison › Courses (net)', null, null, -26.25, null],
     ]);
   });
 
@@ -230,7 +231,7 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
   });
 
   it('groups side by side (not a tree): the same totals under each group', () => {
-    const shown = shownColumns([LABEL, AMOUNT], { columnOrder: [], hiddenColumns: [], columnSizing: {} });
+    const shown = shownColumns([LABEL, AMOUNT], { columnOrder: [], hiddenColumns: [], columnSizing: {}, pinnedColumns: [], treeColumn: null });
     const groups = groupRows(ROWS, CATEGORY, [], 'MONTH');
     const table: TableExport<Row> = { title: 'T', subtitle: '', columns: shown, items: viewItems({ rows: ROWS, groups, groupColumn: { ...CATEGORY, groupTree: undefined } }, (row) => row.key, undefined), rows: ROWS, grouped: true, footer: { amount: 'sum' } };
     const totals = tableCsv(table).filter((line) => String(line[0]).startsWith('Total'));
@@ -248,7 +249,7 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
     const view = {
       title: 'T',
       views: { current: { label: 'Toutes' } },
-      shown: shownColumns([LABEL, AMOUNT], { columnOrder: [], hiddenColumns: [], columnSizing: {} }),
+      shown: shownColumns([LABEL, AMOUNT], { columnOrder: [], hiddenColumns: [], columnSizing: {}, pinnedColumns: [], treeColumn: null }),
       rows,
       groups: [{ key: '', label: '', rows }],
       groupColumn: null,
@@ -281,7 +282,7 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
     const view = {
       title: 'T',
       views: { current: null },
-      shown: shownColumns([LABEL], { columnOrder: [], hiddenColumns: [], columnSizing: {} }),
+      shown: shownColumns([LABEL], { columnOrder: [], hiddenColumns: [], columnSizing: {}, pinnedColumns: [], treeColumn: null }),
       rows: ROWS,
       groups: [{ key: '', label: '', rows: ROWS }],
       groupColumn: null,

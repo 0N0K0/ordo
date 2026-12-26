@@ -1,10 +1,11 @@
+import { subtaskProgress } from '../lib/subtask-progress';
 import { IconAction } from '../../../components/actions/IconAction';
 import { EditablePopoverCell } from '../../../components/data-table/cells/EditableCells';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { TaskProgress } from './TaskProgress';
 import { CELL_JUSTIFY, stopClick } from '../../../components/data-table/cells/cell-field';
 import { Anchor, Badge, Group, Tooltip, type ActionIconProps } from '@mantine/core';
-import { formatDuration, readSlotCondition } from '@ordo/shared';
+import { formatDuration, readSlotCondition, DRAFT_TIME_MESSAGE } from '@ordo/shared';
 import { countOf, plural } from '../../../lib/text';
 import { AlarmIcon, BasketIcon, PlusIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
@@ -50,7 +51,7 @@ export function SlotsCell({ task }: { task: Task }) {
 export function TimerCell({ task, size }: { task: Task; size?: ActionIconProps['size'] }) {
   const running = useRunningTimers();
   const mine = runningOn(running.data, (entry) => entry.taskIds.includes(task.id));
-  return <TimerToggle name={task.label} mine={mine} input={{ projectId: task.projectId, taskIds: [task.id] }} disabled={task.archived} size={size} />;
+  return <TimerToggle name={task.label} mine={mine} input={{ projectId: task.projectId, taskIds: [task.id] }} disabled={task.archived || task.draft} hint={task.draft ? DRAFT_TIME_MESSAGE : undefined} size={size} />;
 }
 
 /**
@@ -84,18 +85,17 @@ export function SubtasksCell({ task, context, onAdd }: { task: Task; context: Ta
 }
 
 /**
- * « Avancement » cell: sub-tasks closed among them.
+ * « Avancement » cell: sub-tasks closed among them (the drafts aside).
  * @param {{ task: Task, context: TaskContext }} props Component props.
  * @returns {JSX.Element | null} Cell.
  */
 export function ProgressCell({ task, context }: { task: Task; context: TaskContext }) {
-  const children = context.childrenOf(task.id);
-  if (children.length === 0) return null;
-  const done = children.filter((child) => child.closed).length;
+  const { done, total } = subtaskProgress(task, context);
+  if (total === 0) return null;
   return (
-    <Tooltip label={`${done} sur ${countOf(children.length, 'sous-tâche')} ${plural(children.length, 'fermée')}`}>
+    <Tooltip label={`${done} sur ${countOf(total, 'sous-tâche')} ${plural(total, 'fermée')}`}>
       <div>
-        <TaskProgress done={done} total={children.length} size="sm" unit={false} label="Avancement des sous-tâches" />
+        <TaskProgress done={done} total={total} size="sm" unit={false} label="Avancement des sous-tâches" />
       </div>
     </Tooltip>
   );

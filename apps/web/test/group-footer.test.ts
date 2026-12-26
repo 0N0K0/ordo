@@ -233,30 +233,41 @@ const entry = (id: string, amount: number, linked: string[] = []) =>
  */
 const amountOf = <R,>(columns: DataColumn<R>[]) => columns.find((column) => column.id === 'amount')!;
 
-describe('treasury: money in and money out in the footers, no longer in the group headings', () => {
-  it('the entries: money in over money out, linked ones offset', () => {
+describe('treasury: money in, money out and their balance in the footers, no longer in the group headings', () => {
+  it('the entries: money in over money out over their balance, linked ones offset', () => {
     const amount = amountOf(entryColumns(ENV));
     const rows = [entry('expense', -100, ['refund']), entry('refund', 100, ['expense']), entry('salary', 2000), entry('rent', -800)];
-    expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(2000), signedText(-800)]);
+    expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(2000), signedText(-800), signedText(1200)]);
     // Without its linked entry in the group, nothing is offset.
-    expect(columnTotal(amount, rows.slice(0, 1), 'sum').parts).toEqual([fmt.money(0), signedText(-100)]);
+    expect(columnTotal(amount, rows.slice(0, 1), 'sum').parts).toEqual([fmt.money(0), signedText(-100), signedText(-100)]);
     // Its average stays one signed amount.
     expect(columnTotal(amount, rows, 'avg').text).toBe(signedText(300));
   });
 
-  it('the forecast: money in over money out, as the forecast totals count them', () => {
+  it('the forecast: money in over money out over their balance, as the forecast totals count them', () => {
     const entries = new Map([['expense', { ...entry('expense', -100, ['refund']) } as unknown as ForecastEntry], ['refund', entry('refund', 100, ['expense']) as unknown as ForecastEntry]]);
     const row = (amount: number, entryId: string | null, index: number): ForecastRow => ({
       item: { amount, entryId, date: '2026-12-10', kind: entryId ? 'FORECAST' : 'INVOICE', parts: [{ amount, contextId: null }] } as unknown as ProjectionItem,
       index,
     });
     const amount = amountOf(forecastColumns((forecast) => (forecast.item.entryId ? entries.get(forecast.item.entryId) : undefined), ENV));
-    expect(columnTotal(amount, [row(-100, 'expense', 0), row(100, 'refund', 1), row(250, null, 2)], 'sum').parts).toEqual([signedText(250), fmt.money(0)]);
+    expect(columnTotal(amount, [row(-100, 'expense', 0), row(100, 'refund', 1), row(250, null, 2)], 'sum').parts).toEqual([signedText(250), fmt.money(0), signedText(250)]);
   });
 
-  it('the lines of a split: money in over money out', () => {
+  it('the forecast: a draft counts in none of the three lines, nor in its average', () => {
+    const amount = amountOf(forecastColumns(() => undefined, ENV));
+    const row = (amount: number, draft: boolean, index: number): ForecastRow => ({
+      item: { amount, entryId: `e${index}`, draft, date: '2026-12-10', kind: 'FORECAST', parts: [{ amount, contextId: null }] } as unknown as ProjectionItem,
+      index,
+    });
+    const rows = [row(300, false, 0), row(-100, false, 1), row(-500, true, 2), row(900, true, 3)];
+    expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(300), signedText(-100), signedText(200)]);
+    expect(columnTotal(amount, rows, 'avg').text).toBe(signedText(100));
+  });
+
+  it('the lines of a split: money in over money out over their balance', () => {
     const amount = amountOf(lineColumns(ENV));
     const rows = [{ amount: 60 }, { amount: -100 }, { amount: -5 }] as LineRow[];
-    expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(60), signedText(-105)]);
+    expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(60), signedText(-105), signedText(-45)]);
   });
 });

@@ -2,6 +2,7 @@ import { Group, Text, TextInput, UnstyledButton } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Link, type To } from 'react-router';
 import classes from './EditableCells.module.css';
+import { DraftBadge } from '../../feedback/DraftBadge';
 import { checked, stopClick, useCellDraft, type CellSchema } from './cell-field';
 
 interface EditableLabelProps {
@@ -20,16 +21,19 @@ interface EditableLabelProps {
   after?: ReactNode;
   /** Not renamed (an archived row): a click still opens it, with `to` or `onOpen`. Optional. Default = false. */
   readOnly?: boolean;
+  /** A draft: its « Brouillon » badge after the title. Optional. Default = false. */
+  draft?: boolean;
   onSave: (value: string) => void;
 }
 
 /**
  * Title cell of a table: a click on the title opens the row (its page, or what `onOpen` opens); a double-click elsewhere
- * in the cell renames it in place, saved when leaving the field (or Enter) if valid and changed; Escape gives it up.
+ * in the cell renames it in place, saved when leaving the field (or Enter) if valid and changed; Escape gives it up. A
+ * draft shows its « Brouillon » badge after the title.
  * @param {EditableLabelProps} props Component props.
  * @returns {JSX.Element} Cell.
  */
-export function EditableLabel({ value, label, schema, to, onOpen, before, after, readOnly = false, onSave }: EditableLabelProps) {
+export function EditableLabel({ value, label, schema, to, onOpen, before, after, readOnly = false, draft: isDraft = false, onSave }: EditableLabelProps) {
   const { draft, setDraft, take, onKeyDown } = useCellDraft<string>();
 
   /**
@@ -98,6 +102,7 @@ export function EditableLabel({ value, label, schema, to, onOpen, before, after,
     >
       {before}
       {title}
+      {isDraft && <DraftBadge size="xs" style={{ flex: 'none' }} />}
       {after}
     </Group>
   );

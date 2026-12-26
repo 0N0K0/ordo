@@ -21,7 +21,7 @@ import { useCommentCounts } from '../../comments/api';
 import { commentTotal } from '../../comments/components/comment-column';
 import { useShoppingLists } from '../../shopping/api';
 import { useBulkTaskMutations, useMoveTask, useTasksData, type BulkChanges, type Task } from '../api';
-import { eventRowKey, viewUses, isArchivedTaskRow, taskTableRows, type TaskTableRow } from '../lib/task-columns';
+import { eventRowKey, viewUses, isArchivedTaskRow, isDraftTaskRow, taskTableRows, type TaskTableRow } from '../lib/task-columns';
 import { useTaskColumns } from '../hooks/use-task-columns';
 import { TaskStateIcon } from './task-ui';
 import { TaskDayAlert } from './TaskDayAlert';
@@ -51,6 +51,7 @@ import {
 } from './inline-cells';
 import { groupDefaults } from '../lib/new-task-defaults';
 import { AddTaskRow } from './table-extras';
+import { newDraftEntry } from '../../../components/actions/draft-entries';
 import classes from './TaskTable.module.css';
 import { countOf, plural } from '../../../lib/text';
 import { CommentCount } from '../../comments/components/CommentCount';
@@ -171,6 +172,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, tool
     getKey: (row) => row.key,
     archived: isArchivedTaskRow,
     archivedLabel: 'Afficher les archivées',
+    uncounted: isDraftTaskRow,
   });
   /**
    * Saves a task dragged to another place or level (before the task now following it, under its new parent), or into
@@ -320,7 +322,11 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, tool
           actions: (
             <Group gap="sm" wrap="nowrap">
               {header}
-              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => taskActions.create(createProjectId ? { projectId: createProjectId } : undefined)}>
+              <ActionButton
+                icon={<PlusIcon aria-hidden />}
+                onClick={() => taskActions.create(createProjectId ? { projectId: createProjectId } : undefined)}
+                menu={[newDraftEntry(() => taskActions.create({ ...(createProjectId && { projectId: createProjectId }), draft: true }))]}
+              >
                 Nouvelle tâche
               </ActionButton>
             </Group>

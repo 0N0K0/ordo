@@ -234,6 +234,7 @@ export function useTaskContext() {
       childrenOf: (taskId) => children.get(taskId) ?? [],
       // The open / closed state says whether a task is done, whatever its status.
       isClosed: (task) => task.closed,
+      // A draft blocker still blocks: it is not done.
       isBlocked: (task) =>
         !task.closed &&
         task.blockedByIds.some((id) => {

@@ -66,7 +66,7 @@ La règle unique d'un filtre sur une ligne, la même dans l'app (tableaux, table
 | `emptyTableFilter()`                        | Groupe racine vide `{ id: 'root', combinator: 'and' }` (toutes les lignes).                                                                                                             |
 | `tableViewConfig(config?)`                  | Configuration complète à partir de réglages partiels.                                                                                                                                   |
 | `newTableViewConfig(columns, config?)`      | Configuration d'une nouvelle vue : les colonnes de départ du tableau dans l'espace (`TableColumnDefaults`, aucune : celles de l'application), puis ses propres réglages. Lue par les vues créées, les premières vues et « Colonnes par défaut » des options d'une vue. |
-| `viewColumnLayout(config)`                  | `ColumnLayout` d'une vue (ordre, colonnes masquées, largeurs), vide sans vue.                                                                                                           |
+| `viewColumnLayout(config)`                  | `ColumnLayout` d'une vue (ordre, colonnes masquées, largeurs, colonnes figées, colonne de l'arbre), vide sans vue.                                                                                                           |
 | `viewLabelSchema`                           | Libellé d'une vue : requis, 250 caractères max.                                                                                                                                         |
 
 Champs de `tableViewConfigSchema` :
@@ -81,7 +81,8 @@ Champs de `tableViewConfigSchema` :
 | `flat`                                         | `false`     | Sous-lignes à plat (tableau en arbre).                                                         |
 | `includeArchived`                              | `false`     | Lignes archivées affichées aussi.                                                              |
 | `options`                                      | `{}`        | Options propres au tableau (ex. évènements listés avec les tâches).                            |
-| `columnOrder`, `hiddenColumns`, `columnSizing` | vides       | Mise en page (voir `table-layout.ts`).                                                         |
+| `columnOrder`, `hiddenColumns`, `columnSizing`, `pinnedColumns` | vides       | Mise en page (voir `table-layout.ts`).                                                         |
+| `treeColumn`                                   | `null`      | Colonne de l'arbre (voir `table-layout.ts`) ; `null` : le libellé.                             |
 | `footer`                                       | `null`      | Total par colonne (`count`, `sum`, `avg`, `median`) ; `null` : pas de pied.                    |
 | `manualOrder`                                  | `[]`        | Clés des lignes dans l'ordre choisi à la main (utilisé sans tri), 5000 max ; les autres après. |
 
@@ -90,15 +91,16 @@ Champs de `tableViewConfigSchema` :
 | Export                                | Rôle                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TABLE_KEY_MAX`                       | `64` : longueur d'une clé de tableau (id de colonne, champ, opérateur de filtre) ; une clé, pas un texte libre.                                                                                                                                                                                                                       |
-| `columnLayoutSchema` / `ColumnLayout` | `columnOrder` et `hiddenColumns` (100 ids de `TABLE_KEY_MAX` caractères max), `columnSizing` (largeurs 40 à 1200 px). Les ids inconnus sont ignorés.                                                                                                                                                                                  |
+| `columnLayoutSchema` / `ColumnLayout` | `columnOrder` et `hiddenColumns` (100 ids de `TABLE_KEY_MAX` caractères max), `columnSizing` (largeurs 40 à 1200 px), `pinnedColumns` (colonnes figées à gauche, 100 ids max ; invalide : aucune), `treeColumn` (colonne qui porte l'arbre d'un tableau en arbre ; `null` ou invalide : le libellé). Les ids inconnus sont ignorés.                                                                                                                                                                                  |
 | `tableSortSchema` / `TableSort`       | `{ id, desc }`.                                                                                                                                                                                                                                                                                                                       |
-| `tableColumnDefaultsSchema` / `TableColumnDefaults` | Colonnes de départ des nouvelles vues d'un tableau dans un espace : `columnOrder`, `hiddenColumns` (200 ids de `TABLE_KEY_MAX` caractères max ; `label` ne peut jamais être masqué). |
+| `tableColumnDefaultsSchema` / `TableColumnDefaults` | Colonnes de départ des nouvelles vues d'un tableau dans un espace : `columnOrder`, `hiddenColumns` (200 ids de `TABLE_KEY_MAX` caractères max ; `label` ne peut jamais être masqué), `pinnedColumns`, `treeColumn` (comme `ColumnLayout`). |
+| `tableColumnDefaultsInputSchema` / `TableColumnDefaultsInput` | Ces colonnes telles qu'enregistrées (`pinnedColumns`, `treeColumn` facultatifs) : une valeur invalide est refusée, pas lue comme aucune. Utilisé par `setTableColumnDefaults` (API). |
 | `TABLE_COLUMN_DEFAULTS_MAX`           | `200` : nombre de tableaux au plus dont un espace garde les colonnes par défaut.                                                                                                                                                                                                                                                       |
 | `readTableColumnDefaults(stored)` | Valeur stockée d'un tableau, sinon mise en page vide (celle de l'application).                                                                                                                                                                                                  |
 | `storedTableColumnDefaults(stored)`   | Colonnes par défaut de tous les tableaux d'un espace telles que stockées (`Workspace.tableColumns`), par clé de tableau ; toute autre valeur lue comme aucune.                                                                                                                                                                         |
 | `mapConditions(node, change)`         | Filtre stocké (ou nœud d'un filtre : filtre de tableau, condition de créneaux) dont chaque condition, à toute profondeur, passe par `change`. Utilisé par `conditionWithReference`. |
 
-Internes : `columnIdsSchema`.
+Internes : `columnIdsSchema`, `pinnedColumnsInputSchema`, `pinnedColumnsSchema`, `treeColumnInputSchema`, `treeColumnSchema`.
 
 ## `aggregates.ts` — totaux de pied de tableau
 

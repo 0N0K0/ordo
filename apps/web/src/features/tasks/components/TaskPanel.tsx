@@ -1,3 +1,5 @@
+import { archivedAbove } from '../../../lib/archive';
+import { subtaskProgress } from '../lib/subtask-progress';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { TaskProgress } from './TaskProgress';
@@ -10,7 +12,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { DetailSkeleton } from '../../../components/feedback/Skeletons';
 import { SidePanel } from '../../../components/panels/SidePanel';
 import { Group, Select, Text } from '@mantine/core';
-import { taskPanelFormSchema, readSlotCondition, readTaskHours, subtreeOf, type TaskInheritableField, isTaskOverdue, formatDuration, readDeadTimes } from '@ordo/shared';
+import { taskPanelFormSchema, readSlotCondition, readTaskHours, subtreeOf, type TaskInheritableField, isTaskOverdue, formatDuration, readDeadTimes, DRAFT_TIME_MESSAGE } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
@@ -30,6 +32,7 @@ import { useListLinks } from '../../lists/api';
 import { useShoppingLists } from '../../shopping/api';
 import { taskShoppingLists } from '../../shopping/lib/shopping-format';
 import { TrackedTime } from '../../time/components/TrackedTime';
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { DocumentsField } from '../../documents/components/DocumentsField';
@@ -195,7 +198,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const inheritedHours = inheritedHoursExceptions(task, context.taskById);
   const taskLink = useTaskLink();
   const subtasks = context.childrenOf(task.id);
-  const doneSubtasks = subtasks.filter((subtask) => context.isClosed(subtask)).length;
+  const progress = subtaskProgress(task, context);
   const excluded = subtreeOf(context.tasks, task.id);
   const candidates = linkableTasks(context, task.projectId, task.id);
   const resolve = (ids: string[]) => ids.map((id) => context.taskById.get(id)).filter((item): item is Task => !!item);
@@ -279,6 +282,8 @@ function TaskDetail({ task, context }: TaskDetailProps) {
           <Group gap={6} wrap="nowrap" h={36}>
             {/* As the routine panel: its state button, one click closes it as done or reopens it (toast with « Annuler »); cancelling is in the menu. */}
             <TaskDoneButton task={task} context={context} />
+            {/* Read only under an archived parent too (a draft is never archived with it). */}
+            <DraftButton kind="TASK" item={task} type="Tâche" feminine readOnly={locked || archivedAbove(context.taskById, task.id)} />
             <Text c="dimmed" fw={600}>
               {taskNumber(task)}
             </Text>
@@ -318,9 +323,9 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                 title={
                   <>
                     Sous-tâches
-                    {subtasks.length > 0 && (
+                    {progress.total > 0 && (
                       <Text span inherit fw={400} ml="xs">
-                        {doneSubtasks}/{subtasks.length}
+                        {progress.done}/{progress.total}
                       </Text>
                     )}
                   </>
@@ -329,7 +334,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
               >
                 {subtasks.length > 0 ? (
                   <>
-                    <TaskProgress done={doneSubtasks} total={subtasks.length} size="sm" label="Avancement des sous-tâches" />
+                    {progress.total > 0 && <TaskProgress done={progress.done} total={progress.total} size="sm" label="Avancement des sous-tâches" />}
                     {subtasks.map((subtask) => (
                       <TaskRef key={subtask.id} task={subtask} blocked={context.isBlocked(subtask)} />
                     ))}
@@ -386,7 +391,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
             <PanelGroup title={PANEL_GROUPS.workload} collapsible defaultExpanded={false} summary={summaries.workload} invalid={Boolean(text.form.errors.effort || text.form.errors.duration)}>
               <EffortInput {...text.form.getInputProps('effort')} />
               <DurationInput {...text.form.getInputProps('duration')} value={text.form.values.duration} readOnly={locked} />
-              <TrackedTime seconds={task.trackedSeconds} on={(entry) => entry.taskIds.includes(task.id)} start={{ projectId: task.projectId, taskIds: [task.id] }} disabled={locked} />
+              <TrackedTime seconds={task.trackedSeconds} on={(entry) => entry.taskIds.includes(task.id)} start={{ projectId: task.projectId, taskIds: [task.id] }} disabled={locked || task.draft} hint={task.draft ? DRAFT_TIME_MESSAGE : undefined} />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.periods} collapsible defaultExpanded={false} summary={summaries.periods}>
               <InheritedField {...inherited('MILESTONE')}>

@@ -7,6 +7,7 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable,
 import { CSS } from '@dnd-kit/utilities';
 
 import {
+  columnPinningFeature,
   columnResizingFeature,
   columnSizingFeature,
   createColumnHelper,
@@ -14,12 +15,14 @@ import {
   rowExpandingFeature,
   tableFeatures,
   useTable,
+  type ColumnPinningState,
   type ColumnSizingState,
   type ExpandedState,
   type Updater,
 } from '@tanstack/react-table';
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { sumOf } from '@ordo/shared';
 
 import { ColumnHeaderMenu, type ColumnMove } from '../toolbar/ColumnHeaderMenu';
 import { alignAttribute, clampWidth, columnAlign, columnCell, columnOrder, MAX_WIDTH, MIN_WIDTH, toggleSort, withOrder, withVisibility, type ColumnAlign, type ShownColumn } from './data-table';
@@ -43,6 +46,8 @@ import { suppressClickAfterDrop, useDragSensors } from '../../dnd/drag';
 import { DragHandle } from '../../dnd/DragHandle';
 import { FoldButton } from '../../actions/FoldButton';
 import { taggedKey } from '../../../lib/tagged-key';
+import { useIsPhone } from '../../../hooks/use-is-phone';
+import { ACTIONS_COLUMN, isPinned, pinnedFirst, pinSide, tablePinning, treeColumnId, withPinned, withPinStyle, type CellPin } from './column-pinning';
 
 /** Cell before the columns (selection…): its header, its cell in each row, its width. */
 interface LeadingCell<R> {
@@ -153,13 +158,12 @@ const VIRTUAL_FROM = 150;
 /** Height of a row before it is measured. */
 const ROW_ESTIMATE = 37;
 
-const features = tableFeatures({ columnSizingFeature, columnResizingFeature, rowExpandingFeature, expandedRowModel: createExpandedRowModel() });
+const features = tableFeatures({ columnSizingFeature, columnResizingFeature, columnPinningFeature, rowExpandingFeature, expandedRowModel: createExpandedRowModel() });
 
 /** Column of the cells before the columns (drag handle, check box, leading cell) and of the row actions. */
 const LEAD_COLUMN = '__lead';
 /** Column of the cell of its own a table puts before its columns. */
 const LEADING_COLUMN = '__leading';
-const ACTIONS_COLUMN = '__actions';
 /** Drag ids of the columns (the rows have theirs). */
 const COLUMN_PREFIX = 'col:';
 /** Width of the drag handle (and of its room when there is none). */
@@ -273,13 +277,19 @@ export function DataTable<R>({
   const [drag, setDrag] = useState<{ activeId: string; overId: string | null; offsetX: number } | null>(null);
   // Width each column was fitted to: a second double click, the column unchanged, gives back its default width.
   const fitted = useRef(new Map<string, number>());
-  const { shown, layout } = view;
+  const { layout } = view;
+  // Columns in the order of the screen: those pinned first.
+  const shown = useMemo(() => pinnedFirst(view.shown, layout), [view.shown, layout]);
+  // Below the tablet width, only the cells before the columns and the actions stay pinned.
+  const narrow = useIsPhone();
   // Without sort, the rows go in the order chosen by hand; dragged when not grouped.
   const manual = view.config !== null && view.sorting.length === 0;
   const draggable = manual && !view.groupColumn;
   // A tree unless shown flat (an option of the view).
   const tree = Boolean(parentKey) && !view.config?.flat;
   const treeKey = tree ? parentKey : undefined;
+  // Column carrying the chevron and the indentation of the tree: the one chosen in the view, else the label.
+  const treeColumn = tree ? treeColumnId(shown, layout) : null;
   // The place chosen by hand is saved in the view (no own saving, or only of the group).
   const viewOrder = !onMoveRow || orderInView;
   const rank = useMemo(() => new Map((view.config?.manualOrder ?? []).map((key, index) => [key, index])), [view.config?.manualOrder]);
@@ -318,6 +328,16 @@ export function DataTable<R>({
     ]);
   }, [hasLead, leadWidth, leading, shown, actionsWidth]);
   const columnSizing = useMemo(() => Object.fromEntries(shown.map((column) => [column.id, column.width])), [shown]);
+  const columnPinning = useMemo(
+    (): ColumnPinningState =>
+      tablePinning({
+        lead: [...(hasLead ? [LEAD_COLUMN] : []), ...(leading ? [LEADING_COLUMN] : [])],
+        columns: shown.filter((column) => isPinned(layout, column.id)).map((column) => column.id),
+        end: [ACTIONS_COLUMN],
+        narrow,
+      }),
+    [hasLead, leading, shown, layout, narrow],
+  );
 
   const table = useTable({
     features,
@@ -328,7 +348,7 @@ export function DataTable<R>({
     // Rows change with every filter keystroke: keep what was folded.
     autoResetExpanded: false,
     columnResizeMode: 'onChange',
-    state: { columnSizing, expanded },
+    state: { columnSizing, columnPinning, expanded },
     onColumnSizingChange: (updater) => {
       const sizing = apply(updater, columnSizing as ColumnSizingState);
       view.setLayout({ ...layout, columnSizing: { ...layout.columnSizing, ...Object.fromEntries(Object.entries(sizing).map(([id, size]) => [id, clampWidth(size)])) } });
@@ -339,8 +359,39 @@ export function DataTable<R>({
     },
   });
 
-  // A row of the table has sub-rows: the first cell of the others keeps the place of the chevron.
+  // A row of the table has sub-rows: the cell of the tree of the others keeps the place of the chevron.
   const foldable = tree && hasSubRows(items);
+
+  const lastStart = columnPinning.start.at(-1);
+  const leadIds = columnPinning.start.filter((id) => id === LEAD_COLUMN || id === LEADING_COLUMN);
+  // Width of the cells pinned before the columns: the content of a row across the columns stays after them.
+  const beforeWidth = sumOf(leadIds, (id) => table.getColumn(id)?.getSize() ?? 0);
+  /**
+   * Attributes of the cells of a column pinned while the table scrolls sideways (the cells before the columns, the
+   * columns pinned, the actions), none for the others: its side, its offset (TanStack), and the line separating the last
+   * one of each side from the columns scrolling.
+   * @param {string} id Column.
+   * @returns {CellPin} Attributes.
+   */
+  const pinOf = (id: string): CellPin => {
+    const column = table.getColumn(id);
+    const side = column?.getIsPinned();
+    if (!column || !side) return {};
+    const edge = side === 'start' ? id === lastStart : Boolean(actions);
+    return {
+      'data-pinned': side,
+      ...(edge && { 'data-pin-edge': true as const }),
+      style: side === 'start' ? { insetInlineStart: column.getStart('start') } : { insetInlineEnd: column.getAfter('end') },
+    };
+  };
+  /**
+   * Attributes of a cell spanning the cells before the columns (a footer, an add row): pinned at the start as they are.
+   * @returns {CellPin} Attributes.
+   */
+  const leadPin = (): CellPin => {
+    const pins = leadIds.map(pinOf);
+    return pins.length ? { 'data-pinned': 'start', ...(pins.some((pin) => pin['data-pin-edge']) && { 'data-pin-edge': true as const }), style: { insetInlineStart: 0 } } : {};
+  };
 
   const order = columnOrder(view.columns, layout);
   const visibleRows = table.getRowModel().rows;
@@ -372,7 +423,7 @@ export function DataTable<R>({
    * @param {ColumnMove} where Where.
    * @returns {void}
    */
-  const moveColumn = (id: string, where: ColumnMove) => view.setLayout(withOrder(view.columns, layout, movedColumnOrder(order, shown, id, where)));
+  const moveColumn = (id: string, where: ColumnMove) => view.setLayout(withOrder(view.columns, layout, movedColumnOrder(order, pinSide(shown, layout, id), id, where)));
 
   /**
    * Fits a column to its content, or gives it back its default width when it already is.
@@ -414,6 +465,8 @@ export function DataTable<R>({
       if (active.id === over.id) return;
       const from = activeId.slice(COLUMN_PREFIX.length);
       const to = String(over.id).slice(COLUMN_PREFIX.length);
+      // A column moves among those of its side only (pinned or not), as from its menu.
+      if (isPinned(layout, from) !== isPinned(layout, to)) return;
       view.setLayout(withOrder(view.columns, layout, arrayMove(order, order.indexOf(from), order.indexOf(to))));
       return;
     }
@@ -467,7 +520,7 @@ export function DataTable<R>({
   };
 
   /**
-   * Row adding one, across the table.
+   * Row adding one, across the table: its content stays after the cells pinned before it while the table scrolls sideways.
    * @param {RowGroup<R> | null} group Group it adds to (null: the table).
    * @param {ReactNode} content Its content.
    * @returns {Entry} Row.
@@ -478,8 +531,12 @@ export function DataTable<R>({
       key,
       render: (attrs) => (
         <Table.Tr key={key} {...attrs} className={classes.addRow}>
-          {before > 0 && <Table.Td colSpan={before} />}
-          <Table.Td colSpan={shown.length + 1}>{content}</Table.Td>
+          {before > 0 && <Table.Td colSpan={before} {...leadPin()} />}
+          <Table.Td colSpan={shown.length + 1} className={classes.acrossCell}>
+            <div className={classes.stuckStart} style={{ '--stuck-start': `${beforeWidth}px` } as CSSProperties}>
+              {content}
+            </div>
+          </Table.Td>
         </Table.Tr>
       ),
     };
@@ -527,10 +584,15 @@ export function DataTable<R>({
    */
   const footerEntry = (item: GroupItem<R>): Entry => {
     const key = taggedKey('footer', item.id);
-    return { key, render: (attrs) => <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} /> };
+    return {
+      key,
+      render: (attrs) => (
+        <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} pinOf={pinOf} leadPin={leadPin()} uncounted={view.uncounted} />
+      ),
+    };
   };
   /**
-   * Details unfolded under a row, across the table.
+   * Details unfolded under a row, across the table: they stay at the start of the visible area while it scrolls sideways.
    * @param {(typeof visibleRows)[number]} row Its row.
    * @param {ReactNode} content Its details.
    * @returns {Entry} Row.
@@ -541,8 +603,8 @@ export function DataTable<R>({
       key: detailsKey,
       render: (attrs) => (
         <Table.Tr key={detailsKey} {...attrs} className={classes.details}>
-          <Table.Td colSpan={span} className={classes.detailsCell}>
-            {content}
+          <Table.Td colSpan={span} className={`${classes.acrossCell} ${classes.detailsCell}`}>
+            <div className={classes.stuckStart}>{content}</div>
           </Table.Td>
         </Table.Tr>
       ),
@@ -590,25 +652,26 @@ export function DataTable<R>({
             {(handle) => (
               <>
                 {hasLead && (
-                  <Table.Td px={4} onClick={(event) => event.stopPropagation()}>
+                  <Table.Td px={4} {...pinOf(LEAD_COLUMN)} onClick={(event) => event.stopPropagation()}>
                     <Group gap={2} wrap="nowrap">
                       {(rowDrag || tree) && handle}
-                      {checks && (locked ? <span style={{ width: ROW_CHECK_WIDTH - 8, flex: 'none' }} /> : <RowCheck selection={checks} rowKey={key} name={shown[0]?.text?.(data) || undefined} />)}
+                      {checks && (locked ? <span style={{ width: ROW_CHECK_WIDTH - 8, flex: 'none' }} /> : <RowCheck selection={checks} rowKey={key} name={view.shown[0]?.text?.(data) || undefined} />)}
                     </Group>
                   </Table.Td>
                 )}
                 {leading && (
-                  <Table.Td px={4} {...(leading.id && !locked ? view.cellProps(leading.id, key) : {})}>
+                  <Table.Td px={4} {...pinOf(LEADING_COLUMN)} {...(leading.id && !locked ? view.cellProps(leading.id, key) : {})}>
                     {!outside && leading.cell(data)}
                   </Table.Td>
                 )}
-                {shown.map((column, index) => {
-                  const first = index === 0 && tree;
+                {shown.map((column) => {
+                  const first = column.id === treeColumn;
+                  const pin = pinOf(column.id);
                   return (
                     <Table.Td
                       key={column.id}
                       className={first ? `${classes.cell} ${classes.titleCell}` : classes.cell}
-                      style={first ? ({ '--row-depth': depth } as CSSProperties) : undefined}
+                      {...withPinStyle(pin, first ? ({ '--row-depth': depth } as CSSProperties) : undefined)}
                       {...alignAttribute(first ? 'start' : columnAlign(column))}
                       ff={column.numeric ? 'monospace' : undefined}
                       {...(locked ? {} : view.cellProps(column.id, key))}
@@ -632,7 +695,9 @@ export function DataTable<R>({
                     </Table.Td>
                   );
                 })}
-                <Table.Td onClick={(event) => event.stopPropagation()}>{actions?.(data)}</Table.Td>
+                <Table.Td {...pinOf(ACTIONS_COLUMN)} onClick={(event) => event.stopPropagation()}>
+                  {actions?.(data)}
+                </Table.Td>
               </>
             )}
           </DataRow>
@@ -684,7 +749,7 @@ export function DataTable<R>({
                   const id = header.column.id;
                   if (id === LEAD_COLUMN) {
                     return (
-                      <Table.Th key={header.id} px={4} style={{ width: header.column.getSize() }} data-reveal-host>
+                      <Table.Th key={header.id} px={4} {...withPinStyle(pinOf(id), { width: header.column.getSize() })} data-reveal-host>
                         <Group gap={2} wrap="nowrap">
                           {(rowDrag || tree) && <span className={classes.handleSpacer} />}
                           {checks && <AllRowsCheck selection={checks} />}
@@ -694,18 +759,21 @@ export function DataTable<R>({
                   }
                   if (id === LEADING_COLUMN) {
                     return (
-                      <Table.Th key={header.id} px={4} style={{ width: header.column.getSize() }}>
+                      <Table.Th key={header.id} px={4} {...withPinStyle(pinOf(id), { width: header.column.getSize() })}>
                         {leading?.header}
                       </Table.Th>
                     );
                   }
-                  if (id === ACTIONS_COLUMN) return <Table.Th key={header.id} style={{ width: header.column.getSize() }} />;
+                  if (id === ACTIONS_COLUMN) return <Table.Th key={header.id} {...withPinStyle(pinOf(id), { width: header.column.getSize() })} />;
                   const index = shown.findIndex((column) => column.id === id);
                   const column = shown[index];
+                  // A column moves among those of its side (pinned or not).
+                  const side = pinSide(shown, layout, id);
+                  const pinned = isPinned(layout, id);
                   const sort = view.sorting.find((item) => item.id === id);
                   const sortable = Boolean(column.sortValue);
                   return (
-                    <HeaderCell key={header.id} id={id} width={header.column.getSize()} align={index === 0 && tree ? 'start' : columnAlign(column)} sort={sort}>
+                    <HeaderCell key={header.id} id={id} width={header.column.getSize()} align={id === treeColumn ? 'start' : columnAlign(column)} sort={sort} pin={pinOf(id)}>
                       <Group gap={2} wrap="nowrap" className={classes.headerContent}>
                         {sortable ? (
                           <button type="button" className={classes.sortButton} onClick={(event) => view.setSorting(toggleSort(view.sorting, id, event.shiftKey))}>
@@ -727,9 +795,11 @@ export function DataTable<R>({
                             onSortBy={(desc) => view.setSorting(desc === null ? view.sorting.filter((item) => item.id !== id) : [{ id, desc }])}
                             {...view.columnExtras(id)}
                             onHide={column.locked ? undefined : () => view.setLayout(withVisibility(view.columns, layout, id, false))}
-                            index={index}
-                            count={shown.length}
+                            index={side.findIndex((item) => item.id === id)}
+                            count={side.length}
                             onMove={(where) => moveColumn(id, where)}
+                            pinned={pinned}
+                            onPin={() => view.setLayout(withPinned(layout, id, !pinned))}
                           />
                         </span>
                       </Group>
@@ -756,7 +826,17 @@ export function DataTable<R>({
             </Table.Tbody>
           </SortableContext>
           {view.config?.footer && (
-            <TableFooter shown={shown} rows={view.rows} totals={view.config.footer} onChange={(totals) => view.change((current) => ({ ...current, footer: totals }))} before={before} after={1} />
+            <TableFooter
+              shown={shown}
+              rows={view.rows}
+              totals={view.config.footer}
+              onChange={(totals) => view.change((current) => ({ ...current, footer: totals }))}
+              before={before}
+              after={1}
+              pinOf={pinOf}
+              leadPin={leadPin()}
+              uncounted={view.uncounted}
+            />
           )}
         </Table>
       </DndContext>
@@ -814,6 +894,8 @@ export function DataTable<R>({
 interface HeaderCellProps {
   id: string;
   width: number;
+  /** Attributes of the cell when its column is pinned. */
+  pin: CellPin;
   /** Alignment of its column. */
   align: ColumnAlign;
   sort: { desc: boolean } | undefined;
@@ -825,12 +907,12 @@ interface HeaderCellProps {
  * @param {HeaderCellProps} props Component props.
  * @returns {JSX.Element} Header cell.
  */
-function HeaderCell({ id, width, align, sort, children }: HeaderCellProps) {
+function HeaderCell({ id, width, pin, align, sort, children }: HeaderCellProps) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: `${COLUMN_PREFIX}${id}` });
   return (
     <Table.Th
       ref={setNodeRef}
-      style={{ width, transform: CSS.Translate.toString(transform), transition }}
+      {...withPinStyle(pin, { width, transform: CSS.Translate.toString(transform), transition })}
       className={classes.header}
       data-reveal-host
       data-dragging={isDragging || undefined}

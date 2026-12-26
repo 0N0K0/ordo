@@ -3,7 +3,8 @@ import { listsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudget
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
+import { draftRefusalKey } from '../../../api/drafts';
+import { notifySuccess, notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
 import { cachedEntry, entryQueue, heldEntry, withLineBack, withLineFields } from './entry-cache';
 import type { LineListChanges } from '../lib/entry-patch';
@@ -63,6 +64,7 @@ graphql(`
   fragment TreasuryEntryFields on TreasuryEntry {
     id
     archived
+    draft
     accountId
     accountLabel
     status
@@ -71,6 +73,7 @@ graphql(`
     label
     amount
     pointed
+    pointedOccurrences
     categoryIds
     contextId
     methodId
@@ -117,6 +120,7 @@ graphql(`
       relationId
       loan
       pointed
+      pointedOccurrences
       date
       categoryIds
       contextId
@@ -249,6 +253,7 @@ const ProjectionDocument = graphql(`
         occurrenceDate
         accountId
         archived
+        draft
         parts {
           amount
           contextId
@@ -343,6 +348,7 @@ const EntrySearchDocument = graphql(`
       status
       recurrence
       archived
+      draft
       accountLabel
       lines {
         id
@@ -413,8 +419,8 @@ const DeleteAccount = graphql(`
   }
 `);
 const CreateEntry = graphql(`
-  mutation CreateTreasuryEntry($input: TreasuryEntryInput!) {
-    createTreasuryEntry(input: $input) {
+  mutation CreateTreasuryEntry($input: TreasuryEntryInput!, $draft: Boolean) {
+    createTreasuryEntry(input: $input, draft: $draft) {
       id
     }
   }
@@ -448,8 +454,14 @@ const RemoveEntryLine = graphql(`
   }
 `);
 const PointItems = graphql(`
-  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {
-    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {
+  mutation PointTreasuryItems(
+    $entryIds: [ID!]
+    $lineIds: [ID!]
+    $occurrences: [TreasuryPointedOccurrenceInput!]
+    $lineOccurrences: [TreasuryPointedLineOccurrenceInput!]
+    $pointed: Boolean!
+  ) {
+    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, occurrences: $occurrences, lineOccurrences: $lineOccurrences, pointed: $pointed) {
       ...TreasuryEntryFields
     }
   }
@@ -627,21 +639,23 @@ function writeEntry(queryClient: QueryClient, entry: TreasuryEntry): void {
 }
 
 /**
- * A pointing (ticked off against a statement): entries and lines whose pointing changes (pointed, or no longer), and
- * the entries holding them.
+ * A pointing (ticked off against a statement): entries, lines, occurrences of repeated forecasts and parts of their lines
+ * whose pointing changes (pointed, or no longer), and the entries holding them.
  */
 export interface Pointing extends PointedItems {
   pointed: boolean;
-  /** Entries changed: those pointed, and those of the lines pointed (shown changed at once). */
+  /** Entries changed: those pointed, and those of the lines and occurrences pointed (shown changed at once). */
   holderIds: string[];
 }
 
 /**
- * Points entries and lines of entries, or no longer; gives the entries changed.
+ * Points entries, lines, occurrences of repeated forecasts and parts of their lines, or no longer; gives the entries
+ * changed.
  * @param {Pointing} pointing Pointing.
  * @returns {Promise<TreasuryEntry[]>} Entries saved.
  */
-const pointItems = async ({ entryIds, lineIds, pointed }: Pointing): Promise<TreasuryEntry[]> => (await execute(PointItems, { entryIds, lineIds, pointed })).pointTreasuryItems;
+const pointItems = async ({ entryIds, lineIds, occurrences, lineOccurrences, pointed }: Pointing): Promise<TreasuryEntry[]> =>
+  (await execute(PointItems, { entryIds, lineIds, occurrences, lineOccurrences, pointed })).pointTreasuryItems;
 
 /** Time the saves of a change (a bulk selection) are waited for, to tell what they unpointed in one toast (ms). */
 const UNPOINTED_WAIT_MS = 400;
@@ -651,8 +665,8 @@ const untold: { unpointed: Unpointed; timer?: ReturnType<typeof setTimeout> } = 
 
 /**
  * Tells what saves of entries unpointed, in one toast for the saves of a change (those answered less than
- * `UNPOINTED_WAIT_MS` apart: a bulk selection), with one « Annuler » pointing them all again (its failure told in a
- * toast, the table gone or not).
+ * `UNPOINTED_WAIT_MS` apart: a bulk selection), with one « Annuler » pointing again all those that can be as they are
+ * now (its failure told in a toast, the table gone or not); none, without « Annuler ».
  * @param {Unpointed} unpointed What a save unpointed.
  * @param {(pointing: Pointing) => Promise<unknown>} repoint Points again (the `point` mutation).
  * @returns {void}
@@ -665,7 +679,10 @@ function tellUnpointed(unpointed: Unpointed, repoint: (pointing: Pointing) => Pr
     const told = untold.unpointed;
     untold.unpointed = NOTHING_UNPOINTED;
     untold.timer = undefined;
-    notifyWithUndo(unpointedText(told), () => void repoint({ entryIds: told.entryIds, lineIds: told.lineIds, holderIds: told.holderIds, pointed: true }).catch(onMutationError));
+    const { entryIds, lineIds, occurrences, lineOccurrences, holderIds } = told;
+    // Nothing that can be pointed again as it is now (a forecast repeating now, or no longer): told without « Annuler ».
+    if (!holderIds.length) notifySuccess(unpointedText(told));
+    else notifyWithUndo(unpointedText(told), () => void repoint({ entryIds, lineIds, occurrences, lineOccurrences, holderIds, pointed: true }).catch(onMutationError));
   }, UNPOINTED_WAIT_MS);
 }
 
@@ -716,13 +733,14 @@ interface AccountValues {
 const MOVED_ENTRY_KEYS = [accountingQueryKey, shoppingKey, commentsKey];
 
 /**
- * Pointing of entries and lines: shown at once, saved alone, touching nothing else; on an error, its items only put
- * back (their pointing changed: the opposite), another pointing saved meanwhile kept.
+ * Pointing of entries and lines: shown at once, saved alone, touching nothing else but the refusals foreseen of a
+ * change of state (a forecast pointed is not made a draft); on an error, its items only put back (their pointing
+ * changed: the opposite), another pointing saved meanwhile kept.
  * @returns {UseMutationResult<TreasuryEntry[], Error, Pointing>} Mutation state.
  */
 function usePointMutation() {
   return useInvalidatingMutation(pointItems, {
-    invalidate: [],
+    invalidate: [draftRefusalKey],
     holds: TREASURY_ENTRY_KEYS,
     optimistic: (client, pointing) => showPointing(client, pointing, pointing.pointed),
     rollback: (client, pointing) => showPointing(client, pointing, !pointing.pointed),
@@ -822,7 +840,8 @@ export function useTreasuryMutations() {
     createAccount: useTreasuryMutation(async (input: AccountValues) => (await execute(CreateAccount, { input })).createTreasuryAccount),
     updateAccount: useTreasuryMutation(async (variables: { id: string; input: Partial<AccountValues> }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
     deleteAccount: useTreasuryMutation(async (id: string) => (await execute(DeleteAccount, { id })).deleteTreasuryAccount),
-    createEntry: useTreasuryMutation(async (input: TreasuryEntryInput) => (await execute(CreateEntry, { input } as never)).createTreasuryEntry),
+    // A forecast created as a draft with `draft`.
+    createEntry: useTreasuryMutation(async ({ draft, ...input }: TreasuryEntryInput & { draft?: boolean }) => (await execute(CreateEntry, { input, draft } as never)).createTreasuryEntry),
     // Some fields: the entry written from the answer; those that change balances, budgets or documents reload them.
     // In the queue of the entry (`entryQueue`), with the saves of its lines.
     updateEntry: useInvalidatingMutation(updateEntryRequest, {
@@ -992,6 +1011,7 @@ graphql(`
   fragment TreasuryBudgetFields on TreasuryBudget {
     id
     archived
+    draft
     month
     memberId
     relationId
@@ -1023,8 +1043,8 @@ const BudgetsDocument = graphql(`
 `);
 
 const CreateBudget = graphql(`
-  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
-    createTreasuryBudget(input: $input) {
+  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!, $draft: Boolean) {
+    createTreasuryBudget(input: $input, draft: $draft) {
       ...TreasuryBudgetFields
     }
   }
@@ -1113,7 +1133,8 @@ export function withBudgetWritten<T>(data: T, budget: TreasuryBudget): T {
  */
 export function useTreasuryBudgetMutations() {
   return {
-    create: useTreasuryMutation(async (input: TreasuryBudgetInput) => (await execute(CreateBudget, { input })).createTreasuryBudget),
+    // Created as a draft with `draft`.
+    create: useTreasuryMutation(async ({ draft, ...input }: TreasuryBudgetInput & { draft?: boolean }) => (await execute(CreateBudget, { input, draft })).createTreasuryBudget),
     // Some fields of a budget and its repetitions: written from the answer, the comparison of the budgets reloaded
     // (`budgetTouchedKeys`).
     update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryBudgetInput> }) => (await execute(UpdateBudget, variables as never)).updateTreasuryBudget, {
@@ -1126,15 +1147,18 @@ export function useTreasuryBudgetMutations() {
 }
 
 const LoansDocument = graphql(`
-  query TreasuryLoans {
-    treasuryLoans {
+  query TreasuryLoans($until: Date!) {
+    treasuryLoans(until: $until) {
       relationId
       balance
+      forecastBalance
+      totalBalance
       out
       in
       items {
         lineId
         entryId
+        status
         date
         label
         amount
@@ -1152,11 +1176,13 @@ const ImportStatement = graphql(`
 export type RelationLoans = TreasuryLoansQuery['treasuryLoans'][number];
 
 /**
- * Loans with the relations, both ways.
+ * Loans with the relations, both ways: of the actual entries, and of the forecasts for each occurrence still expected
+ * until a day (that of the forecast), overdue ones included.
+ * @param {string} until Last day of the forecast occurrences.
  * @returns {UseQueryResult} Query state.
  */
-export function useTreasuryLoans() {
-  return useQuery({ queryKey: treasuryLoansKey, queryFn: async () => (await execute(LoansDocument)).treasuryLoans });
+export function useTreasuryLoans(until: string) {
+  return useQuery({ queryKey: [...treasuryLoansKey, until], queryFn: async () => (await execute(LoansDocument, { until })).treasuryLoans });
 }
 
 /**

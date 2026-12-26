@@ -4,6 +4,7 @@ import * as docs from '../../services/accounting/accounting-documents';
 import * as imported from '../../services/accounting/imported-documents';
 import * as recurring from '../../services/accounting/recurring-invoices';
 import { BY_POSITION } from '../../services/core/ordering';
+import { NEW_DRAFT_DESCRIPTION } from '../label-inputs';
 import { builder, type InputFields } from '../builder';
 import { clientError, done } from '../errors';
 import { AccountingDocumentTypeEnum } from './accounting';
@@ -167,7 +168,7 @@ builder.prismaObject('AccountingDocument', {
   }),
 });
 
-builder.prismaObject('RecurringInvoice', {
+export const RecurringInvoiceRef = builder.prismaObject('RecurringInvoice', {
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
@@ -177,7 +178,7 @@ builder.prismaObject('RecurringInvoice', {
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (item) => item.exceptions }),
     startDate: t.expose('startDate', { type: 'Date' }),
     nextDate: t.expose('nextDate', { type: 'Date', nullable: true, description: 'Next issue date (the first day whose invoices are not issued yet), null when the schedule is over.' }),
-    toIssue: t.boolean({ description: 'Invoices to issue: active, not archived, its next issue date today (Paris) or past.', resolve: (item) => recurring.hasIssueDue(item, parisToday()) }),
+    toIssue: t.boolean({ description: 'Invoices to issue: active (not paused), neither archived nor a draft, its next issue date today (Paris) or past.', resolve: (item) => recurring.hasIssueDue(item, parisToday()) }),
     active: t.exposeBoolean('active'),
     issuedCount: t.relationCount('generated'),
   }),
@@ -598,9 +599,9 @@ builder.mutationFields((t) => ({
   createRecurringInvoice: t.prismaField({
     type: 'RecurringInvoice',
     description: 'Makes a document the model of an invoice issued on a repetition; gives the repetition back as saved.',
-    args: { documentId: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
-    resolve: (query, _root, { documentId, input }) =>
-      reloaded(prisma.recurringInvoice, query, recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings)),
+    args: { documentId: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }), draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }) },
+    resolve: (query, _root, { documentId, input, draft }) =>
+      reloaded(prisma.recurringInvoice, query, recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings, draft ?? false)),
   }),
   updateRecurringInvoice: t.prismaField({
     type: 'RecurringInvoice',

@@ -1,3 +1,4 @@
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
 import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { unarchived } from '../../../lib/archive';
 import { mapById } from '@ordo/shared';
@@ -20,7 +21,7 @@ import { personName } from '../../../components/people/people-options';
 import { personOptionRenderer } from '../../../components/people/person-option';
 
 /**
- * Link to a task, "#12 Title".
+ * Link to a task, "#12 Title", with its « Brouillon » badge when it is a draft.
  * @param {object} props Component props.
  * @param {Task} props.task Task.
  * @param {boolean} [props.closed] Shown struck through. Optional.
@@ -38,6 +39,7 @@ export function TaskRef({ task, closed, blocked }: { task: Task; closed?: boolea
         </Text>{' '}
         {task.label}
       </Anchor>
+      {task.draft && <DraftBadge size="xs" style={{ flex: 'none' }} />}
     </Group>
   );
 }

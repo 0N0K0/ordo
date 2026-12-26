@@ -90,6 +90,7 @@ describe('« Envoyer sur GitHub »', () => {
     expect(githubSendRefusal({ archived: false, state: null }, true)).toBe(GITHUB_SEND_REFUSALS.unlinked);
     expect(githubSendRefusal({ archived: false, state: 'SYNCED' }, true)).toBe(GITHUB_SEND_REFUSALS.synced);
     expect(githubSendRefusal({ archived: true, state: 'REMOVED' }, true)).toBe(GITHUB_SEND_REFUSALS.archived);
+    expect(githubSendRefusal({ archived: false, state: 'NOT_SENT', draftOffBoard: true }, true)).toBe(GITHUB_SEND_REFUSALS.draft);
     expect(githubSendRefusal({ archived: false, state: 'NOT_SENT' }, false)).toBe(GITHUB_SEND_REFUSALS.disconnected);
   });
 });

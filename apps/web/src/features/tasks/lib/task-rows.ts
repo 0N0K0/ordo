@@ -1,3 +1,4 @@
+import { subtaskProgress } from './subtask-progress';
 import { commentTotal } from '../../comments/components/comment-column';
 import { readTaskHours, type TaskColumn } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
@@ -47,9 +48,9 @@ export function sortValue(task: Task, column: TaskSortKey, context: TaskContext)
     case 'subtasks':
       return context.childrenOf(task.id).length || null;
     case 'progress': {
-      // Share of the sub-tasks closed.
-      const children = context.childrenOf(task.id);
-      return children.length ? children.filter((child) => child.closed).length / children.length : null;
+      // Share of the sub-tasks closed (the drafts aside).
+      const { done, total } = subtaskProgress(task, context);
+      return total ? done / total : null;
     }
     case 'slots':
     case 'timer':

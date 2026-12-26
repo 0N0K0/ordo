@@ -1,3 +1,4 @@
+import { withoutDrafts } from '../../../lib/drafts';
 import { parisMidnight } from '../../../lib/dates';
 import { addDays, entrySecondsWithin, filterPeriod, isTaskOverdue } from '@ordo/shared';
 import { useMemo } from 'react';
@@ -35,7 +36,7 @@ export function useMyTodayTasks(context: TaskContext | null, today: string) {
   const columns = useTaskColumns(context, today, { doable: false });
   return useMemo(() => {
     if (!context) return { tasks: null, overdue: 0 };
-    const tasks = matchTasks(context.tasks, columns, { filter: myTasksFilter('today') }, today);
+    const tasks = matchTasks(withoutDrafts(context.tasks), columns, { filter: myTasksFilter('today') }, today);
     const late = (task: Task) => isTaskOverdue(task, today);
     tasks.sort((a, b) => Number(late(b)) - Number(late(a)) || (a.dueDay ?? a.endDate ?? '9999').localeCompare(b.dueDay ?? b.endDate ?? '9999') || (a.number ?? 0) - (b.number ?? 0));
     return { tasks, overdue: tasks.filter(late).length };
@@ -81,7 +82,7 @@ export function useHomeTasks(context: TaskContext | null, todayTasks: Task[] | n
   const columns = useTaskColumns(context, today, { doable: viewUses(view?.config, 'doableNow') });
   const doableIds = useDoableTaskIds(true);
   const waitReasons = useTaskWaitReasons(true);
-  const rows = useMemo(() => taskTableRows(context?.tasks ?? []), [context]);
+  const rows = useMemo(() => taskTableRows(withoutDrafts(context?.tasks ?? [])), [context]);
   const shown = useViewRows({ view, columns, rows, archived: isArchivedTaskRow });
   const items = useMemo(() => {
     // A closed task is neither doable now nor later: left out.

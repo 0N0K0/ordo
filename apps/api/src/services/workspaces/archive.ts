@@ -11,6 +11,7 @@ import { SHOPPING_ARCHIVE_WRITES } from '../shopping/shopping';
 import { assertOrdersArchivable } from '../shopping/orders';
 import { TASKS_ARCHIVE_WRITES } from '../tasks/tasks';
 import { TREASURY_ARCHIVE_WRITES } from '../treasury/treasury';
+import { refuseDraftsArchived } from '../core/drafts';
 
 /** Writes of the archive of every kind of the generic mutation, each given by the domain of its rows. */
 const ARCHIVE_WRITES: ArchiveWrites = {
@@ -30,7 +31,7 @@ const ARCHIVE_WRITES: ArchiveWrites = {
 /**
  * Archives or restores elements of a kind of the generic mutation, with those that go along with them, in one
  * transaction (`archiveElements` of `services/core/archive`), each kind written by its domain; an order of a shopping
- * list is refused (`assertOrdersArchivable`).
+ * list is refused (`assertOrdersArchivable`), and a draft (`refuseDraftsArchived`).
  * @param {ArchivableKind} kind Kind of the elements.
  * @param {readonly string[]} ids Elements.
  * @param {boolean} archived Archives (else restores).
@@ -40,5 +41,7 @@ const ARCHIVE_WRITES: ArchiveWrites = {
 export async function setArchived(kind: ArchivableKind, ids: readonly string[], archived: boolean, options: ArchiveOptions = {}): Promise<void> {
   // An order of a list follows its list: only one without list is archived.
   if (kind === 'SHOPPING_ORDER') await assertOrdersArchivable(ids);
+  // A draft is made active first.
+  if (archived) await refuseDraftsArchived(kind, ids);
   return archiveElements(ARCHIVE_WRITES, kind, ids, archived, options);
 }

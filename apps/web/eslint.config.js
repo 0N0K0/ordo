@@ -737,6 +737,12 @@ const RESTRICTED_SYNTAX = [
       "CallExpression[callee.property.name=/^(filter|find|some|every|findIndex)$/] > ArrowFunctionExpression > UnaryExpression.body[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='archived'], CallExpression[callee.property.name=/^(filter|find|some|every|findIndex)$/] > ArrowFunctionExpression > LogicalExpression.body UnaryExpression[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='archived'], CallExpression[callee.property.name=/^(filter|find|some|every|findIndex)$/] > ArrowFunctionExpression > BlockStatement.body ReturnStatement UnaryExpression[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='archived']",
     message: 'Utiliser unarchived(items, keep) (lib/archive), puis filter / find / some : les archivés retirés, la valeur en cours gardée.',
   },
+  // Drafts left out of what counts: one filter.
+  {
+    selector:
+      "CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > UnaryExpression.body[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='draft'], CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > LogicalExpression.body > UnaryExpression[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='draft'], CallExpression[callee.property.name='filter'] > ArrowFunctionExpression > BlockStatement.body ReturnStatement > UnaryExpression.argument[operator='!'] > MemberExpression.argument[object.type='Identifier'][property.name='draft']",
+    message: 'Utiliser withoutDrafts(items) (lib/drafts) : les brouillons ne comptent nulle part.',
+  },
   {
     selector: "JSXOpeningElement[name.name='ShowArchivedSwitch'] > JSXAttribute[name.name='count']",
     message: 'Utiliser useArchivedToggle(items) (hooks/use-archived-toggle) : <ShowArchivedSwitch {...toggle} />.',
@@ -1322,11 +1328,20 @@ const RESTRICTED_SYNTAX = [
   // The bricks of the small duplicates.
   {
     selector: "Literal[value=/^\\(?[Bb]rouillon\\)?$/], Literal[value='ce brouillon'], JSXText[value=/^\\s*Brouillon\\s*$/]",
-    message: 'Utiliser DRAFT_NAME, documentName(number, label ?) ou documentTitle(document) (@ordo/shared), DraftBadge (accounting) : « Brouillon ».',
+    message: 'Utiliser DRAFT_NAME, documentName(number, label ?) ou documentTitle(document) (@ordo/shared), DraftBadge (components/feedback) : « Brouillon ».',
   },
   {
     selector: "JSXElement[openingElement.name.name='Badge'] Identifier[name='DRAFT_NAME']",
-    message: 'Utiliser DraftBadge({ size }) (features/accounting/components/TrackingBadge) : le badge « Brouillon » écrit une fois.',
+    message: 'Utiliser DraftBadge({ size }) (components/feedback/DraftBadge) : le badge « Brouillon » écrit une fois.',
+  },
+  // The words of the drafts, written once.
+  {
+    selector: "Literal[value=/^Mettre en brouillon$|^Rendre acti(f|ve)s?$/], TemplateLiteral[quasis.0.value.raw=/^Rendre acti/]",
+    message: 'Utiliser draftActionLabel(draft, feminine) (lib/drafts), draftRowsAction ou DraftButton (components/actions) : « Mettre en brouillon » / « Rendre actif ».',
+  },
+  {
+    selector: "Literal[value='Nouveau brouillon']",
+    message: 'Utiliser newDraftEntry(onClick, label ?) (components/actions/draft-entries) : l’entrée « Nouveau brouillon » du menu du bouton « Nouveau ».',
   },
   {
     selector: "TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> MemberExpression[property.name='number']), TemplateLiteral:has(> MemberExpression[object.name='DOCUMENT_TYPE_LABELS']):has(> LogicalExpression[left.property.name='number'])",

@@ -33,6 +33,8 @@ interface OrdersTableProps {
   shoppingListId?: string;
   /** Nothing changed (its list archived). Optional. Default = false. */
   readOnly?: boolean;
+  /** Why no order is made now (its list a draft): « Nouvelle commande » and « Ajouter une commande existante… » disabled, the reason as their hint. Optional. Default = none. */
+  refusal?: string;
   /** Project of the page (its views). Optional. */
   projectId?: string;
   /** Projects (a project and its sub-projects) whose orders are shown, by their own project. Optional. */
@@ -50,7 +52,7 @@ interface OrdersTableProps {
  * @param {OrdersTableProps} props Component props.
  * @returns {JSX.Element} Table.
  */
-export function OrdersTable({ shoppingListId, readOnly = false, projectId, projectIds, createProjectId }: OrdersTableProps) {
+export function OrdersTable({ shoppingListId, readOnly = false, refusal, projectId, projectIds, createProjectId }: OrdersTableProps) {
   const { data: orders, isPending } = useShoppingOrders();
   const { data } = useShoppingData();
   const { data: lists } = useShoppingLists();
@@ -81,12 +83,12 @@ export function OrdersTable({ shoppingListId, readOnly = false, projectId, proje
           <Group gap="md">
             {!shoppingListId && <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />}
             {!readOnly && shoppingListId && (
-              <ActionButton priority="secondary" icon={<ListPlusIcon aria-hidden />} onClick={() => openFormPanel('Ajouter une commande existante', (close) => <AttachOrderForm shoppingListId={shoppingListId} onDone={close} />)}>
+              <ActionButton priority="secondary" icon={<ListPlusIcon aria-hidden />} disabled={Boolean(refusal)} hint={refusal} onClick={() => openFormPanel('Ajouter une commande existante', (close) => <AttachOrderForm shoppingListId={shoppingListId} onDone={close} />)}>
                 Ajouter une commande existante…
               </ActionButton>
             )}
             {!readOnly && (
-              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouvelle commande', (close) => <OrderForm shoppingListId={shoppingListId ?? null} projectId={createProjectId ?? null} onDone={close} />)}>
+              <ActionButton icon={<PlusIcon aria-hidden />} disabled={Boolean(refusal)} hint={refusal} onClick={() => openFormPanel('Nouvelle commande', (close) => <OrderForm shoppingListId={shoppingListId ?? null} projectId={createProjectId ?? null} onDone={close} />)}>
                 Nouvelle commande
               </ActionButton>
             )}

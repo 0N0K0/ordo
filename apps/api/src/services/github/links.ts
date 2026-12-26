@@ -125,3 +125,11 @@ export async function githubItemsLeaving(ids: string[], projectId: string | null
   return { ids: leaving.map((item) => item.id), remove: () => removeItems(leaving, true) };
 }
 
+
+/**
+ * Whether a task is an issue on GitHub (on a board or not: one that left its tree keeps its issue), not a draft of a
+ * board, nor a task whose issue is gone.
+ * @param {{ githubContentType: string | null, githubContentId: string | null }} task Task.
+ * @returns {boolean} An issue.
+ */
+export const isGithubIssue = (task: { githubContentType: string | null; githubContentId: string | null }): boolean => task.githubContentType === 'ISSUE' && Boolean(task.githubContentId);

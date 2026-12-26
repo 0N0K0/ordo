@@ -127,22 +127,24 @@ export function routineBulkDoneAt(day: string, { fromTime, dueTime }: { fromTime
   return at.getTime() > now.getTime() ? now : at;
 }
 
-/** A routine as its groups read it: its parent, archived or not. */
+/** A routine as its groups read it: its parent, archived or not, a draft or not. */
 export interface RoutineGroupMember {
   id: string;
   parentId: string | null;
   archived: boolean;
+  /** A draft: it counts nowhere (neither in a day nor in its group). Optional. Default = false. */
+  draft?: boolean;
 }
 
 /**
- * Routines that are groups: those with at least one sub-routine not archived. A group (a « parente ») is a template its
- * sub-routines follow, never a thing to do: never ticked, never late, its state of a day read from its sub-routines
- * (`routineGroupStatesOn`). Without any sub-routine not archived, a routine is an ordinary one again.
+ * Routines that are groups: those with at least one sub-routine neither archived nor a draft. A group (a « parente »)
+ * is a template its sub-routines follow, never a thing to do: never ticked, never late, its state of a day read from its
+ * sub-routines (`routineGroupStatesOn`). Without any such sub-routine, a routine is an ordinary one again.
  * @param {readonly RoutineGroupMember[]} routines Routines of the workspace.
  * @returns {Set<string>} Ids of the groups.
  */
 export function routineGroupIds(routines: readonly RoutineGroupMember[]): Set<string> {
-  return new Set(routines.flatMap((routine) => (routine.parentId && !routine.archived ? [routine.parentId] : [])));
+  return new Set(routines.flatMap((routine) => (routine.parentId && !routine.archived && !routine.draft ? [routine.parentId] : [])));
 }
 
 /** A time of the day of an occurrence, as its tick reads it. */
@@ -330,7 +332,7 @@ export interface RoutineGroupMoment {
  */
 export interface RoutineGroupState {
   /**
-   * Sub-routines that count that day (`routineCountsOn`; not archived; a sub-routine that is a group itself: one of
+   * Sub-routines that count that day (`routineCountsOn`; neither archived nor drafts; a sub-routine that is a group itself: one of
    * its own counting); 0: present through optional moments only (no progress).
    */
   counted: number;
@@ -387,7 +389,7 @@ function doneBy(occurrence: RoutineTickOccurrence, day: string): boolean {
 
 /**
  * State on a day of every group (`routineGroupIds`) present that day, computed from its sub-routines, never stored:
- * - a sub-routine counts when it is not archived and one of its occurrences counts that day (`routineCountsOn`: not
+ * - a sub-routine counts when it is neither archived nor a draft and one of its occurrences counts that day (`routineCountsOn`: not
  *   done, open that day (`openOn`: from its « Ouverture » to its last day, the end of a night until its last window
  *   has ended); done, on the day it was done only; a sub-routine that
  *   is a group itself: present that day); the others do not count;
@@ -408,7 +410,7 @@ function doneBy(occurrence: RoutineTickOccurrence, day: string): boolean {
 export function routineGroupStatesOn(routines: readonly RoutineGroupMember[], occurrences: readonly RoutineTickOccurrence[], day: string, now: Date = new Date()): Map<string, RoutineGroupState> {
   const groups = routineGroupIds(routines);
   const children = new Map<string, RoutineGroupMember[]>();
-  for (const routine of routines) if (routine.parentId && !routine.archived) children.set(routine.parentId, [...(children.get(routine.parentId) ?? []), routine]);
+  for (const routine of routines) if (routine.parentId && !routine.archived && !routine.draft) children.set(routine.parentId, [...(children.get(routine.parentId) ?? []), routine]);
   const countedOf = new Map<string, RoutineTickOccurrence[]>();
   // Routines with an optional moment listed that day (under their parent, without counting): whether each of those
   // occurrences is done that day, read on the whole occurrence as everywhere (`doneBy`).
@@ -527,7 +529,7 @@ export interface RoutineDayOptions<R> {
  * condition allows it that day: `windows` not empty), a cancelled occurrence on its due day; today, the required times
  * of the day not done of the current occurrence of a routine late now (`routineLateAt`: its last window ended),
  * kept to the hours `allowedToday` allows (none: not listed). Neither an archived routine (nor an archived
- * occurrence), nor a group (`routineGroupIds`: seen through its sub-routines).
+ * occurrence), nor a draft, nor a group (`routineGroupIds`: seen through its sub-routines).
  * @param {readonly R[]} routines Routines of the workspace.
  * @param {readonly O[]} occurrences Their occurrences around that day.
  * @param {string} day Day (YYYY-MM-DD).
@@ -542,7 +544,7 @@ export function routineDayEntries<R extends RoutineDayRoutine, O extends Routine
 ): RoutineDayEntry<R, O>[] {
   const groups = routineGroupIds(routines);
   const byId = new Map(routines.map((routine) => [routine.id, routine]));
-  const listed = (routine: R | undefined): routine is R => routine !== undefined && !routine.archived && !groups.has(routine.id) && shown(routine);
+  const listed = (routine: R | undefined): routine is R => routine !== undefined && !routine.archived && !routine.draft && !groups.has(routine.id) && shown(routine);
   const entries: RoutineDayEntry<R, O>[] = [];
   const keys = new Set<string>();
   /**

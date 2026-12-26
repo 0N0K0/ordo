@@ -20,7 +20,7 @@ import { perRequest } from '../batch';
 import { BY_POSITION } from '../../services/core/ordering';
 import { TaskTransferResult, transferResult } from '../removed-links';
 import { builder, type InputFields } from '../builder';
-import { labelMutations, labelObject } from '../label-inputs';
+import { labelMutations, labelObject, NEW_DRAFT_DESCRIPTION, UNDONE_DRAFT_BY_CASCADE_DESCRIPTION } from '../label-inputs';
 import { relationIds } from '../relation-fields';
 import { linkedDocumentsInputFields } from '../document-fields';
 import { isMember } from '../../services/people/members';
@@ -282,7 +282,7 @@ const dateSource = (task: EffectiveTask, field: TaskInheritableField) => {
   return source === 'OWN' ? null : source;
 };
 
-builder.prismaObject('Task', {
+export const TaskRef = builder.prismaObject('Task', {
   fields: (t) => ({
     id: t.exposeID('id'),
     number: t.exposeInt('number', { nullable: true, description: 'Number within its project (#12); none without project. Links use the id.' }),
@@ -665,8 +665,8 @@ builder.mutationFields((t) => ({
   }),
   createTask: t.prismaField({
     type: 'Task',
-    args: { input: t.arg({ type: TaskInput, required: true }) },
-    resolve: async (query, _root, { input }) => reloaded(prisma.task, query, tasks.createTask(input)),
+    args: { input: t.arg({ type: TaskInput, required: true }), draft: t.arg.boolean({ description: NEW_DRAFT_DESCRIPTION }) },
+    resolve: async (query, _root, { input, draft }) => reloaded(prisma.task, query, tasks.createTask(input, draft ?? false)),
   }),
   updateTask: t.prismaField({
     type: 'Task',
@@ -674,8 +674,9 @@ builder.mutationFields((t) => ({
       id: t.arg.id({ required: true }),
       input: t.arg({ type: TaskUpdateInput, required: true }),
       restoring: t.arg.boolean({ description: 'Undo: archived values given back are accepted (only that check is skipped).' }),
+      draftByCascade: t.arg.boolean({ description: UNDONE_DRAFT_BY_CASCADE_DESCRIPTION }),
     },
-    resolve: async (query, _root, { id, input, restoring }) => reloaded(prisma.task, query, tasks.updateTask(id, input, restoring ?? false)),
+    resolve: async (query, _root, { id, input, restoring, draftByCascade }) => reloaded(prisma.task, query, tasks.updateTask(id, input, restoring ?? false, draftByCascade ?? false)),
   }),
   duplicateTask: t.prismaField({
     type: 'Task',
