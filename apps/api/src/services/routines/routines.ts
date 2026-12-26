@@ -137,7 +137,7 @@ import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, BULK_ARCHIVE_TIMEOUT_ERROR, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive } from '../core/archive';
-import { assertParentAllows, draftsOffTheirParent, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
+import { assertParentAllows, draftsAlongAgain, draftsOffTheirParent, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
 import { CATEGORY_ID, categoryIdsOf, connectIds, CONTRIBUTOR_ID, contributorIdsOf, idsChanged, linkedIds, linkRows, orderedPair, RELATION_ID, relationIdsOf, relinkRows, replaceLinkedRow } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
@@ -676,6 +676,11 @@ export interface RoutineSaveOptions {
    * instead of refused. Every other check is made. Optional. Default = false.
    */
   restoring?: boolean;
+  /**
+   * Undo only: it was a draft along with the parent it is given back under, and is so again when both still are drafts
+   * (`draftsAlongAgain`). Optional. Default = false.
+   */
+  draftByCascade?: boolean;
   /**
    * Routines moved to its new project along with it (a selection changed at once): counted in that project, so the
    * links with them stay, as in a transfer of tasks. Optional. Default = none.
@@ -1304,6 +1309,8 @@ export async function updateRoutine(id: string, given: RoutineInput, options: Om
   // The whole routine given (a patch checks what it gives, `patchRoutine`): a value now its parent's, or for its
   // sub-routines theirs, inherited.
   if (!options.touched) await inheritEqualRoutineValues([id]);
+  // Given back under the parent it was a draft along with: so again.
+  if (options.restoring && options.draftByCascade) await draftsAlongAgain(ROUTINE_CASCADE_ROWS, [id]);
   // Its « quand » changed (its exceptions with it, or the days they apply to): notes of merges no longer there deleted.
   if (touches(options, [...WHEN_KEYS, 'parentId'])) await pruneMergedShoppingLinks();
   return removed;

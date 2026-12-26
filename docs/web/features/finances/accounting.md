@@ -448,7 +448,7 @@ Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues
 | `BILLING_COLUMNS` | Colonnes « Jour », « Temps », « Durée ». `TimeBillingForm`. |
 | `repetitionText(item)` | Phrase de la répétition d’une récurrente (`describeRecurrence`). `AccountingPage`. |
 | `RECURRING_COLUMNS` | Colonnes des récurrentes : libellé, client, répétition, prochaine, brouillon (`draftColumn`), état (`stateColumn`), émises, montant. `AccountingPage`. |
-| `RECURRING_STATES` | États d’une récurrente avec leur pastille (`ColumnState`) : « Active » (vert), « En pause » (gris). Colonne « État » et sa cellule `ChipChoiceCell` (`AccountingPage`). |
+| `RECURRING_STATES` | États d’une récurrente avec leur pastille (`ColumnState`) : « En cours » (vert), « En pause » (gris), à part de l’état brouillon (« Brouillon » / « Active »). Colonne « État » et sa cellule `ChipChoiceCell` (`AccountingPage`). |
 
 ### `components/open-recurring-exceptions.tsx`
 

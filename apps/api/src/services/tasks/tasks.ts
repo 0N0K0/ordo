@@ -9,7 +9,7 @@ import { Prisma, type Task } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { assertProjectContributors, attachAssignees } from '../people/contributors';
 import { forgetGithubItems, githubItemsLeaving, isGithubIssue } from '../github/links';
-import { assertParentAllows, draftsOffTheirParent, draftTree, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
+import { assertParentAllows, draftsAlongAgain, draftsOffTheirParent, draftTree, NOT_DRAFT, refuseDraftsArchived, type DraftWrites } from '../core/drafts';
 import { refuseTimeSpent, releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchivedTreeItem, archiveTree, BULK_ARCHIVE_TIMEOUT_ERROR, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
@@ -393,9 +393,10 @@ const RULE_BLIND_TASK_INPUTS = new Set<keyof TaskInput>(['label', 'description',
  * @param {string} _id Task.
  * @param {TaskInput} input Changes.
  * @param {boolean} [_restoring] Undo (whatever it is). Optional.
+ * @param {boolean} [_draftByCascade] Draft along with its parent given back (whatever it is). Optional.
  * @returns {boolean} It may.
  */
-const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean): boolean => (Object.keys(input) as (keyof TaskInput)[]).some((field) => input[field] !== undefined && !RULE_BLIND_TASK_INPUTS.has(field));
+const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean, _draftByCascade?: boolean): boolean => (Object.keys(input) as (keyof TaskInput)[]).some((field) => input[field] !== undefined && !RULE_BLIND_TASK_INPUTS.has(field));
 
 /**
  * Whether a change of a task may change its list of inherited fields (`touchesInheritance`): read then written again,
@@ -403,25 +404,30 @@ const watchedByRules = (_id: string, input: TaskInput, _restoring?: boolean): bo
  * @param {string} _id Task.
  * @param {TaskInput} input Changes.
  * @param {boolean} [_restoring] Undo (whatever it is). Optional.
+ * @param {boolean} [_draftByCascade] Draft along with its parent given back (whatever it is). Optional.
  * @returns {boolean} It may.
  */
-const changesInheritance = (_id: string, input: TaskInput, _restoring?: boolean): boolean => touchesInheritance(input);
+const changesInheritance = (_id: string, input: TaskInput, _restoring?: boolean, _draftByCascade?: boolean): boolean => touchesInheritance(input);
 
 /**
  * Updates a task (not an archived one: restore it first). The project is changed with `bulkTransferTasks`.
  * @param {string} id Task id.
  * @param {TaskInput} input Changes; undefined leaves a field unchanged, null clears it.
  * @param {boolean} [restoring] Undo giving back values the task had: archived values, an archived parent and the task archived since accepted (only those checks are skipped; an active task given back under a draft is refused). Optional. Default = false.
+ * @param {boolean} [draftByCascade] Undo only: it was a draft along with the parent it is given back under, and is so again when both still are drafts (`draftsAlongAgain`). Optional. Default = false.
  * @returns {Promise<Task>} Updated task.
  */
-export const updateTask = automated(async function updateTask(id: string, input: TaskInput, restoring: boolean = false): Promise<Task> {
+export const updateTask = automated(async function updateTask(id: string, input: TaskInput, restoring: boolean = false, draftByCascade: boolean = false): Promise<Task> {
   const found = restoring ? await findOrNotFound(prisma.task, id, 'Tâche') : await findActive(prisma.task, id, 'Tâche');
   // Made top-level: what it inherited becomes its own (checked as such), put back if the change is refused.
-  if (input.parentId === null && found.parentId) {
-    const thaw = await freezeTaskInheritance([id]);
-    return undoOnFailure(async () => savedTask(await prisma.task.findUniqueOrThrow({ where: { id } }), input, restoring), thaw);
-  }
-  return savedTask(found, input, restoring);
+  const saved =
+    input.parentId === null && found.parentId
+      ? await undoOnFailure(async () => savedTask(await prisma.task.findUniqueOrThrow({ where: { id } }), input, restoring), await freezeTaskInheritance([id]))
+      : await savedTask(found, input, restoring);
+  if (!restoring || !draftByCascade) return saved;
+  // Given back under the parent it was a draft along with: so again.
+  await draftsAlongAgain(TASK_CASCADE_ROWS, [id]);
+  return prisma.task.findUniqueOrThrow({ where: { id } });
 }, { watched: watchedByRules, inTurn: changesInheritance });
 
 /** Ids of the people, categories and sprints of a task, as its writes check and copy them. */
@@ -1128,9 +1134,8 @@ async function restoreTaskLinks(given: unknown): Promise<void> {
   for (const { id, parentId, inheritedFields, draftByCascade } of lost.parents.filter((link) => exist(link.id, link.parentId))) {
     // Placed under its parent again: what it had emptied stays empty, not inherited.
     const emptied = (await adoptedTaskFields(id)).filter((field) => field !== 'PROJECT' && !inheritedFields.includes(field));
-    await updateTask(id, { parentId, inherit: inheritedFields, clear: emptied }, true);
     // A draft along with its parent again, when both still are drafts.
-    if (draftByCascade) await TASK_CASCADE_ROWS.writeMany({ id, draft: true, parent: { draft: true } }, { draftByCascade: true });
+    await updateTask(id, { parentId, inherit: inheritedFields, clear: emptied }, true, draftByCascade ?? false);
   }
   // Back in its parent's project: inherited again.
   for (const id of lost.inheritedProjects.filter((taskId) => exist(taskId))) await updateTask(id, { inherit: ['PROJECT'] }, true);

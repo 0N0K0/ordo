@@ -4511,6 +4511,11 @@ type Mutation {
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
     """
     confirmLoss: Boolean
+
+    """
+    Undo only: it was a draft along with the parent it is given back under, and is so again when both still are drafts. Default: as it is.
+    """
+    draftByCascade: Boolean
     id: ID!
     input: RoutineInput!
 
@@ -4584,6 +4589,10 @@ type Mutation {
   """
   updateStockLot(id: ID!, input: StockLotPatch!): StockLot!
   updateTask(
+    """
+    Undo only: it was a draft along with the parent it is given back under, and is so again when both still are drafts. Default: as it is.
+    """
+    draftByCascade: Boolean
     id: ID!
     input: TaskUpdateInput!
 

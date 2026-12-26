@@ -13,9 +13,9 @@ import type { OverdueInvoice } from '../api/tracking';
 import { DOCUMENT_TYPE_LABELS, LINE_KIND_LABELS } from '../lib/labels';
 import type { BillableTime } from '../lib/time-lines';
 
-/** States of a recurring invoice, changed in place: active green, paused gray. */
+/** States of a recurring invoice, changed in place: « En cours » green, « En pause » gray (apart from its draft state). */
 export const RECURRING_STATES: ColumnState<'active' | 'paused'>[] = [
-  { id: 'active', label: 'Active', color: FEEDBACK_COLORS.success },
+  { id: 'active', label: 'En cours', color: FEEDBACK_COLORS.success },
   { id: 'paused', label: 'En pause', color: 'gray' },
 ];
 

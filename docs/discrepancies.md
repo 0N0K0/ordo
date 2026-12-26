@@ -14,7 +14,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
-- **Annulation d’un déplacement et brouillon par cascade :** une sous-tâche (sous-routine) en brouillon avec sa parente, déplacée hors d’elle, devient brouillon pour elle-même (`draftsOffTheirParent`) ; « Annuler » du déplacement la remet sous sa parente (`updateTask`, `updateRoutine` avec `restoring`) sans lui rendre son brouillon avec elle : rendre la parente active ne la rend plus active avec elle (`services/tasks/tasks.ts`, `services/routines/routines.ts`). L’annulation d’un transfert, elle, le rend (`undoTaskTransfer`). Voir [Brouillons](business-rules/cross-cutting/drafts.md#cascades-des-tâches-et-des-routines).
 - **Restauration sous un sous-élément archivé pour lui-même :** restaurer une tâche (une routine, un projet) restaure toutes ses descendantes archivées avec cascade, même celles sous une descendante archivée pour elle-même, qui reste archivée : des éléments actifs sous un archivé (`cascadeState`, `services/core/archive.ts`). Les brouillons rendus actifs, eux, s’arrêtent à un brouillon pour lui-même (`draftedAlong`). Voir [Archivage](business-rules/cross-cutting/archiving.md#cascades).
 
 ## Écarts relevés par les tests

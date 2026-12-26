@@ -4805,6 +4805,7 @@ export type UpdateRoutineMutationVariables = Exact<{
   restoring?: boolean | null | undefined;
   confirmLoss?: boolean | null | undefined;
   restoredExceptions?: Array<string> | string | null | undefined;
+  draftByCascade?: boolean | null | undefined;
 }>;
 
 
@@ -12372,13 +12373,14 @@ export const CreateRoutineDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateRoutineMutation, CreateRoutineMutationVariables>;
 export const UpdateRoutineDocument = new TypedDocumentString(`
-    mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
+    mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!], $draftByCascade: Boolean) {
   updateRoutine(
     id: $id
     input: $input
     restoring: $restoring
     confirmLoss: $confirmLoss
     restoredExceptions: $restoredExceptions
+    draftByCascade: $draftByCascade
   ) {
     removedLinks
   }

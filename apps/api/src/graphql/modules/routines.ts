@@ -13,7 +13,7 @@ import { NOT_DRAFT } from '../../services/core/drafts';
 import { BY_POSITION } from '../../services/core/ordering';
 import { subtreeIds } from '../../services/core/trees';
 import { RemovedLinksResult, removedLinks } from '../removed-links';
-import { NEW_DRAFT_DESCRIPTION } from '../label-inputs';
+import { NEW_DRAFT_DESCRIPTION, UNDONE_DRAFT_BY_CASCADE_DESCRIPTION } from '../label-inputs';
 import { builder, type InputFields } from '../builder';
 import { locatedChanges, locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
@@ -936,11 +936,12 @@ builder.mutationFields((t) => ({
       restoring: t.arg.boolean({ description: 'Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.' }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
       restoredExceptions: t.arg({ type: ['String'], description: RESTORED_EXCEPTIONS_DESCRIPTION }),
+      draftByCascade: t.arg.boolean({ description: UNDONE_DRAFT_BY_CASCADE_DESCRIPTION }),
     },
-    resolve: async (_root, { id, input, restoring, confirmLoss, restoredExceptions }) => {
+    resolve: async (_root, { id, input, restoring, confirmLoss, restoredExceptions, draftByCascade }) => {
       // An undo puts back what was there: nothing asked.
       const removed = await routines.withRestoredExceptions(id, restoredExceptions ?? [], () =>
-        routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) }),
+        routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false), draftByCascade: draftByCascade ?? false }),
       );
       return routineSaved(id, removed);
     },

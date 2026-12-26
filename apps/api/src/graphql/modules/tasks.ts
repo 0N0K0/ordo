@@ -19,7 +19,7 @@ import { perRequest } from '../batch';
 import { BY_POSITION } from '../../services/core/ordering';
 import { TaskTransferResult, transferResult } from '../removed-links';
 import { builder, type InputFields } from '../builder';
-import { labelMutations, labelObject, NEW_DRAFT_DESCRIPTION } from '../label-inputs';
+import { labelMutations, labelObject, NEW_DRAFT_DESCRIPTION, UNDONE_DRAFT_BY_CASCADE_DESCRIPTION } from '../label-inputs';
 import { relationIds } from '../relation-fields';
 import { linkedDocumentsInputFields } from '../document-fields';
 import { isMember } from '../../services/people/members';
@@ -638,8 +638,9 @@ builder.mutationFields((t) => ({
       id: t.arg.id({ required: true }),
       input: t.arg({ type: TaskUpdateInput, required: true }),
       restoring: t.arg.boolean({ description: 'Undo: archived values given back are accepted (only that check is skipped).' }),
+      draftByCascade: t.arg.boolean({ description: UNDONE_DRAFT_BY_CASCADE_DESCRIPTION }),
     },
-    resolve: async (query, _root, { id, input, restoring }) => reloaded(prisma.task, query, tasks.updateTask(id, input, restoring ?? false)),
+    resolve: async (query, _root, { id, input, restoring, draftByCascade }) => reloaded(prisma.task, query, tasks.updateTask(id, input, restoring ?? false, draftByCascade ?? false)),
   }),
   duplicateTask: t.prismaField({
     type: 'Task',

@@ -5,7 +5,7 @@ import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
 import { setDraft } from '../src/services/workspaces/drafts';
 import { addTaskBlock, bulkDeleteTasks, bulkTransferTasks, bulkUpdateTasks, createTask, duplicateTask, setTaskArchived, setTasksClosed } from '../src/services/tasks/tasks';
 import { taskDoability } from '../src/services/tasks/task-doability';
-import { bulkDeleteRoutines, bulkSetRoutinesArchived, bulkSetRoutinesDone, bulkUpdateRoutines, DRAFT_TICK_MESSAGE, setRoutineDone } from '../src/services/routines/routines';
+import { bulkDeleteRoutines, bulkSetRoutinesArchived, bulkSetRoutinesDone, bulkUpdateRoutines, DRAFT_TICK_MESSAGE, setRoutineDone, updateRoutine } from '../src/services/routines/routines';
 import { parisAt, projectFactory, routineFactory, rule, taskFactory } from '../prisma/fixtures/factories';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
@@ -16,7 +16,7 @@ import { freezeAt, freshWorkspace } from './database';
 // A draft counts nowhere (`docs/business-rules/cross-cutting/drafts.md`, « Où un brouillon ne compte pas »): out of
 // the occurrences of the routines (agenda, « Ma journée »), of their groups and their ticks, of « Faisable maintenant »,
 // of the rules of the tasks; read only through an archived parent on every path; a draft along with a parent it loses
-// (deleted, left in another project) a draft on its own.
+// (deleted, left in another project) a draft on its own, along with it again when an undo of the move puts it back.
 
 let workspace: WorkspaceScope;
 
@@ -186,6 +186,60 @@ describe('tâches en brouillon', () => {
       expect(await prisma.task.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ parentId: null, draft: true, draftByCascade: false });
       await setDraft('TASK', [top.id], false);
       expect(await draftState('task', sub.id)).toEqual([true, false]);
+    });
+  });
+});
+
+describe('annulation d’un déplacement', () => {
+  it('gives a sub-task or a sub-routine moved out of the draft it was along with back as a draft along with it', async () => {
+    /**
+     * `draft` and `draftByCascade` of a task, read in the workspace.
+     * @param {string} id Task.
+     * @returns {Promise<[boolean, boolean]>} Its state.
+     */
+    const stateOf = (id: string) => inWorkspace(() => draftState('task', id));
+    const { parent, child, own } = await inWorkspace(async () => {
+      const parent = await taskFactory.create({ label: 'Haut' });
+      const child = await taskFactory.create({ label: 'Bas', parentId: parent.id });
+      const own = await taskFactory.create({ label: 'À part', parentId: parent.id });
+      // A draft on its own first: making its parent a draft leaves it so.
+      await setDraft('TASK', [own.id], true);
+      await setDraft('TASK', [parent.id], true);
+      return { parent, child, own };
+    });
+    expect(await stateOf(child.id)).toEqual([true, true]);
+    expect(await stateOf(own.id)).toEqual([true, false]);
+    const move = 'mutation ($id: ID!, $parentId: ID, $restoring: Boolean, $draftByCascade: Boolean) { updateTask(id: $id, input: { parentId: $parentId }, restoring: $restoring, draftByCascade: $draftByCascade) { id draft draftByCascade } }';
+    for (const task of [child, own]) await query(move, { id: task.id, parentId: null });
+    expect(await stateOf(child.id)).toEqual([true, false]);
+    // « Annuler »: each one as it was, along with its parent or on its own.
+    const { updateTask } = await query<{ updateTask: { draft: boolean; draftByCascade: boolean } }>(move, { id: child.id, parentId: parent.id, restoring: true, draftByCascade: true });
+    expect(updateTask).toMatchObject({ draft: true, draftByCascade: true });
+    await query(move, { id: own.id, parentId: parent.id, restoring: true, draftByCascade: false });
+    expect(await stateOf(own.id)).toEqual([true, false]);
+    await inWorkspace(() => setDraft('TASK', [parent.id], false));
+    expect(await stateOf(child.id)).toEqual([false, false]);
+    expect(await stateOf(own.id)).toEqual([true, false]);
+
+    await inWorkspace(async () => {
+      const routine = await routineFactory.create({ label: 'Matin', ...DAILY });
+      const sub = await routineFactory.create({ label: 'Café', ...DAILY, parentId: routine.id });
+      await setDraft('ROUTINE', [routine.id], true);
+      await bulkUpdateRoutines([sub.id], { parentId: null });
+      expect(await draftState('routine', sub.id)).toEqual([true, false]);
+      await updateRoutine(sub.id, routineFactory.build({ label: 'Café', ...DAILY, parentId: routine.id }), { restoring: true, draftByCascade: true });
+      expect(await draftState('routine', sub.id)).toEqual([true, true]);
+      await setDraft('ROUTINE', [routine.id], false);
+      expect(await draftState('routine', sub.id)).toEqual([false, false]);
+
+      // Its parent made active meanwhile: given back under it, it stays a draft on its own.
+      const evening = await routineFactory.create({ label: 'Soir', ...DAILY });
+      const tea = await routineFactory.create({ label: 'Tisane', ...DAILY, parentId: evening.id });
+      await setDraft('ROUTINE', [evening.id], true);
+      await bulkUpdateRoutines([tea.id], { parentId: null });
+      await setDraft('ROUTINE', [evening.id], false);
+      await updateRoutine(tea.id, routineFactory.build({ label: 'Tisane', ...DAILY, parentId: evening.id }), { restoring: true, draftByCascade: true });
+      expect(await draftState('routine', tea.id)).toEqual([true, false]);
     });
   });
 });

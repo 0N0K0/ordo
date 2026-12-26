@@ -188,8 +188,8 @@ const CreateRoutineDocument = graphql(`
 `);
 
 const UpdateRoutineDocument = graphql(`
-  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
-    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredExceptions: $restoredExceptions) {
+  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!], $draftByCascade: Boolean) {
+    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredExceptions: $restoredExceptions, draftByCascade: $draftByCascade) {
       removedLinks
     }
   }
@@ -899,9 +899,12 @@ export function useRoutineMutations() {
     bulkRemove: useRoutineMutation(
       async (variables: { ids: string[]; deleteSubRoutines: boolean }) => (await execute(BulkDeleteRoutinesDocument, variables)).bulkDeleteRoutines,
     ),
-    /** Puts routines back as they were (undo of a bulk change: the archived values given back accepted). */
+    /**
+     * Puts routines back as they were (undo of a bulk change: the archived values given back accepted; one given back
+     * under the parent it was a draft along with is so again).
+     */
     restore: useRoutineMutation(async (routines: Routine[]) => {
-      for (const routine of routines) await execute(UpdateRoutineDocument, { id: routine.id, input: routineInputOf(routine), restoring: true });
+      for (const routine of routines) await execute(UpdateRoutineDocument, { id: routine.id, input: routineInputOf(routine), restoring: true, draftByCascade: routine.draftByCascade });
       return routines.length;
     }),
   };

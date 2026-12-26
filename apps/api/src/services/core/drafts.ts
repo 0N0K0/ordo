@@ -242,6 +242,17 @@ export function draftsOffTheirParent(rows: Pick<CascadeRows<unknown>, 'writeMany
   return rows.writeMany({ id: { in: [...ids] }, draftByCascade: true, OR: [{ parentId: null }, { parent: NOT_DRAFT }] }, { draftByCascade: false });
 }
 
+/**
+ * Items of a tree an undo puts back under the parent they were drafts along with (`draftByCascade`): drafts along with
+ * it again, as they were, when they and that parent still are drafts (making it active makes them active again).
+ * @param {CascadeRows<unknown>} rows Writes of the rows of the tree, given by its domain.
+ * @param {readonly string[]} ids Items put back.
+ * @returns {Prisma.PrismaPromise<unknown>} Write.
+ */
+export function draftsAlongAgain(rows: Pick<CascadeRows<unknown>, 'writeMany'>, ids: readonly string[]): Prisma.PrismaPromise<unknown> {
+  return rows.writeMany({ id: { in: [...ids] }, draft: true, parent: { draft: true } }, { draftByCascade: true });
+}
+
 /** How a refusal of drafts is given (`refuseDrafts`). */
 export interface DraftRefusal {
   /** Message of the refusal. */
