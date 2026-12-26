@@ -2,11 +2,11 @@ import { DraftBadge } from '../../../components/feedback/DraftBadge';
 import { useCategoryItems } from '../../categories/hooks/use-category-items';
 import { unarchived } from '../../../lib/archive';
 import { mapById } from '@ordo/shared';
-import { Anchor, Box, Group, Select, Text, Tooltip, type SelectProps } from '@mantine/core';
+import { Anchor, Badge, Box, Group, Select, Text, Tooltip, type SelectProps } from '@mantine/core';
 import { PeopleSelect } from '../../../components/people/PeopleSelect';
 
 import { listSelectProps, itemSelectProps } from '../../../components/items/item-look';
-import { CheckCircleIcon, CircleIcon, LockIcon, ProhibitIcon } from '@phosphor-icons/react';
+import { CheckCircleIcon, CircleIcon, FileCsvIcon, LockIcon, ProhibitIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useTaskLink } from '../hooks/use-task-link';
 import type { Contributor } from '../../people/api';
@@ -194,6 +194,23 @@ export function TaskStateIcon({ closed, cancelled = false, blocked = false }: { 
       <Box component="span" c={`${color}.6`} aria-label={label} role="img" style={{ display: 'inline-flex', flex: 'none' }}>
         {icon}
       </Box>
+    </Tooltip>
+  );
+}
+
+/**
+ * « ID d’import » of a task, read only (written by the import of a table of tasks): a badge with what it is on hover;
+ * nothing for a task never imported.
+ * @param {{ task: Pick<Task, 'importRef'> }} props Task.
+ * @returns {JSX.Element | null} Badge.
+ */
+export function TaskImportRefBadge({ task }: { task: Pick<Task, 'importRef'> }) {
+  if (!task.importRef) return null;
+  return (
+    <Tooltip label="ID de sa ligne dans le dernier tableau de tâches importé dans son projet." multiline w={280}>
+      <Badge variant="light" color="gray" leftSection={<FileCsvIcon aria-hidden />}>
+        ID d’import {task.importRef}
+      </Badge>
     </Tooltip>
   );
 }

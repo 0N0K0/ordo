@@ -23,18 +23,22 @@ import { archivedAbove } from '../src/lib/archive';
 
 // The state « Brouillon » / « Actif » on screen (`docs/business-rules/cross-cutting/drafts.md`, « À l’écran »).
 
+/** An element left by `setDraft`, with why. */
+type Left = { id: string; message: string };
+
 /**
  * A mutation of `setDraft` recording what it is sent.
  * @param {unknown} [error] Its refusal. Optional. Default = it succeeds.
- * @returns {{ sent: { ids: readonly string[], draft: boolean }[], mutateAsync: (variables: { ids: readonly string[], draft: boolean }) => Promise<void> }} Mutation.
+ * @param {Left[]} [left] Elements it leaves (refused), the first time. Optional. Default = none.
+ * @returns {{ sent: { ids: readonly string[], draft: boolean }[], mutateAsync: (variables: { ids: readonly string[], draft: boolean }) => Promise<Left[]> }} Mutation.
  */
-function mutation(error?: unknown) {
+function mutation(error?: unknown, left: Left[] = []) {
   const sent: { ids: readonly string[]; draft: boolean }[] = [];
   return {
     sent,
     mutateAsync: (variables: { ids: readonly string[]; draft: boolean }) => {
       sent.push(variables);
-      return error ? Promise.reject(error) : Promise.resolve();
+      return error ? Promise.reject(error) : Promise.resolve(sent.length === 1 ? left : []);
     },
   };
 }
@@ -58,6 +62,7 @@ describe('words of the drafts', () => {
     expect(draftedMessage('2 budgets', true, { count: 2 })).toBe('2 budgets mis en brouillon.');
     expect(draftedMessage('Budget « Loyer »', false)).toBe('Budget « Loyer » rendu actif.');
     expect(draftedMessage('3 routines', false, { feminine: true, count: 3 })).toBe('3 routines rendues actives.');
+    expect(draftedMessage('2 budgets', false, { count: 2, left: { count: 2, reasons: ['Raison.', 'Raison.'] } })).toBe('2 budgets rendus actifs, 2 laissés : Raison.');
   });
 
   it('why « Archiver » is disabled on a draft', () => {
@@ -88,7 +93,7 @@ describe('« Mettre en brouillon » / « Rendre actif » (draftRowsAction)', () 
     expect(action.label).toBe('Mettre en brouillon');
     action.onClick();
     await settled();
-    expect(setDraft.sent).toEqual([{ ids: ['a', 'c'], draft: true }]);
+    expect(setDraft.sent).toEqual([{ ids: ['a', 'c'], draft: true, leaveRefused: true }]);
     expect(toasts.messages.at(-1)).toBe('2 tâches mises en brouillon.');
     toasts.undo?.();
     expect(setDraft.sent[1]).toEqual({ ids: ['a', 'c'], draft: false, ownDrafts: [] });
@@ -117,7 +122,7 @@ describe('« Mettre en brouillon » / « Rendre actif » (draftRowsAction)', () 
     expect(action.label).toBe('Rendre active');
     action.onClick();
     await settled();
-    expect(setDraft.sent).toEqual([{ ids: ['a'], draft: false }]);
+    expect(setDraft.sent).toEqual([{ ids: ['a'], draft: false, leaveRefused: true }]);
     expect(toasts.messages.at(-1)).toBe('Liste « Valise » rendue active.');
   });
 
@@ -128,6 +133,46 @@ describe('« Mettre en brouillon » / « Rendre actif » (draftRowsAction)', () 
     draftRowsAction([{ id: 'a', draft: false }], setDraft, { label: 'Tâche « Issue »', feminine: true }).onClick();
     await settled();
     expect(toasts.errors.at(-1)).toBe(refusal);
+    expect(toasts.messages.length).toBe(before);
+  });
+
+  it('a mixed selection: those the API refuses left, told with why; the undo puts back only those changed', async () => {
+    const pointed = 'Prévision pointée : dépointez-la (et ses occurrences et lignes) pour la mettre en brouillon.';
+    const setDraft = mutation(undefined, [{ id: 'b', message: pointed }]);
+    draftRowsAction(
+      [
+        { id: 'a', draft: false },
+        { id: 'b', draft: false },
+        { id: 'c', draft: false },
+        { id: 'd', draft: false },
+      ],
+      setDraft,
+      { label: (count) => `${count} prévisions`, feminine: true },
+    ).onClick();
+    await settled();
+    expect(setDraft.sent[0]).toEqual({ ids: ['a', 'b', 'c', 'd'], draft: true, leaveRefused: true });
+    expect(toasts.messages.at(-1)).toBe(`3 prévisions mises en brouillon, 1 laissée : ${pointed}`);
+    toasts.undo?.();
+    expect(setDraft.sent[1]).toEqual({ ids: ['a', 'c', 'd'], draft: false, ownDrafts: [] });
+  });
+
+  it('every row refused: nothing told as done, the refusal in an error toast', async () => {
+    const issue = 'Une tâche déjà issue GitHub ne repasse pas en brouillon.';
+    const setDraft = mutation(undefined, [
+      { id: 'a', message: issue },
+      { id: 'b', message: issue },
+    ]);
+    const before = toasts.messages.length;
+    draftRowsAction(
+      [
+        { id: 'a', draft: false },
+        { id: 'b', draft: false },
+      ],
+      setDraft,
+      { label: (count) => `${count} tâches`, feminine: true },
+    ).onClick();
+    await settled();
+    expect((toasts.errors.at(-1) as Error).message).toBe(issue);
     expect(toasts.messages.length).toBe(before);
   });
 
@@ -142,7 +187,7 @@ describe('« Mettre en brouillon » / « Rendre actif » (draftRowsAction)', () 
       { label: (count) => `${count} budget`, feminine: false },
     ).onClick();
     await settled();
-    expect(setDraft.sent.at(-1)).toEqual({ ids: ['a'], draft: true });
+    expect(setDraft.sent.at(-1)).toEqual({ ids: ['a'], draft: true, leaveRefused: true });
     expect(toasts.messages.at(-1)).toBe('1 budget mis en brouillon.');
     expect(draftRowsAction([{ id: 'old', draft: false, archived: true }], setDraft, { label: 'x' }).disabled).toBe(true);
   });

@@ -1793,8 +1793,29 @@ enum DocumentStatusScope {
   QUOTE
 }
 
+"""
+What setDraft did: the elements as saved, and those left as they were (leaveRefused).
+"""
+type DraftChange {
+  """The elements given, as saved, in the order given, but those left."""
+  items: [DraftItem!]!
+
+  """
+  The elements left as they were, with their refusal (none without leaveRefused).
+  """
+  left: [DraftLeft!]!
+}
+
 """An element that can be a draft, as saved."""
 union DraftItem = List | RecurringInvoice | Routine | ShoppingList | Task | TreasuryBudget | TreasuryEntry
+
+"""An element left as it was by setDraft with leaveRefused, and why."""
+type DraftLeft {
+  id: ID!
+
+  """Message of its refusal (the one setDraft would refuse it with)."""
+  message: String!
+}
 
 """Kind of element made a draft or active by `setDraft`."""
 enum DraftableKind {
@@ -3608,6 +3629,20 @@ type Mutation {
   importDocument(file: File, input: ImportedDocumentInput!): ImportedDocument!
 
   """
+  Imports a table of tasks into a project, all or nothing: adds and changes tasks, never deletes; refused while a row is to choose. Gives the check (TaskImportCheck) with imported and the rules applied after it.
+  """
+  importTasks(
+    """Task of the rows chosen by hand; omitted: none."""
+    choices: [TaskImportChoiceInput!]
+    projectId: ID!
+
+    """
+    CSV text of the table (columns found by their header, TASK_IMPORT_COLUMNS).
+    """
+    text: String!
+  ): JSON!
+
+  """
   Creates the operations of a bank statement in an account (or realizes their forecasts); keeps the column mapping.
   """
   importTreasuryStatement(accountId: ID!, mapping: JSON, rows: [TreasuryStatementRowInput!]!): JSON!
@@ -4054,7 +4089,7 @@ type Mutation {
   setDocumentTrackingStatus(id: ID!, statusId: ID!): Boolean!
 
   """
-  Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused; never with time spent); an archived one is read only; an entry of the treasury only as a forecast; a task already an issue on GitHub never; a recurring invoice with invoices to issue, a shopping list bought, ordered or paid, a list contained in another never. Gives the elements back as saved, in the order given.
+  Makes elements of a kind drafts (prepared, counting nowhere yet) or active, all at once; a task or a routine with its sub-items (made drafts along with it; made active, those made drafts along with it, not those drafts on their own; an active one under a draft is refused; never with time spent); an archived one is read only; an entry of the treasury only as a forecast, never pointed; a task already an issue on GitHub never; a recurring invoice with invoices to issue, a shopping list bought, ordered or paid, a list contained in another never. All or none, or, with leaveRefused, each element whole or not at all, those refused left as they were with their message. Gives the elements back as saved, in the order given, and those left.
   """
   setDraft(
     draft: Boolean!
@@ -4062,10 +4097,15 @@ type Mutation {
     kind: DraftableKind!
 
     """
+    The elements refused are left as they were (given back in left with their message), the others changed. Omitted: a refusal on one leaves all of them.
+    """
+    leaveRefused: Boolean
+
+    """
     Undo of an activation: tasks or routines made drafts on their own, even under another one of the selection (those that were). Omitted: none.
     """
     ownDrafts: [ID!]
-  ): [DraftItem!]!
+  ): DraftChange!
 
   """Saves the personal access token once checked; returns the login."""
   setGithubToken(token: String!): String!
@@ -5500,6 +5540,20 @@ type Query {
   Automations of the tasks of the workspace, in their order (archived ones included).
   """
   taskAutomations: [TaskAutomation!]!
+
+  """
+  Simulation of the import of a table of tasks into a project, nothing written (TaskImportCheck): the task each row goes to and what it changes, the rows to choose, the refusals.
+  """
+  taskImportCheck(
+    """Task of the rows chosen by hand; omitted: none."""
+    choices: [TaskImportChoiceInput!]
+    projectId: ID!
+
+    """
+    CSV text of the table (columns found by their header, TASK_IMPORT_COLUMNS).
+    """
+    text: String!
+  ): JSON!
   taskPriorities: [TaskPriority!]!
   taskStatuses: [TaskStatus!]!
   taskTypes: [TaskType!]!
@@ -7572,6 +7626,11 @@ type Task {
   id: ID!
 
   """
+  « ID d’import »: the ID of its row in the last table of tasks imported into its project; written by the import only, cleared when it changes project.
+  """
+  importRef: String
+
+  """
   State (inherited, own, emptied on purpose) and source of each inherited field.
   """
   inheritance: [FieldOrigin!]!
@@ -7755,6 +7814,17 @@ type TaskEffective {
   priorityId: ID
   projectId: ID
   slotCondition: JSON
+}
+
+"""Task a row of a table of tasks goes to, chosen by hand."""
+input TaskImportChoiceInput {
+  """ID of the row in the table."""
+  key: String!
+
+  """
+  Task of the project (without another « ID d’import »); null: a new task.
+  """
+  taskId: ID
 }
 
 """Field a sub-task inherits from its parent."""
