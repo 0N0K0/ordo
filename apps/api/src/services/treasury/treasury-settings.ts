@@ -67,6 +67,19 @@ export async function assertMethodFor(methodId: string | null | undefined, incom
 }
 
 /**
+ * A payment method a new movement takes from those it comes from (lines transferred, entries grouped) when it fits:
+ * it exists, is not archived and serves the direction of the movement; else none.
+ * @param {string | null | undefined} methodId Method. Optional.
+ * @param {boolean} incoming Money in (else out).
+ * @returns {Promise<string | null>} The method, or none.
+ */
+export async function fittingMethod(methodId: string | null | undefined, incoming: boolean): Promise<string | null> {
+  if (!methodId) return null;
+  const method = await prisma.treasuryPaymentMethod.findUnique({ where: { id: methodId }, select: { incoming: true, outgoing: true, archivedAt: true } });
+  return method && !method.archivedAt && (incoming ? method.incoming : method.outgoing) ? methodId : null;
+}
+
+/**
  * Changes some fields of a payment method (`undefined`: unchanged), checked as the whole method; a direction used by
  * entries cannot be removed (asked when that direction is taken away); only the fields given written.
  * @param {string} id Method id.

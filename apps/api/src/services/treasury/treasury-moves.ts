@@ -43,7 +43,7 @@ import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { moveEntryLinks } from '../shopping/entry-moves';
 import { moveComments } from '../core/comments';
 import { cardOfMovement } from './treasury-cards';
-import { assertMethodFor } from './treasury-settings';
+import { assertMethodFor, fittingMethod } from './treasury-settings';
 
 /** Refusal of documents settled the wrong way: money in settles invoices, money out refunds credit notes. */
 export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
@@ -732,22 +732,28 @@ export async function moveEntriesIntoSplit(input: MoveIntoSplitInput): Promise<T
 }
 
 /**
- * Account of the new entry of a group, and its card: off any card, the account given (existing, not archived); on the
+ * Account of the new entry of a group, and its card: off any card, the account given (existing, not archived) and the
+ * payment method the entries share when it fits the direction of the amount (`fittingMethod`; else none); on the
  * card of the entries grouped (all of the same card and month), that card and month, its account and payment method
  * whatever account is given (the card kept, archived or not, when they are moved; copied, not an archived one), the
  * payment method serving the direction of the amount, its day never after the month of debit (repeated forecasts
  * copied alone: the month of its day).
  * @param {{ accountId: string, date: string, amount: number, copy: boolean }} data Account, day and amount given, copied.
  * @param {CardMonth | null} card Card and month of the entries grouped; none off any card.
+ * @param {readonly { methodId: string | null }[]} entries Entries grouped (their payment methods).
  * @returns {Promise<{ accountId: string, cardId?: string, debitMonth?: Date, methodId?: string }>} Columns.
  */
 async function groupPlace(
   data: { accountId: string; date: string; amount: number; copy: boolean },
   card: CardMonth | null,
+  entries: readonly { methodId: string | null }[],
 ): Promise<{ accountId: string; cardId?: string; debitMonth?: Date; methodId?: string }> {
   if (!card) {
     await assertActive(prisma.treasuryAccount, data.accountId, 'Compte', { field: 'accountId', missingField: 'accountId' });
-    return { accountId: data.accountId };
+    // The payment method the entries share, when it fits the direction of the new entry.
+    const methods = new Set(entries.map((entry) => entry.methodId));
+    const methodId = methods.size === 1 ? await fittingMethod(entries[0].methodId, data.amount > 0) : null;
+    return { accountId: data.accountId, ...(methodId && { methodId }) };
   }
   // Repeated forecasts copied alone: debited the month of its day.
   const month = card.debitMonth ?? monthOfDay(data.date);
@@ -777,7 +783,7 @@ export async function groupEntries(input: GroupEntriesInput): Promise<TreasuryEn
     const card = commonCard(entries);
     const date = parseDay(data.date);
     const { id } = await prisma.treasuryEntry.create({
-      data: { status: entries[0].status, date, valueDate: date, label: data.label, amount: toDecimal(data.amount), ...(await groupPlace(data, card)) },
+      data: { status: entries[0].status, date, valueDate: date, label: data.label, amount: toDecimal(data.amount), ...(await groupPlace(data, card, entries)) },
       select: { id: true },
     });
     await moveInto(await splitTarget(id, 'any'), entries, data.copy);

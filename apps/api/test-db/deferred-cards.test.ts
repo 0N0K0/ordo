@@ -5,6 +5,7 @@ import { prisma } from '../src/db';
 import { accountBalance, CARD_SPLIT_TARGET, createAccount, deleteAccount, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
 import { CARD_DEBIT_DONE_ALREADY, CARD_DEBIT_OF_OTHER_ACCOUNT, CARD_OF_OTHER_ACCOUNT, importStatement } from '../src/services/treasury/treasury-import';
 import { CARD_MIX, CARD_MOVE_TARGET, groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
+import { transferLines, transferLinesToNewEntry } from '../src/services/treasury/treasury-line-transfers';
 import { ACCOUNT_OF_CARD, cardDebits, createCard, deleteCard, METHOD_OF_CARD, setCardDebitDone, updateCard } from '../src/services/treasury/treasury-cards';
 import { createPaymentMethod, deletePaymentMethod } from '../src/services/treasury/treasury-settings';
 import { budgetReport } from '../src/services/treasury/treasury-budgets';
@@ -437,6 +438,60 @@ describe('movements on a card put into a split', () => {
       expect(await prisma.treasuryEntry.findUnique({ where: { id: book.id } })).toBeNull();
       // Off any card into a movement on a card: allowed (it takes them in its debit).
       await moveEntriesIntoSplit({ entryIds: [offCard.id], targetId: sameMonth.id });
+    });
+  });
+});
+
+describe('lines realizing an occurrence of a forecast on a card, transferred', () => {
+  it('go into a movement of the same card and month of debit only, as a realization', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      const subscription = await onCard(ids, { label: 'Abonnement', date: '2026-11-15', amount: -10, debitMonth: '2026-12', status: 'FORECAST', recurrence: MONTHLY });
+      const shopping = await onCard(ids, { label: 'Courses', date: '2026-11-16', amount: -50, debitMonth: '2026-12' });
+      await realizeForecast(subscription.id, '2026-11-15', { date: '2026-11-15', amount: -10 }, shopping.id);
+      const [line] = await prisma.treasuryEntryLine.findMany({ where: { entryId: shopping.id, realizedForecastId: subscription.id } });
+      const otherMonth = await onCard(ids, { label: 'Marché', date: '2026-11-20', amount: -30, debitMonth: '2027-01' });
+      const offCard = await createEntry({ ...EMPTY_ENTRY, status: 'ACTUAL', categoryIds: [], methodId: null, accountId: ids.accountId, label: 'Retrait', date: '2026-11-21', amount: -50 });
+      await expect(transferLines({ lineIds: [line.id], targetId: otherMonth.id })).rejects.toMatchObject({ extensions: { fields: { targetId: CARD_SPLIT_TARGET } } });
+      await expect(transferLines({ lineIds: [line.id], targetId: offCard.id })).rejects.toMatchObject({ extensions: { fields: { targetId: CARD_SPLIT_TARGET } } });
+      await expect(transferLinesToNewEntry({ lineIds: [line.id], accountId: ids.accountId, date: '2026-11-15', label: 'Abonnement' })).rejects.toMatchObject({ extensions: { fields: { cardId: CARD_SPLIT_TARGET } } });
+      const moved = await transferLinesToNewEntry({ lineIds: [line.id], accountId: ids.accountId, date: '2026-11-15', label: 'Abonnement', cardId: ids.cardId, debitMonth: '2026-12' });
+      expect((await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: moved.id } })).realizedForecastId).toBe(subscription.id);
+    });
+  });
+});
+
+describe('a new movement off any card from lines or entries', () => {
+  it('takes the payment method of the entry of the lines, or the one the entries grouped share, when it fits its direction', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      const cheque = await createPaymentMethod({ label: 'Chèque', incoming: false, outgoing: true });
+      const line = { mode: 'AMOUNT' as const, memberId: null, categoryIds: [], contextId: null, label: null };
+      /**
+       * An actual entry off any card on 10 November.
+       * @param {string} label Label.
+       * @param {number} amount Signed amount.
+       * @param {string | null} methodId Payment method.
+       * @param {(typeof line & { value: number })[]} [lines] Its split. Optional. Default = none.
+       * @returns {Promise<{ id: string }>} Entry.
+       */
+      const off = (label: string, amount: number, methodId: string | null, lines: (typeof line & { value: number })[] = []) =>
+        createEntry({ ...EMPTY_ENTRY, status: 'ACTUAL', categoryIds: [], methodId, accountId: ids.accountId, label, date: '2026-11-10', amount, lines });
+      const shopping = await off('Courses', -100, cheque.id, [{ ...line, value: -30 }, { ...line, value: 20 }]);
+      const [out, back] = await prisma.treasuryEntryLine.findMany({ where: { entryId: shopping.id }, orderBy: { position: 'asc' } });
+      const paid = await transferLinesToNewEntry({ lineIds: [out.id], accountId: ids.accountId, date: '2026-11-10', label: 'Glace' });
+      expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: paid.id } })).methodId).toBe(cheque.id);
+      // Money in: a cheque only serves money out.
+      const refund = await transferLinesToNewEntry({ lineIds: [back.id], accountId: ids.accountId, date: '2026-11-10', label: 'Avoir' });
+      expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: refund.id } })).methodId).toBeNull();
+      const group = { accountId: ids.accountId, date: '2026-11-10', label: 'Achats', amount: -20 };
+      const [a, b, c] = [await off('A', -10, cheque.id), await off('B', -10, cheque.id), await off('C', -10, ids.methodId)];
+      const shared = await groupEntries({ ...group, entryIds: [a.id, b.id], copy: true });
+      expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: shared.id } })).methodId).toBe(cheque.id);
+      const mixed = await groupEntries({ ...group, entryIds: [a.id, c.id], copy: true });
+      expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: mixed.id } })).methodId).toBeNull();
+      const incoming = await groupEntries({ ...group, amount: 20, entryIds: [a.id, b.id], copy: true });
+      expect((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: incoming.id } })).methodId).toBeNull();
     });
   });
 });

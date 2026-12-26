@@ -1091,7 +1091,7 @@ const forecastDebitMonth = (forecast: { date: Date; debitMonth: Date | null; rec
  * @param {string} paid Day paid.
  * @returns {string | null} Month, YYYY-MM.
  */
-const realizedDebitMonth = (forecast: { date: Date; debitMonth: Date | null; recurrence: unknown; exceptions: unknown }, occurrence: string, paid: string): string | null => {
+export const realizedDebitMonth = (forecast: { date: Date; debitMonth: Date | null; recurrence: unknown; exceptions: unknown }, occurrence: string, paid: string): string | null => {
   const month = forecastDebitMonth(forecast, occurrence);
   return month && debitMonthBefore(month, paid) ? monthOfDay(paid) : month;
 };

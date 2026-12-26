@@ -2,7 +2,9 @@ import {
   duplicateLinesSchema,
   DRAFT_MOVED_MESSAGE,
   formatDay,
+  formatOptionalDay,
   fromCents,
+  monthOfDate,
   REPEATED_LINES_KEPT,
   splitAmounts,
   splitTargetKind,
@@ -22,7 +24,8 @@ import { atPosition, BY_POSITION } from '../core/ordering';
 import { fromDecimal } from '../core/decimal';
 import { lockEntries } from './treasury-locks';
 import { appendLines, MOVED_ENTRY, movedLines, sourceOf, splitTarget, storedLineFields, TARGET, type MovedEntry, type MovedLine, type Target } from './treasury-moves';
-import { createEntry } from './treasury';
+import { CARD_SPLIT_TARGET, createEntry, realizedDebitMonth } from './treasury';
+import { fittingMethod } from './treasury-settings';
 import { cardOfMovement } from './treasury-cards';
 
 /** Refusal of lines of several entries chosen together. */
@@ -72,6 +75,31 @@ async function transferredFrom(lineIds: readonly string[], targetId: string | nu
 }
 
 /**
+ * Lines realizing an occurrence of a forecast on a deferred debit card go, as a realization does, into an entry of the
+ * same card and of the month the occurrence is debited (`realizedDebitMonth`: its own, or that of the day paid when
+ * later); else refused (`CARD_SPLIT_TARGET`).
+ * @param {MovedEntry} origin Entry of the lines.
+ * @param {readonly string[]} lineIds Lines.
+ * @param {{ cardId: string | null, debitMonth: string | null }} target Card and month of the entry taking them.
+ * @param {string} field Field of the refusal.
+ * @returns {Promise<void>}
+ */
+async function assertRealizedOnCard(origin: MovedEntry, lineIds: readonly string[], target: { cardId: string | null; debitMonth: string | null }, field: string): Promise<void> {
+  const realizing = origin.lines.filter((line) => lineIds.includes(line.id) && line.realizedForecastId && line.realizedDate);
+  if (!realizing.length) return;
+  const forecasts = await prisma.treasuryEntry.findMany({
+    where: { id: { in: realizing.map((line) => line.realizedForecastId as string) }, cardId: { not: null } },
+    select: { id: true, cardId: true, date: true, debitMonth: true, recurrence: true, exceptions: true },
+  });
+  for (const line of realizing) {
+    const forecast = forecasts.find((item) => item.id === line.realizedForecastId);
+    if (!forecast) continue;
+    const month = realizedDebitMonth(forecast, formatDay(line.realizedDate as Date), formatOptionalDay(line.date) ?? formatDay(origin.date));
+    if (target.cardId !== forecast.cardId || target.debitMonth !== month) throw fieldError(field, CARD_SPLIT_TARGET);
+  }
+}
+
+/**
  * Moves lines of an entry into the split of another one (locked, read with `TARGET`), in the transaction of the
  * caller: each becomes a line of it with all it carries (`movedLines` on the entry reduced to these lines: in amounts,
  * the percentages applied to the amount of the entry they leave; its label, counterparty and link when they have none;
@@ -100,7 +128,8 @@ async function moveLines(origin: MovedEntry, lineIds: readonly string[], target:
 
 /**
  * Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with
- * all they carry (`moveLines`); both keep their amount. The target exists, is not archived nor a draft, is another entry, an
+ * all they carry (`moveLines`); both keep their amount. Lines realizing an occurrence of a forecast on a card go into an entry of
+ * its card and month only (`assertRealizedOnCard`). The target exists, is not archived nor a draft, is another entry, an
  * actual entry for lines of an actual entry, an actual entry or a forecast not repeated for lines of a simple forecast.
  * All or nothing, both entries locked.
  * @param {TransferLinesInput} input Lines and target.
@@ -112,6 +141,7 @@ export async function transferLines(input: TransferLinesInput): Promise<Treasury
     const origin = await transferredFrom(lineIds, targetId);
     if (origin.id === targetId) throw fieldError('targetId', SAME_ENTRY);
     const target = await splitTarget(targetId, splitTargetKind([origin], false), ACTUAL_LINES);
+    await assertRealizedOnCard(origin, lineIds, { cardId: target.cardId, debitMonth: target.debitMonth && monthOfDate(target.debitMonth) }, 'targetId');
     await moveLines(origin, lineIds, target);
     return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: targetId } });
   });
@@ -120,8 +150,10 @@ export async function transferLines(input: TransferLinesInput): Promise<Treasury
 /**
  * Transfers lines of the split of an entry (an actual entry or a simple forecast) to a new entry of the same status,
  * whose split they become (`moveLines`): its account, day, label and, on a deferred debit card, the card and its month
- * of debit (its account and payment method the card's, whatever account is given), checked as any entry created (`createEntry`); its amount the
- * total of the lines (not nil). The entry they leave keeps its amount. All or nothing, that entry locked.
+ * of debit (its account and payment method the card's, whatever account is given; off any card, the payment method of
+ * the entry of the lines when it fits the direction: `fittingMethod`), checked as any entry created (`createEntry`);
+ * its amount the total of the lines (not nil). Lines realizing an occurrence of a forecast on a card go on its card and
+ * month only (`assertRealizedOnCard`). The entry they leave keeps its amount. All or nothing, that entry locked.
  * @param {TransferLinesToNewEntryInput} input Lines and the new entry.
  * @returns {Promise<TreasuryEntry>} New entry.
  */
@@ -132,6 +164,7 @@ export async function transferLinesToNewEntry(input: TransferLinesToNewEntryInpu
     const { amounts } = splitAmounts(fromDecimal(origin.amount), origin.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) })));
     const total = sumOf(origin.lines, (line, index) => (lineIds.includes(line.id) ? amounts[index] : 0));
     if (!total) throw fieldError('lineIds', NIL_LINES);
+    await assertRealizedOnCard(origin, lineIds, { cardId, debitMonth }, 'cardId');
     const { id } = await createEntry({
       // On a card: its account (and its payment method, the method left empty).
       accountId: cardId ? (await cardOfMovement(cardId, null)).accountId : accountId,
@@ -140,7 +173,8 @@ export async function transferLinesToNewEntry(input: TransferLinesToNewEntryInpu
       valueDate: null,
       label,
       amount: fromCents(total),
-      methodId: null,
+      // On a card: its own; off any card, that of the entry of the lines when it fits the direction.
+      methodId: cardId ? null : await fittingMethod(origin.methodId, total > 0),
       clientId: null,
       counterpartyId: null,
       projectId: null,
