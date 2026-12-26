@@ -295,3 +295,59 @@ Une seule page à la fois ; le menu de navigation ouvre la page dans toute la fe
 4. **Formulaires** : le panneau latéral s’ouvre dans la moitié d’où il part.
 5. **Mise en page** : les pages suivent la largeur de leur moitié, plus seulement celle de la fenêtre.
 6. **Petit écran** : la vue partagée est désactivée.
+
+## Mails attachés aux activités
+
+### Besoin
+
+Attacher des mails, depuis la page Mails et depuis l’activité, aux tâches, routines, évènements, listes d’achats et listes. Ils s’affichent comme des commentaires, rangés par date au milieu d’eux ; un clic ouvre la page Mails sur ce mail.
+
+### Ce qui existe
+
+Un mail se rattache à un projet (copie `MailMessage`) et se commente ; les commentaires d’une occurrence de routine ou d’évènement suivent ses déplacements (`occurrenceDate`). Voir [Mails](business-rules/resources/mail.md).
+
+### Ce qu’il faut changer
+
+1. **Projets** : une activité d’un projet ne reçoit qu’un mail déjà rattaché à ce projet ; une activité sans projet, n’importe quel mail. Depuis un mail, seules les activités de ses projets (ou sans projet) sont proposées.
+2. **GitHub** : un mail attaché à une tâche reste dans Ordo seulement (seule exception au reflet exact GitHub / Ordo).
+3. **Occurrences** : sur une routine ou un évènement répété, le mail est attaché à une occurrence et suit ses déplacements, coupures, décalages, fusions et reports, comme les commentaires.
+4. **Listes d’achats et listes** : la liste entière, pas ses éléments.
+5. **Stockage** : l’identifiant du mail (Message-ID) seul ; un mail disparu du serveur n’est plus affiché.
+6. **Archivage** : une activité archivée verrouille ses mails attachés, comme ses commentaires.
+7. **Détacher** : depuis le mail et depuis l’activité. Un mail détaché de son projet alors qu’il est attaché à une activité de ce projet est détaché de l’activité, après confirmation. Une activité qui change de projet emmène ses mails dans le nouveau projet.
+8. **Lots** : API et shared (modèle, règles, suivi des occurrences) ; web côté activité (affichage parmi les commentaires, attacher) ; web côté mail (attacher, activités attachées).
+
+## Mails : dossier lié à un projet, rattachement en masse, conversations
+
+### Besoin
+
+Rattacher à un projet tout un dossier de mails, plusieurs mails d’un coup, et lire les mails par conversation.
+
+### Ce qui existe
+
+Un mail se rattache à un projet un par un, avec le suivi de sa conversation ; la liste des mails est à plat. Voir [Mails](business-rules/resources/mail.md).
+
+### Ce qu’il faut changer
+
+1. **Dossier lié à un projet** : rattacher un dossier rattache ses mails actuels et ceux qui y arrivent ensuite (tâche de fond, comme le suivi des conversations) ; le dossier peut être délié. Un mail qui sort du dossier (déplacé, supprimé), ou le dossier délié, retire du projet les copies venues du lien de dossier ; un rattachement à la main ou par sa conversation au même projet reste.
+2. **Plusieurs mails d’un coup** : « Rattacher à un projet » / « Détacher » sur la sélection de la liste ; rattacher un mail propose aussi les autres mails de sa conversation.
+3. **Conversations** : liste groupée par fil (une ligne par conversation : dernier mail, nombre, non lus, dépliable) et lecture en fil (toute la conversation, anciens mails repliés, dernier déplié) ; pas d’interrupteur fil / à plat.
+4. **Recherche avancée** : choix du tri des résultats (« Plus récents », « Plus anciens », « Expéditeur », « Objet ») ; l’API garde déjà les 200 plus anciens en tri croissant.
+5. **Ordre** : la sortie d’un mail de son projet touche ses attaches aux activités ([Mails attachés aux activités](#mails-attachés-aux-activités)) : à prévoir dans l’ordre des lots.
+
+## Mails : copie locale pour la rapidité
+
+### Besoin
+
+Les mails de Gmail et surtout d’iCloud sont lents à lister, compter et traiter, contrairement à un client de bureau.
+
+### Ce qui existe
+
+Tout est lu sur le serveur IMAP à chaque demande, par une connexion par boîte gardée quelques minutes : la date de chaque mail d’un dossier pour le trier, les drapeaux de chaque mail de chaque dossier pour compter les mails à traiter (compte refait pour le total de toutes les boîtes). Voir [Mails](business-rules/resources/mail.md#connexion-imap).
+
+### Ce qu’il faut changer
+
+1. **Copie locale de l’index** : en-têtes (expéditeur, objet, date, dossier, UID) et drapeaux des mails en base ; listes, tris et compteurs lus en base.
+2. **Synchronisation incrémentale** (CONDSTORE / QRESYNC quand le serveur les a, sinon comparaison des UID), en tâche de fond et à l’ouverture de la page ; les actions (lu, traité, déplacé, supprimé) écrites sur le serveur puis dans la copie.
+3. **Contenu à la demande** : le corps et les pièces jointes restent lus sur le serveur à l’ouverture d’un mail.
+4. **À décider** : dossiers copiés (proposé : tous sauf Corbeille et Spam) ; recherche plein texte (proposé : sur le serveur) ; rythme (proposé : toutes les 5 minutes et à l’ouverture de la page).
