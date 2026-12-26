@@ -5,7 +5,7 @@ import { SubSection } from '../../../components/page/SubSection';
 import { parisDay } from '../../../lib/dates';
 import { Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { Sparkline } from '@mantine/charts';
-import { addDays, daysBetween, payableOn } from '@ordo/shared';
+import { addDays, daysBetween, movesAccount, payableOn } from '@ordo/shared';
 import { BankIcon, CheckCircleIcon, FileTextIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 
@@ -123,8 +123,9 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
     const at30 = balanceIn30Days(forecast, today);
     const lowest = forecast.reduce<(typeof forecast)[number] | null>((low, point) => (!low || point.balance < low.balance ? point : low), null);
     const coming = unarchived(projection.items)
-      // Archived ones still count in the balances, their rows are hidden; a draft counts nowhere.
-      .filter((item) => item.kind !== 'ACTUAL' && !item.draft && item.date <= in30)
+      // Archived ones still count in the balances, their rows are hidden; a movement on a card does not change the
+      // balance (the debit of its card does); a draft counts nowhere.
+      .filter((item) => item.kind !== 'ACTUAL' && movesAccount(item) && !item.draft && item.date <= in30)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, CARD_ROWS);
     return { forecast, at30, lowest, coming };

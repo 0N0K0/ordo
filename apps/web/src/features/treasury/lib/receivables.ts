@@ -5,7 +5,7 @@ import type { ProjectionItem } from '../api';
 export interface Receivables {
   /** Validated invoices not paid yet (of Ordo and imported): their amount still due. */
   receivable: number;
-  /** Expected money in whose due date is passed (a forecast left out). */
+  /** Expected money in whose due date is passed (a forecast and the debit of a card left out). */
   late: ProjectionItem[];
   /** Sum of the late ones. */
   lateTotal: number;
@@ -18,7 +18,7 @@ export interface Receivables {
  * @returns {Receivables} Amounts.
  */
 export function receivablesOf(items: readonly ProjectionItem[]): Receivables {
-  const late = items.filter((item) => item.overdue && item.amount > 0 && item.kind !== 'FORECAST');
+  const late = items.filter((item) => item.overdue && item.amount > 0 && item.kind !== 'FORECAST' && item.kind !== 'CARD_DEBIT');
   return {
     receivable: sumOf(
       items.filter((item) => item.amount > 0 && (item.kind === 'INVOICE' || item.kind === 'IMPORTED')),

@@ -33,6 +33,7 @@ import * as statuses from '../../services/accounting/document-statuses';
 import * as tracking from '../../services/accounting/document-tracking';
 import * as treasury from '../../services/treasury/treasury';
 import * as moves from '../../services/treasury/treasury-moves';
+import * as transfers from '../../services/treasury/treasury-line-transfers';
 import * as roles from '../../services/treasury/treasury-account-roles';
 import * as settings from '../../services/treasury/treasury-settings';
 import * as budgets from '../../services/treasury/treasury-budgets';
@@ -514,6 +515,8 @@ export const TreasuryEntryRef = builder.prismaObject('TreasuryEntry', {
     valueDate: t.expose('valueDate', { type: 'Date' }),
     label: t.exposeString('label'),
     amount: t.float({ resolve: (entry) => fromDecimal(entry.amount) }),
+    cardId: t.exposeID('cardId', { nullable: true, description: 'Deferred debit card it is paid with (none: its account itself).' }),
+    debitMonth: t.string({ nullable: true, description: 'On a card: month the card debits it (a repeated forecast: its first occurrence), YYYY-MM.', resolve: (entry) => (entry.debitMonth ? monthOfDate(entry.debitMonth) : null) }),
     pointed: t.exposeBoolean('pointed', { description: 'Actual entry or simple forecast: ticked off against the statement of its account (its lines apart).' }),
     pointedOccurrences: t.field({
       type: ['Date'],
@@ -797,6 +800,9 @@ const ProjectionItem = builder.objectRef<treasury.ProjectionItem>('TreasuryProje
     occurrenceDate: t.exposeString('occurrenceDate', { nullable: true, description: 'Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on), YYYY-MM-DD.' }),
     accountId: t.exposeID('accountId', { nullable: true }),
     archived: t.exposeBoolean('archived', { description: 'Its entry or document is archived (it still counts in the balances).' }),
+    cardId: t.exposeID('cardId', { nullable: true, description: 'Card of an entry on a card (not counted in the balance: the debit of its card is), or of the debit of a card (`CARD_DEBIT`).' }),
+    debitMonth: t.exposeString('debitMonth', { nullable: true, description: 'Month the card debits it (an occurrence on a card), or month of the debit of a card, YYYY-MM.' }),
+    debitDoneOn: t.exposeString('debitDoneOn', { nullable: true, description: 'Debit of a card ticked « prélèvement effectué »: that day, YYYY-MM-DD (none: still expected).' }),
     draft: t.exposeBoolean('draft', { description: 'A forecast that is a draft: shown, counted nowhere (balances, curves, budgets, charts, totals).' }),
     parts: t.field({ type: [ProjectionPartRef], description: 'Its amount by context: an entry not split in its own, a split one by its lines (what they leave in none), a document in none.', resolve: (item) => item.parts }),
   }),
@@ -918,10 +924,12 @@ const entryFields = <R extends boolean>(t: InputFields, required: R) => ({
   amount: t.float({ required, description: 'Signed: money in positive, money out negative.' }),
   categoryIds: t.idList({ description: 'Its categories, a set (none on a split entry: on its lines).' }),
   contextId: t.id({ description: 'Its context; none: everyday spending (none on a split entry: on its lines).' }),
-  methodId: t.id(),
+  methodId: t.id({ description: 'On a card: the card’s (omitted or null: taken from it; another one is refused).' }),
   clientId: t.id(),
   counterpartyId: t.id(),
   projectId: t.id(),
+  cardId: t.id({ description: 'Deferred debit card it is paid with (none: its account itself); its account and payment method are the card’s.' }),
+  debitMonth: t.string({ description: 'On a card: month the card debits it, YYYY-MM (a repeated forecast: its first occurrence, the same month or the next).' }),
   note: t.string(),
   url: t.string({ description: 'Page about it on the internet (an online order…).' }),
   recurrence: t.field({ type: 'JSON', description: 'Forecast: its repetition, its rhythm alone.' }),
@@ -1027,6 +1035,8 @@ const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput =>
   clientId: input.clientId ?? null,
   counterpartyId: input.counterpartyId ?? null,
   projectId: input.projectId ?? null,
+  cardId: input.cardId ?? null,
+  debitMonth: input.debitMonth ?? null,
   linkedEntryIds: input.linkedEntryIds ?? [],
   linkedLineIds: input.linkedLineIds ?? undefined,
   libraryDocumentIds: input.libraryDocumentIds ?? [],
@@ -1046,7 +1056,7 @@ const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput =>
  * @returns {Partial<TreasuryEntryInput>} Service input.
  */
 const entryPatch = (input: typeof EntryPatch.$inferInput): Partial<TreasuryEntryInput> => {
-  const { allocations, lines, recurrence, exceptions, ...fields } = patchOf(input, ['valueDate', 'contextId', 'methodId', 'clientId', 'counterpartyId', 'projectId', 'note', 'url', 'recurrence']);
+  const { allocations, lines, recurrence, exceptions, ...fields } = patchOf(input, ['valueDate', 'contextId', 'methodId', 'clientId', 'counterpartyId', 'projectId', 'cardId', 'debitMonth', 'note', 'url', 'recurrence']);
   return {
     ...fields,
     recurrence: recurrence as TreasuryEntryInput['recurrence'],
@@ -1137,11 +1147,16 @@ builder.queryFields((t) => ({
   treasuryEntries: t.prismaField({
     type: ['TreasuryEntry'],
     description: 'Entries between two dates (included), latest first.',
-    args: { from: t.arg({ type: 'Date', required: true }), to: t.arg({ type: 'Date', required: true }), accountId: t.arg.id() },
-    resolve: (query, _root, { from, to, accountId }) =>
+    args: {
+      from: t.arg({ type: 'Date', required: true }),
+      to: t.arg({ type: 'Date', required: true }),
+      accountId: t.arg.id(),
+      onCard: t.arg.boolean({ description: 'True: only those on a deferred debit card; false: none of them. None: all.' }),
+    },
+    resolve: (query, _root, { from, to, accountId, onCard }) =>
       prisma.treasuryEntry.findMany({
         ...query,
-        where: { date: { gte: parseDay(from), lte: parseDay(to) }, ...(accountId ? { accountId } : {}) },
+        where: { date: { gte: parseDay(from), lte: parseDay(to) }, ...(accountId ? { accountId } : {}), ...(typeof onCard === 'boolean' && { cardId: onCard ? { not: null } : null }) },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
       }),
   }),
@@ -1537,5 +1552,27 @@ builder.mutationFields((t) => ({
       copy: t.arg.boolean({ description: 'The entries stay, copied as lines.' }),
     },
     resolve: (query, _root, { copy, ...args }) => reloaded(prisma.treasuryEntry, query, moves.groupEntries({ ...args, copy: copy ?? false })),
+  }),
+  transferTreasuryEntryLines: t.prismaField({
+    type: 'TreasuryEntry',
+    description:
+      'Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with all they carry; both keep their amount (what the lines split is not split any more in the entry they leave). Gives the entry taking them.',
+    args: { lineIds: t.arg.idList({ required: true }), targetId: t.arg.id({ required: true }) },
+    resolve: (query, _root, args) => reloaded(prisma.treasuryEntry, query, transfers.transferLines(args)),
+  }),
+  transferTreasuryEntryLinesToNewEntry: t.prismaField({
+    type: 'TreasuryEntry',
+    description:
+      'Transfers lines of the split of an entry (an actual entry or a simple forecast) to a new entry of the same status whose split they become, with all they carry; its amount is their total, the entry they leave keeps its own. Gives the new entry.',
+    args: {
+      lineIds: t.arg.idList({ required: true }),
+      accountId: t.arg.id({ required: true }),
+      date: t.arg({ type: 'Date', required: true }),
+      label: t.arg.string({ required: true }),
+      cardId: t.arg.id({ description: 'Deferred debit card it is paid with (with debitMonth): its account and payment method are the card’s.' }),
+      debitMonth: t.arg.string({ description: 'On a card: the month the card debits it (YYYY-MM).' }),
+    },
+    resolve: (query, _root, { cardId, debitMonth, ...args }) =>
+      reloaded(prisma.treasuryEntry, query, transfers.transferLinesToNewEntry({ ...args, cardId: cardId ?? null, debitMonth: debitMonth ?? null })),
   }),
 }));

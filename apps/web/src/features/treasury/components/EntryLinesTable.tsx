@@ -4,7 +4,7 @@ import { useLiveSource } from '../../../hooks/use-live-value';
 import { memberOrRelation, memberOrRelationKey, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
 import { useMemo } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
-import { EqualsIcon, TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowBendUpRightIcon, EqualsIcon, TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { splitAmounts, splitOverrun, splitTotalAmount, type TreasuryLineMode, fromCents, toCents, MONEY_DECIMALS, NUMBER_DECIMALS } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
@@ -40,6 +40,10 @@ import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury
 import { usePointedRows } from '../hooks/use-pointing';
 import { linePointable, pointedLine } from '../lib/pointing';
 import { AMOUNT_START_FOOTER } from '../lib/start-footers';
+import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
+import { openFormPanel } from '../../../components/panels/panels';
+import { transferBlocked } from '../lib/line-transfers';
+import { LineTransferForm } from './LineTransferForm';
 
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
@@ -234,6 +238,37 @@ export function EntryLinesTable({ entry, env, amount = entry.amount, occurrence 
     (row) => cellLabelOf('pointed', row, 'Pointé'),
   );
 
+  /**
+   * « Transférer… » of the lines selected (those saved): to a new entry or into the split of another one, in the side
+   * panel (`LineTransferForm`, closed when the selection changes); disabled, with why, on an archived entry or a
+   * repeated forecast (`transferBlocked`).
+   * @param {LineRow[]} selected Lines selected.
+   * @param {() => void} clear Clears the selection (once transferred).
+   * @returns {SelectionAction} Action.
+   */
+  const transfer = (selected: LineRow[], clear: () => void): SelectionAction => {
+    const blocked = transferBlocked(entry);
+    const lines = selected.flatMap((row) => (row.line.id ? [{ id: row.line.id, label: row.line.label }] : []));
+    return {
+      label: 'Transférer…',
+      icon: <ArrowBendUpRightIcon aria-hidden />,
+      closeOnChange: true,
+      disabled: blocked !== null || !lines.length,
+      hint: blocked ?? undefined,
+      onClick: () =>
+        openFormPanel('Transférer des lignes', (close) => (
+          <LineTransferForm
+            entry={entry}
+            lines={lines}
+            onDone={(transferred) => {
+              close();
+              if (transferred) clear();
+            }}
+          />
+        )),
+    };
+  };
+
   return (
     <DataTable
       view={view}
@@ -290,7 +325,7 @@ export function EntryLinesTable({ entry, env, amount = entry.amount, occurrence 
         ),
       }}
       getKey={lineKey}
-      selectionActions={(rows) => [pointed.action(rows, 'ligne')]}
+      selectionActions={(rows, clear) => [pointed.action(rows, 'ligne'), transfer(rows, clear)]}
       empty={
         <EmptyState
           compact

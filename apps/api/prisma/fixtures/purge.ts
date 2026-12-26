@@ -55,6 +55,8 @@ export async function purgeWorkspace(): Promise<void> {
     'treasuryBudget',
     'treasuryRelation',
     'treasuryContext',
+    // Before their accounts and payment methods (they hold them).
+    'treasuryCard',
     'treasuryAccount',
     'treasuryPaymentMethod',
     'treasuryCounterparty',

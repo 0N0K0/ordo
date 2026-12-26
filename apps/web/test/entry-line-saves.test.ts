@@ -1,7 +1,7 @@
 import { MutationObserver, QueryClient, type QueryKey } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { invalidatingMutationOptions, queuedMutate, type HeldData } from '../src/api/mutation';
-import { TREASURY_ENTRY_KEYS, treasuryBudgetChartKey, treasuryBudgetsKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../src/api/query-keys';
+import { TREASURY_ENTRY_KEYS, treasuryBudgetChartKey, treasuryBudgetsKey, treasuryCardDebitsKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../src/api/query-keys';
 import { entryQueue, heldEntry, withLineBack, withLineFields } from '../src/features/treasury/api/entry-cache';
 import { lineListChanges, linePatch } from '../src/features/treasury/lib/entry-patch';
 import { lineLinked, type AnyEntry } from '../src/features/treasury/lib/entry-env';
@@ -9,7 +9,7 @@ import { newSplitLine } from '../src/features/treasury/lib/lines';
 import { lineSetTouchedKeys, lineTouchedKeys } from '../src/features/treasury/lib/touched-keys';
 
 /** What the money of a line follows. */
-const MONEY = [treasuryProjectionKey, treasuryBudgetsKey, treasuryBudgetChartKey, treasuryLoansKey];
+const MONEY = [treasuryProjectionKey, treasuryBudgetsKey, treasuryBudgetChartKey, treasuryLoansKey, treasuryCardDebitsKey];
 
 describe('what a change of a line reloads besides its entry written from the answer', () => {
   it('never the accounts nor the documents: its label the loans; its link or documents nothing; its value what follows its money', () => {

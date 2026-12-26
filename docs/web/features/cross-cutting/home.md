@@ -29,7 +29,7 @@ Les cartes et leurs listes sont les briques communes de [Cartes de synthèse](..
 
 - `BillingCard({ summary, failed, today })` : « Facturation » : chiffres de `BillingSummary` (facturation) et factures en retard (`useOverdueInvoices` : la liste de « À relancer », `LateBadge` sur `payableOn`) ; `failed` (ou la liste non lue) : « Chargement impossible. ».
 - `QuotesCard({ summary, failed, today })` : « Devis en attente » (`summary.pendingQuotes`, `fmt.daysAgo`) ; `failed` : « Chargement impossible. ».
-- `TreasuryCard({ projection, today })` : « Trésorerie » : aujourd’hui, à 30 jours (`balanceIn30Days`), point bas sur 3 mois, `Sparkline`, mouvements prévus dans les 30 jours (non `ACTUAL`, non archivés, pas en brouillon) avec `SignedAmount`.
+- `TreasuryCard({ projection, today })` : « Trésorerie » : aujourd’hui, à 30 jours (`balanceIn30Days`), point bas sur 3 mois, `Sparkline`, mouvements prévus dans les 30 jours (non `ACTUAL`, non archivés, pas en brouillon, qui changent le solde : `movesAccount`, le prélèvement d’une carte à la place de ses mouvements) avec `SignedAmount`.
 
 ### `components/ChronoCard.tsx`
 

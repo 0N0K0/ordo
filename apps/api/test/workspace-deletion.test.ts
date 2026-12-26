@@ -118,6 +118,7 @@ describe('deletion of a workspace', () => {
       'workspace.count',
       'treasuryAllocation.deleteMany',
       'treasuryEntry.deleteMany',
+      'treasuryCard.deleteMany',
       'accountingDocument.updateMany',
       'accountingDocument.deleteMany',
       'importedDocument.updateMany',
@@ -130,7 +131,7 @@ describe('deletion of a workspace', () => {
   it('limits each deletion before the cascade to the workspace deleted', async () => {
     await deleteWorkspace('perso');
     const scoped = fake.sent.filter((query) => query.model !== 'workspace');
-    expect(scoped).toHaveLength(5);
+    expect(scoped).toHaveLength(6);
     for (const query of scoped) expect(query.args).toMatchObject({ where: { workspaceId: 'perso' } });
     expect(fake.sent.find((query) => query.model === 'workspace' && query.operation === 'delete')?.args).toEqual({ where: { id: 'perso' } });
   });

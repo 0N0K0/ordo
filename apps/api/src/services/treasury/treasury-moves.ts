@@ -1,4 +1,5 @@
 import {
+  DRAFT_MOVED_MESSAGE,
   formatDay,
   formatOptionalDay,
   fromCents,
@@ -272,8 +273,8 @@ export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[
   return { lines: [...pairs.values()], entries };
 }
 
-/** What is read of an entry moved into the split of another one. */
-const MOVED_ENTRY = {
+/** What is read of an entry moved into the split of another one (or whose lines are transferred). */
+export const MOVED_ENTRY = {
   categories: CATEGORY_ID,
   ...LINKED_DOCUMENTS_SELECT,
   ...ENTRY_LINKS,
@@ -282,7 +283,7 @@ const MOVED_ENTRY = {
 } as const;
 
 /** An entry as `MOVED_ENTRY` reads it. */
-type MovedEntry = Prisma.TreasuryEntryGetPayload<{ include: typeof MOVED_ENTRY }>;
+export type MovedEntry = Prisma.TreasuryEntryGetPayload<{ include: typeof MOVED_ENTRY }>;
 
 /**
  * Occurrence of a forecast an entry or a line realizes, as read.
@@ -405,7 +406,7 @@ export function copiedSource(source: SourceEntry): SourceEntry {
  * @param {MovedEntry} entry Entry.
  * @returns {SourceEntry} Source.
  */
-function sourceOf(entry: MovedEntry): SourceEntry {
+export function sourceOf(entry: MovedEntry): SourceEntry {
   return {
     id: entry.id,
     label: entry.label,
@@ -444,8 +445,6 @@ export type Target = Prisma.TreasuryEntryGetPayload<{ include: typeof TARGET }>;
  */
 type TargetKind = SplitTargetKind | 'any';
 
-/** Message of the error refusing a forecast that is a draft in a split: grouped, moved or copied into one, or taking one. */
-export const DRAFT_MOVED_MESSAGE = 'Prévision en brouillon : rendez-la active pour la mettre dans une répartition.';
 
 /** Refusal of a target that is neither an actual entry nor a forecast not repeated. */
 const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répétée.';
@@ -459,7 +458,7 @@ const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répét
  * @param {string} [notActual] Refusal of a forecast when it must be an actual entry. Optional. Default = « Choisissez un mouvement réel. ».
  * @returns {Promise<Target>} Entry.
  */
-async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = ACTUAL_TARGET): Promise<Target> {
+export async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = ACTUAL_TARGET): Promise<Target> {
   await lockEntries([id]);
   const target = await prisma.treasuryEntry.findUnique({ where: { id }, include: TARGET });
   if (!target || (kind === 'actual' && target.status !== 'ACTUAL')) throw fieldError('targetId', target ? notActual : ACTUAL_TARGET);
@@ -660,9 +659,9 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
 }
 
 /**
- * Puts entries into the split of an actual entry (a deferred debit card: the purchases entered one by one become
- * lines of the monthly withdrawal, so that they do not count twice): each becomes lines of it (`movedLines`), its
- * settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
+ * Puts entries into the split of an actual entry (purchases entered one by one become lines of the entry paying them
+ * at once, so that they do not count twice): each becomes lines of it (`movedLines`; its card, payment method and
+ * client lost, the target keeping its own), its settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
  * only may also go into a forecast not repeated; an actual entry goes into an actual entry only. Copied (`copy`), each
  * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
  * @param {MoveIntoSplitInput} input Entries and target.

@@ -37,7 +37,7 @@ export function itemRenderOption(options: readonly ItemOption[]): (input: Combob
 }
 
 /** Item of a flat settings list offered as an option. */
-interface OptionItem {
+export interface OptionItem {
   id: string;
   label: string;
   color?: string | null;

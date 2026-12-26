@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_RECURRENCE, DRAFT_LIST_MESSAGE, DRAFT_POINTED_MESSAGE, DRAFT_SHOPPING_LIST_MESSAGE, POINTED_DRAFT_MESSAGE, ruleApart, SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, DRAFT_LIST_MESSAGE, DRAFT_MOVED_MESSAGE, DRAFT_POINTED_MESSAGE, DRAFT_SHOPPING_LIST_MESSAGE, POINTED_DRAFT_MESSAGE, ruleApart, SHOPPING_LIST_BOUGHT_DRAFT_MESSAGE } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { createAccount, DRAFT_REALIZED_MESSAGE, realizeForecast, treasuryProjection } from '../src/services/treasury/treasury';
-import { DRAFT_MOVED_MESSAGE, groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
+import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { importStatement } from '../src/services/treasury/treasury-import';
 import { relationLoans } from '../src/services/treasury/treasury-loans';
 import { setPointed } from '../src/services/treasury/treasury-pointing';

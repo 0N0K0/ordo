@@ -1,14 +1,16 @@
 import { useCategoryItems } from '../../categories/hooks/use-category-items';
-import { Checkbox, Group, SimpleGrid, Text, Textarea } from '@mantine/core';
+import { Checkbox, Group, Select, SimpleGrid, Text, Textarea } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { treasuryAccountSchema, treasuryCounterpartySchema, treasuryPaymentMethodSchema, type TreasuryDirection, MONEY_DECIMALS } from '@ordo/shared';
+import { treasuryAccountSchema, treasuryCardSchema, treasuryCounterpartySchema, treasuryPaymentMethodSchema, type TreasuryDirection, MONEY_DECIMALS } from '@ordo/shared';
+import { CountInput } from '../../../components/inputs/CountInput';
+import { itemSelectProps } from '../../../components/items/item-look';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
 import { parisToday } from '../../../lib/dates';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { unarchived } from '../../../lib/archive';
-import { useTreasuryMutations, type TreasuryAccount, type TreasuryCategory, type TreasuryCounterpartyItem, type TreasuryPaymentMethod } from '../api';
+import { useTreasuryAccounts, useTreasuryMutations, useTreasurySettings, type TreasuryAccount, type TreasuryCard, type TreasuryCategory, type TreasuryCounterpartyItem, type TreasuryPaymentMethod } from '../api';
 import { z } from 'zod';
 import { accountingQueryKey } from '../../../api/query-keys';
 
@@ -20,6 +22,8 @@ type MethodExtra = { incoming: boolean; outgoing: boolean };
 const COUNTERPARTY_FORM_SCHEMA = z.object({ label: treasuryCounterpartySchema.shape.name, note: treasuryCounterpartySchema.shape.note });
 /** Fields of a counterparty of its own: its note. */
 type CounterpartyExtra = { note: string };
+/** Fields of a deferred debit card of its own: the account it is debited from, the payment method of its movements, its day of debit. */
+type CardExtra = { accountId: string; methodId: string; debitDay: number };
 
 /**
  * Bank accounts, for their settings list and their form (a first account from the treasury page): label, color,
@@ -120,6 +124,60 @@ export function useCounterpartyItems(): SettingsItemKind<TreasuryCounterpartyIte
       render: (form) => <Textarea label="Description" autosize minRows={2} {...form.getInputProps('note')} />,
     },
     ...itemMutations({ create: createCounterparty, update: updateCounterparty }, input),
+  };
+}
+
+/**
+ * Deferred debit cards, for their settings list: label, color, image, the account it is debited from and the payment
+ * method of its movements (among those not archived, the card's kept), its day of debit in theory (1 to 31; archived
+ * by its row action).
+ * @returns {SettingsItemKind<TreasuryCard, CardExtra>} List and form.
+ */
+export function useCardItems(): SettingsItemKind<TreasuryCard, CardExtra> {
+  const { createCard, updateCard } = useTreasuryMutations();
+  const { data: accounts } = useTreasuryAccounts();
+  const { data: settings } = useTreasurySettings();
+  /**
+   * Input of a card from the form values.
+   * @param {CardExtra & { label: string }} values Values.
+   * @returns {object} Input.
+   */
+  const input = (values: CardExtra & { label: string }) => ({ label: values.label, accountId: values.accountId, methodId: values.methodId, debitDay: values.debitDay });
+  return {
+    kind: 'TREASURY_CARD',
+    shownIn: [accountingQueryKey],
+    colorRequired: false,
+    labelPlaceholder: 'Carte Visa, carte Mastercard…',
+    schema: treasuryCardSchema,
+    extra: {
+      initial: (card) => ({ accountId: card?.accountId ?? unarchived(accounts ?? [])[0]?.id ?? '', methodId: card?.methodId ?? '', debitDay: card?.debitDay ?? 1 }),
+      onBlur: ['debitDay'],
+      render: (form, card) => (
+        <>
+          <SimpleGrid cols={2} spacing="sm">
+            <Select
+              label="Compte prélevé"
+              required
+              allowDeselect={false}
+              {...itemSelectProps(unarchived(accounts ?? [], card?.accountId), form.values.accountId)}
+              {...form.getInputProps('accountId')}
+            />
+            <Select
+              label="Moyen de paiement"
+              required
+              allowDeselect={false}
+              {...itemSelectProps(unarchived(settings?.treasuryPaymentMethods ?? [], card?.methodId), form.values.methodId)}
+              {...form.getInputProps('methodId')}
+            />
+          </SimpleGrid>
+          <CountInput label="Jour de prélèvement" required min={1} max={31} w={180} {...form.getInputProps('debitDay')} value={form.values.debitDay} />
+          <Text size="xs" c="dimmed">
+            Ses mouvements sont prélevés sur le compte en une fois chaque mois, ce jour-là en théorie (le dernier jour d’un mois plus court).
+          </Text>
+        </>
+      ),
+    },
+    ...itemMutations({ create: createCard, update: updateCard }, input),
   };
 }
 

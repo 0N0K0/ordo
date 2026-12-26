@@ -24,7 +24,8 @@ import { parisToday } from '../../today';
 import type { TreasuryBudget } from '../../generated/prisma/client';
 import { orNotFound, parseInput } from '../../graphql/errors';
 import { assertContextsActive } from './treasury-contexts';
-import { occurringForecast, REALIZATIONS, treasuryProjection } from './treasury';
+import { treasuryProjection } from './treasury';
+import { occurringForecast, REALIZATIONS } from './treasury-occurrences';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, refuseArchived } from '../core/archive';
 import { NOT_DRAFT } from '../core/drafts';
@@ -301,7 +302,8 @@ async function budgetComparison(from: string, to: string, meId: string | null, t
   if (today <= lastDayOfMonth(to)) {
     const { items } = await treasuryProjection(today, today, lastDayOfMonth(to));
     for (const item of items) {
-      if (item.kind === 'FORECAST' || item.kind === 'ACTUAL') continue;
+      // Entries are read above; the debit of a card never counts (its movements do, on their days).
+      if (item.kind === 'FORECAST' || item.kind === 'ACTUAL' || item.kind === 'CARD_DEBIT') continue;
       const categoryIds = item.amount < 0 ? company.creditNoteCategoryIds : company.invoiceCategoryIds;
       add(item.date, { memberId: me, relationId: null, contextId: null, categoryIds }, item.amount, 'forecast');
     }

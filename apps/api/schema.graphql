@@ -447,6 +447,7 @@ enum ArchivableKind {
   TASK_TYPE
   TREASURY_ACCOUNT
   TREASURY_BUDGET
+  TREASURY_CARD
   TREASURY_COUNTERPARTY
   TREASURY_ENTRY
   TREASURY_PAYMENT_METHOD
@@ -3386,6 +3387,9 @@ type Mutation {
     input: TreasuryBudgetInput!
   ): TreasuryBudget!
 
+  """Creates a deferred debit card; gives it as saved."""
+  createTreasuryCard(input: TreasuryCardInput!): TreasuryCard!
+
   """Creates a counterparty; gives it as saved."""
   createTreasuryCounterparty(input: TreasuryCounterpartyInput!): TreasuryCounterparty!
 
@@ -3547,6 +3551,11 @@ type Mutation {
 
   """Deletes a budget and its repetitions."""
   deleteTreasuryBudget(id: ID!): Boolean!
+
+  """
+  Deletes a card without movements (one with movements is archived instead).
+  """
+  deleteTreasuryCard(id: ID!): Boolean!
   deleteTreasuryCounterparty(id: ID!): Boolean!
   deleteTreasuryEntry(id: ID!): Boolean!
   deleteTreasuryPaymentMethod(id: ID!): Boolean!
@@ -4271,6 +4280,17 @@ type Mutation {
   setTreasuryBadgeAccount(accountId: ID): ID
 
   """
+  Ticks a month of a card « prélèvement effectué » on a day (null: no longer); gives back the debit of that month (none: no movement that month and no longer ticked).
+  """
+  setTreasuryCardDebitDone(
+    cardId: ID!
+    date: Date
+
+    """YYYY-MM."""
+    month: String!
+  ): TreasuryCardDebit
+
+  """
   Turns a schedule into an éphéméride or back into a créneau (its id kept; a kind of the other nature left); the occurrences of routines it makes disappear lose their comments, once confirmed.
   """
   setWorkScheduleEphemeris(
@@ -4350,6 +4370,29 @@ type Mutation {
   Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); gives that dashboard as saved.
   """
   transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): Dashboard!
+
+  """
+  Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with all they carry; both keep their amount (what the lines split is not split any more in the entry they leave). Gives the entry taking them.
+  """
+  transferTreasuryEntryLines(lineIds: [ID!]!, targetId: ID!): TreasuryEntry!
+
+  """
+  Transfers lines of the split of an entry (an actual entry or a simple forecast) to a new entry of the same status whose split they become, with all they carry; its amount is their total, the entry they leave keeps its own. Gives the new entry.
+  """
+  transferTreasuryEntryLinesToNewEntry(
+    accountId: ID!
+
+    """
+    Deferred debit card it is paid with (with debitMonth): its account and payment method are the card’s.
+    """
+    cardId: ID
+    date: Date!
+
+    """On a card: the month the card debits it (YYYY-MM)."""
+    debitMonth: String
+    label: String!
+    lineIds: [ID!]!
+  ): TreasuryEntry!
 
   """
   Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.
@@ -4663,6 +4706,11 @@ type Mutation {
   Changes some fields of a budget and of its repetitions, checked as the whole budget; gives it back as saved.
   """
   updateTreasuryBudget(id: ID!, input: TreasuryBudgetPatch!): TreasuryBudget!
+
+  """
+  Changes some fields of a card, checked as the whole card (its movements follow its account and payment method); gives it back as saved.
+  """
+  updateTreasuryCard(id: ID!, input: TreasuryCardPatch!): TreasuryCard!
 
   """
   Changes some fields of a counterparty, checked as the whole counterparty; gives it back as saved.
@@ -5607,13 +5655,52 @@ type Query {
   treasuryBudgets: [TreasuryBudget!]!
 
   """
+  Debits of the cards by card and month, in the order of the cards then of the months: of some months, or those ticked « prélèvement effectué » on a day of a range.
+  """
+  treasuryCardDebits(
+    """The cards of one account. None: all."""
+    accountId: ID
+
+    """One card. None: all."""
+    cardId: ID
+
+    """
+    Only the months ticked « prélèvement effectué » from that day (the months asked for left aside).
+    """
+    doneFrom: Date
+
+    """
+    Only the months ticked « prélèvement effectué » until that day (the months asked for left aside).
+    """
+    doneTo: Date
+
+    """First month, YYYY-MM. None: since the first."""
+    fromMonth: String
+
+    """Last month, YYYY-MM (a repeated forecast has no end)."""
+    toMonth: String!
+  ): [TreasuryCardDebit!]!
+
+  """Deferred debit cards: not archived first, then by position."""
+  treasuryCards: [TreasuryCard!]!
+
+  """
   Contexts of this workspace (its kinds « Sert de contexte au budget », and those shared by the other workspaces), in the order of their kinds.
   """
   treasuryContexts: [TreasuryContext!]!
   treasuryCounterparties: [TreasuryCounterparty!]!
 
   """Entries between two dates (included), latest first."""
-  treasuryEntries(accountId: ID, from: Date!, to: Date!): [TreasuryEntry!]!
+  treasuryEntries(
+    accountId: ID
+    from: Date!
+
+    """
+    True: only those on a deferred debit card; false: none of them. None: all.
+    """
+    onCard: Boolean
+    to: Date!
+  ): [TreasuryEntry!]!
 
   """One entry (an actual entry or a forecast), to open it from a link."""
   treasuryEntry(id: ID!): TreasuryEntry
@@ -6798,6 +6885,7 @@ enum SettingsListKind {
   TASK_STATUS
   TASK_TYPE
   TREASURY_ACCOUNT
+  TREASURY_CARD
   TREASURY_COUNTERPARTY
   TREASURY_PAYMENT_METHOD
 }
@@ -8449,6 +8537,100 @@ type TreasuryBudgetReportRow {
 }
 
 """
+Deferred debit card: its movements are debited from its account once a month, as one total (`TreasuryCardDebit`).
+"""
+type TreasuryCard {
+  """Account it is debited from."""
+  accountId: ID!
+
+  """Archived: hidden by default, read only."""
+  archived: Boolean!
+  color: String
+
+  """
+  Day of the month it is debited on, in theory (1 to 31; a day the month has not: its last day).
+  """
+  debitDay: Int!
+  entryCount: Int!
+
+  """Image shown as its avatar (none: its initials on its color)."""
+  iconUrl: String
+  id: ID!
+  label: String!
+
+  """Payment method of its movements."""
+  methodId: ID!
+  position: Int!
+}
+
+"""
+Debit of a card for a month, computed (read only): the total of its actual movements and of the occurrences of its forecasts still expected of that month; expected on its day in theory until ticked « prélèvement effectué », then actual that day.
+"""
+type TreasuryCardDebit {
+  accountId: ID!
+
+  """Signed total."""
+  amount: Float!
+
+  """The card is archived (its debits still count)."""
+  archived: Boolean!
+  cardId: ID!
+
+  """Its day: the day ticked, else the day in theory."""
+  date: String!
+
+  """Day of debit in theory, YYYY-MM-DD."""
+  day: String!
+
+  """Day ticked « prélèvement effectué » (none: still expected)."""
+  doneOn: String
+
+  """
+  Its movements: actual entries and forecasts (a repeated one in each month it counts in), by date.
+  """
+  entries: [TreasuryEntry!]!
+
+  """Its label, as its line reads (« Prélèvement de la carte X »)."""
+  label: String!
+
+  """Month debited, YYYY-MM."""
+  month: String!
+
+  """Occurrences of its forecasts counted (a simple forecast: one)."""
+  occurrences: [TreasuryCardOccurrence!]!
+
+  """ACTUAL once ticked « prélèvement effectué », else FORECAST."""
+  status: String!
+}
+
+input TreasuryCardInput {
+  accountId: ID!
+  debitDay: Int!
+  label: String!
+  methodId: ID!
+}
+
+"""
+Occurrence of a forecast on a card counted in the debit of a month: still expected, its parts not realized.
+"""
+type TreasuryCardOccurrence {
+  """Signed amount still expected."""
+  amount: Float!
+  entryId: ID!
+
+  """Day of the rule (a simple forecast: its day), YYYY-MM-DD."""
+  occurrence: String!
+}
+
+"""Changes of a card (omitted fields unchanged)."""
+input TreasuryCardPatch {
+  accountId: ID
+  debitDay: Int
+  label: String
+  methodId: ID
+}
+
+"""
 Context of spending (not in a tree; a line without context is everyday spending): a kind of éphémérides « Sert de contexte au budget », whose label, color, image, position and archiving it has.
 """
 type TreasuryContext {
@@ -8522,6 +8704,9 @@ type TreasuryEntry {
   """Archived: hidden by default, read only."""
   archived: Boolean!
 
+  """Deferred debit card it is paid with (none: its account itself)."""
+  cardId: ID
+
   """Its categories, a set (a split entry has them on its lines)."""
   categoryIds: [ID!]!
   clientId: ID
@@ -8534,6 +8719,11 @@ type TreasuryEntry {
 
   """Execution date."""
   date: Date!
+
+  """
+  On a card: month the card debits it (a repeated forecast: its first occurrence), YYYY-MM.
+  """
+  debitMonth: String
 
   """Supporting documents: of the library, then of projects."""
   documents: [LinkedDocument!]!
@@ -8615,6 +8805,11 @@ input TreasuryEntryInput {
   """Signed: money in positive, money out negative."""
   amount: Float!
 
+  """
+  Deferred debit card it is paid with (none: its account itself); its account and payment method are the card’s.
+  """
+  cardId: ID
+
   """Its categories, a set (none on a split entry: on its lines)."""
   categoryIds: [ID!]
   clientId: ID
@@ -8625,6 +8820,11 @@ input TreasuryEntryInput {
   contextId: ID
   counterpartyId: ID
   date: Date!
+
+  """
+  On a card: month the card debits it, YYYY-MM (a repeated forecast: its first occurrence, the same month or the next).
+  """
+  debitMonth: String
 
   """
   Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
@@ -8643,6 +8843,10 @@ input TreasuryEntryInput {
   Lines of other entries linked to it as a whole (it has no lines); omitted: those it has.
   """
   linkedLineIds: [ID!]
+
+  """
+  On a card: the card’s (omitted or null: taken from it; another one is refused).
+  """
   methodId: ID
   note: String
   projectId: ID
@@ -8830,6 +9034,11 @@ input TreasuryEntryPatch {
   """Signed: money in positive, money out negative."""
   amount: Float
 
+  """
+  Deferred debit card it is paid with (none: its account itself); its account and payment method are the card’s.
+  """
+  cardId: ID
+
   """Its categories, a set (none on a split entry: on its lines)."""
   categoryIds: [ID!]
   clientId: ID
@@ -8840,6 +9049,11 @@ input TreasuryEntryPatch {
   contextId: ID
   counterpartyId: ID
   date: Date
+
+  """
+  On a card: month the card debits it, YYYY-MM (a repeated forecast: its first occurrence, the same month or the next).
+  """
+  debitMonth: String
 
   """
   Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
@@ -8858,6 +9072,10 @@ input TreasuryEntryPatch {
   Lines of other entries linked to it as a whole (it has no lines); omitted: those it has.
   """
   linkedLineIds: [ID!]
+
+  """
+  On a card: the card’s (omitted or null: taken from it; another one is refused).
+  """
   methodId: ID
   note: String
   projectId: ID
@@ -9017,8 +9235,23 @@ type TreasuryProjectionItem {
   """Its entry or document is archived (it still counts in the balances)."""
   archived: Boolean!
 
+  """
+  Card of an entry on a card (not counted in the balance: the debit of its card is), or of the debit of a card (`CARD_DEBIT`).
+  """
+  cardId: ID
+
   """Expected date, YYYY-MM-DD (overdue items: today)."""
   date: String!
+
+  """
+  Debit of a card ticked « prélèvement effectué »: that day, YYYY-MM-DD (none: still expected).
+  """
+  debitDoneOn: String
+
+  """
+  Month the card debits it (an occurrence on a card), or month of the debit of a card, YYYY-MM.
+  """
+  debitMonth: String
   documentId: ID
 
   """

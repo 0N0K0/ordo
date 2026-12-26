@@ -3,7 +3,8 @@ import { inTransaction, prisma } from '../../db';
 import { fieldError, notFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION } from '../core/ordering';
 import { refuseArchived } from '../core/archive';
-import { NOT_EXPECTED, occurringForecast, REALIZATIONS } from './treasury';
+import { NOT_EXPECTED } from './treasury';
+import { occurringForecast, REALIZATIONS } from './treasury-occurrences';
 import { lockEntries } from './treasury-locks';
 import { repeatedRule } from './treasury-unpointed';
 

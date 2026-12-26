@@ -96,7 +96,7 @@ Toasts (en haut à droite, `Notifications` de `main.tsx`) : une erreur reste jus
 - `notifyInfo({ id, title, lines, actions, icon })` : toast d'information (nouveau mail, nouvelle version) ; un même `id` remplace le toast affiché.
 - `notifyAlarm({ id, title, lines, actions, icon, ringing })` : toast d'une alarme ou d'un rappel qui sonne : reste jusqu'à une de ses actions, sans bouton de fermeture, couleur d'avertissement pendant qu'il sonne ; un même `id` le met à jour sur place. Seul `startRinging` l'appelle (garde eslint).
 - `closeToast(id)` : ferme un toast (une sonnerie arrêtée dans un autre onglet).
-- `notifySuccess(message)` : succès (4 s).
+- `notifySuccess(message, actions?)` : succès (4 s) ; avec des actions (`NotifyAction`, ouvrir l’élément fait…), sous le message, 8 s.
 - `notifyWarning(title, message)` : avertissement (8 s).
 - `notifyError(message, actions?, toastId?)` : erreur, titre « Erreur », persistante ; avec ses actions (`NotifyAction`, ex. « Réessayer »), chacune fermant le toast d'abord ; avec `toastId`, un toast de cet id déjà affiché reste seul.
 - `RELOAD_ACTION` : action « Recharger » (`reloadApp`), du toast de nouvelle version (`UpdatePrompt`) et de celui d'une page d'une ancienne version.

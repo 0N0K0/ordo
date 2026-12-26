@@ -21,6 +21,10 @@ export interface EntryValues extends Record<string, unknown> {
   /** Its context; none: everyday spending (none on a split entry: on its lines). */
   contextId: string | null;
   methodId: string | null;
+  /** Deferred debit card it is paid with (none: its account itself); its account and payment method are then the card's. */
+  cardId: string | null;
+  /** On a card: the month the card debits it, YYYY-MM (a repeated forecast: its first occurrence's, the same month or the next). */
+  debitMonth: string | null;
   /** Payer or payee: a client or a counterparty (fields of the schema, so that they are validated). */
   clientId: string | null;
   counterpartyId: string | null;
@@ -58,6 +62,9 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
     categoryIds: entry?.categoryIds ?? [],
     contextId: entry?.contextId ?? null,
     methodId: entry?.methodId ?? null,
+    // A copy stays on the same card, debited the same month.
+    cardId: entry?.cardId ?? null,
+    debitMonth: entry?.debitMonth ?? null,
     clientId: entry?.clientId ?? null,
     counterpartyId: entry?.counterpartyId ?? null,
     projectId: entry?.projectId ?? null,
