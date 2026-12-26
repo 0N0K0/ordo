@@ -276,3 +276,22 @@ Sur une page projet, le contenu arrive trop bas : l’habillage (titre, onglets,
 
 1. **Moins d’habillage avant la première ligne** : en-tête et onglets compacts, barre d’outils sur une ligne, sans bande vide ([Le contenu d’abord](ux.md)).
 
+
+## Vue partagée : deux pages côte à côte
+
+### Besoin
+
+Voir et utiliser deux pages d’Ordo côte à côte dans la même fenêtre, par exemple les mails et la facturation, comme les éditeurs de VS Code.
+
+### Ce qui existe
+
+Une seule page à la fois ; le menu de navigation ouvre la page dans toute la fenêtre, et les formulaires s’ouvrent dans le panneau latéral de la page.
+
+### Ce qu’il faut changer
+
+1. **Un seul menu de navigation, commun** : il ouvre la page dans la moitié active (la dernière où l’on a cliqué).
+2. **« Ouvrir à côté »** : une entrée du menu d’une page du menu, qui l’ouvre dans l’autre moitié ; un bouton ferme une moitié.
+3. **Séparation réglable**, 50/50 au départ.
+4. **Formulaires** : le panneau latéral s’ouvre dans la moitié d’où il part.
+5. **Mise en page** : les pages suivent la largeur de leur moitié, plus seulement celle de la fenêtre.
+6. **Petit écran** : la vue partagée est désactivée.
