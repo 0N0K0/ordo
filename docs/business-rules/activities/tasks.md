@@ -283,7 +283,7 @@ Une tâche ne se répète pas : ce qui revient est une [routine](routines.md). U
 
 ## Import d'un tableau de tâches
 
-Source : `apps/api/src/cli/import-tasks.ts`, `checkTaskImport`, `importTasks` (`services/tasks/task-import.ts`), `readTaskImport` (`packages/shared/src/tasks/task-import.ts`). En ligne de commande seulement, lancée à la main ; l'import dans l'interface est prévu (voir [Fonctionnalités prévues](../../planned-features.md#import-csv-de-tâches-dans-linterface)).
+Source : `apps/api/src/cli/import-tasks.ts`, `checkTaskImport`, `importTasks` (`services/tasks/task-import.ts`), `readTaskImport` (`packages/shared/src/tasks/task-import.ts`). En ligne de commande seulement, lancée à la main.
 
 ```bash
 npm run tasks:import -- <fichier.csv> <espace> <projet>           # simulation : rien n'est écrit

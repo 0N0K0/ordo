@@ -20,31 +20,37 @@ export function inOutTotals(amounts: readonly number[]): InOutTotals {
   };
 }
 
-/** Names of money in and money out, the two parts of a sum of signed amounts in the exports (« Entrées », « Sorties »). */
+/** Names of money in, money out and their balance, the three parts of a sum of signed amounts in the exports (« Entrées », « Sorties », « Solde »). */
 export interface InOutNames {
   incoming: string;
   outgoing: string;
+  net: string;
 }
 
 /**
- * Money in and out as the two parts of a total, « +X » then « −Y » (`signedText`), their numbers signed (an export
- * writes X and −Y) and named: the « Somme » of a column of signed amounts in the footers of a table and of its groups
+ * Money in, money out and their balance as the three parts of a total, « +X », « −Y » then X − Y (`signedText`), their
+ * numbers signed (an export writes X, −Y and X − Y) and named; the balance is the result of the two others (`net`: shown
+ * under a rule, in bold). The « Somme » of a column of signed amounts in the footers of a table and of its groups
  * (`sumParts`), linked money offset or not.
  * @param {InOutTotals} totals Money in and out (both positive).
- * @param {InOutNames} names Names of the two parts.
- * @returns {TotalPart[]} Money in, money out.
+ * @param {InOutNames} names Names of the three parts.
+ * @returns {TotalPart[]} Money in, money out, balance.
  */
-export const inOutParts = ({ incoming, outgoing }: InOutTotals, names: InOutNames): TotalPart[] => [
-  { value: incoming, text: signedText(incoming), label: names.incoming },
+export const inOutParts = ({ incoming, outgoing }: InOutTotals, names: InOutNames): TotalPart[] => {
   // Never « −0 » in an export.
-  { value: outgoing ? -outgoing : 0, text: signedText(-outgoing), label: names.outgoing },
-];
+  const net = round2(incoming - outgoing) || 0;
+  return [
+    { value: incoming, text: signedText(incoming), label: names.incoming },
+    { value: outgoing ? -outgoing : 0, text: signedText(-outgoing), label: names.outgoing },
+    { value: net, text: signedText(net), label: names.net, net: true },
+  ];
+};
 
 /**
  * « Somme » of a column with one signed amount per row (lines of a split, operations of a statement): its money in and
- * its money out apart, « +X » over « −Y » (`sumParts` of the column).
+ * its money out apart, « +X » over « −Y », then their balance (`sumParts` of the column).
  * @param {(row: R) => number} amount Signed amount of a row (€).
- * @param {InOutNames} names Names of the two parts.
+ * @param {InOutNames} names Names of the three parts.
  * @returns {(rows: readonly R[]) => TotalPart[]} Parts of the sum of rows.
  */
 export function inOutSum<R>(amount: (row: R) => number, names: InOutNames): (rows: readonly R[]) => TotalPart[] {
