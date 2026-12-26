@@ -10,6 +10,7 @@ import { deleteProject } from '../src/services/projects/projects';
 import { projectFactory, taskFactory } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
 import { setDraft } from '../src/services/workspaces/drafts';
+import { createContributor } from '../src/services/people/contributors';
 
 // Import of a table of tasks into a project that may hold tasks (`docs/business-rules/activities/tasks.md#import-dun-tableau-de-tâches`):
 // each row goes to a task of the project (by its « ID d'import », else by its label and parent, else chosen by hand)
@@ -298,7 +299,7 @@ describe('import into a project with tasks: inheritance and GitHub', () => {
   it('shows the empty fields out of the table a top-level task inherits once placed under a parent, then writes them inherited', async () => {
     await run(async () => {
       const project = await projectFactory.create();
-      const paul = await prisma.contributor.create({ data: { name: 'Paul', handle: `paul-import-${Date.now()}`, projects: { create: { projectId: project.id } } } });
+      const paul = await createContributor({ name: 'Paul', handle: `paul-import-${Date.now()}`, projectIds: [project.id] });
       await importTasks(csv('1;;;;Socle;;;;;', '2;;;;Seule;;;;;'), project.id, [], { emptyProject: true });
       const tasks = await tasksOf(project.id);
       await updateTask(tasks.get('Socle')!.id, { assigneeIds: [paul.id], deadline: '2027-03-01', location: 'Atelier' });
@@ -319,7 +320,7 @@ describe('import into a project with tasks: inheritance and GitHub', () => {
   it('passes on what a parent placed by the table takes, and what a new parent takes, to the tasks placed under them', async () => {
     await run(async () => {
       const project = await projectFactory.create();
-      const paul = await prisma.contributor.create({ data: { name: 'Paul', handle: `paul-chain-${Date.now()}`, projects: { create: { projectId: project.id } } } });
+      const paul = await createContributor({ name: 'Paul', handle: `paul-chain-${Date.now()}`, projectIds: [project.id] });
       await importTasks(csv('1;;;;Haut;;;;;', '2;;;;Milieu;;;;;', '3;;;;Bas;;;;;', '4;;;;Autre;;;;;'), project.id, [], { emptyProject: true });
       await updateTask((await tasksOf(project.id)).get('Haut')!.id, { assigneeIds: [paul.id], location: 'Atelier' });
       const inherited = [
@@ -339,19 +340,19 @@ describe('import into a project with tasks: inheritance and GitHub', () => {
   it('creates a draft a row under a draft, keeps the state of a task found, refuses an active task moved under a draft', async () => {
     await run(async () => {
       const project = await projectFactory.create();
-      await importTasks(csv('1;;;;Brouillon;;;;;', '2;;;;Active;;;;;'), project.id, [], { emptyProject: true });
+      await importTasks(csv('1;;;;Mère;;;;;', '2;;;;Active;;;;;'), project.id, [], { emptyProject: true });
       const before = await tasksOf(project.id);
-      await setDraft('TASK', [before.get('Brouillon')!.id], true);
-      const moved = await checkTaskImport(csv('1;;;;Brouillon;;;;;', '2;1;;;Active;;;;;'), project.id);
+      await setDraft('TASK', [before.get('Mère')!.id], true);
+      const moved = await checkTaskImport(csv('1;;;;Mère;;;;;', '2;1;;;Active;;;;;'), project.id);
       expect(moved.errors.map((error) => error.message)).toEqual([`Parente « 1 » : ${DRAFT_PARENT_MESSAGE}`]);
-      const result = await importTasks(csv('1;;;;Brouillon;;;;;', '2;;;;Active;;;;;', '1.1;1;;;Sous;;;;;', '1.1.1;1.1;;;Sous-sous;;;;;'), project.id, [{ key: '1.1', taskId: null }]);
+      const result = await importTasks(csv('1;;;;Mère;;;;;', '2;;;;Active;;;;;', '1.1;1;;;Sous;;;;;', '1.1.1;1.1;;;Sous-sous;;;;;'), project.id, [{ key: '1.1', taskId: null }]);
       expect(result.errors).toEqual([]);
-      const drafts = await prisma.task.findMany({ where: { projectId: project.id }, select: { label: true, draft: true }, orderBy: { label: 'asc' } });
-      expect(drafts).toEqual([
-        { label: 'Active', draft: false },
-        { label: 'Brouillon', draft: true },
-        { label: 'Sous', draft: true },
-        { label: 'Sous-sous', draft: true },
+      const states = await prisma.task.findMany({ where: { projectId: project.id }, select: { label: true, draft: true }, orderBy: { label: 'asc' } });
+      expect(states.map((task) => [task.label, task.draft])).toEqual([
+        ['Active', false],
+        ['Mère', true],
+        ['Sous', true],
+        ['Sous-sous', true],
       ]);
     });
   });
