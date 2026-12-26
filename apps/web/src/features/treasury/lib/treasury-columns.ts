@@ -23,6 +23,8 @@ import type { LineValues } from './lines';
 import { entryPointable, POINTED_STATES, type PointableItem } from './pointing';
 import { realizedForecastText } from './realizations';
 import { labelledProjectNames, projectColumn } from '../../projects/lib/project-column';
+import type { CardRow } from './cards';
+import { itemChoices } from '../../../components/items/item-look';
 
 
 /** States of « Prêt » of a line, in its column and on its state buttons: an advance (a warning) or final. */
@@ -32,7 +34,7 @@ export const LOAN_STATES: YesNoStates = {
   toggleLabels: { yes: 'Marquer comme prêt (avancé)', no: 'Marquer comme définitif' },
 };
 /** Origin of a row of the forecast. */
-type ForecastOrigin = 'FORECAST' | 'ACTUAL' | 'INVOICE' | 'CREDIT_NOTE' | 'IMPORTED' | 'RECURRING_INVOICE';
+type ForecastOrigin = 'FORECAST' | 'ACTUAL' | 'INVOICE' | 'CREDIT_NOTE' | 'IMPORTED' | 'RECURRING_INVOICE' | 'CARD_DEBIT';
 
 /** Origins of a row of the forecast, in their order, with their name and badge colour; an imported document as in the documents. */
 const FORECAST_ORIGINS: ColumnState<ForecastOrigin>[] = [
@@ -42,6 +44,7 @@ const FORECAST_ORIGINS: ColumnState<ForecastOrigin>[] = [
   { id: 'CREDIT_NOTE', label: 'Avoir', color: 'orange' },
   { id: 'IMPORTED', ...IMPORTED_LOOK },
   { id: 'RECURRING_INVOICE', label: 'Récurrente', color: 'teal' },
+  { id: 'CARD_DEBIT', label: 'Carte', color: 'indigo' },
 ];
 
 /**
@@ -121,9 +124,10 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
  * Columns of the entries: month (to group), execution date, label, amount, documents settled, the occurrence of a
  * forecast realized, pointed (ticked off against a statement), then the columns every table of entries shares.
  * @param {EntryEnv} env Names.
+ * @param {(entry: TreasuryEntry) => boolean} [unpointable] Rows that cannot be pointed (empty « Pointé »: the debit of a card). Optional. Default = none.
  * @returns {DataColumn<TreasuryEntry>[]} Columns.
  */
-export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
+export function entryColumns(env: EntryEnv, unpointable: (entry: TreasuryEntry) => boolean = () => false): DataColumn<TreasuryEntry>[] {
   return [
     monthColumn('month', 'Mois', (entry) => entry.date),
     {
@@ -169,7 +173,7 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       text: (entry) => signedText(entry.amount),
       filter: { kind: 'number', value: (entry) => entry.amount },
     },
-    pointedColumn<TreasuryEntry>((entry) => entry.pointed),
+    pointedColumn<TreasuryEntry>((entry) => (unpointable(entry) ? null : entry.pointed)),
   ];
 }
 
@@ -177,10 +181,11 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
  * Columns of the table of the entries, with their comments.
  * @param {EntryEnv} env Names.
  * @param {Map<string, number>} comments Comments of each entry.
+ * @param {(entry: TreasuryEntry) => boolean} [unpointable] Rows that cannot be pointed (`entryColumns`). Optional.
  * @returns {DataColumn<TreasuryEntry>[]} Columns.
  */
-export const entryTableColumns = (env: EntryEnv, comments: Map<string, number>): DataColumn<TreasuryEntry>[] => [
-  ...entryColumns(env),
+export const entryTableColumns = (env: EntryEnv, comments: Map<string, number>, unpointable?: (entry: TreasuryEntry) => boolean): DataColumn<TreasuryEntry>[] => [
+  ...entryColumns(env, unpointable),
   commentColumn<TreasuryEntry>(
     comments,
     (entry) => entry.id,
@@ -411,3 +416,81 @@ export const loanColumns = (words: RelationWords): DataColumn<LoanRow>[] => [
   },
 ];
 
+
+/** States of « Prélèvement effectué » of the debit of a card, in its column and on its state button. */
+export const CARD_DEBIT_DONE_STATES: YesNoStates = {
+  labels: { yes: 'Prélevé', no: 'À prélever' },
+  toggleLabels: { yes: 'Marquer comme prélevé', no: 'Marquer comme à prélever' },
+};
+
+/** A card as the columns of its tab name it. */
+interface NamedCard {
+  id: string;
+  label: string;
+  color?: string | null;
+  iconUrl?: string | null;
+  archived: boolean;
+}
+
+/**
+ * Columns of the tab of the deferred debit cards: card (to group and filter), month of debit, date (of a debit: its day
+ * in theory; of a movement: its day, an occurrence's), label, status (actual or expected), the columns every table of
+ * entries shares (a movement's), amount (the total under each column counts the movements, never the debits standing
+ * for them), « Prélèvement effectué » and the day ticked (a debit's).
+ * @param {readonly NamedCard[]} cards Cards, in their order.
+ * @param {(row: CardRow) => AnyEntry | undefined} entryOf Movement of a row (none: a debit).
+ * @param {EntryEnv} env Names.
+ * @returns {DataColumn<CardRow>[]} Columns.
+ */
+export function cardColumns(cards: readonly NamedCard[], entryOf: (row: CardRow) => AnyEntry | undefined, env: EntryEnv): DataColumn<CardRow>[] {
+  const names = new Map(cards.map((card) => [card.id, card.label]));
+  const cardName = (row: CardRow) => names.get(row.debit.cardId) ?? '';
+  return [
+    {
+      id: 'card',
+      label: 'Carte',
+      size: 180,
+      required: true,
+      sortValue: (row) => cards.findIndex((card) => card.id === row.debit.cardId),
+      text: cardName,
+      filter: { kind: 'choice', value: (row) => row.debit.cardId, options: itemChoices(cards) },
+      groupable: true,
+    },
+    { ...monthColumn<CardRow>('debitMonth', 'Mois de prélèvement', (row) => `${row.debit.month}-01`, 170), hiddenByDefault: false },
+    {
+      id: 'date',
+      label: 'Date',
+      size: 130,
+      required: true,
+      sortValue: (row) => (row.kind === 'debit' ? row.debit.day : row.date),
+      text: (row) => fmt.day(row.kind === 'debit' ? row.debit.day : row.date),
+      filter: { kind: 'date', value: (row) => (row.kind === 'debit' ? row.debit.day : row.date) },
+    },
+    { id: 'label', label: 'Libellé', size: 320, locked: true, required: true, bulk: true, sortValue: (row) => (row.kind === 'debit' ? row.debit.label : row.entry.label), text: (row) => (row.kind === 'debit' ? row.debit.label : row.entry.label) },
+    entryStatusColumn<CardRow>((row) => (row.kind === 'debit' ? (row.debit.status as EntryStatus) : row.occurrence ? 'FORECAST' : 'ACTUAL')),
+    ...entryFieldColumns<CardRow>(entryOf, env, { payerName: (row) => entryOf(row)?.payerName ?? '', recurrence: true }),
+    {
+      id: 'amount',
+      bulk: true,
+      required: true,
+      label: 'Montant',
+      size: 130,
+      numeric: true,
+      sortValue: (row) => (row.kind === 'debit' ? row.debit.amount : row.amount),
+      // Its sum: the movements, money in and money out apart (the debit of a month is their total).
+      sumParts: inOutSum((row) => (row.kind === 'entry' ? row.amount : 0), IN_OUT_NAMES),
+      formatTotal: (total) => signedText(total),
+      text: (row) => signedText(row.kind === 'debit' ? row.debit.amount : row.amount),
+      filter: { kind: 'number', value: (row) => (row.kind === 'debit' ? row.debit.amount : row.amount) },
+    },
+    booleanColumn<CardRow>({ id: 'done', label: 'Prélèvement effectué', size: 120, groupable: false, states: CARD_DEBIT_DONE_STATES, value: (row) => (row.kind === 'debit' ? Boolean(row.debit.doneOn) : null) }),
+    {
+      id: 'doneOn',
+      label: 'Prélevé le',
+      size: 130,
+      sortValue: (row) => (row.kind === 'debit' ? (row.debit.doneOn ?? null) : null),
+      text: (row) => (row.kind === 'debit' && row.debit.doneOn ? fmt.day(row.debit.doneOn) : ''),
+      filter: { kind: 'date', value: (row) => (row.kind === 'debit' ? (row.debit.doneOn ?? null) : null) },
+    },
+  ];
+}

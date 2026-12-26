@@ -8,6 +8,7 @@ import {
   TREASURY_ENTRY_KEYS,
   treasuryBudgetChartKey,
   treasuryBudgetsKey,
+  treasuryCardDebitsKey,
   treasuryLoansKey,
   treasuryProjectionKey,
   treasurySettingsKey,
@@ -38,8 +39,8 @@ export function entryTouchedKeys(input: Partial<TreasuryEntryInput>): QueryKey[]
   );
 }
 
-/** What the money of a line follows: the projection (an entry by context), the budgets and their charts, the loans. */
-const LINE_MONEY_KEYS: readonly QueryKey[] = [treasuryProjectionKey, treasuryBudgetsKey, treasuryBudgetChartKey, treasuryLoansKey];
+/** What the money of a line follows: the projection (an entry by context), the budgets and their charts, the loans, the debits of the cards (what an occurrence still expects). */
+const LINE_MONEY_KEYS: readonly QueryKey[] = [treasuryProjectionKey, treasuryBudgetsKey, treasuryBudgetChartKey, treasuryLoansKey, treasuryCardDebitsKey];
 
 /**
  * Queries a change of some fields of a line of a split reloads besides its entry written from the answer (never the

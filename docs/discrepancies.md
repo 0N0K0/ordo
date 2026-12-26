@@ -14,7 +14,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
-- **Mouvements sur une carte à débit différé sans écran :** l’API les tient (cartes, mouvements et prévisions sur une carte, prélèvements), mais le web n’a encore ni paramètres des cartes, ni onglet des cartes, ni champs « Carte » et « Mois de prélèvement » au formulaire d’un mouvement : une prévision sur une carte n’est plus dans l’onglet « Prévisionnel » (`apps/web/src/features/treasury/pages/TreasuryPage.tsx`, son prélèvement y est), et « Dupliquer » (`apps/web/src/features/treasury/hooks/use-entry-duplicate.ts`, par `entryValues` / `entryPayload`) copierait un mouvement de carte hors de la carte. Voir [Cartes à débit différé](business-rules/finances/treasury.md#cartes-à-débit-différé).
+Aucun pour l’instant.
 
 ## Écarts relevés par les tests
 

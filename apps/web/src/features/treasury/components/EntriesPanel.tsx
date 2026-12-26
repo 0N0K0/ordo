@@ -22,7 +22,9 @@ import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 
-import { treasuryKey, useTreasuryEntries, type ForecastEntry, type TreasuryAccount, type TreasuryEntry } from '../api';
+import { treasuryKey, useTreasuryCardDebits, useTreasuryEntries, type ForecastEntry, type TreasuryAccount, type TreasuryEntry } from '../api';
+import { debitEntry, isDebitEntry } from '../lib/cards';
+import { CardDebitLink } from './CardDebitLink';
 import { DetailsToggle, RealizedForecastLink, SettledCell } from './entry-cells';
 import { useEntryEnv } from '../hooks/use-entry-env';
 import { entryFieldCells } from './entry-columns';
@@ -52,6 +54,9 @@ interface EntriesPanelProps {
   actions?: ReactNode;
 }
 
+/** The debits of the cards ticked « prélèvement effectué », on any day (`useTreasuryCardDebits`). */
+const ALL_DEBITS_DONE = { toMonth: '2999-12', done: { from: '1900-01-01', to: '2999-12-31' } };
+
 /** Width of the actions column. */
 const ACTIONS_WIDTH = ROW_ACTIONS_WIDTH;
 
@@ -65,7 +70,9 @@ const ENTRY_VIEWS: FirstTableView[] = [
 /**
  * Actual movements in saved views (this month, this year by month, all by default), filtered, sorted, grouped and
  * exported as every table: execution and value dates, payer or payee, category, method, documents settled and linked
- * entries; of the account chosen on the page, or of all; money in and out of what is shown, linked ones offset. Archived entries are hidden unless the view includes
+ * entries; of the account chosen on the page, or of all; money in and out of what is shown, linked ones offset. A
+ * movement on a deferred debit card is not listed (tab of the cards): the debit of its card ticked « prélèvement
+ * effectué » is, on the day ticked, computed and read only, its label a link to its period in the tab of the cards. Archived entries are hidden unless the view includes
  * them, and read only; they still count in the balances, the projection and the statements (real money).
  * @param {EntriesPanelProps} props Component props.
  * @returns {JSX.Element} Panel.
@@ -81,17 +88,27 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
     'TREASURY_ENTRY',
     (entries ?? []).map((entry) => entry.id),
   );
-  const columns = useMemo(() => entryTableColumns(env, entryComments), [env, entryComments]);
-  // Every entry is loaded once: those of the account chosen are kept here (an entry moved to another account leaves at once).
-  const loaded = useMemo(() => (entries ?? []).filter((entry) => entry.status === 'ACTUAL' && (!accountId || entry.accountId === accountId)), [entries, accountId]);
+  // The debit of a card: never pointed (nor kept by a filter on « Pointé »).
+  const columns = useMemo(() => entryTableColumns(env, entryComments, isDebitEntry), [env, entryComments]);
+  // The debits of the cards ticked « prélèvement effectué », whenever.
+  const { data: debits } = useTreasuryCardDebits(ALL_DEBITS_DONE);
+  // Every entry is loaded once: those of the account chosen are kept here (an entry moved to another account leaves at
+  // once). A movement on a card is not one of its account: the debit of its card stands for it, on the day ticked.
+  const loaded = useMemo(() => {
+    const labels = new Map(accounts.map((account) => [account.id, account.label]));
+    return [
+      ...(entries ?? []).filter((entry) => entry.status === 'ACTUAL' && !entry.cardId),
+      ...(debits ?? []).flatMap((debit) => (debit.doneOn ? [debitEntry(debit, labels.get(debit.accountId) ?? '')] : [])),
+    ].filter((entry) => !accountId || entry.accountId === accountId);
+  }, [entries, debits, accounts, accountId]);
   const view = useDataView({ tableKey: 'treasury-entries', getKey: (entry) => entry.id, columns, rows: loaded, title: 'Mouvements', first: ENTRY_VIEWS, startFooter: AMOUNT_START_FOOTER, archived: (entry) => entry.archived });
   // A change made on the bulk selection of a column saves each entry it fits (none: left as it is; archived ones are read only).
   const cellLabelOf = bulkCellLabels(view, (entry) => entry.label);
-  const bulk = bulkSaver<TreasuryEntry, Partial<EntryValues>>(view, (entry, change) => !entry.archived && Object.keys(change).length > 0 && saveEntry(entry, change));
+  const bulk = bulkSaver<TreasuryEntry, Partial<EntryValues>>(view, (entry, change) => !entry.archived && !isDebitEntry(entry) && Object.keys(change).length > 0 && saveEntry(entry, change));
   // Pointed alone, at once (the bulk selection of its column in one save; archived ones are read only).
   const pointed = usePointedRows<TreasuryEntry>(
     view,
-    (entry) => (entry.archived ? null : entryPointable(entry)),
+    (entry) => (entry.archived || isDebitEntry(entry) ? null : entryPointable(entry)),
     (entry) => cellLabelOf('pointed', entry, 'Pointé'),
   );
   const actual = view.rows;
@@ -154,8 +171,17 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
           ),
         }}
         isArchived={(entry) => entry.archived}
+        // The debit of a card is computed: neither checked nor edited.
+        readOnly={isDebitEntry}
         cells={(entry) =>
-          entry.archived
+          isDebitEntry(entry)
+            ? {
+                ...readOnlyCells(columns, entry),
+                label: <CardDebitLink cardId={entry.cardId ?? ''} month={entry.debitMonth ?? ''} label={entry.label} accountId={accountId} />,
+                amount: <SignedAmount value={entry.amount} />,
+                pointed: null,
+              }
+            : entry.archived
             ? {
                 // Read only: the texts of the columns.
                 ...readOnlyCells(columns, entry),
@@ -191,8 +217,8 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
                 pointed: pointed.cell(entry),
               }
         }
-        details={(entry) => !entry.archived && expanded.has(entry.id) && <EntryLinesTable entry={entry} env={env} />}
-        actions={(entry) => (
+        details={(entry) => !entry.archived && !isDebitEntry(entry) && expanded.has(entry.id) && <EntryLinesTable entry={entry} env={env} />}
+        actions={(entry) => !isDebitEntry(entry) && (
           <RowActions
             name={entry.label}
             primary={!entry.archived && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => onEdit(entry) }}

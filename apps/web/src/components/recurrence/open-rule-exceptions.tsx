@@ -19,12 +19,12 @@ export interface RuleExceptionsOptions {
 
 /**
  * Rule without its exceptions « modifiée » that change nothing (neither another day, nor another time, nor another
- * amount).
+ * amount, nor another month of debit on a deferred debit card).
  * @param {Recurrence} rule Rule.
  * @returns {Recurrence} Rule.
  */
-const withoutEmptyChanges = (rule: Recurrence): Recurrence =>
-  mappedExceptions(rule, (change) => (change.kind === 'MOVED' && !change.startDate && !change.time && (change.amount === null || change.amount === undefined) ? null : change));
+export const withoutEmptyChanges = (rule: Recurrence): Recurrence =>
+  mappedExceptions(rule, (change) => (change.kind === 'MOVED' && !change.startDate && !change.time && (change.amount === null || change.amount === undefined) && !change.debitMonth ? null : change));
 
 /**
  * Opens the exceptions of a single rule in their modal (`openRepetitionModal`, « Exceptions de la répétition »): its

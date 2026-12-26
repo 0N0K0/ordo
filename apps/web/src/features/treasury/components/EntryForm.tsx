@@ -20,7 +20,10 @@ import { useAccountingDocuments, useImportedDocuments } from '../../accounting/a
 import { useProjectTree } from '../../projects/api';
 import { useShownAccounts } from '../hooks/use-shown-accounts';
 import { shownItems } from '../lib/account-balances';
-import { treasuryKey, useTreasuryMutations, useTreasurySettings, type ForecastEntry, type TreasuryEntry } from '../api';
+import { treasuryKey, useTreasuryCards, useTreasuryMutations, useTreasurySettings, type ForecastEntry, type TreasuryEntry } from '../api';
+import { cardChange, debitShift, shiftedDebitMonth } from '../lib/cards';
+import { MonthField } from '../../../components/inputs/MonthField';
+import { monthOfDay } from '../../../lib/dates';
 import { categoryOptions } from '../lib/categories';
 import { DIRECTION_OPTIONS } from '../lib/direction';
 import { linkedEntryLink, type LineLink } from '../lib/lines';
@@ -122,7 +125,9 @@ interface EntryFormProps {
 }
 
 /**
- * Treasury entry: account, execution and value dates, label, money in or out, payer or payee (client or
+ * Treasury entry: account, execution and value dates, deferred debit card (« Sur une carte ») and month of debit
+ * (a repeated forecast: debited the same month or the next; on a card, the account and the payment method are the
+ * card's, read only), label, money in or out, payer or payee (client or
  * counterparty), categories and context (on its lines when split), method of its direction, project, description and linked entries; a forecast may repeat,
  * an actual entry settles invoices (money in) or refunds credit notes (money out), Ordo or imported. A new entry is a
  * form with « Ajouter »; an existing one, its panel, saves each field as soon as it changes (texts and amounts on
@@ -158,6 +163,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   const { data: documents } = useAccountingDocuments();
   const { data: imported } = useImportedDocuments();
   const { createEntry, updateEntry } = useTreasuryMutations();
+  const { data: cards } = useTreasuryCards();
   const open = shownItems(unarchived(accounts ?? [], entry?.accountId));
   const base = useAppForm<EntryValues>({
     initialValues: { ...entryValues(entry, { status, copy: false, accountId: open[0]?.id ?? '' }), ...prefill?.values },
@@ -196,6 +202,11 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   };
   // Split: the category, project, documents and links are on the lines.
   const split = values.lines.length > 0;
+  // On a card: its account and payment method are the card's; a repeated forecast is debited the same month or the next.
+  const onCard = Boolean(values.cardId);
+  const shownCards = unarchived(cards ?? [], entry?.cardId ?? values.cardId);
+  const repeatedOnCard = onCard && values.status === 'FORECAST' && values.recurrence != null;
+  const shift = debitShift(values);
   const linesError = form.errors.lines ?? Object.values(nestedErrors(form.errors, 'lines'))[0];
   const incoming = values.direction === 'IN';
   const forecast = values.status === 'FORECAST';
@@ -264,14 +275,68 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
         saving={entry && !readOnly ? saving : undefined}
         main={
           <>
-            <Select label="Compte" required {...itemSelectProps(open, values.accountId)} allowDeselect={false} {...form.getInputProps('accountId')} />
+            <Select
+              label="Compte"
+              required
+              {...itemSelectProps(open, values.accountId)}
+              allowDeselect={false}
+              {...form.getInputProps('accountId')}
+              readOnly={readOnly || onCard}
+              description={onCard ? 'Celui de la carte.' : undefined}
+            />
             <DateField
               label={forecast ? 'Date d’exécution prévue' : 'Date d’exécution'}
               required
               {...form.getInputProps('date')}
-              // The value date follows the execution date until it is changed apart (or when it is empty).
-              onChange={(date) => form.setValues({ date: date ?? '', ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}) })}
+              // The value date follows the execution date until it is changed apart (or when it is empty); a repeated
+              // forecast on a card keeps being debited the same month or the next.
+              onChange={(date) =>
+                form.setValues({
+                  date: date ?? '',
+                  ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}),
+                  ...(repeatedOnCard && date && { debitMonth: shiftedDebitMonth(date, shift) }),
+                })
+              }
             />
+            {shownCards.length > 0 && (
+              <Group gap="sm" align="flex-start" grow>
+                <Select
+                  label="Sur une carte"
+                  placeholder="Non"
+                  clearable
+                  {...itemSelectProps(shownCards, values.cardId)}
+                  value={values.cardId}
+                  error={form.errors.cardId}
+                  readOnly={readOnly}
+                  // Its account, payment method and month of debit go with it, saved together.
+                  onChange={(cardId) => changeTogether(cardChange(shownCards.find((card) => card.id === cardId), values))}
+                />
+                {onCard &&
+                  (repeatedOnCard ? (
+                    <Select
+                      label="Mois de prélèvement"
+                      allowDeselect={false}
+                      data={[
+                        { value: '0', label: 'Prélevée le mois même' },
+                        { value: '1', label: 'Prélevée le mois suivant' },
+                      ]}
+                      value={shift === 0 || shift === 1 ? String(shift) : null}
+                      error={form.errors.debitMonth}
+                      readOnly={readOnly}
+                      onChange={(value) => value && values.date && form.setFieldValue('debitMonth', shiftedDebitMonth(values.date, Number(value)))}
+                    />
+                  ) : (
+                    <MonthField
+                      label="Mois de prélèvement"
+                      required
+                      value={values.debitMonth ? `${values.debitMonth}-01` : null}
+                      error={form.errors.debitMonth}
+                      readOnly={readOnly}
+                      onChange={(value) => value && form.setFieldValue('debitMonth', monthOfDay(value))}
+                    />
+                  ))}
+              </Group>
+            )}
             <SegmentedControl
               data={[
                 { value: 'ACTUAL', label: 'Réel' },
@@ -311,11 +376,14 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
               <RuleRepetition
                 weekly={false}
                 rule={values.recurrence}
-                onChange={(rule) => form.setFieldValue('recurrence', rule)}
-                onCommit={() => commit(['recurrence'])}
+                // Repeated on a card: debited the same month or the next one (another month: the same month).
+                onChange={(rule) =>
+                  form.setValues({ recurrence: rule, ...(rule && onCard && values.date && shift !== 0 && shift !== 1 && { debitMonth: shiftedDebitMonth(values.date, 0) }) })
+                }
+                onCommit={() => commit(['recurrence', 'debitMonth'])}
                 start={values.date}
                 others={realized}
-                openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, direction: values.direction, realized, onApply })}
+                openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, direction: values.direction, debitShift: onCard ? shift : null, realized, onApply })}
               />
             )}
             {/* The occurrence of a forecast it realizes: read only (undone by deleting it). */}
@@ -468,11 +536,13 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
             <PanelGroup title="Règlement">
               <CreatableSelect
                 label="Moyen de paiement"
-                clearable
                 onCreate={create.method}
                 placeholder={methods.length ? '—' : 'Aucun : tapez un libellé pour le créer'}
                 {...itemSelectProps(methods, values.methodId)}
                 {...form.getInputProps('methodId')}
+                readOnly={readOnly || onCard}
+                clearable={!onCard}
+                description={onCard ? 'Celui de la carte.' : undefined}
               />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.people}>

@@ -33,6 +33,8 @@ const VALUES: EntryValues = {
   categoryIds: [],
   contextId: null,
   methodId: null,
+  cardId: null,
+  debitMonth: null,
   clientId: null,
   counterpartyId: null,
   projectId: null,

@@ -188,7 +188,8 @@ export function entryFieldColumns<R>(
 
 /**
  * Cells of the shared columns of an entry, changed in place (and on the bulk selection of their column: the entries a
- * change does not fit, split or of the other direction, are left as they are); split entries have their category,
+ * change does not fit, split or of the other direction, are left as they are); on a deferred debit card, its account
+ * and payment method are the card's, read only; split entries have their category,
  * project, documents and links on their lines.
  * @param {AnyEntry} entry Entry.
  * @param {EntryEnv} env Names and options.
@@ -223,12 +224,17 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
   const categories = env.settings?.treasuryCategories ?? [];
   const methods = env.settings?.treasuryPaymentMethods ?? [];
   return {
-    account: (
+    // On a deferred debit card: the card's account and payment method, read only (a selection leaves it as it is).
+    account: entry.cardId ? (
+      <Text size="sm" truncate>
+        {entry.accountLabel}
+      </Text>
+    ) : (
       <EditableSelect
         value={entry.accountId}
         label={labelOf('account', 'Compte')}
         {...itemSelectProps(env.accounts, entry.accountId)}
-        onSave={(accountId) => accountId && save('account')(entry, { accountId })}
+        onSave={(accountId) => accountId && save('account')(entry, (row) => (row.cardId ? {} : { accountId }))}
       />
     ),
     valueDate: <EditableDate value={valueDate} label={labelOf('valueDate', 'Date de valeur')} nullable onSave={(next) => save('valueDate')(entry, { valueDate: next })} />,
@@ -257,7 +263,11 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
       // On a selection: given to each entry not split.
       <ContextCell value={entry.contextId ?? null} env={env} label={labelOf('context', 'Contexte')} onSave={(contextId) => save('context')(entry, (row) => (row.lines.length ? {} : { contextId }))} />
     ),
-    method: (
+    method: entry.cardId ? (
+      <Text size="sm" truncate>
+        {entry.methodLabel ?? ''}
+      </Text>
+    ) : (
       <EditableSelect
         value={entry.methodId ?? null}
         label={labelOf('method', 'Moyen de paiement')}
@@ -269,7 +279,7 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
         onSave={(methodId) =>
           save('method')(entry, (row) => {
             const method = methods.find((item) => item.id === methodId);
-            return method && !(row.amount < 0 ? method.outgoing : method.incoming) ? {} : { methodId };
+            return row.cardId || (method && !(row.amount < 0 ? method.outgoing : method.incoming)) ? {} : { methodId };
           })
         }
       />
