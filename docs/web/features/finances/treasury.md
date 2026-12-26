@@ -316,7 +316,7 @@ Internes : `LostOnMove` (« Perdus (une ligne n’en a pas) : » et la liste), `
 
 ### `components/TreasuryColumnDefaults.tsx`
 
-- `TreasuryColumnDefaults()` : les `ColumnDefaults` des tableaux de la trésorerie, dans cet ordre : `treasury-forecast` (« Prévisionnel », `forecastColumns`), `treasury-entries` (« Mouvements », `entryTableColumns`), `treasury-entry-lines` (« Répartition d’un mouvement », `lineColumns`), `treasury-budget-report` (« Budgets du mois »), `treasury-budget-outside` (« Hors budget »), `treasury-budgets` (« Budgets définis », colonnes `useBudgetColumns`), `treasury-loans` (« Prêts », `loanColumns`). Internes : `NO_ACCOUNTS`, `NO_BUDGETS`, `NO_COMMENTS`, `NO_ENTRY`. Utilisé par `SettingsPanel`.
+- `TreasuryColumnDefaults()` : les `ColumnDefaults` des tableaux de la trésorerie, dans cet ordre : `treasury-forecast` (« Prévisionnel », `forecastColumns`), `treasury-entries` (« Mouvements », `entryTableColumns`), `treasury-entry-lines` (« Répartition d’un mouvement », `lineColumns`), `treasury-budget-report` (« Budgets du mois »), `treasury-budget-outside` (« Hors budget »), `treasury-budgets` (« Budgets définis », colonnes `useBudgetColumns`), `treasury-loans` (« Prêts », `loanColumns`, `tree` : la colonne de l’arbre). Internes : `NO_ACCOUNTS`, `NO_BUDGETS`, `NO_COMMENTS`, `NO_ENTRY`. Utilisé par `SettingsPanel`.
 
 ## hooks
 

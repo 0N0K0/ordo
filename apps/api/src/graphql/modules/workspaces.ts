@@ -1,4 +1,4 @@
-import { NOTIFICATION_SOURCES, WORKSPACE_KINDS } from '@ordo/shared';
+import { NOTIFICATION_SOURCES, WORKSPACE_KINDS, type TableColumnDefaults } from '@ordo/shared';
 import { done } from '../errors';
 import * as workspaces from '../../services/workspaces/workspaces';
 import type { PersonalDashboardLosses } from '../../services/dashboards/dashboards';
@@ -106,19 +106,23 @@ builder.mutationFields((t) => ({
   }),
 }));
 
-const TableColumnDefaultsRef = builder.objectRef<{ columnOrder: string[]; hiddenColumns: string[] }>('TableColumnDefaults').implement({
-  description: 'Columns new views of a data table of the workspace start with: their order and those hidden.',
+const TableColumnDefaultsRef = builder.objectRef<TableColumnDefaults>('TableColumnDefaults').implement({
+  description: 'Columns new views of a data table of the workspace start with: their order, those hidden, those pinned, the column of its tree.',
   fields: (t) => ({
     columnOrder: t.exposeStringList('columnOrder'),
     hiddenColumns: t.exposeStringList('hiddenColumns'),
+    pinnedColumns: t.exposeStringList('pinnedColumns', { description: 'Columns pinned on the left, in their order among the columns.' }),
+    treeColumn: t.exposeString('treeColumn', { nullable: true, description: 'Column carrying the tree of a table of rows in a tree; null: the label.' }),
   }),
 });
 
 const TableColumnLayoutInput = builder.inputType('TableColumnLayoutInput', {
-  description: 'Order and hidden columns of a data table.',
+  description: 'Order, hidden and pinned columns of a data table, and the column of its tree.',
   fields: (t) => ({
     columnOrder: t.stringList({ required: true }),
     hiddenColumns: t.stringList({ required: true }),
+    pinnedColumns: t.stringList({ required: true }),
+    treeColumn: t.string(),
   }),
 });
 

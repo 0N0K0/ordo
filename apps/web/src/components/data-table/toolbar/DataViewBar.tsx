@@ -79,7 +79,7 @@ export interface DataViewBarProps<R> {
   exports?: ReactNode;
   /** What the order without sort is. Optional. */
   manualText?: string;
-  /** Its rows show as a tree: the option to show them flat. Optional. Default = false. */
+  /** Its rows show as a tree: the option to show them flat, the choice of the column of the tree. Optional. Default = false. */
   tree?: boolean;
   /** Keys and tree of its rows, as its table shows them (given by `DataTable`): its exports follow them. Optional. Default = the keys of the view, flat. */
   exportRows?: ExportRows<R>;
@@ -159,7 +159,7 @@ export function DataViewBar<R>({
                   {displayOptions}
                 </>
               }
-              columns={<DataColumnsPanel columns={view.columns} layout={view.layout} onLayoutChange={view.setLayout} defaultLayout={view.newViewLayout} />}
+              columns={<DataColumnsPanel columns={view.columns} layout={view.layout} onLayoutChange={view.setLayout} defaultLayout={view.newViewLayout} tree={tree} inPopover />}
               exports={
                 <>
                   <TableExportButtons view={view} rows={exportRows} />
