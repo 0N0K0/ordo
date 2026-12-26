@@ -200,6 +200,8 @@ export interface TotalPart {
   label?: string;
   /** An amount of money: exported to the cent; any other number to 5 decimals. Optional. Default = false. */
   money?: boolean;
+  /** The result of the parts above it (a balance of money in and out): shown under a rule, in bold. Optional. Default = false. */
+  net?: boolean;
 }
 
 /** Column of a data table. */

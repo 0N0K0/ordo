@@ -99,7 +99,7 @@ const AMOUNT: DataColumn<Row> = {
   currency: (row) => row.currency,
 };
 /** Money in and out apart. */
-const SIGNED: DataColumn<Row> = { ...AMOUNT, id: 'signed', label: 'Signé', currency: undefined, sumParts: inOutSum((row: Row) => row.amount ?? 0, { incoming: 'in', outgoing: 'out' }) };
+const SIGNED: DataColumn<Row> = { ...AMOUNT, id: 'signed', label: 'Signé', currency: undefined, sumParts: inOutSum((row: Row) => row.amount ?? 0, { incoming: 'in', outgoing: 'out', net: 'net' }) };
 const CATEGORY: DataColumn<Row> = {
   id: 'category',
   label: 'Catégorie',
@@ -204,6 +204,7 @@ describe('exports: the totals of the groups and of the table, as on screen', () 
       ['Total — Maison › Courses (USD)', null, -30, null, null],
       ['Total — Maison › Courses (in)', null, null, 3.75, null],
       ['Total — Maison › Courses (out)', null, null, -30, null],
+      ['Total — Maison › Courses (net)', null, null, -26.25, null],
     ]);
   });
 
