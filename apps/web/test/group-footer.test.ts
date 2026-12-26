@@ -246,19 +246,17 @@ describe('treasury: money in, money out and their balance in the footers, no lon
 
   it('the forecast: money in over money out over their balance, as the forecast totals count them', () => {
     const entries = new Map([['expense', { ...entry('expense', -100, ['refund']) } as unknown as ForecastEntry], ['refund', entry('refund', 100, ['expense']) as unknown as ForecastEntry]]);
-    const row = (amount: number, entryId: string | null, index: number): ForecastRow => ({
+    const row = (amount: number, entryId: string | null): ForecastRow => ({
       item: { amount, entryId, date: '2026-12-10', kind: entryId ? 'FORECAST' : 'INVOICE', parts: [{ amount, contextId: null }] } as unknown as ProjectionItem,
-      index,
     });
     const amount = amountOf(forecastColumns((forecast) => (forecast.item.entryId ? entries.get(forecast.item.entryId) : undefined), ENV));
-    expect(columnTotal(amount, [row(-100, 'expense', 0), row(100, 'refund', 1), row(250, null, 2)], 'sum').parts).toEqual([signedText(250), fmt.money(0), signedText(250)]);
+    expect(columnTotal(amount, [row(-100, 'expense'), row(100, 'refund'), row(250, null)], 'sum').parts).toEqual([signedText(250), fmt.money(0), signedText(250)]);
   });
 
   it('the forecast: a draft counts in none of the three lines, nor in its average', () => {
     const amount = amountOf(forecastColumns(() => undefined, ENV));
     const row = (amount: number, draft: boolean, index: number): ForecastRow => ({
       item: { amount, entryId: `e${index}`, draft, date: '2026-12-10', kind: 'FORECAST', parts: [{ amount, contextId: null }] } as unknown as ProjectionItem,
-      index,
     });
     const rows = [row(300, false, 0), row(-100, false, 1), row(-500, true, 2), row(900, true, 3)];
     expect(columnTotal(amount, rows, 'sum').parts).toEqual([signedText(300), signedText(-100), signedText(200)]);

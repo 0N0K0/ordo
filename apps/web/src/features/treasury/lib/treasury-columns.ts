@@ -55,8 +55,19 @@ const FORECAST_ORIGINS: ColumnState<ForecastOrigin>[] = [
  */
 const forecastOrigin = (item: ProjectionItem): ForecastOrigin => FORECAST_ORIGINS.find(({ id }) => id === item.kind)?.id ?? 'FORECAST';
 
-/** Row of the forecast: an expected movement, at its place. */
-export type ForecastRow = { item: ProjectionItem; index: number };
+/** Row of the forecast: an expected movement. */
+export type ForecastRow = { item: ProjectionItem };
+
+/**
+ * Key of a row of the forecast: its kind, what it comes from (entry, document, imported document, recurring invoice or
+ * card) and, for an occurrence, its day (`occurrenceDate`) or, for the debit of a card, its month; never its place in
+ * the projection, which changes as soon as a row is added or removed before it (a line transferred to a new forecast,
+ * entries put into a split): the rows unfolded and checked stay so.
+ * @param {ForecastRow} row Row.
+ * @returns {string} Key.
+ */
+export const forecastKey = ({ item }: ForecastRow): string =>
+  `${item.kind}-${item.entryId ?? item.documentId ?? item.importedDocumentId ?? item.recurringInvoiceId ?? item.cardId}-${item.occurrenceDate ?? item.debitMonth ?? ''}`;
 
 /**
  * Column « Pointé » of a table of entries, of their occurrences or of their lines (`booleanColumn` of the states
