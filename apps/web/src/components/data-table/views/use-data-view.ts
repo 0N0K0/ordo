@@ -90,6 +90,8 @@ interface DataViewOptions<R> {
   archivedLabel?: string;
   /** The row is shown whatever the search and the filter (one being created…). Optional. */
   alwaysKept?: (row: R) => boolean;
+  /** The row counts in no total (a draft): shown, left out of the totals of the footer and of the groups. Optional. */
+  uncounted?: (row: R) => boolean;
   /** Its views, read before its rows (useTableViews). Optional. */
   views?: SavedViewsState<TableViewConfig>;
 }
@@ -115,6 +117,8 @@ export interface DataView<R> {
   all: readonly R[];
   /** « Afficher les archivés » switch of the table, when its rows can be archived (`ShowArchivedSwitch` props). */
   archivedToggle: (ArchivedToggle & { label?: string }) | null;
+  /** The row counts in no total of the footers (a draft); none: every row counts. */
+  uncounted?: (row: R) => boolean;
   /** Groups of the rows (one of every row, without heading, when not grouped). */
   groups: RowGroup<R>[];
   /** Column the rows are grouped by. */
@@ -221,6 +225,7 @@ export function useDataView<R>({
   archived,
   archivedLabel,
   alwaysKept,
+  uncounted,
   views: given,
 }: DataViewOptions<R>): DataView<R> {
   // A filter on a month chooses among the months of the rows.
@@ -256,6 +261,7 @@ export function useDataView<R>({
     total: rows.length,
     all: pool,
     archivedToggle: archived ? { ...toggle, label: archivedLabel } : null,
+    uncounted,
     groups: applied?.groups ?? [{ key: '', label: '', rows: kept }],
     groupColumn,
     change: views.change,

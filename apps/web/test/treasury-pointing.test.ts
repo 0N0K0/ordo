@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DRAFT_POINTED_MESSAGE } from '@ordo/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { cachedEntry } from '../src/features/treasury/api/entry-cache';
 import { entryPointable, linePointable, mergedUnpointed, NOTHING_UNPOINTED, pointedLine, pointedText, unpointedItems, unpointedText, withPointing, type Unpointed } from '../src/features/treasury/lib/pointing';
@@ -12,6 +13,7 @@ const CARD = {
   status: 'ACTUAL',
   label: 'Prélèvement carte',
   recurrence: null,
+  draft: false,
   pointed: true,
   pointedOccurrences: [] as string[],
   lines: [
@@ -26,6 +28,7 @@ const RENT = {
   status: 'FORECAST',
   label: 'Loyer',
   recurrence: { frequency: 'MONTHLY' },
+  draft: false,
   pointed: false,
   pointedOccurrences: ['2026-11-05'],
   lines: [{ id: 'base', label: 'Loyer', pointed: false, pointedOccurrences: ['2026-11-05'] }],
@@ -63,6 +66,15 @@ describe('items to point', () => {
     expect(entryPointable(RENT, '2026-11-05')).toEqual({ entryId: 'rent', day: '2026-11-05', pointed: true });
     expect(entryPointable(RENT, '2026-12-05')).toEqual({ entryId: 'rent', day: '2026-12-05', pointed: false });
     expect(entryPointable(RENT)).toBeNull();
+  });
+
+  it('a forecast that is a draft, an occurrence or a line of one: refused, with its reason, unless pointed', () => {
+    const draft = { ...RENT, draft: true };
+    expect(entryPointable(draft, '2026-12-05')).toEqual({ entryId: 'rent', day: '2026-12-05', pointed: false, refusal: DRAFT_POINTED_MESSAGE });
+    expect(entryPointable({ ...draft, recurrence: null })).toMatchObject({ refusal: DRAFT_POINTED_MESSAGE });
+    expect(linePointable(draft, 'base', false, '2026-12-05')).toMatchObject({ refusal: DRAFT_POINTED_MESSAGE });
+    // Pointed already: it may still be unpointed.
+    expect(entryPointable(draft, '2026-11-05')).toEqual({ entryId: 'rent', day: '2026-11-05', pointed: true });
   });
 
   it('a line: its own pointing, of a repeated forecast its part in the occurrence shown', () => {

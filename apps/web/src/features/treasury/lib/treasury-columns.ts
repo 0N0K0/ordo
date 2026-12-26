@@ -1,5 +1,6 @@
 import { linkedEntryTotals, type TREASURY_ENTRY_STATUSES } from '@ordo/shared';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
+import { draftColumn } from '../../../components/data-table/table/draft-column';
 import { LATE_GROUP_LABELS, multiValues, WARNING_YES_ICONS, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { monthColumn } from '../../../components/data-table/table/month-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
@@ -75,9 +76,9 @@ export const forecastPointable = ({ item }: ForecastRow, entry: ForecastEntry | 
   entry && (item.kind === 'FORECAST' || item.kind === 'ACTUAL') ? entryPointable(entry, item.occurrenceDate ?? null) : null;
 
 /**
- * Columns of the forecast: date, label, origin, overdue, the columns every table of entries shares (those of an entry:
- * none for an invoice due or a recurring invoice), amount, pointed (a forecast, each occurrence of a repeated one, an
- * actual entry to come).
+ * Columns of the forecast: date, label, origin, overdue, draft, the columns every table of entries shares (those of an
+ * entry: none for an invoice due or a recurring invoice), amount, pointed (a forecast, each occurrence of a repeated one,
+ * an actual entry to come).
  * @param {(row: ForecastRow) => ForecastEntry | undefined} entryOf Entry of a row.
  * @param {EntryEnv} env Names.
  * @returns {DataColumn<ForecastRow>[]} Columns.
@@ -98,6 +99,8 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
     { id: 'label', label: 'Libellé', size: 320, locked: true, required: true, bulk: true, sortValue: ({ item }) => item.label, text: ({ item }) => item.label },
     stateColumn<ForecastRow, ForecastOrigin>({ id: 'origin', label: 'Origine', size: 130, required: true, states: FORECAST_ORIGINS, value: ({ item }) => forecastOrigin(item), groupable: true }),
     booleanColumn<ForecastRow>({ id: 'overdue', label: 'En retard', size: 110, hiddenByDefault: true, groupable: true, groupLabels: LATE_GROUP_LABELS, icons: WARNING_YES_ICONS, value: ({ item }) => Boolean(item.overdue) }),
+    // Only a forecast is a draft or active (not an invoice due, a recurring invoice to come, an actual entry to come).
+    draftColumn<ForecastRow>({ value: ({ item }) => (item.kind === 'FORECAST' && item.entryId ? Boolean(item.draft) : null), feminine: true }),
     ...entryFieldColumns<ForecastRow>(entryOf, env, { payerName: ({ item }) => item.payerName ?? '', recurrence: true }),
     {
       id: 'amount',
@@ -107,6 +110,8 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
       size: 130,
       numeric: true,
       sortValue: ({ item }) => item.amount,
+      // A draft counts in no total.
+      totalValue: ({ item }) => (item.draft ? null : item.amount),
       // Its sum: money in and money out apart, linked ones offset as in the entries; its average, its median: signed.
       sumParts: (rows) => inOutParts(forecastTotals(rows, entryOf), IN_OUT_NAMES),
       formatTotal: (total) => signedText(total),

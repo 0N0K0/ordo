@@ -137,6 +137,12 @@ Source : champs `trackedSeconds` (`graphql/modules/tasks.ts`, `graphql/modules/r
 - Pour une tâche et une routine, un chrono en cours ne compte qu’une fois arrêté.
 - Des chronos en parallèle comptent chacun en entier : rien n’est retiré pour un chevauchement.
 
+## Brouillons
+
+- Aucun temps ne s’enregistre sur une tâche ou une routine en brouillon (chrono démarré, temps saisi, tâche ou routine ajoutée à un temps) : « Brouillon : rendez-le actif pour y enregistrer du temps passé. » (`DRAFT_TIME_MESSAGE`, sous `taskIds` ou `routineIds`, `assertActiveLinks`) ; celles qu’un temps a déjà restent.
+- Une tâche ou une routine qui a du temps passé, ou dont une sous-tâche (sous-routine) qui passerait en brouillon avec elle en a, ne passe pas en brouillon : « Du temps passé y est enregistré (ou sur un sous-élément) : il ne passe pas en brouillon. » (`TIME_SPENT_DRAFT_MESSAGE`, `assertNoTimeSpent`, `refuseTimeSpent`) ; ni n’est restaurée sous un parent en brouillon (elle y serait un brouillon). Voir [Brouillons](../cross-cutting/drafts.md).
+- À l’écran : « Démarrer le chrono » désactivé sur un brouillon (panneau, cellule « Chrono »), son message en infobulle ; les choix des tâches et des routines d’un temps ne proposent pas les brouillons (sauf ceux qu’il a déjà) ; le bouton « Brouillon » d’une tâche ou d’une routine qui a du temps passé est désactivé avec son message.
+
 ## Facturation du temps
 
 Source : `assertNotInvoiced` (`time-entries.ts`), `assertBillableTime` (`accounting-documents.ts`).

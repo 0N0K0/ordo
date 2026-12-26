@@ -23,6 +23,8 @@ interface TableFooterProps<R> {
   /** Cells before and after the columns. */
   before: number;
   after: number;
+  /** A row counting in no total (a draft): left out. Optional. Default = every row counts. */
+  uncounted?: (row: R) => boolean;
   /** Attributes of the cells of a pinned column (the cell after the columns: the actions), aligned on those of the rows. Optional. Default = none pinned. */
   pinOf?: (id: string) => CellPin;
   /** Attributes of the cell before the columns, pinned as the cells it spans. Optional. Default = not pinned. */
@@ -74,12 +76,13 @@ function TotalText<R>({ column, chosen, total }: { column: ShownColumn<R>; chose
 /**
  * Footer of a table: under each column that has values, the total chosen in place in a menu (« Total » before any):
  * count of the rows with a value; sum, average or median of its numbers when it has some; over the rows kept by the
- * filters. Each group repeats the totals chosen under its rows (GroupFooter).
+ * filters, those counting in no total aside (`uncounted`: a draft). Each group repeats the totals chosen under its
+ * rows (GroupFooter).
  * @param {TableFooterProps<R>} props Component props.
  * @returns {JSX.Element} Footer.
  */
-export function TableFooter<R>({ shown, rows, totals, onChange, before, after, pinOf = NO_PIN, leadPin = {} }: TableFooterProps<R>) {
-  const cells = useMemo(() => footerTotals(shown, rows, totals), [shown, rows, totals]);
+export function TableFooter<R>({ shown, rows, totals, onChange, before, after, pinOf = NO_PIN, leadPin = {}, uncounted }: TableFooterProps<R>) {
+  const cells = useMemo(() => footerTotals(shown, rows, totals, uncounted), [shown, rows, totals, uncounted]);
   return (
     <Table.Tfoot>
       <Table.Tr style={{ borderTop: '1px solid var(--mantine-color-default-border)' }} className={classes.footerRow}>
@@ -142,8 +145,9 @@ export function GroupFooter<R>({
   trProps,
   pinOf = NO_PIN,
   leadPin = {},
+  uncounted,
 }: Omit<TableFooterProps<R>, 'onChange'> & { label: string; trProps?: Record<string, unknown> }) {
-  const cells = useMemo(() => footerTotals(shown, rows, totals), [shown, rows, totals]);
+  const cells = useMemo(() => footerTotals(shown, rows, totals, uncounted), [shown, rows, totals, uncounted]);
   if (!cells.some(({ chosen, total }) => chosen && total)) return null;
   return (
     <Table.Tr {...trProps} className={classes.footerRow} aria-label={`Totaux de « ${label} »`}>

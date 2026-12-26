@@ -587,7 +587,7 @@ export function DataTable<R>({
     return {
       key,
       render: (attrs) => (
-        <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} pinOf={pinOf} leadPin={leadPin()} />
+        <GroupFooter key={key} trProps={{ ...attrs }} shown={shown} rows={item.group.rows} totals={footer ?? {}} label={item.group.label} before={before} after={1} pinOf={pinOf} leadPin={leadPin()} uncounted={view.uncounted} />
       ),
     };
   };
@@ -835,6 +835,7 @@ export function DataTable<R>({
               after={1}
               pinOf={pinOf}
               leadPin={leadPin()}
+              uncounted={view.uncounted}
             />
           )}
         </Table>

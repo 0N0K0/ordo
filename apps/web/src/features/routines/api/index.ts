@@ -98,6 +98,8 @@ graphql(`
     projectId
     position
     archived
+    draft
+    draftByCascade
     assigneeIds
     beneficiaryIds
     beneficiaryRelationIds
@@ -178,16 +180,16 @@ const ConvertRoutineToTaskDocument = graphql(`
 `);
 
 const CreateRoutineDocument = graphql(`
-  mutation CreateRoutine($input: RoutineInput!, $copyOf: ID) {
-    createRoutine(input: $input, copyOf: $copyOf) {
+  mutation CreateRoutine($input: RoutineInput!, $copyOf: ID, $draft: Boolean) {
+    createRoutine(input: $input, copyOf: $copyOf, draft: $draft) {
       id
     }
   }
 `);
 
 const UpdateRoutineDocument = graphql(`
-  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
-    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredExceptions: $restoredExceptions) {
+  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!], $draftByCascade: Boolean) {
+    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredExceptions: $restoredExceptions, draftByCascade: $draftByCascade) {
       removedLinks
     }
   }
@@ -443,27 +445,27 @@ function useRoutineMutation<V, R>(fn: (variables: V) => Promise<R>, patch?: (dat
   });
 }
 
-let draftCount = 0;
+let pendingCount = 0;
 
 /** Start of the id of a routine being created (not saved yet). */
-const DRAFT = 'draft-';
+const PENDING = 'pending-';
 
 /**
  * Tells whether a routine is being created (shown as typed, not saved yet).
  * @param {{ id: string }} routine Routine.
- * @returns {boolean} Whether it is a draft.
+ * @returns {boolean} Whether it is being created.
  */
-export const isDraftRoutine = (routine: { id: string }) => routine.id.startsWith(DRAFT);
+export const isPendingRoutine = (routine: { id: string }) => routine.id.startsWith(PENDING);
 
 /**
  * Routine being created, as typed (shown until the saved one replaces it): last of the manual order, nothing computed yet.
- * @param {RoutineInput} input Routine.
+ * @param {RoutineInput & { draft?: boolean }} input Routine, created as a draft or not.
  * @param {readonly Routine[]} routines Routines in the cache.
- * @returns {Routine} Draft.
+ * @returns {Routine} Routine being created.
  */
-function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routine {
+function pendingRoutine(input: RoutineInput & { draft?: boolean }, routines: readonly Routine[]): Routine {
   return {
-    id: `${DRAFT}${(draftCount += 1)}`,
+    id: `${PENDING}${(pendingCount += 1)}`,
     label: input.label,
     description: input.description ?? null,
     categoryIds: input.categoryIds ?? [],
@@ -495,6 +497,8 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     projectId: input.projectId ?? null,
     position: Math.max(-1, ...routines.map((routine) => routine.position)) + 1,
     archived: false,
+    draft: input.draft ?? false,
+    draftByCascade: false,
     assigneeIds: input.assigneeIds ?? [],
     beneficiaryIds: input.beneficiaryIds ?? [],
     beneficiaryRelationIds: input.beneficiaryRelationIds ?? [],
@@ -753,13 +757,13 @@ function withBulkChanges(routine: Routine, changes: RoutineBulkChanges): Routine
 export function useRoutineMutations() {
   return {
     // Shown at once, as typed, until the saved routine (its occurrences computed) replaces it. A copy (copyOf) leaves
-    // out the former links of the routine copied out of its project tree (the API does).
+    // out the former links of the routine copied out of its project tree (the API does). Created as a draft with `draft`.
     create: useRoutineMutation(
-      async ({ copyOf, ...input }: RoutineInput & { copyOf?: string | null }) => (await execute(CreateRoutineDocument, { input, copyOf })).createRoutine,
+      async ({ copyOf, draft, ...input }: RoutineInput & { copyOf?: string | null; draft?: boolean }) => (await execute(CreateRoutineDocument, { input, copyOf, draft })).createRoutine,
       // A routine given a sub-routine becomes a parent at once (no « Faite » button any more).
       (data, input) => ({
         ...data,
-        routines: [...(input.parentId ? patchedById(data.routines, input.parentId, (routine) => ({ ...routine, hasSubRoutines: true })) : data.routines), draftRoutine(input, data.routines)],
+        routines: [...(input.parentId ? patchedById(data.routines, input.parentId, (routine) => ({ ...routine, hasSubRoutines: true })) : data.routines), pendingRoutine(input, data.routines)],
       }),
     ),
     /** Copies the sub-routines of a routine under its copy (theirs too). */
@@ -895,9 +899,12 @@ export function useRoutineMutations() {
     bulkRemove: useRoutineMutation(
       async (variables: { ids: string[]; deleteSubRoutines: boolean }) => (await execute(BulkDeleteRoutinesDocument, variables)).bulkDeleteRoutines,
     ),
-    /** Puts routines back as they were (undo of a bulk change: the archived values given back accepted). */
+    /**
+     * Puts routines back as they were (undo of a bulk change: the archived values given back accepted; one given back
+     * under the parent it was a draft along with is so again).
+     */
     restore: useRoutineMutation(async (routines: Routine[]) => {
-      for (const routine of routines) await execute(UpdateRoutineDocument, { id: routine.id, input: routineInputOf(routine), restoring: true });
+      for (const routine of routines) await execute(UpdateRoutineDocument, { id: routine.id, input: routineInputOf(routine), restoring: true, draftByCascade: routine.draftByCascade });
       return routines.length;
     }),
   };

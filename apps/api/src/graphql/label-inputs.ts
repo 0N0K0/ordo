@@ -56,6 +56,15 @@ type ObjectFields<Model extends keyof PrismaTypes> = PothosSchemaTypes.PrismaObj
 // eslint-disable-next-line no-restricted-syntax -- the description itself.
 export const ARCHIVED_DESCRIPTION = 'Archived: hidden by default, read only.';
 
+/** Description of the `draft` field of every element that can be a draft. */
+export const DRAFT_DESCRIPTION = 'Draft: prepared, counting nowhere yet; checked as an active one; never archived (made active first).';
+
+/** Description of the `draft` argument of the creations of the elements that can be drafts. */
+export const NEW_DRAFT_DESCRIPTION = 'Created as a draft, checked as an active one. Default: active.';
+
+/** Description of the `draftByCascade` argument of the undos of a task or a routine (given back under its parent). */
+export const UNDONE_DRAFT_BY_CASCADE_DESCRIPTION = 'Undo only: it was a draft along with the parent it is given back under, and is so again when both still are drafts. Default: as it is.';
+
 /**
  * Defines the GraphQL object of a model with fields typed against another model of the same kind (labels, tree items).
  * @param {keyof PrismaTypes} name Prisma model (and GraphQL type) name.

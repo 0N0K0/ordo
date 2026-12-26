@@ -2,7 +2,7 @@ import { taskLabelSchema } from '@ordo/shared';
 import { AddRowButton, AddRowField } from '../../../components/data-table/cells/AddRowField';
 import { useCreateTask, useSetTasksClosed } from '../api';
 import type { TaskContext } from '../hooks/use-task-context';
-import { defaultStatusId, type NewTaskDefaults } from '../lib/new-task-defaults';
+import { defaultStatusId, newTaskDraft, type NewTaskDefaults } from '../lib/new-task-defaults';
 
 interface AddTaskRowProps {
   context: TaskContext;
@@ -24,12 +24,13 @@ export function AddTaskRow({ context, defaults, projectId, onOpenForm }: AddTask
   const targetProject = defaults.projectId ?? projectId;
   if (!targetProject) return <AddRowButton label="Ajouter une tâche" onClick={() => onOpenForm(defaults)} />;
   const { closed, ...values } = defaults;
+  const draft = newTaskDraft(context, values.parentId);
   return (
     <AddRowField
       label="Ajouter une tâche"
       schema={taskLabelSchema}
       onCreate={(label) =>
-        createTask.mutateAsync({ statusId: defaultStatusId(context), ...values, label, projectId: targetProject }).then((task) => {
+        createTask.mutateAsync({ statusId: defaultStatusId(context), ...values, label, projectId: targetProject, draft }).then((task) => {
           if (closed) setClosed.mutate({ ids: [task.id], closed: true });
         })
       }

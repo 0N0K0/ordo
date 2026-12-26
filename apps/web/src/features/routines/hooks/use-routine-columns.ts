@@ -6,7 +6,7 @@ import { useSlotChoices } from '../../calendar/hooks/use-slot-sources';
 import { routineDoable, useSlotRules } from '../../calendar/hooks/use-slot-rules';
 import { useCommentCounts } from '../../comments/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { isDraftRoutine, type Routine, type RoutineCategory } from '../api';
+import { isPendingRoutine, type Routine, type RoutineCategory } from '../api';
 import { routineColumns } from '../lib/routine-columns';
 import { panelOccurrence } from '../lib/routine-format';
 import { useRoutineGroupStates } from './use-routine-group-states';
@@ -18,7 +18,7 @@ export interface RoutineColumns {
   columns: DataColumn<Routine>[];
   /** Routines by id. */
   byId: Map<string, Routine>;
-  /** Whether the slot rule of a routine allows now. */
+  /** Whether the slot rule of a routine allows now (never a draft: it counts nowhere). */
   doable: (routine: Routine) => boolean;
   /** Today's state of the parent routines present today (`useRoutineGroupStates`). */
   groupStates: Map<string, RoutineGroupState>;
@@ -41,11 +41,11 @@ export function useRoutineColumns(routines: readonly Routine[], categories: Rout
   // Without those being created (no comment yet): no count asked again for them.
   const comments = useCommentCounts(
     'ROUTINE',
-    useMemo(() => routines.filter((routine) => !isDraftRoutine(routine)).map((routine) => occurrenceKey(routine.id, panelOccurrence(routine))), [routines]),
+    useMemo(() => routines.filter((routine) => !isPendingRoutine(routine)).map((routine) => occurrenceKey(routine.id, panelOccurrence(routine))), [routines]),
   );
   const { choices: beneficiaries } = useBeneficiaries();
   const byId = useMemo(() => mapById(routines), [routines]);
-  const doable = useMemo(() => (routine: Routine) => slotRules.allowed(routineDoable(routine)), [slotRules]);
+  const doable = useMemo(() => (routine: Routine) => !routine.draft && slotRules.allowed(routineDoable(routine)), [slotRules]);
   const groupStates = useRoutineGroupStates(today);
   const columns = useMemo(
     () => (context ? routineColumns({ today, byId, categories, context, doable, comments, slotKinds: slotChoices.all, beneficiaries, groupStates, now }) : []),

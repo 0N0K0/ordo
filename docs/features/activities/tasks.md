@@ -131,6 +131,8 @@ Grouper par : état, projet (en arbre), statut, priorité, type, assignés, bén
 
 Barre de sélection (« 3 tâches sélectionnées ») : « Fermer » / « Rouvrir », « Annuler » (les tâches non annulées : fermées comme annulées, barrées), « Dupliquer », « Transférer », « Héritage… », « Archiver » / « Restaurer », « Envoyer sur GitHub » (seulement quand l’une des tâches peut l’être : elle n’envoie que celles-là), « Supprimer ». Les tâches archivées ne sont prises que par l’archivage et la suppression. Chaque action est annulable depuis son toast quand c’est possible.
 
+Brouillons : une tâche en brouillon porte le badge « Brouillon » après son libellé ; « Nouvelle tâche » a « Nouveau brouillon » dans son menu ; la barre de sélection propose « Mettre en brouillon » / « Rendre active » ; la colonne « Brouillon » (masquée) les filtre ; « Archiver » est désactivé sur un brouillon ; son panneau a le bouton d’état « Brouillon » / « Active » après « Faite ». Voir [Brouillons](../../business-rules/cross-cutting/drafts.md#à-lécran).
+
 ### Champs hérités
 
 Une sous-tâche hérite de son parent le projet, les assignés, les bénéficiaires, la condition de créneaux, les horaires, l’« Ouverture », l’« Échéance », le lieu, la priorité et le jalon (règles : [Héritage](../../business-rules/activities/tasks.md#héritage)).

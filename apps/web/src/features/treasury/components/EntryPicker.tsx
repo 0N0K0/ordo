@@ -6,6 +6,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import * as fmt from '../../../lib/format';
+import { withoutDrafts } from '../../../lib/drafts';
 import { useTreasuryEntrySearch } from '../api';
 import classes from './EntryPicker.module.css';
 
@@ -18,18 +19,21 @@ interface EntryPickerProps {
   onPick: (entry: { id: string; label: string; date: string; amount: number }) => void;
   /** Closes the panel it is alone in (« Annuler »). Optional. Default = none: the picker is part of a form. */
   onCancel?: () => void;
+  /** The forecasts that are drafts left out (an entry paying a purchase: a draft pays nothing). Optional. Default = false. */
+  noDrafts?: boolean;
 }
 
 /**
  * Treasury entry (actual or forecast) searched by its label and chosen in a click: the entry paying an order, the
- * refund of an item sent back.
+ * refund of an item sent back; the drafts left out when they cannot be chosen (`noDrafts`).
  * @param {EntryPickerProps} props Component props.
  * @returns {JSX.Element} Picker.
  */
-export function EntryPicker({ intro, label = 'Mouvement ou prévision', onPick, onCancel }: EntryPickerProps) {
+export function EntryPicker({ intro, label = 'Mouvement ou prévision', onPick, onCancel, noDrafts = false }: EntryPickerProps) {
   const [text, setText] = useState('');
   const [debounced] = useDebouncedValue(text, 250);
-  const { data: entries, isFetching } = useTreasuryEntrySearch(debounced);
+  const { data: found, isFetching } = useTreasuryEntrySearch(debounced);
+  const entries = found && noDrafts ? withoutDrafts(found) : found;
   return (
     <Stack gap="md">
       <Text size="sm">{intro}</Text>

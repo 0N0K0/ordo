@@ -123,8 +123,8 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
     const at30 = balanceIn30Days(forecast, today);
     const lowest = forecast.reduce<(typeof forecast)[number] | null>((low, point) => (!low || point.balance < low.balance ? point : low), null);
     const coming = unarchived(projection.items)
-      // Archived ones still count in the balances, their rows are hidden.
-      .filter((item) => item.kind !== 'ACTUAL' && item.date <= in30)
+      // Archived ones still count in the balances, their rows are hidden; a draft counts nowhere.
+      .filter((item) => item.kind !== 'ACTUAL' && !item.draft && item.date <= in30)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, CARD_ROWS);
     return { forecast, at30, lowest, coming };

@@ -53,6 +53,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { taggedKey } from '../../../lib/tagged-key';
+import { DraftButton } from '../../../components/actions/DraftButton';
 import { DetailLayout, PanelGroup } from '../../../components/panels/DetailLayout';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { useItemKeys } from '../../../hooks/use-item-keys';
@@ -118,6 +119,8 @@ interface EntryFormProps {
   status?: 'ACTUAL' | 'FORECAST';
   /** New entry: what it starts with (a compensation: `compensationPrefill`). Optional. */
   prefill?: EntryPrefill;
+  /** New forecast created as a draft (« Nouvelle prévision en brouillon »). Optional. Default = false. */
+  draft?: boolean;
   onDone: () => void;
 }
 
@@ -138,7 +141,7 @@ interface EntryFormProps {
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFormProps) {
+export function EntryForm({ entry, status = 'ACTUAL', prefill, draft = false, onDone }: EntryFormProps) {
   // Shown in the color they have everywhere.
   const { accounts } = useShownAccounts();
   const { data: settings } = useTreasurySettings();
@@ -253,11 +256,13 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   const keyOf = (allocation: TreasuryAllocationInput) => allocationKey(allocation);
 
   // A new entry only: an existing one is saved field by field (Enter saves the text typed).
-  const handleSubmit = form.onSubmit((input) => createEntry.mutate(entryPayload(input), formCallbacks(form, 'Mouvement ajouté.', onDone)));
+  const handleSubmit = form.onSubmit((input) => createEntry.mutate({ ...entryPayload(input), draft }, formCallbacks(form, 'Mouvement ajouté.', onDone)));
 
   return (
     <form onSubmit={handleSubmit} noValidate>
       <DetailLayout
+        // A forecast (only one may be a draft): « Brouillon » / « Active ».
+        status={current && (current.status === 'FORECAST' || current.draft) && <DraftButton kind="TREASURY_ENTRY" item={current} type="Prévision" feminine readOnly={readOnly} />}
         title={form.getInputProps('label')}
         focusTitle={!entry}
         readOnly={readOnly}
@@ -273,8 +278,9 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
               onChange={(date) => form.setValues({ date: date ?? '', ...(!values.valueDate || values.valueDate === values.date ? { valueDate: date } : {}) })}
             />
             <SegmentedControl
+              // A draft is only a forecast (made active first to become actual).
               data={[
-                { value: 'ACTUAL', label: 'Réel' },
+                { value: 'ACTUAL', label: 'Réel', disabled: draft || Boolean(current?.draft) },
                 { value: 'FORECAST', label: 'Prévu' },
               ]}
               value={values.status}

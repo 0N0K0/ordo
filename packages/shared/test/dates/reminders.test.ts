@@ -17,6 +17,7 @@ import {
   taskRemindersSchema,
   taskRemindsOn,
 } from '../../src/dates/reminders';
+import { routineRings, taskRings } from '../../src/dates/reminder-rings';
 
 const firstMessage = (result: { error?: { issues: { message: string }[] } }) => result.error?.issues[0].message;
 
@@ -131,6 +132,17 @@ describe('when reminders ring (Paris time)', () => {
   it('reminderDayRange: from yesterday to 31 days ahead, in Paris days', () => {
     expect(reminderDayRange(new Date('2026-11-22T23:30:00Z'))).toEqual({ from: '2026-11-22', to: '2026-12-24' });
     expect(reminderDaysAhead(readReminders([{ before: 60 }, { at: '08:00', days: 7 }, { at: '08:00', days: 2 }]))).toBe(7);
+  });
+});
+
+describe('reminders of a draft', () => {
+  it('a draft task or routine rings nothing (it counts nowhere)', () => {
+    const task = { id: 't', label: 'Appeler', closed: false, archived: false, startDate: null, effectiveMinDate: '2026-11-20', effectiveDeadline: '2026-11-30', reminders: readReminders([{ at: '08:00' }]) };
+    const now = new Date('2026-11-22T06:00:00Z');
+    expect(taskRings([task], now)).not.toEqual([]);
+    expect(taskRings([{ ...task, draft: true }], now)).toEqual([]);
+    const routine = { id: 'r', label: 'Arroser', archived: false, draft: true, slots: [], reminders: readReminders([{ at: '08:00' }]), reminderOccurrences: [{ date: '2026-11-22', dueDate: '2026-11-22', day: '2026-11-22', firstDay: '2026-11-22', slots: [], openingSlots: [] }] };
+    expect(routineRings([routine])).toEqual([]);
   });
 });
 

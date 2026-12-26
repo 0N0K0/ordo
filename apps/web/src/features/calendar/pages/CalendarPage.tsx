@@ -485,7 +485,7 @@ export function CalendarPage() {
     if (config.tasks) {
       const today = parisToday();
       for (const task of context.tasks) {
-        if (task.archived || !kept.task(task.id)) continue;
+        if (task.archived || task.draft || !kept.task(task.id)) continue;
         const color = (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
         // Its number is only unique in its project: its full path (a task of no project: its title alone).
         tasksShown.push({ task, label: context.taskLabel(task), color, spans: taskSpans(task, today) });

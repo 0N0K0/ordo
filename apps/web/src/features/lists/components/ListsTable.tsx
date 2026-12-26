@@ -1,3 +1,6 @@
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { draftRowsAction, newDraftEntry } from '../../../components/actions/draft-entries';
+import { useSetDraft } from '../../../hooks/use-set-draft';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { countOf, plural } from '../../../lib/text';
 import { Anchor, Group, Text } from '@mantine/core';
@@ -47,6 +50,7 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
   const { context } = useTaskContext();
   const { create, update, duplicate, remove } = useListMutations();
   const setArchived = useSetArchived('LIST', [listsKey]);
+  const setDraft = useSetDraft('LIST');
   const { shown, toggle: archivedToggle } = useArchivedToggle(lists ?? []);
   const columns = useListColumns(projectId !== null);
   const view = useDataView({
@@ -70,7 +74,7 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
    */
   // « Dupliquer »: saved at once, then its page opens.
   const duplicateList: DuplicateOptions<{ id: string }, { id: string }> = { duplicate: (list) => duplicate.mutateAsync(list.id), done: 'Liste dupliquée.', open: ({ id }) => void navigate(listPath(id)) };
-  const createList = () => create.mutate({ label: 'Nouvelle liste', note: null, projectId, categoryIds: [] }, { onSuccess: ({ id }) => navigate(listPath(id)), ...ON_ERROR });
+  const createList = (draft = false) => create.mutate({ label: 'Nouvelle liste', note: null, projectId, categoryIds: [], draft }, { onSuccess: ({ id }) => navigate(listPath(id)), ...ON_ERROR });
 
   return (
     <DataTable
@@ -84,6 +88,7 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
         ...(rows.some((list) => list.archived)
           ? []
           : [duplicateRowsAction(rows, { ...duplicateList, done: rows.length > 1 ? `${countOf(rows.length, 'liste')} ${plural(rows.length, 'dupliquée')}.` : duplicateList.done })]),
+        draftRowsAction(rows, setDraft, { label: (count) => countOf(count, 'liste'), feminine: true, clear }),
         archiveItemsAction(rows, setArchived, { noun: 'liste', feminine: true, clear }),
         deleteListsAction(rows, (list) => remove.mutateAsync(list.id), clear),
       ]}
@@ -94,7 +99,7 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
         actions: (
           <Group gap="md">
             <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />
-            <ActionButton icon={<PlusIcon aria-hidden />} onClick={createList} loading={create.isPending}>
+            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => createList()} menu={[newDraftEntry(() => createList(true))]} loading={create.isPending}>
               Nouvelle liste
             </ActionButton>
           </Group>
@@ -116,6 +121,7 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
               {list.label}
             </Anchor>
             {list.archived && <ArchivedBadge feminine size="xs" />}
+            {list.draft && <DraftBadge size="xs" />}
           </Group>
         ),
         categories: (
@@ -174,7 +180,7 @@ export function ListsTable({ projectId = null }: { projectId?: string | null }) 
                 onClick: () => openFormPanel(`Utiliser « ${list.label} »`, (close) => <ListUseForm listId={list.id} label={list.label} portions={list.portions} onDone={close} />),
               },
               !list.archived && rowMenuEntry(duplicateRowsAction([list], duplicateList)),
-              archiveEntry({ archived: list.archived, type: 'Liste', label: list.label, feminine: true }, setArchived, list.id),
+              archiveEntry({ archived: list.archived, draft: list.draft, type: 'Liste', label: list.label, feminine: true }, setArchived, list.id),
               rowMenuEntry(deleteListsAction([list], (row) => remove.mutateAsync(row.id))),
             ]}
           />

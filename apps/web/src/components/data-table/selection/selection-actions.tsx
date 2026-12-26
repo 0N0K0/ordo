@@ -2,6 +2,7 @@ import { ArchiveIcon, ArrowCounterClockwiseIcon, CopyIcon, TrashIcon } from '@ph
 import type { ReactNode } from 'react';
 import { countOf, plural } from '../../../lib/text';
 import { type ArchiveMutation, archivedMessage } from '../../../lib/archive';
+import { draftArchiveHint } from '../../../lib/drafts';
 import { notifySuccess, notifyWithUndo, onMutationError, notifyFailure } from '../../feedback/notify';
 import { confirmDestructive } from '../../dialogs/confirm-destructive';
 import type { RowMenuEntry } from '../../actions/ActionsMenu';
@@ -205,6 +206,8 @@ export function switchRowsAction({
  * @param {(archived: boolean) => () => void} [options.undo] Undo, putting each row back as it was. Optional. Default = the opposite switch.
  * @param {() => void} [options.clear] Clears the selection once done. Optional.
  * @param {boolean} [options.loading] Running. Optional.
+ * @param {boolean} [options.drafts] Some rows are drafts, never archived: « Archiver » disabled, « Rendez-les actifs pour
+ * l’archiver. » in its tooltip. Optional. Default = false.
  * @returns {SelectionAction} Action.
  */
 export function archiveRowsAction({
@@ -216,6 +219,7 @@ export function archiveRowsAction({
   undo,
   clear,
   loading,
+  drafts = false,
 }: {
   archived: boolean;
   apply: (archived: boolean) => Promise<unknown>;
@@ -225,8 +229,9 @@ export function archiveRowsAction({
   undo?: (archived: boolean) => () => void;
   clear?: () => void;
   loading?: boolean;
+  drafts?: boolean;
 }): SelectionAction {
-  return switchRowsAction({
+  const action = switchRowsAction({
     on: archived,
     labels: ['Archiver', 'Restaurer'],
     icons: [<ArchiveIcon key="on" aria-hidden />, <ArrowCounterClockwiseIcon key="off" aria-hidden />],
@@ -236,11 +241,14 @@ export function archiveRowsAction({
     undo,
     clear,
   });
+  // Restored ones are never drafts: only « Archiver » is refused.
+  return drafts && !archived ? { ...action, disabled: true, hint: draftArchiveHint(feminine, count) } : action;
 }
 
 /**
  * « Archiver » / « Restaurer » of the elements checked, with the archive mutation of their kind (`useSetArchived`):
- * archives them unless all are, then restores them; « 3 listes archivées. » told with its undo.
+ * archives them unless all are, then restores them; « 3 listes archivées. » told with its undo. A draft among them
+ * disables « Archiver » (a draft is never archived).
  * @param {readonly T[]} rows Elements checked.
  * @param {ArchiveMutation} mutation Archive mutation of their kind.
  * @param {object} options Options.
@@ -250,7 +258,7 @@ export function archiveRowsAction({
  * @param {() => void} [options.clear] Clears the selection once done. Optional.
  * @returns {SelectionAction} Action.
  */
-export function archiveItemsAction<T extends { id: string; archived?: boolean | null }>(
+export function archiveItemsAction<T extends { id: string; archived?: boolean | null; draft?: boolean | null }>(
   rows: readonly T[],
   mutation: ArchiveMutation,
   { noun, many, feminine, clear }: { noun: string; many?: string; feminine?: boolean; clear?: () => void },
@@ -262,6 +270,7 @@ export function archiveItemsAction<T extends { id: string; archived?: boolean | 
     count: rows.length,
     feminine,
     clear,
+    drafts: rows.some((row) => row.draft),
   });
 }
 
@@ -314,8 +323,8 @@ export function duplicateRowsAction<R, C>(rows: readonly R[], { loading, disable
  * @returns {RowMenuEntry} Menu entry.
  */
 export function rowMenuEntry(action: SelectionAction): RowMenuEntry {
-  const { label, icon, destructive, danger, disabled } = action;
-  return { label, icon, disabled, danger: danger || !!destructive, onClick: () => runAction(action) };
+  const { label, icon, destructive, danger, disabled, hint } = action;
+  return { label, icon, disabled, hint, danger: danger || !!destructive, onClick: () => runAction(action) };
 }
 
 /**

@@ -43,6 +43,20 @@ Testés par `apps/web/test/field-group.test.ts` (`soloFields`, `committedFields`
 - `paramsRequest(params, keys)`, `ParamsRequest` (type) : la demande que font des paramètres de l'adresse (`/alarms?edit=…`) : leurs valeurs (null : absent) et une clé qui la distingue d'une autre (la même demande, la même clé), dès qu'un au moins est donné ; aucune sinon. Utilisé par `useParamsRequest`.
 - `changedParams(current, changes, only?)`, `ParamChanges` (type) : paramètres d'une adresse une fois changés (une valeur en pose un ; `null`, `undefined` ou vide le retire), les autres gardés ou retirés (`only`), sans toucher à `current`. Utilisé par `useSetParams` et `movedTabPath`. Testé par `apps/web/test/params-request.test.ts`.
 
+## Brouillons (`drafts.ts`)
+
+Voir [Règles : brouillons](../business-rules/cross-cutting/drafts.md#où-une-tâche-ou-une-routine-en-brouillon-ne-compte-pas).
+
+- `DraftableKind` (type, réexporté du schéma GraphQL) : sortes d'éléments qui peuvent être des brouillons (`TASK`, `ROUTINE`, `TREASURY_ENTRY`, `TREASURY_BUDGET`, `RECURRING_INVOICE`, `SHOPPING_LIST`, `LIST`).
+- `activeWord(feminine?, count?)` : « actif » accordé (« active », « actifs »…).
+- `draftActionLabel(draft, feminine?)` : ce que fait un clic : « Mettre en brouillon » ou « Rendre actif » / « Rendre active » ; imposé par eslint (ces mots écrits à la main interdits). Utilisé par `draftStates`, `draftRowsAction`.
+- `draftedMessage(label, draft, { feminine, count })` : « Tâche « Bilan » mise en brouillon. », « 3 routines rendues actives. ». Utilisé par `draftRowsAction`.
+- `draftArchiveHint(feminine?, count?)` : « Rendez-le actif pour l’archiver. » (« Rendez-la active… », « Rendez-les actifs pour les archiver. ») : infobulle de « Archiver » désactivé sur un brouillon (`archiveEntry`, `archiveRowsAction`).
+- `draftTitle(title, draft?)` : titre du panneau d’un nouvel élément, suivi de « en brouillon » quand il est créé en brouillon (« Nouvelle tâche en brouillon »). Utilisé par `useTaskActions`, `openRoutineForm`, `BudgetsPanel`, `TreasuryPage`, `openRecurringForm`, `DocumentEditor`, `openNewShoppingList`.
+- `DraftMutation` (interface) : `{ mutateAsync, isPending? }`, lue par `draftRowsAction`.
+- Testé par `apps/web/test/drafts.test.ts`.
+- `withoutDrafts(items, keep?)` : éléments qui comptent, les brouillons laissés de côté, dans leur ordre (sauf les valeurs actuelles d'un choix, `keep`) ; imposé par eslint (`filter(x => !x.draft)` interdit). Utilisé par les choix d'une liste (`ListPicker`, `ListLinksField`, `NewShoppingListForm`), d'un mouvement qui paie (`EntryPicker` `noDrafts`), des tâches et routines d'un temps (`timeTasks`, `timeRoutineOptions`), l’avancement des sous-tâches (`subtaskProgress`), des jalons (`MilestonesPanel`) et des sprints (`SprintsPanel`), les graphiques (`useChartData`), les tâches et routines de l’accueil (`useMyTodayTasks`, `useHomeTasks`, `RoutinesCard`), la coche groupée des routines (`RoutineBulkBar`), les listes d’achats en cours de l’accueil (`LifeCards`), le prévisionnel des graphiques de trésorerie (`finance-records.ts`).
+
 ## Archivage (`archive.ts`)
 
 Calcul de l’archivage ; la mutation `setArchived` est dans [API](api.md#archivets).
@@ -58,6 +72,7 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).
 - `archivedMessage(label, archived, { feminine, count, cascade })` : « « Courses » archivée. », « 3 listes restaurées. », avec ce qui est archivé avec (« avec ses projets »).
 - `ArchiveMutation` (interface) : `{ mutateAsync }`, lue par `archiveWithUndo` et `archiveEntry` ([Actions](components/actions.md#archive-entriestsx)).
 - `unarchivedOffered(items, keep?)` : quels nœuds d'un arbre peuvent être choisis (non archivés, plus les valeurs en cours ; un parent archivé reste grisé au-dessus).
+- `archivedAbove(byId, id)` : un élément d'un arbre est-il en lecture seule par un ancêtre archivé (un brouillon reste brouillon sous un parent archivé). Testé (`apps/web/test/drafts.test.ts`). Utilisé par `TaskPanel` et `RoutineForm` (`DraftButton`).
 - `archivedIds(items)` : ids des éléments archivés.
 - `archivedLabel(item, feminine?)` : libellé suivi de « (archivé) » / « (archivée) ».
 
