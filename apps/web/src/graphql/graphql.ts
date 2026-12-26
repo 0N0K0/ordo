@@ -192,6 +192,7 @@ export type ArchivableKind =
   | 'TASK_TYPE'
   | 'TREASURY_ACCOUNT'
   | 'TREASURY_BUDGET'
+  | 'TREASURY_CARD'
   | 'TREASURY_COUNTERPARTY'
   | 'TREASURY_ENTRY'
   | 'TREASURY_PAYMENT_METHOD'
@@ -1461,6 +1462,7 @@ export type SettingsListKind =
   | 'TASK_STATUS'
   | 'TASK_TYPE'
   | 'TREASURY_ACCOUNT'
+  | 'TREASURY_CARD'
   | 'TREASURY_COUNTERPARTY'
   | 'TREASURY_PAYMENT_METHOD';
 
@@ -2007,6 +2009,8 @@ export type TreasuryEntryInput = {
   allocations: Array<TreasuryAllocationInput>;
   /** Signed: money in positive, money out negative. */
   amount: number;
+  /** Deferred debit card it is paid with (none: its account itself); its account and payment method are the card’s. */
+  cardId?: string | number | null | undefined;
   /** Its categories, a set (none on a split entry: on its lines). */
   categoryIds?: Array<string | number> | null | undefined;
   clientId?: string | number | null | undefined;
@@ -2014,6 +2018,8 @@ export type TreasuryEntryInput = {
   contextId?: string | number | null | undefined;
   counterpartyId?: string | number | null | undefined;
   date: string;
+  /** On a card: month the card debits it, YYYY-MM (a repeated forecast: its first occurrence, the same month or the next). */
+  debitMonth?: string | null | undefined;
   /** Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has. */
   exceptions?: unknown;
   label: string;
@@ -2023,6 +2029,7 @@ export type TreasuryEntryInput = {
   linkedEntryIds?: Array<string | number> | null | undefined;
   /** Lines of other entries linked to it as a whole (it has no lines); omitted: those it has. */
   linkedLineIds?: Array<string | number> | null | undefined;
+  /** On a card: the card’s (omitted or null: taken from it; another one is refused). */
   methodId?: string | number | null | undefined;
   note?: string | null | undefined;
   projectId?: string | number | null | undefined;
@@ -2103,6 +2110,8 @@ export type TreasuryEntryPatch = {
   allocations?: Array<TreasuryAllocationInput> | null | undefined;
   /** Signed: money in positive, money out negative. */
   amount?: number | null | undefined;
+  /** Deferred debit card it is paid with (none: its account itself); its account and payment method are the card’s. */
+  cardId?: string | number | null | undefined;
   /** Its categories, a set (none on a split entry: on its lines). */
   categoryIds?: Array<string | number> | null | undefined;
   clientId?: string | number | null | undefined;
@@ -2110,6 +2119,8 @@ export type TreasuryEntryPatch = {
   contextId?: string | number | null | undefined;
   counterpartyId?: string | number | null | undefined;
   date?: string | null | undefined;
+  /** On a card: month the card debits it, YYYY-MM (a repeated forecast: its first occurrence, the same month or the next). */
+  debitMonth?: string | null | undefined;
   /** Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has. */
   exceptions?: unknown;
   label?: string | null | undefined;
@@ -2119,6 +2130,7 @@ export type TreasuryEntryPatch = {
   linkedEntryIds?: Array<string | number> | null | undefined;
   /** Lines of other entries linked to it as a whole (it has no lines); omitted: those it has. */
   linkedLineIds?: Array<string | number> | null | undefined;
+  /** On a card: the card’s (omitted or null: taken from it; another one is refused). */
   methodId?: string | number | null | undefined;
   note?: string | null | undefined;
   projectId?: string | number | null | undefined;
@@ -5784,7 +5796,7 @@ export type TreasuryProjectionQueryVariables = Exact<{
 }>;
 
 
-export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, accounts: Array<{ accountId: string, balance: number, series: Array<{ date: string, balance: number, forecast: boolean }> }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, occurrenceDate: string | null, accountId: string | null, archived: boolean, parts: Array<{ amount: number, contextId: string | null }> }> } };
+export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, accounts: Array<{ accountId: string, balance: number, series: Array<{ date: string, balance: number, forecast: boolean }> }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, occurrenceDate: string | null, accountId: string | null, archived: boolean, cardId: string | null, debitMonth: string | null, debitDoneOn: string | null, parts: Array<{ amount: number, contextId: string | null }> }> } };
 
 export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, loanLineCount: number, budgetCount: number, commentCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
 
@@ -14738,6 +14750,9 @@ export const TreasuryProjectionDocument = new TypedDocumentString(`
       occurrenceDate
       accountId
       archived
+      cardId
+      debitMonth
+      debitDoneOn
       parts {
         amount
         contextId

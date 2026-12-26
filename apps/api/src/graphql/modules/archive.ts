@@ -54,6 +54,7 @@ const TYPES = [
   'DocumentStatus',
   'ScheduleType',
   'TreasuryPaymentMethod',
+  'TreasuryCard',
   'StockLocation',
 ] as const;
 

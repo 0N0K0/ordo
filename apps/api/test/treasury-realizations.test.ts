@@ -1,7 +1,8 @@
 import { DEFAULT_RECURRENCE, forecastOccurrences, occurrenceDates, parseDay, ruleApart, storedRepetition, type OccurringForecast, type RuleException } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../src/generated/prisma/client';
-import { occurringForecast, realizationOf } from '../src/services/treasury/treasury';
+import { realizationOf } from '../src/services/treasury/treasury';
+import { occurringForecast } from '../src/services/treasury/treasury-occurrences';
 
 /** « Tous les lundis, 5 fois » from Monday 2 November 2026. */
 const FIVE_MONDAYS = { ...DEFAULT_RECURRENCE, weekdays: [1], count: 5 };

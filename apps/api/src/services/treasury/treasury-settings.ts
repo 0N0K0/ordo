@@ -10,7 +10,7 @@ import { usableCategoryIds } from '../categories/usable';
 import { prisma } from '../../db';
 import type { SettingsListRows } from '../core/settings-lists';
 import type { TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
-import { fieldError, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { invoiceCategories, setInvoiceCategorySets, type InvoiceCategories } from '../accounting/company';
 import { findActive } from '../core/archive';
 import { CATEGORY_ID } from '../core/relations';
@@ -86,11 +86,12 @@ export async function updatePaymentMethod(id: string, changes: Partial<TreasuryP
 }
 
 /**
- * Deletes a payment method; its entries lose it.
+ * Deletes a payment method no card has (such a method is archived instead); its entries lose it.
  * @param {string} id Method id.
  * @returns {Promise<void>}
  */
 export async function deletePaymentMethod(id: string): Promise<void> {
+  if (await prisma.treasuryCard.count({ where: { methodId: id } })) throw clientError('BAD_USER_INPUT', 'Des cartes ont ce moyen de paiement : archivez-le plutôt.');
   await deletingFilterValues([id], () => deleteOrNotFound(prisma.treasuryPaymentMethod.deleteMany({ where: { id } }), 'Moyen de paiement'));
 }
 

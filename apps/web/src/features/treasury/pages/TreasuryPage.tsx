@@ -12,7 +12,7 @@ import { useEntryCellSave } from '../hooks/use-entry-cell-save';
 import { useEntryDuplicate } from '../hooks/use-entry-duplicate';
 
 import { Anchor, Badge, Group, Select, Stack, Text } from '@mantine/core';
-import { mapById } from '@ordo/shared';
+import { mapById, movesAccount } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { archiveEntry } from '../../../components/actions/archive-entries';
@@ -126,7 +126,7 @@ export function TreasuryPage() {
   const forecastOf = ({ item }: ForecastRow) => (item.entryId ? forecastById.get(item.entryId) : undefined);
   // Rows whose splits are unfolded.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const forecastKey = ({ item, index }: ForecastRow) => `${item.kind}-${item.entryId ?? item.documentId ?? item.importedDocumentId ?? item.recurringInvoiceId}-${item.dueDate}-${index}`;
+  const forecastKey = ({ item, index }: ForecastRow) => `${item.kind}-${item.entryId ?? item.documentId ?? item.importedDocumentId ?? item.recurringInvoiceId ?? item.cardId}-${item.dueDate}-${index}`;
   const unfold = (key: string) =>
     setUnfolded((current) => {
       const next = new Set(current);
@@ -140,7 +140,8 @@ export function TreasuryPage() {
     tableKey: 'treasury-forecast',
     getKey: forecastKey,
     columns,
-    rows: (projection?.items ?? []).map((item, index) => ({ item, index })),
+    // A movement on a card does not change the balance: the debit of its card stands for it here.
+    rows: (projection?.items ?? []).flatMap((item, index) => (movesAccount(item) ? [{ item, index }] : [])),
     title: 'Prévisionnel',
     startFooter: AMOUNT_START_FOOTER,
     archived: (row) => row.item.archived || (forecastOf(row)?.archived ?? false),

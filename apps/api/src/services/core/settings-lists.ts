@@ -26,6 +26,7 @@ export const SETTINGS_LISTS = {
   TREASURY_ACCOUNT: 'treasuryAccount',
   TREASURY_PAYMENT_METHOD: 'treasuryPaymentMethod',
   TREASURY_COUNTERPARTY: 'treasuryCounterparty',
+  TREASURY_CARD: 'treasuryCard',
   STOCK_LOCATION: 'stockLocation',
   SAVED_COUNTDOWN: 'savedCountdown',
   TASK_AUTOMATION: 'taskAutomation',

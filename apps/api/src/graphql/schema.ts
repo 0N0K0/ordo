@@ -17,6 +17,7 @@ import './modules/geo';
 import './modules/accounting';
 import './modules/accounting-documents';
 import './modules/treasury';
+import './modules/treasury-cards';
 import './modules/catalog';
 import './modules/dashboards';
 import './modules/github';

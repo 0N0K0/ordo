@@ -654,9 +654,9 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
 }
 
 /**
- * Puts entries into the split of an actual entry (a deferred debit card: the purchases entered one by one become
- * lines of the monthly withdrawal, so that they do not count twice): each becomes lines of it (`movedLines`), its
- * settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
+ * Puts entries into the split of an actual entry (purchases entered one by one become lines of the entry paying them
+ * at once, so that they do not count twice): each becomes lines of it (`movedLines`; its card, payment method and
+ * client lost, the target keeping its own), its settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
  * only may also go into a forecast not repeated; an actual entry goes into an actual entry only. Copied (`copy`), each
  * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
  * @param {MoveIntoSplitInput} input Entries and target.

@@ -251,6 +251,9 @@ const ProjectionDocument = graphql(`
         occurrenceDate
         accountId
         archived
+        cardId
+        debitMonth
+        debitDoneOn
         parts {
           amount
           contextId

@@ -1,11 +1,14 @@
 import { parseDay, statementImportSchema, type StatementImportInput } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
-import { IMPORT_TIMEOUT_REFUSAL, parseInput, rethrowTimeout } from '../../graphql/errors';
+import { clientError, IMPORT_TIMEOUT_REFUSAL, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { realizeForecast } from './treasury';
 import { lockEntries } from './treasury-locks';
 import { assertActive } from '../core/archive';
 import { toDecimal } from '../core/decimal';
 import { toJson } from '../core/json';
+
+/** Refusal of realizing, from the statement of an account, a forecast on a card of another account. */
+export const CARD_OF_OTHER_ACCOUNT = 'Une prévision sur une carte d’un autre compte ne se réalise pas depuis ce relevé.';
 
 /** Time an import may take before it is rolled back (a statement of a few thousand operations). */
 const STATEMENT_IMPORT_TIMEOUT = 120_000;
@@ -40,6 +43,8 @@ async function importedRows(data: ReturnType<typeof statementImportSchema.parse>
   for (const row of data.rows) {
     if (row.forecastId) {
       const entry = await realizeForecast(row.forecastId, row.occurrence ?? row.date, { date: row.date, amount: row.amount });
+      // A forecast on a card of another account: its account is the card's.
+      if (entry.cardId && entry.accountId !== data.accountId) throw clientError('BAD_USER_INPUT', CARD_OF_OTHER_ACCOUNT);
       // The bank label is kept with the realized forecast's own; on another account than the forecast's, no longer what
       // was ticked off.
       await prisma.treasuryEntry.update({
