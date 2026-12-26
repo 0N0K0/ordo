@@ -2,7 +2,7 @@ import { DEFAULT_RECURRENCE, DRAFT_MOVED_MESSAGE, formatOptionalDay, REPEATED_LI
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createAccount, createEntry as createTreasuryEntry } from '../src/services/treasury/treasury';
-import { LINES_OF_ONE_ENTRY, NIL_LINES, SAME_ENTRY, transferLines, transferLinesToNewEntry } from '../src/services/treasury/treasury-line-transfers';
+import { duplicateLines, LINES_OF_ONE_ENTRY, NIL_LINES, SAME_ENTRY, transferLines, transferLinesToNewEntry } from '../src/services/treasury/treasury-line-transfers';
 import { createCard } from '../src/services/treasury/treasury-cards';
 import { setPointed } from '../src/services/treasury/treasury-pointing';
 import { createCounterparty, createPaymentMethod } from '../src/services/treasury/treasury-settings';
@@ -270,6 +270,53 @@ describe('transférer des lignes vers un mouvement existant', () => {
       await expect(transferLines({ lineIds: [scene.ice.id], targetId: other.id })).rejects.toThrow('Élément archivé');
       expect(await linesOf(scene.origin.id)).toHaveLength(3);
       expect(await linesOf(other.id)).toHaveLength(1);
+    });
+  });
+});
+
+describe('dupliquer des lignes', () => {
+  it('each copy right after its line, with what it carries but its links, realization and pointing; the entry keeps its amount', async () => {
+    await inWorkspace(async () => {
+      const { origin, ice, share, categoryId, relationId } = await shopping();
+      await prisma.treasuryLineLink.create({ data: { fromId: ice.id, toId: share.id } });
+      await setPointed({ lineIds: [ice.id], pointed: true });
+      const duplicated = await duplicateLines({ lineIds: [share.id, ice.id] });
+      expect(fromDecimal(duplicated.amount)).toBe(-100);
+      const lines = await linesOf(origin.id);
+      expect(lines.map((line) => [line.label, line.mode, fromDecimal(line.value), line.position])).toEqual([
+        ['Glace', 'AMOUNT', -30, 0],
+        ['Glace', 'AMOUNT', -30, 1],
+        [null, 'PERCENT', 20, 2],
+        [null, 'PERCENT', 20, 3],
+        ['Pain', 'AMOUNT', -10, 4],
+      ]);
+      const copy = lines[1];
+      expect([copy.relationId, copy.loan, copy.categories.map((category) => category.categoryId), formatOptionalDay(copy.date), copy.url, copy.pointed, copy.links.length, copy.linkedBy.length]).toEqual([
+        relationId,
+        true,
+        [categoryId],
+        '2026-10-30',
+        'https://glace.example',
+        false,
+        0,
+        0,
+      ]);
+      // The origin line keeps its pointing and link.
+      expect([lines[0].pointed, lines[0].links.length]).toEqual([true, 1]);
+    });
+  });
+
+  it('the split may go past the amount (never refused); refused on an archived entry or lines of several entries', async () => {
+    await inWorkspace(async () => {
+      const { origin, ice, accountId } = await shopping();
+      await duplicateLines({ lineIds: [ice.id] });
+      await duplicateLines({ lineIds: [ice.id] });
+      expect((await linesOf(origin.id)).length).toBe(5);
+      const other = await entry(accountId, 'Pharmacie', -20, { lines: [{ ...LINE, label: 'Crème', value: -5 }] });
+      const [cream] = await linesOf(other.id);
+      await expect(duplicateLines({ lineIds: [ice.id, cream.id] })).rejects.toThrow(LINES_OF_ONE_ENTRY);
+      await setArchived('TREASURY_ENTRY', [other.id], true);
+      await expect(duplicateLines({ lineIds: [cream.id] })).rejects.toThrow('Élément archivé');
     });
   });
 });

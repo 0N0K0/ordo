@@ -268,6 +268,8 @@ const StatementRowInput = builder.inputType('TreasuryStatementRowInput', {
     amount: t.float({ required: true }),
     forecastId: t.id({ description: 'Forecast it realizes.' }),
     occurrence: t.field({ type: 'Date', description: 'Occurrence of a repeated forecast it realizes.' }),
+    cardId: t.id({ description: 'With month: the debit of a deferred debit card it is (that month ticked « prélèvement effectué » on its day, no entry created).' }),
+    month: t.string({ description: 'With cardId: the month debited, YYYY-MM.' }),
   }),
 });
 
@@ -1326,13 +1328,13 @@ builder.mutationFields((t) => ({
   }),
   importTreasuryStatement: t.field({
     type: 'JSON',
-    description: 'Creates the operations of a bank statement in an account (or realizes their forecasts); keeps the column mapping.',
+    description: 'Creates the operations of a bank statement in an account (or realizes their forecasts, or ticks the debits of cards they are); keeps the column mapping. Gives { created, realized, debited }.',
     args: { accountId: t.arg.id({ required: true }), mapping: t.arg({ type: 'JSON' }), rows: t.arg({ type: [StatementRowInput], required: true }) },
     resolve: (_root, { accountId, mapping, rows }) =>
       statements.importStatement({
         accountId,
         mapping: unchecked(mapping ?? null),
-        rows: rows.map((row) => ({ ...row, forecastId: row.forecastId ?? null, occurrence: row.occurrence ?? null })),
+        rows: rows.map(({ cardId, month, ...row }) => ({ ...row, forecastId: row.forecastId ?? null, occurrence: row.occurrence ?? null, cardDebit: cardId || month ? { cardId: cardId ?? '', month: month ?? '' } : null })),
       }),
   }),
   saveTreasuryContext: t.prismaField({
@@ -1559,6 +1561,13 @@ builder.mutationFields((t) => ({
       'Transfers lines of the split of an entry (an actual entry or a simple forecast) into the split of another one, with all they carry; both keep their amount (what the lines split is not split any more in the entry they leave). Gives the entry taking them.',
     args: { lineIds: t.arg.idList({ required: true }), targetId: t.arg.id({ required: true }) },
     resolve: (query, _root, args) => reloaded(prisma.treasuryEntry, query, transfers.transferLines(args)),
+  }),
+  duplicateTreasuryEntryLines: t.prismaField({
+    type: 'TreasuryEntry',
+    description:
+      'Duplicates lines of the split of an entry, each copy right after its line (neither its links, nor the occurrence it realizes, nor its pointing); the entry keeps its amount (what is not split shrinks, or the split goes past it). Gives the entry back as saved.',
+    args: { lineIds: t.arg.idList({ required: true }) },
+    resolve: (query, _root, args) => reloaded(prisma.treasuryEntry, query, transfers.duplicateLines(args)),
   }),
   transferTreasuryEntryLinesToNewEntry: t.prismaField({
     type: 'TreasuryEntry',

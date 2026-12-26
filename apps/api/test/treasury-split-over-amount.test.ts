@@ -235,7 +235,7 @@ describe('a split may go past the amount of its entry: never refused', () => {
 
   it('a statement import realizing a split forecast for less than its lines is not refused', async () => {
     ROWS.treasuryEntry = storedEntry({ status: 'FORECAST', amount: decimal(-900), label: 'Loyer + charges', lines: [storedLine('rent', -800, 0), storedLine('charges', -100, 1)] });
-    await expect(inPerso(() => importStatement({ accountId: 'account', mapping: null, rows: [{ date: '2026-11-03', label: 'PRLV LOYER', amount: -850, forecastId: 'entry' }] }))).resolves.toEqual({ created: 0, realized: 1 });
+    await expect(inPerso(() => importStatement({ accountId: 'account', mapping: null, rows: [{ date: '2026-11-03', label: 'PRLV LOYER', amount: -850, forecastId: 'entry' }] }))).resolves.toEqual({ created: 0, realized: 1, debited: 0 });
   });
 
   it('entries put into a split: saved when they take it past its amount, or further past it', async () => {

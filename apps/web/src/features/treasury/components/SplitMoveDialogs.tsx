@@ -14,7 +14,7 @@ import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useTreasuryMutations, type TreasuryAccount } from '../api';
 import { DIRECTION_OPTIONS } from '../lib/direction';
 import type { LinkCandidate } from '../lib/lines';
-import { copyOnly, groupDefaults, groupedText, lostOnMove, movedIntoText, type MovedEntry } from '../lib/split-moves';
+import { copyOnly, groupDefaults, groupedText, groupOnCard, lostOnMove, movedIntoText, type MovedEntry } from '../lib/split-moves';
 import { SplitTargetField } from './entry-links';
 
 /**
@@ -164,7 +164,8 @@ interface GroupEntriesDialogProps {
 
 /**
  * « Grouper »: the new entry the entries become lines of (label, account, day, direction and amount: by default their
- * common account, latest day and the sum of their amounts), what they become (and lose, moved), « Garder les
+ * common account, latest day and the sum of their amounts; entries all on the same card, the account of the card, read
+ * only: the new entry stays on the card and its month of debit), what they become (and lose, moved), « Garder les
  * mouvements (copier) », then the confirmation (it deletes them, unless copied). Toast « 3 mouvements groupés dans
  * « Carte ». » (copied: « copiés »).
  * @param {GroupEntriesDialogProps} props Component props.
@@ -181,13 +182,24 @@ export function GroupEntriesDialog({ entries, accounts, onDone }: GroupEntriesDi
   const [amount, setAmount] = useState(Math.abs(defaults.amount));
   const ready = label.trim() && accountId && date && amount > 0;
   const [copy, copyChoice] = useCopyChoice(entries);
+  // All on the same card (and month, repeated forecasts apart): the new entry stays on it, on its account.
+  const onCard = groupOnCard(entries);
   return (
     <Stack gap="md">
       <MoveOutcome entries={entries} into="d’un nouveau mouvement" kept={copy} />
       {copyChoice}
       <LabelField data-autofocus value={label} onChange={(event) => setLabel(event.currentTarget.value)} />
       <SimpleGrid cols={2} spacing="sm">
-        <Select label="Compte" required {...itemSelectProps(open, accountId)} allowDeselect={false} value={accountId} onChange={setAccountId} />
+        <Select
+          label="Compte"
+          required
+          {...itemSelectProps(open, accountId)}
+          allowDeselect={false}
+          value={accountId}
+          readOnly={onCard}
+          description={onCard ? 'Celui de la carte : le mouvement reste sur la carte et son mois de prélèvement.' : undefined}
+          onChange={setAccountId}
+        />
         <DateField label="Date d’exécution" required value={date} onChange={setDate} />
       </SimpleGrid>
       <Group gap="sm" align="flex-end" wrap="nowrap">

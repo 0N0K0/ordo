@@ -23,17 +23,18 @@ builder.prismaObject('TreasuryCard', {
 });
 
 const CardOccurrenceRef = builder.objectRef<cards.CardOccurrence>('TreasuryCardOccurrence').implement({
-  description: 'Occurrence of a forecast on a card counted in the debit of a month: still expected, its parts not realized.',
+  description: 'Occurrence of a forecast on a card in the debit of a month: still expected, its parts not realized; counted or not (`counted`).',
   fields: (t) => ({
     entryId: t.exposeID('entryId'),
     occurrence: t.exposeString('occurrence', { description: 'Day of the rule (a simple forecast: its day), YYYY-MM-DD.' }),
     amount: t.float({ description: 'Signed amount still expected.', resolve: (occurrence) => fromCents(occurrence.amount) }),
+    counted: t.exposeBoolean('counted', { description: 'Counted in the total: not in a month ticked « prélèvement effectué » (not realized yet), nor of a draft.' }),
   }),
 });
 
 const CardDebitRef = builder.objectRef<cards.CardDebit>('TreasuryCardDebit').implement({
   description:
-    'Debit of a card for a month, computed (read only): the total of its actual movements and of the occurrences of its forecasts still expected of that month; expected on its day in theory until ticked « prélèvement effectué », then actual that day.',
+    'Debit of a card for a month, computed (read only): the total of its actual movements and of the occurrences of its forecasts still expected of that month; expected on its day in theory until ticked « prélèvement effectué », then actual that day, of its actual movements only.',
   fields: (t) => ({
     cardId: t.exposeID('cardId'),
     label: t.string({ description: 'Its label, as its line reads (« Prélèvement de la carte X »).', resolve: (debit) => cards.cardDebitLabel(debit.label) }),
@@ -50,7 +51,7 @@ const CardDebitRef = builder.objectRef<cards.CardDebit>('TreasuryCardDebit').imp
       description: 'Its movements: actual entries and forecasts (a repeated one in each month it counts in), by date.',
       resolve: (query, debit) => prisma.treasuryEntry.findMany({ ...query, where: { id: { in: debit.entryIds } }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }),
     }),
-    occurrences: t.field({ type: [CardOccurrenceRef], description: 'Occurrences of its forecasts counted (a simple forecast: one).', resolve: (debit) => debit.occurrences }),
+    occurrences: t.field({ type: [CardOccurrenceRef], description: 'Occurrences of its forecasts still expected (a simple forecast: one), counted or not.', resolve: (debit) => debit.occurrences }),
   }),
 });
 
@@ -84,6 +85,7 @@ builder.queryFields((t) => ({
       accountId: t.arg.id({ description: 'The cards of one account. None: all.' }),
       doneFrom: t.arg({ type: 'Date', description: 'Only the months ticked « prélèvement effectué » from that day (the months asked for left aside).' }),
       doneTo: t.arg({ type: 'Date', description: 'Only the months ticked « prélèvement effectué » until that day (the months asked for left aside).' }),
+      drafts: t.arg.boolean({ description: 'The occurrences of draft forecasts listed too, never counted. None: left out.' }),
     },
     resolve: (_root, args) =>
       cards.cardDebits({
@@ -92,6 +94,7 @@ builder.queryFields((t) => ({
         ...(args.cardId && { cardIds: [args.cardId] }),
         ...(args.accountId && { accountIds: [args.accountId] }),
         ...((args.doneFrom || args.doneTo) && { done: { from: args.doneFrom ?? null, to: args.doneTo ?? null } }),
+        drafts: args.drafts ?? false,
       }),
   }),
 }));

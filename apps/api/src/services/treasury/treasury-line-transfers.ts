@@ -1,4 +1,5 @@
 import {
+  duplicateLinesSchema,
   DRAFT_MOVED_MESSAGE,
   formatDay,
   fromCents,
@@ -9,6 +10,7 @@ import {
   sumOf,
   transferLinesSchema,
   transferLinesToNewEntrySchema,
+  type DuplicateLinesInput,
   type TransferLinesInput,
   type TransferLinesToNewEntryInput,
 } from '@ordo/shared';
@@ -16,9 +18,10 @@ import { inTransaction, prisma } from '../../db';
 import type { TreasuryEntry } from '../../generated/prisma/client';
 import { fieldError, notFound, parseInput } from '../../graphql/errors';
 import { refuseArchived } from '../core/archive';
+import { atPosition, BY_POSITION } from '../core/ordering';
 import { fromDecimal } from '../core/decimal';
 import { lockEntries } from './treasury-locks';
-import { appendLines, MOVED_ENTRY, movedLines, sourceOf, splitTarget, type MovedEntry, type Target } from './treasury-moves';
+import { appendLines, MOVED_ENTRY, movedLines, sourceOf, splitTarget, storedLineFields, TARGET, type MovedEntry, type MovedLine, type Target } from './treasury-moves';
 import { createEntry } from './treasury';
 import { cardOfMovement } from './treasury-cards';
 
@@ -153,5 +156,34 @@ export async function transferLinesToNewEntry(input: TransferLinesToNewEntryInpu
     });
     await moveLines(origin, lineIds, await splitTarget(id, 'any'));
     return prisma.treasuryEntry.findUniqueOrThrow({ where: { id } });
+  });
+}
+
+/**
+ * Duplicates lines of the split of an entry (not archived), each copy right after its line, as « Dupliquer » copies a
+ * movement: its label, unit and value (a percentage stays one), beneficiary and loan, own day, categories, context,
+ * project, counterparty, link and supporting documents; neither its links, nor the occurrence it realizes, nor its
+ * pointing. The entry keeps its amount: what is not split shrinks, or the split goes past it (never refused). Written
+ * by `appendLines` (the one write of new lines into a split), then the lines put back in order. All or nothing, the
+ * entry locked.
+ * @param {DuplicateLinesInput} input Lines.
+ * @returns {Promise<TreasuryEntry>} Entry.
+ */
+export async function duplicateLines(input: DuplicateLinesInput): Promise<TreasuryEntry> {
+  const { lineIds } = parseInput(duplicateLinesSchema, input);
+  return inTransaction(async () => {
+    const entry = await entryOfLines(lineIds);
+    const chosen = entry.lines.filter((line) => lineIds.includes(line.id));
+    const copies: MovedLine[] = chosen.map((line) => ({ from: [], ...storedLineFields(line), linkedLineIds: [], linkedEntryIds: [], realized: null, pointed: false }));
+    await appendLines(await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entry.id }, include: TARGET }), copies, { note: entry.note });
+    // The copies, written after the other lines in the order of their lines, each put right after its line.
+    const all = await prisma.treasuryEntryLine.findMany({ where: { entryId: entry.id }, orderBy: BY_POSITION, select: { id: true, position: true } });
+    const own = new Set(entry.lines.map((line) => line.id));
+    const written = all.filter((line) => !own.has(line.id));
+    const copyOf = new Map(chosen.map((line, index) => [line.id, written[index].id]));
+    const order = entry.lines.flatMap((line) => [line.id, ...(copyOf.has(line.id) ? [copyOf.get(line.id)!] : [])]);
+    const positionOf = new Map(all.map((line) => [line.id, line.position]));
+    for (const [position, id] of order.entries()) if (positionOf.get(id) !== position) await prisma.treasuryEntryLine.update(atPosition(id, position));
+    return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entry.id } });
   });
 }

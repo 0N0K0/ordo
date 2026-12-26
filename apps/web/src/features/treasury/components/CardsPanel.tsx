@@ -1,7 +1,7 @@
 import { toggledIn } from '../../../lib/sets';
-import { Group, Stack, Text } from '@mantine/core';
+import { Badge, Group, Stack, Text } from '@mantine/core';
 import { mapById } from '@ordo/shared';
-import { ArrowsSplitIcon, CalendarPlusIcon, CheckIcon, CreditCardIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
+import { ArrowsSplitIcon, CalendarPlusIcon, CheckIcon, CreditCardIcon, HourglassIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableText } from '../../../components/data-table/cells/EditableCells';
@@ -15,6 +15,12 @@ import { selectedLabel } from '../../../components/data-table/selection/selectio
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
+import { DraftBadge } from '../../../components/feedback/DraftBadge';
+import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
+import { newDraftEntry } from '../../../components/actions/draft-entries';
+import { draftTitle, withoutDrafts } from '../../../lib/drafts';
+import { useSplitMoves } from '../hooks/use-split-moves';
+import { putOnCardActions } from './put-on-card';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
@@ -70,8 +76,8 @@ interface CardsPanelProps {
   cards: readonly TreasuryCard[];
   /** Opens the form of a movement or a forecast. */
   onEdit: (entry: TreasuryEntry | ForecastEntry) => void;
-  /** Opens the form of a new movement or forecast with starting values (the card and the month of debit). */
-  onNew: (status: 'ACTUAL' | 'FORECAST', values: Partial<EntryValues>) => void;
+  /** Opens the form of a new movement or forecast with starting values (the card and the month of debit), a draft forecast with `draft`. */
+  onNew: (status: 'ACTUAL' | 'FORECAST', values: Partial<EntryValues>, draft?: boolean) => void;
   /** Opens the realization of an occurrence of a forecast. */
   onRealize: (item: ProjectionItem) => void;
   /** « Dupliquer » of a movement or a forecast (`useEntryDuplicate`). */
@@ -93,7 +99,8 @@ interface CardsPanelProps {
 export function CardsPanel({ accounts, accountId, cards, onEdit, onNew, onRealize, onDuplicate, actions }: CardsPanelProps) {
   const today = parisToday();
   const { until } = defaultProjectionPeriod(today);
-  const { data: debits, isPending } = useTreasuryCardDebits({ toMonth: monthOfDay(until) });
+  // The draft forecasts listed too (greyed, never counted).
+  const { data: debits, isPending } = useTreasuryCardDebits({ toMonth: monthOfDay(until), drafts: true });
   const { data: entries, isPending: entriesPending } = useTreasuryEntries(ALL_ENTRIES);
   const { setCardDebitDone } = useTreasuryMutations();
   const deleteEntries = useDeleteEntries();
@@ -116,7 +123,10 @@ export function CardsPanel({ accounts, accountId, cards, onEdit, onNew, onRealiz
     first: CARD_VIEWS,
     startFooter: AMOUNT_START_FOOTER,
     archived: (row) => row.kind === 'entry' && row.entry.archived,
+    // A draft, or an occurrence of a month ticked not realized yet: out of the totals, as out of the debit.
+    uncounted: (row) => row.kind === 'entry' && !row.counted,
   });
+  const splitMoves = useSplitMoves(accounts);
   // A link to the period of a card: its card and month filtered, once the views are read.
   const [period, setPeriod] = useState<{ cardId: string; month: string } | null>(null);
   useParamsRequest(PERIOD_PARAMS, (values) => values.card && values.month && setPeriod({ cardId: values.card, month: values.month }));
@@ -169,7 +179,7 @@ export function CardsPanel({ accounts, accountId, cards, onEdit, onNew, onRealiz
         // A debit is computed: neither checked nor edited (its « Prélèvement effectué » apart).
         readOnly={(row) => row.kind === 'debit'}
         isArchived={(row) => row.kind === 'entry' && row.entry.archived}
-        // An occurrence still expected: greyed.
+        // An occurrence still expected (a draft too): greyed.
         isDone={(row) => row.kind === 'entry' && row.occurrence !== null}
         details={(row) =>
           row.kind === 'entry' && !row.entry.archived && unfolded.has(row.key) ? <EntryLinesTable entry={row.entry} env={env} amount={occurrenceAmountOf(row.entry, row.occurrence)} occurrence={row.occurrence} /> : null
@@ -221,6 +231,13 @@ export function CardsPanel({ accounts, accountId, cards, onEdit, onNew, onRealiz
             label: (
               <Group gap={4} wrap="nowrap">
                 <EditableText value={entry.label} label={labelOf('label', row, 'Libellé')} onSave={(label) => label && rowSave(row)('label')(entry, { label })} />
+                {entry.draft && <DraftBadge size="xs" />}
+                {/* An occurrence of a month ticked: not realized yet, out of its debit. */}
+                {!entry.draft && !row.counted && (
+                  <Badge size="xs" variant="light" color={FEEDBACK_COLORS.warning} leftSection={<HourglassIcon aria-hidden />}>
+                    Pas encore réalisée
+                  </Badge>
+                )}
                 <EntryUrl url={entry.url} label={entry.label} />
                 {(entry.lines.length > 0 || unfolded.has(row.key)) && <DetailsToggle opened={unfolded.has(row.key)} count={entry.lines.length} label={entry.label} onToggle={() => unfold(row.key)} />}
               </Group>
@@ -238,29 +255,34 @@ export function CardsPanel({ accounts, accountId, cards, onEdit, onNew, onRealiz
           if (row.kind === 'debit') {
             const card = cardById.get(row.debit.cardId);
             if (!card || card.archived) return null;
-            const values = cardPrefill(card, row.debit.month);
+            const values = cardPrefill(card, row.debit.month, today);
             return (
               <RowActions
                 name={row.debit.label}
                 primary={{ label: 'Nouveau mouvement', icon: <PlusIcon aria-hidden />, onClick: () => onNew('ACTUAL', values) }}
-                items={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => onNew('FORECAST', values) }]}
+                items={[
+                  { label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => onNew('FORECAST', values) },
+                  newDraftEntry(() => onNew('FORECAST', values, true), draftTitle('Nouvelle prévision', true)),
+                ]}
               />
             );
           }
           const { entry, occurrence } = row;
           const forecast = occurrence !== null;
+          // A draft is not realized (made active first).
+          const realizable = forecast && !entry.draft;
           return (
             <RowActions
               name={entry.label}
               primary={
                 entry.archived
                   ? undefined
-                  : forecast
+                  : realizable
                     ? { label: 'Réaliser', icon: <CheckIcon aria-hidden />, onClick: () => onRealize(occurrenceItem(row, today)) }
-                    : { label: 'Modifier le mouvement', icon: <PencilSimpleIcon aria-hidden />, onClick: () => onEdit(entry) }
+                    : { label: forecast ? 'Modifier la prévision' : 'Modifier le mouvement', icon: <PencilSimpleIcon aria-hidden />, onClick: () => onEdit(entry) }
               }
               items={[
-                forecast && !entry.archived && { label: 'Modifier la prévision', icon: <PencilSimpleIcon aria-hidden />, onClick: () => onEdit(entry) },
+                realizable && !entry.archived && { label: 'Modifier la prévision', icon: <PencilSimpleIcon aria-hidden />, onClick: () => onEdit(entry) },
                 // A copy stays on its card: not on an archived one.
                 !entry.archived && !cardById.get(row.debit.cardId)?.archived && rowMenuEntry(duplicateRowsAction([entry], onDuplicate)),
                 !entry.archived && entry.lines.length === 0 && !unfolded.has(row.key) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => unfold(row.key) },
@@ -269,6 +291,12 @@ export function CardsPanel({ accounts, accountId, cards, onEdit, onNew, onRealiz
               ]}
             />
           );
+        }}
+        selectionActions={(rows, clear) => {
+          // Each movement once (a repeated forecast shows on several rows); drafts are neither moved nor grouped.
+          const entries = [...new Map(rows.flatMap((row) => (row.kind === 'entry' ? [[row.entry.id, row.entry] as const] : []))).values()];
+          const counted = withoutDrafts(entries);
+          return [splitMoves.moveInto(counted, clear), splitMoves.group(counted, clear), ...putOnCardActions(entries, cards, clear)];
         }}
         selectionLabel={(count) => selectedLabel(count, ['mouvement', 'mouvements'], false)}
       />

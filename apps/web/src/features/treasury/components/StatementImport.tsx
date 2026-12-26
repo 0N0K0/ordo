@@ -7,11 +7,13 @@ import { Badge, Checkbox, SegmentedControl, Select, SimpleGrid, Stack, Text } fr
 import { NumberField } from '../../../components/inputs/NumberField';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
+import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, shiftMonth, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
 import { ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { occurringOf, realizesText } from '../lib/realizations';
-import { useForecastEntries, useImportStatement, useTreasuryEntries, type TreasuryAccount } from '../api';
+import { useForecastEntries, useImportStatement, useTreasuryCardDebits, useTreasuryEntries, type TreasuryAccount } from '../api';
+import { debitKey, statementDebits, type StatementDebit } from '../lib/cards';
+import { monthOfDay } from '../../../lib/dates';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import * as fmt from '../../../lib/format';
 import { DataTable } from '../../../components/data-table/table/DataTable';
@@ -68,6 +70,8 @@ interface PreviewRow extends StatementRow {
   duplicate: string | null;
   /** Forecast of the same amount around that day. */
   forecast: { id: string; occurrence: string; label: string } | null;
+  /** Debit of a card of the account around that day, not ticked « prélèvement effectué » yet (`statementDebits`). */
+  cardDebit: StatementDebit | null;
 }
 
 /** Columns of the preview of the import. */
@@ -84,9 +88,10 @@ interface StatementImportProps {
 
 /**
  * Import of a bank statement (CSV): file and account, then the columns (guessed, or as mapped at the last import
- * of the account), then a preview where duplicates of entries already there are unticked and forecasts of the
- * same amount are realized. Imported operations are then categorized or split like any entry (a deferred debit
- * card total is split into its purchases, each with its own day).
+ * of the account), then a preview where duplicates of entries already there (and of debits of cards ticked) are
+ * unticked, forecasts of the same amount are realized and the debits of the deferred debit cards of the account are
+ * recognized (their month ticked « prélèvement effectué » on the day of the operation, no entry created; of another
+ * amount, proposed unticked). Imported operations are then categorized or split like any entry.
  * @param {StatementImportProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -99,6 +104,8 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
   const [step, setStep] = useState<'file' | 'columns' | 'preview'>('file');
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
   const [notRealized, setNotRealized] = useState<Set<number>>(new Set());
+  // Debits of cards whose choice differs from the default (ticked when of the same amount).
+  const [debitToggled, setDebitToggled] = useState<Set<number>>(new Set());
   const importStatement = useImportStatement();
   const account = open.find((item) => item.id === accountId);
 
@@ -128,23 +135,42 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
   );
   const existing = useTreasuryEntries({ from: range?.from ?? '2000-01-01', to: range?.to ?? '2000-01-01', accountId }, step === 'preview' && range !== null);
   const forecasts = useForecastEntries();
+  // The debits of the cards until the month after the statement (a debit of the last days debited early).
+  const debits = useTreasuryCardDebits({ toMonth: range ? monthOfDay(shiftMonth(range.to, 1)) : '2000-01' }, step === 'preview' && range !== null);
 
   // Duplicates (an actual entry of the same amount a few days apart, each used once) and forecasts to realize.
   const preview: PreviewRow[] = useMemo(() => {
     const used = new Set<string>();
     const forecastUsed = new Set<string>();
-    const actual = (existing.data ?? []).filter((entry) => entry.status === 'ACTUAL');
+    // A movement on a card never shows alone on the statement of the bank: the debit of its card does.
+    const actual = (existing.data ?? []).filter((entry) => entry.status === 'ACTUAL' && !entry.cardId);
+    // The debits of the cards ticked already (an operation imported before ticks its month on its day, whatever its
+    // amount: the gap with the computed total is allowed).
+    const ticked = (debits.data ?? []).flatMap((debit) => (debit.accountId === accountId && debit.doneOn ? [{ id: debitKey(debit), label: debit.label, amount: debit.amount, date: debit.doneOn }] : []));
     const expected = (forecasts.data ?? [])
       // A draft is not realized: never proposed.
-      .filter((entry) => entry.status === 'FORECAST' && !entry.draft && entry.accountId === accountId)
+      .filter((entry) => entry.status === 'FORECAST' && !entry.draft && !entry.cardId && entry.accountId === accountId)
       .flatMap((entry) => {
         // Its occurrences still expected near the statement (neither « annulées » nor realized), each at the amount of its
         // parts not realized yet (all of them realized at once by the import).
         const dates = range ? forecastOccurrences(occurringOf(entry), addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [];
         return dates.map((occurrence) => ({ id: entry.id, occurrence: occurrence.date, label: entry.label, amount: occurrence.amount }));
       });
-    return rows.map((row, key) => {
-      const twin = actual.find((entry) => !used.has(entry.id) && Math.abs(entry.amount - row.amount) < 0.005 && Math.abs(daysBetween(entry.date, row.date)) <= DUPLICATE_DAYS);
+    /**
+     * Operation of the statement a debit ticked stands for on its day: of its direction, the closest to its total.
+     * @param {{ date: string, amount: number }} debit Debit ticked (its day ticked).
+     * @param {readonly StatementRow[]} all Operations.
+     * @returns {StatementRow | undefined} Operation.
+     */
+    const sameDayDebitRow = (debit: { date: string; amount: number }, all: readonly StatementRow[]) =>
+      all
+        .filter((other) => other.date === debit.date && Math.sign(other.amount) === Math.sign(debit.amount))
+        .sort((a, b) => Math.abs(a.amount - debit.amount) - Math.abs(b.amount - debit.amount))[0];
+    const matched = rows.map((row, key) => {
+      const twin =
+        actual.find((entry) => !used.has(entry.id) && Math.abs(entry.amount - row.amount) < 0.005 && Math.abs(daysBetween(entry.date, row.date)) <= DUPLICATE_DAYS) ??
+        ticked.find((debit) => !used.has(debit.id) && Math.abs(debit.amount - row.amount) < 0.005 && Math.abs(daysBetween(debit.date, row.date)) <= DUPLICATE_DAYS) ??
+        ticked.find((debit) => !used.has(debit.id) && sameDayDebitRow(debit, rows) === row);
       if (twin) used.add(twin.id);
       const planned = twin
         ? undefined
@@ -154,7 +180,15 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
       if (planned) forecastUsed.add(occurrenceKey(planned.id, planned.occurrence));
       return { ...row, key, duplicate: twin ? twin.label : null, forecast: planned ? { id: planned.id, occurrence: planned.occurrence, label: planned.label } : null };
     });
-  }, [rows, existing.data, forecasts.data, accountId, range]);
+    const cardDebits = accountId ? statementDebits(matched.filter((row) => !row.duplicate && !row.forecast), debits.data ?? [], accountId, FORECAST_DAYS) : new Map<number, StatementDebit>();
+    return matched.map((row) => ({ ...row, cardDebit: cardDebits.get(row.key) ?? null }));
+  }, [rows, existing.data, forecasts.data, debits.data, accountId, range]);
+  /**
+   * Whether an operation is ticked as the debit of its card: of the same amount unless unticked, else when ticked.
+   * @param {PreviewRow} row Operation.
+   * @returns {boolean} The debit of its card.
+   */
+  const debited = (row: PreviewRow) => row.cardDebit !== null && row.cardDebit.exact !== debitToggled.has(row.key);
   const chosen = preview.filter((row) => (row.duplicate ? excluded.has(row.key) : !excluded.has(row.key)));
   /**
    * Whether an operation is imported: ticked (a duplicate only when ticked by hand).
@@ -214,12 +248,16 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
           amount: row.amount,
           forecastId: row.forecast && !notRealized.has(row.key) ? row.forecast.id : null,
           occurrence: row.forecast && !notRealized.has(row.key) ? row.forecast.occurrence : null,
+          cardId: debited(row) ? row.cardDebit!.cardId : null,
+          month: debited(row) ? row.cardDebit!.month : null,
         })),
       },
       formCallbacks(
         null,
-        ({ created, realized }: { created: number; realized: number }) =>
-          `${countOf(created, 'opération')} ${plural(created, 'importée')}${realized ? `, ${countOf(realized, 'prévision')} ${plural(realized, 'réalisée')}` : ''}.`,
+        ({ created, realized, debited: ticked }: { created: number; realized: number; debited: number }) =>
+          `${countOf(created, 'opération')} ${plural(created, 'importée')}${realized ? `, ${countOf(realized, 'prévision')} ${plural(realized, 'réalisée')}` : ''}${
+            ticked ? `, ${countOf(ticked, 'prélèvement')} de carte ${plural(ticked, 'coché')} « prélèvement effectué »` : ''
+          }.`,
         onDone,
       ),
     );
@@ -231,8 +269,8 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
         <Select label="Compte" required {...itemSelectProps(open, accountId)} value={accountId} onChange={setAccountId} allowDeselect={false} />
         <CsvFileInput label="Relevé (CSV)" placeholder="Choisir le fichier exporté par la banque" value={file} onChange={(chosen) => void load(chosen)} />
         <Text size="xs" c="dimmed">
-          Les colonnes sont devinées, ou reprises du dernier import de ce compte. Une carte à débit différé n’apparaît qu’en une ligne par mois : importez-la, puis répartissez-la en achats, chacun à
-          sa date.
+          Les colonnes sont devinées, ou reprises du dernier import de ce compte. Le prélèvement d’une carte à débit différé du compte est reconnu : son mois est coché « prélèvement effectué » à la
+          date de l’opération, sans créer de mouvement.
         </Text>
         <FormActions onCancel={onDone} submitLabel="Suivant" submitIcon={<ArrowRightIcon aria-hidden />} disabled={!accountId || !file || !mapping} onSubmit={() => setStep('columns')} />
       </Stack>
@@ -400,6 +438,15 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
                   onChange={() => setNotRealized((current) => toggledIn(current, row.key))}
                 />
               )}
+              {row.cardDebit && (
+                <Checkbox
+                  size="xs"
+                  mt={4}
+                  label={`${row.cardDebit.label} de ${fmt.month(`${row.cardDebit.month}-01`)} : coché « prélèvement effectué » à cette date${row.cardDebit.exact ? '' : ` (calculé : ${signedText(row.cardDebit.amount)})`}`}
+                  checked={debited(row)}
+                  onChange={() => setDebitToggled((current) => toggledIn(current, row.key))}
+                />
+              )}
             </>
           ),
           amount: <SignedAmount value={row.amount} />,
@@ -413,7 +460,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
         cancelIcon={<ArrowLeftIcon aria-hidden />}
         submitIcon={<FileArrowUpIcon aria-hidden />}
         submitLabel={`Importer ${countOf(chosen.length, 'opération')}`}
-        loading={importStatement.isPending || existing.isFetching}
+        loading={importStatement.isPending || existing.isFetching || debits.isFetching}
         disabled={!chosen.length}
         onSubmit={submit}
       />

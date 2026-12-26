@@ -3610,6 +3610,11 @@ type Mutation {
   duplicateTask(id: ID!, includeSubtasks: Boolean!): Task!
   duplicateTaskView(id: ID!, label: String!): TaskView!
 
+  """
+  Duplicates lines of the split of an entry, each copy right after its line (neither its links, nor the occurrence it realizes, nor its pointing); the entry keeps its amount (what is not split shrinks, or the split goes past it). Gives the entry back as saved.
+  """
+  duplicateTreasuryEntryLines(lineIds: [ID!]!): TreasuryEntry!
+
   """Gives a timer more minutes (1 to 60), 24 hours left at most."""
   extendCountdown(id: ID!, minutes: Int!): Countdown!
 
@@ -3652,7 +3657,7 @@ type Mutation {
   ): JSON!
 
   """
-  Creates the operations of a bank statement in an account (or realizes their forecasts); keeps the column mapping.
+  Creates the operations of a bank statement in an account (or realizes their forecasts, or ticks the debits of cards they are); keeps the column mapping. Gives { created, realized, debited }.
   """
   importTreasuryStatement(accountId: ID!, mapping: JSON, rows: [TreasuryStatementRowInput!]!): JSON!
 
@@ -5673,6 +5678,11 @@ type Query {
     Only the months ticked « prélèvement effectué » until that day (the months asked for left aside).
     """
     doneTo: Date
+
+    """
+    The occurrences of draft forecasts listed too, never counted. None: left out.
+    """
+    drafts: Boolean
 
     """First month, YYYY-MM. None: since the first."""
     fromMonth: String
@@ -8564,7 +8574,7 @@ type TreasuryCard {
 }
 
 """
-Debit of a card for a month, computed (read only): the total of its actual movements and of the occurrences of its forecasts still expected of that month; expected on its day in theory until ticked « prélèvement effectué », then actual that day.
+Debit of a card for a month, computed (read only): the total of its actual movements and of the occurrences of its forecasts still expected of that month; expected on its day in theory until ticked « prélèvement effectué », then actual that day, of its actual movements only.
 """
 type TreasuryCardDebit {
   accountId: ID!
@@ -8596,7 +8606,9 @@ type TreasuryCardDebit {
   """Month debited, YYYY-MM."""
   month: String!
 
-  """Occurrences of its forecasts counted (a simple forecast: one)."""
+  """
+  Occurrences of its forecasts still expected (a simple forecast: one), counted or not.
+  """
   occurrences: [TreasuryCardOccurrence!]!
 
   """ACTUAL once ticked « prélèvement effectué », else FORECAST."""
@@ -8611,11 +8623,16 @@ input TreasuryCardInput {
 }
 
 """
-Occurrence of a forecast on a card counted in the debit of a month: still expected, its parts not realized.
+Occurrence of a forecast on a card in the debit of a month: still expected, its parts not realized; counted or not (`counted`).
 """
 type TreasuryCardOccurrence {
   """Signed amount still expected."""
   amount: Float!
+
+  """
+  Counted in the total: not in a month ticked « prélèvement effectué » (not realized yet), nor of a draft.
+  """
+  counted: Boolean!
   entryId: ID!
 
   """Day of the rule (a simple forecast: its day), YYYY-MM-DD."""
@@ -9454,11 +9471,19 @@ input TreasuryRelationPatch {
 
 input TreasuryStatementRowInput {
   amount: Float!
+
+  """
+  With month: the debit of a deferred debit card it is (that month ticked « prélèvement effectué » on its day, no entry created).
+  """
+  cardId: ID
   date: Date!
 
   """Forecast it realizes."""
   forecastId: ID
   label: String!
+
+  """With cardId: the month debited, YYYY-MM."""
+  month: String
 
   """Occurrence of a repeated forecast it realizes."""
   occurrence: Date

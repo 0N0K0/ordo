@@ -3,7 +3,7 @@ import { countOf } from '../../../lib/text';
 import type { AnyEntry } from './entry-env';
 
 /** What is read of an entry put into a split, or grouped. */
-export type MovedEntry = Pick<AnyEntry, 'id' | 'label' | 'date' | 'amount' | 'accountId' | 'methodLabel' | 'clientId' | 'payerName' | 'archived' | 'recurrence' | 'status'>;
+export type MovedEntry = Pick<AnyEntry, 'id' | 'label' | 'date' | 'amount' | 'accountId' | 'methodLabel' | 'clientId' | 'payerName' | 'archived' | 'recurrence' | 'status' | 'cardId' | 'debitMonth'>;
 
 /**
  * Whether entries can only be copied into a split, not moved: one of them is archived, or a repeated forecast.
@@ -13,14 +13,15 @@ export type MovedEntry = Pick<AnyEntry, 'id' | 'label' | 'date' | 'amount' | 'ac
 export const copyOnly = (entries: readonly MovedEntry[]): boolean => entries.some((entry) => entry.archived || entry.recurrence != null);
 
 /**
- * What entries lose once they are lines of a split (a line has neither): their payment method and their client, one
- * sentence per entry losing something: « « Courses » : moyen de paiement « Carte », client « Martin » ».
+ * What entries lose once they are lines of a split (a line has neither): their payment method (not on a card: they
+ * stay on it, with its payment method) and their client, one sentence per entry losing something: « « Courses » :
+ * moyen de paiement « Carte », client « Martin » ».
  * @param {readonly MovedEntry[]} entries Entries.
  * @returns {string[]} Sentences.
  */
 export function lostOnMove(entries: readonly MovedEntry[]): string[] {
   return entries.flatMap((entry) => {
-    const lost = [entry.methodLabel && `moyen de paiement « ${entry.methodLabel} »`, entry.clientId && `client « ${entry.payerName ?? ''} »`].filter(Boolean);
+    const lost = [!entry.cardId && entry.methodLabel && `moyen de paiement « ${entry.methodLabel} »`, entry.clientId && `client « ${entry.payerName ?? ''} »`].filter(Boolean);
     return lost.length ? [`« ${entry.label} » : ${lost.join(', ')}`] : [];
   });
 }
@@ -60,4 +61,15 @@ export function groupDefaults(entries: readonly MovedEntry[]): { accountId: stri
     date: entries.reduce((latest, entry) => (entry.date > latest ? entry.date : latest), entries[0]?.date ?? ''),
     amount: fromCents(sumOf(entries, (entry) => toCents(entry.amount))),
   };
+}
+
+/**
+ * Whether entries grouped stay on a deferred debit card: all on the same card, of the same month of debit (repeated
+ * forecasts, copied, of any month); the new entry is then on it, on its account.
+ * @param {readonly MovedEntry[]} entries Entries grouped.
+ * @returns {boolean} On a card.
+ */
+export function groupOnCard(entries: readonly MovedEntry[]): boolean {
+  const months = new Set(entries.filter((entry) => entry.recurrence == null).map((entry) => entry.debitMonth));
+  return entries[0]?.cardId != null && entries.every((entry) => entry.cardId === entries[0].cardId) && months.size <= 1;
 }

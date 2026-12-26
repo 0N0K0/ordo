@@ -1,5 +1,6 @@
-import { monthFromIndex, monthIndex, type TableFilterGroup } from '@ordo/shared';
+import { daysBetween, lastDayOfMonth, monthFromIndex, monthIndex, toCents, type TableFilterGroup } from '@ordo/shared';
 import { monthOfDay } from '../../../lib/dates';
+import { countOf } from '../../../lib/text';
 import type { ProjectionItem, TreasuryEntry } from '../api';
 import type { AnyEntry } from './entry-env';
 import type { EntryValues } from './entry-values';
@@ -60,12 +61,20 @@ export const shiftedDebitMonth = (date: string, shift: number): string => monthF
 
 /**
  * Starting values of a new movement or forecast on a card for a month of debit (from the tab of the cards): the card,
- * its account and payment method, the month.
+ * its account and payment method, the month; a month gone, the last day of that month as its day (never debited
+ * before its day: a purchase forgotten of that month).
  * @param {CardOfEntry} card Card.
  * @param {string} month Month of debit, YYYY-MM.
+ * @param {string} today Today, YYYY-MM-DD.
  * @returns {Partial<EntryValues>} Values.
  */
-export const cardPrefill = (card: CardOfEntry, month: string): Partial<EntryValues> => ({ cardId: card.id, accountId: card.accountId, methodId: card.methodId, debitMonth: month });
+export const cardPrefill = (card: CardOfEntry, month: string, today: string): Partial<EntryValues> => ({
+  cardId: card.id,
+  accountId: card.accountId,
+  methodId: card.methodId,
+  debitMonth: month,
+  ...(month < monthOfDay(today) && { date: lastDayOfMonth(month) }),
+});
 
 /**
  * Search of the link to the period of a card in its tab: the tab, the card and the month filtered there; the account
@@ -100,13 +109,14 @@ export interface CardDebitOf {
   /** The card is archived (its debits still count). */
   archived: boolean;
   entries: readonly { id: string }[];
-  occurrences: readonly { entryId: string; occurrence: string; amount: number }[];
+  /** Occurrences still expected; not counted in a month ticked (not realized yet) nor for a draft. */
+  occurrences: readonly { entryId: string; occurrence: string; amount: number; counted: boolean }[];
 }
 
 /** Row of the tab of the cards: the debit of a card for a month, or a movement of it (an actual one, or an occurrence still expected of a forecast) under it. */
 export type CardRow =
   | { kind: 'debit'; key: string; debit: CardDebitOf }
-  | { kind: 'entry'; key: string; debit: CardDebitOf; entry: AnyEntry; date: string; amount: number; occurrence: string | null };
+  | { kind: 'entry'; key: string; debit: CardDebitOf; entry: AnyEntry; date: string; amount: number; occurrence: string | null; counted: boolean };
 
 /**
  * Key of the debit of a card for a month (its row, the parent of its movements).
@@ -117,7 +127,8 @@ export const debitKey = ({ cardId, month }: { cardId: string; month: string }): 
 
 /**
  * Rows of the tab of the cards: each debit, then under it its actual movements (on their day) and each occurrence still
- * expected of its forecasts (on its day, of the amount counted); a movement not loaded is left out.
+ * expected of its forecasts (on its day, of the amount still expected; `counted`: in the total of the debit, not in a
+ * month ticked nor for a draft); a movement not loaded is left out.
  * @param {readonly CardDebitOf[]} debits Debits, by card then month.
  * @param {ReadonlyMap<string, AnyEntry>} entries Movements and forecasts by id.
  * @returns {CardRow[]} Rows.
@@ -127,12 +138,23 @@ export function cardRows(debits: readonly CardDebitOf[], entries: ReadonlyMap<st
     const key = debitKey(debit);
     const actual = debit.entries.flatMap(({ id }) => {
       const entry = entries.get(id);
-      return entry && entry.status === 'ACTUAL' ? [{ kind: 'entry' as const, key: `${key}:${id}`, debit, entry, date: entry.date, amount: entry.amount, occurrence: null }] : [];
+      return entry && entry.status === 'ACTUAL' ? [{ kind: 'entry' as const, key: `${key}:${id}`, debit, entry, date: entry.date, amount: entry.amount, occurrence: null, counted: true }] : [];
     });
     const expected = debit.occurrences.flatMap((occurrence) => {
       const entry = entries.get(occurrence.entryId);
       return entry
-        ? [{ kind: 'entry' as const, key: `${key}:${occurrence.entryId}:${occurrence.occurrence}`, debit, entry, date: occurrence.occurrence, amount: occurrence.amount, occurrence: occurrence.occurrence }]
+        ? [
+            {
+              kind: 'entry' as const,
+              key: `${key}:${occurrence.entryId}:${occurrence.occurrence}`,
+              debit,
+              entry,
+              date: occurrence.occurrence,
+              amount: occurrence.amount,
+              occurrence: occurrence.occurrence,
+              counted: occurrence.counted,
+            },
+          ]
         : [];
     });
     return [{ kind: 'debit' as const, key, debit }, ...[...actual, ...expected].sort((a, b) => a.date.localeCompare(b.date))];
@@ -252,3 +274,71 @@ export const periodFilter = (cardId: string, month: string): TableFilterGroup =>
     { type: 'condition', id: 'debitMonth', field: 'debitMonth', operator: 'in', value: [month] },
   ],
 });
+
+/** A debit of a card an operation of a bank statement is (`statementDebits`). */
+export interface StatementDebit {
+  cardId: string;
+  /** Month debited, YYYY-MM. */
+  month: string;
+  /** « Prélèvement de la carte X ». */
+  label: string;
+  /** Total computed. */
+  amount: number;
+  /** Of the amount of the operation: ticked by default. */
+  exact: boolean;
+}
+
+/**
+ * Debits of cards that operations of a bank statement are: each debit of a card of the account not ticked « prélèvement
+ * effectué » yet goes to the operation of the same direction, within `days` days of its day in theory, of the same
+ * amount (for every debit first), else of the closest amount (then the closest day), each operation once; of the same amount, `exact` (ticked by default; else proposed
+ * unticked, its total computed told: the bank may have debited another amount).
+ * @param {readonly { key: number, date: string, amount: number }[]} rows Operations left (neither duplicates nor realizing a forecast).
+ * @param {readonly CardDebitOf[]} debits Debits of the cards.
+ * @param {string} accountId Account of the statement.
+ * @param {number} days Days apart at most.
+ * @returns {Map<number, StatementDebit>} Debit of each operation that is one, by its key.
+ */
+export function statementDebits(rows: readonly { key: number; date: string; amount: number }[], debits: readonly CardDebitOf[], accountId: string, days: number): Map<number, StatementDebit> {
+  const found = new Map<number, StatementDebit>();
+  const open = debits.filter((debit) => debit.accountId === accountId && !debit.doneOn && debit.amount !== 0);
+  const taken = new Set<CardDebitOf>();
+  /**
+   * Operations near a debit, not taken yet, of its direction.
+   * @param {CardDebitOf} debit Debit.
+   * @returns {{ key: number, date: string, amount: number }[]} Operations.
+   */
+  const near = (debit: CardDebitOf) => rows.filter((row) => !found.has(row.key) && Math.sign(row.amount) === Math.sign(debit.amount) && Math.abs(daysBetween(debit.day, row.date)) <= days);
+  /**
+   * Gives an operation to a debit.
+   * @param {CardDebitOf} debit Debit.
+   * @param {{ key: number, amount: number }} row Operation.
+   * @returns {void}
+   */
+  const give = (debit: CardDebitOf, row: { key: number; amount: number }) => {
+    taken.add(debit);
+    found.set(row.key, { cardId: debit.cardId, month: debit.month, label: debit.label, amount: debit.amount, exact: toCents(row.amount) === toCents(debit.amount) });
+  };
+  // The same amount first, for every debit (another debit never takes it), then the closest.
+  for (const debit of open) {
+    const same = near(debit).find((row) => toCents(row.amount) === toCents(debit.amount));
+    if (same) give(debit, same);
+  }
+  for (const debit of open) {
+    if (taken.has(debit)) continue;
+    const [closest] = near(debit).sort(
+      (a, b) => Math.abs(toCents(a.amount) - toCents(debit.amount)) - Math.abs(toCents(b.amount) - toCents(debit.amount)) || Math.abs(daysBetween(debit.day, a.date)) - Math.abs(daysBetween(debit.day, b.date)),
+    );
+    if (closest) give(debit, closest);
+  }
+  return found;
+}
+
+/**
+ * Toast of movements put on a card: « « Livre » mis sur la carte « Visa ». », « 3 mouvements mis sur la carte « Visa ». ».
+ * @param {readonly { label: string }[]} entries Movements.
+ * @param {string} card Label of the card.
+ * @returns {string} Message.
+ */
+export const putOnCardText = (entries: readonly { label: string }[], card: string): string =>
+  `${entries.length === 1 ? `« ${entries[0].label} »` : countOf(entries.length, 'mouvement')} mis sur la carte « ${card} ».`;

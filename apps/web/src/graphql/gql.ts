@@ -522,6 +522,7 @@ type Documents = {
     "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!, $draft: Boolean) {\n    createTreasuryEntry(input: $input, draft: $draft) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryEntryDocument,
     "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.UpdateTreasuryEntryDocument,
     "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.AddTreasuryEntryLineDocument,
+    "\n  mutation DuplicateTreasuryEntryLines($lineIds: [ID!]!) {\n    duplicateTreasuryEntryLines(lineIds: $lineIds) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.DuplicateTreasuryEntryLinesDocument,
     "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.UpdateTreasuryEntryLineDocument,
     "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.RemoveTreasuryEntryLineDocument,
     "\n  mutation PointTreasuryItems(\n    $entryIds: [ID!]\n    $lineIds: [ID!]\n    $occurrences: [TreasuryPointedOccurrenceInput!]\n    $lineOccurrences: [TreasuryPointedLineOccurrenceInput!]\n    $pointed: Boolean!\n  ) {\n    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, occurrences: $occurrences, lineOccurrences: $lineOccurrences, pointed: $pointed) {\n      ...TreasuryEntryFields\n    }\n  }\n": typeof types.PointTreasuryItemsDocument,
@@ -532,8 +533,8 @@ type Documents = {
     "\n  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {\n    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {\n      id\n      label\n    }\n  }\n": typeof types.TransferTreasuryEntryLinesToNewEntryDocument,
     "\n  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {\n    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {\n      id\n      label\n    }\n  }\n": typeof types.GroupTreasuryEntriesDocument,
     "\n  query TreasuryCards {\n    treasuryCards {\n      id\n      label\n      color\n      iconUrl\n      position\n      archived\n      accountId\n      methodId\n      debitDay\n      entryCount\n    }\n  }\n": typeof types.TreasuryCardsDocument,
-    "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n    }\n  }\n": typeof types.TreasuryCardDebitFieldsFragmentDoc,
-    "\n  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date) {\n    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo) {\n      ...TreasuryCardDebitFields\n    }\n  }\n": typeof types.TreasuryCardDebitsDocument,
+    "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n      counted\n    }\n  }\n": typeof types.TreasuryCardDebitFieldsFragmentDoc,
+    "\n  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date, $drafts: Boolean) {\n    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo, drafts: $drafts) {\n      ...TreasuryCardDebitFields\n    }\n  }\n": typeof types.TreasuryCardDebitsDocument,
     "\n  mutation CreateTreasuryCard($input: TreasuryCardInput!) {\n    createTreasuryCard(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTreasuryCardDocument,
     "\n  mutation UpdateTreasuryCard($id: ID!, $input: TreasuryCardPatch!) {\n    updateTreasuryCard(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateTreasuryCardDocument,
     "\n  mutation DeleteTreasuryCard($id: ID!) {\n    deleteTreasuryCard(id: $id)\n  }\n": typeof types.DeleteTreasuryCardDocument,
@@ -1079,6 +1080,7 @@ const documents: Documents = {
     "\n  mutation CreateTreasuryEntry($input: TreasuryEntryInput!, $draft: Boolean) {\n    createTreasuryEntry(input: $input, draft: $draft) {\n      id\n    }\n  }\n": types.CreateTreasuryEntryDocument,
     "\n  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {\n    updateTreasuryEntry(id: $id, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.UpdateTreasuryEntryDocument,
     "\n  mutation AddTreasuryEntryLine($entryId: ID!, $input: TreasuryEntryLineInput!) {\n    addTreasuryEntryLine(entryId: $entryId, input: $input) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.AddTreasuryEntryLineDocument,
+    "\n  mutation DuplicateTreasuryEntryLines($lineIds: [ID!]!) {\n    duplicateTreasuryEntryLines(lineIds: $lineIds) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.DuplicateTreasuryEntryLinesDocument,
     "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.UpdateTreasuryEntryLineDocument,
     "\n  mutation RemoveTreasuryEntryLine($id: ID!) {\n    removeTreasuryEntryLine(id: $id) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.RemoveTreasuryEntryLineDocument,
     "\n  mutation PointTreasuryItems(\n    $entryIds: [ID!]\n    $lineIds: [ID!]\n    $occurrences: [TreasuryPointedOccurrenceInput!]\n    $lineOccurrences: [TreasuryPointedLineOccurrenceInput!]\n    $pointed: Boolean!\n  ) {\n    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, occurrences: $occurrences, lineOccurrences: $lineOccurrences, pointed: $pointed) {\n      ...TreasuryEntryFields\n    }\n  }\n": types.PointTreasuryItemsDocument,
@@ -1089,8 +1091,8 @@ const documents: Documents = {
     "\n  mutation TransferTreasuryEntryLinesToNewEntry($lineIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $cardId: ID, $debitMonth: String) {\n    transferTreasuryEntryLinesToNewEntry(lineIds: $lineIds, accountId: $accountId, date: $date, label: $label, cardId: $cardId, debitMonth: $debitMonth) {\n      id\n      label\n    }\n  }\n": types.TransferTreasuryEntryLinesToNewEntryDocument,
     "\n  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {\n    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {\n      id\n      label\n    }\n  }\n": types.GroupTreasuryEntriesDocument,
     "\n  query TreasuryCards {\n    treasuryCards {\n      id\n      label\n      color\n      iconUrl\n      position\n      archived\n      accountId\n      methodId\n      debitDay\n      entryCount\n    }\n  }\n": types.TreasuryCardsDocument,
-    "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n    }\n  }\n": types.TreasuryCardDebitFieldsFragmentDoc,
-    "\n  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date) {\n    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo) {\n      ...TreasuryCardDebitFields\n    }\n  }\n": types.TreasuryCardDebitsDocument,
+    "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n      counted\n    }\n  }\n": types.TreasuryCardDebitFieldsFragmentDoc,
+    "\n  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date, $drafts: Boolean) {\n    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo, drafts: $drafts) {\n      ...TreasuryCardDebitFields\n    }\n  }\n": types.TreasuryCardDebitsDocument,
     "\n  mutation CreateTreasuryCard($input: TreasuryCardInput!) {\n    createTreasuryCard(input: $input) {\n      id\n    }\n  }\n": types.CreateTreasuryCardDocument,
     "\n  mutation UpdateTreasuryCard($id: ID!, $input: TreasuryCardPatch!) {\n    updateTreasuryCard(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateTreasuryCardDocument,
     "\n  mutation DeleteTreasuryCard($id: ID!) {\n    deleteTreasuryCard(id: $id)\n  }\n": types.DeleteTreasuryCardDocument,
@@ -3160,6 +3162,10 @@ export function graphql(source: "\n  mutation AddTreasuryEntryLine($entryId: ID!
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  mutation DuplicateTreasuryEntryLines($lineIds: [ID!]!) {\n    duplicateTreasuryEntryLines(lineIds: $lineIds) {\n      ...TreasuryEntryFields\n    }\n  }\n"): typeof import('./graphql').DuplicateTreasuryEntryLinesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {\n    updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {\n      ...TreasuryEntryFields\n    }\n  }\n"): typeof import('./graphql').UpdateTreasuryEntryLineDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -3200,11 +3206,11 @@ export function graphql(source: "\n  query TreasuryCards {\n    treasuryCards {\
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n    }\n  }\n"): typeof import('./graphql').TreasuryCardDebitFieldsFragmentDoc;
+export function graphql(source: "\n  fragment TreasuryCardDebitFields on TreasuryCardDebit {\n    cardId\n    label\n    accountId\n    month\n    day\n    doneOn\n    date\n    status\n    amount\n    archived\n    entries {\n      id\n    }\n    occurrences {\n      entryId\n      occurrence\n      amount\n      counted\n    }\n  }\n"): typeof import('./graphql').TreasuryCardDebitFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date) {\n    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo) {\n      ...TreasuryCardDebitFields\n    }\n  }\n"): typeof import('./graphql').TreasuryCardDebitsDocument;
+export function graphql(source: "\n  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date, $drafts: Boolean) {\n    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo, drafts: $drafts) {\n      ...TreasuryCardDebitFields\n    }\n  }\n"): typeof import('./graphql').TreasuryCardDebitsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

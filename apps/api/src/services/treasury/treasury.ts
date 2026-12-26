@@ -37,6 +37,7 @@ import {
   storedRepetition,
   monthFromIndex,
   monthIndex,
+  debitMonthBefore,
   monthOfDate,
   monthOfDay,
   movesAccount,
@@ -846,6 +847,9 @@ async function changeEntry(id: string, changes: Partial<TreasuryEntryInput>): Pr
   // A repeated forecast on a card whose first day moves keeps being debited the same month, or the next one.
   if (given.date && given.debitMonth === undefined && previous.cardId && previous.debitMonth && previous.recurrence) {
     given.debitMonth = monthFromIndex(monthIndex(given.date) + monthIndex(previous.debitMonth) - monthIndex(previous.date));
+  } else if (given.date && given.debitMonth === undefined && previous.cardId && previous.debitMonth && debitMonthBefore(previous.debitMonth, given.date)) {
+    // Any other movement on a card whose day moves past its month of debit: debited the month of its new day.
+    given.debitMonth = monthOfDay(given.date);
   }
   const touches: EntryTouches = (...fields) => patchGives(given, fields);
   const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches, storedSplitOf(stored));
@@ -1080,9 +1084,22 @@ const forecastDebitMonth = (forecast: { date: Date; debitMonth: Date | null; rec
 };
 
 /**
+ * Month of debit of the actual entry realizing an occurrence of a forecast on a card: that of the occurrence, or the
+ * month of the day paid when later (a card never debits a purchase before it is made); none off a card.
+ * @param {{ date: Date, debitMonth: Date | null, recurrence: unknown, exceptions: unknown }} forecast Forecast.
+ * @param {string} occurrence Day of the rule realized (a simple forecast: any).
+ * @param {string} paid Day paid.
+ * @returns {string | null} Month, YYYY-MM.
+ */
+const realizedDebitMonth = (forecast: { date: Date; debitMonth: Date | null; recurrence: unknown; exceptions: unknown }, occurrence: string, paid: string): string | null => {
+  const month = forecastDebitMonth(forecast, occurrence);
+  return month && debitMonthBefore(month, paid) ? monthOfDay(paid) : month;
+};
+
+/**
  * Fields of the actual entry realizing a forecast (its categories, context, project, links and lines apart): its
  * account, label, payment method, payer or payee, description and link, the day and amount given; on a card, the
- * same card and the month of debit of the occurrence realized (`occurrenceDebitMonth`).
+ * same card and the month of debit of the occurrence realized (`realizedDebitMonth`).
  * @param {ForecastToRealize} forecast Forecast.
  * @param {{ date: string, amount: number }} actual Day and signed amount.
  * @param {string} occurrence Day of the rule realized (a simple forecast: any).
@@ -1091,7 +1108,7 @@ const forecastDebitMonth = (forecast: { date: Date; debitMonth: Date | null; rec
 const forecastFields = (forecast: ForecastToRealize, actual: { date: string; amount: number }, occurrence: string) => ({
   accountId: forecast.accountId,
   cardId: forecast.cardId,
-  debitMonth: forecastDebitMonth(forecast, occurrence),
+  debitMonth: realizedDebitMonth(forecast, occurrence, actual.date),
   status: 'ACTUAL' as const,
   date: actual.date,
   valueDate: null,
@@ -1234,7 +1251,7 @@ async function realizeLocked(id: string, occurrence: string, actual: { date: str
   // On a card: into an entry of the same card and month of debit only (it stays in the debit of that month).
   if (intoEntryId && forecast.cardId) {
     const target = await prisma.treasuryEntry.findUnique({ where: { id: intoEntryId }, select: { cardId: true, debitMonth: true } });
-    if (target && (target.cardId !== forecast.cardId || (target.debitMonth && monthOfDate(target.debitMonth)) !== forecastDebitMonth(forecast, occurrence))) throw fieldError('intoEntryId', CARD_SPLIT_TARGET);
+    if (target && (target.cardId !== forecast.cardId || (target.debitMonth && monthOfDate(target.debitMonth)) !== realizedDebitMonth(forecast, occurrence, actual.date))) throw fieldError('intoEntryId', CARD_SPLIT_TARGET);
   }
   // A split forecast is realized by its parts (all of them: the whole occurrence), each keeping its link: an occurrence
   // is realized when all its parts are.

@@ -18,6 +18,8 @@ const entry = (fields: Partial<MovedEntry>): MovedEntry => ({
   archived: false,
   recurrence: null,
   status: 'ACTUAL',
+  cardId: null,
+  debitMonth: null,
   ...fields,
 });
 

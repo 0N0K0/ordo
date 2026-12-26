@@ -9,12 +9,15 @@ import {
   debitShift,
   isDebitEntry,
   periodFilter,
+  putOnCardText,
   shiftedDebitMonth,
+  statementDebits,
   type CardDebitOf,
 } from '../src/features/treasury/lib/cards';
 import { entryValues } from '../src/features/treasury/lib/entry-values';
 import { entryPatch, entryPayload } from '../src/features/treasury/lib/entry-patch';
 import type { AnyEntry } from '../src/features/treasury/lib/entry-env';
+import { groupOnCard, lostOnMove, type MovedEntry } from '../src/features/treasury/lib/split-moves';
 
 // The columns read the workspace (its address) when loaded.
 vi.mock('../src/features/workspaces/api', () => ({ useActiveWorkspace: () => ({}) }));
@@ -35,7 +38,7 @@ const DEBIT: CardDebitOf = {
   amount: -60,
   archived: false,
   entries: [{ id: 'e1' }, { id: 'f1' }],
-  occurrences: [{ entryId: 'f1', occurrence: '2027-03-01', amount: -20 }],
+  occurrences: [{ entryId: 'f1', occurrence: '2027-03-01', amount: -20, counted: true }],
 };
 
 describe('the tab of the deferred debit cards', () => {
@@ -66,7 +69,9 @@ describe('the tab of the deferred debit cards', () => {
   });
 
   it('starts a new movement on the card and the month of a debit, its account and payment method the card’s', () => {
-    expect(cardPrefill(CARD, '2027-03')).toEqual({ cardId: 'c1', accountId: 'a1', methodId: 'm1', debitMonth: '2027-03' });
+    expect(cardPrefill(CARD, '2027-03', '2027-03-10')).toEqual({ cardId: 'c1', accountId: 'a1', methodId: 'm1', debitMonth: '2027-03' });
+    // A month gone: the last day of that month (never debited before its day).
+    expect(cardPrefill(CARD, '2027-02', '2027-03-10')).toMatchObject({ debitMonth: '2027-02', date: '2027-02-28' });
   });
 });
 
@@ -132,5 +137,51 @@ describe('« Pointé » of the movements', () => {
     const debit = debitEntry({ ...DEBIT }, 'Compte courant');
     const filter = pointed.filter && 'value' in pointed.filter ? pointed.filter.value : undefined;
     expect(filter?.(debit)).toBeNull();
+  });
+});
+
+describe('the debit of a card in the statement of its bank', () => {
+  const rows = [
+    { key: 0, date: '2027-03-04', amount: -60 },
+    { key: 1, date: '2027-03-06', amount: -61.2 },
+    { key: 2, date: '2027-03-20', amount: -60 },
+    { key: 3, date: '2027-03-05', amount: 60 },
+  ];
+
+  it('is the operation of the same direction within the days, of the closest amount; the same amount ticked by default', () => {
+    expect(statementDebits(rows, [DEBIT], 'a1', 7).get(0)).toEqual({ cardId: 'c1', month: '2027-03', label: DEBIT.label, amount: -60, exact: true });
+    expect(statementDebits(rows.slice(1), [DEBIT], 'a1', 7).get(1)).toMatchObject({ exact: false });
+  });
+
+  it('an operation of the same amount goes to its debit, never to another one first', () => {
+    const other = { ...DEBIT, cardId: 'c2', label: 'Prélèvement de la carte Mastercard', amount: -60.4 };
+    const found = statementDebits(rows.slice(0, 2), [other, DEBIT], 'a1', 7);
+    expect([found.get(0)?.cardId, found.get(1)?.cardId]).toEqual(['c1', 'c2']);
+  });
+
+  it('never a debit ticked already, of another account, or out of the days', () => {
+    expect(statementDebits(rows, [{ ...DEBIT, doneOn: '2027-03-05' }], 'a1', 7).size).toBe(0);
+    expect(statementDebits(rows, [DEBIT], 'a2', 7).size).toBe(0);
+    expect(statementDebits([rows[2]], [DEBIT], 'a1', 7).size).toBe(0);
+  });
+});
+
+describe('movements put on a card, or into a split', () => {
+  it('tells how many were put on the card', () => {
+    expect(putOnCardText([{ label: 'Livre' }], 'Visa')).toBe('« Livre » mis sur la carte « Visa ».');
+    expect(putOnCardText([{ label: 'Livre' }, { label: 'Pain' }], 'Visa')).toBe('2 mouvements mis sur la carte « Visa ».');
+  });
+
+  it('a movement on a card keeps its payment method (the card’s) once a line', () => {
+    const entry = { label: 'Livre', methodLabel: 'Carte', clientId: null, payerName: null, cardId: null } as unknown as MovedEntry;
+    expect(lostOnMove([entry])).toEqual(['« Livre » : moyen de paiement « Carte »']);
+    expect(lostOnMove([{ ...entry, cardId: 'c1' }])).toEqual([]);
+  });
+
+  it('grouped, stay on their card when all are on it, of the same month (repeated forecasts of any)', () => {
+    const on = (debitMonth: string, recurrence: unknown = null) => ({ cardId: 'c1', debitMonth, recurrence }) as unknown as MovedEntry;
+    expect(groupOnCard([on('2027-03'), on('2027-03'), on('2027-01', {})])).toBe(true);
+    expect(groupOnCard([on('2027-03'), on('2027-04')])).toBe(false);
+    expect(groupOnCard([on('2027-03'), { ...on('2027-03'), cardId: null }])).toBe(false);
   });
 });

@@ -1,12 +1,14 @@
 /* eslint-disable no-restricted-syntax -- rows written past the services on purpose where the database alone is tried. */
-import { DEFAULT_RECURRENCE, formatDay, ruleApart, sumOf, monthOfDate } from '@ordo/shared';
+import { DEBIT_MONTH_BEFORE_DATE, DEFAULT_RECURRENCE, STATEMENT_ROW_ONE_MATCH, formatDay, ruleApart, sumOf, monthOfDate } from '@ordo/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { accountBalance, CARD_SPLIT_TARGET, createAccount, deleteAccount, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
-import { CARD_OF_OTHER_ACCOUNT, importStatement } from '../src/services/treasury/treasury-import';
+import { CARD_DEBIT_DONE_ALREADY, CARD_DEBIT_OF_OTHER_ACCOUNT, CARD_OF_OTHER_ACCOUNT, importStatement } from '../src/services/treasury/treasury-import';
+import { CARD_MIX, CARD_MOVE_TARGET, groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { ACCOUNT_OF_CARD, cardDebits, createCard, deleteCard, METHOD_OF_CARD, setCardDebitDone, updateCard } from '../src/services/treasury/treasury-cards';
 import { createPaymentMethod, deletePaymentMethod } from '../src/services/treasury/treasury-settings';
 import { budgetReport } from '../src/services/treasury/treasury-budgets';
+import { setArchived } from '../src/services/workspaces/archive';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
@@ -275,6 +277,166 @@ describe('a forecast on a card realized elsewhere', () => {
       const gift = await onCard(ids, { label: 'Cadeau', date: '2026-11-10', amount: -25, debitMonth: '2026-11', status: 'FORECAST' });
       await expect(importStatement({ accountId: other.id, mapping: null, rows: [{ date: '2026-11-10', label: 'CB CADEAU', amount: -25, forecastId: gift.id }] })).rejects.toThrow(CARD_OF_OTHER_ACCOUNT);
       expect(await prisma.treasuryEntry.findUnique({ where: { id: gift.id } })).not.toBeNull();
+    });
+  });
+});
+
+describe('the debit of a card in the statement of its bank', () => {
+  it('ticks its month « prélèvement effectué » on the day of the operation, creating no movement', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      await onCard(ids, { label: 'Librairie', date: '2026-10-20', amount: -30, debitMonth: '2026-11' });
+      const before = await prisma.treasuryEntry.count();
+      const result = await importStatement({
+        accountId: ids.accountId,
+        mapping: null,
+        rows: [
+          { date: '2026-11-06', label: 'PRLV CARTE VISA', amount: -30.5, cardDebit: { cardId: ids.cardId, month: '2026-11' } },
+          { date: '2026-11-07', label: 'Boulangerie', amount: -4 },
+        ],
+      });
+      expect(result).toEqual({ created: 1, realized: 0, debited: 1 });
+      expect(await prisma.treasuryEntry.count()).toBe(before + 1);
+      // Ticked on the day of the operation; it keeps the computed total (the gap shows when pointing).
+      const [debit] = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-11', toMonth: '2026-11' });
+      expect(debit).toMatchObject({ status: 'ACTUAL', doneOn: '2026-11-06', amount: -30_00 });
+    });
+  });
+
+  it('refuses, importing nothing: a card of another account, a month ticked already', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      const other = await createAccount({ label: 'Épargne', openingBalance: 0, openingDate: '2026-10-01' });
+      await onCard(ids, { label: 'Librairie', date: '2026-10-20', amount: -30, debitMonth: '2026-11' });
+      const before = await prisma.treasuryEntry.count();
+      const rows = [
+        { date: '2026-11-04', label: 'Boulangerie', amount: -4 },
+        { date: '2026-11-06', label: 'PRLV CARTE VISA', amount: -30, cardDebit: { cardId: ids.cardId, month: '2026-11' } },
+      ];
+      await expect(importStatement({ accountId: other.id, mapping: null, rows })).rejects.toThrow(CARD_DEBIT_OF_OTHER_ACCOUNT);
+      await setCardDebitDone({ cardId: ids.cardId, month: '2026-11', date: '2026-11-05' });
+      await expect(importStatement({ accountId: ids.accountId, mapping: null, rows })).rejects.toThrow(CARD_DEBIT_DONE_ALREADY);
+      expect(await prisma.treasuryEntry.count()).toBe(before);
+      const [debit] = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-11', toMonth: '2026-11' });
+      expect(debit.doneOn).toBe('2026-11-05');
+      // Both a forecast and a debit: refused.
+      await expect(importStatement({ accountId: ids.accountId, mapping: null, rows: [{ ...rows[1], forecastId: 'x' }] })).rejects.toMatchObject({ extensions: { fields: { 'rows.0.cardDebit': STATEMENT_ROW_ONE_MATCH } } });
+    });
+  });
+});
+
+describe('a month ticked « prélèvement effectué »', () => {
+  it('counts its actual movements only: an occurrence still expected is listed, not counted', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      await onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-12' });
+      await onCard(ids, { label: 'Abonnement', date: '2026-11-15', amount: -10, debitMonth: '2026-11', status: 'FORECAST', recurrence: MONTHLY });
+      const [open] = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-12', toMonth: '2026-12' });
+      expect(open.amount).toBe(-40_00);
+      expect(open.occurrences).toEqual([{ entryId: expect.any(String), occurrence: '2026-12-15', amount: -10_00, counted: true }]);
+      await setCardDebitDone({ cardId: ids.cardId, month: '2026-12', date: '2026-12-05' });
+      const [done] = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-12', toMonth: '2026-12' });
+      expect(done.amount).toBe(-30_00);
+      expect(done.occurrences).toEqual([{ entryId: expect.any(String), occurrence: '2026-12-15', amount: -10_00, counted: false }]);
+      // The balance counts the total ticked.
+      expect(await balanceOn(ids.accountId, '2026-12-31')).toBe(-30_00);
+    });
+  });
+
+  it('lists the drafts when asked, never counted; a month of drafts only, a debit of 0', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      await onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-12' });
+      const gift = await onCard(ids, { label: 'Cadeau', date: '2026-11-25', amount: -50, debitMonth: '2026-12', status: 'FORECAST' });
+      const trip = await onCard(ids, { label: 'Voyage', date: '2027-02-10', amount: -200, debitMonth: '2027-02', status: 'FORECAST' });
+      await prisma.treasuryEntry.updateMany({ where: { id: { in: [gift.id, trip.id] } }, data: { draft: true } });
+      const debits = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-11', toMonth: '2027-03', drafts: true });
+      expect(debits.map((debit) => [debit.month, debit.amount, debit.occurrences.map((occurrence) => [occurrence.entryId, occurrence.counted])])).toEqual([
+        ['2026-12', -30_00, [[gift.id, false]]],
+        ['2027-02', 0, [[trip.id, false]]],
+      ]);
+    });
+  });
+});
+
+/**
+ * Refusal of a month of debit before the month of the movement, under a field.
+ * @param {string} field Field.
+ * @returns {object} Error expected.
+ */
+const beforeDate = (field: string) => ({ extensions: { fields: { [field]: DEBIT_MONTH_BEFORE_DATE } } });
+
+describe('the month of debit of a movement on a card', () => {
+  it('never comes before the month of its day, in the database too', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      await expect(onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-10' })).rejects.toMatchObject(beforeDate('debitMonth'));
+      const book = await onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-11' });
+      // Its day moved past its month of debit: debited the month of its new day; a month given before it, refused.
+      await updateEntry(book.id, { date: '2026-12-02' });
+      expect(monthOfDate((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: book.id } })).debitMonth as Date)).toBe('2026-12');
+      await expect(updateEntry(book.id, { date: '2027-01-02', debitMonth: '2026-12' })).rejects.toMatchObject(beforeDate('debitMonth'));
+      await expect(prisma.treasuryEntry.update({ where: { id: book.id }, data: { debitMonth: new Date('2026-10-01') } })).rejects.toThrow('TreasuryEntry_card_month_not_before_check');
+      // An occurrence « modifiée » debited before its month: refused.
+      const subscription = await onCard(ids, { label: 'Abonnement', date: '2026-11-15', amount: -10, debitMonth: '2026-11', status: 'FORECAST', recurrence: MONTHLY });
+      await expect(updateEntry(subscription.id, { exceptions: [{ date: '2027-01-15', kind: 'MOVED', debitMonth: '2026-12' }] })).rejects.toMatchObject(beforeDate('exceptions'));
+    });
+  });
+
+  it('realized on a day of a later month: debited that month', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      const subscription = await onCard(ids, { label: 'Abonnement', date: '2026-11-30', amount: -10, debitMonth: '2026-11', status: 'FORECAST', recurrence: MONTHLY });
+      const paid = await realizeForecast(subscription.id, '2026-11-30', { date: '2026-12-01', amount: -10 });
+      expect(monthOfDate((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: paid.id } })).debitMonth as Date)).toBe('2026-12');
+      // Into the split of a movement of the card: that of the month it is debited, the month of the day paid.
+      const december = await onCard(ids, { label: 'Courses', date: '2026-12-03', amount: -40, debitMonth: '2026-12' });
+      await realizeForecast(subscription.id, '2026-12-30', { date: '2027-01-02', amount: -10 }, december.id).catch((error: unknown) => expect(String(error)).toContain(CARD_SPLIT_TARGET));
+      await realizeForecast(subscription.id, '2026-12-30', { date: '2026-12-30', amount: -10 }, december.id);
+    });
+  });
+});
+
+describe('movements on a card put into a split', () => {
+  it('grouped: the new movement keeps their card and month, its account and payment method; a mix is refused', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      const other = await createAccount({ label: 'Épargne', openingBalance: 0, openingDate: '2026-10-01' });
+      const book = await onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-12' });
+      const pharmacy = await onCard(ids, { label: 'Pharmacie', date: '2026-11-21', amount: -12, debitMonth: '2026-12' });
+      const later = await onCard(ids, { label: 'Cadeau', date: '2026-11-22', amount: -5, debitMonth: '2027-01' });
+      const offCard = await createEntry({ ...EMPTY_ENTRY, status: 'ACTUAL', categoryIds: [], methodId: null, accountId: ids.accountId, label: 'Retrait', date: '2026-11-21', amount: -50 });
+      const group = { accountId: other.id, date: '2026-11-21', label: 'Achats', amount: -42 };
+      await expect(groupEntries({ ...group, entryIds: [book.id, later.id] })).rejects.toThrow(CARD_MIX);
+      await expect(groupEntries({ ...group, entryIds: [book.id, offCard.id] })).rejects.toThrow(CARD_MIX);
+      await expect(groupEntries({ ...group, entryIds: [book.id, pharmacy.id], date: '2027-01-02' })).rejects.toMatchObject(beforeDate('date'));
+      // Copied, on an archived card: refused (a new movement is never given an archived card).
+      await setArchived('TREASURY_CARD', [ids.cardId], true);
+      await expect(groupEntries({ ...group, entryIds: [book.id, pharmacy.id], copy: true })).rejects.toThrow('Élément archivé');
+      // Moved: the card kept, archived or not.
+      const grouped = await groupEntries({ ...group, entryIds: [book.id, pharmacy.id] });
+      const read = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: grouped.id } });
+      expect([read.cardId, monthOfDate(read.debitMonth as Date), read.accountId, read.methodId]).toEqual([ids.cardId, '2026-12', ids.accountId, ids.methodId]);
+      const [debit] = await cardDebits({ cardIds: [ids.cardId], fromMonth: '2026-12', toMonth: '2026-12' });
+      expect(debit.amount).toBe(-42_00);
+    });
+  });
+
+  it('moved: into a movement of the same card and month only; a mix is refused', async () => {
+    await inWorkspace(async () => {
+      const ids = await cardSetup();
+      const book = await onCard(ids, { label: 'Librairie', date: '2026-11-20', amount: -30, debitMonth: '2026-12' });
+      const later = await onCard(ids, { label: 'Cadeau', date: '2026-11-22', amount: -5, debitMonth: '2027-01' });
+      const otherMonth = await onCard(ids, { label: 'Courses', date: '2026-11-22', amount: -60, debitMonth: '2027-01' });
+      const offCard = await createEntry({ ...EMPTY_ENTRY, status: 'ACTUAL', categoryIds: [], methodId: null, accountId: ids.accountId, label: 'Retrait', date: '2026-11-21', amount: -50 });
+      const sameMonth = await onCard(ids, { label: 'Marché', date: '2026-11-23', amount: -80, debitMonth: '2026-12' });
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id, later.id], targetId: sameMonth.id })).rejects.toThrow(CARD_MIX);
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: otherMonth.id })).rejects.toThrow(CARD_MOVE_TARGET);
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: offCard.id })).rejects.toThrow(CARD_MOVE_TARGET);
+      await moveEntriesIntoSplit({ entryIds: [book.id], targetId: sameMonth.id });
+      expect(await prisma.treasuryEntry.findUnique({ where: { id: book.id } })).toBeNull();
+      // Off any card into a movement on a card: allowed (it takes them in its debit).
+      await moveEntriesIntoSplit({ entryIds: [offCard.id], targetId: sameMonth.id });
     });
   });
 });

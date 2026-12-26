@@ -23,6 +23,13 @@ const FORECAST_EXCEPTION_KINDS: readonly RuleExceptionKind[] = ['NONE', 'CANCELL
  * @param {{ rule: Recurrence, start: string, amount: number, direction: EntryValues['direction'], debitShift?: number | null, realized?: readonly ExceptionEntry[], onApply: (rule: Recurrence) => void }} options Rule, its first day, amount of the forecast (relative to its direction), its direction, months between an occurrence and its debit on a card (optional; none: not on a card), occurrences realized (optional), applying.
  * @returns {() => void} Closes it.
  */
+/**
+ * First day of the month an occurrence « modifiée » takes place in (the earliest month a card may debit it).
+ * @param {{ date: string, startDate?: string | null }} change Exception: its day, and the day it takes place on instead.
+ * @returns {string} YYYY-MM-01.
+ */
+const occurrenceMonthStart = (change: { date: string; startDate?: string | null }): string => `${monthOfDay(change.startDate ?? change.date)}-01`;
+
 export function openForecastExceptions({
   rule,
   start,
@@ -65,6 +72,8 @@ export function openForecastExceptions({
             label="Mois de prélèvement"
             w={180}
             value={`${change.debitMonth ?? shiftedDebitMonth(change.date, debitShift)}-01`}
+            // Never before the month of the day it takes place on.
+            minDate={occurrenceMonthStart(change)}
             clearable
             // Emptied: the month its forecast gives.
             onChange={(next) => set({ ...change, debitMonth: next ? monthOfDay(next) : null })}

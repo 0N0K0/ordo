@@ -128,6 +128,19 @@ export async function setCardDebitDone(input: CardDebitDoneInput): Promise<void>
   await prisma.treasuryCardDebitDone.upsert({ where: { cardId_month: key }, create: { ...key, doneOn: parseDay(date) }, update: { doneOn: parseDay(date) } });
 }
 
+/**
+ * Ticks a month of a card « prélèvement effectué » on a day when it is not ticked yet (the debit of a statement): a
+ * month ticked already, even at the same time by another writer, is refused (the key of the row, in the database).
+ * @param {{ cardId: string, month: string, date: string }} debit Card, month (YYYY-MM) and day.
+ * @param {string} refusal Refusal of a month ticked already.
+ * @returns {Promise<void>}
+ */
+export async function tickCardDebitOnce(debit: { cardId: string; month: string; date: string }, refusal: string): Promise<void> {
+  await prisma.treasuryCardDebitDone
+    .create({ data: { cardId: debit.cardId, month: parseDay(`${debit.month}-01`), doneOn: parseDay(debit.date) } })
+    .catch((error: unknown) => rethrowUnique(error, refusal, 'cardDebit'));
+}
+
 /** An occurrence of a forecast on a card counted in the debit of a month: still expected, its parts not realized. */
 export interface CardOccurrence {
   entryId: string;
@@ -135,12 +148,17 @@ export interface CardOccurrence {
   occurrence: string;
   /** Signed amount still expected, in cents. */
   amount: number;
+  /**
+   * Counted in the total: false for an occurrence of a month ticked « prélèvement effectué » (not realized yet: that
+   * month counts its actual movements only) and for one of a draft (it counts nowhere).
+   */
+  counted: boolean;
 }
 
 /**
  * Debit of a card for a month (computed, never stored): the total of its actual movements and of the occurrences of
  * its forecasts still expected of that month, on its day of debit in theory (expected) until the month is ticked
- * « prélèvement effectué », then on that day (actual).
+ * « prélèvement effectué », then on that day (actual), of its actual movements only.
  */
 export interface CardDebit {
   cardId: string;
@@ -162,7 +180,7 @@ export interface CardDebit {
   archived: boolean;
   /** Movements of the month: its actual entries and its forecasts (a repeated one in each month it counts in). */
   entryIds: string[];
-  /** Occurrences of its forecasts counted (a simple forecast: one). */
+  /** Occurrences of its forecasts still expected (a simple forecast: one), counted or not (`counted`). */
   occurrences: CardOccurrence[];
 }
 
@@ -178,6 +196,8 @@ export interface CardDebitFilter {
   toMonth: string;
   /** Only the months ticked « prélèvement effectué » on a day of this range (both included; a bound left out: none). Optional. */
   done?: { from?: string | null; to?: string | null };
+  /** The occurrences of draft forecasts listed too, never counted (a month of drafts only: a debit of 0). Optional. Default = left out. */
+  drafts?: boolean;
 }
 
 /** What is read of a forecast on a card to count its occurrences. */
@@ -206,7 +226,8 @@ function occurrenceDays(forecast: { date: string; rule: Prisma.JsonValue | null;
  * has a movement or an occurrence of a forecast in (by their month of debit: `occurrenceDebitMonth`), or ticked
  * « prélèvement effectué ». Its actual movements count, archived ones included; its forecasts, the occurrences still
  * expected (`forecastOccurrences`: neither « annulées » nor realized, their parts not realized, a « modifiée » one for
- * its other amount), overdue ones included.
+ * its other amount), overdue ones included, but in a month ticked (its actual movements only: they are listed, not
+ * counted). Drafts are left out, or listed without counting (`drafts`).
  * @param {CardDebitFilter} filter Cards, accounts, months, months ticked.
  * @returns {Promise<CardDebit[]>} Debits.
  */
@@ -263,8 +284,8 @@ export async function cardDebits(filter: CardDebitFilter): Promise<CardDebit[]> 
     total.amount += decimalCents(entry.amount);
     total.entryIds.add(entry.id);
   }
-  // A forecast that is a draft counts nowhere: neither in a total nor as a month of a card.
-  const forecasts = await prisma.treasuryEntry.findMany({ where: { status: 'FORECAST', cardId: { in: cardIds }, ...NOT_DRAFT }, include: CARD_FORECAST });
+  // A forecast that is a draft counts nowhere: neither in a total nor as a month of a card (listed only when asked).
+  const forecasts = await prisma.treasuryEntry.findMany({ where: { status: 'FORECAST', cardId: { in: cardIds }, ...(!filter.drafts && NOT_DRAFT) }, include: CARD_FORECAST });
   for (const forecast of forecasts) {
     const read = occurringForecast(forecast);
     const movement = { date: read.date, debitMonth: monthOfDate(forecast.debitMonth as Date), rule: read.rule };
@@ -274,9 +295,11 @@ export async function cardDebits(filter: CardDebitFilter): Promise<CardDebit[]> 
       const key = `${forecast.cardId} ${month}`;
       if (!wanted(key, month)) continue;
       const total = totalOf(key);
-      total.amount += toCents(occurrence.amount);
+      // A month ticked counts its actual movements only: an occurrence not realized yet is listed, not counted.
+      const counted = !forecast.draft && !doneOf.has(key);
+      if (counted) total.amount += toCents(occurrence.amount);
       total.entryIds.add(forecast.id);
-      total.occurrences.push({ entryId: forecast.id, occurrence: occurrence.date, amount: toCents(occurrence.amount) });
+      total.occurrences.push({ entryId: forecast.id, occurrence: occurrence.date, amount: toCents(occurrence.amount), counted });
     }
   }
   // A month ticked without movement: a debit of 0.

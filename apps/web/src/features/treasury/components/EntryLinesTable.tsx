@@ -44,6 +44,8 @@ import type { SelectionAction } from '../../../components/data-table/selection/S
 import { openFormPanel } from '../../../components/panels/panels';
 import { transferBlocked } from '../lib/line-transfers';
 import { LineTransferForm } from './LineTransferForm';
+import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
+import { countOf } from '../../../lib/text';
 
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
@@ -269,6 +271,22 @@ export function EntryLinesTable({ entry, env, amount = entry.amount, occurrence 
     };
   };
 
+  /**
+   * « Dupliquer » of lines (those saved): each copied right after itself (`duplicateTreasuryEntryLines`), with what it
+   * carries but its links, the occurrence it realizes and its pointing; the entry keeps its amount (what is not split
+   * shrinks, or the split goes past it, told as for any line).
+   * @param {LineRow[]} selected Lines.
+   * @returns {SelectionAction} Action.
+   */
+  const duplicate = (selected: LineRow[]): SelectionAction => {
+    const saved = selected.filter((row) => Boolean(row.line.id));
+    return duplicateRowsAction(saved, {
+      duplicate: (row) => lineSaves.duplicate.mutateAsync({ lineIds: [row.line.id!] }),
+      done: saved.length === 1 ? 'Ligne dupliquée.' : `${countOf(saved.length, 'ligne')} dupliquées.`,
+      disabled: saved.length === 0,
+    });
+  };
+
   return (
     <DataTable
       view={view}
@@ -325,7 +343,7 @@ export function EntryLinesTable({ entry, env, amount = entry.amount, occurrence 
         ),
       }}
       getKey={lineKey}
-      selectionActions={(rows, clear) => [pointed.action(rows, 'ligne'), transfer(rows, clear)]}
+      selectionActions={(rows, clear) => [pointed.action(rows, 'ligne'), duplicate(rows), transfer(rows, clear)]}
       empty={
         <EmptyState
           compact
@@ -340,6 +358,7 @@ export function EntryLinesTable({ entry, env, amount = entry.amount, occurrence 
           items={[
             // A line saved: the compensation is linked to it.
             row.line.id !== null && compensationEntry(entry, env, { id: row.line.id, label: row.line.label, amount: row.amount, categoryIds: row.line.categoryIds }),
+            Boolean(row.line.id) && rowMenuEntry(duplicate([row])),
             { label: 'Retirer', icon: <TrashIcon aria-hidden />, danger: true, onClick: () => removeLine(row) },
           ]}
         />

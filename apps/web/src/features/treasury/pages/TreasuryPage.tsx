@@ -56,6 +56,7 @@ import { occurrenceAmountOf, occurrenceAmounts } from '../lib/realizations';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EntryUrl } from '../components/EntryUrl';
 import { CardsPanel } from '../components/CardsPanel';
+import { putOnCardActions } from '../components/put-on-card';
 import { ACCOUNT_PARAM, CARDS_TAB, cardPrefill, cardsTabShown } from '../lib/cards';
 import { unarchived } from '../../../lib/archive';
 import { CardDebitLink } from '../components/CardDebitLink';
@@ -256,7 +257,7 @@ export function TreasuryPage() {
   // From the tab of the cards: on the first card not archived (of the account chosen, if it has one), debited this month.
   const openCards = unarchived(cards ?? []);
   const firstCard = openCards.find((card) => card.accountId === accountId) ?? openCards[0];
-  const cardValues = firstCard && cardPrefill(firstCard, monthOfDay(today));
+  const cardValues = firstCard && cardPrefill(firstCard, monthOfDay(today), today);
   const newCardEntry = (
     <ActionButton
       icon={<PlusIcon aria-hidden />}
@@ -341,6 +342,7 @@ export function TreasuryPage() {
               return [
                 draftRowsAction(entries, setDraft, { label: (count) => countOf(count, 'prévision'), feminine: true, clear }),
                 forecastPointed.action(rows, 'mouvement', clear),
+                ...putOnCardActions(entries, cards ?? [], clear),
                 { ...archive, disabled: entries.length === 0 || archive.disabled },
                 {
                   ...deleteEntries.forecasts(entries, clear, entries.length < rows.length ? ' (les factures à venir sélectionnées ne le sont pas)' : ''),
@@ -495,7 +497,7 @@ export function TreasuryPage() {
               accountId={accountId}
               cards={cards ?? []}
               onEdit={(entry) => openDialog({ kind: 'entry', entry })}
-              onNew={(status, prefill) => openDialog({ kind: 'entry', status, prefill })}
+              onNew={(status, prefill, draft) => openDialog({ kind: 'entry', status, prefill, draft })}
               onRealize={(item) => openDialog({ kind: 'realize', item })}
               onDuplicate={duplicateEntry}
               actions={newCardEntry}

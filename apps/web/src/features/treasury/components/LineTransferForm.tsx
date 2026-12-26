@@ -1,6 +1,7 @@
 import { SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { ArrowBendUpRightIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { debitMonthBefore } from '@ordo/shared';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { notifySuccess } from '../../../components/feedback/notify';
@@ -55,7 +56,7 @@ export function LineTransferForm({ entry, lines, onDone }: LineTransferFormProps
   const open = shownItems(unarchived(accounts ?? [], values.accountId));
   const shownCards = unarchived(cards ?? []);
   const nil = defaults.amount === 0;
-  const ready = mode === 'existing' ? target !== null : Boolean(label.trim() && values.accountId && values.date && (!values.cardId || values.debitMonth) && !nil);
+  const ready = mode === 'existing' ? target !== null : Boolean(label.trim() && values.accountId && values.date && (!values.cardId || (values.debitMonth && !debitMonthBefore(values.debitMonth, values.date))) && !nil);
   const pending = transferLines.isPending || transferLinesToNewEntry.isPending;
 
   /**

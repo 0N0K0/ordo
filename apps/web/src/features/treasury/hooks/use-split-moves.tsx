@@ -19,6 +19,7 @@ export function useSplitMoves(accounts: readonly TreasuryAccount[], onGrouped?: 
       label: 'Mettre dans une répartition…',
       icon: <ArrowsInIcon aria-hidden />,
       danger: true,
+      disabled: rows.length === 0,
       onClick: () =>
         openModal('Mettre dans une répartition', (close) => (
           <MoveIntoSplitDialog

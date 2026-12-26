@@ -448,6 +448,13 @@ const AddEntryLine = graphql(`
     }
   }
 `);
+const DuplicateEntryLines = graphql(`
+  mutation DuplicateTreasuryEntryLines($lineIds: [ID!]!) {
+    duplicateTreasuryEntryLines(lineIds: $lineIds) {
+      ...TreasuryEntryFields
+    }
+  }
+`);
 const UpdateEntryLine = graphql(`
   mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {
     updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {
@@ -556,13 +563,14 @@ graphql(`
       entryId
       occurrence
       amount
+      counted
     }
   }
 `);
 
 const CardDebitsDocument = graphql(`
-  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date) {
-    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo) {
+  query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date, $drafts: Boolean) {
+    treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo, drafts: $drafts) {
       ...TreasuryCardDebitFields
     }
   }
@@ -605,15 +613,19 @@ export function useTreasuryCards() {
 
 /**
  * Debits of the cards by card then month: of every month until a month (its movements by id, its occurrences still
- * expected), or only those ticked « prélèvement effectué » on a day of a range (`done`: the months left aside).
- * @param {{ toMonth: string, done?: { from: string, to: string } }} variables Last month (YYYY-MM), days ticked.
+ * expected, counted or not), or only those ticked « prélèvement effectué » on a day of a range (`done`: the months left
+ * aside); the occurrences of draft forecasts listed too with `drafts` (never counted).
+ * @param {{ toMonth: string, done?: { from: string, to: string }, drafts?: boolean }} variables Last month (YYYY-MM), days ticked, drafts listed.
+ * @param {boolean} [enabled] Loaded (else left aside). Optional. Default = true.
  * @returns {UseQueryResult} Query state.
  */
-export function useTreasuryCardDebits(variables: { toMonth: string; done?: { from: string; to: string } }) {
+export function useTreasuryCardDebits(variables: { toMonth: string; done?: { from: string; to: string }; drafts?: boolean }, enabled = true) {
   return useQuery({
     queryKey: [...treasuryCardDebitsKey, variables],
     queryFn: async () =>
-      (await execute(CardDebitsDocument, { toMonth: variables.toMonth, doneFrom: variables.done?.from ?? null, doneTo: variables.done?.to ?? null })).treasuryCardDebits,
+      (await execute(CardDebitsDocument, { toMonth: variables.toMonth, doneFrom: variables.done?.from ?? null, doneTo: variables.done?.to ?? null, drafts: variables.drafts ?? null }))
+        .treasuryCardDebits,
+    enabled,
   });
 }
 
@@ -908,7 +920,7 @@ const updateEntryRequest = async (variables: { id: string; input: Partial<Treasu
  * what is added and removed (`lists`): a change made before the answer of another never undoes it. The changes of the
  * entry itself (`useTreasuryMutations().updateEntry`) go in the same queue (`entryQueue`).
  * @param {string} entryId Entry.
- * @returns {object} Mutations: `add`, `update`, `remove`.
+ * @returns {object} Mutations: `add`, `update`, `duplicate` (copies right after their lines, shown once saved), `remove`.
  */
 export function useEntryLineMutations(entryId: string) {
   const point = usePointMutation();
@@ -932,6 +944,11 @@ export function useEntryLineMutations(entryId: string) {
         const held = heldEntry<TreasuryEntry>(before, entryId)?.lines.find((line) => line.id === lineId);
         if (held) changeCachedEntry(client, entryId, (entry) => withLineFields(entry, lineId, Object.fromEntries(Object.keys(input).map((field) => [field, held[field as keyof typeof held]]))));
       },
+    }),
+    // Copies of lines, each right after its line (their links not copied).
+    duplicate: useInvalidatingMutation(async ({ lineIds }: { lineIds: string[] }) => (await execute(DuplicateEntryLines, { lineIds })).duplicateTreasuryEntryLines, {
+      ...shared,
+      invalidate: () => lineSetTouchedKeys(false),
     }),
     remove: useInvalidatingMutation(async ({ lineId }: { lineId: string; linked: boolean }) => (await execute(RemoveEntryLine, { id: lineId })).removeTreasuryEntryLine, {
       ...shared,
@@ -1323,12 +1340,15 @@ export function useTreasuryLoans(until: string) {
 }
 
 /**
- * Import of the operations of a bank statement (new entries, or forecasts realized).
+ * Import of the operations of a bank statement (new entries, forecasts realized, or debits of cards ticked « prélèvement effectué »).
  * @returns {UseMutationResult} Mutation state.
  */
 export function useImportStatement() {
   return useTreasuryMutation(
-    async (variables: { accountId: string; mapping: unknown; rows: { date: string; label: string; amount: number; forecastId: string | null; occurrence: string | null }[] }) =>
-      (await executeLong(ImportStatement, variables)).importTreasuryStatement as { created: number; realized: number },
+    async (variables: {
+      accountId: string;
+      mapping: unknown;
+      rows: { date: string; label: string; amount: number; forecastId: string | null; occurrence: string | null; cardId: string | null; month: string | null }[];
+    }) => (await executeLong(ImportStatement, variables)).importTreasuryStatement as { created: number; realized: number; debited: number },
   );
 }

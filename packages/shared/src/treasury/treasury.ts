@@ -512,6 +512,16 @@ export const CARD_REQUIRED = 'Choisissez la carte.';
 export const REPEATED_DEBIT_MONTH = 'Une prévision répétée est prélevée le mois même ou le mois suivant.';
 /** Months a repeated forecast on a card may be debited after each occurrence: the same month, or the next one. */
 export const DEBIT_MONTH_SHIFTS: readonly number[] = [0, 1];
+/** Refusal of a month of debit before the month of the movement (or of an occurrence « modifiée »): a card never debits a purchase before it is made. */
+export const DEBIT_MONTH_BEFORE_DATE = 'Le mois de prélèvement ne vient pas avant le mois du mouvement.';
+
+/**
+ * Whether a month of debit comes before the month of a day (a card debits a movement the month of its day or later).
+ * @param {string} debitMonth Month of debit, YYYY-MM.
+ * @param {string} day Day of the movement (or of an occurrence), YYYY-MM-DD.
+ * @returns {boolean} Before.
+ */
+export const debitMonthBefore = (debitMonth: string, day: string): boolean => monthIndex(debitMonth) < monthIndex(day);
 
 /** Statuses of a treasury entry: done or expected. */
 export const TREASURY_ENTRY_STATUSES = ['ACTUAL', 'FORECAST'] as const;
@@ -576,6 +586,11 @@ export const treasuryEntrySchema = z
     if (entry.debitMonth && !entry.cardId) context.addIssue({ code: 'custom', path: ['cardId'], message: CARD_REQUIRED });
     if (entry.cardId && entry.debitMonth && entry.status === 'FORECAST' && entry.recurrence && !DEBIT_MONTH_SHIFTS.includes(monthIndex(entry.debitMonth) - monthIndex(entry.date))) {
       context.addIssue({ code: 'custom', path: ['debitMonth'], message: REPEATED_DEBIT_MONTH });
+    }
+    if (entry.cardId && entry.debitMonth && debitMonthBefore(entry.debitMonth, entry.date)) context.addIssue({ code: 'custom', path: ['debitMonth'], message: DEBIT_MONTH_BEFORE_DATE });
+    // An occurrence « modifiée » debited another month: never before its own month (the day it takes place on).
+    if (entry.cardId && entry.exceptions?.some((exception) => exception.debitMonth && debitMonthBefore(exception.debitMonth, exception.startDate ?? exception.date))) {
+      context.addIssue({ code: 'custom', path: ['exceptions'], message: DEBIT_MONTH_BEFORE_DATE });
     }
     // A split entry carries its categories, context, project, links and documents on its lines; the lines of other
     // entries linked to it (`linkedLineIds`) link what its lines leave.
@@ -669,6 +684,10 @@ export const transferLinesToNewEntrySchema = z.object({
   debitMonth: monthSchema.nullable().default(null),
 });
 export type TransferLinesToNewEntryInput = z.input<typeof transferLinesToNewEntrySchema>;
+
+/** Lines of a split duplicated, each copy right after its line. */
+export const duplicateLinesSchema = z.object({ lineIds: chosenLineIdsSchema });
+export type DuplicateLinesInput = z.input<typeof duplicateLinesSchema>;
 
 /** Refusal of pointing a repeated forecast as a whole, or a line of one: it is pointed occurrence by occurrence. */
 export const POINTED_BY_OCCURRENCE = 'Une prévision répétée se pointe occurrence par occurrence.';
@@ -972,6 +991,9 @@ export function readStatement(text: string, mapping: StatementMapping): Statemen
 }
 
 /** Operations to create from a statement: each one new, or realizing a forecast. */
+/** Refusal of an operation of a statement both realizing a forecast and being the debit of a card. */
+export const STATEMENT_ROW_ONE_MATCH = 'Une opération réalise une prévision ou est le prélèvement d’une carte, pas les deux.';
+
 export const statementImportSchema = z.object({
   accountId: z.string().min(1),
   mapping: statementMappingSchema.nullable(),
@@ -984,7 +1006,9 @@ export const statementImportSchema = z.object({
         /** Forecast it realizes (its occurrence of that date). */
         forecastId: z.string().nullish(),
         occurrence: daySchema().nullish(),
-      }),
+        /** Debit of a deferred debit card it is (the card and the month debited): that month ticked « prélèvement effectué » on its day, no entry created. */
+        cardDebit: z.object({ cardId: z.string().min(1, 'Choisissez la carte.'), month: monthSchema }).nullish(),
+      }).refine((row) => !(row.forecastId && row.cardDebit), { path: ['cardDebit'], message: STATEMENT_ROW_ONE_MATCH }),
     )
     .min(1, 'Aucune opération à importer.')
     .max(2000, '2 000 opérations au plus.'),

@@ -26,7 +26,7 @@ describe('import d’un relevé', () => {
     // The second one realizes a forecast that does not exist: refused, the first one not kept either.
     await expect(runInWorkspace(workspace, () => importStatement({ accountId, mapping: null, rows: [rows[0], { ...rows[1], forecastId: 'missing' }] }))).rejects.toThrow();
     expect(await runInWorkspace(workspace, () => prisma.treasuryEntry.count({ where: { accountId } }))).toBe(0);
-    await expect(runInWorkspace(workspace, () => importStatement({ accountId, mapping: null, rows }))).resolves.toEqual({ created: 2, realized: 0 });
+    await expect(runInWorkspace(workspace, () => importStatement({ accountId, mapping: null, rows }))).resolves.toEqual({ created: 2, realized: 0, debited: 0 });
     expect(await runInWorkspace(workspace, () => prisma.treasuryEntry.count({ where: { accountId } }))).toBe(2);
   });
 });

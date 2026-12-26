@@ -2269,10 +2269,14 @@ export type TreasuryRelationPatch = {
 
 export type TreasuryStatementRowInput = {
   amount: number;
+  /** With month: the debit of a deferred debit card it is (that month ticked « prélèvement effectué » on its day, no entry created). */
+  cardId?: string | number | null | undefined;
   date: string;
   /** Forecast it realizes. */
   forecastId?: string | number | null | undefined;
   label: string;
+  /** With cardId: the month debited, YYYY-MM. */
+  month?: string | null | undefined;
   /** Occurrence of a repeated forecast it realizes. */
   occurrence?: string | null | undefined;
 };
@@ -5980,6 +5984,13 @@ export type AddTreasuryEntryLineMutationVariables = Exact<{
 
 export type AddTreasuryEntryLineMutation = { addTreasuryEntryLine: { id: string, archived: boolean, draft: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, pointed: boolean, pointedOccurrences: Array<string>, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, cardId: string | null, debitMonth: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, pointed: boolean, pointedOccurrences: Array<string>, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, remainder: number | null }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } };
 
+export type DuplicateTreasuryEntryLinesMutationVariables = Exact<{
+  lineIds: Array<string | number> | string | number;
+}>;
+
+
+export type DuplicateTreasuryEntryLinesMutation = { duplicateTreasuryEntryLines: { id: string, archived: boolean, draft: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, pointed: boolean, pointedOccurrences: Array<string>, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, cardId: string | null, debitMonth: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, pointed: boolean, pointedOccurrences: Array<string>, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, remainder: number | null }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } };
+
 export type UpdateTreasuryEntryLineMutationVariables = Exact<{
   id: string | number;
   input: TreasuryEntryLinePatch;
@@ -6073,16 +6084,17 @@ export type TreasuryCardsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type TreasuryCardsQuery = { treasuryCards: Array<{ id: string, label: string, color: string | null, iconUrl: string | null, position: number, archived: boolean, accountId: string, methodId: string, debitDay: number, entryCount: number }> };
 
-export type TreasuryCardDebitFieldsFragment = { cardId: string, label: string, accountId: string, month: string, day: string, doneOn: string | null, date: string, status: string, amount: number, archived: boolean, entries: Array<{ id: string }>, occurrences: Array<{ entryId: string, occurrence: string, amount: number }> };
+export type TreasuryCardDebitFieldsFragment = { cardId: string, label: string, accountId: string, month: string, day: string, doneOn: string | null, date: string, status: string, amount: number, archived: boolean, entries: Array<{ id: string }>, occurrences: Array<{ entryId: string, occurrence: string, amount: number, counted: boolean }> };
 
 export type TreasuryCardDebitsQueryVariables = Exact<{
   toMonth: string;
   doneFrom?: string | null | undefined;
   doneTo?: string | null | undefined;
+  drafts?: boolean | null | undefined;
 }>;
 
 
-export type TreasuryCardDebitsQuery = { treasuryCardDebits: Array<{ cardId: string, label: string, accountId: string, month: string, day: string, doneOn: string | null, date: string, status: string, amount: number, archived: boolean, entries: Array<{ id: string }>, occurrences: Array<{ entryId: string, occurrence: string, amount: number }> }> };
+export type TreasuryCardDebitsQuery = { treasuryCardDebits: Array<{ cardId: string, label: string, accountId: string, month: string, day: string, doneOn: string | null, date: string, status: string, amount: number, archived: boolean, entries: Array<{ id: string }>, occurrences: Array<{ entryId: string, occurrence: string, amount: number, counted: boolean }> }> };
 
 export type CreateTreasuryCardMutationVariables = Exact<{
   input: TreasuryCardInput;
@@ -7850,6 +7862,7 @@ export const TreasuryCardDebitFieldsFragmentDoc = new TypedDocumentString(`
     entryId
     occurrence
     amount
+    counted
   }
 }
     `, {"fragmentName":"TreasuryCardDebitFields"}) as unknown as TypedDocumentString<TreasuryCardDebitFieldsFragment, unknown>;
@@ -15446,6 +15459,136 @@ fragment TreasuryEntryFields on TreasuryEntry {
     ...LinkedDocumentFields
   }
 }`) as unknown as TypedDocumentString<AddTreasuryEntryLineMutation, AddTreasuryEntryLineMutationVariables>;
+export const DuplicateTreasuryEntryLinesDocument = new TypedDocumentString(`
+    mutation DuplicateTreasuryEntryLines($lineIds: [ID!]!) {
+  duplicateTreasuryEntryLines(lineIds: $lineIds) {
+    ...TreasuryEntryFields
+  }
+}
+    fragment LinkedDocumentFields on LinkedDocument {
+  id
+  source
+  kind
+  label
+  url
+  projectId
+  place
+}
+fragment TreasuryEntryFields on TreasuryEntry {
+  id
+  archived
+  draft
+  accountId
+  accountLabel
+  status
+  date
+  valueDate
+  label
+  amount
+  pointed
+  pointedOccurrences
+  categoryIds
+  contextId
+  methodId
+  methodLabel
+  cardId
+  debitMonth
+  clientId
+  counterpartyId
+  payerName
+  linkedEntries {
+    id
+    date
+    label
+    amount
+    status
+  }
+  projectId
+  note
+  url
+  recurrence
+  exceptions
+  realizedForecast {
+    id
+    label
+  }
+  realizedDate
+  realizedPartLabel
+  realizations {
+    id
+    date
+    occurrence
+    lineId
+    entryLabel
+    part
+    partLineId
+    partLabel
+    partExpected
+    partWithRest
+  }
+  lines {
+    id
+    label
+    mode
+    value
+    memberId
+    relationId
+    loan
+    pointed
+    pointedOccurrences
+    date
+    categoryIds
+    contextId
+    projectId
+    counterpartyId
+    url
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizedPartLabel
+    documents {
+      ...LinkedDocumentFields
+    }
+    linkedLines {
+      id
+      entryId
+      entryLabel
+      date
+      label
+      amount
+      status
+    }
+    linkedEntries {
+      id
+      date
+      label
+      amount
+      status
+      remainder
+    }
+  }
+  linkedByLines {
+    id
+    entryId
+    entryLabel
+    date
+    label
+    amount
+    status
+  }
+  allocations {
+    id
+    amount
+    documentId
+    importedDocumentId
+    documentLabel
+  }
+  documents {
+    ...LinkedDocumentFields
+  }
+}`) as unknown as TypedDocumentString<DuplicateTreasuryEntryLinesMutation, DuplicateTreasuryEntryLinesMutationVariables>;
 export const UpdateTreasuryEntryLineDocument = new TypedDocumentString(`
     mutation UpdateTreasuryEntryLine($id: ID!, $input: TreasuryEntryLinePatch!, $lists: TreasuryEntryLineLists) {
   updateTreasuryEntryLine(id: $id, input: $input, lists: $lists) {
@@ -15929,8 +16072,13 @@ export const TreasuryCardsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<TreasuryCardsQuery, TreasuryCardsQueryVariables>;
 export const TreasuryCardDebitsDocument = new TypedDocumentString(`
-    query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date) {
-  treasuryCardDebits(toMonth: $toMonth, doneFrom: $doneFrom, doneTo: $doneTo) {
+    query TreasuryCardDebits($toMonth: String!, $doneFrom: Date, $doneTo: Date, $drafts: Boolean) {
+  treasuryCardDebits(
+    toMonth: $toMonth
+    doneFrom: $doneFrom
+    doneTo: $doneTo
+    drafts: $drafts
+  ) {
     ...TreasuryCardDebitFields
   }
 }
@@ -15952,6 +16100,7 @@ export const TreasuryCardDebitsDocument = new TypedDocumentString(`
     entryId
     occurrence
     amount
+    counted
   }
 }`) as unknown as TypedDocumentString<TreasuryCardDebitsQuery, TreasuryCardDebitsQueryVariables>;
 export const CreateTreasuryCardDocument = new TypedDocumentString(`

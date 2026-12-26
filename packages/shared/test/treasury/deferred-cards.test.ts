@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardDebitDay, movesAccount, occurrenceDebitMonth } from '../../src/treasury/cards';
-import { CARD_REQUIRED, DEBIT_MONTH_REQUIRED, REPEATED_DEBIT_MONTH, treasuryEntrySchema } from '../../src/treasury/treasury';
+import { CARD_REQUIRED, DEBIT_MONTH_BEFORE_DATE, DEBIT_MONTH_REQUIRED, debitMonthBefore, REPEATED_DEBIT_MONTH, treasuryEntrySchema } from '../../src/treasury/treasury';
 import { DEFAULT_RECURRENCE, ruleApart, storedRepetition } from '../../src/dates/recurrence';
 
 // Deferred debit cards (`docs/business-rules/finances/treasury.md`, « Cartes à débit différé »).
@@ -78,9 +78,19 @@ describe('a movement on a card (`treasuryEntrySchema`)', () => {
     expect(refusals({ ...forecast, debitMonth: '2026-11' })).toEqual([]);
     expect(refusals({ ...forecast, debitMonth: '2026-12' })).toEqual([]);
     expect(refusals({ ...forecast, debitMonth: '2027-01' })).toEqual([REPEATED_DEBIT_MONTH]);
-    expect(refusals({ ...forecast, debitMonth: '2026-10' })).toEqual([REPEATED_DEBIT_MONTH]);
-    // Not repeated: any month.
+    expect(refusals({ ...forecast, debitMonth: '2026-10' })).toEqual([REPEATED_DEBIT_MONTH, DEBIT_MONTH_BEFORE_DATE]);
+    // Not repeated: any month from the month of its day.
     expect(refusals({ cardId: 'card', debitMonth: '2027-03' })).toEqual([]);
+  });
+
+  it('is never debited before the month of its day, nor an occurrence « modifiée » before the day it takes place on', () => {
+    expect(refusals({ cardId: 'card', debitMonth: '2026-10' })).toEqual([DEBIT_MONTH_BEFORE_DATE]);
+    const forecast = { status: 'FORECAST', recurrence: MONTHLY, cardId: 'card', debitMonth: '2026-11' };
+    expect(refusals({ ...forecast, exceptions: [{ date: '2027-01-20', kind: 'MOVED', debitMonth: '2026-12' }] })).toEqual([DEBIT_MONTH_BEFORE_DATE]);
+    expect(refusals({ ...forecast, exceptions: [{ date: '2027-01-20', kind: 'MOVED', startDate: '2027-02-02', debitMonth: '2027-01' }] })).toEqual([DEBIT_MONTH_BEFORE_DATE]);
+    expect(refusals({ ...forecast, exceptions: [{ date: '2027-01-20', kind: 'MOVED', debitMonth: '2027-01' }] })).toEqual([]);
+    expect(debitMonthBefore('2026-10', '2026-11-01')).toBe(true);
+    expect(debitMonthBefore('2026-11', '2026-11-30')).toBe(false);
   });
 });
 

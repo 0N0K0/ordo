@@ -22,7 +22,7 @@ import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 
-import { treasuryKey, useTreasuryCardDebits, useTreasuryEntries, type ForecastEntry, type TreasuryAccount, type TreasuryEntry } from '../api';
+import { treasuryKey, useTreasuryCardDebits, useTreasuryCards, useTreasuryEntries, type ForecastEntry, type TreasuryAccount, type TreasuryEntry } from '../api';
 import { debitEntry, isDebitEntry } from '../lib/cards';
 import { CardDebitLink } from './CardDebitLink';
 import { DetailsToggle, RealizedForecastLink, SettledCell } from './entry-cells';
@@ -35,6 +35,7 @@ import { StatementForm } from './StatementForm';
 import { StatementImport } from './StatementImport';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
+import { putOnCardActions } from './put-on-card';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
 import { useDeleteEntries } from '../hooks/use-delete-entries';
 import { useSplitMoves } from '../hooks/use-split-moves';
@@ -119,6 +120,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
   const allExpanded = split.length > 0 && split.every((entry) => expanded.has(entry.id));
   const toggle = (id: string) => setExpanded((current) => toggledIn(current, id));
   // Put into a split; the entry of a group comes with its split unfolded.
+  const { data: cards } = useTreasuryCards();
   const splitMoves = useSplitMoves(accounts, (id) => setExpanded((current) => new Set([...current, id])));
   return (
     <Stack gap="sm">
@@ -242,6 +244,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
           pointed.action(rows, 'mouvement'),
           splitMoves.moveInto(rows, clear),
           splitMoves.group(rows, clear),
+          ...putOnCardActions(rows, cards ?? [], clear),
           archiveItemsAction(rows, setArchived, { noun: 'mouvement', clear }),
           deleteEntries.movements(rows, clear),
         ]}

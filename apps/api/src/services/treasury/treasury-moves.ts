@@ -1,4 +1,6 @@
 import {
+  DEBIT_MONTH_BEFORE_DATE,
+  debitMonthBefore,
   DRAFT_MOVED_MESSAGE,
   formatDay,
   formatOptionalDay,
@@ -6,6 +8,8 @@ import {
   groupEntriesSchema,
   MARKDOWN_MAX,
   MARKDOWN_TOO_LONG,
+  monthOfDate,
+  monthOfDay,
   moveIntoSplitSchema,
   parseDay,
   parseOptionalDay,
@@ -38,6 +42,8 @@ import { ENTRY_LINKS, LINE_LINKS, lineEntryIds, linkedBothWays, linkingLineIds }
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { moveEntryLinks } from '../shopping/entry-moves';
 import { moveComments } from '../core/comments';
+import { cardOfMovement } from './treasury-cards';
+import { assertMethodFor } from './treasury-settings';
 
 /** Refusal of documents settled the wrong way: money in settles invoices, money out refunds credit notes. */
 export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
@@ -50,6 +56,47 @@ const ACTUAL_INTO_ACTUAL = 'Un mouvement réel ne va que dans un mouvement réel
 
 /** Refusal of a repeated forecast moved: its occurrences are realized one by one. */
 export const REPEATED_NOT_MOVED = 'Une prévision répétée se réalise par « Réaliser ».';
+
+/** Refusal of entries of several cards or months of debit, or on a card and off any, put together into a split. */
+export const CARD_MIX = 'Choisissez des mouvements d’une même carte et d’un même mois de prélèvement, ou hors de toute carte.';
+
+/** Refusal of entries on a card put into the split of an entry of another card or month of debit. */
+export const CARD_MOVE_TARGET = 'Des mouvements sur une carte vont dans un mouvement de la même carte et du même mois de prélèvement.';
+
+/** A deferred debit card and the month it debits (none: repeated forecasts copied only, each occurrence its own month). */
+interface CardMonth {
+  cardId: string;
+  /** YYYY-MM; none for repeated forecasts alone. */
+  debitMonth: string | null;
+}
+
+/** An entry put into a split, as `commonCard` reads it. */
+type CardOfMoved = { cardId: string | null; debitMonth: Date | null; recurrence: Prisma.JsonValue | null; exceptions: Prisma.JsonValue };
+
+/**
+ * Card and month of debit of entries put together into a split (moved, or grouped): the same for all, or none when
+ * none is on a card; a repeated forecast (copied) on a card has no month of its own (each occurrence its own): only its
+ * card counts. A mix (several cards or months, some on a card and others off any) is refused (`CARD_MIX`).
+ * @param {readonly CardOfMoved[]} entries Entries.
+ * @returns {CardMonth | null} Their card and month, none off any card.
+ */
+function commonCard(entries: readonly CardOfMoved[]): CardMonth | null {
+  const cards = new Set(entries.map((entry) => entry.cardId ?? ''));
+  const once = entries.filter((entry) => entry.cardId && entry.debitMonth && !storedRepetition(entry.recurrence, entry.exceptions));
+  const months = new Set(once.map((entry) => monthOfDate(entry.debitMonth as Date)));
+  if (cards.size > 1 || months.size > 1) throw fieldError('entryIds', CARD_MIX);
+  const [first] = entries;
+  return first?.cardId ? { cardId: first.cardId, debitMonth: [...months][0] ?? null } : null;
+}
+
+/**
+ * Whether an entry is on a card for a month (any month of the card when the month is none).
+ * @param {{ cardId: string | null, debitMonth: Date | null }} entry Entry.
+ * @param {CardMonth} card Card and month.
+ * @returns {boolean} On it.
+ */
+const onCardMonth = (entry: { cardId: string | null; debitMonth: Date | null }, card: CardMonth): boolean =>
+  entry.cardId === card.cardId && (card.debitMonth === null || (entry.debitMonth !== null && monthOfDate(entry.debitMonth) === card.debitMonth));
 
 /** Occurrence of a repeated forecast (or a part of it) realized by an entry or a line. */
 export interface Realized {
@@ -660,8 +707,9 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
 
 /**
  * Puts entries into the split of an actual entry (purchases entered one by one become lines of the entry paying them
- * at once, so that they do not count twice): each becomes lines of it (`movedLines`; its card, payment method and
- * client lost, the target keeping its own), its settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
+ * at once, so that they do not count twice): each becomes lines of it (`movedLines`; its payment method and client
+ * lost, the target keeping its own; entries on a deferred debit card, all of the same card and month, go into an entry
+ * of that card and month only, a mix refused: `commonCard`), its settled documents, description, comments and shopping lists and orders go to it, then it is deleted. Forecasts not repeated
  * only may also go into a forecast not repeated; an actual entry goes into an actual entry only. Copied (`copy`), each
  * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
  * @param {MoveIntoSplitInput} input Entries and target.
@@ -674,16 +722,47 @@ export async function moveEntriesIntoSplit(input: MoveIntoSplitInput): Promise<T
     // The target and the entries moved locked first, in the order of their ids.
     await lockEntries([targetId, ...entryIds]);
     const entries = await movedEntries(entryIds, copy);
+    const card = commonCard(entries);
     const target = await splitTarget(targetId, splitTargetKind(entries, copy), ACTUAL_INTO_ACTUAL);
+    // On a card: they stay in its debit of that month, into an entry of the same card and month.
+    if (card && !onCardMonth(target, card)) throw fieldError('targetId', CARD_MOVE_TARGET);
     await moveInto(target, entries, copy);
     return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: targetId } });
   });
 }
 
 /**
+ * Account of the new entry of a group, and its card: off any card, the account given (existing, not archived); on the
+ * card of the entries grouped (all of the same card and month), that card and month, its account and payment method
+ * whatever account is given (the card kept, archived or not, when they are moved; copied, not an archived one), the
+ * payment method serving the direction of the amount, its day never after the month of debit (repeated forecasts
+ * copied alone: the month of its day).
+ * @param {{ accountId: string, date: string, amount: number, copy: boolean }} data Account, day and amount given, copied.
+ * @param {CardMonth | null} card Card and month of the entries grouped; none off any card.
+ * @returns {Promise<{ accountId: string, cardId?: string, debitMonth?: Date, methodId?: string }>} Columns.
+ */
+async function groupPlace(
+  data: { accountId: string; date: string; amount: number; copy: boolean },
+  card: CardMonth | null,
+): Promise<{ accountId: string; cardId?: string; debitMonth?: Date; methodId?: string }> {
+  if (!card) {
+    await assertActive(prisma.treasuryAccount, data.accountId, 'Compte', { field: 'accountId', missingField: 'accountId' });
+    return { accountId: data.accountId };
+  }
+  // Repeated forecasts copied alone: debited the month of its day.
+  const month = card.debitMonth ?? monthOfDay(data.date);
+  if (debitMonthBefore(month, data.date)) throw fieldError('date', DEBIT_MONTH_BEFORE_DATE);
+  // Moved, the entries leave the card for it (kept, archived or not); copied, a new movement on it: not an archived one.
+  const { accountId, methodId } = await cardOfMovement(card.cardId, data.copy ? null : card.cardId);
+  await assertMethodFor(methodId, data.amount > 0);
+  return { accountId, cardId: card.cardId, debitMonth: parseDay(`${month}-01`), methodId };
+}
+
+/**
  * Groups entries into a new entry of an account, day, label and amount, their lines (`moveEntriesIntoSplit`): an
  * actual entry when they all are, a forecast when they all are forecasts (simple ones, or any when copied); a mix is
- * refused. Copied (`copy`), they stay. All or nothing.
+ * refused. On a deferred debit card when they all are, of the same card and month (`groupPlace`); a mix of cards,
+ * months, or of entries on a card and off any, is refused. Copied (`copy`), they stay. All or nothing.
  * @param {GroupEntriesInput} input Entries and the new entry.
  * @returns {Promise<TreasuryEntry>} New entry.
  */
@@ -695,10 +774,10 @@ export async function groupEntries(input: GroupEntriesInput): Promise<TreasuryEn
     const entries = await movedEntries(data.entryIds, data.copy);
     const statuses = new Set(entries.map((entry) => entry.status));
     if (statuses.size > 1) throw fieldError('entryIds', 'Groupez des mouvements réels, ou des prévisions simples.');
-    await assertActive(prisma.treasuryAccount, data.accountId, 'Compte', { field: 'accountId', missingField: 'accountId' });
+    const card = commonCard(entries);
     const date = parseDay(data.date);
     const { id } = await prisma.treasuryEntry.create({
-      data: { accountId: data.accountId, status: entries[0].status, date, valueDate: date, label: data.label, amount: toDecimal(data.amount) },
+      data: { status: entries[0].status, date, valueDate: date, label: data.label, amount: toDecimal(data.amount), ...(await groupPlace(data, card)) },
       select: { id: true },
     });
     await moveInto(await splitTarget(id, 'any'), entries, data.copy);
