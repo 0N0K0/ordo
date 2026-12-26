@@ -2,6 +2,7 @@ import {
   categoryKey,
   countOf,
   DEFAULT_LABEL_COLOR,
+  DRAFT_PARENT_MESSAGE,
   emptyTaskFields,
   groupBy,
   importedTaskInherits,
@@ -64,6 +65,7 @@ const PROJECT_TASK_SELECT = {
   parentId: true,
   importRef: true,
   archivedAt: true,
+  draft: true,
   description: true,
   effort: true,
   inheritedFields: true,
@@ -80,6 +82,8 @@ interface ProjectTask {
   parentId: string | null;
   importRef: string | null;
   archivedAt: Date | null;
+  /** A draft: a row created under it is a draft too. */
+  draft: boolean;
   description: string | null;
   effort: number | null;
   inheritedFields: string[];
@@ -177,6 +181,8 @@ interface ImportPlan {
   relations: { taskKey: string; otherKey: string }[];
   /** Parent and inherited fields of each row: the labels its priority and milestone are compared with. */
   inherits: Map<string, { priority: boolean; milestone: boolean }>;
+  /** Rows of a new task created as a draft (under a draft parent, as a sub-task created by hand), by their ID. */
+  newDrafts: Set<string>;
 }
 
 /**
@@ -395,7 +401,8 @@ function matchedRows(
  * value of that name is archived is refused (restore it first). Each row goes to a task of the project
  * (`matchedRows`) or to a new task, the columns of the table replacing its values (an empty cell empties the field); a
  * task archived is refused when it would change, get a link, or a sub-task; a parent or a link making a loop is
- * refused. Links already there are kept, those of the table added.
+ * refused; an active task moved under a draft is refused, a new task under a draft is created a draft. Links already
+ * there are kept, those of the table added.
  * @param {string} text CSV text.
  * @param {string} projectId Destination project (active).
  * @param {readonly TaskImportChoice[]} choices Task of the rows chosen by hand.
@@ -485,6 +492,17 @@ async function planImport(text: string, projectId: string, choices: readonly Tas
   }
   const inheritedChanges = adopted.size ? await adoptedChanges(adopted, targets) : new Map<string, TaskImportChange[]>();
 
+  // Drafts once imported: a task of the project keeps its state; a new task under a draft (a task, or a new one under
+  // one) is created a draft, as a sub-task created by hand.
+  const newDrafts = new Set<string>();
+  const isDraft = (key: string): boolean => {
+    const target = targets.get(key);
+    if (target === null) return newDrafts.has(key);
+    const id = rowsByKey.has(key) ? target : byRef.get(key)?.id;
+    return Boolean(id && tasks.get(id)?.draft);
+  };
+  for (const row of table.tasks) if (targets.get(row.key) === null && row.parentKey !== null && isDraft(row.parentKey)) newDrafts.add(row.key);
+
   const writes = new Map<string, RowWrites>();
   const rows: TaskImportRow[] = [];
   for (const row of table.tasks) {
@@ -535,6 +553,8 @@ async function planImport(text: string, projectId: string, choices: readonly Tas
     }
     // Under its parent: an archived one refused, a loop refused.
     if ((item.target === null || task?.parentId !== parentId) && parentArchived) fail(`${TASK_IMPORT_COLUMNS.parent} « ${row.parentKey} » : ${ARCHIVED_MESSAGE}`);
+    // An active task of the project moved under a draft: refused, as any move (`assertParentAllows`).
+    if (task && !task.draft && task.parentId !== parentId && row.parentKey !== null && isDraft(row.parentKey)) fail(`${TASK_IMPORT_COLUMNS.parent} « ${row.parentKey} » : ${DRAFT_PARENT_MESSAGE}`);
     const id = idOf(row.key);
     if (id !== undefined && parentId) {
       const seen = new Set<string>();
@@ -613,6 +633,7 @@ async function planImport(text: string, projectId: string, choices: readonly Tas
     blocks,
     relations,
     inherits,
+    newDrafts,
   };
 }
 
@@ -706,7 +727,7 @@ const importAutomated = automated(async function importTasks(text: string, proje
       const target = plan.targets.get(row.key)!;
       if (target === null) {
         const { input } = rowInput(row, inherited, ids);
-        written.set(row.key, (await createTask({ ...input, description: row.description, ...(parentId === null ? { projectId } : { parentId }) })).id);
+        written.set(row.key, (await createTask({ ...input, description: row.description, ...(parentId === null ? { projectId } : { parentId }) }, plan.newDrafts.has(row.key))).id);
       } else {
         written.set(row.key, target);
         const changes = rowChanges(row, plan.writes.get(row.key)!, { inherited, ids, parentId });

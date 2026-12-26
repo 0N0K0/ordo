@@ -1,4 +1,4 @@
-import { LINK_LOOP_MESSAGE } from '@ordo/shared';
+import { DRAFT_PARENT_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { BY_POSITION } from '../src/services/core/ordering';
@@ -9,6 +9,7 @@ import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { deleteProject } from '../src/services/projects/projects';
 import { projectFactory, taskFactory } from '../prisma/fixtures/factories';
 import { freshWorkspace } from './database';
+import { setDraft } from '../src/services/workspaces/drafts';
 
 // Import of a table of tasks into a project that may hold tasks (`docs/business-rules/activities/tasks.md#import-dun-tableau-de-tâches`):
 // each row goes to a task of the project (by its « ID d'import », else by its label and parent, else chosen by hand)
@@ -332,6 +333,26 @@ describe('import into a project with tasks: inheritance and GitHub', () => {
       const under = await checkTaskImport(csv('1;;;;Haut;;;;;', '2;;;;Milieu;;;;;', '3;;;;Bas;;;;;', '5;1;;;Nouvelle;;;;;', '4;5;;;Autre;;;;;'), project.id, [{ key: '5', taskId: null }]);
       expect(under.rows[3].match).toBe('NEW');
       expect(under.rows[4].changes).toEqual([{ field: 'parent', before: null, after: 'Nouvelle' }, ...inherited]);
+    });
+  });
+
+  it('creates a draft a row under a draft, keeps the state of a task found, refuses an active task moved under a draft', async () => {
+    await run(async () => {
+      const project = await projectFactory.create();
+      await importTasks(csv('1;;;;Brouillon;;;;;', '2;;;;Active;;;;;'), project.id, [], { emptyProject: true });
+      const before = await tasksOf(project.id);
+      await setDraft('TASK', [before.get('Brouillon')!.id], true);
+      const moved = await checkTaskImport(csv('1;;;;Brouillon;;;;;', '2;1;;;Active;;;;;'), project.id);
+      expect(moved.errors.map((error) => error.message)).toEqual([`Parente « 1 » : ${DRAFT_PARENT_MESSAGE}`]);
+      const result = await importTasks(csv('1;;;;Brouillon;;;;;', '2;;;;Active;;;;;', '1.1;1;;;Sous;;;;;', '1.1.1;1.1;;;Sous-sous;;;;;'), project.id, [{ key: '1.1', taskId: null }]);
+      expect(result.errors).toEqual([]);
+      const drafts = await prisma.task.findMany({ where: { projectId: project.id }, select: { label: true, draft: true }, orderBy: { label: 'asc' } });
+      expect(drafts).toEqual([
+        { label: 'Active', draft: false },
+        { label: 'Brouillon', draft: true },
+        { label: 'Sous', draft: true },
+        { label: 'Sous-sous', draft: true },
+      ]);
     });
   });
 
